@@ -2,6 +2,12 @@
 
 [PLANNED] Owner decision draft, November 23, 2026. For each proposal, keep the initial Claude Find search fixed. Compare three ways of evaluating its suggestions. The primary outcome is whether the original list yields a usable set of reviewers to invite. Selecting the final panel and obtaining reviewer acceptances are later activities.
 
+## Run the offline fixture harness
+
+Run `node scripts/replay-reviewer-find.cjs` for the proposal-level summary or append `--json` for each captured slot, its scripted decisions and the panel results for each draw. The runner reads the bundled synthetic cohort, uses no credentials, and writes its report to standard output. The test command is `npx --no-install jest --runInBand tests/unit/reviewer-find-replay.test.js`.
+
+The fixture suite exercises capture at the parsed analyze-result boundary, duplicates, failed and missing attempts, gated actions, an unsafe extra recipient, repeat-draw changes and separate applicant nominations. Model judgments and independent adjudications are authored fixtures. The fixture counts demonstrate harness behavior; collecting evidence, scoring real proposals and validating policy thresholds are later milestones.
+
 ## Choose proposals and freeze the initial list
 
 [VERIFIED via pages/api/reviewer-finder/analyze.js:214 and pages/api/reviewer-finder/discover.js:253] The analysis response returns reviewerSuggestions before the discovery route passes the analysis into verification. Index the first submitted Find search in the period, even if it fails. Use its analysis response at that boundary when available; never substitute a later successful retry. Keep its generator version, requested count, timestamp, revision and every original slot. Include candidates later unverified, discarded, duplicated, unranked or excluded. Track duplicates through evaluation and count each distinct person once toward panel size. Record failures and empty lists at the attempt level. Later staff searches, referrals and replacement candidates cannot fill a primary panel.
