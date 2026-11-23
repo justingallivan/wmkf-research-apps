@@ -118,8 +118,9 @@ export default async function handler(req, res) {
         // Parse PDF
         sendEvent('progress', { stage: 'processing', message: 'Extracting text from PDF...' });
         const pdfParse = (await import('pdf-parse')).default;
-        const pdfBuffer = Buffer.from(await blobResponse.arrayBuffer());
-        const pdfData = await pdfParse(pdfBuffer);
+        // pdf.js expects TypedArray.slice() to copy; Node Buffer.slice() aliases the input.
+        const pdfBytes = new Uint8Array(await blobResponse.arrayBuffer());
+        const pdfData = await pdfParse(pdfBytes);
         text = pdfData.text;
 
       } else {

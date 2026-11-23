@@ -35,6 +35,10 @@ jest.mock('@vercel/blob', () => ({
   put: jest.fn(),
 }));
 
+jest.mock('../../lib/utils/public-blob-fetch', () => ({ fetchPublicBlob: jest.fn() }));
+const { fetchPublicBlob } = require('../../lib/utils/public-blob-fetch');
+const { PDFDocument } = require('pdf-lib');
+const { buildNarrativeBibliographyPdf } = require('../../lib/services/test-requests/narrative-bibliography');
 const { ClaudeReviewerService } = require('../../lib/services/claude-reviewer-service');
 const { loadReviewerRequestContext } = require('../../lib/services/reviewer-request-context');
 
@@ -66,6 +70,26 @@ describe('/api/reviewer-finder/analyze', () => {
 
   afterAll(() => {
     process.env.CLAUDE_API_KEY = oldApiKey;
+  });
+
+  test('reads the body and last reference from a Factory-built J27 PDF before initial Find analysis', async () => {
+    async function textPdf(lines) {
+      const pdf = await PDFDocument.create();
+      for (const line of lines) pdf.addPage().drawText(line);
+      return Buffer.from(await pdf.save());
+    }
+    const body = 'Synthetic research proposal: detect faint signals using interferometry and independently calibrate the reference channel.';
+    const lastReference = 'Final synthetic citation: Reference Channel Calibration, 2025.';
+    const { buffer } = await buildNarrativeBibliographyPdf(await textPdf([body]), await textPdf(['References', lastReference]));
+    fetchPublicBlob.mockResolvedValue(new Response(buffer, { headers: { 'Content-Type': 'application/pdf' } }));
+    ClaudeReviewerService.analyzeProposal.mockResolvedValue({ success: true, reviewerSuggestions: [] });
+    const res = mockRes();
+    await handler({ method: 'POST', body: { requestId: REQUEST_ID, blobUrl: 'https://example.test/combined.pdf' } }, res);
+    expect(ClaudeReviewerService.analyzeProposal).toHaveBeenCalledTimes(1);
+    const [text] = ClaudeReviewerService.analyzeProposal.mock.calls[0];
+    expect(text).toContain(body);
+    expect(text.indexOf(lastReference)).toBeGreaterThan(text.indexOf(body));
+    expect(res.write.mock.calls.flat().join('')).toContain('event: result');
   });
 
   test('analysis_invalid emits retryable error SSE and no result frame', async () => {
