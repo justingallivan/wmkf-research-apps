@@ -18,9 +18,13 @@ function stable(value) {
   return value;
 }
 
-function slotId(proposalId, attemptId, revision, lane, index, suggestion) {
-  const bytes = JSON.stringify(stable([proposalId, attemptId, revision, lane, index, suggestion]));
+function digest(value) {
+  const bytes = JSON.stringify(stable(value));
   return createHash('sha256').update(bytes).digest('hex');
+}
+
+function slotId(proposalId, attemptId, revision, lane, index, suggestion) {
+  return digest([proposalId, attemptId, revision, lane, index, suggestion]);
 }
 
 function day(value) {
@@ -41,6 +45,7 @@ function capture(p, lane) {
     only(data, ['id', 'packet']);
     assert(string(s.name) && data.id === slotId(p.id, attempt.id, p.revision, lane, index, s), 'Frozen slot mismatch');
     assert(data.packet.captureId === data.id, 'Evidence packet belongs to a different slot');
+    assert(p.packetDigests?.[data.id] === digest(data.packet), 'Frozen evidence digest mismatch');
     return { id: data.id, name: s.name, packet: data.packet };
   });
 }
@@ -69,4 +74,4 @@ function scorerInput(slot, proposal) {
   return { name: slot.name, person: packet.person, address: packet.address ?? null, observations,
     cutoff: proposal.cutoff, required: [...proposal.required], explicitlyExcluded: proposal.excludedPeople.includes(packet.person) };
 }
-module.exports = { slotId, capture, scorerInput, day, string, kinds };
+module.exports = { digest, slotId, capture, scorerInput, day, string, kinds };

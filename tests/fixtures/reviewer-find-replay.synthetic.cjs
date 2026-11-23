@@ -1,6 +1,6 @@
 // Invented suggestions, source observations, adjudications and scorer responses.
 // Slot order is the capture order. A duplicate or an unverified suggestion is still a slot.
-const { slotId } = require('../../scripts/lib/reviewer-find-replay-input.cjs');
+const { digest, slotId } = require('../../scripts/lib/reviewer-find-replay-input.cjs');
 const cutoff = '2026-10-15';
 const methods = ['optics', 'sensors'];
 
@@ -34,13 +34,15 @@ function proposal(id, slots, extra = {}) {
   const p = { id, revision: 1, cutoff, generator: 'synthetic-find', requested: 3,
     minimum: 2, required: [...methods], allowMultipleRoles: false, excludedPeople: extra.excludedPeople ?? [],
     attempts: attempts.map((a, i) => ({ ...a, id: id + '-attempt-' + i })),
-    applicants: (extra.applicants ?? []).map(s => s.suggestion), cases: {}, responses: {}, labels: {} };
+    applicants: (extra.applicants ?? []).map(s => s.suggestion), cases: {}, packetDigests: {}, responses: {}, labels: {} };
   for (const [lane, rows] of Object.entries({ find: slots, applicant: extra.applicants ?? [] })) {
     p.cases[lane] = rows.map((row, index) => {
       const key = slotId(id, p.attempts[0].id, p.revision, lane, index, row.suggestion);
       p.responses[key] = structuredClone(row.draws);
       p.labels[key] = structuredClone(row.label);
-      return { id: key, packet: { captureId: key, ...structuredClone(row.packet) } };
+      const packet = { captureId: key, ...structuredClone(row.packet) };
+      p.packetDigests[key] = digest(packet);
+      return { id: key, packet };
     });
   }
   return p;

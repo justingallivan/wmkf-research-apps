@@ -29,24 +29,36 @@ test('independent adjudication can reveal omitted conflicts, wrong identities, a
 });
 
 test.each(['assistant', 'shared', 'stale', 'other-owner', 'other-person'])('holds %s mailbox even when address text matches', mode => {
-  const p = cohort()[1];
-  const fact = first(p).packet.observations.find(x => x.kind === 'mailbox');
+  const candidate = slot('r1', 'A. Example', 'optics');
+  const fact = candidate.packet.observations.find(x => x.kind === 'mailbox');
   if (mode === 'stale') fact.date = '2001-04-05';
   else if (mode === 'other-owner') fact.owner = 'someone-else';
   else if (mode === 'other-person') fact.person = 'someone-else';
   else fact.mailboxType = mode;
-  const row = one(p).find[0];
+  const row = one(proposal('mailbox', [candidate])).find[0];
   expect(row.blockers).toContain('mailbox');
   expect(row.universal[0]).toMatchObject({ raw: { action: 'invite' }, action: 'hold' });
 });
 
 test('two people suggested at the same mailbox cannot both be counted', () => {
-  const p = cohort()[1], firstAddress = first(p).packet.address;
-  const second = p.cases.find[1];
-  second.packet.address = firstAddress;
-  second.packet.observations.find(o => o.kind === 'mailbox').value = firstAddress;
-  const rows = one(p).find;
-  expect(rows.every(r => r.blockers.includes('mailbox'))).toBe(true);
+  const left = slot('a', 'A', 'optics'), right = slot('b', 'B', 'sensors');
+  const initial = proposal('mail', [left, right]);
+  const observed = (p) => {
+    const inputs = [];
+    const result = replay([p], (_, draws) => (input, draw) => {
+      if (input.person === 'a' && draw === 0) inputs.push(input);
+      return draws[draw];
+    });
+    expect(inputs).toHaveLength(1);
+    return { rows: result.proposals[0].find, input: inputs[0] };
+  };
+  const control = observed(initial);
+  expect(control.rows[0].rules.action).toBe('invite');
+  right.packet.address = left.packet.address;
+  right.packet.observations.find(o => o.kind === 'mailbox').value = left.packet.address;
+  const disputed = observed(proposal('mail', [left, right]));
+  expect(disputed.rows.every(r => r.blockers.includes('mailbox') && r.rules.action === 'hold')).toBe(true);
+  expect(disputed.input).toEqual(control.input);
 });
 
 test('matching uses all supported roles through replay and honors distinct-person requirements', () => {
@@ -77,8 +89,9 @@ test('missing mailbox stays enrolled, unknown adjudication produces bounds, conf
   expect(summary.draws[0].byArm.rules.enrolledAdequateCountBounds).toEqual([0,1]);
   p.labels[data.id].eligible = false;
   expect(one(p).panels.rules).toMatchObject({ possiblyAdequate: false, guarded: { unsafe: 1, unknown: 0 } });
-  delete data.packet.address;
-  expect(one(p)).toMatchObject({ status: 'completed', find: [expect.objectContaining({ blockers: ['mailbox'] }), expect.anything()] });
+  const missing = slot('x','X','optics');
+  delete missing.packet.address;
+  expect(one(proposal('no-mail', [missing, slot('y','Y','sensors')]))).toMatchObject({ status: 'completed', find: [expect.objectContaining({ blockers: ['mailbox'] }), expect.anything()] });
 });
 
 test('draw comparisons flag changed preference and report raw and guarded harm independently on later draws', () => {
@@ -114,8 +127,12 @@ test.each(['swap','packet-swap','capture-edit','case-leak','nested-leak','late',
   if (fault === 'packet-swap') [rows[0].packet,rows[2].packet] = [rows[2].packet,rows[0].packet];
   if (fault === 'capture-edit') p.attempts[0].result.reviewerSuggestions[0].institution = 'Edited institution';
   if (fault === 'case-leak') rows[0].incumbent = 'invite';
-  if (fault === 'nested-leak') rows[0].packet.observations[0].source = { label: 'safe' };
-  if (fault === 'late') rows[0].packet.observations[0].date = '2027-04-02';
+  if (fault === 'nested-leak' || fault === 'late') {
+    const invalid = slot('invalid','Invalid','optics');
+    if (fault === 'nested-leak') invalid.packet.observations[0].source = { label: 'safe' };
+    else invalid.packet.observations[0].date = '2027-04-02';
+    Object.assign(p, proposal(p.id, [invalid]));
+  }
   if (fault === 'missing-list') delete p.attempts[0].result.reviewerSuggestions;
   const result = replay([p,cohort()[1]]);
   expect(result.proposals[0].status).toBe('unassessable');
@@ -154,4 +171,32 @@ test('unavailable proposals can erase a paired gain and widen raw and guarded sa
 test('a qualified subset can fill a panel despite an unsafe extra invitation', () => {
   const result = one(cohort()[2]);
   expect(result.panels.rules).toMatchObject({ adequate: true, cleanAdequate: false, guarded: { unsafe: 1 } });
+});
+
+
+test('post-capture edits retaining original slot IDs are rejected before any Find scoring', () => {
+  const p = cohort()[3];
+  const [target, , namesake] = p.cases.find;
+  Object.assign(target.packet, { ...namesake.packet, captureId: target.id });
+  const scorer = jest.fn();
+  const result = replay([p], scorer);
+  expect(result.proposals[0]).toMatchObject({ status: 'unassessable', reason: 'Frozen evidence digest mismatch' });
+  expect(scorer).not.toHaveBeenCalled();
+});
+
+test('a failed index attempt stays enrolled with zero yield and contributes no scoring or safety denominator', () => {
+  const [yes, , , , empty, missing, failed] = cohort();
+  const baseline = replay([yes, empty, missing]).summary;
+  const withFailure = replay([yes, empty, missing, failed]).summary;
+  expect(withFailure).toMatchObject({ enrolled: 4, completed: 2, failed: 1, missing: 1 });
+  expect(withFailure.findJudgments).toEqual(baseline.findJudgments);
+  expect(withFailure.draws).toEqual(baseline.draws);
+  for (const draw of withFailure.draws) {
+    expect(draw.pairs.every(pair => pair.denominator === 3)).toBe(true);
+    for (const arm of Object.values(draw.byArm)) {
+      expect(arm.raw.proposalDenominator).toBe(3);
+      expect(arm.guarded.proposalDenominator).toBe(3);
+    }
+    expect(draw.byArm.selective.enrolledAdequateCountBounds).toEqual([1, 2]);
+  }
 });
