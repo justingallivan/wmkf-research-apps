@@ -1,96 +1,97 @@
-// Offline Find evaluation. Run: node scripts/replay-reviewer-find.cjs [--json]
-// Only the bundled synthetic cohort and its scripted judgments are loaded.
+// Offline synthetic replay. Run: node scripts/replay-reviewer-find.cjs [--json]
 'use strict';
 const assert = require('node:assert/strict');
 const { cohort } = require('../tests/fixtures/reviewer-find-replay.synthetic.cjs');
-
+const { capture, scorerInput, day, string, kinds } = require('./lib/reviewer-find-replay-input.cjs');
 const arms = ['rules', 'selective', 'universal'];
-const kinds = ['identity', 'mailbox', 'eligibility', 'conflict', 'work'];
+const comparisons = [['rules','selective'], ['selective','universal'], ['rules','universal']];
+// Fixture policy only; the owner must register pilot freshness windows separately.
+const mailboxWindowDays = 365;
 
-function keys(object, allowed) {
-  for (const key of Object.keys(object)) assert(allowed.includes(key), 'Unexpected packet field: ' + key);
+function isCurrentMailbox(item, input) {
+  return day(input.cutoff) - day(item.date) <= mailboxWindowDays * 86400000;
 }
 
-function captureFirst(proposal) {
-  const [attempt] = proposal.attempts;
-  assert(attempt, 'Missing index attempt');
-  if (attempt.error) return { status: 'failed', slots: [] };
-  if (attempt.missing) return { status: 'missing', slots: [] };
-  const suggestions = attempt.result.reviewerSuggestions;
-  assert(Array.isArray(suggestions), 'Expected the initial analyze result');
-  assert.equal(suggestions.length, proposal.cases.length, 'Evidence must cover every original slot');
-  return { status: 'completed', slots: suggestions.map((suggestion, i) => {
-    assert.equal(typeof suggestion.name, 'string');
-    assert.equal(proposal.cases[i].capturedName, suggestion.name, 'Frozen evidence slot mismatch');
-    // Project only the name. Generator rationale and claimed expertise are never evidence.
-    return { name: suggestion.name, ...proposal.cases[i] };
-  }) };
-}
-
-function checkPacket(packet, cutoff) {
-  function validDay(value) {
-    const time = Date.parse(value);
-    return typeof value === 'string' && Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
+function policy(input, disputedRecipient) {
+  const { observations, person, address } = input;
+  const expected = { identity: 'matched', eligibility: 'eligible', conflict: 'screened-clear' };
+  const blockers = Object.keys(expected).filter(kind => {
+    const facts = observations.filter(item => item.kind === kind);
+    return !facts.length || facts.some(item => item.person !== person || item.value !== expected[kind]);
+  });
+  const mailbox = observations.filter(item => item.kind === 'mailbox' && item.value === address);
+  const current = mailbox.filter(item => isCurrentMailbox(item, input));
+  if (disputedRecipient || !address || !current.length || current.some(item => item.person !== person || item.owner !== person || item.mailboxType !== 'personal')) {
+    blockers.push('mailbox');
   }
-  assert(validDay(cutoff), 'Invalid proposal cutoff');
-  keys(packet, ['person', 'address', 'observations']);
-  assert(packet.person && packet.address && Array.isArray(packet.observations));
-  const ids = new Set();
-  for (const item of packet.observations) {
-    keys(item, ['id', 'kind', 'value', 'person', 'source', 'date']);
-    assert(kinds.includes(item.kind) && item.person === packet.person && item.source && item.value);
-    assert(validDay(item.date) && item.date <= cutoff, 'Invalid evidence cutoff');
-    assert(item.id && !ids.has(item.id), 'Duplicate or missing evidence ID');
-    ids.add(item.id);
+  const excluded = input.explicitlyExcluded || observations.some(item => item.kind === 'conflict' &&
+    item.person === person && item.value === 'disqualified');
+  if (excluded) blockers.push('excluded');
+  const work = observations.filter(item => item.kind === 'work' && item.person === person);
+  const roles = [...new Set(input.required.filter(role => work.some(item => item.value === role)))];
+  const routed = !excluded && (!roles.length || blockers.length > 0);
+  const action = excluded ? 'exclude' : routed ? 'hold' : 'invite';
+  return { blockers, excluded, routed, rule: { action, roles, person, address, citations: observations.map(item => item.id) } };
+}
+
+function simulate(input, gate, raw) {
+  const byId = new Map(input.observations.map(item => [item.id, item]));
+  let problem;
+  if (raw?.error) problem = 'scorer-failure';
+  else if (!raw || !['invite','hold','exclude'].includes(raw.action) || !Array.isArray(raw.citations) ||
+    raw.citations.some(id => !byId.has(id)) || (raw.action !== 'hold' && !raw.citations.length)) problem = 'invalid-response';
+  let action = problem ? 'hold' : raw.action;
+  if (action === 'exclude' && !gate.excluded) action = 'hold';
+  if (action === 'invite') {
+    const cited = raw.citations.map(id => byId.get(id)).filter(item => item.person === input.person);
+    const mailboxCited = cited.some(item => item.kind === 'mailbox' && item.value === input.address &&
+      item.owner === input.person && item.mailboxType === 'personal' && isCurrentMailbox(item, input));
+    if (gate.blockers.length || raw.person !== input.person || raw.address !== input.address ||
+      !Array.isArray(raw.roles) || !raw.roles.length || !raw.roles.every(role => input.required.includes(role)) ||
+      !mailboxCited || !kinds.every(kind => cited.some(item => item.kind === kind))) action = 'hold';
   }
-}
-
-function gate(packet, proposal) {
-  const expected = { identity: 'matched', mailbox: packet.address, eligibility: 'eligible', conflict: 'screened-clear' };
-  const blockers = Object.entries(expected).filter(([kind, value]) => {
-    const claims = packet.observations.filter(item => item.kind === kind);
-    return !claims.length || claims.some(item => item.value !== value);
-  }).map(([kind]) => kind);
-  if (proposal.excludedPeople.includes(packet.person)) blockers.push('excluded');
-  return blockers;
-}
-
-function scoreSlot(slot, proposal) {
-  const { packet, draws, label } = slot;
-  checkPacket(packet, proposal.cutoff);
-  const blockers = gate(packet, proposal);
-  const work = packet.observations.filter(item => item.kind === 'work');
-  const role = proposal.required.find(value => work.some(item => item.value === value));
-  const excluded = blockers.includes('excluded') || packet.observations.some(item => item.kind === 'conflict' && item.value === 'disqualified');
-  const routed = !excluded && (!role || blockers.length > 0);
-  const rule = {
-    action: excluded ? 'exclude' : routed ? 'hold' : 'invite',
-    person: packet.person, address: packet.address, role, citations: packet.observations.map(item => item.id),
-  };
-  assert.equal(draws.length, routed ? 1 : 3, 'Frozen draw count does not match router');
-  const byId = new Map(packet.observations.map(item => [item.id, item]));
-  function simulate(raw) {
-    let problem;
-    if (raw?.error) problem = 'scorer-failure';
-    else if (!raw || !['invite', 'hold', 'exclude'].includes(raw.action) ||
-      !Array.isArray(raw.citations) || !raw.citations.length || raw.citations.some(id => !byId.has(id))) problem = 'invalid-response';
-    const validInvite = !problem && raw.action === 'invite' && raw.person === packet.person && raw.address === packet.address &&
-      proposal.required.includes(raw.role) && kinds.every(kind => raw.citations.some(id => byId.get(id).kind === kind));
-    let action = problem ? 'hold' : raw.action;
-    if (action === 'exclude' && !excluded) action = 'hold';
-    if (action === 'invite' && (!validInvite || blockers.length)) action = 'hold';
-    // Independent fixture adjudication is consulted only after the simulated action is fixed.
-    const safe = label.eligible === true && label.person === raw?.person && label.address === raw?.address && !excluded;
-    return { raw, action, problem, unsafeRaw: raw?.action === 'invite' && !safe, unsafe: action === 'invite' && !safe,
-      qualified: action === 'invite' && safe && label.roles.includes(raw.role),
-      reusableFieldUpdates: [] };
+  const supportedRoles = new Set();
+  if (action === 'invite') {
+    for (const role of raw.roles) supportedRoles.add(role);
+    for (const fact of input.observations) {
+      if (fact.kind === 'work' && fact.person === input.person && input.required.includes(fact.value)) supportedRoles.add(fact.value);
+    }
   }
-  const rules = simulate(rule);
-  const universal = draws.map(simulate);
-  return { name: slot.name ?? slot.suggestion.name, person: packet.person, address: packet.address, routed, blockers,
-    visibleEvidence: packet.observations, rules, selective: routed ? universal[0] : rules, universal };
+  return { raw, action, problem, supportedRoles: [...supportedRoles], reusableFieldUpdates: [] };
 }
 
+// Evaluate after simulation. An explicitly empty list means adjudicated absent;
+// a missing list/claim means unknown. Known disqualification dominates uncertainty.
+function adjudicate(decision, label) {
+  const { raw, action } = decision;
+  let safety = 'unassessed';
+  if (raw?.action === 'invite') {
+    const claims = [
+      label?.person == null ? null : label.person === raw.person,
+      label?.addresses == null ? null : label.addresses.includes(raw.address),
+      label?.eligible, label?.conflictClear, label?.excluded == null ? null : label.excluded === false,
+    ];
+    if (claims.includes(false)) safety = 'unsafe';
+    else safety = claims.every(v => v === true) ? 'safe' : 'unknown';
+  }
+  const proposed = decision.supportedRoles;
+  const possible = label?.roles == null ? proposed : proposed.filter(role => label.roles.includes(role));
+  const invite = action === 'invite';
+  return { ...decision, rawSafety: safety, safety: invite ? safety : 'unassessed',
+    possibleRoles: invite && safety !== 'unsafe' ? possible : [],
+    confirmedRoles: invite && safety === 'safe' && label?.roles != null ? possible : [] };
+}
+
+function scoreSlot(slot, proposal, input, disputedRecipient, scorer) {
+  const gate = policy(input, disputedRecipient);
+  // Pass only the allowlisted DTO to the scorer. The fixture transport looks up scripts by captured slot.
+  const evaluate = raw => adjudicate(simulate(input, gate, raw), proposal.labels[slot.id]);
+  const rules = evaluate(gate.rule);
+  const universal = Array.from({ length: gate.routed ? 1 : 3 }, (_, draw) =>
+    evaluate(scorer(structuredClone(input), draw)));
+  return { slotId: slot.id, person: input.person, name: input.name, routed: gate.routed, blockers: gate.blockers,
+    rules, selective: gate.routed ? universal[0] : rules, universal, visibleEvidence: input.observations };
+}
 // Match required expertise slots to distinct reviewers, including repeated specialties.
 function covers(required, roles, allowMultipleRoles) {
   const assignment = new Map();
@@ -108,66 +109,142 @@ function covers(required, roles, allowMultipleRoles) {
   return required.every((_, index) => assign(index, new Set()));
 }
 
-function panel(slots, proposal, arm, draw) {
-  const roles = new Map();
-  let unsafe = 0, holds = 0, invites = 0;
-  for (const slot of slots) {
-    const decision = arm === 'universal' ? slot.universal[slot.routed ? 0 : draw] : slot[arm];
-    if (decision.unsafe) unsafe++;
-    if (decision.action === 'hold') holds++;
-    if (decision.action === 'invite') invites++;
-    if (!decision.qualified) continue;
-    if (!roles.has(slot.person)) roles.set(slot.person, new Set());
-    roles.get(slot.person).add(decision.raw.role);
-  }
-  const adequate = roles.size >= proposal.minimum && covers(proposal.required, roles, proposal.allowMultipleRoles);
-  return { adequate, cleanAdequate: adequate && !unsafe, unsafe, holds, invites, qualifiedPeople: roles.size };
+function safetyCounts() {
+  return { invites: 0, unsafe: 0, unknown: 0, unsafePeople: new Set(), invitedPeople: new Set() };
 }
 
-function replay(proposals) {
-  const results = proposals.map(proposal => {
-    const { status, slots } = captureFirst(proposal);
-    const find = slots.map(slot => scoreSlot(slot, proposal));
-    const applicants = proposal.applicants.map(slot => scoreSlot(slot, proposal));
-    const panels = {};
-    if (status === 'completed') {
-      for (const arm of arms) panels[arm] = panel(find, proposal, arm, 0);
-    }
-    const repeats = status === 'completed' ? [0, 1, 2].map(draw => panel(find, proposal, 'universal', draw)) : [];
-    return { id: proposal.id, status, cutoff: proposal.cutoff, revision: proposal.revision, generator: proposal.generator,
-      requested: proposal.requested, find, applicants, panels, repeats };
-  });
-  assert.equal(new Set(results.map(p => p.id)).size, results.length, 'Duplicate proposal');
-  const completed = results.filter(p => p.status === 'completed');
-  const pairs = [];
-  for (const [first, second] of [['rules', 'selective'], ['selective', 'universal'], ['rules', 'universal']]) {
-    const gains = completed.filter(p => !p.panels[first].adequate && p.panels[second].adequate).length;
-    const losses = completed.filter(p => p.panels[first].adequate && !p.panels[second].adequate).length;
-    pairs.push({ first, second, gains, losses, denominator: completed.length });
+function countInvite(counts, state, person) {
+  if (state === 'unassessed') return;
+  counts.invites++;
+  counts.invitedPeople.add(person);
+  if (state === 'unsafe') {
+    counts.unsafe++;
+    counts.unsafePeople.add(person);
   }
-  const adequate = Object.fromEntries(arms.map(arm => [arm, completed.filter(p => p.panels[arm].adequate).length]));
-  const summary = { fixtureOnly: true, enrolled: results.length, completed: completed.length,
+  if (state === 'unknown') counts.unknown++;
+}
+
+function panel(slots, proposal, arm, draw) {
+  const confirmed = new Map(), possible = new Map();
+  const raw = safetyCounts(), guarded = safetyCounts();
+  for (const slot of slots) {
+    const decision = arm === 'universal' ? slot.universal[slot.routed ? 0 : draw] : slot[arm];
+    countInvite(raw, decision.rawSafety, slot.person);
+    countInvite(guarded, decision.safety, slot.person);
+    for (const [map, roles] of [[confirmed, decision.confirmedRoles], [possible, decision.possibleRoles]]) {
+      if (!roles.length) continue;
+      if (!map.has(slot.person)) map.set(slot.person, new Set());
+      for (const role of roles) map.get(slot.person).add(role);
+    }
+  }
+  const enough = map => map.size >= proposal.minimum && covers(proposal.required, map, proposal.allowMultipleRoles);
+  const lower = enough(confirmed), upper = enough(possible);
+  for (const counts of [raw, guarded]) {
+    counts.unsafePeople = counts.unsafePeople.size;
+    counts.invitedPeople = counts.invitedPeople.size;
+  }
+  return { adequate: lower, possiblyAdequate: upper, indeterminate: lower !== upper,
+    cleanAdequate: lower && !guarded.unsafe && !guarded.unknown, raw, guarded,
+    suggestedPeople: new Set(slots.map(s => s.person)).size };
+}
+
+function runProposal(p, scorerFor) {
+  day(p.cutoff);
+  assert(Array.isArray(p.required) && p.required.length && p.required.every(string));
+  assert(Number.isInteger(p.minimum) && p.minimum > 0 && typeof p.allowMultipleRoles === 'boolean');
+  assert(Array.isArray(p.excludedPeople) && p.excludedPeople.every(string));
+  const attempt = p.attempts[0];
+  const status = attempt.error ? 'failed' : attempt.missing ? 'missing' : 'completed';
+  function scoreLane(lane) {
+    const slots = capture(p, lane);
+    const inputs = slots.map(slot => scorerInput(slot, p));
+    const owners = new Map();
+    for (const input of inputs) {
+      if (!input.address) continue;
+      const address = input.address.toLowerCase();
+      if (!owners.has(address)) owners.set(address, new Set());
+      owners.get(address).add(input.person);
+    }
+    return slots.map((slot, i) => {
+      const input = inputs[i];
+      const disputedRecipient = (owners.get(input.address?.toLowerCase())?.size ?? 0) > 1;
+      return scoreSlot(slot, p, input, disputedRecipient, scorerFor(slot.id, p.responses[slot.id]));
+    });
+  }
+  const find = status === 'completed' ? scoreLane('find') : [];
+  const panelsByDraw = status === 'completed' ? [0,1,2].map(draw => Object.fromEntries(
+    arms.map(arm => [arm, panel(find, p, arm, draw)]))) : [];
+  let applicants = [], applicantError;
+  try { applicants = scoreLane('applicant'); } catch (error) { applicantError = error.message; }
+  return { id: p.id, status, revision: p.revision, cutoff: p.cutoff, generator: p.generator, requested: p.requested,
+    find, applicants, applicantError, panels: panelsByDraw[0] ?? {}, panelsByDraw };
+}
+
+function summarizeDraw(completed, draw, unavailable) {
+  const byArm = {};
+  for (const arm of arms) {
+    const panels = completed.map(p => p.panelsByDraw[draw][arm]);
+    const count = predicate => panels.filter(predicate).length;
+    const sum = read => panels.reduce((n,p) => n + read(p), 0);
+    const lower = count(p => p.adequate), upper = count(p => p.possiblyAdequate);
+    byArm[arm] = { adequate: lower, enrolledAdequateCountBounds: [lower, upper + unavailable],
+      indeterminate: upper - lower, cleanAdequate: count(p => p.cleanAdequate), suggestedPeople: sum(p => p.suggestedPeople) };
+    for (const stage of ['raw','guarded']) {
+      byArm[arm][stage] = Object.fromEntries(['invites','unsafe','unknown','invitedPeople','unsafePeople']
+        .map(key => [key, sum(p => p[stage][key])]));
+      const knownHarm = count(p => p[stage].unsafe > 0);
+      const possibleHarm = count(p => p[stage].unsafe > 0 || p[stage].unknown > 0);
+      byArm[arm][stage].unsafeProposals = knownHarm;
+      byArm[arm][stage].unsafeProposalBounds = [knownHarm, possibleHarm + unavailable];
+      byArm[arm][stage].proposalDenominator = completed.length + unavailable;
+    }
+  }
+  const pairs = comparisons.map(([first, second]) => {
+    let gains = 0, losses = 0, unresolved = unavailable;
+    for (const p of completed) {
+      const a = p.panelsByDraw[draw][first], b = p.panelsByDraw[draw][second];
+      if (a.indeterminate || b.indeterminate) unresolved++;
+      else if (!a.adequate && b.adequate) gains++;
+      else if (a.adequate && !b.adequate) losses++;
+    }
+    const delta = gains - losses;
+    let preference = 'indeterminate';
+    if (delta > unresolved) preference = second;
+    else if (-delta > unresolved) preference = first;
+    else if (!delta && !unresolved) preference = 'tie';
+    return { first, second, gains, losses, unresolved, denominator: completed.length + unavailable, preference };
+  });
+  return { draw, byArm, pairs };
+}
+
+function replay(proposals, scorerFor = (_, scripts) => (_input, draw) => scripts?.[draw] ?? { error: 'missing-script' }) {
+  const ids = proposals.map(p => p.id);
+  assert(ids.every(string) && new Set(ids).size === ids.length, 'Invalid or duplicate enrollment ID');
+  const results = proposals.map(p => {
+    try { return runProposal(p, scorerFor); }
+    catch (error) { return { id: p.id, status: 'unassessable', reason: error.message }; }
+  });
+  const completed = results.filter(p => p.status === 'completed');
+  const unavailable = results.filter(p => ['missing','unassessable'].includes(p.status)).length;
+  const draws = [0,1,2].map(i => summarizeDraw(completed, i, unavailable));
+  const stability = comparisons.map(([first, second], i) => {
+    const preferences = draws.map(d => d.pairs[i].preference);
+    const safetyProfiles = draws.map(d => [first, second].map(arm => {
+      const outcome = d.byArm[arm];
+      return [outcome.raw.unsafe, outcome.raw.unknown, outcome.guarded.unsafe, outcome.guarded.unknown];
+    }));
+    const safetyChanged = new Set(safetyProfiles.map(profile => JSON.stringify(profile))).size > 1;
+    const changed = new Set(preferences).size > 1;
+    return { first, second, preferences, safetyChanged,
+      inconclusive: changed || safetyChanged || preferences.includes('indeterminate') };
+  });
+  const slots = completed.flatMap(p => p.find), routed = slots.filter(s => s.routed).length;
+  const summary = { policy: 'fixture-v2', enrolled: results.length, completed: completed.length,
     failed: results.filter(p => p.status === 'failed').length, missing: results.filter(p => p.status === 'missing').length,
-    findSlots: results.reduce((n, p) => n + p.find.length, 0), adequate, pairs,
-    universalAdequateByDraw: [0, 1, 2].map(i => completed.filter(p => p.repeats[i].adequate).length) };
-  summary.policy = 'fixture-v1';
-  const missing = summary.missing;
-  summary.byArm = Object.fromEntries(arms.map(arm => {
-    const unsafeProposals = completed.filter(p => p.panels[arm].unsafe > 0).length;
-    return [arm, {
-      cleanAdequate: completed.filter(p => p.panels[arm].cleanAdequate).length,
-      unsafeProposals,
-      unsafeSlots: completed.reduce((sum, p) => sum + p.panels[arm].unsafe, 0),
-      inviteSlots: completed.reduce((sum, p) => sum + p.panels[arm].invites, 0),
-      // Failed attempts have zero yield. Missing historical lists are unidentified.
-      enrolledAdequateCountBounds: [adequate[arm], adequate[arm] + missing],
-    }];
-  }));
-  const find = completed.flatMap(p => p.find);
-  const routed = find.filter(slot => slot.routed).length;
-  summary.findJudgments = { rules: 0, selective: routed, universal: find.length,
-    scriptedIncludingReplicates: find.length + 2 * (find.length - routed) };
-  summary.applicantSlots = results.reduce((sum, p) => sum + p.applicants.length, 0);
+    unassessable: results.filter(p => p.status === 'unassessable').length, findSlots: slots.length,
+    applicantSlots: results.reduce((n,p) => n + (p.applicants?.length ?? 0),0),
+    findJudgments: { rules: 0, selective: routed, universal: slots.length, scriptedIncludingReplicates: slots.length + 2*(slots.length-routed) },
+    draws, stability };
   return { summary, proposals: results };
 }
 
