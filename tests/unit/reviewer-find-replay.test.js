@@ -245,3 +245,20 @@ test('selective routes interpretable work only when rules cannot establish fit',
   expect(rows[0].selective).toMatchObject({action:'hold',shortlistRoles:['optics']});
   for (const row of rows.slice(1)) expect(row.selective).toMatchObject({action:'hold',shortlistRoles:[]});
 });
+
+test('publication attribution distinguishes namesakes and resolves a coauthor beyond abbreviated citations', () => {
+  const {preparePublications,authorMatches} = require('../../scripts/prepare-reviewer-find-publications.cjs');
+  expect(authorMatches('Dr. Christopher Walsh','Walsh, E N')).toBe(false);
+  expect(authorMatches('Dr. Carla J. Shatz','Shatz, Carla K')).toBe(false);
+  const p=proposal('papers',[slot('reviewer','Dr. Hisashi Arase','optics')]);
+  const paper={authors:['Arase, Hisashi','Jiang, Lu-Lin','Zhang, Cheng Cheng'],work:'Receptor optics',title:'Receptor optics',url:'https://example.org/article'};
+  const literature={proposal:p.id,roles:p.required.map(role=>({role,terms:[role]})),
+    investigators:[{name:'Alec Zhang',aliases:['Cheng Cheng Zhang']},{name:'Youxing Jiang',aliases:['Youxing Jiang']}],
+    slots:[{id:p.cases.find[0].id,papers:[paper,paper]}]};
+  const updated=preparePublications(p,literature);
+  const added=updated.cases.find[0].packet.observations.filter(f=>f.id.startsWith('publication-'));
+  expect(added.filter(f=>f.kind==='conflict')).toHaveLength(1);
+  expect(added.find(f=>f.kind==='conflict').value).toContain('Alec Zhang');
+  expect(updated.responses).toEqual({});
+  expect(one(updated).find[0].rules.action).toBe('hold');
+});
