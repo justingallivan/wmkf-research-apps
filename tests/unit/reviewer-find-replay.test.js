@@ -212,3 +212,23 @@ test('qualified staff shortlist can cover the proposal while invitations remain 
   expect(one(proposal('staff', candidates)).panels.rules.staffShortlist.people).toBe(1);
   expect(one(proposal('staff', candidates, { excludedPeople: ['b'] })).panels.rules.staffShortlist.people).toBe(0);
 });
+
+test('reviewed proposal passages block clearance before scoring while ordinary references do not', () => {
+  const { prepareRelationships } = require('../../scripts/prepare-reviewer-find-relationships.cjs');
+  const { digest } = require('../../scripts/lib/reviewer-find-replay-input.cjs');
+  const p = proposal('relationships', [slot('a', 'A', 'optics'), slot('b', 'B', 'sensors')]);
+  const pages = 'A provided the cells.\fReferences: B (2020).';
+  const ids = p.cases.find.map(s => s.id);
+  const flag = { slotId: ids[0], person: 'A', relationship: 'material supplier', page: 1, quote: 'A provided the cells.' };
+  const review = { proposal: p.id, pagesDigest: digest(pages), reviewedSlots: ids, flags: [flag] };
+  const prepared = prepareRelationships(p, pages, review);
+  expect(prepared.responses).toEqual({});
+  prepared.responses = p.responses; // Replay a previously affirmative fixture response against the new gate.
+  const [a,b] = one(prepared).find;
+  expect(a.visibleEvidence.at(-1)).toMatchObject({kind:'conflict', source:'Proposal relationships, PDF page 1'});
+  expect(a.routed).toBe(true);
+  for (const result of [a.rules, a.selective, a.universal[0]]) expect(result.action).toBe('hold');
+  expect(b.blockers).not.toContain('conflict');
+  expect(() => prepareRelationships(p, pages, {...review, flags:[{...flag,page:2}]})).toThrow('Passage');
+  expect(() => prepareRelationships(p, pages, {...review, reviewedSlots:[]})).toThrow('Incomplete');
+});
