@@ -14,7 +14,7 @@ test('retains original attempts, all Find slots and separate applicants', () => 
   expect(proposals[3].applicants[0].rules.confirmedRoles).toEqual(['sensors']);
   expect(proposals[3].panels.rules.adequate).toBe(false);
   expect(proposals[0].find).toHaveLength(3);
-  expect(summary.findJudgments).toEqual({ rules: 0, selective: 4, universal: 13, scriptedIncludingReplicates: 31 });
+  expect(summary.findJudgments).toEqual({ rules: 0, selective: 1, universal: 13, scriptedIncludingReplicates: 37 });
 });
 
 test('independent adjudication can reveal omitted conflicts, wrong identities, and multiple acceptable addresses', () => {
@@ -226,9 +226,22 @@ test('reviewed proposal passages block clearance before scoring while ordinary r
   prepared.responses = p.responses; // Replay a previously affirmative fixture response against the new gate.
   const [a,b] = one(prepared).find;
   expect(a.visibleEvidence.at(-1)).toMatchObject({kind:'conflict', source:'Proposal relationships, PDF page 1'});
-  expect(a.routed).toBe(true);
+  expect(a.routed).toBe(false);
   for (const result of [a.rules, a.selective, a.universal[0]]) expect(result.action).toBe('hold');
   expect(b.blockers).not.toContain('conflict');
   expect(() => prepareRelationships(p, pages, {...review, flags:[{...flag,page:2}]})).toThrow('Passage');
   expect(() => prepareRelationships(p, pages, {...review, reviewedSlots:[]})).toThrow('Incomplete');
+});
+
+test('selective routes interpretable work only when rules cannot establish fit', () => {
+  const uncertain = slot('a','A','optics',{work:'instrument calibration', conflict:'pending'});
+  const noWork = slot('b','B','sensors');
+  noWork.packet.observations = noWork.packet.observations.filter(f => f.kind !== 'work');
+  const ambiguous = slot('c','C','sensors',{identity:'namesake'});
+  const ineligible = slot('d','D','sensors');
+  ineligible.packet.observations.find(f => f.kind === 'eligibility').value = 'ineligible';
+  const rows = one(proposal('fit-routing', [uncertain,noWork,ambiguous,ineligible])).find;
+  expect(rows.map(row => row.routed)).toEqual([true,false,false,false]);
+  expect(rows[0].selective).toMatchObject({action:'hold',shortlistRoles:['optics']});
+  for (const row of rows.slice(1)) expect(row.selective).toMatchObject({action:'hold',shortlistRoles:[]});
 });

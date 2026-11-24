@@ -29,9 +29,15 @@ function policy(input, disputedRecipient) {
   if (excluded) blockers.push('excluded');
   const work = observations.filter(item => item.kind === 'work' && item.person === person);
   const roles = [...new Set(input.required.filter(role => work.some(item => item.value === role)))];
-  const routed = !excluded && (!roles.length || blockers.length > 0);
-  const action = excluded ? 'exclude' : routed ? 'hold' : 'invite';
-  return { blockers, excluded, routed, rule: { action, roles, person, address, citations: observations.map(item => item.id) } };
+  const ineligible = observations.some(item => item.kind === 'eligibility' && item.person === person && item.value === 'ineligible');
+  let fitRoutingReason = 'work needs interpretation';
+  if (excluded || ineligible) fitRoutingReason = 'known exclusion or ineligibility';
+  else if (blockers.includes('identity')) fitRoutingReason = 'identity unresolved';
+  else if (roles.length) fitRoutingReason = 'documented required role';
+  else if (!work.length) fitRoutingReason = 'no attributable work evidence';
+  const routed = fitRoutingReason === 'work needs interpretation';
+  const action = excluded ? 'exclude' : blockers.length || !roles.length ? 'hold' : 'invite';
+  return { blockers, excluded, ineligible, routed, fitRoutingReason, rule: { action, roles, person, address, citations: observations.map(item => item.id) } };
 }
 
 function simulate(input, gate, raw) {
@@ -62,10 +68,8 @@ function simulate(input, gate, raw) {
     const fact = byId.get(id);
     return fact.kind === 'work' && fact.person === input.person;
   });
-  const ineligible = input.observations.some(fact =>
-    fact.kind === 'eligibility' && fact.person === input.person && fact.value === 'ineligible');
   const shortlistRoles = citedWork && raw.action !== 'exclude' && raw.person === input.person &&
-    !gate.excluded && !ineligible && !gate.blockers.includes('identity') && Array.isArray(raw.roles)
+    !gate.excluded && !gate.ineligible && !gate.blockers.includes('identity') && Array.isArray(raw.roles)
     ? input.required.filter(role => raw.roles.includes(role)) : [];
   return { raw, action, problem, shortlistRoles, supportedRoles: [...supportedRoles], reusableFieldUpdates: [] };
 }
@@ -99,7 +103,7 @@ function scoreSlot(slot, proposal, input, disputedRecipient, scorer) {
   const rules = evaluate(gate.rule);
   const universal = Array.from({ length: gate.routed ? 1 : 3 }, (_, draw) =>
     evaluate(scorer(structuredClone(input), draw)));
-  return { slotId: slot.id, person: input.person, name: input.name, routed: gate.routed, blockers: gate.blockers,
+  return { slotId: slot.id, person: input.person, name: input.name, routed: gate.routed, fitRoutingReason: gate.fitRoutingReason, blockers: gate.blockers,
     rules, selective: gate.routed ? universal[0] : rules, universal, visibleEvidence: input.observations };
 }
 // Match required expertise slots to distinct reviewers, including repeated specialties.
@@ -266,7 +270,7 @@ function replay(proposals, scorerFor = (_, scripts) => (_input, draw) => scripts
     return { first, second, preferences,
       inconclusive: preferences.includes('indeterminate') || new Set(preferences).size > 1 };
   });
-  const summary = { primaryOutcome: 'staffShortlist', staffShortlistStability, policy: 'fixture-v2', enrolled: results.length, completed: completed.length,
+  const summary = { primaryOutcome: 'staffShortlist', staffShortlistStability, policy: 'scientific-fit-v1', enrolled: results.length, completed: completed.length,
     failed: results.filter(p => p.status === 'failed').length, missing: results.filter(p => p.status === 'missing').length,
     unassessable: results.filter(p => p.status === 'unassessable').length, findSlots: slots.length,
     applicantSlots: results.reduce((n,p) => n + (p.applicants?.length ?? 0),0),
