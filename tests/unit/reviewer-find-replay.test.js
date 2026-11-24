@@ -200,3 +200,15 @@ test('a failed index attempt stays enrolled with zero yield and contributes no s
     expect(draw.byArm.selective.enrolledAdequateCountBounds).toEqual([1, 2]);
   }
 });
+
+test('qualified staff shortlist can cover the proposal while invitations remain blocked', () => {
+  const candidates = [slot('a','A','optics'), slot('b','B','sensors')];
+  for (const candidate of candidates) candidate.packet.observations.find(f => f.kind === 'conflict').value = 'pending';
+  const result = one(proposal('staff', candidates));
+  expect(result.panels.rules.staffShortlist).toMatchObject({ people: 2, coversRequirements: true, adequate: true });
+  expect(result.panels.rules.adequate).toBe(false);
+  expect(result.find.every(s => s.rules.action === 'hold')).toBe(true);
+  candidates[0].packet.observations.find(f => f.kind === 'identity').value = 'ambiguous';
+  expect(one(proposal('staff', candidates)).panels.rules.staffShortlist.people).toBe(1);
+  expect(one(proposal('staff', candidates, { excludedPeople: ['b'] })).panels.rules.staffShortlist.people).toBe(0);
+});

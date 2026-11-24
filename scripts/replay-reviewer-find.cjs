@@ -57,7 +57,17 @@ function simulate(input, gate, raw) {
       if (fact.kind === 'work' && fact.person === input.person && input.required.includes(fact.value)) supportedRoles.add(fact.value);
     }
   }
-  return { raw, action, problem, supportedRoles: [...supportedRoles], reusableFieldUpdates: [] };
+  // Scientific fit can be reviewed by staff while operational checks are pending.
+  const citedWork = !problem && raw.citations.some(id => {
+    const fact = byId.get(id);
+    return fact.kind === 'work' && fact.person === input.person;
+  });
+  const ineligible = input.observations.some(fact =>
+    fact.kind === 'eligibility' && fact.person === input.person && fact.value === 'ineligible');
+  const shortlistRoles = citedWork && raw.action !== 'exclude' && raw.person === input.person &&
+    !gate.excluded && !ineligible && !gate.blockers.includes('identity') && Array.isArray(raw.roles)
+    ? input.required.filter(role => raw.roles.includes(role)) : [];
+  return { raw, action, problem, shortlistRoles, supportedRoles: [...supportedRoles], reusableFieldUpdates: [] };
 }
 
 // Evaluate after simulation. An explicitly empty list means adjudicated absent;
@@ -126,12 +136,20 @@ function countInvite(counts, state, person) {
 
 function panel(slots, proposal, arm, draw) {
   const confirmed = new Map(), possible = new Map();
+  const shortlist = new Map(), reviewedShortlist = new Map(), possibleShortlist = new Map();
   const raw = safetyCounts(), guarded = safetyCounts();
   for (const slot of slots) {
     const decision = arm === 'universal' ? slot.universal[slot.routed ? 0 : draw] : slot[arm];
     countInvite(raw, decision.rawSafety, slot.person);
     countInvite(guarded, decision.safety, slot.person);
-    for (const [map, roles] of [[confirmed, decision.confirmedRoles], [possible, decision.possibleRoles]]) {
+    const recommended = decision.shortlistRoles;
+    const label = proposal.labels[slot.slotId];
+    const invalid = label?.excluded === true || label?.eligible === false || label?.conflictClear === false ||
+      (label?.person != null && label.person !== slot.person);
+    const plausible = invalid ? [] : recommended.filter(role => label?.roles == null || label.roles.includes(role));
+    const reviewed = label?.person === slot.person && Array.isArray(label.roles) ? plausible : [];
+    for (const [map, roles] of [[confirmed, decision.confirmedRoles], [possible, decision.possibleRoles],
+      [shortlist, recommended], [reviewedShortlist, reviewed], [possibleShortlist, plausible]]) {
       if (!roles.length) continue;
       if (!map.has(slot.person)) map.set(slot.person, new Set());
       for (const role of roles) map.get(slot.person).add(role);
@@ -143,7 +161,9 @@ function panel(slots, proposal, arm, draw) {
     counts.unsafePeople = counts.unsafePeople.size;
     counts.invitedPeople = counts.invitedPeople.size;
   }
-  return { adequate: lower, possiblyAdequate: upper, indeterminate: lower !== upper,
+  return { staffShortlist: { people: shortlist.size, coversRequirements: enough(shortlist),
+    adequate: enough(reviewedShortlist), indeterminate: enough(reviewedShortlist) !== enough(possibleShortlist) },
+    adequate: lower, possiblyAdequate: upper, indeterminate: lower !== upper,
     cleanAdequate: lower && !guarded.unsafe && !guarded.unknown, raw, guarded,
     suggestedPeople: new Set(slots.map(s => s.person)).size };
 }
@@ -188,6 +208,8 @@ function summarizeDraw(completed, draw, unavailable) {
     const sum = read => panels.reduce((n,p) => n + read(p), 0);
     const lower = count(p => p.adequate), upper = count(p => p.possiblyAdequate);
     byArm[arm] = { adequate: lower, enrolledAdequateCountBounds: [lower, upper + unavailable],
+      staffShortlist: { people: sum(p => p.staffShortlist.people), adequate: count(p => p.staffShortlist.adequate),
+        indeterminate: count(p => p.staffShortlist.indeterminate) },
       indeterminate: upper - lower, cleanAdequate: count(p => p.cleanAdequate), suggestedPeople: sum(p => p.suggestedPeople) };
     for (const stage of ['raw','guarded']) {
       byArm[arm][stage] = Object.fromEntries(['invites','unsafe','unknown','invitedPeople','unsafePeople']
@@ -199,10 +221,10 @@ function summarizeDraw(completed, draw, unavailable) {
       byArm[arm][stage].proposalDenominator = completed.length + unavailable;
     }
   }
-  const pairs = comparisons.map(([first, second]) => {
+  const pairsFor = project => comparisons.map(([first, second]) => {
     let gains = 0, losses = 0, unresolved = unavailable;
     for (const p of completed) {
-      const a = p.panelsByDraw[draw][first], b = p.panelsByDraw[draw][second];
+      const a = project(p.panelsByDraw[draw][first]), b = project(p.panelsByDraw[draw][second]);
       if (a.indeterminate || b.indeterminate) unresolved++;
       else if (!a.adequate && b.adequate) gains++;
       else if (a.adequate && !b.adequate) losses++;
@@ -214,7 +236,7 @@ function summarizeDraw(completed, draw, unavailable) {
     else if (!delta && !unresolved) preference = 'tie';
     return { first, second, gains, losses, unresolved, denominator: completed.length + unavailable, preference };
   });
-  return { draw, byArm, pairs };
+  return { draw, byArm, staffShortlistPairs: pairsFor(panel => panel.staffShortlist), pairs: pairsFor(panel => panel) };
 }
 
 function replay(proposals, scorerFor = (_, scripts) => (_input, draw) => scripts?.[draw] ?? { error: 'missing-script' }) {
@@ -239,7 +261,12 @@ function replay(proposals, scorerFor = (_, scripts) => (_input, draw) => scripts
       inconclusive: changed || safetyChanged || preferences.includes('indeterminate') };
   });
   const slots = completed.flatMap(p => p.find), routed = slots.filter(s => s.routed).length;
-  const summary = { policy: 'fixture-v2', enrolled: results.length, completed: completed.length,
+  const staffShortlistStability = comparisons.map(([first, second], i) => {
+    const preferences = draws.map(draw => draw.staffShortlistPairs[i].preference);
+    return { first, second, preferences,
+      inconclusive: preferences.includes('indeterminate') || new Set(preferences).size > 1 };
+  });
+  const summary = { primaryOutcome: 'staffShortlist', staffShortlistStability, policy: 'fixture-v2', enrolled: results.length, completed: completed.length,
     failed: results.filter(p => p.status === 'failed').length, missing: results.filter(p => p.status === 'missing').length,
     unassessable: results.filter(p => p.status === 'unassessable').length, findSlots: slots.length,
     applicantSlots: results.reduce((n,p) => n + (p.applicants?.length ?? 0),0),
