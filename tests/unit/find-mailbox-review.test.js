@@ -3,7 +3,7 @@ jest.mock('../../lib/utils/safe-fetch.js', () => ({
   ...jest.requireActual('../../lib/utils/safe-fetch.js'),
   safeFetchInstitutionPage: jest.fn(),
 }));
-const { reviewFindMailbox } = require('../../lib/services/contact-enrichment/find-mailbox');
+const { reviewFindMailbox, applyFindMailboxReview } = require('../../lib/services/contact-enrichment/find-mailbox');
 const { OpenAlexService } = require('../../lib/services/openalex-service');
 const { SerpContactService } = require('../../lib/services/serp-contact-service');
 const { safeFetchInstitutionPage } = require('../../lib/utils/safe-fetch.js');
@@ -89,11 +89,41 @@ test.each([
     expect(ce.tierResults.find_primary_ownership.email).toBe(expected);
     expect(ce.tierResults.find_mailbox).toBeUndefined();
   } else {
-    expect(ce.tierResults.find_mailbox.previousEmail).toBe(email);
+    expect(ce.tierResults.find_mailbox.previousEmail).toBeUndefined();
     expect(ce.tierResults.find_mailbox.profile?.email).toBe(expected);
   }
   expect(ce.emailPersistAllowed).toBe(false);
   const [card] = mergeEnrichment([reviewer], [{ ...reviewer, contactEnrichment: ce }]);
   expect(card.hasCoauthorCOI).toBe(true);
   expect(card.email).toBe(retained ? email : null);
+});
+
+test.each([
+  ['search_contested', false, 'm.smith@mountain.edu', 'contested_hold', false],
+  ['serp_search', true, null, 'identity_conflict', false],
+  ['serp_search', false, null, 'staff_review', true],
+])('ownership disposition persists through projection (%s, conflict=%s)', (source, conflict, alternate, disposition, visible) => {
+  const { collectContactLeads } = require('../../lib/services/contact-enrichment/email-adjudication');
+  const { pruneCandidateForRoster } = require('../../shared/utils/reviewer-roster-projection');
+  const email = 'm.smith@mountain.edu';
+  const reviewer = { ...candidate, email, institutionMismatch: conflict, expertiseMismatch: conflict, hasCoauthorCOI: true };
+  const ce = { ...enrichment(source), email };
+  // A rejected search tier will try to re-add the same address under a different source.
+  ce.tierResults.claude_search = { rejectedEmail: email.toUpperCase(), emailRejectedReason: 'name_mismatch' };
+  applyFindMailboxReview(reviewer, ce, { reason: 'search_ownership', previousEmail: email,
+    profile: alternate ? { email: alternate, sourceUrl: 'https://mountain.edu/smith' } : null });
+  collectContactLeads(ce);
+  expect(ce.tierResults.find_mailbox.disposition).toBe(disposition);
+  expect(ce.tierResults.find_mailbox.profile).toBeFalsy();
+  const [card] = mergeEnrichment([reviewer], [{ ...reviewer, contactEnrichment: ce }]);
+  const stored = pruneCandidateForRoster(card);
+  expect(stored.email).toBeNull();
+  expect(stored.contactEnrichment.email).toBeNull();
+  expect(stored.contactEnrichment.emailPersistAllowed).toBe(false);
+  expect(stored.contactEnrichment.contactLeads.some(l => l.value.toLowerCase() === email)).toBe(visible);
+  if (visible) expect(stored.contactEnrichment.contactLeads[0]).toMatchObject({
+    value: email, rejectedReason: 'ownership_unconfirmed', persistable: false,
+  });
+  expect(card.hasCoauthorCOI).toBe(true);
+  expect(isCandidateSelectable(card)).toBe(false);
 });

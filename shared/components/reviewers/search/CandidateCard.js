@@ -678,13 +678,13 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
 
           <FindMailboxReview name={c.name} institution={c.suggestedInstitution} review={enr.tierResults?.find_mailbox || c.findProfileReview} />
 
-          {!identityUnverified && (
-            <ContactLeads
-              leads={enr.contactLeads}
-              hideValues={[email, website]}
-              onUse={!readOnly && canManage && onUseLead ? (lead) => onUseLead(candidate, lead) : undefined}
-            />
-          )}
+          <ContactLeads
+            leads={identityUnverified
+              ? enr.contactLeads?.filter(l => ['ownership_unconfirmed', 'profile_alternative'].includes(l.rejectedReason))
+              : enr.contactLeads}
+            hideValues={[email, website]}
+            onUse={!identityUnverified && !readOnly && canManage && onUseLead ? (lead) => onUseLead(candidate, lead) : undefined}
+          />
 
           {blocking && (
             <p

@@ -11,7 +11,11 @@ export default function FindMailboxReview({ name, institution, review }) {
       <p>{review.reason === 'missing_address'
         ? 'A profile lookup found a possible contact.'
         : review.reason === 'search_ownership'
-        ? 'The profile check did not confirm the original search address for this reviewer.'
+        ? ({
+          contested_hold: 'The contested address is held. Staff must resolve the conflict before using it.',
+          identity_conflict: 'The institution and research expertise conflict with the suggested identity. The address has been cleared.',
+          staff_review: 'Review the unconfirmed address in Possible contact leads.',
+        }[review.disposition] || 'The original search address needs verification.')
         : review.reason === 'orcid_institution_unconfirmed'
         ? 'The ORCID record could not be tied to the suggested institution.'
         : 'The publication affiliation differs from the suggested institution.'}
