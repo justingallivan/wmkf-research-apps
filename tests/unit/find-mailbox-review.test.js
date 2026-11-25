@@ -40,10 +40,12 @@ test('uses the suggested institution to fetch a corroborating profile and keeps 
   expect(ce.tierResults.find_mailbox.profile.email).toBe('mary.smith@mountain.edu');
   expect(ce.email).toBeNull();
 });
-test('resolved person and applicant lane retain existing behavior', async () => {
+test('applicant lane and institution-corroborated ORCID retain existing behavior', async () => {
   const ce = enrichment('orcid');
   await reviewFindMailbox({ ...candidate, isApplicantRecommended: true }, ce);
+  expect(ce.email).toBe(candidate.email);
   ce.identity.status = 'confirmed';
+  ce.tierResults.orcid.institutionCorroborated = true;
   await reviewFindMailbox(candidate, ce);
   expect(ce.email).toBe(candidate.email);
   expect(ce.tierResults.find_mailbox).toBeUndefined();
@@ -59,4 +61,13 @@ test.each([[false, 'mq7@mountain.edu'], [true, undefined]])('directory whitespac
   expect(ce.tierResults.find_mailbox.previousEmail).toBe(candidate.email);
   expect(ce.tierResults.find_mailbox.profile?.email).toBe(expectedEmail);
   expect(ce.emailPersistAllowed).toBe(false);
+});
+
+test('probable person identity cannot clear an institution-uncorroborated ORCID mailbox', async () => {
+  const ce = enrichment('orcid');
+  ce.identity.status = 'probable';
+  await reviewFindMailbox(candidate, ce);
+  const [card] = mergeEnrichment([candidate], [{ ...candidate, contactEnrichment: ce }]);
+  expect(card.email).toBeNull();
+  expect(isCandidateSelectable(card)).toBe(false);
 });
