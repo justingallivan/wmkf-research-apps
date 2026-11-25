@@ -222,6 +222,14 @@ describe('reviewer eligibility evidence', () => {
     });
   });
 
+  test.each([
+    ['Maria A. Cruz', 'Obituary for Professor Maria B. Cruz', 'Maria B. Cruz died in May.'],
+    ['Maria Cruz', 'Maria Cruz writes obituary for John Doe', 'Maria Cruz remembers John Doe, who died in May.'],
+  ])('does not bind a namesake or obituary writer to the death', (name, titleText, text) => {
+    expect(classifyEligibilityPage(name, { titleText, h1Texts: [titleText], text },
+      'https://university.edu/news', CHECKED_AT).status).toBe('unknown');
+  });
+
   test('provider failure leaves unknown and does not throw', async () => {
     const result = {
       name: 'Active Person',

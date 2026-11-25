@@ -35,6 +35,7 @@ import {
 } from '../../../lib/services/reviewer-institution-evidence-attestation';
 import { evaluateServerCandidateIndependentIdentity } from '../../../lib/services/reviewer-independent-identity-runtime';
 
+import { findDeceasedEvidence } from '../../../lib/services/contact-enrichment/find-deceased';
 import { lookupFindProfile } from '../../../lib/services/contact-enrichment/find-mailbox';
 
 const limiter = nextRateLimiter({ max: 10 });
@@ -658,6 +659,12 @@ export default async function handler(req, res) {
       const unverified = discoveryResults.unverified;
       for (let start = 0; start < unverified.length && Date.now() < lookupDeadline; start += 3) {
         await Promise.all(unverified.slice(start, start + 3).map(async candidate => {
+          const notice = await findDeceasedEvidence(candidate, { useSerpSearch: true,
+            credentials: { serpApiKey: process.env.SERP_API_KEY }, signal: deadlineController.signal, deadlineAt: lookupDeadline });
+          if (notice) {
+            Object.assign(candidate, { eligibilityStatus: notice.status, eligibilityReason: notice.reason, eligibilityEvidence: notice.evidence });
+            return;
+          }
           const review = await lookupFindProfile(candidate, {
             credentials: { serpApiKey: process.env.SERP_API_KEY },
             signal: deadlineController.signal,

@@ -46,6 +46,7 @@ jest.mock('../../lib/services/reviewer-identity-lookup', () => ({
 jest.mock('../../lib/services/contact-enrichment/find-mailbox', () => ({ lookupFindProfile: jest.fn() }));
 const { lookupFindProfile } = require('../../lib/services/contact-enrichment/find-mailbox');
 
+jest.mock('../../lib/services/contact-enrichment/find-deceased', () => ({ findDeceasedEvidence: jest.fn(async () => null) }));
 const mockDiscover = jest.fn(async () => ({
   verified: [],
   unverified: [
@@ -145,6 +146,26 @@ test('a failed publication match gets profile evidence while the relationship an
     expect(result.unverified[0]).toMatchObject({ verified: false, identityStatus: 'unresolved',
       hasCoauthorCOI: true, findProfileReview: { profile } });
     expect(result.unverified[0].email).toBeUndefined();
+  } finally {
+    if (originalKey === undefined) delete process.env.SERP_API_KEY;
+    else process.env.SERP_API_KEY = originalKey;
+  }
+});
+
+test('failed publication verification still screens eligibility before looking up an email', async () => {
+  const originalKey = process.env.SERP_API_KEY;
+  process.env.SERP_API_KEY = 'test';
+  try {
+    const { findDeceasedEvidence } = require('../../lib/services/contact-enrichment/find-deceased');
+    const evidence = { status: 'deceased', url: 'https://mountain.edu/memorial' };
+    findDeceasedEvidence.mockResolvedValueOnce({ status: 'deceased', reason: 'Official notice', evidence });
+    mockDiscover.mockResolvedValueOnce({ verified: [], discovered: [], coiDropped: [], stats: {},
+      unverified: [{ name: 'Morgan Reviewer', suggestedInstitution: 'Mountain College', verified: false }] });
+    const res = response();
+    await handler({ method: 'POST', body: { analysisResult: { proposalInfo: { keywords: '' }, reviewerSuggestions: [] },
+      options: { generateReasoning: false, useSerpSearch: true } } }, res);
+    expect(resultEvent(res).unverified[0]).toMatchObject({ eligibilityStatus: 'deceased', eligibilityEvidence: evidence });
+    expect(lookupFindProfile).not.toHaveBeenCalled();
   } finally {
     if (originalKey === undefined) delete process.env.SERP_API_KEY;
     else process.env.SERP_API_KEY = originalKey;

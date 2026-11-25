@@ -19,6 +19,10 @@
  * Mutation-proof: see the Session build report for the specific line flipped per assertion group
  * and the resulting failures (reverted after confirming).
  */
+jest.mock('../../lib/services/contact-enrichment/find-deceased', () => ({
+  findDeceasedEvidence: jest.fn(async () => null),
+}));
+const { findDeceasedEvidence } = require('../../lib/services/contact-enrichment/find-deceased');
 const { ContactEnrichmentService } = require('../../lib/services/contact-enrichment-service');
 const { ContactParser } = require('../../lib/utils/contact-parser');
 const { ORCIDService } = require('../../lib/services/orcid-service');
@@ -69,6 +73,19 @@ describe('Tier 0 — affiliation-embedded email', () => {
     expect(orcidSpy).not.toHaveBeenCalled();
     expect(claudeSpy).not.toHaveBeenCalled();
     expect(serpSpy).not.toHaveBeenCalled();
+  });
+
+  test('a Find memorial blocks persistence even when the affiliation supplies an email', async () => {
+    const evidence = { url: 'https://example.edu/in-memoriam/alex-quinn' };
+    findDeceasedEvidence.mockResolvedValueOnce({ status: 'deceased', reason: 'Institutional memorial', evidence });
+    const out = await ContactEnrichmentService.enrichCandidate(
+      { name: 'Alex Quinn', suggestedInstitution: 'Example University',
+        affiliation: 'Example University. Electronic address: quinn@example.edu', publications: [] },
+      { useSerpSearch: true, credentials: { serpApiKey: 'test' }, persist: true },
+    );
+    expect(out.eligibilityStatus).toBe('deceased');
+    expect(out.contactEnrichment).toMatchObject({ eligibilityStatus: 'deceased', eligibilityEvidence: evidence });
+    expect(ContactEnrichmentService.saveToDatabase).not.toHaveBeenCalled();
   });
 
   test('not found (no affiliation) -> falls through to Tier 1', async () => {
