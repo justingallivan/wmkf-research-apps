@@ -747,7 +747,7 @@ export function mergeEnrichment(candidates, enrichmentResults) {
       // (Codex P2#1.)
       hasInstitutionCOI: e.coiRecomputed ? !!e.hasInstitutionCOI : c.hasInstitutionCOI,
       institutionCOIDetails: sanitizeInstitutionCOIDetails(e.coiRecomputed ? e.institutionCOIDetails : c.institutionCOIDetails),
-      email: e.email || c.email,
+      email: e.tierResults?.find_mailbox ? e.email : (e.email || c.email),
       // Defensive: a document-file URL (e.g. a paper PDF) must never ride through
       // the merge as a website. Sanitized at ingestion already; re-guarded here.
       website: ContactParser.sanitizeWebsiteForCandidate(e.website || c.website, c.name),

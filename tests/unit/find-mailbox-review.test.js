@@ -1,0 +1,62 @@
+/** @jest-environment node */
+jest.mock('../../lib/utils/safe-fetch.js', () => ({
+  ...jest.requireActual('../../lib/utils/safe-fetch.js'),
+  safeFetchInstitutionPage: jest.fn(),
+}));
+const { reviewFindMailbox } = require('../../lib/services/contact-enrichment/find-mailbox');
+const { OpenAlexService } = require('../../lib/services/openalex-service');
+const { SerpContactService } = require('../../lib/services/serp-contact-service');
+const { safeFetchInstitutionPage } = require('../../lib/utils/safe-fetch.js');
+const { mergeEnrichment, isCandidateSelectable } = require('../../shared/components/reviewers/reviewer-search-logic');
+
+const candidate = { name: 'Mary Smith', affiliation: 'Department of Medicine, Aster Hospital',
+  suggestedInstitution: 'Mountain College', email: 'wrong@aster.example' };
+function enrichment(source) {
+  return { email: candidate.email, emailSource: source, emailIsRecent: true, emailPersistAllowed: true,
+    identity: { status: 'unresolved' }, tierResults: { orcid: { institutionCorroborated: false } } };
+}
+afterEach(() => { jest.restoreAllMocks(); safeFetchInstitutionPage.mockReset(); });
+
+test.each(['orcid', 'scholarly_multi'])('a contradictory %s result stays off the merged card', async source => {
+  const ce = enrichment(source);
+  await reviewFindMailbox(candidate, ce);
+  expect(ce.email).toBeNull();
+  expect(ce.emailPersistAllowed).toBe(false);
+  expect(ce.contactLeads[0]).toMatchObject({ value: candidate.email, persistable: false });
+  const [card] = mergeEnrichment([candidate], [{ name: candidate.name, contactEnrichment: ce }]);
+  expect(card.email).toBeNull();
+  expect(isCandidateSelectable(card)).toBe(false);
+});
+test('uses the suggested institution to fetch a corroborating profile and keeps the result for staff review', async () => {
+  const ce = enrichment('scholarly_multi');
+  jest.spyOn(OpenAlexService, 'searchInstitutions').mockResolvedValue([{ displayName: 'Mountain College', domain: 'mountain.edu' }]);
+  jest.spyOn(SerpContactService, 'searchOrganicResults').mockResolvedValue([
+    { link: 'https://other.example/namesake' }, { link: 'https://mountain.edu/people/smith' },
+  ]);
+  safeFetchInstitutionPage.mockResolvedValue({ ok: true, text: '<h1>Mary Smith</h1>Email mary.smith@mountain.edu' });
+  await reviewFindMailbox(candidate, ce, { useSerpSearch: true, credentials: { serpApiKey: 'test' } });
+  expect(OpenAlexService.searchInstitutions).toHaveBeenCalledWith('Mountain College', expect.anything());
+  expect(safeFetchInstitutionPage).toHaveBeenCalledTimes(1);
+  expect(ce.tierResults.find_mailbox.profile.email).toBe('mary.smith@mountain.edu');
+  expect(ce.email).toBeNull();
+});
+test('resolved person and applicant lane retain existing behavior', async () => {
+  const ce = enrichment('orcid');
+  await reviewFindMailbox({ ...candidate, isApplicantRecommended: true }, ce);
+  ce.identity.status = 'confirmed';
+  await reviewFindMailbox(candidate, ce);
+  expect(ce.email).toBe(candidate.email);
+  expect(ce.tierResults.find_mailbox).toBeUndefined();
+});
+
+test.each([[false, 'mq7@mountain.edu'], [true, undefined]])('directory whitespace is normalized and ambiguous adjacent mailboxes stay held (adjacent=%s)', async (adjacent, expectedEmail) => {
+  const ce = enrichment('orcid');
+  jest.spyOn(OpenAlexService, 'searchInstitutions').mockResolvedValue([{ displayName: 'Mountain College', domain: 'mountain.edu' }]);
+  jest.spyOn(SerpContactService, 'searchOrganicResults').mockResolvedValue([{ link: 'https://mountain.edu/staff' }]);
+  safeFetchInstitutionPage.mockResolvedValue({ ok: true, text:
+    '<h3>Mary Smith</h3>' + ' '.repeat(300) + '<p>Email: mq7@mountain.edu</p>' + (adjacent ? '<h3>Jane Jones</h3><p>Email: jj5@mountain.edu</p>' : '') });
+  await reviewFindMailbox(candidate, ce, { useSerpSearch: true, credentials: { serpApiKey: 'test' } });
+  expect(ce.tierResults.find_mailbox.previousEmail).toBe(candidate.email);
+  expect(ce.tierResults.find_mailbox.profile?.email).toBe(expectedEmail);
+  expect(ce.emailPersistAllowed).toBe(false);
+});

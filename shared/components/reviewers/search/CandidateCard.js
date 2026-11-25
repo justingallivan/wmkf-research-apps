@@ -4,6 +4,7 @@
 import { useState, useEffect, useRef, useId } from 'react';
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
 import ContactLeads from '../ContactLeads';
+import FindMailboxReview from '../FindMailboxReview';
 import { Button } from '../../Layout';
 import {
   getCandidateCardStatus,
@@ -674,6 +675,8 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
               </div>
             </div>
           </details>
+
+          <FindMailboxReview name={c.name} institution={c.suggestedInstitution} review={enr.tierResults?.find_mailbox} />
 
           {!identityUnverified && (
             <ContactLeads

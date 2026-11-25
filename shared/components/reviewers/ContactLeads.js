@@ -16,6 +16,7 @@ const SOURCE_LABELS = {
   serp_search: 'Google search',
   institution_page: 'Institution page',
   orcid: 'ORCID',
+  scholarly_multi: 'Publication bylines',
   pubmed: 'PubMed',
   manual_probe: 'manual probe',
   // S387: contact carried over from a superseded duplicate roster row (see
@@ -29,6 +30,8 @@ export function leadSourceLabel(source) {
 }
 
 const REJECT_REASON_TEXT = {
+  orcid_institution_unconfirmed: 'Verify the ORCID record against the intended reviewer’s institutional profile.',
+  publication_institution_mismatch: 'The publications identify a different institution. Verify the researcher before using the address.',
   verified_domain_contradiction:
     'Found, but the email’s domain didn’t match this person’s verified institution — likely a different person. Verify before use.',
   name_mismatch:
@@ -112,7 +115,7 @@ function LeadRow({ lead, onUse }) {
       {/* Slice 4: manage-only promotion. Sets the value as a MANUAL contact —
           stamped manual provenance, so the invite flow requires a quick check
           and explicit per-recipient acknowledgement before sending. */}
-      {onUse && (
+      {onUse && !['orcid_institution_unconfirmed', 'publication_institution_mismatch'].includes(lead.rejectedReason) && (
         <button
           type="button"
           onClick={() => onUse(lead)}

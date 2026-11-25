@@ -1,0 +1,27 @@
+import { buildGoogleSearchUrl } from '../../../lib/utils/google-search-url';
+
+export default function FindMailboxReview({ name, institution, review }) {
+  if (!review) return null;
+  const pages = Array.isArray(review.pages)
+    ? review.pages.filter(url => typeof url === 'string' && /^https:\/\//i.test(url) && URL.canParse(url))
+    : [];
+  return (
+    <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
+      <strong>Verify the reviewer’s contact</strong>
+      <p>{review.reason === 'orcid_institution_unconfirmed'
+        ? 'The ORCID record could not be tied to the suggested institution.'
+        : 'The publication affiliation differs from the suggested institution.'}
+        {' '}Find suggested {name} at {institution}.</p>
+      {typeof review.previousEmail === 'string' && <p>The original lookup returned {review.previousEmail}. Its ownership needs verification.</p>}
+      {review.profile && <p>The institutional page lists {review.profile.email}. Check ownership and current use before inviting.</p>}
+      {pages.map(url => (
+        <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="mr-3 underline">
+          {url === review.profile?.sourceUrl ? 'Check address on ' : 'Review page on '}{new URL(url).hostname}
+        </a>
+      ))}
+      <a href={buildGoogleSearchUrl(name, institution)} target="_blank" rel="noopener noreferrer" className="underline">
+        Find an institutional profile
+      </a>
+    </div>
+  );
+}
