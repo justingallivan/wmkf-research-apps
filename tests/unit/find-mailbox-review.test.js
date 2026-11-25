@@ -71,3 +71,29 @@ test('probable person identity cannot clear an institution-uncorroborated ORCID 
   expect(card.email).toBeNull();
   expect(isCandidateSelectable(card)).toBe(false);
 });
+
+test.each([
+  ['serp_search', 'Mary.Smith@mountain.edu', 'mary.smith@mountain.edu', true],
+  ['search_contested', 'coordinator@mountain.edu', 'mary.smith@mountain.edu', false],
+  ['claude_search', 'press@mountain.edu', undefined, false],
+])('checks ownership of a %s primary even with confirmed reviewer identity', async (source, email, expected, retained) => {
+  const ce = { ...enrichment(source), email, identity: { status: 'confirmed' }, emailPersistAllowed: false };
+  const reviewer = { ...candidate, email, hasCoauthorCOI: true };
+  jest.spyOn(OpenAlexService, 'searchInstitutions').mockResolvedValue([{ displayName: 'Mountain College', domain: 'mountain.edu' }]);
+  jest.spyOn(SerpContactService, 'searchOrganicResults').mockResolvedValue([{ link: 'https://mountain.edu/mary' }]);
+  const text = expected ? '<h1>Mary Smith</h1>Email mary.smith@mountain.edu' :
+    '<h1>Mary Smith</h1>Media inquiries: press@mountain.edu';
+  safeFetchInstitutionPage.mockResolvedValue({ ok: true, text });
+  await reviewFindMailbox(reviewer, ce, { useSerpSearch: true, credentials: { serpApiKey: 'test' } });
+  if (retained) {
+    expect(ce.tierResults.find_primary_ownership.email).toBe(expected);
+    expect(ce.tierResults.find_mailbox).toBeUndefined();
+  } else {
+    expect(ce.tierResults.find_mailbox.previousEmail).toBe(email);
+    expect(ce.tierResults.find_mailbox.profile?.email).toBe(expected);
+  }
+  expect(ce.emailPersistAllowed).toBe(false);
+  const [card] = mergeEnrichment([reviewer], [{ ...reviewer, contactEnrichment: ce }]);
+  expect(card.hasCoauthorCOI).toBe(true);
+  expect(card.email).toBe(retained ? email : null);
+});
