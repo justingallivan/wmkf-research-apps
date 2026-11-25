@@ -127,3 +127,44 @@ test.each([
   expect(card.hasCoauthorCOI).toBe(true);
   expect(isCandidateSelectable(card)).toBe(false);
 });
+
+describe('contact ownership on a current institution page', () => {
+  const { findOwnedProfileEmail, applyOwnedFindProfile } = require('../../lib/services/contact-enrichment/find-profile-ownership');
+  const { getCandidateEmailReadiness } = require('../../shared/components/reviewers/reviewer-search-logic');
+  const reviewer = { name: 'Mary Smith', hasCoauthorCOI: true };
+  const url = 'https://mountain.edu/faculty/mary-smith';
+  const check = (html, email) => findOwnedProfileEmail(reviewer, html, url, 'mountain.edu', email);
+
+  test('a named faculty profile can clear contact while the coauthor hold survives merge', () => {
+    const profile = check('<h1>Mary Smith</h1><p>Email: msmith@mountain.edu</p>');
+    const ce = { tierResults: {} };
+    expect(applyOwnedFindProfile(reviewer, ce, {profile})).toBe(true);
+    const [card] = mergeEnrichment([reviewer], [{ ...reviewer, contactEnrichment: ce }]);
+    expect(getCandidateEmailReadiness(card).action).toBe('ready');
+    expect(card.hasCoauthorCOI).toBe(true);
+    expect(isCandidateSelectable(card)).toBe(false);
+    expect(applyOwnedFindProfile(reviewer, { ...ce, addressConflictPending: true }, {profile})).toBe(false);
+  });
+
+  test.each([
+    '<h1>Mary Smith lab</h1><h2>Mike Smith</h2>Email msmith@mountain.edu',
+    '<h3>Mary Smith</h3> ms1@mountain.edu <h3>Mary Smith</h3> ms2@mountain.edu',
+    '<h3>Mary Smith</h3> helpdesk@mountain.edu',
+    '<h1>Mary Smith</h1><a href="mailto:other@mountain.edu">mary.smith@mountain.edu</a>',
+    '<h1>Mary Smith</h1>Mary Smith left Mountain College for Sunshine University in 2021. Email: mary.smith@mountain.edu',
+  ])('ambiguous, shared, stale and conflicting page evidence abstain', html => {
+    expect(check(html)).toBeNull();
+  });
+
+  test('a previously unconfirmed search address can be corroborated by the encoded directory mailbox', async () => {
+    const email = 'msmith@mountain.edu';
+    const key = 0x32;
+    const encoded = Buffer.from([key, ...Array.from(email, c => c.charCodeAt(0) ^ key)]).toString('hex');
+    const ce = {email, emailSource:'serp_search', tierResults:{}};
+    jest.spyOn(OpenAlexService, 'searchInstitutions').mockResolvedValue([{displayName:'Mountain College', domain:'mountain.edu'}]);
+    jest.spyOn(SerpContactService, 'searchOrganicResults').mockResolvedValue([{link:url}]);
+    safeFetchInstitutionPage.mockResolvedValue({ok:true, text:'<h1>Mary Smith</h1>Email: <span data-cfemail="'+encoded+'">protected</span>'});
+    await reviewFindMailbox({...reviewer, suggestedInstitution:'Mountain College'}, ce, {useSerpSearch:true, credentials:{serpApiKey:'test'}});
+    expect(ce).toMatchObject({email, emailSource:'institution_page', emailPersistAllowed:true});
+  });
+});

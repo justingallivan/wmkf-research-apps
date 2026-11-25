@@ -36,6 +36,7 @@ import {
 import { evaluateServerCandidateIndependentIdentity } from '../../../lib/services/reviewer-independent-identity-runtime';
 
 import { findDeceasedEvidence } from '../../../lib/services/contact-enrichment/find-deceased';
+import { applyOwnedFindProfile } from '../../../lib/services/contact-enrichment/find-profile-ownership';
 import { lookupFindProfile } from '../../../lib/services/contact-enrichment/find-mailbox';
 
 const limiter = nextRateLimiter({ max: 10 });
@@ -670,7 +671,12 @@ export default async function handler(req, res) {
             signal: deadlineController.signal,
             deadlineAt: lookupDeadline,
           });
-          if (review.profile) candidate.findProfileReview = { ...review, reason: 'missing_address' };
+          const contact = { ...candidate.contactEnrichment, tierResults: { ...candidate.contactEnrichment?.tierResults } };
+          if (applyOwnedFindProfile(candidate, contact, review)) {
+            candidate.email = contact.email;
+            candidate.emailSource = contact.emailSource;
+            candidate.contactEnrichment = contact;
+          } else if (review.profile) candidate.findProfileReview = { ...review, reason: 'missing_address' };
         }));
       }
       deadlineController.signal.throwIfAborted();

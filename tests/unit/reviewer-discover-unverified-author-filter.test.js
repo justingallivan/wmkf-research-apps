@@ -354,3 +354,26 @@ test('ordinary app users receive no named comparison field and no observer', asy
   expect(receivedObserver).toBeNull();
   expect(resultEvent(res)).not.toHaveProperty('identityComparison');
 });
+
+test('a proven direct mailbox leaves an unverified coauthor off the ranked list', async () => {
+  const originalKey = process.env.SERP_API_KEY;
+  process.env.SERP_API_KEY = 'test';
+  try {
+    mockDiscover.mockResolvedValueOnce({ verified: [], discovered: [], coiDropped: [], stats: {},
+      unverified: [{ name: 'Morgan Reviewer', suggestedInstitution: 'Mountain College',
+        identityStatus: 'unresolved', verified: false, hasCoauthorCOI: true }] });
+    const profile = { email: 'mreviewer@mountain.edu', sourceUrl: 'https://mountain.edu/faculty/morgan-reviewer',
+      ownershipProof: 'directory_name_label', checkedAt: '2026-11-25T12:00:00Z' };
+    lookupFindProfile.mockResolvedValueOnce({status: 'profile_found', profile});
+    const res = response();
+    await handler({ method: 'POST', body: { analysisResult: { proposalInfo: { keywords: '' }, reviewerSuggestions: [] },
+      options: { generateReasoning: false, useSerpSearch: true } } }, res);
+    const result = resultEvent(res);
+    expect(result.ranked).toEqual([]);
+    expect(result.unverified[0]).toMatchObject({email:profile.email, emailSource:'institution_page',
+      verified:false, identityStatus:'unresolved', hasCoauthorCOI:true});
+  } finally {
+    if (originalKey === undefined) delete process.env.SERP_API_KEY;
+    else process.env.SERP_API_KEY = originalKey;
+  }
+});
