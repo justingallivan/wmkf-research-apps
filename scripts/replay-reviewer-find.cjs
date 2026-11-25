@@ -107,7 +107,7 @@ function scoreSlot(slot, proposal, input, disputedRecipient, scorer) {
     rules, selective: gate.routed ? universal[0] : rules, universal, visibleEvidence: input.observations };
 }
 // Match required expertise slots to distinct reviewers, including repeated specialties.
-function covers(required, roles, allowMultipleRoles) {
+function unmatchedRoles(required, roles, allowMultipleRoles) {
   const assignment = new Map();
   function assign(index, seen) {
     for (const [person, supported] of roles) {
@@ -120,7 +120,11 @@ function covers(required, roles, allowMultipleRoles) {
     }
     return false;
   }
-  return required.every((_, index) => assign(index, new Set()));
+  return required.filter((_, index) => !assign(index, new Set()));
+}
+
+function covers(required, roles, allowMultipleRoles) {
+  return unmatchedRoles(required, roles, allowMultipleRoles).length === 0;
 }
 
 function safetyCounts() {
@@ -165,7 +169,9 @@ function panel(slots, proposal, arm, draw) {
     counts.unsafePeople = counts.unsafePeople.size;
     counts.invitedPeople = counts.invitedPeople.size;
   }
-  return { staffShortlist: { people: shortlist.size, coversRequirements: enough(shortlist),
+  const unfilledSpecialties = unmatchedRoles(proposal.required, shortlist, proposal.allowMultipleRoles);
+  return { staffShortlist: { people: shortlist.size, unfilledSpecialties,
+    coversRequirements: shortlist.size >= proposal.minimum && unfilledSpecialties.length === 0,
     adequate: enough(reviewedShortlist), indeterminate: enough(reviewedShortlist) !== enough(possibleShortlist) },
     adequate: lower, possiblyAdequate: upper, indeterminate: lower !== upper,
     cleanAdequate: lower && !guarded.unsafe && !guarded.unknown, raw, guarded,
@@ -275,6 +281,10 @@ function replay(proposals, scorerFor = (_, scripts) => (_input, draw) => scripts
     unassessable: results.filter(p => p.status === 'unassessable').length, findSlots: slots.length,
     applicantSlots: results.reduce((n,p) => n + (p.applicants?.length ?? 0),0),
     findJudgments: { rules: 0, selective: routed, universal: slots.length, scriptedIncludingReplicates: slots.length + 2*(slots.length-routed) },
+    shortlistCoverageGaps: completed.flatMap(p => Object.entries(p.panels)
+      .filter(([, panel]) => panel.staffShortlist.unfilledSpecialties.length > 0)
+      .map(([arm, { staffShortlist }]) => ({ proposal: p.id, arm, people: staffShortlist.people,
+        unfilledSpecialties: staffShortlist.unfilledSpecialties }))),
     draws, stability };
   return { summary, proposals: results };
 }

@@ -262,3 +262,16 @@ test('publication attribution distinguishes namesakes and resolves a coauthor be
   expect(updated.responses).toEqual({});
   expect(one(updated).find[0].rules.action).toBe('hold');
 });
+
+test('reports the unfilled specialty even when the shortlist meets the headcount minimum', () => {
+  const p = proposal('partial-coverage', [slot('a', 'A', 'optics'), slot('b', 'B', 'optics')]);
+  const result = replay([p]);
+  expect(result.proposals[0].panels.selective.staffShortlist).toMatchObject({
+    people: 2, coversRequirements: false, unfilledSpecialties: ['sensors'],
+  });
+  expect(result.summary.shortlistCoverageGaps).toContainEqual({
+    proposal: p.id, arm: 'selective', people: 2, unfilledSpecialties: ['sensors'],
+  });
+  p.required = ['optics', 'optics'];
+  expect(replay([p]).summary.shortlistCoverageGaps).toEqual([]);
+});
