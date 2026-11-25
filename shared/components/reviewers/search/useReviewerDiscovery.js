@@ -136,6 +136,7 @@ export default function useReviewerDiscovery({
           excludedNames: effectiveExcluded,
           referredSeeds,
           options: {
+            useSerpSearch: true,
             searchPubmed: searchSources.pubmed,
             searchArxiv: searchSources.arxiv,
             searchBiorxiv: searchSources.biorxiv,

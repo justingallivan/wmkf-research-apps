@@ -676,7 +676,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
             </div>
           </details>
 
-          <FindMailboxReview name={c.name} institution={c.suggestedInstitution} review={enr.tierResults?.find_mailbox} />
+          <FindMailboxReview name={c.name} institution={c.suggestedInstitution} review={enr.tierResults?.find_mailbox || c.findProfileReview} />
 
           {!identityUnverified && (
             <ContactLeads

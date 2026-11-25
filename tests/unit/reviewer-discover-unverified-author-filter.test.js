@@ -43,6 +43,9 @@ jest.mock('../../lib/services/reviewer-identity-lookup', () => ({
   lookupReviewerIdentity: jest.fn(),
 }));
 
+jest.mock('../../lib/services/contact-enrichment/find-mailbox', () => ({ lookupFindProfile: jest.fn() }));
+const { lookupFindProfile } = require('../../lib/services/contact-enrichment/find-mailbox');
+
 const mockDiscover = jest.fn(async () => ({
   verified: [],
   unverified: [
@@ -122,6 +125,30 @@ test('filters PI and co-investigator name variants before emitting unverified su
   const result = resultEvent(res);
   expect(result).not.toBeNull();
   expect(result.unverified.map((candidate) => candidate.name)).toEqual(['Morgan Reviewer']);
+});
+
+test('a failed publication match gets profile evidence while the relationship and identity holds persist', async () => {
+  const originalKey = process.env.SERP_API_KEY;
+  process.env.SERP_API_KEY = 'test';
+  try {
+    mockDiscover.mockResolvedValueOnce({ verified: [], discovered: [], coiDropped: [], stats: {},
+      unverified: [{ name: 'Morgan Reviewer', suggestedInstitution: 'Mountain College',
+        identityStatus: 'unresolved', verified: false, hasCoauthorCOI: true }] });
+    const profile = { email: 'morgan@mountain.edu', sourceUrl: 'https://mountain.edu/morgan' };
+    lookupFindProfile.mockResolvedValueOnce({ status: 'profile_found', pages: [profile.sourceUrl], profile });
+    const res = response();
+    await handler({ method: 'POST', body: { analysisResult: { proposalInfo: { keywords: '' }, reviewerSuggestions: [] },
+      options: { generateReasoning: false, useSerpSearch: true } } }, res);
+    const result = resultEvent(res);
+    expect(lookupFindProfile).toHaveBeenCalledTimes(1);
+    expect(result.ranked).toEqual([]);
+    expect(result.unverified[0]).toMatchObject({ verified: false, identityStatus: 'unresolved',
+      hasCoauthorCOI: true, findProfileReview: { profile } });
+    expect(result.unverified[0].email).toBeUndefined();
+  } finally {
+    if (originalKey === undefined) delete process.env.SERP_API_KEY;
+    else process.env.SERP_API_KEY = originalKey;
+  }
 });
 
 test('exact-off omits dormant institution evidence from the incumbent SSE DTO', async () => {

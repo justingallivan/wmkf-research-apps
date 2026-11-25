@@ -35,6 +35,8 @@ import {
 } from '../../../lib/services/reviewer-institution-evidence-attestation';
 import { evaluateServerCandidateIndependentIdentity } from '../../../lib/services/reviewer-independent-identity-runtime';
 
+import { lookupFindProfile } from '../../../lib/services/contact-enrichment/find-mailbox';
+
 const limiter = nextRateLimiter({ max: 10 });
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -650,6 +652,22 @@ export default async function handler(req, res) {
       : { resolved: false, reason: 'no_request_id' };
 
     verifiedWithCOI = withProvenanceList(verifiedWithCOI);
+    if (options.useSerpSearch === true && process.env.SERP_API_KEY) {
+      // Leave time to emit the discovery result even when faculty sites respond slowly.
+      const lookupDeadline = deadlineAt - 5000;
+      const unverified = discoveryResults.unverified;
+      for (let start = 0; start < unverified.length && Date.now() < lookupDeadline; start += 3) {
+        await Promise.all(unverified.slice(start, start + 3).map(async candidate => {
+          const review = await lookupFindProfile(candidate, {
+            credentials: { serpApiKey: process.env.SERP_API_KEY },
+            signal: deadlineController.signal,
+            deadlineAt: lookupDeadline,
+          });
+          if (review.profile) candidate.findProfileReview = { ...review, reason: 'missing_address' };
+        }));
+      }
+      deadlineController.signal.throwIfAborted();
+    }
     let unverifiedWithProvenance = withProvenanceList(discoveryResults.unverified);
     enhancedDiscovered = withProvenanceList(enhancedDiscovered);
     let rankedWithProvenance = withProvenanceList(rankedCandidates);

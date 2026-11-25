@@ -8,7 +8,9 @@ export default function FindMailboxReview({ name, institution, review }) {
   return (
     <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
       <strong>Verify the reviewer’s contact</strong>
-      <p>{review.reason === 'orcid_institution_unconfirmed'
+      <p>{review.reason === 'missing_address'
+        ? 'A profile lookup found a possible contact.'
+        : review.reason === 'orcid_institution_unconfirmed'
         ? 'The ORCID record could not be tied to the suggested institution.'
         : 'The publication affiliation differs from the suggested institution.'}
         {' '}Find suggested {name} at {institution}.</p>
