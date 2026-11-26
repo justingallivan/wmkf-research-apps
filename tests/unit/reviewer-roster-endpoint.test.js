@@ -564,6 +564,28 @@ describe('POST recordSurfaced', () => {
     });
   });
 
+  it.each([null, 'competing@example.edu'])('retains contact-only authority and relationship holds on refresh with %s', async (email) => {
+    const incoming = { name: 'Ordinary Find Reviewer', email };
+    const candidateKey = reviewerCandidateKey(incoming);
+    const verified = 'staff-confirmed@example.edu';
+    store.findCandidatesByKeys.mockResolvedValueOnce([{
+      candidateKey, email: verified, emailSource: 'manual', emailPersistAllowed: true,
+      addressTrustReceipt: { personConfirmed: true, email: verified },
+      manualContactFields: ['email'], hasCoauthorCOI: true, coauthorCOIStrength: 'likely',
+      coauthorships: [{ title: 'Existing work' }], hasInstitutionCOI: true,
+      rosterUpdatedAt: 'reviewed-revision',
+    }]);
+    await handler({ method: 'POST', body: { requestId: REQ, candidates: [incoming] } }, res());
+    const [, [row], options] = store.recordSurfaced.mock.calls[0];
+    expect(row).toMatchObject({
+      email: verified, hasCoauthorCOI: true, hasInstitutionCOI: true,
+      coauthorships: [{ title: 'Existing work' }], addressVerificationRequired: Boolean(email),
+      contactEnrichment: { email: verified, addressVerificationRequired: Boolean(email) },
+    });
+    expect(row.pdIdentityConfirmed).toBeFalsy();
+    expect(options.revisions.get(candidateKey)).toBe('reviewed-revision');
+  });
+
   it('preserves stored address blocks without carrying email persistence authority to a resurfaced card', async () => {
     const resurfaced = {
       name: 'Blocked Reviewer',

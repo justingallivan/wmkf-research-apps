@@ -396,6 +396,16 @@ test('already-ready provenance is preserved instead of being relabeled staff_ver
   expect(update).not.toHaveBeenCalled();
 });
 
+test('rejects a stale Find card before a staff address save', async () => {
+  findCandidatesByKeys.mockResolvedValueOnce([{ rosterStatus: 'active', rosterUpdatedAt: 'newer' }]);
+  const result = await verifyPersonAndAddress({
+    requestId: REQUEST_ID, candidateKey: 'candidate:ordinary', expectedRevision: 'older',
+    email: 'reviewer@example.edu', evidenceType: 'institution_page',
+  });
+  expect(result.code).toBe('candidate_stale');
+  expect(attestAddress).not.toHaveBeenCalled();
+});
+
 test('roster verification carries the complete verified contact into the atomic attestation write', async () => {
   const candidateKey = 'candidate:tatiana';
   const verifiedContact = {
@@ -407,6 +417,7 @@ test('roster verification carries the complete verified contact into the atomic 
     name: 'Tatiana Kutateladze',
     email: 'tatiana@example.edu',
     rosterStatus: 'active',
+    rosterUpdatedAt: 'current-revision',
   }]);
   attestAddress.mockResolvedValueOnce({
     receiptId: 'receipt-current',
@@ -436,6 +447,7 @@ test('roster verification carries the complete verified contact into the atomic 
     evidenceUrl: verifiedContact.website,
     note: undefined,
     verifiedContact,
+    expectedRevision: 'current-revision',
     actorProfileId: 'profile-1',
     actorSystemUserId: 'system-1',
   });

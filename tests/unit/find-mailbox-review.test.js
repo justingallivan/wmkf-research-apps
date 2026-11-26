@@ -168,3 +168,20 @@ describe('contact ownership on a current institution page', () => {
     expect(ce).toMatchObject({email, emailSource:'institution_page', emailPersistAllowed:true});
   });
 });
+
+test.each([
+  ['staff_review', ['current@school.edu'], true],
+  ['staff_review', ['current@school.edu', 'other@school.edu'], false],
+  ['contested_hold', ['current@school.edu'], false],
+])('renders the saved address only for the resolved lead set (%s, %j)', (disposition, addresses, resolved) => {
+  const React = require('react');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const Review = require('../../shared/components/reviewers/FindMailboxReview').default;
+  const markup = renderToStaticMarkup(React.createElement(Review, {
+    name: 'Ordinary Find Reviewer', institution: 'School', verifiedEmail: 'current@school.edu',
+    review: { reason: 'search_ownership', disposition },
+    leads: addresses.map(value => ({ type: 'email', value })),
+  }));
+  expect(markup.includes('Staff verified')).toBe(resolved);
+  expect(markup.includes('Verify the reviewer')).toBe(!resolved);
+});

@@ -308,6 +308,16 @@ excluded no-ops become `blocked`; the roster does not govern the Dataverse
 engagement from Dataverse as a read-only overlay and does not rewrite either
 store.
 
+The ordinary Find roster POST reads the current revision for each candidate key.
+Its upsert compares that revision when refreshing existing rows. A delayed
+refresh cannot overwrite a newer staff save or recreate a row deleted since the
+read. A same-key refresh retains the staff-attested primary and existing
+relationship flags omitted from the incoming card. A competing primary requires
+address review. An unanchored candidate can acquire a different key when the
+email changes. The new key does not inherit the prior receipt. This contract
+was exercised against temporary Postgres rows and a marked sandbox clone on
+November 26, 2026.
+
 ## Migration disposition / gotchas
 
 - Active/saved growth is bounded by a per-request row cap (v1). Durable excluded/ineligible/COI-ledger rows are not cap-evicted and therefore remain unbounded until the tracked TTL cleanup for closed requests is implemented (mirror `DatabaseService.cleanupExpiredCache`).

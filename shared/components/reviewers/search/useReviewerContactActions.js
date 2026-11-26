@@ -142,6 +142,7 @@ export default function useReviewerContactActions({
         requestId,
         candidateKey: key,
         action: 'verify_person_and_address',
+        expectedRevision: cand.rosterUpdatedAt || undefined,
         email: updates.email,
         // Exact-person verification covers every field used by the promotion
         // confirmation gate. The server stores these fields and renews the

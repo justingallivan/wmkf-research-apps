@@ -71,6 +71,7 @@ export default async function handler(req, res) {
           suggestionId,
           email: req.body?.email,
           verifiedContact: req.body?.verifiedContact,
+          expectedRevision: req.body?.expectedRevision,
           evidenceType: req.body?.evidenceType,
           evidenceUrl: req.body?.evidenceUrl,
           note: req.body?.note,

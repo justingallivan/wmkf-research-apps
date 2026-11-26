@@ -1,7 +1,15 @@
 import { buildGoogleSearchUrl } from '../../../lib/utils/google-search-url';
 
-export default function FindMailboxReview({ name, institution, review }) {
+export default function FindMailboxReview({ name, institution, review, verifiedEmail, leads }) {
   if (!review) return null;
+  if (verifiedEmail && review.reason === 'search_ownership' && review.disposition === 'staff_review') {
+    const emails = (Array.isArray(leads) ? leads : []).filter(lead => lead?.type === 'email');
+    const matches = value => typeof value === 'string' && value.trim().toLowerCase() === verifiedEmail.toLowerCase();
+    if (emails.length && emails.every(lead => matches(lead.value))
+        && (!review.profile || matches(review.profile.email))) {
+      return <p className="mt-3 text-sm">Staff verified {verifiedEmail}.</p>;
+    }
+  }
   const pages = Array.isArray(review.pages)
     ? review.pages.filter(url => typeof url === 'string' && /^https:\/\//i.test(url) && URL.canParse(url))
     : [];
