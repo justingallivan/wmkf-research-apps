@@ -24,10 +24,7 @@ const {
 const {
   safeFetchInstitutionPage
 } = require('../lib/utils/safe-fetch');
-const {
-  getCandidateEmailReadiness,
-  mergeEnrichment
-} = require('../shared/components/reviewers/reviewer-search-logic');
+const { project } = require('./lib/find-replay-contact-decision.cjs');
 const {
   strongInstitutionDisplayMatch
 } = require('../lib/services/contact-enrichment/domain-evidence');
@@ -134,17 +131,6 @@ const providers = {
     });
   }
 };
-function project(candidate, contact) {
-  const [c] = mergeEnrichment([candidate], [{
-    ...candidate,
-    contactEnrichment: contact
-  }]);
-  return {
-    primary: c.email || null,
-    action: getCandidateEmailReadiness(c).action,
-    holds: Object.fromEntries(['manualContactFields', 'addressChoice', 'addressTrustReceipt', 'needsIdentification', 'verificationStatus', 'identityStatus', 'eligibilityStatus', 'hasCoauthorCOI', 'hasInstitutionCOI', 'institutionCOIDetails', 'addressConflictPending', 'addressVerificationRequired', 'conflictRecordUnavailable'].map(k => [k, c[k] ?? null]))
-  };
-}
 async function one(file) {
   const out = path.join(dest, file);
   const input = fs.readFileSync(path.join(directory, 'inputs', file));

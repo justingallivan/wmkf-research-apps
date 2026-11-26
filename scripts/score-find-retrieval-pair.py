@@ -100,6 +100,8 @@ def score(root, mode):
     counts, residual = Counter(), Counter()
     report = []
     shared_hashes = dict(read(root / 'live-seal.json')['hashes']) if mode == 'independent' else {}
+    parser_controls = dict(read(root / 'independent-seal.json')['hashes']) if mode == 'parser' else {}
+    parser_changes = []
     timeout_outcomes = Counter()
     window_changes = []
     for filename, expected in sorted(files.items()):
@@ -115,13 +117,13 @@ def score(root, mode):
         assert b['holds'] == t['holds']
         added = row['recovery']['pages']
         existed = b.get('pageTrace', [])
-        observed = page_matches(root, mode, added, gold)
-        prior = page_matches(root, 'live' if mode == 'independent' else mode, existed, gold)
+        observed = page_matches(root, 'independent' if mode == 'parser' else mode, added, gold)
+        prior = page_matches(root, 'live' if mode in ('independent', 'parser') else mode, existed, gold)
         fetched = [p['finalUrl'] for p in added if p.get('hash')]
         counts['extra_pages_fetched'] += len(fetched)
         counts['slots_with_extra_pages'] += bool(fetched)
         counts['extra_pages_show_gold_slots'] += bool(observed)
-        if mode in ('live', 'independent'):
+        if mode in ('live', 'independent', 'parser'):
             counts['first_observed_gold_slots'] += bool(observed and not prior)
         names = {label['replay_name'], row['name'].removeprefix('Dr. '), label['frozen_name'].removeprefix('Dr. ')}
         diagnostic_case = any((key[0], n) in subgroup for n in names)
@@ -153,6 +155,18 @@ def score(root, mode):
         counts['new_unconfirmed_or_wrong'] += changed and (not gold or normalized(t['primary']) != gold)
         counts['ineligible_changes'] += changed and not eligible
         counts['lost_correct_primary'] += bool(gold and normalized(b['primary']) == gold and normalized(t['primary']) != gold)
+        if mode == 'parser':
+            control = read(root / 'independent' / filename, parser_controls[filename])
+            assert control['baseline'] == b and control['recovery']['pages'] == added
+            old = control['treatment']
+            assert old['holds'] == t['holds']
+            was_correct = bool(gold and normalized(old['primary']) == gold)
+            was_ready = was_correct and old['action'] == 'ready'
+            counts['dedicated_window_correct_ready'] += was_ready
+            counts['lost_correct_primary_vs_dedicated_window'] += was_correct and normalized(t['primary']) != gold
+            counts['lost_ready_vs_dedicated_window'] += was_ready and not ready
+            if old != t:
+                parser_changes.append((key[0], row['name'], t['primary'], row['recovery']['profile']['sourceUrl']))
         reason = row['recovery']['status']
         if mode == 'independent':
             shared = read(root / 'live' / filename, shared_hashes[filename])
@@ -192,6 +206,11 @@ def score(root, mode):
             lines.append(f'| {r["proposal"]} | {r["reviewer"]} | {r["baseline"]} | {r["retrieval"]} |')
     lines.extend(['', '## Eligible slots still without a reference-matched ready contact', ''])
     lines.extend(f'- {n} — {reason}' for reason, n in residual.most_common())
+    if mode == 'parser':
+        lines.extend(['', '## Changes from the dedicated-window parser control', '',
+                      '| Proposal | Reviewer | Address | Evidence |', '|---|---|---|---|'])
+        lines.extend(f'| {proposal} | {name} | {address} | [Institutional page]({url}) |'
+                     for proposal, name, address, url in parser_changes)
     if mode == 'independent':
         lines.extend(['', '## Dedicated versus shared 18-second windows', '',
                       'Each lookup starts from the identical sealed Factory baseline. The second retrieval pass used fresh provider responses, so the difference includes source and latency variation.', '',
