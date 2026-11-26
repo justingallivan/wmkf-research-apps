@@ -49,6 +49,13 @@ describe('pure helpers', () => {
     expect(visibleLeads([promoted], ['real@mit.edu'])).toEqual([]);
   });
 
+  test('matches a saved mailbox across capitalization while retaining a different mailbox', () => {
+    const mixed = lead({ value: 'Luciano.Marraffini@rockefeller.edu' });
+    const other = lead({ value: 'other@rockefeller.edu' });
+    expect(visibleLeads([mixed, other], ['luciano.marraffini@rockefeller.edu'])).toEqual([other]);
+    expect(visibleLeads([mixed, lead({ value: mixed.value.toLowerCase() })])).toEqual([mixed]);
+  });
+
   test('visibleLeads keeps a rejected page sharing the chip URL, and an email with a different value', () => {
     // rejected page sharing the website-chip URL still surfaces (rejection context not on the chip)
     const rejectedPage = { type: 'faculty_page', value: 'https://shown.edu', source: 'serp_search', confidence: 'rejected', rejectedReason: 'identity_anchor_contradiction', persistable: false };

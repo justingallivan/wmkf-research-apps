@@ -10,6 +10,7 @@
  */
 
 import { useState } from 'react';
+import { normalizeAddress } from '../../../lib/utils/reviewer-address-trust';
 
 const SOURCE_LABELS = {
   claude_search: 'Claude web search',
@@ -66,15 +67,17 @@ const CONFIDENCE_RANK = { high: 0, medium: 1, low: 2, rejected: 3 };
  */
 export function visibleLeads(leads, hideValues = []) {
   const hidden = new Set((Array.isArray(hideValues) ? hideValues : []).filter(Boolean));
+  const hiddenEmails = new Set(Array.from(hidden, normalizeAddress).filter(Boolean));
   const seen = new Set();
   const out = [];
   for (const l of Array.isArray(leads) ? leads : []) {
     if (!l || !l.value) continue;
     const isPage = l.type === 'website' || l.type === 'faculty_page' || l.type === 'profile';
-    const redundantWithChip = hidden.has(l.value)
-      && (l.type === 'email' || (isPage && l.confidence !== 'rejected'));
+    const email = l.type === 'email' ? normalizeAddress(l.value) : null;
+    const redundantWithChip = email ? hiddenEmails.has(email)
+      : hidden.has(l.value) && (l.type === 'email' || (isPage && l.confidence !== 'rejected'));
     if (redundantWithChip) continue;
-    const key = `${l.type}:${l.value}`;
+    const key = `${l.type}:${email || l.value}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(l);
