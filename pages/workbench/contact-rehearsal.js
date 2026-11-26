@@ -43,7 +43,7 @@ function SupervisedLookup({ requestId }) {
         {row.hasInstitutionCOI && <p>Institution relationship hold</p>}
         {row.addressTrustReceipt?.evidenceUrl && <a href={row.addressTrustReceipt.evidenceUrl} target="_blank" rel="noreferrer">Saved ownership evidence</a>}
         {!row.email && <button disabled={busy} onClick={() => act(row,false)}>Verify institutional email</button>}
-        {proof && <p>{proof.status} in {(proof.elapsedMs / 1000).toFixed(3)} seconds {proof.email}</p>}
+        {proof && <p>{[proof.status, proof.failedStage, proof.httpStatus, proof.errorCode].filter(Boolean).join(' · ')} in {(proof.elapsedMs / 1000).toFixed(3)} seconds {proof.email}</p>}
         {proof?.sourceUrl && <a href={proof.sourceUrl} target="_blank" rel="noreferrer">Review institutional evidence</a>}
         {!row.email && proof?.status === 'found' && <button disabled={busy} onClick={() => act(row,true)}>Confirm ownership and save address</button>}
       </article>;
