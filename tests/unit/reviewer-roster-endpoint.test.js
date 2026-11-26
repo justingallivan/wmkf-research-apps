@@ -1358,3 +1358,23 @@ describe('method', () => {
     expect(r.statusCode).toBe(405);
   });
 });
+
+describe('supervised directory confirmation', () => {
+  const env = process.env;
+  beforeEach(() => { process.env = {...env, VERCEL_ENV:'preview', DYNAMICS_URL:'https://orgd9e66399.crm.dynamics.com', J27_CONTACT_REHEARSAL_REQUEST_ID:REQ}; });
+  afterEach(() => { process.env = env; });
+  const run = async () => {
+    const r = res();
+    await handler({method:'PATCH',body:{requestId:REQ, action:'confirm_directory_contact',candidateKey:'a',updates:{revision:'old'}}},r);
+    return r;
+  };
+  it.each([{VERCEL_ENV:'production'},{DYNAMICS_URL:'https://wmkf.crm.dynamics.com'},{J27_CONTACT_REHEARSAL_REQUEST_ID:'different'}])('refuses outside the attested sandbox request', async override=>{
+    Object.assign(process.env,override);
+    expect((await run()).statusCode).toBe(404);
+    expect(store.findCandidatesByKeys).not.toHaveBeenCalled();
+  });
+  it('rejects a stale staff decision before verification or saving',async()=>{
+    store.findCandidatesByKeys.mockResolvedValue([{rosterStatus:'active',rosterUpdatedAt:'new'}]);
+    expect((await run()).statusCode).toBe(409);
+  });
+});
