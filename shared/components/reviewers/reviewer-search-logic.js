@@ -645,6 +645,9 @@ export function getCandidateEmailReadiness(candidate) {
       reason: 'Stored and newly found addresses conflict and require resolution',
     };
   }
+  if (candidate?.contactOnlyVerification?.email === email) {
+    return { level: 'high', action: 'ready', reason: 'Staff verified ownership of this email on an institutional page' };
+  }
   const receipt = candidate?.addressTrustReceipt;
   const addressChoiceEmail = typeof candidate?.addressChoice?.selectedEmail === 'string'
     ? candidate.addressChoice.selectedEmail.trim().toLowerCase()

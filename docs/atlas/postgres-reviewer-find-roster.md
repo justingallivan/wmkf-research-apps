@@ -318,6 +318,14 @@ email changes. The new key does not inherit the prior receipt. This contract
 was exercised against temporary Postgres rows and a marked sandbox clone on
 November 26, 2026.
 
+An ordinary active Find card can save an email from its held search leads with
+a staff-reviewed institutional source. The roster PATCH checks the stored lead
+and revision, updates the request-local email and records staff, source and date
+in `contactOnlyVerification`. Find refreshes recover this evidence from the
+stored row. Staff identity confirmation, CRM address adjudication, eligibility
+and relationship decisions have separate writers. This contact action issues
+no promotion receipt and performs no Dataverse write.
+
 ## Migration disposition / gotchas
 
 - Active/saved growth is bounded by a per-request row cap (v1). Durable excluded/ineligible/COI-ledger rows are not cap-evicted and therefore remain unbounded until the tracked TTL cleanup for closed requests is implemented (mirror `DatabaseService.cleanupExpiredCache`).
