@@ -99,6 +99,9 @@ def score(root, mode):
     assert len(subgroup) == 24
     counts, residual = Counter(), Counter()
     report = []
+    shared_hashes = dict(read(root / 'live-seal.json')['hashes']) if mode == 'independent' else {}
+    timeout_outcomes = Counter()
+    window_changes = []
     for filename, expected in sorted(files.items()):
         inp = read(root / 'inputs' / filename, manifest['contactInputs'][filename])
         row = read(root / mode / filename, expected)
@@ -113,12 +116,12 @@ def score(root, mode):
         added = row['recovery']['pages']
         existed = b.get('pageTrace', [])
         observed = page_matches(root, mode, added, gold)
-        prior = page_matches(root, mode, existed, gold)
+        prior = page_matches(root, 'live' if mode == 'independent' else mode, existed, gold)
         fetched = [p['finalUrl'] for p in added if p.get('hash')]
         counts['extra_pages_fetched'] += len(fetched)
         counts['slots_with_extra_pages'] += bool(fetched)
         counts['extra_pages_show_gold_slots'] += bool(observed)
-        if mode == 'live':
+        if mode in ('live', 'independent'):
             counts['first_observed_gold_slots'] += bool(observed and not prior)
         names = {label['replay_name'], row['name'].removeprefix('Dr. '), label['frozen_name'].removeprefix('Dr. ')}
         diagnostic_case = any((key[0], n) in subgroup for n in names)
@@ -151,6 +154,18 @@ def score(root, mode):
         counts['ineligible_changes'] += changed and not eligible
         counts['lost_correct_primary'] += bool(gold and normalized(b['primary']) == gold and normalized(t['primary']) != gold)
         reason = row['recovery']['status']
+        if mode == 'independent':
+            shared = read(root / 'live' / filename, shared_hashes[filename])
+            assert shared['baseline'] == b and shared['baselineInstitutions'] == row['baselineInstitutions']
+            assert shared['treatment']['holds'] == t['holds'] and row['availableMs'] == 18000
+            old = shared['treatment']
+            old_ready = bool(gold and old['action'] == 'ready' and normalized(old['primary']) == gold)
+            if eligible and shared['recovery']['status'] == 'timeout':
+                timeout_outcomes[reason] += 1
+            if old_ready != ready:
+                window_changes.append((key[0], row['name'], shared['recovery']['status'], reason, ready))
+            counts['ready_gained_vs_shared_window'] += ready and not old_ready
+            counts['ready_lost_vs_shared_window'] += old_ready and not ready
         if eligible and not ready:
             if reason == 'no_proof':
                 reason += (' / exact address on fetched page' if observed else
@@ -177,6 +192,15 @@ def score(root, mode):
             lines.append(f'| {r["proposal"]} | {r["reviewer"]} | {r["baseline"]} | {r["retrieval"]} |')
     lines.extend(['', '## Eligible slots still without a reference-matched ready contact', ''])
     lines.extend(f'- {n} — {reason}' for reason, n in residual.most_common())
+    if mode == 'independent':
+        lines.extend(['', '## Dedicated versus shared 18-second windows', '',
+                      'Each lookup starts from the identical sealed Factory baseline. The second retrieval pass used fresh provider responses, so the difference includes source and latency variation.', '',
+                      '| Proposal | Reviewer | Shared result | Dedicated result | Correct contact-ready change |',
+                      '|---|---|---|---|---|'])
+        for proposal, name, old, new, gained in window_changes:
+            lines.append(f'| {proposal} | {name} | {old} | {new} | {"gained" if gained else "lost"} |')
+        lines.extend(['', '### Previously timed-out eligible slots', ''])
+        lines.extend(f'- {n} — {status}' for status, n in timeout_outcomes.most_common())
     lines.extend(['', '## Two historical parent-domain cases', ''])
     for r in report:
         if r['reviewer'].removeprefix('Dr. ') in {'Carrie Bearden', 'Charles Gerfen'}:

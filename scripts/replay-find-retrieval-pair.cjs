@@ -36,7 +36,7 @@ const {
 } = require('./lib/find-retrieval-trial.cjs');
 const directory = process.argv[2],
   mode = process.argv[3];
-assert(['live', 'frozen'].includes(mode));
+assert(['live', 'frozen', 'independent'].includes(mode));
 const read = f => JSON.parse(fs.readFileSync(f)),
   hash = x => crypto.createHash('sha256').update(x).digest('hex');
 const save = (f, v) => {
@@ -47,7 +47,9 @@ const history = new Map(read(path.resolve(directory, '../d26-contact-policy/resu
 const manifest = read(path.join(directory, 'manifest.json')),
   ctx = new AsyncLocalStorage(),
   pending = new Map();
-const fingerprint = hash(JSON.stringify([mode, process.version, hash(fs.readFileSync(__filename)), manifest]));
+const sourceSeal = mode === 'independent' ? read(path.join(directory, 'live-seal.json')) : null;
+const sourceRows = new Map(sourceSeal?.hashes || []);
+const fingerprint = hash(JSON.stringify([sourceSeal, mode, process.version, hash(fs.readFileSync(__filename)), manifest]));
 const dest = path.join(directory, mode);
 fs.mkdirSync(dest, {
   recursive: true
@@ -166,12 +168,53 @@ async function one(file) {
     identityStatus: 'unresolved',
     needsIdentification: true
   };
+  let before;
+  let institutions;
+  const deadlineAt = Date.now() + 18000;
+  if (sourceSeal) {
+    const bytes = fs.readFileSync(path.join(directory, 'live', file));
+    assert.equal(hash(bytes), sourceRows.get(file));
+    const saved = JSON.parse(bytes);
+    assert.equal(saved.fingerprint, sourceSeal.fingerprint);
+    assert.equal(saved.proposal, row.n);
+    assert.equal(saved.slot, row.id);
+    before = saved.baseline;
+    institutions = saved.baselineInstitutions;
+  } else {
+    before = await baseline(row, cand, original, deadlineAt);
+    institutions = ctx.getStore();
+  }
+  const started = Date.now();
+  const availableMs = sourceSeal ? 18000 : Math.max(1, deadlineAt - started);
+  const recovery = await recoverContact(row, before, institutions, providers, AbortSignal.timeout(availableMs));
+  const elapsedMs = Date.now() - started;
+  let after = before;
+  if (recovery.profile) {
+    const newContact = structuredClone(original);
+    if (applyOwnedFindProfile(cand, newContact, recovery)) after = {
+      ...before,
+      ...project(cand, newContact)
+    };
+  }
+  assert.deepEqual(before.holds, after.holds);
+  save(out, {
+    fingerprint,
+    proposal: row.n,
+    slot: row.id,
+    name: row.name,
+    baseline: before,
+    treatment: after,
+    recovery,
+    availableMs, elapsedMs,
+    baselineInstitutions: institutions
+  });
+}
+async function baseline(row, cand, original, deadlineAt) {
   const ce = structuredClone(original),
     prior = history.get(row.n + '-' + row.id);
   let review = original.tierResults?.find_mailbox,
     reason = mailboxReviewReason(cand, original);
-  const deadlineAt = Date.now() + 18000,
-    pageTrace = [];
+  const pageTrace = [];
   const options = {
     credentials: creds,
     deadlineAt,
@@ -230,7 +273,7 @@ async function one(file) {
       reason: 'missing_address'
     };
   }
-  const before = {
+  return {
     ...project(cand, ce),
     pageTrace,
     pages: review?.pages || [],
@@ -238,27 +281,6 @@ async function one(file) {
     disposition: ce.tierResults?.find_mailbox?.disposition,
     status: review?.status
   };
-  const institutions = ctx.getStore();
-  const recovery = await recoverContact(row, before, institutions, providers, AbortSignal.timeout(Math.max(1, deadlineAt - Date.now())));
-  let after = before;
-  if (recovery.profile) {
-    const newContact = structuredClone(original);
-    if (applyOwnedFindProfile(cand, newContact, recovery)) after = {
-      ...before,
-      ...project(cand, newContact)
-    };
-  }
-  assert.deepEqual(before.holds, after.holds);
-  save(out, {
-    fingerprint,
-    proposal: row.n,
-    slot: row.id,
-    name: row.name,
-    baseline: before,
-    treatment: after,
-    recovery,
-    baselineInstitutions: institutions
-  });
 }
 async function main() {
   if (mode === 'live') {
@@ -276,7 +298,7 @@ async function main() {
       const url = new URL(resource.url || resource);
       if (url.hostname === 'api.openalex.org') {
         assert(url.pathname === '/institutions' && url.searchParams.has('search') && !url.searchParams.has('rerank'), 'Unexpected OpenAlex endpoint');
-        assert(attempts < 1000, 'OpenAlex replay reached its $1 ceiling');
+        assert(attempts < 10000, 'OpenAlex replay reached its cumulative $10 ceiling');
         attempts++;
         fs.appendFileSync(meter, new Date().toISOString() + '\n');
       }
