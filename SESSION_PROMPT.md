@@ -1,68 +1,96 @@
-# Session 698 Prompt: wait for Codex's Find work, then decide the reviewer-finding direction
+# Session 699 Prompt: J27 discipline editor waits on Connor's Keywords privilege
 
-## Session 697 Summary — Claude: doc fixes, trial cleanup, comparison of the two reviews
+## Session 698 Summary — Claude: J27 Overview layout live; discipline editor blocked by a Dynamics privilege
 
-Claude worked in a separate worktree, `WMKF_Apps-claude-2026-11-25` on branch
-`claude/session-2026-11-25`, based on `origin/main`. Codex had the main checkout
-on `codex/pre-j27-find-pdf-readiness`. All 41 `check:*` gates and their
-self-tests were green at start.
+Claude worked in the worktree `WMKF_Apps-claude-2026-11-27` on branch
+`claude/ui-items-2026-11-27`. Codex had the main checkout. This handoff landed
+on `main` as a docs-only fast-forward from `claude/docs-handoff-2026-11-28`.
 
 ### What Was Completed
 
-1. **Stale reviewer docs fixed** (`5558ac1e1`).
-   - **Send tier.** `docs/REVIEWER_CONTACT_PROMOTION_AND_ADDRESS_LIFECYCLE.md` §1
-     was rewritten. Confirm-mode now ends with `verify_person_and_address`, which
-     records `staff_verified` plus a trust bundle, and that makes the address
-     `ready`. The S388 text moved under a historical heading. §2.1 and the status
-     section were corrected too.
-   - **Enrichment on load.** Applicant enrichment still runs automatically when
-     Find loads (`useApplicantReviewerEnrichment.js:107-117`). The
-     explicit-verify replacement (`d2ca41cf1`) was reverted in `9413a8e52`.
-     Fixed in the Find roster Atlas page and the
-     `reviewer-find-applicant-flow` and `reviewer-identity` wiki pages.
-2. **Executive Summary trial batch-2 cleanup** (`eae3f12bc`, owner-authorized).
-   - **Why the planned run failed.** The `expire` runner could not work:
-     `/private/tmp/wmkf-summary-live-20261116` and the parked worktree were
-     gone. They held the only copy of the Preview's deployment-scoped
-     `CRON_SECRET`, which cannot be recovered.
-   - **What was done instead.** The owner re-authenticated the Neon CLI
-     (`! npx -y neonctl@2 auth`). Claude used it to reach the
-     `pa-prompt-sandbox` branch (`br-icy-boat-af2c8cq6`), checked read-only
-     first, then deleted 16 expired `prompt_job_content` rows in one
-     transaction guarded on exact counts:
-     - 4 from Summary job `ccd99f2b…`;
-     - 6 each from Short Title jobs `7e68cdfe…` and `d1008831…`.
-   - **Result.** The content table is now empty. The check also confirmed that
-     batch 1 (Nov 17) had deleted its rows. Receipt:
-     `docs/plans/PA_PROMPT_DELIVERY_HANDOFF_2026-11-16.md`, "Batch 2". The
-     connection-string file was deleted after use.
-3. **Reviewer-finding reviews compared** (private, not in Git):
-   `outputs/reviewer-finding-review-2026-11-21/comparison-2026-11-26.md`.
-   - **Recommendation.** Adopt what both reports share, built inside Codex's
-     replay harness:
-     - investigate until the evidence supports an action;
-     - keep the authorities to show evidence, to use an address on one
-       request, and to write to CRM separate.
-
-     Take the GPT report's exact-mailbox rule and its more conservative
-     forecasts.
-   - **Verified today.** On a first acceptance,
-     `reviewer-acceptance-drain.js:1222` sends the proposal materials
-     automatically. They are held only if preparation fails. Claude's report
-     had understated this exposure.
-   - **Owner's call.** Let Codex finish its Find work before deciding.
+1. **Live on production (Tier 1, display only).** `main` was fast-forwarded to
+   `a1d45de9c` (previous `main`: `a88105488`, the rollback point). Full unit
+   suite at that commit: 1,558 suites passed; api-routes, atlas,
+   fact-consistency, doc-currency, trust-boundary-guid, route-service-boundary
+   and dataverse-access-layer gates green.
+   - Find: the proposal file picker shows only when the automatic load fails
+     (`24b19831a`).
+   - J27 Overview reordered: snapshot (with short title), abstract plus folded
+     applicant answers, Executive Summary read-first with Edit, keywords,
+     documents (staff version, rest under "Additional documents"), folded
+     reviewer counts, next-step card (`607d8a4ae`, `a61f168c1`, `872c2cc21`).
+   - J27 intake fields read separately in `resolve-request-service.js`
+     (`INTAKE_FIELDS`) and shown on Overview and Initial Assessment; scoring at
+     the bottom of Initial Assessment (`6f5ded130`, `e178eb01b`).
+   - Old `tab=proposal` links open the Overview (`a1d45de9c`).
+   - Owner has not yet confirmed the deployed screens.
+2. **Primary-discipline editor (Tier 2), on the branch only.** Commits
+   `284226f07`, `026f0f31b`, `60968f69f` (retired keywords excluded). Writes
+   `wmkf_programareaserved` on `akoya_request` as the signed-in staff member
+   with `noFallback`.
+3. **Rehearsal on 1003544 (local app, production Dynamics, rehearsal grant
+   limited to PATCH on that one request).** Reads worked (70 options,
+   `canEdit` true). The save was refused by Dataverse: the owner's account is
+   missing `prvAppendTowmkf_ProgramLevel3` (Append To on Keywords). Nothing was
+   written; 1003544 is still Glaciology and Cryospheric Science. The owner has
+   asked Connor to add the privilege to the staff role (reply expected in a few
+   days).
+4. **Keyword-suggestions plan** `docs/plans/KEYWORD_SUGGESTIONS_PLAN_2026-11-27.md`
+   (on the branch): four Codex reviews; the fourth was applied by Codex and
+   reviewed by Claude (`fd3b8b9c4`). Not built.
 
 ### Commits
-- `5558ac1e1` — reconcile reviewer docs with the live send tier and Find enrichment behavior.
-- `eae3f12bc` — record the batch-2 content cleanup.
-- This handoff.
+- On `main`: `24b19831a` … `a1d45de9c` (display work above); this handoff.
+- On `claude/ui-items-2026-11-27` (pushed, not on `main`): `284226f07`,
+  `026f0f31b`, `0400951c5`, `f973054ac`, `5433377a5`, `60968f69f`,
+  `d204ded5b`, `fd3b8b9c4`.
 
-**Milestone determination:** no DEVELOPMENT_LOG entry. These were doc
-corrections and Sandbox data cleanup, with no new capability or cutover.
+**Milestone determination:** no DEVELOPMENT_LOG entry. The production change
+reorganizes and adds read-only fields to an existing Workbench page; the one
+new write capability did not ship.
 
 ## Next Items
 
-### Owner Decision Needed (after Codex finishes)
+### Owner Decision Needed
+
+1. **Discipline editor: wait for Connor, or ship read-only.** Evidence: the
+   Dataverse 0x80040220 refusal above. If Connor adds Append To on Keywords to
+   the staff role: rerun the rehearsal (below), test a stale-version save for
+   409, restore Glaciology and Cryospheric Science, merge the branch, check the
+   screen on production 1003544. If not: remove the Change button and merge the
+   display. Also ask Connor whether any flow runs when the discipline changes.
+2. **Keyword suggestions:** keep "approve creates the keyword" (plan as
+   written; needs Create and Append To on Keywords for superusers) or switch to
+   record-only. Open plan questions: auto-assign on approval, Needs Review rows,
+   retirement ownership, relink after a merge.
+3. **J27 follow-ups:** the "Peer Review" phase label before scoring
+   (`j27-read-model.js` `anySuggestion`); the rationale question; making the
+   evolving workbook fields editable; whether the Final Writeup "Initial
+   Assessment" link should open Scoring; risk flags missing on Connor's test
+   requests (owner asking Connor).
+
+### Verify Before Acting
+
+1. **Doc drift found this session, not yet fixed:** the PA flow doc and field
+   map call intake step 3 "planned", but it ran on 1003544; a read-budget
+   comment in the resolve-request test; the intake plan's "no extra read"
+   claim (the build added a second read); `docs/agent-wiki/topics/security-auth.md`
+   freshness for the new route (on the branch).
+2. **Rehearsal recipe.** The J27 layout does not render locally against
+   production Dynamics (`lib/utils/workbench-field-readiness.js`), so test the
+   save through the API from the browser console, wrapped in an async
+   function. Start the server with `DATAVERSE_ALLOW_PROD_READS=yes`,
+   `DYNAMICS_IMPERSONATION_ENABLED=true` and a `DATAVERSE_REHEARSAL_GRANT` for
+   PATCH on `akoya_requests` record `8b9af1cf-9261-49e8-9d84-bb887466b8b4`
+   (bare GUID) with a fresh `expiresAt`. The worktree now has its own
+   `node_modules` (Turbopack refuses a symlink outside the root).
+3. `~/.codex/config.toml` names `gpt-6.2-astra`, which a ChatGPT account cannot
+   use; reviews this session ran with `--model gpt-6-astra`. Owner's file.
+
+### Carried From Session 697 (not re-checked this session)
+
+
+#### Owner Decision Needed (after Codex finishes)
 
 1. **Reviewer-finding direction.** Evidence: the comparison file above.
    - Adopt the shared core inside Codex's replay harness, or choose otherwise.
@@ -85,7 +113,7 @@ corrections and Sandbox data cleanup, with no new capability or cutover.
      `wmkf_readyforreview` control;
    - the next external-service provider, or none.
 
-### Verify Before Acting
+#### Verify Before Acting
 
 1. **Carried from Sessions 692–693, not re-checked:**
    - Connor's step 3 go-live check (due before early December);
@@ -101,7 +129,7 @@ corrections and Sandbox data cleanup, with no new capability or cutover.
 3. **Production identity mode is `shadow`** (owner-set). Do not set `combined`
    without an approved cutover.
 
-### Parked
+#### Parked
 
 1. Branch 2 exclusion enforcement; the reviewer-finding direction may reshape it.
 2. Live promotion test on 1003526 (owner parked 2026-11-20). Do not fill the
@@ -113,7 +141,7 @@ corrections and Sandbox data cleanup, with no new capability or cutover.
    - the test PI link on Sandbox 1000389;
    - the TEST-folder PDF.
 
-### Do Not Reopen Without New Decision
+#### Do Not Reopen Without New Decision
 
 1. Card decisions 1–11 in `docs/plans/FIND_IDENTITY_CARD_REDESIGN_BRIEF_2026-11-20.md`.
 2. Do not cut over W2 globally on the evidence so far.
@@ -126,37 +154,36 @@ corrections and Sandbox data cleanup, with no new capability or cutover.
 
 | Stream | Owning reference | Resume boundary |
 |---|---|---|
-| Find contact ownership / J27 pilot (Codex, active in main checkout) | branch `codex/pre-j27-find-pdf-readiness`; `docs/plans/J27_FIND_CONTACT_OWNERSHIP_PLAN.md` | Codex finishing; owner waits for it |
-| J27 staff-confirmed contacts (Codex, merged) | `docs/plans/J27_STAFF_CONTACT_ROLLOUT.md` | Owner trial before PDs |
+| J27 Overview / discipline editor (Claude) | branch `claude/ui-items-2026-11-27` | Waiting on Connor's Keywords privilege |
+| Keyword suggestions (Claude, plan only) | `docs/plans/KEYWORD_SUGGESTIONS_PLAN_2026-11-27.md` on the branch | Owner decision; build on a fresh branch later |
+| Find contact ownership / J27 pilot (Codex, main checkout) | branch `codex/pre-j27-find-pdf-readiness`; `docs/plans/J27_FIND_CONTACT_OWNERSHIP_PLAN.md` | Codex finishing; its local `main` is behind `origin/main` |
 | Reviewer-finding direction | `outputs/reviewer-finding-review-2026-11-21/comparison-2026-11-26.md` (private) | Owner decision after Codex |
 | Applicant reviewer identity (W2) | `docs/plans/APPLICANT_REVIEWER_IDENTITY_W2_PLAN_2026-11-21.md` | Shadow live; pilot on hold |
-| External service tracker (Codex, released) | `docs/audits/CLOUDMERSIVE_SERVICE_CHECKS_2026-11-21.md` | Next provider needs owner selection |
-| PA intake flows (Connor) | `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md` | Waiting on step-3 go-live |
-| Memory hygiene | `docs/MEMORY_HYGIENE_RUNBOOK.md` §18 | Router about 7.6 KB; unchanged |
+| PA intake flows (Connor) | `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md` | Step 3 ran on test requests; go-live check pending |
+
+Previous handoff (Session 697) in full: `git show a1d45de9c:SESSION_PROMPT.md`.
 
 ## Key Files Reference
 
 | File | Purpose |
 |------|---------|
-| `docs/REVIEWER_CONTACT_PROMOTION_AND_ADDRESS_LIFECYCLE.md` | §1 current send-tier contract (rewritten this session) |
-| `shared/components/reviewers/search/useApplicantReviewerEnrichment.js` | Find on-load applicant enrichment effect (live) |
-| `lib/services/reviewer-acceptance-drain.js` | Automatic materials release on acceptance |
-| `docs/plans/PA_PROMPT_DELIVERY_HANDOFF_2026-11-16.md` | Executive Summary trial cleanup receipts |
+| `shared/components/workbench/OverviewTab.js` | J27 Overview order (live) |
+| `shared/components/workbench/IntakeFields.js` | Intake answers, keywords, findings (live; discipline line on branch) |
+| `lib/services/workbench/resolve-request-service.js` | `INTAKE_FIELDS` separate read (live) |
+| `lib/services/workbench/primary-discipline-service.js` | Discipline editor service (branch only) |
+| `lib/dataverse/core/interlock.js` | Rehearsal grant format |
 
 ## Testing
 
 ```bash
-npm run check:doc-currency && npm run check:doc-currency:self-test
-npm run check:agent-wiki && npm run check:agent-wiki:self-test
+npx jest tests/unit/primary-discipline-service.test.js tests/unit/primary-discipline-route.test.js tests/unit/primary-discipline-card.test.js
+npm run check:api-routes && npm run check:atlas
 ```
 
 ## Closeout
 
-Owner: Claude. Docs commits went straight to `main` as fast-forwards from the
-docs-only branch `claude/session-2026-11-25`, as agreed this session. No runtime
-code was changed. The worktree `WMKF_Apps-claude-2026-11-25` is clean and can
-be removed. Codex's main checkout and branches were read, not modified. CLAUDE.md
-and memory are unchanged. Claim-evidence report: no eligible plan or design edit,
-so no observation row.
-Next owner/action: Codex finishes its Find work. Justin then picks the
-reviewer-finding direction. Run `/start` when resuming.
+Owner: Claude. Runtime code: display work on `main`; the editor stays on
+`claude/ui-items-2026-11-27` (clean, pushed). CLAUDE.md and memory unchanged.
+Claim-evidence pilot: zero-advisory row added for session `db91822a5c3295ae`.
+Next owner/action: Connor replies on the Keywords privilege; Justin checks the
+live Overview. Run `/start` when resuming.
