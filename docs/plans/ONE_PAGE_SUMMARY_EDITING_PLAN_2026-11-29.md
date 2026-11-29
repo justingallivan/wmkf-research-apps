@@ -145,7 +145,8 @@ Executive Summary does.
      card shows the two fields as unavailable and the Executive Summary still
      works.
    - A write of an unavailable field is refused.
-   - Per-field config adds `column`, `maxLength` and `j27Only`.
+   - Per-field config adds `column`, `maxLength` (the column's maximum),
+     `wordTarget` and `j27Only`.
 2. **Server-side Research scope.**
    - Reads and writes of the new fields require a phase release admitted
      (`workbenchPhaseReleaseAdmitted`), then `isJ27StageRow(row, scope)` with
@@ -155,11 +156,24 @@ Executive Summary does.
      `isJ27StageRow` needs.
    - A catalog failure or empty scope refuses the new fields (fail closed).
    - The Executive Summary is unaffected.
-3. **Per-field length limits.**
-   - The service validates against each field's `maxLength`.
-   - The card shows a counter per field.
-   - Limits come from prerequisite 2. Until it's done, the build doesn't
-     enable the new fields.
+3. **Length: a soft word-count warning, never a blocker** (owner, 2026-11-29).
+   - Each field shows a live word count, with a target taken from the J27
+     application instructions:
+     - Executive Summary: 200 words;
+     - Methodology: 100 words;
+     - Staff rationale: 100 words;
+     - Personnel: no target, since it scales with team size.
+   - Past the target, the count turns amber and says the one-page target is
+     exceeded. The PD can save anyway.
+   - Targets live in the per-field config (`wordTarget`), not in the service,
+     which doesn't check words.
+   - The only hard limit is the Dataverse column's own maximum, which
+     Dynamics enforces regardless: Personnel 8,000 characters, the Staff
+     rationale 10,000, and Methodology from prerequisite 2. These are many
+     times the one-page targets.
+     - The service checks the column maximum before the PATCH so a PD gets a
+       clear message, not a Dataverse error.
+     - The draft is kept.
 4. **Placement.**
    - On the J27 Overview, the Executive Summary card becomes "Summary for the
      Program Chairs": Executive Summary, Methodology and Personnel in
@@ -197,7 +211,9 @@ No schema change, migration or new route.
     allowed);
   - the older rationale route.
 - **Service:**
-  - per-field limits;
+  - text over the word target saves;
+  - text over the column maximum is refused with a clear message, and the
+    draft is kept;
   - only changed keys sent;
   - lead PD, superuser and other PD (refused);
   - new fields refused on a 2027 SoCal request, a request with no program,
@@ -209,6 +225,7 @@ No schema change, migration or new route.
   unchanged.
 - **Card:**
   - three fields, read-first, one save;
+  - word count turns amber past the target and Save stays enabled;
   - a 409 keeps the draft;
   - unavailable fields are shown as such;
   - legacy requests show the Executive Summary only.
