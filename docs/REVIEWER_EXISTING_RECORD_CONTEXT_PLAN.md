@@ -355,3 +355,9 @@ cancel capability the transport does not provide.
 **Final plan verdict: READY TO IMPLEMENT.** The draft blocker is resolved with
 live roster evidence, and the remaining material findings are incorporated
 without expanding the product scope or starting a nit-driven review loop.
+
+## Future Find card enhancement — recent Keck awards
+
+Backlog observation, November 28, 2026. Show the grant title, request number, cycle, and supporting evidence when a suggested reviewer served on a recent Keck award. Use PI or co-PI when the award record or funded documents explicitly identify that role. If the structured field is blank, the funded project narrative and budget can establish participation. Use “named investigator” when the formal role is unclear. A bibliography mention alone is insufficient. The PD decides whether to invite; award history is informational only.
+
+Example from D26 request 1003024: Find suggested Kevin Weeks. The J26 funded narrative names Weeks alongside Navtej Toor, and the budget assigns Weeks effort. The CRM co-PI fields are blank. A suitable card entry would be “J26 · Decoding the Human RNA 3D Structurome · Kevin Weeks, named investigator.” [Award 1002285](https://wmkf.crm.dynamics.com/main.aspx?pagetype=entityrecord&etn=akoya_request&id=0a858140-59b8-f011-bbd3-0022480aba6d)
