@@ -414,6 +414,21 @@ Checked against our source on 2026-11-20 unless labeled.
    - Fit (`wmkf_ai_fitassessment`, `wmkf_ai_fitrationale`) and the injection
      screen are separate step-3 tasks.
 5. **Files.**
+   - **The staff version is for display, never for AI input (owner decision
+     2026-11-30).** It changes through the cycle (for example, it gains a budget
+     later), so the app always shows the current file but never sends it to a
+     model. AI features read the applicant's exact Project Narrative or
+     Narrative-Bibliography file instead. As of 2026-11-30 only the Workbench
+     documents and the proposal-list PDF link read it [VERIFIED via grep of
+     `lib/`, `pages/`, `shared/`, `modules/`: `workbench-proposal-documents.js`,
+     `workbench/download-proposal-document-service.js`,
+     `proposal-lists/list-page-service.js`, `ProposalTab.js`]. Two
+     unchecked routes: a staff member can choose any file in Reviewer Finder, and
+     a prompt record in Dynamics could name a file pattern for the shared prompt
+     runner (`lib/services/execute-prompt.js` `resolveSharepointVar`); no prompt
+     seeded from the repo does, and live prompt records were not read. If the reviewer
+     copy below is built from the staff version, Reviewer Finder's fallback would
+     read it when a request has no Narrative-Bibliography file.
    - Our staff-version matcher requires exactly one root file whose lowercased
      name ends `_staff-version_{num}.pdf`
      [VERIFIED via `lib/services/workbench-proposal-documents.js:212-228`], so

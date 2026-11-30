@@ -30,6 +30,10 @@ Do:
 - Ask Connor (map section 10) rather than guessing on the open questions.
 
 Do not:
+- Send the staff version to an AI model. It changes through the cycle (gains a
+  budget later); the app only displays it. AI inputs are the applicant's exact
+  Project Narrative / Narrative-Bibliography files (owner, 2026-11-30; map
+  section 9 item 5).
 - Restate the map's tables in other docs or memory; point at the doc.
 - Present a PLANNED or BUILT step as running, or a field as populated, without
   a named, owner-approved Production read.
