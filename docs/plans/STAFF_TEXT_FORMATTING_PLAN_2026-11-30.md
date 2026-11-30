@@ -227,6 +227,11 @@ The editor is tested in a real Tiptap instance for:
      the new parser would render differently from plain text.
    - It prints counts and request numbers only, never the text.
    - If any exist, the owner decides whether to accept them or add escapes.
+   - **Done 2026-11-30, none found.** Across 113 requests linked to J27, the
+     fields held 9 Executive Summaries, 9 Methodologies, 9 Personnel, 4 Staff
+     rationales and 9 AI draft rationales. None contained `*`, `~`, `^`, `+` or
+     `\`, so turning on the format changes no existing display [VERIFIED via
+     owner-run `scripts/probe-staff-text-collisions.cjs`, 2026-11-30].
 2. **Build on the branch, with the tests above.**
 3. **Codex review of the code.**
 4. **Rehearse the three narrative fields on test request 1003544** locally (the
