@@ -1,6 +1,6 @@
 # One-page summary editing — plan (2026-11-29)
 
-Status: **built on branch `claude/one-page-summary-editing` (2026-11-29); unit tests and gates green; not rehearsed, merged or deployed.**
+Status: **built on branch `claude/one-page-summary-editing` and rehearsed on test request 1003544 (2026-11-29); not merged or deployed.**
 Owner: Justin. Author: Claude (Session 699), branch `claude/session-2026-11-28`.
 
 ## Why
@@ -233,29 +233,52 @@ No schema change, migration or new route.
 Required by `docs/CAMPAIGN_RELEASE_AND_DATAVERSE_TEST_STRATEGY.md` §4 Tier 2
 and §10. Filled in before the merge to `main`:
 
-- **Branch and commit.**
-- **Rehearsal:** local app against production Dynamics (Mode D), with a
-  `DATAVERSE_REHEARSAL_GRANT` limited to PATCH on one named test request
-  (recipe in `SESSION_PROMPT.md`).
-  - Actor: the owner's staff identity.
-  - Scenarios:
-    - save each field;
-    - a stale save gets 409;
-    - before any write: a plain GET on a pre-2027 request and on the J27
-      test request (the base read now adds the program column and cycle
-      expand);
+- **Branch:** `claude/one-page-summary-editing`, rebased onto `main` at
+  `4dfd904e3`. The merge commit is recorded at merge time.
+- **Rehearsal, done 2026-11-29** (Mode D).
+  - Setup:
+    - local app on `localhost:3000` against production Dynamics;
+    - `DATAVERSE_ALLOW_PROD_READS=yes` and `DYNAMICS_IMPERSONATION_ENABLED=true`;
+    - a `DATAVERSE_REHEARSAL_GRANT` for PATCH on `akoya_requests` record
+      `8b9af1cf-9261-49e8-9d84-bb887466b8b4` (test request 1003544) only,
+      expiring 2026-11-30T04:33:59Z.
+  - Actor: the owner's staff identity (the owner ran each step from the browser
+    console while signed in).
+  - Results:
+    - Read-only first: D26 request 1002852's Overview loaded. It showed an
+      empty Executive Summary editor, which led to owner decision 5; after the
+      fix, earlier cycles show no card.
+    - 1003544 read `onePage: "available"` and `canEdit: true` at
+      `W/"110216553"`. Before-values were saved as `before-1003544.json`
+      (lengths 1,097 / 582 / 1,084).
+    - Preflight: PASS. Version unchanged, `cycleScope` true.
+    - Save all three fields with a marker line: PASS (HTTP 200).
+    - Read back: PASS (version `W/"110685194"`).
+    - Stale save with the original version: PASS (HTTP 409, nothing written).
+    - Restore of the original text: PASS (HTTP 200; read-back equals the
+      before-values; final version `W/"110685199"`).
+- **Not rehearsable locally:** the Staff rationale save. Its route opens only
+  on a production deployment (`productionWorkbenchFieldsReady`).
+  - Covered by unit tests: the lead or superuser is allowed and other staff
+    are refused, in both save modes.
+  - **After deploy:** the owner opens 1003544's Initial Assessment, edits and
+    restores the Staff rationale, and confirms "Start from Claude's draft"
+    appears only when the box is empty.
 - **Unit-test only:** a non-lead save being refused (narrative fields and Staff
   rationale), since the rehearsal actor is the lead PD or a superuser.
-- **Expected durable writes:** the three fields and the Staff rationale on the
-  named test request only. Before-values are recorded so the text can be
-  restored. The cleanup owner is Claude, with the owner running the restore.
-- **Gates run and their results.**
-- **Last-known-good production deployment** (Vercel deployment and `main`
-  commit) and the rollback path: promote it back. The person authorized is
-  the owner.
-- **Owner decision to merge and push `main`.**
-- **After deploy:** staff sign-in, then one read-only Overview check on a J27
-  request.
+- **Durable writes made:** three PATCHes on 1003544 (save, restore) plus the
+  refused stale attempt. Net change: none; the text equals the before-values.
+- **Gates:** see the merge record. The full unit suite and the touched-surface
+  gates were green before the rehearsal.
+- **Last-known-good production deployment:** the Production deployment of
+  `main` immediately before the merge, recorded at merge time. Rollback is to
+  promote it back, and only the owner may do so.
+- **Owner decision to merge and push `main`:** pending.
+- **After deploy:**
+  - staff sign-in;
+  - a read-only Overview check on a J27 request (the one-page card renders);
+  - a D26 request shows no Executive Summary card;
+  - the Staff rationale check above.
 
 **Code rollback is not data rollback.** Reverting the deployment stops new
 edits but doesn't restore text. If a bad save or a step-3 overwrite replaces
