@@ -392,7 +392,7 @@ export function FieldPrimer({ requestId, initialRaw, exportMeta }) {
   );
 }
 
-function DocumentsSection({ requestId, docs, error, hideStaffVersion = false }) {
+function DocumentsSection({ requestId, docs, error }) {
   if (error) {
     return <p className="text-sm text-amber-600">Couldn’t load documents: {error}</p>;
   }
@@ -408,17 +408,34 @@ function DocumentsSection({ requestId, docs, error, hideStaffVersion = false }) 
   return (
     <div className="space-y-4">
       {docs.boardWriteups?.length > 0 && <div><p className="text-xs uppercase tracking-wide text-gray-400 mb-1">Final Board writeups</p><ul>{docs.boardWriteups.map(document => <li key={document.documentId} className="py-2"><a className="text-blue-700 underline" href={document.webUrl} target="_blank" rel="noreferrer">{document.cycle} — {document.filename}</a>{document.archivedAt && <span className="ml-2 text-xs text-gray-500">Archived {new Date(document.archivedAt).toLocaleDateString()}</span>}</li>)}</ul></div>}
-      {!hideStaffVersion && singleSubmission && docs.staffVersion && (
+      {singleSubmission && (
+        // J27 onward: the staff version heads the individual files, above
+        // Reviewer Materials (owner, 2026-11-29). On the Overview the whole
+        // Documents card is folded, so this group is not folded again.
         <div>
-          <p className="text-xs uppercase tracking-wide text-gray-400 mb-1">Staff version</p>
-          <div className="flex items-center justify-between gap-3 py-2">
-            <span className="text-sm text-gray-700 truncate">{docs.staffVersion.found ? docs.staffVersion.name : 'Combined proposal'}</span>
-            {docs.staffVersion.found ? (
-              <DocActions requestId={requestId} file={docs.staffVersion} />
-            ) : (
-              <span className="text-xs text-gray-400">not received yet</span>
+          <p className="text-xs uppercase tracking-wide text-gray-400 mb-1">Individual files</p>
+          <ul className="divide-y divide-gray-100">
+            {docs.staffVersion && (
+              <li className="flex items-center justify-between gap-3 py-2">
+                <span className="text-sm text-gray-700">Staff version</span>
+                {docs.staffVersion.found ? (
+                  <DocActions requestId={requestId} file={docs.staffVersion} />
+                ) : (
+                  <span className="text-xs text-gray-400">not received yet</span>
+                )}
+              </li>
             )}
-          </div>
+            {aiMaterials.map((material) => (
+              <li key={material.key} className="flex items-center justify-between gap-3 py-2">
+                <span className="text-sm text-gray-700">{material.label}</span>
+                {material.found ? (
+                  <DocActions requestId={requestId} file={material} />
+                ) : (
+                  <span className="text-xs text-gray-400">not received yet</span>
+                )}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -441,25 +458,7 @@ function DocumentsSection({ requestId, docs, error, hideStaffVersion = false }) 
         )}
       </div>
 
-      {singleSubmission ? (
-        // J27 onward: the individual files sit in a collapsed section (owner,
-        // 2026-10-27), under the combined staff version shown first.
-        <details>
-          <summary className="cursor-pointer text-xs uppercase tracking-wide text-gray-400 mb-1">Individual files</summary>
-          <ul className="divide-y divide-gray-100">
-            {aiMaterials.map((material) => (
-              <li key={material.key} className="flex items-center justify-between gap-3 py-2">
-                <span className="text-sm text-gray-700">{material.label}</span>
-                {material.found ? (
-                  <DocActions requestId={requestId} file={material} />
-                ) : (
-                  <span className="text-xs text-gray-400">not received yet</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : (
+      {!singleSubmission && (
         <>
         {aiMaterials.length > 0 && (
           <div>
@@ -540,10 +539,10 @@ function DocumentsSection({ requestId, docs, error, hideStaffVersion = false }) 
 }
 
 /**
- * Overview documents card (phase layout): the combined staff version stays
- * visible; every other request document sits under one disclosure.
+ * One documents read for the phase-layout Overview, shared by the snapshot's
+ * Proposal links and the folded Documents card. A null requestId reads nothing.
  */
-export function OverviewDocuments({ requestId }) {
+export function useProposalDocuments(requestId) {
   const [state, setState] = useState({ requestId: null, docs: null, error: null });
   useEffect(() => {
     if (!requestId) return undefined;
@@ -558,39 +557,35 @@ export function OverviewDocuments({ requestId }) {
       });
     return () => { cancelled = true; };
   }, [requestId]);
+  // A late response for an earlier request never shows on this one.
+  return state.requestId === requestId ? { docs: state.docs, error: state.error } : { docs: null, error: null };
+}
 
-  const current = state.requestId === requestId ? state : { docs: null, error: null };
-  const { docs, error } = current;
+/** The snapshot's "Proposal" row: the staff version's links, without the file name. */
+export function ProposalLinks({ requestId, docs, error }) {
   const staff = docs?.layout === 'single-submission' ? docs.staffVersion : null;
   return (
-    <Section title="Documents">
-      {error ? (
-        <p className="text-sm text-amber-600">Couldn’t load documents: {error}</p>
-      ) : !docs ? (
-        <p className="text-sm text-gray-500">Loading documents…</p>
-      ) : (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-sm text-gray-700 truncate">
-              <span className="font-medium text-gray-900">Staff version</span>
-              {staff?.found ? ` · ${staff.name}` : ''}
-            </span>
-            {staff?.found ? (
-              <DocActions requestId={requestId} file={staff} />
-            ) : (
-              <span className="text-xs text-gray-400">{staff ? 'not received yet' : 'not available for this request'}</span>
-            )}
-          </div>
-          {/* Open when there is no staff version, so the proposal is never folded away. */}
-          <details open={!staff?.found}>
-            <summary className="cursor-pointer text-sm font-medium text-gray-700">Additional documents</summary>
-            <div className="mt-3">
-              <DocumentsSection requestId={requestId} docs={docs} error={null} hideStaffVersion />
-            </div>
-          </details>
-        </div>
-      )}
-    </Section>
+    <div className="mt-4 flex flex-col gap-0.5">
+      <dt className="text-xs uppercase tracking-wide text-gray-400">Proposal</dt>
+      <dd className="text-sm text-gray-900">
+        {error ? <span className="text-amber-600">Couldn’t load the proposal</span>
+          : !docs ? <span className="text-gray-500">Loading…</span>
+            : staff?.found ? <DocActions requestId={requestId} file={staff} />
+              : <span className="text-gray-500">{staff ? 'not received yet' : 'not available for this request'}</span>}
+      </dd>
+    </div>
+  );
+}
+
+/** Overview Documents card (phase layout): folded by default (owner, 2026-11-29). */
+export function OverviewDocuments({ requestId, docs, error }) {
+  return (
+    <details className="rounded-xl border border-gray-200 bg-white p-4">
+      <summary className="cursor-pointer text-sm font-semibold">Documents</summary>
+      <div className="mt-4">
+        <DocumentsSection requestId={requestId} docs={docs} error={error} />
+      </div>
+    </details>
   );
 }
 

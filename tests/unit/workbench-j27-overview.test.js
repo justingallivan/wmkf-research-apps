@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import OverviewTab from '../../shared/components/workbench/OverviewTab';
 import { SCORING_STATUS, CHAIRS_RECOMMENDATION_STATUS } from '../../shared/config/j27Scoring';
 
@@ -48,11 +48,12 @@ test('intake shows one instruction and keeps later-stage empty states out of the
 test('Overview reads top to bottom: snapshot, abstract, Executive Summary, documents, counts, next step', async () => {
   renderOverview({ status: { phaseIStatus: null, proposalInfo: { abstract: 'Applicant abstract' } } });
   await screen.findByRole('heading', { name: /Initial assessment|Scoring decision|Marked|Reviewer reports|Staff review/ });
-  const order = ['Request snapshot', 'Abstract', 'Executive Summary', 'Documents']
+  const order = ['Request snapshot', 'Abstract', 'Executive Summary']
     .map((name) => screen.getByRole('heading', { name }));
+  const documentsCard = screen.getByText('Documents', { selector: 'summary' });
   const counts = screen.getByText('Reviewer counts');
   const next = screen.getByRole('heading', { level: 2, name: /Initial assessment|Scoring decision|Marked|Reviewer reports|Staff review/ });
-  const sequence = [...order, counts, next];
+  const sequence = [...order, documentsCard, counts, next];
   for (let i = 1; i < sequence.length; i += 1) {
     expect(sequence[i - 1].compareDocumentPosition(sequence[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   }
@@ -77,16 +78,29 @@ const documents = (staffVersion) => ({
   reviewerMaterials: [{ library: 'lib', folder: 'REQ/Reviewer Materials', name: 'Proposal_1.pdf' }],
 });
 
-test('documents show the staff version and fold the rest', async () => {
-  renderOverview({ reads: { 'proposal-documents': documents({ key: 'staffVersion', label: 'Staff version', found: true, library: 'lib', folder: 'REQ', name: 'Staff_1.pdf' }) } });
-  expect(await screen.findByText(/Staff_1\.pdf/)).toBeVisible();
-  expect(screen.getByText('Proposal_1.pdf').closest('details')).not.toHaveAttribute('open');
+test('the snapshot links the staff version as Proposal, without its file name, and Documents is folded', async () => {
+  renderOverview({ reads: { 'proposal-documents': documents({ key: 'staffVersion', label: 'Staff version', found: true, library: 'lib', folder: 'REQ', name: 'Staff_1.pdf', mimeType: 'application/pdf' }) } });
+  const label = await screen.findByText('Proposal', { selector: 'dt' });
+  const row = label.parentElement;
+  await waitFor(() => expect(within(row).getAllByRole('link').length).toBeGreaterThan(0));
+  expect(within(row).getAllByRole('link').every((link) => link.getAttribute('href').includes('Staff_1.pdf'))).toBe(true);
+  expect(within(row).getByText('Download')).toBeVisible();
+  expect(screen.queryByText(/Staff_1\.pdf/)).toBeNull();
+  expect(screen.getByRole('heading', { name: 'Request snapshot' }).compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const card = screen.getByText('Documents', { selector: 'summary' }).closest('details');
+  expect(card).not.toHaveAttribute('open');
+  expect(within(card).getByText('Proposal_1.pdf')).toBeInTheDocument();
+  const individual = within(card).getByText('Individual files');
+  expect(individual.compareDocumentPosition(within(card).getByText('Reviewer Materials')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(individual.parentElement).getAllByRole('listitem')[0]).toHaveTextContent('Staff version');
 });
 
-test('documents stay open when there is no staff version, so the proposal is not folded away', async () => {
+test('before the staff version arrives the snapshot says so and Documents stays folded', async () => {
   renderOverview({ reads: { 'proposal-documents': documents({ key: 'staffVersion', label: 'Staff version', found: false }) } });
-  expect(await screen.findByText('not received yet')).toBeVisible();
-  expect(screen.getByText('Proposal_1.pdf').closest('details')).toHaveAttribute('open');
+  const row = (await screen.findByText('Proposal', { selector: 'dt' })).parentElement;
+  await waitFor(() => expect(within(row).getByText('not received yet')).toBeVisible());
+  expect(within(row).queryByRole('link')).toBeNull();
+  expect(screen.getByText('Documents', { selector: 'summary' }).closest('details')).not.toHaveAttribute('open');
 });
 
 test('a saved presentation assessment points to the Draft Writeup and preserves handoff evidence', async () => {
