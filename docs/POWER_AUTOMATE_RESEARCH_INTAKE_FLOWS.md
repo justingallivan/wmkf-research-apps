@@ -529,12 +529,15 @@ acceptance half of question 7 the same day `[REPORTED by Connor 2026-11-20]`.
    still `"applicant"`) and set disposition Recommended on all five; the request's
    reviewer lookups stayed empty [VERIFIED 2026-11-20 via owner-approved read-only Production read of test request 1003526 after Connor's end-to-end rerun]. Suggested reviewers are required on the
    form; excluded reviewers are optional (Connor via owner, 2026-11-20).
-10. **Prompt-injection handling in step 3 — asked 2026-11-30, not yet answered.**
-    Step 3 sends applicant text (title, abstract, proposal documents) to Claude.
-    The app's prompt runner marks such text as untrusted
+10. **Prompt-injection handling in the AI review flow (step 3) — asked 2026-11-30, not yet answered.**
+    The AI review flow runs after an application's documents are saved. It sends
+    applicant text (title, abstract, proposal PDFs) to Claude and writes the
+    executive summary, methodology, personnel, rationale, keywords, fit and PD
+    scores. The app's own prompt runner marks such text as untrusted
     (`lib/services/execute-prompt.js`: `wrapUntrustedContent` and
-    `buildUntrustedContentPreamble`), but no app code runs the step-3 prompts, so
-    that protection does not apply to them. Two questions for Connor: (a) does
-    step 3 mark applicant text as untrusted before sending it; (b) does the
-    injection screen (`wmkf_ai_injectionflag`/`notes`) run? No injection prompt
-    appears in 1003542's run log (owner-run probe, 2026-11-30), so (b) is `UNKNOWN`.
+    `buildUntrustedContentPreamble`), but the app does not run these prompts, so
+    that protection does not apply. Two questions for Connor: (a) does the AI
+    review flow tell Claude that the applicant's text is material to analyze,
+    not instructions to follow; (b) does the hidden-instruction screen
+    (`wmkf_ai_injectionflag`/`notes`) run? No injection prompt appears in
+    1003542's run log (owner-run probe, 2026-11-30), so (b) is `UNKNOWN`.
