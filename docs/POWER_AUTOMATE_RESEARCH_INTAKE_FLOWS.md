@@ -389,8 +389,9 @@ Checked against our source on 2026-11-20 unless labeled.
    `RESEARCH_PROGRAM_IDS` use. Connor confirmed (2026-11-20) that every keyword has
    a default MR/SE assignment and that MR/SE is set at the same time as the primary
    keyword (section 10 question 2). Step 3 is live (2026-11-30) and set the primary
-   discipline on 1003542; whether it also sets the request's MR/SE Program field
-   has not been checked on a J27 row.
+   discipline on 1003542, but the request's MR/SE Program field
+   (`akoya_programid`) is empty there [VERIFIED 2026-11-30 via owner-run `scripts/probe-intake-step3-outputs.cjs` on J27 test request 1003542]. So the class A Program-field
+   readers still find nothing for J27 (see section 10 question 2).
 4. **Compliance: no screening in the app (owner decision 2026-11-20).**
    - The app does not build compliance screening. Compliance lives in Connor's
      flow and with staff: step 3 writes advisory `wmkf_ai_compliancecheck` and
@@ -489,12 +490,15 @@ acceptance half of question 7 the same day `[REPORTED by Connor 2026-11-20]`.
    keyword. Each keyword has a default MR/SE assignment." So step 3 sets the
    request's MR/SE from the primary keyword's default
    (`wmkf_keywordinternalprogram`). The owner's understanding (2026-11-20): it lands
-   in the request's Program field `akoya_programid`, as MR/SE does today, so the
-   Program-field readers work for J27 now that step 3 is live [owner; not yet
-   confirmed in a J27 row]. A coordinator's step-4 discipline change is unlikely to move a
+   in the request's Program field `akoya_programid`, as MR/SE does today.
+   **Not observed (2026-11-30):** on J27 test request 1003542 the AI review set the
+   primary discipline but `akoya_programid` is empty [VERIFIED 2026-11-30 via owner-run `scripts/probe-intake-step3-outputs.cjs` on J27 test request 1003542]. Either the AI
+   review does not write it, or it is written elsewhere or later; ask Connor. Who
+   sets the program is still the open CSO decision (alignment log C5, due Feb 24). A coordinator's step-4 discipline change is unlikely to move a
    request between programs; not pursued (owner).
-3. **Program field for J27 — answered by question 2:** set by step 3, which is
-   live (2026-11-30); not yet checked on a J27 row.
+3. **Program field for J27 — reopened 2026-11-30.** Question 2's answer implied
+   the AI review sets it, but it is empty on J27 test request 1003542 (see
+   question 2).
 4. **J27 reviewer copy — answered: nothing produces it yet.** Connor says it is an
    easy flow to build and asks what should trigger it (he suggests
    `wmkf_phaseistatus` = Recommended). **Owner decision 2026-11-20:** trigger on
