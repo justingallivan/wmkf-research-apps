@@ -421,7 +421,7 @@ function DocumentsSection({ requestId, docs, error }) {
                 {docs.staffVersion.found ? (
                   <DocActions requestId={requestId} file={docs.staffVersion} />
                 ) : (
-                  <span className="text-xs text-gray-400">not received yet</span>
+                  <span className="text-xs text-gray-400">not built yet</span>
                 )}
               </li>
             )}
@@ -562,17 +562,29 @@ export function useProposalDocuments(requestId) {
 }
 
 /** The snapshot's "Proposal" row: the staff version's links, without the file name. */
+// Until Connor's intake builds the staff version, the Project Narrative stands in
+// (owner, 2026-11-29: the application files arrive before any staff version).
 export function ProposalLinks({ requestId, docs, error }) {
-  const staff = docs?.layout === 'single-submission' ? docs.staffVersion : null;
+  const singleSubmission = docs?.layout === 'single-submission';
+  const staff = singleSubmission ? docs.staffVersion : null;
+  const narrative = singleSubmission && Array.isArray(docs.aiMaterials)
+    ? docs.aiMaterials.find((file) => file?.key === 'proposalNarrative' && file.found) : null;
+  let body;
+  if (error) body = <span className="text-amber-600">Couldn’t load the proposal</span>;
+  else if (!docs) body = <span className="text-gray-500">Loading…</span>;
+  else if (staff?.found) body = <DocActions requestId={requestId} file={staff} />;
+  else if (narrative) {
+    body = (
+      <span className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-gray-600">Project Narrative (staff version not built yet)</span>
+        <DocActions requestId={requestId} file={narrative} />
+      </span>
+    );
+  } else body = <span className="text-gray-500">{singleSubmission ? 'Not received yet' : 'Not available for this request'}</span>;
   return (
     <div className="mt-4 flex flex-col gap-0.5">
       <dt className="text-xs uppercase tracking-wide text-gray-400">Proposal</dt>
-      <dd className="text-sm text-gray-900">
-        {error ? <span className="text-amber-600">Couldn’t load the proposal</span>
-          : !docs ? <span className="text-gray-500">Loading…</span>
-            : staff?.found ? <DocActions requestId={requestId} file={staff} />
-              : <span className="text-gray-500">{staff ? 'not received yet' : 'not available for this request'}</span>}
-      </dd>
+      <dd className="text-sm text-gray-900">{body}</dd>
     </div>
   );
 }

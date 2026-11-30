@@ -95,12 +95,21 @@ test('the snapshot links the staff version as Proposal, without its file name, a
   expect(within(individual.parentElement).getAllByRole('listitem')[0]).toHaveTextContent('Staff version');
 });
 
-test('before the staff version arrives the snapshot says so and Documents stays folded', async () => {
+test('with no staff version and no narrative the snapshot says Not received yet and Documents stays folded', async () => {
   renderOverview({ reads: { 'proposal-documents': documents({ key: 'staffVersion', label: 'Staff version', found: false }) } });
   const row = (await screen.findByText('Proposal', { selector: 'dt' })).parentElement;
-  await waitFor(() => expect(within(row).getByText('not received yet')).toBeVisible());
+  await waitFor(() => expect(within(row).getByText('Not received yet')).toBeVisible());
   expect(within(row).queryByRole('link')).toBeNull();
   expect(screen.getByText('Documents', { selector: 'summary' }).closest('details')).not.toHaveAttribute('open');
+});
+
+test('until the staff version is built, the snapshot links the Project Narrative and says so', async () => {
+  renderOverview({ reads: { 'proposal-documents': { ...documents({ key: 'staffVersion', label: 'Staff version', found: false }),
+    aiMaterials: [{ key: 'proposalNarrative', label: 'Project Narrative', found: true, library: 'lib', folder: 'REQ/Submission-Documents', name: 'Project-Narrative_1.pdf', mimeType: 'application/pdf' }] } } });
+  const row = (await screen.findByText('Proposal', { selector: 'dt' })).parentElement;
+  await waitFor(() => expect(within(row).getByText('Project Narrative (staff version not built yet)')).toBeVisible());
+  expect(within(row).getAllByRole('link').every((link) => link.getAttribute('href').includes('Project-Narrative_1.pdf'))).toBe(true);
+  expect(within(row).getByText('Download')).toBeVisible();
 });
 
 test('a saved presentation assessment points to the Draft Writeup and preserves handoff evidence', async () => {

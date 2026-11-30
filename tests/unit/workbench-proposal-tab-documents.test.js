@@ -235,7 +235,7 @@ describe('single-submission layout (J27 onward)', () => {
     expect(screen.getByText('Individual files').compareDocumentPosition(screen.getByText('Reviewer Materials')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  test('says the staff version is not received yet when it is missing', async () => {
+  test('says the staff version is not built yet when it is missing', async () => {
     global.fetch.mockResolvedValueOnce({
       ok: true,
       json: async () => j27Body({ staffVersion: { key: 'staffVersion', label: 'Staff version', found: false } }),
@@ -244,7 +244,7 @@ describe('single-submission layout (J27 onward)', () => {
     render(<ProposalTab context={context} />);
 
     const row = (await screen.findByText('Staff version')).parentElement;
-    expect(within(row).getByText('not received yet')).toBeInTheDocument();
+    expect(within(row).getByText('not built yet')).toBeInTheDocument();
     expect(within(row).queryByRole('link')).toBeNull();
   });
 });
