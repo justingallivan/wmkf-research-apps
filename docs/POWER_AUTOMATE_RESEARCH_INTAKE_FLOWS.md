@@ -64,8 +64,8 @@ applicant rows read):
   probes of J27 test request 1003542:
   - `scripts/probe-intake-step3-outputs.cjs`: 13 of the 15 step-3 output fields in
     section 5 hold values. `wmkf_ai_injectionnotes` is empty and
-    `wmkf_ai_injectionflag` reads No, which a never-written Yes/No field may also
-    show, so whether the injection screen runs is `UNKNOWN`. There are 58 `wmkf_ai_run` rows with run source PowerAutomate Auto
+    `wmkf_ai_injectionflag` reads No. The injection screen is not live yet
+    [REPORTED by Connor via owner, 2026-11-30], so that No is the field's default, not a screening result. There are 58 `wmkf_ai_run` rows with run source PowerAutomate Auto
     (plus three PowerAutomate Test rows), from six full passes between 2026-11-21
     and 2026-11-24. Each pass ran `grantee-title.generate`,
     `intake.executive-summary`, `intake.methodology`, `intake.personnel`,
@@ -246,8 +246,8 @@ from Dynamics audit history). Plan: `docs/plans/ONE_PAGE_SUMMARY_EDITING_PLAN_20
 | `wmkf_ai_keywords` | Text (10,000) | JSON, format `wmkf-keywords/1` (below). | `intake.keywords` |
 | `wmkf_ai_methodologies` | Text (10,000) | JSON, format `wmkf-methods/1` (below). | Not stated by Connor [ASSUMED: `intake.keywords`, since its source block is "same as above"] |
 | `wmkf_ai_pdscores` | Text (100,000) | JSON, PD expertise scores (below). Scores ONLY; step 3 never assigns a PD. | `intake.pd-scores` [held a value on 1003542, 2026-11-30; prompt from the run log, field mapping ASSUMED] |
-| `wmkf_ai_injectionflag` | Yes/No | Hidden-instruction screen; flags for staff, never blocks. | `UNKNOWN`: no injection prompt appears in the run log, and No may be the field's default [owner-run probe of 1003542, 2026-11-30] |
-| `wmkf_ai_injectionnotes` | Text (10,000) | The quoted passages and their source document. | `UNKNOWN`: no injection prompt appears in the run log, and No may be the field's default [owner-run probe of 1003542, 2026-11-30] |
+| `wmkf_ai_injectionflag` | Yes/No | Hidden-instruction screen; flags for staff, never blocks. | Not live: Connor is building the screen [REPORTED by Connor via owner, 2026-11-30]. Until then the flag's No is a default, not a result. |
+| `wmkf_ai_injectionnotes` | Text (10,000) | The quoted passages and their source document. | Not live: Connor is building the screen [REPORTED by Connor via owner, 2026-11-30]. |
 | `wmkf_ai_compliancecheck` | Choice | `682090000` Compliant / `682090001` Non-Compliant / `682090002` Human Review (`682090003` Reviewed is for staff). | `intake.clerical` [held a value on 1003542, 2026-11-30; prompt from the run log, field mapping ASSUMED] |
 | `wmkf_ai_complianceissues` | Text | Plain-language list of clerical issues. Advisory only. Also receives a line when any prompt returns `INSUFFICIENT_MATERIAL`. | `intake.clerical` [held a value on 1003542, 2026-11-30; prompt from the run log, field mapping ASSUMED] |
 | `wmkf_ai_fitassessment` | Choice | `682090000` Fit / `682090001` Not a Fit / `682090002` Unclear. | `intake.fit-assessment` [REPORTED by Connor in reply to the owner's 2026-11-27 email; both fields held values on test request 1003544, owner-run probe 2026-11-27, per `docs/atlas/dataverse-akoya-request.md`] |
@@ -529,15 +529,16 @@ acceptance half of question 7 the same day `[REPORTED by Connor 2026-11-20]`.
    still `"applicant"`) and set disposition Recommended on all five; the request's
    reviewer lookups stayed empty [VERIFIED 2026-11-20 via owner-approved read-only Production read of test request 1003526 after Connor's end-to-end rerun]. Suggested reviewers are required on the
    form; excluded reviewers are optional (Connor via owner, 2026-11-20).
-10. **Prompt-injection handling in the AI review flow (step 3) — asked 2026-11-30, not yet answered.**
+10. **Prompt-injection handling in the AI review flow (step 3) — answered 2026-11-30.**
     The AI review flow runs after an application's documents are saved. It sends
     applicant text (title, abstract, proposal PDFs) to Claude and writes the
     executive summary, methodology, personnel, rationale, keywords, fit and PD
     scores. The app's own prompt runner marks such text as untrusted
-    (`lib/services/execute-prompt.js`: `wrapUntrustedContent` and
-    `buildUntrustedContentPreamble`), but the app does not run these prompts, so
-    that protection does not apply. Two questions for Connor: (a) does the AI
-    review flow tell Claude that the applicant's text is material to analyze,
-    not instructions to follow; (b) does the hidden-instruction screen
-    (`wmkf_ai_injectionflag`/`notes`) run? No injection prompt appears in
-    1003542's run log (owner-run probe, 2026-11-30), so (b) is `UNKNOWN`.
+    (`lib/services/execute-prompt.js`), but the app does not run these prompts.
+    Asked: (a) does the AI review flow tell Claude that the applicant's text is
+    material to analyze, not instructions to follow; (b) does the
+    hidden-instruction screen (`wmkf_ai_injectionflag`/`notes`) run? **Answers
+    [REPORTED by Connor via owner, 2026-11-30]:** (a) yes; (b) not yet. Connor is building the screen.
+    Until it is live, a No in `wmkf_ai_injectionflag` means unscreened, not
+    clean. No app code reads either field (searched `lib/`, `pages/`, `shared/`,
+    2026-11-30), so the default shows only in Dynamics.

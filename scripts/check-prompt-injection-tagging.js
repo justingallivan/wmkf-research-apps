@@ -363,9 +363,9 @@ const SURFACES = [
     // marker check below proves only the app Executor path: execute-prompt.js
     // wraps BOTH untrusted variables (source_title, source_abstract) with
     // wrapUntrustedContent + buildUntrustedContentPreamble. It is NOT evidence
-    // that step 3 wraps applicant text; that is UNKNOWN, as for every intake.*
-    // prompt step 3 runs (docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md section
-    // 10 question 10). Kept registered so the unregistered-prompt-file check
+    // that step 3 wraps applicant text. Connor reports that it does (owner,
+    // 2026-11-30; docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md section 10
+    // question 10); that is not checked from here. Kept registered so the unregistered-prompt-file check
     // tracks the prompt file the seed script reads. callSiteFiles MUST include
     // execute-prompt.js or the marker checks fail.
     id: 'grantee-title-generate',
