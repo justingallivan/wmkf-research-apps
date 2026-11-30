@@ -86,7 +86,7 @@ Content / abstract:
   `wmkf_pipublications` (up to 5 relevant team publications with DOIs) and
   `wmkf_iacucanimalmodels` (animal models requiring IACUC approval). Applicant text:
   treat as untrusted if passed to prompts. **Read (display only) since 2026-11-27,
-  branch `claude/ui-items-2026-11-27`:** `resolve-request-service.js`
+  on `main` (commit `6f5ded130`):** `resolve-request-service.js`
   `loadIntakeFields` reads these ten plus the step-3 display fields
   (`wmkf_wmkfprojectdescription`, `wmkf_ai_keywords`, `wmkf_ai_methodologies`,
   `wmkf_ai_methodologysummary`, `wmkf_ai_teaminfo`, `wmkf_recommendationrationale`,
