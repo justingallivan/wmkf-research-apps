@@ -193,3 +193,10 @@ test('read-first one-page view labels each field', async () => {
   expect(screen.getByText(/Staff rationale, under Scoring on Initial Assessment/)).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Personnel' })).toBeInTheDocument();
 });
+
+test('earlier cycles show no card at all', async () => {
+  requestJson.mockResolvedValue({ ...record, cycleScope: false, onePage: 'off' });
+  const { container } = render(<RequestNarrativesCard requestId="a" />);
+  await waitFor(() => expect(container).toBeEmptyDOMElement());
+  expect(screen.queryByLabelText('Executive Summary')).not.toBeInTheDocument();
+});

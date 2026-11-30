@@ -152,6 +152,8 @@ function NarrativeEditor({ requestId, readFirst }) {
     }
   }
 
+  // Earlier cycles never had request text (owner, 2026-11-29): no card at all.
+  if (saved?.cycleScope === false) return null;
   const title = isOnePage(saved) ? 'Summary for the Program Chairs' : 'Executive Summary';
   if (readFirst && !editing) {
     return (

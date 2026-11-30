@@ -100,6 +100,13 @@ the short title; keywords and discipline (separate branch); rationale versions
    - This revises an earlier same-day ruling that left the Staff rationale
      open to anyone with access.
 4. **Length is a soft word-count warning, never a blocker** (build step 3).
+5. **No Executive Summary on earlier cycles** (owner, 2026-11-29, during the
+   rehearsal).
+   - The card showed an empty editor on D26 request 1002852. Earlier cycles
+     never had an Executive Summary, and no one has written one there.
+   - Pre-2027 and unlinked requests now show no card, and the service refuses
+     their saves (`cycleScope: false`).
+   - 2027 SoCal requests keep the Executive Summary alone.
 
 ## Release prerequisites (before any production write is enabled)
 

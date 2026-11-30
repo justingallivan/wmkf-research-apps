@@ -17,7 +17,8 @@ const requestId = '11111111-1111-1111-1111-111111111111';
 const callerSystemId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 const input = { requestId, callerSystemId, profileId: 7, version: 'W/"123"', changes: { lay_abstract: 'Edited by staff' } };
 const row = { akoya_requestid: requestId, _wmkf_programdirector_value: callerSystemId.toUpperCase(),
-  _etag: input.version, wmkf_layabstract: 'From Power Automate', wmkf_initialassessment: 'Keep this human edit' };
+  _etag: input.version, wmkf_layabstract: 'From Power Automate', wmkf_initialassessment: 'Keep this human edit',
+  wmkf_GrantCycle: { wmkf_cyclecode: 'J27' } };
 const originalImpersonation = process.env.DYNAMICS_IMPERSONATION_ENABLED;
 afterAll(() => { if (originalImpersonation === undefined) delete process.env.DYNAMICS_IMPERSONATION_ENABLED; else process.env.DYNAMICS_IMPERSONATION_ENABLED = originalImpersonation; });
 beforeEach(() => {
@@ -191,4 +192,17 @@ describe('one-page fields', () => {
     await saveRequestNarratives({ ...input, changes: { methodology: 'Edited' } });
     expect(updateById).toHaveBeenCalledTimes(1);
   });
+});
+
+test.each([['a pre-2027 request', { wmkf_cyclecode: 'D26' }], ['a request with no cycle', null]])(
+  '%s has no request text: cycleScope false, no one-page read, and saves are refused', async (_label, cycle) => {
+    getById.mockResolvedValue({ ...row, wmkf_GrantCycle: cycle });
+    expect(await readRequestNarratives(input)).toMatchObject({ cycleScope: false, onePage: 'off' });
+    expect(getById).toHaveBeenCalledTimes(1);
+    getUserRole.mockResolvedValue('superuser');
+    await expect(saveRequestNarratives(input)).rejects.toMatchObject({ httpStatus: 400 });
+    expect(updateById).not.toHaveBeenCalled();
+  });
+test('a 2027 request outside Research keeps the Executive Summary alone', async () => {
+  expect(await readRequestNarratives(input)).toMatchObject({ cycleScope: true, onePage: 'off', lay_abstract: expect.any(String) });
 });

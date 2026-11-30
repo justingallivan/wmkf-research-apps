@@ -114,7 +114,7 @@ Content / abstract:
   metadata and zero-row selection. The current editor exposes only `lay_abstract`
   as **Executive Summary**, via GET/PATCH `/api/workbench/request-narratives`.
   Workbench users read; linked lead PD/superuser saves with the original ETag.
-  **[Branch `claude/one-page-summary-editing`, 2026-11-29; not merged or deployed]**: the same editor also writes Methodology and Personnel for 2027-or-later Research requests (see the J27 intake fields below).
+  **[Branch `claude/one-page-summary-editing`, 2026-11-29; not merged or deployed]**: the same editor also writes Methodology and Personnel for 2027-or-later Research requests (see the J27 intake fields below), and the Executive Summary is no longer shown or writable on pre-2027 or unlinked requests (owner, 2026-11-29: earlier cycles never had one).
   `wmkf_initialassessment` remains outside this editor and separate from the
   governed Initial Assessment document pointer below.
   Connor's intake contract (reported by Justin 2026-11-16; extended 2026-11-17 to all
