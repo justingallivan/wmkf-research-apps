@@ -209,7 +209,7 @@ No schema change, migration or new route.
     draft is kept;
   - only changed keys sent;
   - lead PD, superuser and other PD (refused);
-  - new fields refused on a 2027 SoCal request, a request with no program,
+  - new fields refused on a 2027 request in another program, a request with no program,
     a pre-2027 request, and on a catalog failure;
   - Executive Summary still reads and saves when the second read fails;
   - a write of an unavailable field is refused.
