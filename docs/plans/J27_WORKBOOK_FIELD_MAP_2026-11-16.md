@@ -229,8 +229,7 @@ Initial Assessment form switches between those fields immediately without saving
 on selection. One **Save assessment** writes the decision and selected details in
 one staff-attributed, ETag-conditional Dataverse update. Changing the decision still
 requires the lead Program Director or a superuser; same-decision staff annotation
-edits retain their existing permissions. (Revised on branch `claude/one-page-summary-editing`, 2026-11-29, not
-deployed: a changed Staff rationale also requires the lead PD or a superuser, D78.) Hidden notes and rationale are omitted from
+edits retain their existing permissions. (Revised 2026-11-29, Production-live at `main` `42af0a2fc`: a changed Staff rationale also requires the lead PD or a superuser, D78.) Hidden notes and rationale are omitted from
 the write, drafts survive choice/tab switches, and conflicts preserve drafts until
 explicit reload. Live metadata still validates the reasons and Other-text limit.
 No additional provisioning was required. PR #646 / `1882697dc` then removed the

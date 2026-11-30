@@ -204,8 +204,7 @@ Prompts marked "tested" have passed on a test request. Each task is one prompt
 from `wmkf_ai_prompt`, run in sequence on the same cached documents. **Every field
 is overwritten on each step-3 run** (it never runs after staff review starts).
 
-**Staff edits after step 3** (branch `claude/one-page-summary-editing`, 2026-11-29; not
-deployed). The Workbench lets the lead PD or a superuser edit `wmkf_layabstract`,
+**Staff edits after step 3** (Production-live 2026-11-29, `main` `42af0a2fc`). The Workbench lets the lead PD or a superuser edit `wmkf_layabstract`,
 `wmkf_ai_methodologysummary` and `wmkf_ai_teaminfo` in place for the one-page Program
 Chairs summary. Owner, 2026-11-29: the intake flows stop long before PDs use the
 Workbench and are not rerun, so a rerun of step 3 would replace staff text (recoverable
