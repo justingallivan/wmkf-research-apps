@@ -481,12 +481,15 @@ Checked against our source on 2026-11-20 unless labeled.
 ## 10. Open questions for Connor
 
 Asked 2026-11-20, ordered by urgency. Connor answered all but question 6 and the
-acceptance half of question 7 the same day `[REPORTED by Connor 2026-11-20]`.
+acceptance half of question 7 the same day `[REPORTED by Connor 2026-11-20]`; the
+owner closed both on 2026-11-30.
 
 1. **Staff version after a keyword change — answered.** Connor will build a
    separate keyword-change flow that deletes the old documents and creates updated
    ones, so only the new-named staff version remains (the app's single-file matcher
-   keeps working). Not yet built.
+   keeps working). Not yet built. **Owner, 2026-11-30:** still under discussion,
+   because the staff version will change as a proposal moves through the process
+   (for example, it gains a budget later).
 2. **S&E/MR source — answered.** "MR/SE is set at the same time as the primary
    keyword. Each keyword has a default MR/SE assignment." So step 3 sets the
    request's MR/SE from the primary keyword's default
@@ -504,7 +507,8 @@ acceptance half of question 7 the same day `[REPORTED by Connor 2026-11-20]`.
    easy flow to build and asks what should trigger it (he suggests
    `wmkf_phaseistatus` = Recommended). **Owner decision 2026-11-20:** trigger on
    Recommended (sent to Connor). The owner and staff decide the file's contents; the
-   app only serves the file and needs no change.
+   app only serves the file and needs no change. **Owner, 2026-11-30:** discussed
+   with Connor; not built yet, and he will build it.
    The external reviewer portal serves only `Reviewer Materials/Proposal_<num>.pdf`
    (`lib/external/reviewer-materials.js`), and J27 reviewer invitations need the
    PDF (alignment log D48; invitations start at the 2027-02-24 Chairs meeting).
@@ -519,11 +523,13 @@ acceptance half of question 7 the same day `[REPORTED by Connor 2026-11-20]`.
    final (Connor, 2026-11-20), so the app lists the Recommended rows directly
    (section 9 item 7).
 6. Is `wmkf_ai_methodologies` written by `intake.keywords` or a separate prompt?
-   Asked again 2026-11-20; not answered.
+   Asked again 2026-11-20; not answered. **Closed 2026-11-30 (owner):** it doesn't
+   matter to the app; not pursued.
 7. Low priority: confirm `akoya_submissionaccepted` is always manual (superseding
    the v3 spec's AI write), and whether `wmkf_ai_compliancesummary` is retired.
    **Compliance summary answered 2026-11-20:** not retired; written only when the
-   submission does not follow the instructions. Acceptance not answered.
+   submission does not follow the instructions. **Acceptance answered 2026-11-30
+   (owner):** yes, `akoya_submissionaccepted` is always set manually.
 8. **Excluded reviewers — answered 2026-11-20.** Connor keeps them in
    `wmkf_excludedreviewers`, now as JSON (section 3), and will not create reviewer
    records for them (no email is collected, so records would risk duplicates).
@@ -545,5 +551,7 @@ acceptance half of question 7 the same day `[REPORTED by Connor 2026-11-20]`.
     hidden-instruction screen (`wmkf_ai_injectionflag`/`notes`) run? **Answers
     [REPORTED by Connor via owner, 2026-11-30]:** (a) yes; (b) not yet. Connor is building the screen.
     Until it is live, a No in `wmkf_ai_injectionflag` means unscreened, not
-    clean. No app code reads either field (searched `lib/`, `pages/`, `shared/`,
+    clean. **Owner, 2026-11-30:** Connor wraps his prompts in a way that guards
+    against prompt injection; it is done differently from the app's prompt runner.
+    No app code reads either field (searched `lib/`, `pages/`, `shared/`,
     2026-11-30), so the default shows only in Dynamics.
