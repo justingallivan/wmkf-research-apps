@@ -1,6 +1,6 @@
 # Staff text formatting — plan (2026-11-30)
 
-Status: **plan, revised after Codex review; not built.** Owner: Justin. Author:
+Status: **plan, revised after two Codex reviews; not built; two owner decisions open (end).** Owner: Justin. Author:
 Claude, branch `claude/staff-text-formatting`.
 
 ## Why
@@ -93,24 +93,44 @@ New fields opt in by a `formatted: true` flag in their config entry.
   - A backslash before one of `\ * + ~ ^` makes that character literal.
   - Any other backslash is an ordinary character, so Windows paths and "\n" in
     prose are unchanged.
-- **Delimiter precedence.** Rules are fixed and tested:
-  - `***` is bold-italic;
-  - a `*` run opens when followed by a non-space and closes when preceded by a
-    non-space, as in CommonMark's simple cases.
-  - Anything ambiguous is resolved by the serializer's round-trip check below,
-    never by guessing.
+- **Mark boundaries.** No mark begins or ends with whitespace. A delimiter run
+  opens only when followed by a non-space and closes only when preceded by a
+  non-space.
+- **Star runs use a fixed stack rule.** The parser reads left to right, keeping
+  a stack of open marks.
+  - A run of `*` first closes open star marks, innermost first: `*` closes italic,
+    `**` closes bold.
+  - Whatever stars remain then open marks: one opens italic, two open bold, and
+    three open bold with italic inside.
+  - A run that can't close or open is literal text.
+  - Pinned cases:
+    - `**A***B*` is bold A, then italic B;
+    - `*A***B**` is italic A, then bold B;
+    - `***AB***` is bold italic AB.
+  - The rule applies to stored strings, whoever wrote them, so the parser never
+    depends on the editor.
+- **Unmatched marks.** An opener with no closer on the same line is literal
+  text.
 
 **Serializer (editor → stored text).** Canonical encoding:
 1. **Normalize the document first.**
-   - Whitespace inside a sub or sup run is stored unmarked (a subscripted space
-     isn't visible).
+   - Leading and trailing whitespace inside any mark is moved outside it (as many
+     Markdown editors do). Whitespace inside a sub or sup run is stored unmarked
+     (a subscripted space isn't visible).
+   - Leading and trailing blank lines of the whole field are removed. Both
+     rationale saves already trim (`assessment-service.js:53-55`,
+     `pages/api/workbench/initial-assessment-rationale.js:61-66`), so every
+     formatted field gets the same rule and the editor shows it before Save.
    - A mark that spans a line break is closed and reopened around it.
 2. **Encode each line with minimal escaping.** A literal delimiter is escaped
    only when the line would otherwise parse differently.
-3. **Round-trip check.**
+3. **Round-trip check before Save.**
    - Each line must parse back to the same text and mark ranges.
-   - A line that fails is re-encoded with every delimiter and backslash escaped.
-     It reads less cleanly in Dynamics, but it is always exact.
+   - A line that fails is re-encoded with every literal delimiter and backslash
+     escaped, then checked again. It reads less cleanly in Dynamics.
+   - If the second check also fails (a bug, since normalization should rule this
+     out), Save is blocked with a message rather than storing something that
+     reloads differently.
    - This replaces case-by-case escaping rules and covers adjacent runs (a
      literal `*` before italic text) and a typed backslash.
 
@@ -138,9 +158,12 @@ website and has no underline).
   - Tiptap 3's StarterKit bundles underline, which both existing editors turn off
     [VERIFIED via `shared/components/external/RichReviewEditor.js:27-37`,
     `GranteeAbstractEditor.js:30`]. This editor leaves it on.
-- **Sub and sup on a selection with spaces.** Applied word by word: the spaces
-  stay unmarked. Typing a space while sub or sup is active ends the mark. The
-  editor then shows exactly what will be stored.
+- **Selections with spaces.**
+  - A mark applied to a selection with leading or trailing spaces covers only the
+    text between them, for all five marks.
+  - Sub and sup are applied word by word, and typing a space while sub or sup is
+    active ends the mark.
+  - The editor then shows exactly what will be stored.
 - **Paste and drop.** Reduced to the five marks and paragraphs, then normalized
   the same way.
 - **Length check.**
@@ -167,6 +190,10 @@ website and has no underline).
   appear there. The owner decides from his answer whether to release before he
   handles them.
 - Optional later: his prompts could write italics and isotopes in this format.
+- **His future writes are the larger risk** (owner decision A below).
+  - A plain-text flow can write `x^2+y^2`, which the format reads as superscript
+    "2+y".
+  - The rollout's data check sees only existing rows, so it can't catch this.
 
 ## Tests
 
@@ -209,15 +236,20 @@ The editor is tested in a real Tiptap instance for:
    - check the display after reload;
    - make a stale save, which must return 409;
    - restore the originals and compare.
-5. **Staff rationale.** Its route opens only on a production deployment or where
-   its readiness flag is set, and only for admitted requests
-   (`pages/api/workbench/initial-assessment-rationale.js:23-33`,
-   `lib/utils/workbench-field-readiness.js:42-45`). The one-page rehearsal could
-   not open it locally. Try it locally with the flag set; if 1003544 isn't
-   admitted there, check it after deploy on 1003544:
-   - record the rationale and scoring state first;
-   - check both save modes;
-   - restore and compare.
+5. **Staff rationale.**
+   - **Where it can run.** Its route opens on a production deployment, or
+     locally only against a sandbox target with its flag set
+     (`lib/utils/initial-assessment-rationale-readiness.js:3-6`,
+     `lib/utils/workbench-field-readiness.js:42-45`). It also requires an
+     admitted request. So it is checked after deploy, in production.
+   - **Choosing the test request.** Saving the rationale in Scoring requires a
+     "yes" decision and writes the scoring status. The API can't restore an unset
+     status (`assessment-service.js:39-61`), so pick a test request already
+     scored "yes", and confirm that before any write.
+   - **The check:**
+     - record the raw rationale and scoring status;
+     - check both save modes, keeping the same decision;
+     - restore and compare both values.
 6. **Connor's answer** (section 4) before release.
 7. **Merge to `main`** on the owner's decision, with the rollback deployment
    recorded.
@@ -225,6 +257,27 @@ The editor is tested in a real Tiptap instance for:
      after a rollback formatted values show their markers (`*Drosophila*`). The
      text stays readable and nothing is lost, and re-deploying restores the
      formatting. The owner accepts or rejects this before merge.
+
+## Owner decisions open
+
+**A. Plain text from Connor's flows that looks like formatting.** One of:
+1. **Connor's flows escape** `*`, `~`, `^`, `+` before writing (a small step in
+   each flow), so the AI text always shows as written. The safest option, but it
+   needs his work.
+2. **Accept the rare case.** AI summaries seldom contain these characters
+   (the data check measures how often today). Staff edit the text anyway and
+   would see and fix a garbled formula.
+3. **Narrow sub and sup** to letters, digits and a trailing + or − (isotopes,
+   formulas, charges). This reduces the risk but doesn't remove it: `x^2+y^2`
+   still matches.
+
+Recommendation: 2 for this cycle, with the data check and a staff note. Move to
+1 if Connor's later prompts start writing formulas.
+
+**B. The rationale check runs only after deploy.** It needs a production
+deployment and an already-scored test request. Accept the post-deploy check, as
+in the one-page summary release, or hold the rationale for a later release and
+ship the three narrative fields first.
 
 ## Not in scope
 
