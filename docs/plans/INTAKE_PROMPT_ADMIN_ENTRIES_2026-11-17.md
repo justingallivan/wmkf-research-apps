@@ -10,7 +10,7 @@ owner-run read-only Production comparison: one current Published v1 row each; ti
 group, usage, model `sonnet`, max tokens 2048, no temperature, system prompt, body
 and output schema identical to the v1 text; variables none / `team_roster` only.]
 Neither runs until Connor's flow calls it by name. [2026-11-20, REPORTED by Connor, see
-`docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`: the flow that calls them is step 3 (AI review), PLANNED and not live; these prompts are listed there as "tested".]
+`docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`: the flow that calls them is step 3 (AI review), PLANNED and not live then; these prompts are listed there as "tested". Step 3 is live since 2026-11-30 and runs them on Production requests (owner-run probe of 1003542).]
 
 **v2 (agreed 2026-11-17, after a local trial on test Request 1003517):** max output
 tokens 2048 → 8192 on all three, because Sonnet 5.5 thinks by default and thinking

@@ -212,7 +212,7 @@ Assessment, and Field Primer supply and fingerprint only the narrative. The
 earlier plan to have Reviewer Finder separately label and fingerprint both
 files was superseded and is not built: per D60, Reviewer Finder's loader
 defaults to one combined `AI Materials/Narrative-Bibliography_{Request#}.pdf`
-(Connor's step-5 staff-version flow, built but not live until step 3 exists [REPORTED by Connor 2026-11-20]) when the request has exactly one, so cited authors can provide
+(Connor's step-5 staff-version flow, live [owner, 2026-11-30; present on J27 test request 1003542 via owner-run `scripts/probe-staff-version-match.mjs`]) when the request has exactly one, so cited authors can provide
 reviewer-discovery leads; otherwise it behaves as before
 [VERIFIED `lib/services/reviewer-finder/load-proposal-service.js`; `f43f2db77`
 is an ancestor of `origin/main`]. The two-file rule above still governs the

@@ -54,7 +54,7 @@ related:
   user-facing prompt override surface; and
 - the proposed broad migration of every app prompt into Dataverse.
 
-**Production Power Automate boundary (verified 2026-07-27):** the read-only
+**Production Power Automate boundary (verified 2026-07-27; superseded for Research intake, see the 2026-11-30 update below):** the read-only
 `scripts/probe-power-automate-prompt-executor.js` probe scanned all 114 cloud
 flow definitions visible to the production Dataverse application user. All 114
 had parseable `clientdata`; none referenced any `wmkf_ai_*` field/table, the
@@ -74,10 +74,15 @@ will require a new probe after a flow is actually deployed.
 intake flows are now partly deployed. Steps 1 (application data) and 2
 (documents) are live but make no AI calls. Step 3 (the AI review that runs the
 `wmkf_ai_prompt` rows and logs `wmkf_ai_run` rows with `wmkf_ai_runsource`
-PowerAutomate Auto or Test) is **planned**: five prompts are tested, four are not
-written. So the statement above still holds for the AI Executor chain as of
-Connor's report; see `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`. Re-run the
-probe once step 3 is deployed.
+PowerAutomate Auto or Test) was **planned** then.
+
+**Update 2026-11-30:** step 3 is live, so Power Automate now runs `wmkf_ai_prompt`
+rows in Production. J27 test request 1003542 has `wmkf_ai_run` rows with run
+source PowerAutomate Auto for nine prompts, 2026-11-21 to 2026-11-24 [VERIFIED 2026-11-30 via owner-run `scripts/probe-intake-step3-outputs.cjs` on J27 test request 1003542].
+The 2026-07-27 "not deployed" finding no longer holds for Research intake. The
+flow definitions are still not visible to the app identity, so whether step 3
+follows the ten-step Executor contract is unknown; see
+`docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`.
 `docs/EXECUTOR_CONTRACT.md` is the current Vercel execution contract; the body
 below is retained as historical rationale and unfinished target architecture.
 

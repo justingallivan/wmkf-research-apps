@@ -79,13 +79,11 @@ still require exactly one copy across the accepted places and fail closed
 otherwise: `AI Materials` under either name, or `Submission-Documents` under the
 J27 name.
 
-Step 5 (staff version) is built but not live; it waits on the planned AI review
-(step 3) `[REPORTED by Connor 2026-11-20]`. When it runs it writes:
+Step 5 (staff version) is live for real J27 requests [owner, 2026-11-30; present on J27 test request 1003542 via owner-run `scripts/probe-staff-version-match.mjs`]. It writes:
 
 - `AI Materials/Narrative-Bibliography_{Request#}.pdf`, the combined document for
-  Reviewer Finder (alignment log D60). It does not exist yet on real requests
-  because step 5 is not live. On the J27 line Reviewer Finder loads it by default
-  when a request has exactly one.
+  Reviewer Finder (alignment log D60). On the J27 line Reviewer Finder loads it by
+  default when a request has exactly one.
 - **Derived files into `Submission-Documents/`:** `Front-Matter_{Request#}.pdf` and
   four `.docx` working files (`Cover-Page_`, `Summary_`, `Graphical-Abstract-Page_`,
   `Project-Abstract-Page_`). So `Submission-Documents` holds the applicant's
@@ -119,7 +117,7 @@ reviewer copy is still to be specified.
 
 1. Use the folder names, filenames, and capitalization exactly as shown.
 2. Keep the proposal narrative and bibliography as separate PDFs.
-3. Do not create a combined canonical AI-input PDF. (J27 exception, D60: step 5, built but not live, builds
+3. Do not create a combined canonical AI-input PDF. (J27 exception, D60: step 5, live, builds
    `AI Materials/Narrative-Bibliography_<num>.pdf` for Reviewer Finder; the governed
    Pre-Site/Initial Assessment/Field Primer readers still use the separate files.)
 4. Do not add dates, version numbers, spaces, or suffixes such as `(1)` to the

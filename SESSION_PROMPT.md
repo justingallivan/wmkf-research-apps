@@ -45,8 +45,10 @@ The branch passed 510 focused tests, type checks and the production build. In th
      Download links, or the Project Narrative "(staff version not built yet)".
    - Documents is folded, with Individual files (staff version first) above
      Reviewer Materials.
-   - No J27 request has a staff version yet; the owner doesn't know when
-     Connor's step 5 will build them.
+   - Correction 2026-11-30: Connor's steps 3 (AI review) and 5 (staff version)
+     are live for real J27 requests. Test request 1003542 has a staff version
+     that the app finds, and all its step-3 fields are filled (owner-run probes
+     `scripts/probe-staff-version-match.mjs`, `scripts/probe-intake-step3-outputs.cjs`).
 
 ### Commits (on `main`)
 - `869d8b45c`, `0d4519081`: D73–D79
@@ -181,7 +183,7 @@ No milestone entry was required: the changes were small display cleanups and doc
 | D26 reviewer baseline | private `outputs/d26-invitation-baseline/` (main checkout) | Done; reference only |
 | Reviewer-finding direction | `outputs/reviewer-finding-review-2026-11-21/comparison-2026-11-26.md` (private) | Owner decision after Codex |
 | Applicant reviewer identity (W2) | `docs/plans/APPLICANT_REVIEWER_IDENTITY_W2_PLAN_2026-11-21.md` | Shadow live; pilot on hold |
-| PA intake flows (Connor) | `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md` | Step 3 ran on test requests; go-live check pending |
+| PA intake flows (Connor) | `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md` | Steps 1, 2, 3 and 5 live (2026-11-30); steps 6–7 planned |
 
 Earlier handoffs are kept in Git: Session 700 alone at `git show fe3ec495e:SESSION_PROMPT.md`, Session 699 at `git show bda265af4:SESSION_PROMPT.md`,
 and Session 698 at `git show 2b3d58f24:SESSION_PROMPT.md`. Recheck those

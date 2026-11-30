@@ -300,8 +300,8 @@ Both expand to real child entities post-pilot. Narrowing the 2026-05-06 set keep
 
 | Field | Type |
 |---|---|
-| `wmkf_ai_keywords` | Memo (JSON array; Connor's planned step 3 writes a `wmkf-keywords/1` JSON object, Text 10,000 [REPORTED by Connor 2026-11-20]) |
-| `wmkf_ai_methodologies` | Memo (JSON array; planned step 3 writes a `wmkf-methods/1` JSON object, Text 10,000 [REPORTED by Connor 2026-11-20]) |
+| `wmkf_ai_keywords` | Memo (JSON array; Connor's step 3 (live 2026-11-30) writes a `wmkf-keywords/1` JSON object, Text 10,000 [REPORTED by Connor 2026-11-20]) |
+| `wmkf_ai_methodologies` | Memo (JSON array; step 3 (live 2026-11-30) writes a `wmkf-methods/1` JSON object, Text 10,000 [REPORTED by Connor 2026-11-20]) |
 | `wmkf_ai_riskflags` | Memo (JSON array) |
 | `wmkf_ai_teaminfo` | Memo (originally JSON; repurposed 2026-11-17 as readable text: "Summary of key personnel and expertise") |
 | `wmkf_ai_budgetsummary` | Multi-line text |

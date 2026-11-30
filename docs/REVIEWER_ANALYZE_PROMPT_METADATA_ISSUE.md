@@ -118,9 +118,9 @@ What the LLM is genuinely still needed for: understanding the science
 (PRIMARY/SECONDARY_RESEARCH_AREA, methodologies, keywords) and generating the reviewer
 suggestions (PART 2). (Some AI fields like `wmkf_ai_keywords`/`wmkf_ai_methodologies`
 exist on the request too but may not always be populated. For Research J27 requests,
-Connor's planned step-3 AI review would fill them in the `wmkf-keywords/1` and
-`wmkf-methods/1` JSON formats; it is not live, so expect them empty
-`[REPORTED by Connor 2026-11-20]`. See `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`.)
+Connor's step-3 AI review fills them in the `wmkf-keywords/1` and
+`wmkf-methods/1` JSON formats; it is live, and both held values on J27 test request
+1003542 [VERIFIED 2026-11-30 via owner-run `scripts/probe-intake-step3-outputs.cjs` on J27 test request 1003542]. See `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`.)
 
 ## Implemented fix
 

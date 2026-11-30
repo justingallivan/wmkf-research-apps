@@ -3,10 +3,10 @@ title: "Power Automate Research Intake Flows"
 domain: document-workflows
 kind: spec
 status: active
-summary: "Connor's Research intake flow map (2026-11-20): what each Power Automate step writes, where, in what format, and when it runs."
+summary: "Connor's Research intake flow map: what each Power Automate step writes, where and when. Steps 1, 2, 3 and 5 live (2026-11-30)."
 canonical: true
 owner: product-engineering
-last_verified: 2026-11-20
+last_verified: 2026-11-30
 related:
   - docs/POWER_AUTOMATE_PROPOSAL_FILE_CONTRACT.md
   - docs/DATAVERSE_SHAREPOINT_FILE_MODEL.md
@@ -56,6 +56,22 @@ applicant rows read):
   `UNKNOWN` to us (likely not shared with the application user, as in the 2026-07-27
   probe) — rely on Connor for status.
 
+- **Steps 3 and 5 ran on a J27 request (2026-11-30).** Owner-run read-only
+  probes of J27 test request 1003542:
+  - `scripts/probe-intake-step3-outputs.cjs`: all 15 step-3 output fields in
+    section 5 hold values, except `wmkf_ai_injectionnotes` (empty; the injection
+    flag is No). There are 58 `wmkf_ai_run` rows with run source PowerAutomate Auto
+    (plus three PowerAutomate Test rows), from six full passes between 2026-11-21
+    and 2026-11-24. Each pass ran `grantee-title.generate`,
+    `intake.executive-summary`, `intake.methodology`, `intake.personnel`,
+    `intake.rationale`, `intake.keywords`, `intake.fit-assessment`,
+    `intake.clerical` and `intake.pd-scores` `[VERIFIED via owner-run probe]`.
+  - `scripts/probe-staff-version-match.mjs`: the request folder holds the staff
+    version (`<AKA>_<Primary Keyword>_Staff-Version_1003542.pdf` at the root),
+    `AI Materials/Narrative-Bibliography_1003542.pdf`, and the step-5 derived
+    files in `Submission-Documents/`; the app's matcher finds the staff version
+    `[VERIFIED via owner-run probe]`.
+
 Do not upgrade other lines to verified without a named, owner-approved read.
 
 **Status labels are Connor's and must not be rounded up:**
@@ -63,15 +79,15 @@ Do not upgrade other lines to verified without a named, owner-approved read.
 | Label | Meaning |
 |---|---|
 | `[LIVE]` | running in production |
-| `[BUILT]` | built and tested, live once step 3 exists |
+| `[BUILT]` | built and tested, not yet running |
 | `[PLANNED]` | design decided, not built |
 | `[MANUAL]` | set by staff, no flow writes it |
 
-At 2026-11-20: steps 1 and 2 are **LIVE**; step 3 (AI review) is **PLANNED**;
-step 5 (staff version) is **BUILT but not live** (it waits on step 3); steps 6–7
-are **PLANNED**; steps 0 and 4 are vendor/manual. The owner expects step 3 to be
-live before J27 proposals arrive in early December 2026 (owner, 2026-11-20; an
-expectation, not a status change).
+**Current status (2026-11-30):** steps 1, 2, 3 and 5 are **LIVE** for real J27
+requests (owner, 2026-11-30; steps 3 and 5 observed on test request 1003542, see
+above); steps 6–7 are **PLANNED**; steps 0 and 4 are vendor/manual. Connor's
+2026-11-20 map had step 3 as PLANNED and step 5 as BUILT, waiting on step 3; the
+section labels below are updated to the current status.
 
 **Scope:** Research applications on the production phase only (phase
 `51cf300c-f2b1-f111-aaac-000d3a361c1f`). All names are Dataverse logical names;
@@ -85,11 +101,11 @@ Step 1  Application data  LIVE    request fields, personnel, suggested reviewers
           └─ wmkf_ingeststage: Tables in progress → Tables done ───────┐
 Step 2  Documents         LIVE    Submission-Documents/*.pdf          ◄┘
           └─ Documents in progress → Documents done ──────────────────┐
-Step 3  AI review         PLANNED prompts → request fields, keyword rows, AI run log ◄┘
+Step 3  AI review         LIVE    prompts → request fields, keyword rows, AI run log ◄┘
           └─ AI review in progress → AI review done (= awaiting coordinator review)
 Step 4  Coordinator review MANUAL akoya_submissionaccepted = Yes (+ fix primary discipline)
           └─ triggers ────────────────────────────────────────────────┐
-Step 5  Staff version     BUILT   staff-version PDF, front matter, Narrative-Bibliography ◄┘
+Step 5  Staff version     LIVE    staff-version PDF, front matter, Narrative-Bibliography ◄┘
 Step 6  PD assignment     PLANNED batch, started by staff after the deadline
 Step 7  PD packets        PLANNED batch, started by staff; safe to re-run
 ```
@@ -108,7 +124,7 @@ After step 3, state lives on the request:
 | Field | Who writes it | Meaning |
 |---|---|---|
 | `akoya_submissionaccepted` | [MANUAL] | Coordinator acceptance; triggers step 5. |
-| `wmkf_phistaffversioncompleteflag` | [BUILT] | Set by step 5 on success. |
+| `wmkf_phistaffversioncompleteflag` | Step 5 (live) | Set by step 5 on success. Not yet checked on a request. |
 | `wmkf_readyforreview` | [MANUAL] | Staff handoff for review; no flow writes it. |
 
 - **Resubmission:** step 1 clears `akoya_submissionaccepted` and
@@ -198,7 +214,7 @@ Submission-Documents/Graphical-Abstract_<num>.<png|jpg>
 Submission-Documents/declarationofstatus_<applicant AKA or name>.pdf   (if uploaded)
 ```
 
-## 5. Step 3 — AI review `[PLANNED]`
+## 5. Step 3 — AI review `[LIVE]`
 
 Prompts marked "tested" have passed on a test request. Each task is one prompt
 from `wmkf_ai_prompt`, run in sequence on the same cached documents. **Every field
@@ -222,11 +238,11 @@ from Dynamics audit history). Plan: `docs/plans/ONE_PAGE_SUMMARY_EDITING_PLAN_20
 | `wmkf_programareaserved` | Lookup → `wmkf_programlevel3` (keyword table) | The PRIMARY DISCIPLINE. The coordinator may repoint it in step 4. The AI's original pick stays in `wmkf_ai_keywords`. | `intake.keywords` (tested, v4) |
 | `wmkf_ai_keywords` | Text (10,000) | JSON, format `wmkf-keywords/1` (below). | `intake.keywords` |
 | `wmkf_ai_methodologies` | Text (10,000) | JSON, format `wmkf-methods/1` (below). | Not stated by Connor [ASSUMED: `intake.keywords`, since its source block is "same as above"] |
-| `wmkf_ai_pdscores` | Text (100,000) | JSON, PD expertise scores (below). Scores ONLY; step 3 never assigns a PD. | Not yet written |
-| `wmkf_ai_injectionflag` | Yes/No | Hidden-instruction screen; flags for staff, never blocks. | Not yet written |
-| `wmkf_ai_injectionnotes` | Text (10,000) | The quoted passages and their source document. | Not yet written |
-| `wmkf_ai_compliancecheck` | Choice | `682090000` Compliant / `682090001` Non-Compliant / `682090002` Human Review (`682090003` Reviewed is for staff). | Not yet written |
-| `wmkf_ai_complianceissues` | Text | Plain-language list of clerical issues. Advisory only. Also receives a line when any prompt returns `INSUFFICIENT_MATERIAL`. | Not yet written |
+| `wmkf_ai_pdscores` | Text (100,000) | JSON, PD expertise scores (below). Scores ONLY; step 3 never assigns a PD. | `intake.pd-scores` [held a value on 1003542, 2026-11-30; prompt from the run log, field mapping ASSUMED] |
+| `wmkf_ai_injectionflag` | Yes/No | Hidden-instruction screen; flags for staff, never blocks. | Written by step 3; the run log names no separate injection prompt [flag held No on 1003542, 2026-11-30] |
+| `wmkf_ai_injectionnotes` | Text (10,000) | The quoted passages and their source document. | Written by step 3; the run log names no separate injection prompt [flag held No on 1003542, 2026-11-30] |
+| `wmkf_ai_compliancecheck` | Choice | `682090000` Compliant / `682090001` Non-Compliant / `682090002` Human Review (`682090003` Reviewed is for staff). | `intake.clerical` [held a value on 1003542, 2026-11-30; prompt from the run log, field mapping ASSUMED] |
+| `wmkf_ai_complianceissues` | Text | Plain-language list of clerical issues. Advisory only. Also receives a line when any prompt returns `INSUFFICIENT_MATERIAL`. | `intake.clerical` [held a value on 1003542, 2026-11-30; prompt from the run log, field mapping ASSUMED] |
 | `wmkf_ai_fitassessment` | Choice | `682090000` Fit / `682090001` Not a Fit / `682090002` Unclear. | `intake.fit-assessment` [REPORTED by Connor in reply to the owner's 2026-11-27 email; both fields held values on test request 1003544, owner-run probe 2026-11-27, per `docs/atlas/dataverse-akoya-request.md`] |
 | `wmkf_ai_fitrationale` | Text | — | `intake.fit-assessment` [REPORTED, same reply] |
 
@@ -306,7 +322,7 @@ One entry per PD. `pd` = the PD user's Nickname (`systemuser.nickname`).
 | `akoya_submissionaccepted` | Yes = accepted (triggers step 5). |
 | `wmkf_programareaserved` | Corrected if the AI's primary discipline is wrong. |
 
-## 7. Step 5 — Staff version `[BUILT]` (flow: Research Intake Staff Version)
+## 7. Step 5 — Staff version `[LIVE]` (flow: Research Intake Staff Version)
 
 **Request:** `wmkf_phistaffversioncompleteflag` = Yes on success (cleared at the
 start of each run).
@@ -348,14 +364,14 @@ No Dataverse writes.
 
 Checked against our source on 2026-11-20 unless labeled.
 
-1. **Short project title has two writers.** Step 3 would write
+1. **Short project title has two writers.** Step 3 writes
    `wmkf_wmkfprojectdescription` using the Dataverse prompt row
    `grantee-title.generate`, the same row our cron uses
    [VERIFIED via `lib/services/grantee-title-service.js:19`]. Our cron fills only
    rows where that field is null, for Phase I Invited requests whose Program field
    is Research [VERIFIED via `lib/services/cron/generate-grantee-titles-service.js:68-76`].
-   Once step 3 is live, J27 requests will already have a title and the cron
-   becomes a backstop. An Admin edit of `grantee-title.generate` changes both
+   Step 3 is live (2026-11-30), so J27 requests arrive with a title and the cron
+   is a backstop. An Admin edit of `grantee-title.generate` changes both
    writers' output.
 2. **J27 requests get no Program field from the flows.** Step 1 sets
    `wmkf_grantprogram` = Research and does not list `akoya_programid`. This
@@ -368,7 +384,9 @@ Checked against our source on 2026-11-20 unless labeled.
    → keyword → `wmkf_keywordinternalprogram` yields the same program IDs the app's
    `RESEARCH_PROGRAM_IDS` use. Connor confirmed (2026-11-20) that every keyword has
    a default MR/SE assignment and that MR/SE is set at the same time as the primary
-   keyword (section 10 question 2). Until step 3 is live, J27 requests have neither.
+   keyword (section 10 question 2). Step 3 is live (2026-11-30) and set the primary
+   discipline on 1003542; whether it also sets the request's MR/SE Program field
+   has not been checked on a J27 row.
 4. **Compliance: no screening in the app (owner decision 2026-11-20).**
    - The app does not build compliance screening. Compliance lives in Connor's
      flow and with staff: step 3 writes advisory `wmkf_ai_compliancecheck` and
@@ -397,7 +415,7 @@ Checked against our source on 2026-11-20 unless labeled.
      deletes the old documents before creating updated ones (section 10 question 1),
      so the single-file match holds.
    - `AI Materials/Narrative-Bibliography_<num>.pdf` is produced by step 5, which
-     is not live; this explains its absence on the J27 test requests.
+     is live; it was present on J27 test request 1003542 (2026-11-30).
    - Step 5 writes derived files into `Submission-Documents/` (`Front-Matter_`,
      four `.docx` working files). That contradicts the earlier understanding that
      `Submission-Documents` holds only applicant originals.
@@ -468,11 +486,11 @@ acceptance half of question 7 the same day `[REPORTED by Connor 2026-11-20]`.
    request's MR/SE from the primary keyword's default
    (`wmkf_keywordinternalprogram`). The owner's understanding (2026-11-20): it lands
    in the request's Program field `akoya_programid`, as MR/SE does today, so the
-   Program-field readers work for J27 once step 3 is live [owner; not yet confirmed
-   in a J27 row]. A coordinator's step-4 discipline change is unlikely to move a
+   Program-field readers work for J27 now that step 3 is live [owner; not yet
+   confirmed in a J27 row]. A coordinator's step-4 discipline change is unlikely to move a
    request between programs; not pursued (owner).
-3. **Program field for J27 — answered by question 2:** set by step 3, blank until
-   step 3 is live.
+3. **Program field for J27 — answered by question 2:** set by step 3, which is
+   live (2026-11-30); not yet checked on a J27 row.
 4. **J27 reviewer copy — answered: nothing produces it yet.** Connor says it is an
    easy flow to build and asks what should trigger it (he suggests
    `wmkf_phaseistatus` = Recommended). **Owner decision 2026-11-20:** trigger on

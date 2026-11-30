@@ -12,8 +12,9 @@ flows. Resume context: [PA prompt delivery handoff](PA_PROMPT_DELIVERY_HANDOFF_2
 > **Status note, 2026-11-20 [REPORTED by Connor, see `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`]:** Connor's flow map
 > lists `grantee-title.generate`, `intake.executive-summary`, `intake.methodology`,
 > `intake.personnel`, `intake.rationale` and `intake.keywords` (v4) as "tested" (passed on
-> a test request) inside step 3 (AI review), which is PLANNED and not live; the PD-scores,
-> injection, compliance and fit prompts are not written. The example prompt this draft waited
+> a test request) inside step 3 (AI review), which was PLANNED and not live; the PD-scores,
+> injection, compliance and fit prompts were not written. (2026-11-30: step 3 is live and
+> also runs `intake.fit-assessment`, `intake.clerical` and `intake.pd-scores`, owner-run probe.) The example prompt this draft waited
 > for arrived 2026-11-17 (below). The map does not say whether the tested prompt text is these
 > drafts or the published v2 rows, so the output limits below are not confirmed as the map's;
 > the map's targets and limits are the current reference. The "Not yet done" and "Next" lines

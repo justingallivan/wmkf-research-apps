@@ -4,7 +4,7 @@ description: "Connor's Research intake Power Automate map (2026-11-20) is the re
 metadata:
   type: project
   status: active
-  last_verified: 2026-11-20 via Connor's field map plus owner-approved metadata reads (all 57 named fields exist; the three flows are not visible to the app identity)
+  last_verified: 2026-11-30 via owner statement plus owner-run probes of J27 test request 1003542 (steps 3 and 5 ran; earlier, 2026-11-20 metadata reads found all 57 named fields)
 ---
 
 ## Recall Rule
@@ -19,8 +19,10 @@ assignment/packets.
 Do:
 - Use `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md` as the map. It is Connor's
   report, not a probe: label claims from it `[REPORTED by Connor 2026-11-20]`.
-- Keep Connor's status labels exact (2026-11-20: steps 1–2 LIVE, step 3 AI review
-  PLANNED, step 5 staff version BUILT but not live, steps 6–7 PLANNED).
+- Keep step status exact. Current (owner, 2026-11-30): steps 1, 2, 3 (AI review)
+  and 5 (staff version) LIVE for real J27 requests; steps 6–7 PLANNED. Steps 3 and
+  5 were observed on test request 1003542 via `scripts/probe-intake-step3-outputs.cjs`
+  and `scripts/probe-staff-version-match.mjs`.
 - Treat the app as a second writer wherever the map overlaps it
   (`wmkf_wmkfprojectdescription` via `grantee-title.generate`,
   `wmkf_appreviewersuggestion`), and check the map's section 9 before changing
