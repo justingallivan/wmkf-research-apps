@@ -1,6 +1,6 @@
 # One-page summary editing — plan (2026-11-29)
 
-Status: **draft, revised after Codex adversarial review (2026-11-29). Not built.**
+Status: **draft, revised after Codex adversarial review; owner decisions recorded (2026-11-29). Not built.**
 Owner: Justin. Author: Claude (Session 699), branch `claude/session-2026-11-28`.
 
 ## Why
@@ -17,7 +17,7 @@ in the "Intake findings" card on Initial Assessment.
 
 Out of scope: the "ready" and "all PDs agree" sign-off flags (next plan);
 the short title; keywords and discipline (separate branch); rationale versions
-(waiting on the CSO, see Decision 1).
+(waiting on the CSO, see owner decision 1).
 
 ## Current state
 
@@ -68,52 +68,31 @@ the short title; keywords and discipline (separate branch); rationale versions
   - The overwrite list includes `wmkf_layabstract`, so **the live Executive
     Summary editor already carries this exposure**.
 
-## Decisions for the owner
+## Owner decisions (2026-11-29)
 
-### Decision 1: which field is the one-page "Rationale for Recommendation"?
-
-The app already has two rationales:
-- Claude's: `wmkf_recommendationrationale`, labeled "Intake rationale (Claude)";
-- the PD's: the Staff rationale.
-
-Whether to keep earlier versions of the rationale is waiting on the CSO
-(`J27_WORKBOOK_FIELD_MAP_2026-11-16.md`, decision 1).
-
-- **A (recommended). The Staff rationale is the one-page rationale.** Claude's
-  stays read-only as the draft. The Staff rationale box gets a "Start from
-  Claude's draft" action that fills an empty box.
-  - No new field and no change to the read model or the Chairs step.
-  - Claude's intake version stays intact, which partly answers the
-    versioning question.
-  - Step 3 doesn't write the Staff rationale, so it isn't exposed to reruns.
-  - Its edit permission is wider than the other three fields'; see Decision 3.
-- **B. Edit Claude's rationale in place** through the narrative editor.
-  - It inherits lead-PD-or-superuser editing and the step-3 exposure.
-  - Two rationales remain.
-- **C. Edit Claude's rationale in place and retire the Staff rationale.** One
-  field, but the read model, the Scoring form, the Chairs step and their
-  tests all change.
-
-### Decision 2: edit Methodology and Personnel in place?
-
-Recommended: **yes**, overwriting Claude's text in the same field, as the
-Executive Summary does.
-
-- This depends on the step-3 barrier (release prerequisite 1).
-- Recovering Claude's original relies on Dynamics audit history. Whether
-  field-level audit is on for these hand-made columns is checked in the
-  metadata read (prerequisite 2).
-
-### Decision 3: who may edit the one-page rationale (under A)?
-
-- **Recommended: lead PD or superuser**, matching the other three one-page
-  fields.
-  - Applied to the Staff rationale in both save paths: the assessment save
-    (also for same-decision edits) and the older rationale route.
-  - The check runs inside the same request version (ETag) check.
-  - Decline reason and notes keep today's rule.
-- **Alternative: keep today's rule** (any staff member may edit the rationale)
-  and accept that another PD can change the text the Chairs see.
+1. **The Staff rationale is the one-page "Rationale for Recommendation"** (option A).
+   - Claude's `wmkf_recommendationrationale` stays read-only as the draft.
+   - The Staff rationale box gets "Start from Claude's draft."
+   - No new field and no change to the read model or the Chairs step.
+   - Step 3 doesn't write the Staff rationale, so reruns can't overwrite it.
+   - Rejected:
+     - editing Claude's rationale in place (two rationales remain);
+     - retiring the Staff rationale (wide change).
+   - Whether to keep earlier rationale versions still waits on the CSO
+     (`J27_WORKBOOK_FIELD_MAP_2026-11-16.md`, decision 1).
+2. **Methodology and Personnel are edited in place**, overwriting Claude's text
+   as the Executive Summary does.
+   - This depends on the step-3 barrier (prerequisite 1).
+   - Claude's original survives only in Dynamics audit history, if audit is on
+     (prerequisite 2).
+3. **Anyone with Workbench access may edit the Staff rationale.** Today's rule
+   stands: the lead-PD-or-superuser check applies only to changing the scoring
+   decision.
+   - No permission change in either rationale save path.
+   - Executive Summary, Methodology and Personnel keep the narrative editor's
+     lead-PD-or-superuser rule. Whether those should open up too wasn't
+     asked; see open question 1.
+4. **Length is a soft word-count warning, never a blocker** (build step 3).
 
 ## Release prerequisites (before any production write is enabled)
 
@@ -132,9 +111,9 @@ Executive Summary does.
    - presence in the sandbox and Production.
 
    No production read without the owner.
-3. **Owner rulings** on Decisions 1–3, recorded in the alignment log.
+3. **Owner decisions** recorded in the alignment log (done with this revision).
 
-## Build (assuming A, yes and lead-only)
+## Build
 
 1. **Separate read for the new fields.**
    - The Executive Summary keeps its own SELECT and works as today, on every
@@ -185,18 +164,15 @@ Executive Summary does.
      check and flags.
    - Legacy and non-Research requests show only the Executive Summary, as
      today.
-5. **Rationale (A + lead-only).**
-   - Add the lead-PD-or-superuser check to the rationale in
-     `assessment-service.js` (also for same-decision edits) and in
-     `initial-assessment-rationale-service.js`. Both checks run before the
-     ETag-conditioned PATCH.
-   - The UI shows the rationale read-only to others.
-   - Add "Start from Claude's draft": visible only when the box is empty and
-     Claude's rationale is loaded (`intake.rationale`). It fills the draft
-     only; nothing is saved until Save assessment.
+5. **Start from Claude's draft (owner decision 1).**
+   - Add a button to the Staff rationale box on the Initial Assessment form.
+   - Visible only when the box is empty and Claude's rationale is loaded
+     (`intake.rationale`); no new read.
+   - It fills the draft only. Nothing is saved until Save assessment, and the
+     save paths and their permissions are unchanged (owner decision 3).
 6. **Docs.** Update these:
    - the Atlas entries for the three fields (new writer, permission);
-   - the API route security matrix (both routes);
+   - the API route security matrix (narrative route: the wider field set and the Research scope);
    - the intake flow doc (the barrier, staff edits after step 3);
    - the service catalog;
    - the alignment log.
@@ -207,9 +183,8 @@ No schema change, migration or new route.
 
 - **Characterization first (Tier 2).** Pin today's behavior before changing it:
   - the narrative editor on a D26 request;
-  - a same-decision rationale edit by a non-lead staff member (today
-    allowed);
-  - the older rationale route.
+  - a same-decision rationale edit by a non-lead staff member stays allowed
+    (owner decision 3).
 - **Service:**
   - text over the word target saves;
   - text over the column maximum is refused with a clear message, and the
@@ -220,9 +195,6 @@ No schema change, migration or new route.
     a pre-2027 request, and on a catalog failure;
   - Executive Summary still reads and saves when the second read fails;
   - a write of an unavailable field is refused.
-- **Rationale:** a non-lead same-decision edit is refused in both paths, and a
-  direct request to the older route is refused; decline reason and notes are
-  unchanged.
 - **Card:**
   - three fields, read-first, one save;
   - word count turns amber past the target and Save stays enabled;
@@ -247,7 +219,7 @@ and §10. Filled in before the merge to `main`:
   - Scenarios:
     - save each field;
     - a stale save gets 409;
-    - a non-lead save is refused;
+    - a non-lead save of the three narrative fields is refused;
     - the step-3 rerun (prerequisite 1).
 - **Expected durable writes:** the three fields and the Staff rationale on the
   named test request only. Before-values are recorded so the text can be
@@ -272,7 +244,9 @@ The owner decides which, per request.
 
 ## Open questions
 
-1. Decisions 1–3.
+1. Should Executive Summary, Methodology and Personnel also be editable by
+   anyone with access, to match the Staff rationale? Today only the lead PD
+   or a superuser can edit them.
 2. Connor: the step-3 barrier and in-flight runs (prerequisite 1).
 3. Should the short title (`wmkf_wmkfprojectdescription`) be editable here too?
    The CSO's "edit all AI draft text" may include it. Step 3 and the
