@@ -357,14 +357,17 @@ const SURFACES = [
     callSiteFiles: ['lib/services/execute-prompt.js'],
   },
   {
-    // grantee-title.generate: run by Power Automate intake step 3 (the app's
-    // Executor caller, the grantee-title cron, was retired 2026-11-30).
-    // Hardening lives in execute-prompt.js: wrapUntrustedContent +
-    // buildUntrustedContentPreamble injected for BOTH untrusted variables —
-    // source_title (applicant project title) and source_abstract (applicant
-    // abstract). The prompt code file carries no markers of its own; registered
-    // here so the unregistered-prompt-file check tracks it. callSiteFiles MUST
-    // include execute-prompt.js or the marker checks fail.
+    // grantee-title.generate. SCOPE LIMIT: since 2026-11-30 no app code runs
+    // this prompt; only Power Automate intake step 3 does (the app's Executor
+    // caller, the grantee-title cron, was retired; alignment log D82). The
+    // marker check below proves only the app Executor path: execute-prompt.js
+    // wraps BOTH untrusted variables (source_title, source_abstract) with
+    // wrapUntrustedContent + buildUntrustedContentPreamble. It is NOT evidence
+    // that step 3 wraps applicant text; that is UNKNOWN, as for every intake.*
+    // prompt step 3 runs (docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md section
+    // 10 question 10). Kept registered so the unregistered-prompt-file check
+    // tracks the prompt file the seed script reads. callSiteFiles MUST include
+    // execute-prompt.js or the marker checks fail.
     id: 'grantee-title-generate',
     inv: 27,
     status: 'migrated',
