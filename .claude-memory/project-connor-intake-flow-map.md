@@ -24,9 +24,9 @@ Do:
   5 were observed on test request 1003542 via `scripts/probe-intake-step3-outputs.cjs`
   and `scripts/probe-staff-version-match.mjs`.
 - Treat the app as a second writer wherever the map overlaps it
-  (`wmkf_wmkfprojectdescription` via `grantee-title.generate`,
-  `wmkf_appreviewersuggestion`), and check the map's section 9 before changing
-  either side.
+  (`wmkf_appreviewersuggestion`), and check the map's section 9 before changing
+  either side. The app stopped writing `wmkf_wmkfprojectdescription` when its
+  title cron was retired (2026-11-30, alignment log D82); step 3 now writes it.
 - Ask Connor (map section 10) rather than guessing on the open questions.
 
 Do not:

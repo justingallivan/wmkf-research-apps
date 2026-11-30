@@ -222,13 +222,15 @@ enables submit), not stored; a submitted package IS the consent record. App-side
 
 **Edited title — `wmkf_wmkfprojectdescription` (S269).** EXISTING field (Memo 2000, "WMKF Project
 Description") holding the house-style one-line board-summary objective ("To [verb] …"). Staff curate it
-manually today; it populates **late** — empty pre-Invited (probed 0/179 `Pending Committee Review`,
-0/202 `Phase I Pending`), filled at/after the `wmkf_phaseistatus=Invited` board flip. The S269
-grantee-title generator (`grantee-title.generate`, Sonnet, from `akoya_title` + `wmkf_abstract`) and
-its cron (`pages/api/cron/generate-grantee-titles.js`, seasonal `0 6 * 4-6,10-12 *`, **DEPLOYED +
-registered in the Vercel cron registry S270**; `grantee-title.generate` prompt **seeded to prod v1 S269**)
-write it **only when empty** (write-when-empty, ETag-conditional) for research awardees — never
-overwriting manual curation. **Second writer (confirmed live 2026-11-30):** J27 Research Power Automate step 3 overwrites this field with a short project title using the same `grantee-title.generate` prompt row [owner, 2026-11-30, from step-3 runs VERIFIED on J27 test request 1003542 via owner-run `scripts/probe-intake-step3-outputs.cjs`]; the cron is a backstop [REPORTED by Connor 2026-11-20; `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md` section 9.1]. The "no flow writer" finding below dates from S270 and predates that plan. ✅ **RESOLVED (S270): no AkoyaGO/Power Automate flow fires on a
+manually; before J27 it populated **late** — empty pre-Invited (probed 0/179 `Pending Committee Review`,
+0/202 `Phase I Pending`), filled at/after the `wmkf_phaseistatus=Invited` board flip. **Writers now
+(2026-11-30):** staff in Dynamics, and for J27 Research Power Automate intake step 3, which overwrites
+the field on each step-3 run with a short project title from the `grantee-title.generate` prompt row
+[owner, 2026-11-30, from step-3 runs VERIFIED on J27 test request 1003542 via owner-run
+`scripts/probe-intake-step3-outputs.cjs`]. **The app no longer writes it:** the S269/S270 grantee-title
+cron (write-when-empty, ETag-conditional, research awardees at Invited) and its generator were retired
+2026-11-30 (alignment log D82). The prompt row stays because Power Automate runs it. The "no flow
+writer" finding below dates from S270 and predates step 3. ✅ **RESOLVED (S270): no AkoyaGO/Power Automate flow fires on a
 `wmkf_wmkfprojectdescription` write — safe for the cron to write.** Evidence: field-level audit-trail
 analysis across J26/D25/J25/D24 shows the field is **exclusively human-curated** — every dated set-event
 is a named staff member (Sarah Hibler, Kevin Moses, Jean Kim, Thomas Rieker, Melissa Gage, Connor Noda),

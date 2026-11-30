@@ -74,9 +74,10 @@ Session 109 (2026-04-24) reconciled six design docs + Wave 1 reality + Connor's 
 - `wmkf_ai_runs` had 353 rows on 2026-07-27. The 303
   PowerAutomate-labeled historical rows had no current-prompt lookup and ended
   on 2026-05-06; Vercel-labeled runs continued through 2026-07-26. The
-  `PowerAutomate Auto` option is also used by the current Vercel
-  title-generation cron, so the label alone is not caller proof.
-- A PA prompt pipeline runs in Production: Connor's J27 Research intake step 3 (the AI review running `intake.*` prompts and `grantee-title.generate`) is live [owner, 2026-11-30; J27 test request 1003542 has nine-prompt passes, 2026-11-21 to 2026-11-24, via owner-run `scripts/probe-intake-step3-outputs.cjs`. The nine-prompt sequence, not the PowerAutomate Auto label, is the caller evidence, since the title cron uses that label too]. Whether it follows the Executor contract is unknown (flow definitions not visible to the app identity). History: the 2026-07-27 flow-definition probe found no PA prompt Executor, and Connor's 2026-11-20 map had step 3 PLANNED.
+  `PowerAutomate Auto` option is also used by the app's automatic review
+  synthesis (`lib/services/review-manager/synthesize-reviews-service.js`) and was
+  used by the title cron (retired 2026-11-30), so the label alone is not caller proof.
+- A PA prompt pipeline runs in Production: Connor's J27 Research intake step 3 (the AI review running `intake.*` prompts and `grantee-title.generate`) is live [owner, 2026-11-30; J27 test request 1003542 has nine-prompt passes, 2026-11-21 to 2026-11-24, via owner-run `scripts/probe-intake-step3-outputs.cjs`. The nine-prompt sequence, not the PowerAutomate Auto label, is the caller evidence, since app code also uses that label]. Whether it follows the Executor contract is unknown (flow definitions not visible to the app identity). History: the 2026-07-27 flow-definition probe found no PA prompt Executor, and Connor's 2026-11-20 map had step 3 PLANNED.
   Generalized context blocks and cross-prompt cache alignment remain unbuilt.
 
 **Historical Phase 1 target:** Connor would build a PA `ExecutePrompt` child

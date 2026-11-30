@@ -371,15 +371,12 @@ No Dataverse writes.
 
 Checked against our source on 2026-11-20 unless labeled.
 
-1. **Short project title has two writers.** Step 3 writes
+1. **Short project title: step 3 is the only automated writer.** Step 3 writes
    `wmkf_wmkfprojectdescription` using the Dataverse prompt row
-   `grantee-title.generate`, the same row our cron uses
-   [VERIFIED via `lib/services/grantee-title-service.js:19`]. Our cron fills only
-   rows where that field is null, for Phase I Invited requests whose Program field
-   is Research [VERIFIED via `lib/services/cron/generate-grantee-titles-service.js:68-76`].
-   Step 3 is live (2026-11-30), so J27 requests arrive with a title and the cron
-   is a backstop. An Admin edit of `grantee-title.generate` changes both
-   writers' output.
+   `grantee-title.generate`. The app's own title cron, which used the same row
+   to fill empty titles on Invited Research requests, was retired 2026-11-30
+   (alignment log D82). An Admin edit of `grantee-title.generate` changes step
+   3's output.
 2. **J27 requests get no Program field from the flows.** Step 1 sets
    `wmkf_grantprogram` = Research and does not list `akoya_programid`. This
    matches the blank-Program J27 test request behind the Grant-program membership

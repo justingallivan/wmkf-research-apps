@@ -1,20 +1,17 @@
 /**
- * Unit tests for the Stage 5 cron batch services
- * (lib/services/cron/{generate-grantee-titles,grantee-deliverable-reminders}-service.js).
+ * Unit tests for the Stage 5 cron batch service
+ * (lib/services/cron/grantee-deliverable-reminders-service.js).
  *
- * The cron route suites drive these services end-to-end through the
- * byte-untouched verifyCronSecret shells; this suite pins the service-level
- * contracts directly — the 503 explicit bodies, the write-when-empty title
- * idempotency, and the reminders ledger-creation / VIP-approval /
- * fail-closed-posture contracts (no direct cron send path exists).
+ * The cron route suite drives this service end-to-end through the
+ * byte-untouched verifyCronSecret shell; this suite pins the service-level
+ * contracts directly — the reminders ledger-creation / VIP-approval /
+ * fail-closed-posture contracts (no direct cron send path exists). The
+ * grantee-title cron was retired 2026-11-30.
  *
  * @jest-environment node
  */
 
 jest.mock('../../lib/services/scheduled-grantee-reminder-personalization', () => ({ ownScheduledGranteeReminderTemplate: jest.fn(async () => ({ status: 'absent', template: null })) }));
-jest.mock('../../lib/services/grantee-title-service', () => ({
-  generateGranteeTitle: jest.fn(async () => ({ editedTitle: 'To do science' })),
-}));
 jest.mock('../../shared/config/granteeResearchPrograms', () => ({
   GRANTEE_RESEARCH_PROGRAM_IDS: ['prog-a'],
 }));
@@ -82,86 +79,17 @@ import * as grantRequestAdapter from '../../lib/dataverse/adapters/grant-request
 import * as granteeDeliverableAdapter from '../../lib/dataverse/adapters/grantee-deliverable';
 import { DynamicsService } from '../../lib/services/dynamics-service';
 import { readRequiredEmailDefaults } from '../../lib/services/email-defaults';
-import { runGranteeTitleGeneration } from '../../lib/services/cron/generate-grantee-titles-service';
 import { runGranteeDeliverableReminders } from '../../lib/services/cron/grantee-deliverable-reminders-service';
 
-const titleRow = (n) => ({ akoya_requestid: `id-${n}`, akoya_requestnum: `100${n}`, akoya_title: `T${n}`, wmkf_abstract: 'x'.repeat(120) });
 const deliv = (n) => ({ wmkf_granteedeliverableid: `d${n}`, _wmkf_request_value: `r${n}`, wmkf_inviteddate: '2026-06-01T00:00:00Z', _etag: `W/"${n}"` });
 
 beforeEach(() => {
   jest.clearAllMocks();
   grantRequestAdapter.getById.mockImplementation(async (id, opts) => {
-    if (opts?.select === 'wmkf_wmkfprojectdescription') return { wmkf_wmkfprojectdescription: null, _etag: 'e1' };
     return { akoya_requestid: id, akoya_requestnum: '1001', akoya_title: 'Award', _wmkf_projectleader_value: 'pi1', _akoya_primarycontactid_value: 'li1', _wmkf_programdirector_value: 'pd1', _akoya_programid_value: null, _akoya_applicantid_value: null };
   });
   grantRequestAdapter.updateById.mockResolvedValue({});
   granteeDeliverableAdapter.update.mockResolvedValue({});
-});
-
-describe('runGranteeTitleGeneration', () => {
-  const args = { cycleCode: 'J26' };
-
-  it('503 ServiceHttpError with { error, cycleCode } body on a query failure', async () => {
-    grantRequestAdapter.queryAllRequests.mockRejectedValue(new Error('down'));
-    await expect(runGranteeTitleGeneration(args)).rejects.toMatchObject({
-      httpStatus: 503, body: { error: 'Awardee query failed.', cycleCode: 'J26' },
-    });
-  });
-
-  it('write-when-empty idempotency: re-filled field skips, empty field writes with fresh If-Match', async () => {
-    grantRequestAdapter.queryAllRequests.mockResolvedValue({ records: [titleRow(1), titleRow(2)], totalCount: 2 });
-    grantRequestAdapter.getById
-      .mockResolvedValueOnce({ wmkf_wmkfprojectdescription: 'staff curated', _etag: 'e' })
-      .mockResolvedValueOnce({ wmkf_wmkfprojectdescription: null, _etag: 'e2' });
-    const summary = await runGranteeTitleGeneration(args);
-    expect(summary).toMatchObject({ generated: 1, skippedConcurrent: 1, failed: 0 });
-    expect(grantRequestAdapter.updateById).toHaveBeenCalledTimes(1);
-    expect(grantRequestAdapter.updateById).toHaveBeenCalledWith(
-      expect.any(String), { wmkf_wmkfprojectdescription: 'To do science' }, { ifMatch: 'e2' });
-  });
-
-  it('per-row failure is fail-soft and lands in failures[] with the requestNum', async () => {
-    grantRequestAdapter.queryAllRequests.mockResolvedValue({ records: [{ ...titleRow(1), wmkf_abstract: 'x' }, titleRow(2)], totalCount: 2 });
-    const summary = await runGranteeTitleGeneration(args);
-    expect(summary).toMatchObject({ skippedNoSource: 1, generated: 1 });
-    expect(summary.failures).toEqual([{ requestNum: '1001', reason: 'missing/short title or abstract' }]);
-  });
-
-  it('passes one fixed 40-second absolute deadline to each generation call', async () => {
-    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000);
-    try {
-      grantRequestAdapter.queryAllRequests.mockResolvedValue({ records: [titleRow(1)], totalCount: 1 });
-      await runGranteeTitleGeneration(args);
-      expect(require('../../lib/services/grantee-title-service').generateGranteeTitle).toHaveBeenCalledWith({
-        sourceTitle: 'T1',
-        sourceAbstract: 'x'.repeat(120),
-        runSource: 'PowerAutomate Auto',
-        deadlineMs: 41_000,
-      });
-    } finally {
-      now.mockRestore();
-    }
-  });
-
-  it('returns failed at the row timeout and never writes if generation resolves late', async () => {
-    jest.useFakeTimers();
-    let releaseGeneration;
-    const generation = new Promise((resolve) => { releaseGeneration = resolve; });
-    require('../../lib/services/grantee-title-service').generateGranteeTitle.mockReturnValueOnce(generation);
-    grantRequestAdapter.queryAllRequests.mockResolvedValue({ records: [titleRow(1)], totalCount: 1 });
-    try {
-      const pending = runGranteeTitleGeneration(args);
-      await jest.advanceTimersByTimeAsync(40_000);
-      const summary = await pending;
-      expect(summary).toMatchObject({ failed: 1, generated: 0 });
-      releaseGeneration({ editedTitle: 'To do science after timeout' });
-      await Promise.resolve();
-      expect(grantRequestAdapter.getById).not.toHaveBeenCalled();
-      expect(grantRequestAdapter.updateById).not.toHaveBeenCalled();
-    } finally {
-      jest.useRealTimers();
-    }
-  });
 });
 
 describe('runGranteeDeliverableReminders', () => {

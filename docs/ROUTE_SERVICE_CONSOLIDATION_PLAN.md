@@ -675,7 +675,7 @@ review verdict + findings + resolutions)*
 | admin/prompts/index.js | admin-prompts-list.test.js | no | |
 | admin/review-questions.js | admin-review-questions-route.test.js | no | |
 | cron/drain-submissions.js | drain-record-failure.test.js, drain-submissions-telemetry.test.js | no | cron |
-| cron/generate-grantee-titles.js | generate-grantee-titles-cron.test.js | no | cron |
+| cron/generate-grantee-titles.js (retired 2026-11-30, with its test) | generate-grantee-titles-cron.test.js | no | cron |
 | cron/grantee-deliverable-reminders.js | grantee-deliverable-reminders-cron.test.js | no | cron |
 | expertise-finder/batch-match.js | expertise-finder-batch-match-route.test.js | no | |
 | expertise-finder/proposals.js | expertise-finder-proposals-route.test.js | no | |

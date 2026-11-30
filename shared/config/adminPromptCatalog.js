@@ -85,7 +85,7 @@ export const ADMIN_PROMPT_CATALOG = Object.freeze({
     group: "awardees",
     title: "Board Summary project objective",
     description: "Turns the applicant’s title and abstract into one short, plain-language project-objective line for trustees.",
-    usedBy: "Scheduled grantee-title generation → missing edited project descriptions",
+    usedBy: "Power Automate Research intake (step 3) → WMKF Project Description",
     usage: "application",
   },
   "initial-assessment.generate": {

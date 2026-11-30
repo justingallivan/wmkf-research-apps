@@ -25,8 +25,7 @@ Production-deployed. Owner-recorded release receipts are in `DEVELOPMENT_LOG.md`
 and the relevant plans. This audit did not make a fresh live probe.
 
 Remaining work is the app-side Feb 3 date and readiness behavior, Staff
-Deliberations calendar/cohort verification before April, verified retirement of
-the grantee-title job, and the open D26 per-request due-date handling decision.
+Deliberations calendar/cohort verification before April, and the open D26 per-request due-date handling decision.
 The reviewer invitation wording/date-field follow-up remains in
 `REVIEWER_INVITATION_CALENDAR_BUILD_PLAN_2026-10-29.md`.
 
@@ -60,7 +59,7 @@ from the calendar or retired.
 | A due date saved on each request at first send, then winning over the central value | `akoya_request.wmkf_reviewduedate`, written once from the invitation form [VERIFIED via `lib/services/review-manager/send-emails-service.js:1205-1247`] | The request reads the calendar date; no per-request anchor date (D9). One reviewer's extension stays a PD action | Confirm D9 applies to existing per-request due dates (keep as-is for D26; none for J27) |
 | A PD's last-used invitation dates re-applied to the next cycle | Per-user `reviewer_invite_timing` preference (audit RV2) [NOT-READ: `shared/components/reviewers/InviteEmailModal.js` — read in the build] | Stop carrying dates across cycles; keep only the response period if the PD changed it | None |
 | Type the Board materials deadline and Board end date | Board cycle setup page, per cycle (`materialsDue`, `boardEnds`) [VERIFIED via `lib/services/board-writeups/model.js:38-48`]; archive and reminders key off `boardEnds` [VERIFIED via `board-writeups/worker.js:49`; `notifications.js:19-20`] | Read from the calendar; the typed fields go away (D47). Board date = Dynamics Board Meeting Date, the decision date (second day of the two-day meeting), so archive starts the morning after it; materials due = Board Mailing Date. Blank date: archive does nothing and the setup names the missing date | None (§5) |
-| Grantee short-title job runs by calendar month | `vercel.json` schedule, months Apr–Jun and Oct–Dec (audit G3) | Retire: Connor's flows are to write the short title (D37, T13; that is step 3, PLANNED on 2026-11-20 [REPORTED by Connor 2026-11-20, see `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`] and confirmed live 2026-11-30), after the D26 Board and a check that nothing else depends on it | None (T13 already decided) |
+| Grantee short-title job runs by calendar month | `vercel.json` schedule, months Apr–Jun and Oct–Dec (audit G3) | Retire: Connor's flows are to write the short title (D37, T13; that is step 3, PLANNED on 2026-11-20 [REPORTED by Connor 2026-11-20, see `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`] and confirmed live 2026-11-30). **Done 2026-11-30** (alignment log D82): retired before the D26 Board by owner decision, after a caller check | None (T13 already decided) |
 | Pick which cycle each app opens on | Each app's own rule | Done: the landing cycle (PR #547), automatic from Board dates (D45) | None |
 
 Coverage check (2026-10-29): grep of `lib pages shared` for env names containing
@@ -157,7 +156,7 @@ planned, reads their dates, so they get no field (corrected 2026-10-29).
 | Before Feb 24 | **One reviewer-invitation build (owner, 2026-10-29):** materials on acceptance (D46; work queue item 6) together with the review due date from the calendar — shared reader; invitation and stored due date from Reviews Due; per-send and browser-saved due dates removed; extensions based on the calendar date; Reviewer Finder record dates retired; review filing by Board date (replaces the Vercel switch; **done**, PR #551, merge `caf318983`, Production-deployed 2026-10-29). Build plan: `docs/plans/REVIEWER_INVITATION_CALENDAR_BUILD_PLAN_2026-10-29.md` |
 | Done 2026-10-31 | Board setup reads its dates from the calendar (D47), PR #561; signed-in D26 Board-page rendering remains unchecked in the release receipt |
 | Before April | Confirm J27 research presentations trigger prep; prep by calendar after the cohort diff |
-| After Dec 10 | Retire the grantee-title job (T13, verify first) |
+| Done 2026-11-30 | Retire the grantee-title job (T13; D82, ahead of the planned Dec 10) |
 
 ## 7. Owner decisions
 

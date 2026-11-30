@@ -67,7 +67,7 @@ Non-test callers [VERIFIED via `git grep`]: `proposal-ranking-source.js:93`;
 `pre-site-visit/cycle-list-service.js:322`; `preparation-worker.js:53`;
 `my-proposals-service.js:115`; `workbench/dashboard-service.js:278`;
 `awardees-service.js:123`; `cycle-export-service.js:63`;
-`pages/api/cron/generate-grantee-titles.js:44`. Two routes call it only to
+`pages/api/cron/generate-grantee-titles.js:44` (route retired 2026-11-30). Two routes call it only to
 validate a code (`pages/api/workbench/grantee-deliverables/awardees.js:41`,
 `cycle-export.js:35`; use `parseCycleCode`).
 

@@ -294,5 +294,5 @@ The owner decides which, per request.
 ## Open questions
 
 1. Should the short title (`wmkf_wmkfprojectdescription`) be editable here too?
-   The CSO's "edit all AI draft text" may include it. Step 3 and the
-   grantee-title job both write that field.
+   The CSO's "edit all AI draft text" may include it. Step 3 writes that
+   field (the app's grantee-title job was retired 2026-11-30).

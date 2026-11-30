@@ -442,8 +442,8 @@ supersedes the earlier "new `wmkf_ai_editedtitle` wave" plan — no wave, no pre
   writer) predates Connor's J27 Research-intake design. His step 3 (confirmed live 2026-11-30)
   writes a short project title into `wmkf_wmkfprojectdescription` from this same
   `grantee-title.generate` prompt row, overwriting on each step-3 run, so J27 requests
-  already have a title by Invited and the cron here is a backstop. An
-  Admin edit of the prompt row changes both writers' output
+  already have a title by Invited. The cron here was retired 2026-11-30
+  (alignment log D82); an Admin edit of the prompt row changes step 3's output
   [REPORTED by Connor 2026-11-20; `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`
   section 9 item 1; cron skip-when-populated VERIFIED there via
   `generate-grantee-titles-service.js:68-76`].

@@ -33,11 +33,11 @@ test('does not invent a static direct target when a built-in row changes its con
     .toEqual([{ label: 'Request field', technical: 'akoya_request.wmkf_changed' }]);
 });
 
-test('pass-through grantee title still exposes the caller write and empty-field condition', () => {
+test('pass-through grantee title still exposes the Power Automate field write', () => {
   const info = describe(schema([{ target: { kind: 'none' } }]), 'grantee-title.generate');
   expect(info.configured).toEqual([]);
   expect(info.caller.fields).toEqual(['akoya_request.wmkf_wmkfprojectdescription']);
-  expect(info.caller.summary).toMatch(/only when empty/);
+  expect(info.caller.summary).toMatch(/Power Automate intake review/);
 });
 
 test.each(['', null, undefined, 'invalid JSON', 'null', '[]', '1', '{"outputs":{}}'])('bad or absent schema %p remains unknown', value => {

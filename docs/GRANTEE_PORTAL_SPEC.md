@@ -255,15 +255,20 @@ recommendation that precedes the board is `Recommended Invite` (707510005) on th
 
 ### D7 — Edited title: generated once at the `Invited` flip, reused twice. `[RESOLVED, owner S269]`
 
+**Current (2026-11-30):** the app no longer generates this title. For J27 and later, Connor's Power
+Automate intake step 3 writes it at intake from the same `grantee-title.generate` prompt row; staff
+can still edit it in Dynamics. The app's `Invited`-flip cron described below was retired 2026-11-30
+(alignment log D82). The field and its two reuses below are unchanged.
+
 - The italic one-line title/objective (DOCX line 5, e.g. *"To determine whether marine viruses store
   iron in the surface ocean"*) is **not** `akoya_title` (that's the original, kept by the committee
   packet). It is a **new, AI-edited** house-style title.
-- **Generate once at `wmkf_phaseistatus → Invited`** (cron-poll predicate `wmkf_phaseistatus eq
+- **Retired 2026-11-30.** The app generated it once at `wmkf_phaseistatus → Invited` (cron-poll predicate `wmkf_phaseistatus eq
   100000003` AND `wmkf_wmkfprojectdescription` empty; idempotent — the slate can reshuffle, so it must
   be re-runnable). **Model: Sonnet (temp 0.1)**, source = applicant **title + abstract**
   (`akoya_title` + `wmkf_abstract`). **Research grants only.** (Sonnet over Haiku: validated S269.)
 - Stored in the **EXISTING `wmkf_wmkfprojectdescription` field** (Memo 2000, "WMKF Project Description")
-  — staff curate it manually today; the cron writes it **only when empty**, staff edit afterward. (Connor's Research-intake step 3, confirmed live 2026-11-30, also writes this field from the same `grantee-title.generate` row, so J27 requests arrive with a title and the cron is a backstop [REPORTED by Connor 2026-11-20; live [owner, 2026-11-30, from step-3 runs VERIFIED on J27 test request 1003542 via owner-run `scripts/probe-intake-step3-outputs.cjs`]; `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`].) **No
+  — staff curate it manually; for J27 and later Power Automate intake step 3 writes it, and the app's write-when-empty cron was retired 2026-11-30 (D82). **No
   new schema wave** (supersedes an earlier new-field plan; `[VERIFIED S269 via live probe]`). The
   sibling `wmkf_projecttitle1` (String 500) is a different, unrelated field — leave it. **Reused twice**:
   the Board Book first (an external/manual consumer — we only need the field populated and legible),

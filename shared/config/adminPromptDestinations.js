@@ -41,9 +41,10 @@ export const ADMIN_PROMPT_CALLER_DESTINATIONS = Object.freeze({
   'funding-gap.extract': reference,
   // workbench/grantee-deliverables/generate-service.js.
   'grantee-abstract.generate': { summary: 'Request → Formatted Abstract, saved by the Awardee workflow.', fields: ['akoya_request.wmkf_abstractformatted'] },
-  // cron/generate-grantee-titles-service.js processRow (fresh ETag + empty check).
+  // Run by Connor's Power Automate Research-intake step 3; no app code runs it
+  // since the grantee-title cron was retired (2026-11-30).
   'grantee-title.generate': {
-    summary: 'Request → WMKF Project Description. The scheduled job fills this field only when empty.',
+    summary: 'Request → WMKF Project Description, written by the Power Automate intake review.',
     fields: ['akoya_request.wmkf_wmkfprojectdescription'],
   },
   // initial-assessment/artifact-service.js renders the response to SharePoint.

@@ -55,7 +55,7 @@ test('shows and searches caller-saved table/field destinations without running t
   serve([prompt('grantee-title.generate'), prompt('expense-reporter.extract-image')]);
   await renderOpenWorkflows();
   const card = screen.getByRole('article', { name: 'Board Summary project objective' });
-  expect(within(card).getByText('Writes to:').parentElement).toHaveTextContent('only when empty');
+  expect(within(card).getByText('Writes to:').parentElement).toHaveTextContent('Power Automate intake review');
   expect(within(card).getByText('akoya_request.wmkf_wmkfprojectdescription')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Search prompts'), { target: { value: 'wmkf_wmkfprojectdescription' } });
   expect(card).toBeVisible();

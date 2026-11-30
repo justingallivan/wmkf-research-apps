@@ -357,7 +357,8 @@ const SURFACES = [
     callSiteFiles: ['lib/services/execute-prompt.js'],
   },
   {
-    // Executor-driven (grantee-title.generate, via lib/services/grantee-title-service.js).
+    // grantee-title.generate: run by Power Automate intake step 3 (the app's
+    // Executor caller, the grantee-title cron, was retired 2026-11-30).
     // Hardening lives in execute-prompt.js: wrapUntrustedContent +
     // buildUntrustedContentPreamble injected for BOTH untrusted variables —
     // source_title (applicant project title) and source_abstract (applicant
