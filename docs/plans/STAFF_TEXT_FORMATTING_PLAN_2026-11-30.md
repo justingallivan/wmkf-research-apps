@@ -267,12 +267,15 @@ The editor is tested in a real Tiptap instance for:
 2. **Accept the rare case.** AI summaries seldom contain these characters
    (the data check measures how often today). Staff edit the text anyway and
    would see and fix a garbled formula.
-3. **Narrow sub and sup** to letters, digits and a trailing + or − (isotopes,
-   formulas, charges). This reduces the risk but doesn't remove it: `x^2+y^2`
-   still matches.
+3. **Narrow sub and sup** to letters and digits with at most one trailing + or
+   − (isotopes, formulas, charges: `^3^He`, `H~2~O`, `Ca^2+^`).
+   - `x^2+y^2` no longer matches, because the + is in the middle.
+   - Rarer strings such as `a^b^c` still would.
+   - It cuts most of the risk at no cost to Connor.
 
-Recommendation: 2 for this cycle, with the data check and a staff note. Move to
-1 if Connor's later prompts start writing formulas.
+Recommendation: 3 plus 2 for this cycle: narrow sub and sup, run the data
+check, and tell staff. Move to 1 if Connor's later prompts start writing
+formulas.
 
 **B. The rationale check runs only after deploy.** It needs a production
 deployment and an already-scored test request. Accept the post-deploy check, as
