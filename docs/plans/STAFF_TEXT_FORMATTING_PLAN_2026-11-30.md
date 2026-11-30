@@ -1,6 +1,6 @@
 # Staff text formatting — plan (2026-11-30)
 
-Status: **plan, revised after two Codex reviews; not built; owner decisions A and B made 2026-11-30.** Owner: Justin. Author:
+Status: **built on branch `claude/staff-text-formatting`, not deployed; code review and rehearsal pending.** Owner decisions A and B made 2026-11-30. Section 6 lists where the build differs from the reviewed plan. Owner: Justin. Author:
 Claude, branch `claude/staff-text-formatting`.
 
 ## Why
@@ -78,8 +78,9 @@ must be defined once and reused.
 
 ### 1. One format module: `shared/utils/staff-text.js`
 
-The module holds the grammar, `parse`, `render`, `serialize` and `toPlainText`.
-New fields opt in by a `formatted: true` flag in their config entry.
+The module holds the grammar, the parser, the serializer, plain text for word
+counts, and the editor adapter. A new field uses it by rendering `StaffText`
+and `StaffTextEditor` (section 6).
 
 **Grammar.**
 - **Lines.**
@@ -89,8 +90,9 @@ New fields opt in by a `formatted: true` flag in their config entry.
 - **Marks.**
   - `**bold**`, `*italic*`, `++underline++`, `~sub~`, `^sup^`.
   - Marks may nest (bold italic underline) but never cross a line break.
-  - Sub and sup contain no whitespace. A candidate with whitespace is not a mark
-    and shows as written.
+  - Sub and sup hold one optional leading sign, Unicode letters and digits, and
+    one optional trailing sign: `^3^He`, `H~2~O`, `Ca^2+^`, `10^-6^`, `~α~`.
+    Anything else, including whitespace, is not a mark and shows as written.
 - **Escapes.**
   - A backslash before one of `\ * + ~ ^` makes that character literal.
   - Any other backslash is an ordinary character, so Windows paths and "\n" in
@@ -130,17 +132,24 @@ New fields opt in by a `formatted: true` flag in their config entry.
    - Each line must parse back to the same text and mark ranges.
    - A line that fails is re-encoded with every literal delimiter and backslash
      escaped, then checked again. It reads less cleanly in Dynamics.
-   - If the second check also fails (a bug, since normalization should rule this
-     out), Save is blocked with a message rather than storing something that
-     reloads differently.
+   - Next, every bold and italic mark is closed at each change of formatting
+     (a continuing underline stays open).
+   - Last resort: bold, italic and underline are lifted off the spaces between
+     words, then encoded the same way. This looks the same for bold and italic.
+     Underline shows small gaps between words. It applies only to crossing marks
+     that meet at a space: 1.7% of 5,000 generated documents that are dense with
+     delimiters (`tests/unit/staff-text.test.js`).
+   - If that also fails, Save is blocked with a message rather than storing
+     something that reloads differently. None of the 5,000 generated documents
+     reached this point.
    - This replaces case-by-case escaping rules and covers adjacent runs (a
      literal `*` before italic text) and a typed backslash.
 
-**Renderer.**
-- Builds HTML only from parsed parts: escaped text plus `p`, `br`, `strong`,
-  `em`, `u`, `sub`, `sup` with no attributes.
-- Then runs `sanitize-html` with that list as defense in depth.
-- Text that looks like a tag ("the `<control>` element") shows as written.
+**Renderer.** `StaffText` builds React elements straight from the parsed runs.
+Text is always a text node, and the only elements are `p`, `br`, `strong`,
+`em`, `u`, `sub` and `sup`. Nothing is rendered from an HTML string, so no
+sanitizer is needed, and text that looks like a tag ("the `<control>` element")
+shows as written.
 
 The grantee abstract keeps its own module and is not changed (it feeds the
 website and has no underline).
@@ -264,6 +273,45 @@ The editor is tested in a real Tiptap instance for:
      text stays readable and nothing is lost, and re-deploying restores the
      formatting. The owner accepts or rejects this before merge.
 
+## 6. As built (branch `claude/staff-text-formatting`, 2026-11-30)
+
+**Files.**
+- `shared/utils/staff-text.js`: the format.
+- `shared/components/workbench/StaffText.js`: the display.
+- `shared/components/workbench/StaffTextEditor.js`: the editor.
+- They are used in `RequestNarrativesCard.js` (three fields), `AssessmentForm.js`
+  (Staff rationale) and `IntakeFields.js` (the AI's draft rationale). No server
+  code changed.
+
+**Where the build differs from the reviewed plan:**
+- **The sub and sup rule is wider.** It also allows a leading sign and Unicode
+  letters (negative exponents and Greek letters are common in these summaries).
+  It is still narrow enough that `x^2+y^2` shows as written.
+- **The editor enforces sub and sup live.** It removes them from spaces and
+  from words the rule can't store as they are applied or typed, so Save never
+  fails for that reason.
+- **The display uses React elements,** not HTML plus `sanitize-html` (section 1).
+- **Two more serializer fallbacks:** closing marks at each change, and lifting
+  marks off spaces as the last resort (section 1). A randomized test of 5,000
+  generated documents found that the first reviewed encoding could not store
+  some crossing-mark states.
+- **No `formatted` config flag.** These screens render every field as staff
+  text. A new field uses the two components directly.
+- **Screen tests replace the editor with a text box,** so they exercise the
+  screens' save and stale-state logic. The real editor has its own tests.
+
+**Verified (2026-11-30):**
+- the format, editor and screen tests;
+- the full unit suite (27,997 tests);
+- `check:types`;
+- `next build`.
+
+**Codex has not yet reviewed:**
+- the star-run rule;
+- the wider sub and sup rule;
+- the serializer fallbacks;
+- the formatted AI draft rationale.
+
 ## Owner decisions (2026-11-30, continued)
 
 **A. Connor's prompts write the format.**
@@ -276,9 +324,9 @@ The editor is tested in a real Tiptap instance for:
   charges with the markers, and no bare `*`, `~`, `^` or `+`. The flow doesn't
   escape the model's output afterwards; that would erase the intended formatting.
 - **Safety nets.**
-  - Sub and sup are limited to letters and digits, with at most one trailing +
-    or − (`^3^He`, `H~2~O`, `Ca^2+^`). A slip such as `x^2+y^2` then shows as
-    written.
+  - Sub and sup are limited to letters and digits with at most one sign at
+    each end (`^3^He`, `H~2~O`, `Ca^2+^`, `10^-6^`). A slip such as `x^2+y^2`
+    then shows as written.
   - Staff review the fields anyway.
   - The data check covers values written before the prompts change.
 - **Timing.** The prompt change should land before real J27 submissions arrive;
@@ -304,9 +352,9 @@ OUTPUT FORMAT
 Write plain prose with these markers only:
 - Italics: wrap in single asterisks, for species, genus and gene names and
   conventionally italic terms. Example: *Drosophila melanogaster*, *BRCA1*.
-- Superscript: wrap in carets, letters and digits only, optionally ending in one
-  + or -. Example: ^3^He, ^14^C, Ca^2+^, 10^6^.
-- Subscript: wrap in tildes, letters and digits only. Example: H~2~O, CO~2~.
+- Superscript: wrap in carets: letters and digits, optionally with one + or -
+  at the start or end. Example: ^3^He, ^14^C, Ca^2+^, 10^6^, 10^-6^, cm^-1^.
+- Subscript: wrap in tildes: letters and digits only. Example: H~2~O, CO~2~.
 - No spaces inside any marker. Never let a marker span a line break.
 Do not use the characters *, ~, ^ or + anywhere else. Write "about 50,000",
 not "~50,000"; "and" or "plus", not "+"; "x squared", not "x^2" outside a
