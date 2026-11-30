@@ -31,6 +31,9 @@ Do not:
 - Restate the map's tables in other docs or memory; point at the doc.
 - Present a PLANNED or BUILT step as running, or a field as populated, without
   a named, owner-approved Production read.
+- Plan Workbench displays for the step-3 injection screen, compliance check or PD
+  scores. They run before a PD opens the Workbench and aren't part of the PD's
+  workflow (owner, 2026-11-29).
 
 **Why:** the owner flagged this map as important for many things
 (2026-11-20). Earlier repo docs predate it and disagree in places (file
