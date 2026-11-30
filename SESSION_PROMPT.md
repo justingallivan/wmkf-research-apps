@@ -4,6 +4,14 @@ Two Claude sessions ran at the same time on 2026-11-29. Session 701 (this
 section) ran in worktree `WMKF_Apps-claude-2026-11-28`. Session 700's handoff
 follows unchanged below.
 
+## Concurrent Find handoff (Codex, November 29)
+
+Find contact lookup is parked on `codex/coordinated-start-20261129`. The implementation is `750fd7af2` and the full branch handoff is `46ccd1f56`. Production promotion requires a separate owner decision.
+
+Find uses Sonnet to look up public reviewer contact information. When a PD chooses a mailbox with evidence at least five years old, Find shows what was dated and lets the PD cancel. A staff verification of the same mailbox within the previous 12 months suppresses the warning.
+
+The branch passed 510 focused tests, type checks and the production build. In the Marc Caffee smoke test, Sonnet found the Purdue faculty profile and Find’s page reader verified the address. The undated profile produced no age warning in the committed PD dialog. Replaying a Fall 2021 listing for a different mailbox triggered the warning, and canceling stopped the save. The smoke test wrote no reviewer contact or invitation records.
+
 ## Session 701 handoff (Claude, worktree `WMKF_Apps-claude-2026-11-28`)
 
 ### What Was Completed
