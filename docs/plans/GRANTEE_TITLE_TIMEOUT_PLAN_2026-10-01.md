@@ -3,7 +3,7 @@ title: Grantee-title generation deadline propagation
 status: implemented
 domain: architecture
 kind: plan
-summary: Propagate the existing cron row deadline through the title wrapper into the Executor so timeout also cancels provider work and retry delays.
+summary: Propagate the existing cron row deadline through the title wrapper into the Executor so timeout also cancels provider work and retry delays. Superseded 2026-11-30, when the cron and wrapper were retired (alignment log D82).
 canonical: false
 owner: product-engineering
 ---

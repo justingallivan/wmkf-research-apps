@@ -52,7 +52,7 @@ at `b3135037c` with reproducible stdlib scripts (method recorded in the notes §
   `service-http-error` 75, `graph-service` 62, `notification-service` 38, `settings-service` 37,
   `model-override-loader` 35, `llm-client` 30.
 - **Gate and config literals** (exact file:line in the notes §"Gate-literal hits"): 23 flat files are
-  named (20 in functional literals; `grantee-abstract-service`, `grantee-title-service` and
+  named (20 in functional literals; `grantee-abstract-service`, `grantee-title-service` (deleted 2026-11-30, alignment log D82) and
   `settings-service` appear only in comments and need a comment edit, nothing more) in `scripts/check-*.js`, their self-tests, `tests/unit/*recorded-set*.test.js`,
   `tsconfig.check.json` (`:42` `dynamics-service.js`, `:47` `reviewer-rollup.js`), or `jest.setup.js:53`
   (global `jest.mock('./lib/services/app-access-service')`). Notable: `check-dataverse-access-layer.js:69,73`
