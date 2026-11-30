@@ -7,6 +7,7 @@
  */
 import { Card } from '../Layout';
 import { parseFieldKeywords, parseMethodsKeywords } from '../../utils/intake-keywords';
+import StaffText from './StaffText';
 
 const UNAVAILABLE = 'Couldn’t load the intake fields for this request.';
 
@@ -119,7 +120,7 @@ export function IntakeFindings({ intake }) {
       ) : (
         <div className="space-y-4">
           {/* Methodology and Personnel are staff-edited on the Overview's one-page summary card. */}
-          <Item label="Intake rationale (Claude)"><Text value={intake.rationale} empty="Not yet generated." /></Item>
+          <Item label="Intake rationale (Claude)"><StaffText value={intake.rationale} empty={<p className="text-sm text-gray-500">Not yet generated.</p>} /></Item>
           <Item label="Fit check">
             {intake.fitAssessment
               ? <p className="text-sm font-medium text-gray-900">{intake.fitAssessment}</p>

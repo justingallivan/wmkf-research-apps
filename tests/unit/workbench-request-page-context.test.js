@@ -15,6 +15,15 @@ jest.mock('next/router', () => ({
 }));
 jest.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { profileName: 'Test User', dynamicsSystemuserId: 'user-1' } } }) }));
 jest.mock('next/link', () => function LinkStub({ children }) { return <a href="#">{children}</a>; });
+// The real staff text editor is covered by staff-text-editor.test.js; a text box
+// stands in so this page test can drive the rationale draft across tabs.
+jest.mock('../../shared/components/workbench/StaffTextEditor', () => ({
+  __esModule: true,
+  default: ({ value, onChange, disabled, readOnly, ariaLabel }) => (
+    <textarea aria-label={ariaLabel} value={value} disabled={disabled} readOnly={readOnly}
+      onChange={(event) => onChange(event.target.value, { problem: null })} />
+  ),
+}));
 jest.mock('../../shared/components/Layout', () => ({ __esModule: true, default: ({ children }) => <div>{children}</div>, Card: ({ children }) => <div>{children}</div>, Button: ({ children, type, disabled, onClick }) => <button type={type} disabled={disabled} onClick={onClick}>{children}</button> }));
 jest.mock('../../shared/components/RequireAppAccess', () => function RequireAppAccessStub({ children }) { return children; });
 jest.mock('../../shared/context/AppAccessContext', () => ({ useAppAccess: () => ({ isSuperuser: false, hasAccess: () => true }) }));

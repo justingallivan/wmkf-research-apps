@@ -3,7 +3,10 @@ import { Button } from '../Layout';
 import { requestJson } from '../../utils/api-request';
 import { OTHER_TRIAGE_REASON } from '../../config/triageReasons';
 import { STAFF_RATIONALE_WORD_TARGET, countWords } from '../../config/requestNarratives';
+import { canonicalStaffText, staffTextToPlain } from '../../utils/staff-text';
 import NotScoredReasonFields from './NotScoredReasonFields';
+import StaffText from './StaffText';
+import StaffTextEditor from './StaffTextEditor';
 import AdvisorPicks from './AdvisorPicks';
 
 const endpoint = '/api/workbench/initial-assessment-rationale';
@@ -18,6 +21,8 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  // Formatting the editor reports it can't store; blocks Save.
+  const [rationaleProblem, setRationaleProblem] = useState(null);
   const generation = useRef(0);
   const inFlight = useRef(false);
   async function load() {
@@ -26,7 +31,7 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
     try {
       const result = await read(requestId);
       if (current !== generation.current) return;
-      setRecord(result); setDraft(result);
+      setRecord(result); setDraft(result); setRationaleProblem(null);
     } catch (failure) {
       if (current === generation.current) setError(failure.message);
     } finally {
@@ -45,7 +50,7 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
   const dirty = record && draft && (draft.decision !== record.decision || (draft.decision === 'yes'
     ? draft.rationale.trim() !== record.rationale
     : draft.reason !== record.reason || (draft.reason === OTHER_TRIAGE_REASON && draft.notes !== record.notes)));
-  const valid = draft?.decision === 'yes' ? draft.rationale.length <= 10000 : draft?.decision === 'no'
+  const valid = draft?.decision === 'yes' ? draft.rationale.length <= 10000 && !rationaleProblem : draft?.decision === 'no'
     && record.options.some(option => option.value === draft.reason && option.available)
     && (draft.reason !== OTHER_TRIAGE_REASON || (draft.notes.trim() && draft.notes.length <= record.maxLength));
   async function save(event) {
@@ -99,15 +104,16 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
       {draft.decision === 'yes' && <section aria-label="Staff rationale" className="space-y-3">
         <h3 className="text-lg font-semibold">Staff rationale</h3>
         <p id="assessment-guidance" className="text-sm text-gray-600">Describe the strengths of this proposal and any questions staff should carry forward.</p>
-        <label className="sr-only" htmlFor="assessment-rationale">Staff rationale</label>
         {canManage ? <>
-          <textarea id="assessment-rationale" aria-describedby="assessment-guidance" className="w-full rounded-lg border p-3"
-            rows={6} maxLength={10000} disabled={busy} value={draft.rationale} onChange={event => change('rationale', event.target.value)} />
+          <StaffTextEditor value={draft.rationale} disabled={busy} maxLength={10000}
+            ariaLabel="Staff rationale" describedBy="assessment-guidance" toolbarLabel="Staff rationale formatting"
+            onChange={(text, { problem } = {}) => { change('rationale', text); setRationaleProblem(problem || null); }} />
           <RationaleWordCount text={draft.rationale} />
+          {/* Claude's draft is written in the same format; copy it as it will be stored. */}
           {!draft.rationale.trim() && claudeRationale?.trim() && <Button type="button" size="sm" variant="secondary" disabled={busy}
-            onClick={() => change('rationale', claudeRationale)}>Start from Claude’s draft</Button>}
+            onClick={() => change('rationale', canonicalStaffText(claudeRationale))}>Start from Claude’s draft</Button>}
         </> : <>
-          <p id="assessment-rationale" className="whitespace-pre-wrap text-sm text-gray-700">{draft.rationale || 'Not yet written.'}</p>
+          <StaffText id="assessment-rationale" value={draft.rationale} empty={<p id="assessment-rationale" className="text-sm text-gray-700">Not yet written.</p>} />
           <p className="text-sm text-gray-600">Only the lead Program Director or a superuser can edit the staff rationale.</p>
         </>}
       </section>}
@@ -130,7 +136,7 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
 }
 
 function RationaleWordCount({ text }) {
-  const words = countWords(text);
+  const words = countWords(staffTextToPlain(text));
   const over = words > STAFF_RATIONALE_WORD_TARGET;
   return <p className={`text-xs ${over ? 'text-amber-700' : 'text-gray-500'}`}>
     {words} of {STAFF_RATIONALE_WORD_TARGET} words{over && ' (over the one-page target; you can still save)'}

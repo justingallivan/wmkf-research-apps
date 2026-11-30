@@ -4,6 +4,16 @@ import AssessmentForm from '../../shared/components/workbench/AssessmentForm';
 import { requestJson } from '../../shared/utils/api-request';
 import { TRIAGE_REASONS, OTHER_TRIAGE_REASON } from '../../shared/config/triageReasons';
 jest.mock('../../shared/utils/api-request', () => ({ requestJson: jest.fn() }));
+// The real editor is covered by staff-text-editor.test.js; a text box stands in
+// here so these tests exercise the form's own load, save and stale-state logic.
+// A value containing [unstorable] reports a formatting problem, as the editor does.
+jest.mock('../../shared/components/workbench/StaffTextEditor', () => ({
+  __esModule: true,
+  default: ({ value, onChange, disabled, readOnly, ariaLabel }) => (
+    <textarea aria-label={ariaLabel} value={value} disabled={disabled} readOnly={readOnly}
+      onChange={(event) => onChange(event.target.value, { problem: event.target.value.includes('[unstorable]') ? 'Some formatting can’t be saved.' : null })} />
+  ),
+}));
 jest.mock('../../shared/components/Layout', () => ({ Button: ({ children, loading, ...props }) => <button {...props} disabled={props.disabled || loading}>{children}</button> }));
 const record = { decision: '', decisionEditable: true, rationale: 'Saved rationale', reason: 682090000, notes: 'Saved notes', version: 'W/"1"', maxLength: 2000, options: TRIAGE_REASONS.map(o => ({ ...o, available: true })) };
 const onSaved = jest.fn();
@@ -110,3 +120,22 @@ it('other staff see the rationale read-only, with no draft button', async () => 
   expect(screen.getByText('Only the lead Program Director or a superuser can edit the staff rationale.')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Start from Claude’s draft' })).toBeNull();
 });
+
+// Staff text formatting (docs/plans/STAFF_TEXT_FORMATTING_PLAN_2026-11-30.md).
+it('starts from Claude’s draft in its stored form and blocks Save while formatting can’t be stored', async () => {
+  requestJson.mockResolvedValue({ ...record, rationale: '' });
+  render(<AssessmentForm requestId="request" canManage claudeRationale={'\n  Uses *E. coli*.  \n'} onSaved={onSaved} />);
+  await screen.findByRole('combobox', { name: 'Scoring decision' });
+  choose('yes');
+  fireEvent.click(screen.getByRole('button', { name: 'Start from Claude’s draft' }));
+  expect(screen.getByRole('textbox', { name: 'Staff rationale' })).toHaveValue('Uses *E. coli*.');
+  expect(screen.getByRole('button', { name: 'Save assessment' })).not.toBeDisabled();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Staff rationale' }), { target: { value: 'x [unstorable]' } });
+  expect(screen.getByRole('button', { name: 'Save assessment' })).toBeDisabled();
+});
+it('shows a saved rationale with its formatting to readers who can’t edit', async () => {
+  requestJson.mockResolvedValue({ ...record, decision: 'yes', rationale: 'Strong *in vivo* data' });
+  render(<AssessmentForm requestId="request" canManage={false} onSaved={onSaved} />);
+  expect((await screen.findByText('in vivo')).tagName).toBe('EM');
+});
+

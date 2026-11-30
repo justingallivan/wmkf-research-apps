@@ -4,6 +4,16 @@ import { useRouter } from 'next/router';
 import { requestJson } from '../../shared/utils/api-request';
 jest.mock('next/router', () => ({ useRouter: jest.fn() }));
 jest.mock('../../shared/utils/api-request', () => ({ requestJson: jest.fn() }));
+// The real editor is covered by staff-text-editor.test.js; a text box stands in
+// here so these tests exercise the form's own load, save and stale-state logic.
+// A value containing [unstorable] reports a formatting problem, as the editor does.
+jest.mock('../../shared/components/workbench/StaffTextEditor', () => ({
+  __esModule: true,
+  default: ({ value, onChange, disabled, readOnly, ariaLabel }) => (
+    <textarea aria-label={ariaLabel} value={value} disabled={disabled} readOnly={readOnly}
+      onChange={(event) => onChange(event.target.value, { problem: event.target.value.includes('[unstorable]') ? 'Some formatting can’t be saved.' : null })} />
+  ),
+}));
 jest.mock('../../shared/components/Layout', () => ({
   Card: ({ children }) => <div>{children}</div>,
   Button: ({ children, loading, variant, ...props }) => <button {...props}>{children}</button>,
@@ -157,8 +167,8 @@ test('a one-page request shows three fields in order and saves only the edited o
   requestJson.mockResolvedValue(onePage);
   render(<RequestNarrativesCard requestId="a" />);
   expect(await screen.findByRole('heading', { name: 'Summary for the Program Chairs' })).toBeInTheDocument();
-  const labels = screen.getAllByRole('textbox').map(box => box.id);
-  expect(labels).toEqual(['request-lay_abstract', 'request-methodology', 'request-personnel']);
+  const labels = screen.getAllByRole('textbox').map(box => box.getAttribute('aria-label'));
+  expect(labels).toEqual(['Executive Summary', 'Methodology', 'Personnel']);
   // Legacy layout has no Scoring section, so no pointer to it.
   expect(screen.queryByText(/Staff rationale, under Scoring on Initial Assessment/)).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Methodology'), { target: { value: 'PD methods' } });
@@ -200,3 +210,32 @@ test('earlier cycles show no card at all', async () => {
   await waitFor(() => expect(container).toBeEmptyDOMElement());
   expect(screen.queryByLabelText('Executive Summary')).not.toBeInTheDocument();
 });
+
+// Staff text formatting (docs/plans/STAFF_TEXT_FORMATTING_PLAN_2026-11-30.md).
+test('saved text displays its formatting, and markup in it stays text', async () => {
+  requestJson.mockResolvedValue({ ...onePage, methodology: '*Drosophila* in H~2~O <b>x</b>' });
+  render(<RequestNarrativesCard requestId="a" readFirst />);
+  const italic = await screen.findByText('Drosophila');
+  expect(italic.tagName).toBe('EM');
+  expect(screen.getByText('2').tagName).toBe('SUB');
+  expect(screen.getByText(/<b>x<\/b>/)).toBeInTheDocument();
+  expect(document.querySelector('b')).toBeNull();
+});
+test('word counts ignore formatting markers', async () => {
+  requestJson.mockResolvedValue(onePage);
+  render(<RequestNarrativesCard requestId="a" />);
+  fireEvent.change(await screen.findByLabelText('Methodology'), { target: { value: '**two** *words*' } });
+  expect(screen.getByText(/^2 of 100 words/)).toBeInTheDocument();
+});
+test('Save is blocked over the stored limit, and while formatting can’t be stored', async () => {
+  requestJson.mockResolvedValue(onePage);
+  render(<RequestNarrativesCard requestId="a" />);
+  fireEvent.change(await screen.findByLabelText('Executive Summary'), { target: { value: 'x'.repeat(100001) } });
+  expect(screen.getByText('Save request text')).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Executive Summary'), { target: { value: 'fine [unstorable]' } });
+  expect(screen.getByText('Save request text')).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Executive Summary'), { target: { value: 'fine' } });
+  expect(screen.getByText('Save request text')).not.toBeDisabled();
+  expect(screen.getByLabelText('Executive Summary')).toHaveValue('fine');
+});
+
