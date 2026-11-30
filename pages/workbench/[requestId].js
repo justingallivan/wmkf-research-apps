@@ -549,7 +549,8 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       {showInitialRationale && (editingInitialRationale || rationaleEditorRequestId === routeRequestId) && (
         <div hidden={!editingInitialRationale} className="mt-4">
           <AssessmentForm key={routeRequestId} requestId={routeRequestId}
-            canManage={canManage && !previewReadOnly} onSaved={refreshPhaseIStatus} />
+            canManage={canManage && !previewReadOnly} claudeRationale={visibleContext?.intake?.rationale}
+            onSaved={refreshPhaseIStatus} />
         </div>
       )}
       {showChairsRecommendation && activeTab === 'proposal' && isChairsRecommendationEditable(visibleContext.phaseIStatus) && (

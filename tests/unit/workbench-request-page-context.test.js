@@ -242,7 +242,7 @@ test('J27 Initial Assessment hides the Word option and keeps the rationale draft
   await act(async () => {
     pending.get('/api/workbench/resolve-request?requestId=request-a')({
       ok: true, json: async () => ({ success: true, requestId: 'request-a', cycleCode: 'J27', phaseLayout: true, phaseIStatus: 100000004,
-        intake: { status: 'present', methodology: 'Radar on rovers.' } }),
+        programDirectorId: 'user-1', intake: { status: 'present', rationale: 'Radar on rovers.' } }),
     });
   });
   await act(async () => {
@@ -311,7 +311,7 @@ test.each([null, 100000004, 100000005])('Initial Assessment selects the editor f
   tabName = 'initial-assessment';
   render(<WorkbenchRequest staffReviewSummary initialRationaleEnabled />);
   await act(async () => pending.get('/api/workbench/resolve-request?requestId=request-a')({
-    ok: true, json: async () => ({ success: true, requestId: 'request-a', cycleCode: 'J27', phaseLayout: true, phaseIStatus }),
+    ok: true, json: async () => ({ success: true, requestId: 'request-a', cycleCode: 'J27', phaseLayout: true, phaseIStatus, programDirectorId: 'user-1' }),
   }));
   if (phaseIStatus === 100000004) {
     await act(async () => pending.get('/api/workbench/initial-assessment-rationale?mode=assessment&requestId=request-a')({

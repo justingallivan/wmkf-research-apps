@@ -72,3 +72,41 @@ it('keeps the submitted text if another writer changes it before readback', asyn
   expect(screen.getByRole('textbox', { name: 'Staff rationale' })).toHaveValue('My submitted draft');
   expect(screen.getByRole('button', { name: 'Save assessment' })).toBeDisabled();
 });
+
+// The Staff rationale is the one-page Chairs rationale (owner, 2026-11-29).
+const scored = { ...record, decision: 'yes', rationale: '' };
+it('Start from Claude’s draft fills an empty rationale without saving, then hides', async () => {
+  requestJson.mockResolvedValue(scored);
+  render(<AssessmentForm requestId="request" canManage claudeRationale="Claude says impact." onSaved={onSaved} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Start from Claude’s draft' }));
+  expect(screen.getByRole('textbox', { name: 'Staff rationale' })).toHaveValue('Claude says impact.');
+  expect(requestJson.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
+  expect(screen.queryByRole('button', { name: 'Start from Claude’s draft' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Save assessment' })).not.toBeDisabled();
+});
+it('hides the draft button when the rationale has text or Claude’s draft is missing', async () => {
+  requestJson.mockResolvedValue({ ...record, decision: 'yes' });
+  const view = render(<AssessmentForm requestId="request" canManage claudeRationale="Claude says impact." onSaved={onSaved} />);
+  await screen.findByRole('textbox', { name: 'Staff rationale' });
+  expect(screen.queryByRole('button', { name: 'Start from Claude’s draft' })).toBeNull();
+  view.unmount();
+  requestJson.mockResolvedValue(scored);
+  render(<AssessmentForm requestId="request" canManage onSaved={onSaved} />);
+  await screen.findByRole('textbox', { name: 'Staff rationale' });
+  expect(screen.queryByRole('button', { name: 'Start from Claude’s draft' })).toBeNull();
+});
+it('shows a soft word count against the one-page target', async () => {
+  requestJson.mockResolvedValue(scored);
+  render(<AssessmentForm requestId="request" canManage onSaved={onSaved} />);
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Staff rationale' }), { target: { value: 'word '.repeat(120) } });
+  expect(screen.getByText(/120 of 100 words/)).toHaveClass('text-amber-700');
+  expect(screen.getByRole('button', { name: 'Save assessment' })).not.toBeDisabled();
+});
+it('other staff see the rationale read-only, with no draft button', async () => {
+  requestJson.mockResolvedValue({ ...record, decision: 'yes' });
+  render(<AssessmentForm requestId="request" canManage={false} claudeRationale="Claude says impact." onSaved={onSaved} />);
+  expect(await screen.findByText('Saved rationale')).toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: 'Staff rationale' })).toBeNull();
+  expect(screen.getByText('Only the lead Program Director or a superuser can edit the staff rationale.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Start from Claude’s draft' })).toBeNull();
+});

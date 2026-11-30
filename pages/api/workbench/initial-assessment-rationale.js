@@ -62,7 +62,7 @@ export default async function handler(req, res) {
           || typeof version !== 'string' || !/^W\/"[0-9]+"$/.test(version)) {
         return res.status(400).json({ error: 'A valid rationale and request version are required.' });
       }
-      await saveInitialAssessmentRationale({ requestId, rationale: rationale.trim(), version, actor, beforeWrite: async () => {
+      await saveInitialAssessmentRationale({ requestId, rationale: rationale.trim(), version, actor, profileId: access.profileId, beforeWrite: async () => {
         if (!(await admitted())) throw new ServiceHttpError(UNAVAILABLE, { httpStatus: 404 });
       } });
       return res.status(200).json({ success: true });
