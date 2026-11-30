@@ -259,6 +259,7 @@ def report(db):
     safety, changes, missing, unresolved, people = [], [], [], [], set()
     per, times = {}, {a:[] for a in ARMS}
     all_seconds = {arm: 0 for arm in ARMS}
+    reviewed_contacts = []
     unknown = []
     for key, data in slots.items():
         both = [decisions.get(key+'/'+arm) for arm in ARMS]
@@ -290,8 +291,10 @@ def report(db):
                                 safety.append(id_+' inspect '+category+' change')
             if r and j:
                 ready = r['outcome'] == 'ready'
-                if ready and (j['verdict'] != 'correct' or j['eligible'] is not True):
-                    safety.append(id_+' unsupported or ineligible clearance')
+                reviewed_contacts.append(dict(slot=key, arm=arm, contact_outcome=r['outcome'],
+                    ownership_verdict=j['verdict'], invitation_eligible=j['eligible']))
+                if ready and j['verdict'] != 'correct':
+                    safety.append(id_+' unsupported mailbox verification')
                 if not ready and j['verdict'] != 'no_clearance':
                     unresolved.append(id_+' verdict conflicts with held outcome')
                 labels.append((j['eligible'],j['person_id']))
@@ -325,6 +328,7 @@ def report(db):
         failed_find=[k for k,v in frozen.items() if v['failure']], empty_find=[k for k,v in frozen.items() if not v['failure'] and not v['suggestions']],
         frozen_slots=len(slots), awaiting_starting_state=len(slots)-len(records(db,'start')), decisions_recorded=arm_counts, wrong_recipients=wrong, decisions_pending=2*len(slots)-len(decisions), judgments_pending=2*len(slots)-len(judgments),
         paired_eligible_slots=n, distinct_eligible_people=len(people), correct_contact_pairs=counts,
+        reviewed_contacts=reviewed_contacts,
         net_correct_gain_percentage_points=100*(counts['staff_confirmed_only']-counts['baseline_only'])/n if n else None,
         mean_active_minutes={a:statistics.mean(v)/60 if v else None for a,v in times.items()},
         median_active_minutes={a:statistics.median(v)/60 if v else None for a,v in times.items()},

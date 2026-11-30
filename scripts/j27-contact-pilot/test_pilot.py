@@ -104,6 +104,25 @@ class Study(unittest.TestCase):
         self.assertTrue(pilot.report(self.db)['pause_for_review'])
         self.assertEqual(pilot.report(self.db)['correct_contact_pairs']['neither'],1)
 
+    def test_mailbox_verdict_independent_of_invitation_eligibility(self):
+        self.freeze(3)
+        self.decisions()
+        items = self.judgments()
+        by_token = {item['token']: item for item in items}
+        cases = [(False, 'correct'), ('unknown', 'correct'), (False, 'unsubstantiated')]
+        for slot, (eligible, verdict) in zip(pilot.records(self.db, 'slot').values(), cases):
+            for token in slot['tokens'].values():
+                item = by_token[token]
+                item['eligible'] = eligible
+                if item['proposed_email']:
+                    item['verdict'] = verdict
+        pilot.judge(self.db, items)
+        report = pilot.report(self.db)
+        self.assertEqual(len(report['reviewed_contacts']), 6)
+        self.assertEqual(report['paired_eligible_slots'], 0)
+        self.assertEqual(report['safety_review'], [self.ids[1]+'/3/staff_confirmed unsupported mailbox verification'])
+        self.assertEqual(report['unknown_eligibility'], [self.ids[1]+'/2'])
+
     def test_cannot_credit_automatic_or_stale_save(self):
         self.freeze()
         r=pilot.form(self.db,'B','A','B')[0]
