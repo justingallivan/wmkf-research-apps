@@ -1,6 +1,6 @@
 # One-page summary editing — plan (2026-11-29)
 
-Status: **built on branch `claude/one-page-summary-editing` and rehearsed on test request 1003544 (2026-11-29); not merged or deployed.**
+Status: **rehearsed on test request 1003544 and merged to `main` (owner-approved, 2026-11-29); after-deploy checks pending.**
 Owner: Justin. Author: Claude (Session 699), branch `claude/session-2026-11-28`.
 
 ## Why
@@ -270,10 +270,11 @@ and §10. Filled in before the merge to `main`:
   refused stale attempt. Net change: none; the text equals the before-values.
 - **Gates:** see the merge record. The full unit suite and the touched-surface
   gates were green before the rehearsal.
-- **Last-known-good production deployment:** the Production deployment of
-  `main` immediately before the merge, recorded at merge time. Rollback is to
+- **Last-known-good production deployment:**
+  `wmkfresearchapps-bv0km39wr-justin-gallivans-projects.vercel.app` (`main` at
+  `4dfd904e3`; Ready per `vercel ls --prod`, 2026-11-29). Rollback is to
   promote it back, and only the owner may do so.
-- **Owner decision to merge and push `main`:** pending.
+- **Owner decision to merge and push `main`:** approved by the owner, 2026-11-29 (fast-forward from `4dfd904e3`).
 - **After deploy:**
   - staff sign-in;
   - a read-only Overview check on a J27 request (the one-page card renders);
