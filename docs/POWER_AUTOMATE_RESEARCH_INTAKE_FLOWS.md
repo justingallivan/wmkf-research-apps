@@ -25,7 +25,11 @@ as of 2026-11-20, sent to the owner as a text file
 structure and wording, with every field name, option value, length and JSON
 format copied exactly. Two changes only: section headings were turned into
 Markdown, and the two example PD nicknames in the PD-scores format were replaced
-with placeholders.
+with placeholders. **Edits since (2026-11-30):** the status of steps 3 and 5 (the
+sequence block, the flag row in section 1, the section 5 and 7 headings) and the
+"Prompt" cells for PD scores, injection and compliance in section 5 were updated
+from the owner's statement and the owner-run probes below. Everything else is
+Connor's 2026-11-20 text.
 
 **Evidence level:** the flow behavior in sections 1–8 (what runs when, what each
 step writes, status labels) is **Connor's report** `[REPORTED by Connor 2026-11-20]`.
@@ -58,14 +62,17 @@ applicant rows read):
 
 - **Steps 3 and 5 ran on a J27 request (2026-11-30).** Owner-run read-only
   probes of J27 test request 1003542:
-  - `scripts/probe-intake-step3-outputs.cjs`: all 15 step-3 output fields in
-    section 5 hold values, except `wmkf_ai_injectionnotes` (empty; the injection
-    flag is No). There are 58 `wmkf_ai_run` rows with run source PowerAutomate Auto
+  - `scripts/probe-intake-step3-outputs.cjs`: 13 of the 15 step-3 output fields in
+    section 5 hold values. `wmkf_ai_injectionnotes` is empty and
+    `wmkf_ai_injectionflag` reads No, which a never-written Yes/No field may also
+    show, so whether the injection screen runs is `UNKNOWN`. There are 58 `wmkf_ai_run` rows with run source PowerAutomate Auto
     (plus three PowerAutomate Test rows), from six full passes between 2026-11-21
     and 2026-11-24. Each pass ran `grantee-title.generate`,
     `intake.executive-summary`, `intake.methodology`, `intake.personnel`,
     `intake.rationale`, `intake.keywords`, `intake.fit-assessment`,
     `intake.clerical` and `intake.pd-scores` `[VERIFIED via owner-run probe]`.
+    No pass ran an injection prompt or a separate methods prompt; the latter is
+    evidence, not an answer, on section 10 question 6.
   - `scripts/probe-staff-version-match.mjs`: the request folder holds the staff
     version (`<AKA>_<Primary Keyword>_Staff-Version_1003542.pdf` at the root),
     `AI Materials/Narrative-Bibliography_1003542.pdf`, and the step-5 derived
@@ -74,12 +81,12 @@ applicant rows read):
 
 Do not upgrade other lines to verified without a named, owner-approved read.
 
-**Status labels are Connor's and must not be rounded up:**
+**Status labels are Connor's (2026-11-20 definitions) and must not be rounded up:**
 
 | Label | Meaning |
 |---|---|
 | `[LIVE]` | running in production |
-| `[BUILT]` | built and tested, not yet running |
+| `[BUILT]` | built and tested, live once step 3 exists (no step carries this label since 2026-11-30) |
 | `[PLANNED]` | design decided, not built |
 | `[MANUAL]` | set by staff, no flow writes it |
 
@@ -239,8 +246,8 @@ from Dynamics audit history). Plan: `docs/plans/ONE_PAGE_SUMMARY_EDITING_PLAN_20
 | `wmkf_ai_keywords` | Text (10,000) | JSON, format `wmkf-keywords/1` (below). | `intake.keywords` |
 | `wmkf_ai_methodologies` | Text (10,000) | JSON, format `wmkf-methods/1` (below). | Not stated by Connor [ASSUMED: `intake.keywords`, since its source block is "same as above"] |
 | `wmkf_ai_pdscores` | Text (100,000) | JSON, PD expertise scores (below). Scores ONLY; step 3 never assigns a PD. | `intake.pd-scores` [held a value on 1003542, 2026-11-30; prompt from the run log, field mapping ASSUMED] |
-| `wmkf_ai_injectionflag` | Yes/No | Hidden-instruction screen; flags for staff, never blocks. | Written by step 3; the run log names no separate injection prompt [flag held No on 1003542, 2026-11-30] |
-| `wmkf_ai_injectionnotes` | Text (10,000) | The quoted passages and their source document. | Written by step 3; the run log names no separate injection prompt [flag held No on 1003542, 2026-11-30] |
+| `wmkf_ai_injectionflag` | Yes/No | Hidden-instruction screen; flags for staff, never blocks. | `UNKNOWN`: no injection prompt appears in the run log, and No may be the field's default [owner-run probe of 1003542, 2026-11-30] |
+| `wmkf_ai_injectionnotes` | Text (10,000) | The quoted passages and their source document. | `UNKNOWN`: no injection prompt appears in the run log, and No may be the field's default [owner-run probe of 1003542, 2026-11-30] |
 | `wmkf_ai_compliancecheck` | Choice | `682090000` Compliant / `682090001` Non-Compliant / `682090002` Human Review (`682090003` Reviewed is for staff). | `intake.clerical` [held a value on 1003542, 2026-11-30; prompt from the run log, field mapping ASSUMED] |
 | `wmkf_ai_complianceissues` | Text | Plain-language list of clerical issues. Advisory only. Also receives a line when any prompt returns `INSUFFICIENT_MATERIAL`. | `intake.clerical` [held a value on 1003542, 2026-11-30; prompt from the run log, field mapping ASSUMED] |
 | `wmkf_ai_fitassessment` | Choice | `682090000` Fit / `682090001` Not a Fit / `682090002` Unclear. | `intake.fit-assessment` [REPORTED by Connor in reply to the owner's 2026-11-27 email; both fields held values on test request 1003544, owner-run probe 2026-11-27, per `docs/atlas/dataverse-akoya-request.md`] |

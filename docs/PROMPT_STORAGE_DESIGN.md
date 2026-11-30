@@ -54,35 +54,31 @@ related:
   user-facing prompt override surface; and
 - the proposed broad migration of every app prompt into Dataverse.
 
-**Production Power Automate boundary (verified 2026-07-27; superseded for Research intake, see the 2026-11-30 update below):** the read-only
+**Production Power Automate boundary (current, 2026-11-30):** Power Automate runs
+`wmkf_ai_prompt` rows in Production for J27 Research intake. Connor's step 3 (the
+AI review) is live [owner, 2026-11-30]. On J27 test request 1003542 it logged
+nine-prompt passes (`grantee-title.generate` and eight `intake.*` prompts) between
+2026-11-21 and 2026-11-24 [VERIFIED via owner-run
+`scripts/probe-intake-step3-outputs.cjs`; no app code runs the `intake.*` prompts].
+The flow definitions are not visible to the app identity, so whether step 3
+follows the ten-step Executor contract, and its trigger/retry behavior, are
+unknown. Power Automate execution outside Research intake, and the automated
+chaining DAG, remain unfinished target architecture. See
+`docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`.
+
+**History.** On 2026-07-27 the read-only
 `scripts/probe-power-automate-prompt-executor.js` probe scanned all 114 cloud
 flow definitions visible to the production Dataverse application user. All 114
 had parseable `clientdata`; none referenced any `wmkf_ai_*` field/table, the
-Executor routes, Claude/Anthropic, or the WMKF Vercel app.
-The three broad-keyword matches were deprecated GOapply flows containing only
-the generic phrase “Phase I.” The production run ledger had 353 rows; its 303
+Executor routes, Claude/Anthropic, or the WMKF Vercel app. The three
+broad-keyword matches were deprecated GOapply flows containing only the generic
+phrase “Phase I.” The production run ledger had 353 rows; its 303
 PowerAutomate-labeled historical rows had no current-prompt lookup and ended on
-2026-05-06, while Vercel-labeled Executor runs continued through 2026-07-26.
+2026-05-06, while Vercel-labeled Executor runs continued through 2026-07-26. So
+no Power Automate Executor was deployed then. On 2026-11-20 Connor reported
+steps 1–2 of Research intake live without AI calls and step 3 planned
+`[REPORTED by Connor 2026-11-20]`.
 
-Therefore the Power Automate Executor, its trigger/retry behavior, and the
-automated chaining DAG are **not deployed in the visible production flow
-metadata**. They remain unfinished target architecture, not unknown current
-behavior. Connection health and run history for a future PA implementation
-will require a new probe after a flow is actually deployed.
-
-**Update 2026-11-20 `[REPORTED by Connor 2026-11-20]`, not probed:** the Research
-intake flows are now partly deployed. Steps 1 (application data) and 2
-(documents) are live but make no AI calls. Step 3 (the AI review that runs the
-`wmkf_ai_prompt` rows and logs `wmkf_ai_run` rows with `wmkf_ai_runsource`
-PowerAutomate Auto or Test) was **planned** then.
-
-**Update 2026-11-30:** step 3 is live, so Power Automate now runs `wmkf_ai_prompt`
-rows in Production. J27 test request 1003542 has `wmkf_ai_run` rows with run
-source PowerAutomate Auto for nine prompts, 2026-11-21 to 2026-11-24 [VERIFIED 2026-11-30 via owner-run `scripts/probe-intake-step3-outputs.cjs` on J27 test request 1003542].
-The 2026-07-27 "not deployed" finding no longer holds for Research intake. The
-flow definitions are still not visible to the app identity, so whether step 3
-follows the ten-step Executor contract is unknown; see
-`docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`.
 `docs/EXECUTOR_CONTRACT.md` is the current Vercel execution contract; the body
 below is retained as historical rationale and unfinished target architecture.
 

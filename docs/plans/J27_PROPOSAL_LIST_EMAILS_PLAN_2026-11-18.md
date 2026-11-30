@@ -44,7 +44,7 @@ same list mechanism could carry that packet later.
 
 | # | Decision |
 |---|---|
-| 1 | Sections come from the keyword characterization Connor's Power Automate AI review (step 3, live since 2026-11-30; it runs after the documents step, not at submission) writes as the request's primary discipline `wmkf_programareaserved` and `wmkf_ai_keywords`, as written; the coordinator may repoint the primary discipline at step 4 [REPORTED by Connor 2026-11-20, see `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`]. No staff control to move a proposal between sections. |
+| 1 | Sections come from the keyword characterization Connor's Power Automate AI review (step 3, confirmed live 2026-11-30; it runs after the documents step, not at submission) writes as the request's primary discipline `wmkf_programareaserved` and `wmkf_ai_keywords`, as written; the coordinator may repoint the primary discipline at step 4 [REPORTED by Connor 2026-11-20, see `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`]. No staff control to move a proposal between sections. |
 | 2 | Titles open the staff version (`{AKA}_Staff-Version_{Request#}.pdf`; once a primary keyword exists, Connor's step 5 names it `{AKA}_{Primary Keyword}_Staff-Version_{Request#}.pdf` [REPORTED by Connor 2026-11-20]; the matcher accepts both because it keys on the `_Staff-Version_{number}.pdf` ending), not the reviewer copy. |
 | 3 | Chairs are marked on the existing Board roster; one roster serves both audiences. |
 | 4 | Each person gets their own link, and each proposal opens directly from it. |
@@ -241,9 +241,9 @@ Owner-only steps:
 
 ## Risks
 
-- **Connor's keyword step (AI review, step 3) before December 7.** Met: step 3 is live since 2026-11-30 (it was PLANNED on 2026-11-20 [REPORTED by Connor]). Without it the page shows the
+- **Connor's keyword step (AI review, step 3) before December 7.** Met: step 3 is confirmed live 2026-11-30 (it was PLANNED on 2026-11-20 [REPORTED by Connor]). Without it the page shows the
   placeholder sections. Fallback: one unsectioned list.
-- **Staff version on every proposal.** Connor's step 5 builds the file; it triggers on coordinator acceptance after step 3 [REPORTED by Connor 2026-11-20], and is live since 2026-11-30 (owner). Earlier test requests, built before then, lack it. A title whose
+- **Staff version on every proposal.** Connor's step 5 builds the file; it triggers on coordinator acceptance after step 3 [REPORTED by Connor 2026-11-20], and is confirmed live 2026-11-30 (owner). Test requests processed before step 5 ran may lack it. A title whose
   file is missing shows "not available" rather than another document. The staff page
   does not yet show which proposals lack one.
 - **A forwarded link** opens every listed proposal until it is switched off or the

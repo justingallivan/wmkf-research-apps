@@ -38,7 +38,7 @@ certain about are listed in Section 5 — please confirm those.
 | `wmkf_potentialreviewers` | `wmkf_potentialreviewerses` | Global per-person reviewer identity record (email-deduped). The step-1 flow also matches on `wmkf_emailaddress` and creates rows for applicant-suggested reviewers [REPORTED by Connor 2026-11-20]. |
 | `wmkf_appgrantcycle` | `wmkf_appgrantcycles` | Grant cycle definitions (meeting dates, deadlines, template URLs). Dataverse-primary since 2026-05-12. |
 | `wmkf_apprequestperson` | `wmkf_apprequestpersons` | PI / Co-PI participation junction between `akoya_request` and `contact`. The live step-1 flow rebuilds these rows on each run (clear-and-rebuild) [REPORTED by Connor 2026-11-20]. |
-| `wmkf_ai_run` | `wmkf_ai_runs` | Append-only audit ledger — one row per AI invocation. The step-3 Power Automate flow also writes one row per Claude call (`wmkf_ai_runsource` PowerAutomate Auto 682090000 / Test 682090004; task type Summary or Check-in) [REPORTED by Connor 2026-11-20; live, [VERIFIED 2026-11-30 via owner-run `scripts/probe-intake-step3-outputs.cjs` on J27 test request 1003542]]. |
+| `wmkf_ai_run` | `wmkf_ai_runs` | Append-only audit ledger — one row per AI invocation. The step-3 Power Automate flow also writes one row per Claude call (`wmkf_ai_runsource` PowerAutomate Auto 682090000 / Test 682090004; task type Summary or Check-in) [REPORTED by Connor 2026-11-20; live, [owner, 2026-11-30, from step-3 runs VERIFIED on J27 test request 1003542 via owner-run `scripts/probe-intake-step3-outputs.cjs`]]. |
 | `wmkf_ai_prompt` | `wmkf_ai_prompts` | Staff-editable prompt library. |
 | `wmkf_policy` | `wmkf_policies` | Policy slot parent (stable slot codes, e.g. `reviewer-coi`, `reviewer-ai-use`). |
 | `wmkf_policyversion` | `wmkf_policyversions` | Versioned policy text children (one active version per slot). |
@@ -65,7 +65,7 @@ bibliometric fields were folded onto `wmkf_potentialreviewers`.
 `wmkf_ai_fitrationale`, `wmkf_ai_fieldprimer`, `wmkf_ai_keywords`, `wmkf_ai_methodologies`,
 `wmkf_ai_riskflags`, `wmkf_ai_teaminfo`, `wmkf_ai_budgetsummary`, `wmkf_ai_timeline`.
 
-The step-3 Power Automate AI review (live [VERIFIED 2026-11-30 via owner-run `scripts/probe-intake-step3-outputs.cjs` on J27 test request 1003542]) writes `wmkf_ai_keywords`, `wmkf_ai_methodologies`, `wmkf_ai_teaminfo`, `wmkf_ai_methodologysummary`, `wmkf_ai_pdscores`, `wmkf_ai_injectionflag`/`notes`, `wmkf_ai_compliancecheck`/`complianceissues`, `wmkf_ai_fitassessment`/`fitrationale`, plus `wmkf_layabstract`, `wmkf_recommendationrationale`, `wmkf_wmkfprojectdescription` and the `wmkf_programareaserved` primary discipline; several of these are not in the list above. The field-to-prompt map is `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md` [REPORTED by Connor 2026-11-20].
+The step-3 Power Automate AI review (live [owner, 2026-11-30, from step-3 runs VERIFIED on J27 test request 1003542 via owner-run `scripts/probe-intake-step3-outputs.cjs`]) writes `wmkf_ai_keywords`, `wmkf_ai_methodologies`, `wmkf_ai_teaminfo`, `wmkf_ai_methodologysummary`, `wmkf_ai_pdscores`, `wmkf_ai_injectionflag`/`notes`, `wmkf_ai_compliancecheck`/`complianceissues`, `wmkf_ai_fitassessment`/`fitrationale`, plus `wmkf_layabstract`, `wmkf_recommendationrationale`, `wmkf_wmkfprojectdescription` and the `wmkf_programareaserved` primary discipline; several of these are not in the list above. The field-to-prompt map is `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md` [REPORTED by Connor 2026-11-20].
 
 **Grant Report set (22 fields):** `wmkf_ai_reportpostdoccount`, `wmkf_ai_reportgradstudentcount`,
 `wmkf_ai_reportundergradcount`, `wmkf_ai_reportpubstotal`, `wmkf_ai_reportpubspeerreviewed`,
@@ -239,7 +239,7 @@ appear to be vendor- or migration-provided that our app only reads — please co
 2. **`wmkf_ai_compliancecheck`** (`akoya_request`) — ~~vestigial; delete candidate~~ **Resolved
    2026-11-20:** a live Choice (Compliant / Non-Compliant / Human Review / Reviewed, global option set
    `wmkf_wmkf_ai_compliance`; Production metadata read) that Connor's step-3 compliance
-   prompt (`intake.clerical`, live 2026-11-30) writes. Not a delete candidate. The app still does not write it. See
+   prompt (presumably `intake.clerical`, mapping ASSUMED; confirmed live 2026-11-30) writes. Not a delete candidate. The app still does not write it. See
    `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`.
 3. **`wmkf_billcomid`** (on `contact`) and **`wmkf_paymentnetworkidpni`** — used by code but not in
    our schema-as-code files; please confirm these are provisioned and where they live.

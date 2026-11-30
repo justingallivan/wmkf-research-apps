@@ -439,7 +439,7 @@ supersedes the earlier "new `wmkf_ai_editedtitle` wave" plan — no wave, no pre
   single-identity burst; and **no service-account audit follows the human edits** (no read/react
   trigger-flow). **Owner confirmed S270: no trigger-flow watches the field.**
   **Update 2026-11-20:** that finding (field exclusively human-curated, no flow
-  writer) predates Connor's J27 Research-intake design. His step 3 (live 2026-11-30)
+  writer) predates Connor's J27 Research-intake design. His step 3 (confirmed live 2026-11-30)
   writes a short project title into `wmkf_wmkfprojectdescription` from this same
   `grantee-title.generate` prompt row, overwriting on each step-3 run, so J27 requests
   already have a title by Invited and the cron here is a backstop. An

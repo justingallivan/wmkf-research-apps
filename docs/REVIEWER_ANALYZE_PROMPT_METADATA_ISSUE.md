@@ -120,7 +120,7 @@ suggestions (PART 2). (Some AI fields like `wmkf_ai_keywords`/`wmkf_ai_methodolo
 exist on the request too but may not always be populated. For Research J27 requests,
 Connor's step-3 AI review fills them in the `wmkf-keywords/1` and
 `wmkf-methods/1` JSON formats; it is live, and both held values on J27 test request
-1003542 [VERIFIED 2026-11-30 via owner-run `scripts/probe-intake-step3-outputs.cjs` on J27 test request 1003542]. See `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`.)
+1003542 [owner, 2026-11-30, from step-3 runs VERIFIED on J27 test request 1003542 via owner-run `scripts/probe-intake-step3-outputs.cjs`]. See `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`.)
 
 ## Implemented fix
 

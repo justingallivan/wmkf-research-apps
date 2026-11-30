@@ -311,7 +311,7 @@ search limits: `docs/audits/product-backlog-reconciliation-2026-10-31.md`.
   parked `needs_attention` at verify on the Foundation GoVerify refresh (runbook
   "What 'cannot continue' leaves behind"); the create limit is now 60 s
   (`74f442200`) and the form offers Retry after a create timeout (`c689c352d`).
-  **Follow-up (owner, 2026-11-14; [MERGED to `main`: `c7ebedc1f` and `6a3c2f20c` and the branch tip `claude/factory-narrative-bibliography` are ancestors of `origin/main` (VERIFIED 2026-11-20 via `git merge-base --is-ancestor`); builder in `lib/services/test-requests/narrative-bibliography.js`; ledger migration 099 applied 2026-11-15 (both ledgers, Production app database)]):** have the Factory also produce the combined narrative and bibliography, `AI Materials/Narrative-Bibliography_{N}.pdf` (alignment log D60). In real J27 requests Connor's step-5 staff-version flow builds it (live since 2026-11-30, owner; seen on J27 test request 1003542 [REPORTED by Connor 2026-11-20; `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`]) and Reviewer Finder loads it by default when present. Needs a merge of the two copied PDFs, a new copy-step kind and a receipt-grammar widening (ledger migration, as 098). The root `{AKA}_Staff-Version_{N}.pdf` ("Combined proposal" on the page) is a separate staff-made file and not part of this follow-up.
+  **Follow-up (owner, 2026-11-14; [MERGED to `main`: `c7ebedc1f` and `6a3c2f20c` and the branch tip `claude/factory-narrative-bibliography` are ancestors of `origin/main` (VERIFIED 2026-11-20 via `git merge-base --is-ancestor`); builder in `lib/services/test-requests/narrative-bibliography.js`; ledger migration 099 applied 2026-11-15 (both ledgers, Production app database)]):** have the Factory also produce the combined narrative and bibliography, `AI Materials/Narrative-Bibliography_{N}.pdf` (alignment log D60). In real J27 requests Connor's step-5 staff-version flow builds it (confirmed live 2026-11-30, owner; seen on J27 test request 1003542 [REPORTED by Connor 2026-11-20; `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`]) and Reviewer Finder loads it by default when present. Needs a merge of the two copied PDFs, a new copy-step kind and a receipt-grammar widening (ledger migration, as 098). The root `{AKA}_Staff-Version_{N}.pdf` ("Combined proposal" on the page) is a separate staff-made file and not part of this follow-up.
   Original entry follows.
   The J27 Workbench is on in Production (every 2027-or-later request,
   `docs/plans/J27_WORKBENCH_PRODUCTION_ROLLOUT_2026-11-07.md`), so internal
@@ -907,9 +907,13 @@ The reviewer redesign is an active **measured program**, not authorization for c
 These are valid directions but are not current app-team delivery commitments:
 
 - Power Automate Executor parity and status-driven backend automation — Connor-owned and dependent
-  on grant-cycle sequencing. The 2026-07-27 production metadata probe found no
-  deployed prompt-Executor flow among the 114 visible cloud-flow definitions;
-  the prompt-Executor/AI part is planned external work, not an active production pipeline. Update 2026-11-20 (Connor's flow map, reported not probed): Research-intake steps 1-2 (application data, documents) are live Power Automate flows that run no prompts; the step-3 AI review was planned and the step-5 staff version built but waiting on it (`docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`). Update 2026-11-30: steps 3 and 5 are live for real J27 requests, so Power Automate now runs intake prompts in Production [VERIFIED 2026-11-30 via owner-run `scripts/probe-intake-step3-outputs.cjs` on J27 test request 1003542].
+  on grant-cycle sequencing. Current state (2026-11-30): Connor's Research-intake flows run in
+  Production through step 3 (the AI review, which runs the `intake.*` prompts and
+  `grantee-title.generate`) and step 5 (staff version) [owner, 2026-11-30; on J27 test request 1003542 the owner-run `scripts/probe-intake-step3-outputs.cjs` found nine `intake.*`/`grantee-title.generate` runs per pass, 2026-11-21 to 2026-11-24, which no Vercel surface runs as a sequence]. The flow definitions are not
+  visible to the app identity, so whether step 3 follows the Executor contract (parity) is unknown;
+  steps 6–7 and automation outside Research intake remain planned external work. History: the
+  2026-07-27 metadata probe found no prompt-Executor flow among 114 visible cloud-flow definitions,
+  and Connor's 2026-11-20 map had step 3 planned (`docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`).
 - Power Automate-backed writeup automation remains dependency-bound. The former Group B document
   is historical; the app-side writeup contract must be redesigned from current fields, prompts,
   inputs, and deadlines before any build.

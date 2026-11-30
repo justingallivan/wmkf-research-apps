@@ -106,7 +106,7 @@ Fields on `akoya_request`. Provenance lives in `wmkf_ai_run` with `wmkf_ai_taskt
 | `akoya_submissionaccepted` *(existing)* | Two options | ~~Compliance pass/fail — AI writes this on completion~~ **Superseded for J27 Research intake (Connor's 2026-11-20 map, [ASSUMED] until he confirms):** coordinator acceptance is MANUAL and triggers the staff-version flow; compliance is advisory in `wmkf_ai_compliancecheck`; step 3 only resets this field to No if it was Yes |
 | `wmkf_ai_complianceissues` | Multi-line text (JSON) | Array of `{category, severity, description}` (v3 design; Connor's 2026-11-20 map describes a plain-language list of clerical issues, advisory only, which also receives a line when a prompt returns `INSUFFICIENT_MATERIAL`) |
 | `wmkf_ai_compliancesummary` | Multi-line text | Human-readable one-paragraph summary (exists in Dataverse; Connor 2026-11-20: still written, only when a submission does not follow the instructions [REPORTED by Connor]) |
-| `wmkf_ai_compliancecheck` *(on `akoya_request`, added after v3)* | Choice | Compliant 682090000 / Non-Compliant 682090001 / Human Review 682090002 / Reviewed 682090003 (staff). Step 3 writes it with `intake.clerical` (live; held a value on J27 test request 1003542, owner-run probe 2026-11-30) [REPORTED by Connor 2026-11-20; option values VERIFIED via Production metadata read 2026-11-20] |
+| `wmkf_ai_compliancecheck` *(on `akoya_request`, added after v3)* | Choice | Compliant 682090000 / Non-Compliant 682090001 / Human Review 682090002 / Reviewed 682090003 (staff). Step 3 writes it, presumably with `intake.clerical` (mapping ASSUMED; step 3 confirmed live; held a value on J27 test request 1003542, owner-run probe 2026-11-30) [REPORTED by Connor 2026-11-20; option values VERIFIED via Production metadata read 2026-11-20] |
 
 Sample JSON for `wmkf_ai_complianceissues`:
 
@@ -123,7 +123,7 @@ Sample JSON for `wmkf_ai_complianceissues`:
 
 ## Field Set D — PD Assignment
 
-**No new fields on `akoya_request`.** The AI writes directly to the existing `wmkf_programdirector` lookup. *(Update, Connor's 2026-11-20 map [REPORTED]: for J27 Research intake, step 3 (live 2026-11-30) writes only scores to `wmkf_ai_pdscores`, and the separate planned step-6 batch flow assigns and load-balances `wmkf_programdirector`; see `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`.)* Confidence, rationale, and alternate candidates are exported to an Excel sheet by PowerAutomate for human audit — not persisted in Dynamics.
+**No new fields on `akoya_request`.** The AI writes directly to the existing `wmkf_programdirector` lookup. *(Update, Connor's 2026-11-20 map [REPORTED]: for J27 Research intake, step 3 (confirmed live 2026-11-30) writes only scores to `wmkf_ai_pdscores`, and the separate planned step-6 batch flow assigns and load-balances `wmkf_programdirector`; see `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`.)* Confidence, rationale, and alternate candidates are exported to an Excel sheet by PowerAutomate for human audit — not persisted in Dynamics.
 
 A `wmkf_ai_run` row is still created with `wmkf_ai_tasktype = 682090003` (PD Assignment) for traceability.
 
@@ -140,7 +140,7 @@ Fields on `akoya_request`. Written live by the Phase I Dynamics summarize-v2 Exe
 | `wmkf_ai_fitassessment` | Picklist | AI's assessment of how well the proposal fits Keck program priorities |
 | `wmkf_ai_fitrationale` | Memo | AI-generated rationale supporting the fit assessment |
 
-Connor's 2026-11-20 map lists these as step-3 Power Automate outputs (step 3 live 2026-11-30): `wmkf_ai_fitassessment` Fit 682090000 / Not a Fit 682090001 / Unclear 682090002, with the fit prompt not yet written [REPORTED by Connor 2026-11-20; `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`]. Update: Connor's reply to the owner's 2026-11-27 email names `intake.fit-assessment` as the step-3 prompt that writes both fields [REPORTED; both fields held values on test request 1003544, owner-run probe 2026-11-27]. The standalone summarize-v2 route is now an HTTP 410 stub in source (`docs/EXECUTOR_CONTRACT.md` status), so "written live" above describes the earlier Vercel path.
+Connor's 2026-11-20 map lists these as step-3 Power Automate outputs (step 3 confirmed live 2026-11-30): `wmkf_ai_fitassessment` Fit 682090000 / Not a Fit 682090001 / Unclear 682090002, with the fit prompt then unwritten [REPORTED by Connor 2026-11-20; `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`]. Update: Connor's reply to the owner's 2026-11-27 email names `intake.fit-assessment` as the step-3 prompt that writes both fields [REPORTED; both fields held values on test request 1003544, owner-run probe 2026-11-27]. The standalone summarize-v2 route is now an HTTP 410 stub in source (`docs/EXECUTOR_CONTRACT.md` status), so "written live" above describes the earlier Vercel path.
 
 Both fields are deployed and populated in prod (verified `akoya_request` 1002787, others).
 

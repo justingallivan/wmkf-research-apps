@@ -79,7 +79,7 @@ See `docs/GRANT_CYCLE_LIFECYCLE.md` for the full proposal lifecycle with stage-b
 >
 > Also in Session 103: a **proposal context extraction plan** (`docs/PROPOSAL_CONTEXT_EXTRACTION_PLAN.md`) that extends the workflow-chaining idea for the upcoming single-phase cycle. Proposes ~15 structured fields the initial pass should extract so deep-dive calls (reviewer matching, panel review, compliance) read ~1.5K tokens of curated context instead of the full ~7K-token proposal. Compounds with expensive models and multi-LLM panel work. Not blocking v1; factored in when planning single-phase cycle Dynamics fields.
 
-## Target architecture (Power Automate prompt pipeline not deployed)
+## Target architecture (Research-intake prompt flows live; the rest not deployed)
 
 ### Automated AI Tasks (PowerAutomate → Claude API → Dynamics)
 
@@ -90,14 +90,20 @@ The intended Power Automate flows handle automated backend processing:
 4. Write results back to Dynamics fields
 
 Under the chosen target architecture, the Vercel app is **not in the loop** for
-those automated tasks. A read-only production probe on 2026-07-27 scanned all
-114 cloud-flow definitions visible to the Dataverse application user. None
-referenced any `wmkf_ai_*` field/table, the Executor routes, Claude/Anthropic,
-or the WMKF Vercel app. The corresponding PA prompt flows,
-triggers, retries, and prompt-parity behavior are therefore **not deployed in
-the visible production flow metadata**; Phase 4 below remains planned work.
+those automated tasks.
 
-> **Status 2026-11-20 (Connor's flow map, reported not probed):** for Research intake, steps 1–2 (application data, documents) are live Power Automate flows; the step-3 AI review that runs `wmkf_ai_prompt` rows was planned, and the step-5 staff version built but waiting on step 3. **Update 2026-11-30:** steps 3 and 5 are live for real J27 requests [owner, 2026-11-30; staff version present on J27 test request 1003542 via owner-run `scripts/probe-staff-version-match.mjs`]; step 3's run log on 1003542 shows PowerAutomate Auto runs. The current map is `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`.
+**Current status (2026-11-30):** Connor's Research-intake flows are live in
+Production through step 3 (the AI review that runs `wmkf_ai_prompt` rows) and
+step 5 (staff version) [owner, 2026-11-30; on J27 test request 1003542 the owner-run `scripts/probe-intake-step3-outputs.cjs` found nine `intake.*`/`grantee-title.generate` runs per pass, 2026-11-21 to 2026-11-24, which no Vercel surface runs as a sequence]. Their flow definitions are not visible to the
+app identity, so triggers, retries and prompt parity are not verifiable from
+here. The rest of Phase 4 below remains planned work. The current map is
+`docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`.
+
+History: a read-only production probe on 2026-07-27 scanned all 114 cloud-flow
+definitions visible to the Dataverse application user and found none that
+referenced any `wmkf_ai_*` field/table, the Executor routes, Claude/Anthropic, or
+the WMKF Vercel app. Connor's 2026-11-20 map had steps 1–2 live, step 3 planned
+and step 5 built but waiting on step 3.
 
 > **Decision (2026-04-16, Session 102):** Full PA composition confirmed. PA owns the entire Claude call lifecycle for automated backend jobs — no Vercel dependency at runtime. This matches the original architecture above. Rationale: easier to debug PA-native flows, and backend automation is mission-critical. PA handles PDF extraction natively (confirmed 2026-04-15). Retry, `cache_control`, and JSON validation will be implemented in PA flows. See `PROMPT_STORAGE_DESIGN.md` for full decision record.
 
@@ -298,7 +304,7 @@ Research-intake rows below are reconciled to `docs/POWER_AUTOMATE_RESEARCH_INTAK
 | Flow | Trigger | AI Task | Status |
 |------|---------|---------|--------|
 | Phase I file organization (Research intake steps 1-2: application data, documents) | Request created, `Phase I Status = Pending Committee Review`; step 2 triggered by step 1 via `wmkf_ingeststage` | — | Live for Research [REPORTED by Connor 2026-11-20] |
-| Phase I AI check-in (Research intake step 3) | Step 2 complete (`wmkf_ingeststage` = Documents done) | Claude: short title, summary, methodology, personnel, rationale, keywords, fit, clerical (compliance) and PD scores; injection flag written | LIVE [VERIFIED 2026-11-30 via owner-run `scripts/probe-intake-step3-outputs.cjs` on J27 test request 1003542] |
+| Phase I AI check-in (Research intake step 3) | Step 2 complete (`wmkf_ingeststage` = Documents done) | Claude: short title, summary, methodology, personnel, rationale, keywords, fit, clerical (compliance, mapping ASSUMED) and PD scores; injection screen UNKNOWN (no injection prompt in the run log) | LIVE [owner, 2026-11-30, from step-3 runs VERIFIED on J27 test request 1003542 via owner-run `scripts/probe-intake-step3-outputs.cjs`] |
 | Phase I staff version (Research intake step 5) | Manual coordinator acceptance (`akoya_submissionaccepted` = Yes), not an AI compliance pass; compliance is advisory | — (PDF formatting) | LIVE [owner, 2026-11-30; staff version present on J27 test request 1003542 via owner-run `scripts/probe-staff-version-match.mjs`] |
 | PD assignment (Research intake step 6) | After application deadline (batch, started by staff) | Scores come from step 3 `wmkf_ai_pdscores`; flow assigns `wmkf_programdirector` | Planned [REPORTED by Connor 2026-11-20] |
 | Phase II file organization | `Phase II Status = Phase II Pending Committee Review` | — | Planned |
