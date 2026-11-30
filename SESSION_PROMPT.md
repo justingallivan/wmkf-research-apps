@@ -1,12 +1,14 @@
-# Session 700 Prompt — D26 reviewer baseline and parked Find enhancement
+# Session 701 Prompt — Find contact lookup parked after smoke test
 
-## Session 699 handoff
+## Session 700 handoff
 
-[VERIFIED via the November 28 read-only D26 CRM audit] Across 23 Phase II Research requests, 224 reviewer–proposal invitations produced 84 initial acceptances and 75 recorded reviews. All 23 reached three acceptances. Applicant-suggested reviewers accounted for 19 acceptances and 16 received reviews. Source tags can overlap or be split across duplicate person records. Use invitation and acceptance evidence when reconciling totals. The private per-request and source reports are in the original checkout under `outputs/d26-invitation-baseline/`.
+The owner paused Find work after the live Marc Caffee smoke test. Resume from `750fd7af2` on `codex/coordinated-start-20261129`. Production promotion requires a separate owner decision.
 
-**Parked by owner.** Record recent Keck investigator awards as context on a Find card. The Kevin Weeks example and evidence standard are in [the existing-record context plan](docs/REVIEWER_EXISTING_RECORD_CONTEXT_PLAN.md#future-find-card-enhancement--recent-keck-awards). A funded document can establish participation even when structured co-PI fields are blank. The PD decides whom to invite. Resume implementation only on a new request.
+**Implemented on branch.** Find defaults to Sonnet for bounded public contact lookup. A PD choosing an address with evidence at least five years old sees the dated source and can cancel. A staff verification within the previous 12 months suppresses the warning for that exact mailbox. The evidence and roster contract are documented in [the Find roster Atlas](docs/atlas/postgres-reviewer-find-roster.md).
 
-**Landing and milestone.** Original planning note on `codex/pre-j27-find-pdf-readiness` at `ce7a9524e`. The owner authorized a docs-only handoff on main. No production milestone entry was required.
+**Verification.** The implementation passed 510 focused tests, type checks and the production build. The live smoke used the committed Sonnet tier, followed by Find’s page reader with Purdue supplied as the institution domain. Sonnet returned the faculty profile; the page reader verified the mailbox. In the local PD dialog the undated profile produced no age warning. Replaying the Fall 2021 listing for a different mailbox produced the warning; canceling prevented the save. No invitation or contact write was made. The results are private local artifacts under `outputs/d26-contact-lead-test/committed-smoke/`.
+
+**Prior decisions.** The D26 invitation baseline, parked Keck-award card enhancement, and previous concurrent-workstream boundaries are preserved at `git show bda265af4:SESSION_PROMPT.md`. No production milestone entry was required.
 
 ## Concurrent Workstreams
 
