@@ -1,6 +1,6 @@
 # Staff text formatting — plan (2026-11-30)
 
-Status: **plan, revised after two Codex reviews; not built; two owner decisions open (end).** Owner: Justin. Author:
+Status: **plan, revised after two Codex reviews; not built; owner decisions A and B made 2026-11-30.** Owner: Justin. Author:
 Claude, branch `claude/staff-text-formatting`.
 
 ## Why
@@ -49,12 +49,14 @@ must be defined once and reused.
     (`pages/api/workbench/initial-assessment-rationale.js:45-67`).
   - Edited in `shared/components/workbench/AssessmentForm.js:103-110`.
   - The Overview card only points to it (`RequestNarrativesCard.js:25-32`).
-- **The AI's draft rationale stays plain.**
+- **The AI's draft rationale.**
   - `wmkf_recommendationrationale` is Connor's draft
-    (`lib/services/workbench/resolve-request-service.js:70`).
-  - "Start from Claude's draft" copies it into the Staff rationale.
-  - Out of scope: it stays plain text, and the copy treats it as plain text
-    (section 3).
+    (`lib/services/workbench/resolve-request-service.js:70`), shown read-only as
+    "Intake rationale (Claude)" (`shared/components/workbench/IntakeFields.js:122`).
+  - "Start from Claude's draft" copies it into the Staff rationale
+    (`AssessmentForm.js:108`).
+  - Under decision A its prompt writes the format too, so the app renders it and
+    copies it with its formatting (section 3).
 - **No AI feature in the app reads these fields** (grep of `lib/`, `pages/`,
   `shared/`, `modules/`). Connor's rationale prompt reads the executive summary
   and methodology it just wrote, inside his flow; his AI review overwrites the
@@ -173,8 +175,9 @@ website and has no underline).
   - Save never sends an over-limit value, so the draft stays editable. The
     staff member can shorten the text or undo the formatting.
   - The server's length check stays as the backstop.
-- **Copying "Start from Claude's draft."** The AI's plain-text rationale is
-  inserted as plain text. Any `*`, `~`, `^` or `+` in it stays literal.
+- **Copying "Start from Claude's draft."** The AI's draft is parsed with the same
+  format and inserted with its formatting (decision A). Its read-only display in
+  IntakeFields uses the renderer.
 - **Save paths.**
   - No server change beyond what exists. Both rationale modes and the narrative
     PATCH keep their permissions, ETags and limits.
@@ -190,10 +193,8 @@ website and has no underline).
   appear there. The owner decides from his answer whether to release before he
   handles them.
 - Optional later: his prompts could write italics and isotopes in this format.
-- **His future writes are the larger risk** (owner decision A below).
-  - A plain-text flow can write `x^2+y^2`, which the format reads as superscript
-    "2+y".
-  - The rollout's data check sees only existing rows, so it can't catch this.
+- **His future writes** follow decision A below: his prompts write the format
+  (the instruction block in the appendix).
 
 ## Tests
 
@@ -258,34 +259,54 @@ The editor is tested in a real Tiptap instance for:
      text stays readable and nothing is lost, and re-deploying restores the
      formatting. The owner accepts or rejects this before merge.
 
-## Owner decisions open
+## Owner decisions (2026-11-30, continued)
 
-**A. Plain text from Connor's flows that looks like formatting.** One of:
-1. **Connor's flows escape** `*`, `~`, `^`, `+` before writing (a small step in
-   each flow), so the AI text always shows as written. The safest option, but it
-   needs his work.
-2. **Accept the rare case.** AI summaries seldom contain these characters
-   (the data check measures how often today). Staff edit the text anyway and
-   would see and fix a garbled formula.
-3. **Narrow sub and sup** to letters and digits with at most one trailing + or
-   − (isotopes, formulas, charges: `^3^He`, `H~2~O`, `Ca^2+^`).
-   - `x^2+y^2` no longer matches, because the + is in the middle.
-   - Rarer strings such as `a^b^c` still would.
-   - It cuts most of the risk at no cost to Connor.
+**A. Connor's prompts write the format.**
+- **The change.** The four AI review prompts that write these fields
+  (`intake.executive-summary`, `intake.methodology`, `intake.personnel`,
+  `intake.rationale`) get the instruction block in the appendix. They are
+  `wmkf_ai_prompt` records (intake flow map section 5), so this is a prompt edit,
+  not a flow change.
+- **What they write.** Species and gene names in italics, isotopes, formulas and
+  charges with the markers, and no bare `*`, `~`, `^` or `+`. The flow doesn't
+  escape the model's output afterwards; that would erase the intended formatting.
+- **Safety nets.**
+  - Sub and sup are limited to letters and digits, with at most one trailing +
+    or − (`^3^He`, `H~2~O`, `Ca^2+^`). A slip such as `x^2+y^2` then shows as
+    written.
+  - Staff review the fields anyway.
+  - The data check covers values written before the prompts change.
+- **Timing.** The prompt change should land before real J27 submissions arrive;
+  earlier requests come in plain, which is harmless.
 
-Recommendation: 3 plus 2 for this cycle: narrow sub and sup, run the data
-check, and tell staff. Move to 1 if Connor's later prompts start writing
-formulas.
-
-**B. The rationale check runs only after deploy.** It needs a production
-deployment and an already-scored test request. Accept the post-deploy check, as
-in the one-page summary release, or hold the rationale for a later release and
-ship the three narrative fields first.
+**B. The Staff rationale is checked after deploy,** on a test request already
+scored "yes" (Rollout step 5), as in the one-page summary release.
 
 ## Not in scope
 
 - Lists, links, headings and colors.
-- Formatting the AI's draft rationale.
 - Changing the grantee abstract.
-- Asking Connor's prompts to write the format.
+- Changing Connor's flow steps (only his prompt text changes).
 - Any Word or PDF output; none in the app reads these fields today.
+
+## Appendix: format block for Connor's prompts
+
+Add this to each of the four prompts in place of any "plain text" instruction.
+Bold and underline are left to staff.
+
+```text
+OUTPUT FORMAT
+Write plain prose with these markers only:
+- Italics: wrap in single asterisks, for species, genus and gene names and
+  conventionally italic terms. Example: *Drosophila melanogaster*, *BRCA1*.
+- Superscript: wrap in carets, letters and digits only, optionally ending in one
+  + or -. Example: ^3^He, ^14^C, Ca^2+^, 10^6^.
+- Subscript: wrap in tildes, letters and digits only. Example: H~2~O, CO~2~.
+- No spaces inside any marker. Never let a marker span a line break.
+Do not use the characters *, ~, ^ or + anywhere else. Write "about 50,000",
+not "~50,000"; "and" or "plus", not "+"; "x squared", not "x^2" outside a
+superscript marker.
+Do not use bold, headings, bullet lists, numbered lists, links or HTML.
+Separate paragraphs with one blank line.
+```
+
