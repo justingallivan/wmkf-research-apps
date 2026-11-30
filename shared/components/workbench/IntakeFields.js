@@ -128,8 +128,7 @@ export function IntakeFindings({ intake }) {
         <p className="text-sm text-amber-600">{UNAVAILABLE}</p>
       ) : (
         <div className="space-y-4">
-          <Item label="Methodology"><Text value={intake.methodology} empty="Not yet generated." /></Item>
-          <Item label="Personnel"><Text value={intake.personnel} empty="Not yet generated." /></Item>
+          {/* Methodology and Personnel are staff-edited on the Overview's one-page summary card. */}
           <Item label="Intake rationale (Claude)"><Text value={intake.rationale} empty="Not yet generated." /></Item>
           <Item label="Fit check">
             {intake.fitAssessment

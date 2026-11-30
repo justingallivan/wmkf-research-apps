@@ -1,10 +1,36 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import { requestJson } from '../../utils/api-request';
-import { REQUEST_NARRATIVE_FIELDS, REQUEST_NARRATIVE_MAX_LENGTH } from '../../config/requestNarratives';
+import { REQUEST_NARRATIVE_FIELDS, countWords } from '../../config/requestNarratives';
 import { Button, Card } from '../Layout';
 
-const textValues = data => Object.fromEntries(Object.keys(REQUEST_NARRATIVE_FIELDS).map(key => [key, data[key] ?? '']));
+// The one-page fields appear only when the server says the request is in scope
+// and they could be read (`onePage: 'available'`).
+const fieldKeys = data => Object.keys(REQUEST_NARRATIVE_FIELDS)
+  .filter(key => !REQUEST_NARRATIVE_FIELDS[key].onePage || data?.onePage === 'available');
+const textValues = data => Object.fromEntries(fieldKeys(data).map(key => [key, data[key] ?? '']));
+const isOnePage = data => data?.onePage === 'available' || data?.onePage === 'unavailable';
+
+function WordCount({ text, target }) {
+  const words = countWords(text);
+  if (!target) return <p className="mt-1 text-xs text-gray-500">{words} {words === 1 ? 'word' : 'words'}</p>;
+  const over = words > target;
+  return (
+    <p className={`mt-1 text-xs ${over ? 'text-amber-700' : 'text-gray-500'}`}>
+      {words} of {target} words{over && ' (over the one-page target; you can still save)'}
+    </p>
+  );
+}
+
+function OnePageNotes({ data }) {
+  if (!isOnePage(data)) return null;
+  return (
+    <>
+      {data.onePage === 'unavailable' && <p className="mt-3 text-sm text-amber-700">Methodology and Personnel couldn’t be read. Reload to try again.</p>}
+      <p className="mt-3 text-sm text-gray-600">The rationale for the Program Chairs is the Staff rationale, under Scoring on Initial Assessment.</p>
+    </>
+  );
+}
 
 // The keyed editor also fences state before effects run on request navigation.
 // readFirst (phase-layout Overview) shows the saved text with an Edit button;
@@ -37,7 +63,7 @@ function NarrativeEditor({ requestId, readFirst }) {
     return () => { generation.current += 1; };
   }, [url]);
 
-  const dirty = saved && draft && Object.keys(REQUEST_NARRATIVE_FIELDS).some(key => draft[key] !== (saved[key] ?? ''));
+  const dirty = saved && draft && fieldKeys(saved).some(key => draft[key] !== (saved[key] ?? ''));
   useEffect(() => {
     if (!dirty) return undefined;
     let approvedDestination = null;
@@ -100,7 +126,7 @@ function NarrativeEditor({ requestId, readFirst }) {
     if (pending.current || !dirty || !saved?.canEdit || !saved.version || needsReload) return;
     pending.current = true; setBusy(true); setError(''); setNotice('');
     const token = ++generation.current;
-    const changes = Object.fromEntries(Object.keys(REQUEST_NARRATIVE_FIELDS)
+    const changes = Object.fromEntries(fieldKeys(saved)
       .filter(key => draft[key] !== (saved[key] ?? '')).map(key => [key, draft[key]]));
     try {
       await requestJson('/api/workbench/request-narratives', {
@@ -125,18 +151,23 @@ function NarrativeEditor({ requestId, readFirst }) {
     }
   }
 
+  const title = isOnePage(saved) ? 'Summary for the Program Chairs' : 'Executive Summary';
   if (readFirst && !editing) {
     return (
       <Card hover={false}>
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-gray-900">Executive Summary</h2>
+          <h2 className="text-base font-semibold text-gray-900">{title}</h2>
           {saved?.canEdit && <Button type="button" variant="secondary" size="sm"
-            aria-label="Edit Executive Summary" onClick={() => { setNotice(''); setEditing(true); }}>Edit</Button>}
+            aria-label={`Edit ${title}`} onClick={() => { setNotice(''); setEditing(true); }}>Edit</Button>}
         </div>
         {!saved && !error && <p role="status" className="mt-3 text-sm text-gray-500">Loading request text…</p>}
-        {saved && Object.keys(REQUEST_NARRATIVE_FIELDS).map(key => (
-          <p key={key} className="mt-3 whitespace-pre-wrap text-sm text-gray-700">{saved[key] || 'Not yet provided.'}</p>
+        {saved && fieldKeys(saved).map(key => (
+          <div key={key} className="mt-3">
+            {isOnePage(saved) && <h3 className="text-sm font-medium text-gray-900">{REQUEST_NARRATIVE_FIELDS[key].label}</h3>}
+            <p className="whitespace-pre-wrap text-sm text-gray-700">{saved[key] || 'Not yet provided.'}</p>
+          </div>
         ))}
+        <OnePageNotes data={saved} />
         {notice && <p role="status" className="mt-2 text-sm text-gray-700">{notice}</p>}
         {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
         {error && <div className="mt-3"><Button type="button" variant="secondary" disabled={busy} onClick={() => reload()}>Reload saved text</Button></div>}
@@ -146,22 +177,24 @@ function NarrativeEditor({ requestId, readFirst }) {
 
   return (
     <Card hover={false}>
-      <h2 className="text-base font-semibold text-gray-900">Executive Summary</h2>
+      <h2 className="text-base font-semibold text-gray-900">{title}</h2>
       <p className="mt-1 text-sm text-gray-600">Staff changes are saved only when you choose Save.</p>
       {!draft && !error && <p role="status">Loading request text…</p>}
       {draft && <form onSubmit={save} className="mt-4 space-y-4">
-        {Object.entries(REQUEST_NARRATIVE_FIELDS).map(([key, field]) => <div key={key}>
+        {fieldKeys(saved).map(key => { const field = REQUEST_NARRATIVE_FIELDS[key]; return <div key={key}>
           <label htmlFor={`request-${key}`} className="block text-sm font-medium text-gray-900">{field.label}</label>
           {saved.canEdit ? <textarea
-            id={`request-${key}`} rows={8} maxLength={REQUEST_NARRATIVE_MAX_LENGTH}
+            id={`request-${key}`} rows={8} maxLength={field.maxLength}
             value={draft[key]} disabled={busy} readOnly={needsReload}
             onChange={event => { setDraft(current => ({ ...current, [key]: event.target.value })); setNotice(''); }}
             className="mt-1 w-full rounded-lg border border-gray-300 p-3 text-sm"
           /> : <p id={`request-${key}`} className="mt-1 whitespace-pre-wrap text-sm text-gray-700">{draft[key] || 'Not yet provided.'}</p>}
-        </div>)}
+          {saved.canEdit && isOnePage(saved) && <WordCount text={draft[key]} target={field.wordTarget} />}
+        </div>; })}
         {saved.canEdit && <Button type="submit" loading={busy} disabled={!dirty || !saved.version || needsReload || busy}>Save request text</Button>}
         {dirty && <p className="text-sm text-gray-600">Unsaved changes</p>}
       </form>}
+      {draft && <OnePageNotes data={saved} />}
       <div className="mt-3 flex flex-wrap gap-2">
         <Button type="button" variant="secondary" disabled={busy} onClick={() => reload()}>Reload saved text</Button>
         {readFirst && <Button type="button" variant="secondary" disabled={busy} onClick={() => reload({ closeEditor: true })}>Cancel</Button>}

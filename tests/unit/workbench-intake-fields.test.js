@@ -12,13 +12,15 @@ const present = {
   methodsKeywords: null,
 };
 
-test('intake findings show text, the fit check, empty fields and no flags', () => {
+test('intake findings show Claude\'s rationale, the fit check and no flags; Methodology and Personnel moved to the one-page card', () => {
   render(<IntakeFindings intake={present} />);
-  expect(screen.getByText('Radar on rovers.')).toBeInTheDocument();
   expect(screen.getByText('Would locate old ice.')).toBeInTheDocument();
+  expect(screen.queryByText('Radar on rovers.')).toBeNull();
+  expect(screen.queryByText('Methodology')).toBeNull();
+  expect(screen.queryByText('Personnel')).toBeNull();
   expect(screen.getByText('Fit')).toBeInTheDocument();
   expect(screen.getByText('Instrument development serves the question.')).toBeInTheDocument();
-  expect(screen.getAllByText('Not yet generated.')).toHaveLength(1);
+  expect(screen.queryAllByText('Not yet generated.')).toHaveLength(0);
   expect(screen.getByText('None generated yet.')).toBeInTheDocument();
 });
 

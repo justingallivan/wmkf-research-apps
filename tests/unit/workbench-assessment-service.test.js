@@ -44,10 +44,24 @@ it('allows a superuser to change the decision', async () => {
   getUserRole.mockResolvedValue('superuser');
   await saveAssessment({ ...input(), actor: 'admin' }); expect(updateById).toHaveBeenCalledTimes(1);
 });
-it('preserves advanced status while staff edits scored rationale', async () => {
+it('preserves advanced status while the lead PD edits the scored rationale', async () => {
   getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 707510005 });
-  await saveAssessment({ ...input(), decision: 'yes', actor: 'staff', reason: undefined, rationale: 'Revised' });
+  await saveAssessment({ ...input(), decision: 'yes', reason: undefined, rationale: 'Revised' });
   expect(updateById.mock.calls[0][1]).toEqual({ wmkf_initialassessmentrationale: 'Revised' });
+});
+it('refuses another staff member editing the scored rationale; a superuser may (owner, 2026-11-29)', async () => {
+  getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 100000004 });
+  const edit = { ...input(), decision: 'yes', actor: 'staff', reason: undefined, rationale: 'Revised' };
+  await expect(saveAssessment(edit)).rejects.toMatchObject({ httpStatus: 403 });
+  expect(updateById).not.toHaveBeenCalled();
+  getUserRole.mockResolvedValue('superuser');
+  await saveAssessment(edit);
+  expect(updateById.mock.calls[0][1]).toEqual({ wmkf_initialassessmentrationale: 'Revised' });
+});
+it('lets another staff member save an unchanged rationale (no rationale write, no refusal)', async () => {
+  getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 100000004 });
+  await saveAssessment({ ...input(), decision: 'yes', actor: 'staff', reason: undefined, rationale: ' Saved rationale ' });
+  expect(updateById).not.toHaveBeenCalled();
 });
 it.each([
   ['unauthorized status change', { actor: 'other-staff' }], ['unknown decision', { decision: 'maybe' }],

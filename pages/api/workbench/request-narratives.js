@@ -4,7 +4,8 @@ import { isGuid } from '../../../lib/utils/guid';
 import { ServiceHttpError } from '../../../lib/services/service-http-error';
 import { readRequestNarratives, saveRequestNarratives } from '../../../lib/services/workbench/request-narratives-service';
 
-export const config = { api: { bodyParser: { sizeLimit: '1mb' } } };
+// Large enough for the one-page columns' 1,000,000-character maximum.
+export const config = { api: { bodyParser: { sizeLimit: '3mb' } } };
 
 export default async function handler(req, res) {
   if (!['GET', 'PATCH'].includes(req.method)) {

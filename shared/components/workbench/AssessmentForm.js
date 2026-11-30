@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '../Layout';
 import { requestJson } from '../../utils/api-request';
 import { OTHER_TRIAGE_REASON } from '../../config/triageReasons';
+import { STAFF_RATIONALE_WORD_TARGET, countWords } from '../../config/requestNarratives';
 import NotScoredReasonFields from './NotScoredReasonFields';
 import AdvisorPicks from './AdvisorPicks';
 
@@ -9,7 +10,9 @@ const endpoint = '/api/workbench/initial-assessment-rationale';
 const read = requestId => requestJson(`${endpoint}?mode=assessment&requestId=${encodeURIComponent(requestId)}`);
 
 // Keyed by request and kept mounted across tabs. Choices only change local drafts.
-export default function AssessmentForm({ requestId, canManage, onSaved }) {
+// The Staff rationale is the one-page Chairs rationale: the lead PD or a superuser
+// (canManage) edits it; others read it. claudeRationale is the intake draft.
+export default function AssessmentForm({ requestId, canManage, claudeRationale, onSaved }) {
   const [record, setRecord] = useState(null);
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -97,8 +100,16 @@ export default function AssessmentForm({ requestId, canManage, onSaved }) {
         <h3 className="text-lg font-semibold">Staff rationale</h3>
         <p id="assessment-guidance" className="text-sm text-gray-600">Describe the strengths of this proposal and any questions staff should carry forward.</p>
         <label className="sr-only" htmlFor="assessment-rationale">Staff rationale</label>
-        <textarea id="assessment-rationale" aria-describedby="assessment-guidance" className="w-full rounded-lg border p-3"
-          rows={6} maxLength={10000} disabled={busy} value={draft.rationale} onChange={event => change('rationale', event.target.value)} />
+        {canManage ? <>
+          <textarea id="assessment-rationale" aria-describedby="assessment-guidance" className="w-full rounded-lg border p-3"
+            rows={6} maxLength={10000} disabled={busy} value={draft.rationale} onChange={event => change('rationale', event.target.value)} />
+          <RationaleWordCount text={draft.rationale} />
+          {!draft.rationale.trim() && claudeRationale?.trim() && <Button type="button" size="sm" variant="secondary" disabled={busy}
+            onClick={() => change('rationale', claudeRationale)}>Start from Claude’s draft</Button>}
+        </> : <>
+          <p id="assessment-rationale" className="whitespace-pre-wrap text-sm text-gray-700">{draft.rationale || 'Not yet written.'}</p>
+          <p className="text-sm text-gray-600">Only the lead Program Director or a superuser can edit the staff rationale.</p>
+        </>}
       </section>}
       {draft.decision === 'no' && <>
         <NotScoredReasonFields reason={draft.reason} otherRationale={draft.notes} options={record.options} maxLength={record.maxLength}
@@ -116,4 +127,12 @@ export default function AssessmentForm({ requestId, canManage, onSaved }) {
       <Button type="button" size="sm" onClick={load}>Reload saved assessment</Button>
     </div>}
   </section>;
+}
+
+function RationaleWordCount({ text }) {
+  const words = countWords(text);
+  const over = words > STAFF_RATIONALE_WORD_TARGET;
+  return <p className={`text-xs ${over ? 'text-amber-700' : 'text-gray-500'}`}>
+    {words} of {STAFF_RATIONALE_WORD_TARGET} words{over && ' (over the one-page target; you can still save)'}
+  </p>;
 }
