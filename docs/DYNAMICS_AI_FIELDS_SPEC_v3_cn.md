@@ -140,7 +140,7 @@ Fields on `akoya_request`. Written live by the Phase I Dynamics summarize-v2 Exe
 | `wmkf_ai_fitassessment` | Picklist | AI's assessment of how well the proposal fits Keck program priorities |
 | `wmkf_ai_fitrationale` | Memo | AI-generated rationale supporting the fit assessment |
 
-Connor's 2026-11-20 map lists these as step-3 (planned, not live) Power Automate outputs: `wmkf_ai_fitassessment` Fit 682090000 / Not a Fit 682090001 / Unclear 682090002, with the fit prompt not yet written [REPORTED by Connor 2026-11-20; `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`]. The standalone summarize-v2 route is now an HTTP 410 stub in source (`docs/EXECUTOR_CONTRACT.md` status), so "written live" above describes the earlier Vercel path.
+Connor's 2026-11-20 map lists these as step-3 (planned, not live) Power Automate outputs: `wmkf_ai_fitassessment` Fit 682090000 / Not a Fit 682090001 / Unclear 682090002, with the fit prompt not yet written [REPORTED by Connor 2026-11-20; `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`]. Update: Connor's reply to the owner's 2026-11-27 email names `intake.fit-assessment` as the step-3 prompt that writes both fields [REPORTED; both fields held values on test request 1003544, owner-run probe 2026-11-27]. The standalone summarize-v2 route is now an HTTP 410 stub in source (`docs/EXECUTOR_CONTRACT.md` status), so "written live" above describes the earlier Vercel path.
 
 Both fields are deployed and populated in prod (verified `akoya_request` 1002787, others).
 
