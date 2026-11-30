@@ -106,7 +106,6 @@ the short title; keywords and discipline (separate branch); rationale versions
      never had an Executive Summary, and no one has written one there.
    - Pre-2027 and unlinked requests now show no card, and the service refuses
      their saves (`cycleScope: false`).
-   - 2027 SoCal requests keep the Executive Summary alone.
 
 ## Release prerequisites (before any production write is enabled)
 
