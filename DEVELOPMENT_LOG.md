@@ -10,6 +10,17 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## November 2026 — One-page Chairs summary editable in the Workbench (Session 701)
+
+**Milestone:** Lead PDs and superusers edit the one-page Program Chairs summary in the J27 Workbench: Executive Summary, Methodology and Personnel on the Overview, and the Staff rationale as the Chairs rationale.
+**Sessions:** Claude, 2026-11-29. Built from the CSO's PD workflow (D73–D81); Codex reviewed the plan (needs-attention, revised) and the build (approve). The owner approved the merge.
+**Ship state:**
+- `42af0a2fc`, Vercel `wmkfresearchapps-j2mqh8wkd`. Rehearsed on test request 1003544: save, stale 409, and a verified restore.
+- Methodology and Personnel only on 2027+ Research requests, read separately; earlier cycles show no Executive Summary card (D80). Lead-PD-or-superuser rule on all four fields; soft word-count targets only.
+- Overview: Proposal links in the snapshot (the Project Narrative until the staff version exists), Documents folded (D81; `1c910660a`, `d907771c7`).
+**Why it matters:** PDs edit the text Connor and Duncan format into the Chairs one-pagers (due about Feb 10–12) in the app instead of AkoyaGO.
+**Pointers:** `docs/plans/ONE_PAGE_SUMMARY_EDITING_PLAN_2026-11-29.md`; `lib/services/workbench/request-narratives-service.js`; `docs/plans/J27_ALIGNMENT_LOG_2026-10-24.md` D73–D81.
+
 ## November 2026 — Prompt Variables editable in Admin (Session 696)
 
 **Milestone:** Admin Edit & publish and Add prompt now show and edit a prompt's Variables JSON (`wmkf_ai_promptvariables`), which Connor previously could only see in AkoyaGo.

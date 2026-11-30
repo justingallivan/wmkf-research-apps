@@ -1,4 +1,108 @@
-# Session 701 Prompt — Discipline editor merge-ready; waiting on Connor's Keywords privilege
+# Session 702 Prompt — One-page summary and Overview live; discipline editor waits on Connor
+
+Two Claude sessions ran at the same time on 2026-11-29. Session 701 (this
+section) ran in worktree `WMKF_Apps-claude-2026-11-28`. Session 700's handoff
+follows unchanged below.
+
+## Session 701 handoff (Claude, worktree `WMKF_Apps-claude-2026-11-28`)
+
+### What Was Completed
+
+1. **CSO PD workflow compared with the build.**
+   - The CSO's nine-stage workflow document isn't stored in the repo.
+   - Owner rulings D73–D76 in `docs/plans/J27_ALIGNMENT_LOG_2026-10-24.md`:
+     - keep the current stage labels;
+     - no proposed-offramp state; the PD undoes an offramp if the Chairs object;
+     - no per-meeting triage record;
+     - Lead PD assignment is fixed in AkoyaGO.
+   - The remaining gaps are under Next Items.
+2. **One-page Chairs summary editing: Production-live** (`42af0a2fc`, Vercel
+   `wmkfresearchapps-j2mqh8wkd`; plan
+   `docs/plans/ONE_PAGE_SUMMARY_EDITING_PLAN_2026-11-29.md`; decisions D77–D80;
+   DEVELOPMENT_LOG entry added).
+   - Overview card "Summary for the Program Chairs": Executive Summary,
+     Methodology, Personnel.
+   - The Staff rationale is the one-page rationale, with a "Start from Claude's
+     draft" button.
+   - All four fields are lead PD or superuser only, with soft word-count targets.
+   - Pre-2027 requests show no Executive Summary card (D80).
+   - Rehearsed on test request 1003544 (save, stale 409, restore verified; the
+     record is in the plan).
+   - Codex reviewed the plan (needs-attention, revised) and the code (approve).
+   - Field metadata [VERIFIED owner-run `scripts/probe-one-page-summary-fields.cjs`]:
+     Methodology and Personnel hold 1,000,000 characters, and audit is on.
+3. **Overview proposal links: Production-live** (`1c910660a`, `d907771c7`;
+   Vercel `wmkfresearchapps-hj6qh254d`; D81).
+   - The snapshot ends with a Proposal row: the staff version's View and
+     Download links, or the Project Narrative "(staff version not built yet)".
+   - Documents is folded, with Individual files (staff version first) above
+     Reviewer Materials.
+   - No J27 request has a staff version yet; the owner doesn't know when
+     Connor's step 5 will build them.
+
+### Commits (on `main`)
+- `869d8b45c`, `0d4519081`: D73–D79
+- `ec040682e` … `b9e8baee0`: plan, revisions, metadata probe
+- `76477e19b` … `42af0a2fc`: one-page build, rehearsal record, merge
+- `573043e41`: D80 (no card on earlier cycles)
+- `1d7d8aab4`: docs marked live
+- `1c910660a`, `129dd594e`, `d907771c7`: Overview proposal links (D81)
+- This handoff: `DEVELOPMENT_LOG.md` entry and this file
+
+### Next Items
+
+**Verified open (owner, quick):**
+1. After-deploy checks on https://applications.wmkeck.org:
+   - 1003544's Overview shows the one-page card;
+   - D26 request 1002852 shows no Executive Summary card;
+   - on 1003544's Initial Assessment, edit and restore the Staff rationale, and
+     check that "Start from Claude's draft" appears only when the box is empty.
+
+   The Staff rationale route couldn't be rehearsed locally, because it opens
+   only on a production deployment.
+
+   Rollback points:
+   - one-page summary: `wmkfresearchapps-bv0km39wr` (`4dfd904e3`);
+   - Overview links: `wmkfresearchapps-rk0mn6x98` (`1d7d8aab4`).
+
+**Verified open (next builds from the CSO workflow; not started):**
+1. Ready and sign-off flags (stages 3–4):
+   - the Lead PD certifies the text is ready;
+   - all PDs confirm they've read it and agree.
+
+   The Final Writeup "reviewed by" roster is a model. The field map lists
+   "Certified by / date" as missing.
+2. Advance questions (D68, decided, not built): needed by about Mar 25.
+3. Smaller items:
+   - a consultant-needed flag;
+   - PD-added concerns;
+   - the Field Primer runs automatically and is named Field Analysis.
+
+**Owner decision needed:**
+1. Tracking summary approvals (CSO and President approval, Sarah publishing).
+2. Whether offramped proposals should leave the Proposal Ranking pool. The pool
+   is Phase II Pending proposals, and an offramp doesn't change that status
+   (unverified against data).
+3. Award letter and interim/final report review (stage 9): nothing is built.
+
+**Gotchas:**
+- Branch Previews can't load data: Preview lacks `DATAVERSE_ALLOW_PROD_READS`,
+  so the interlock refuses production reads. Display-only changes were checked
+  in production with a recorded rollback instead. The stable alias
+  `wmkfresearchapps-preview.vercel.app` was restored to
+  `dpl_8C5J3QpUy5uaPA1VLPAk12FprrRX`.
+- `resolve-request-service.js` `loadIntakeFields` still reads Methodology and
+  Personnel, though nothing displays them now. It's harmless; it could be
+  trimmed.
+- Remote `claude/one-page-summary-editing` is stale (pre-rebase; force-push
+  not allowed).
+
+**Verify before acting (cleanup, after the preservation preflight):**
+- Merged, no longer needed: branches `claude/session-2026-11-28`,
+  `claude/one-page-summary-editing`, `claude/overview-proposal-links`,
+  `claude/session-stop-2026-11-29`, and worktree `WMKF_Apps-claude-2026-11-28`.
+  Its `.env.local` is a copy of the main checkout's.
+
 
 ## Session 700 handoff (Claude, worktree `WMKF_Apps-claude-2026-11-29`)
 
@@ -63,7 +167,7 @@ No milestone entry was required: the changes were small display cleanups and doc
 |---|---|---|
 | Discipline editor (Claude) | branch `claude/discipline-editor-on-main` | Connor's Keywords privilege, then Preview retest |
 | Keyword suggestions (Claude, plan only) | plan on the discipline branch | Owner decision |
-| One-page summary editing / Overview proposal links (D80/D81) | `docs/plans/ONE_PAGE_SUMMARY_EDITING_PLAN_2026-11-29.md`; commits `1d7d8aab4`, `129dd594e` | Production-live per those commits; recheck with its owner |
+| One-page summary editing / Overview proposal links (D77–D81) | `docs/plans/ONE_PAGE_SUMMARY_EDITING_PLAN_2026-11-29.md` | Production-live (`42af0a2fc`, `d907771c7`); owner after-deploy checks pending |
 | Find contact ownership / J27 pilot (Codex) | branch `codex/pre-j27-find-pdf-readiness`; `docs/plans/J27_FIND_CONTACT_OWNERSHIP_PLAN.md` | Check branch and deployed state before resuming |
 | Parked: recent Keck awards on Find cards | `docs/REVIEWER_EXISTING_RECORD_CONTEXT_PLAN.md` | New owner request only |
 | D26 reviewer baseline | private `outputs/d26-invitation-baseline/` (main checkout) | Done; reference only |
@@ -71,6 +175,6 @@ No milestone entry was required: the changes were small display cleanups and doc
 | Applicant reviewer identity (W2) | `docs/plans/APPLICANT_REVIEWER_IDENTITY_W2_PLAN_2026-11-21.md` | Shadow live; pilot on hold |
 | PA intake flows (Connor) | `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md` | Step 3 ran on test requests; go-live check pending |
 
-Earlier handoffs are kept in Git: Session 699 at `git show bda265af4:SESSION_PROMPT.md`,
+Earlier handoffs are kept in Git: Session 700 alone at `git show fe3ec495e:SESSION_PROMPT.md`, Session 699 at `git show bda265af4:SESSION_PROMPT.md`,
 and Session 698 at `git show 2b3d58f24:SESSION_PROMPT.md`. Recheck those
 workstreams with their owners before acting.
