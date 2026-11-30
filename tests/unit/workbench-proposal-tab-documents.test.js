@@ -183,19 +183,19 @@ describe('single-submission layout (J27 onward)', () => {
     });
   }
 
-  test('lists the individual files in a collapsed section and drops the Phase I and Phase II groups', async () => {
+  test('lists the individual files above Reviewer Materials and drops the Phase I and Phase II groups', async () => {
     global.fetch.mockResolvedValueOnce({ ok: true, json: async () => j27Body() });
 
     render(<ProposalTab context={context} />);
 
-    const summary = await screen.findByText('Individual files');
-    const section = summary.closest('details');
-    expect(section).not.toBeNull();
-    expect(section.open).toBe(false);
+    const heading = await screen.findByText('Individual files');
+    expect(heading.closest('details')).toBeNull();
+    const section = heading.parentElement;
     expect(within(section).getAllByRole('listitem').map((item) => item.firstChild.textContent)).toEqual([
       'Project Narrative', 'Bibliography', 'Biosketches', 'Other Support', 'Collaboration Letters', 'Graphical Abstract',
     ]);
     expect(within(section).getAllByText('not received yet')).toHaveLength(3);
+    expect(heading.compareDocumentPosition(screen.getByText('Reviewer Materials')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByText('not found')).not.toBeInTheDocument();
     expect(screen.queryByText('AI Materials')).not.toBeInTheDocument();
     expect(screen.queryByText('Phase I documents')).not.toBeInTheDocument();
@@ -217,7 +217,7 @@ describe('single-submission layout (J27 onward)', () => {
     expect(await screen.findByText('Phase II documents')).toBeInTheDocument();
     expect(screen.getByText('Budget.pdf')).toBeInTheDocument();
   });
-  test('shows the staff version first, with its links', async () => {
+  test('the staff version heads the individual files, by label, with its links', async () => {
     global.fetch.mockResolvedValueOnce({
       ok: true,
       json: async () => j27Body({
@@ -227,16 +227,15 @@ describe('single-submission layout (J27 onward)', () => {
 
     render(<ProposalTab context={context} />);
 
-    const heading = await screen.findByText('Staff version');
-    const row = heading.parentElement;
-    expect(within(row).getByText('Caltech_Staff-Version_1002379.pdf')).toBeInTheDocument();
-    expect(within(row).getAllByRole('link').length).toBeGreaterThan(0);
-    for (const later of [screen.getByText('Reviewer Materials'), screen.getByText('Individual files')]) {
-      expect(heading.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    }
+    const row = (await screen.findByText('Staff version')).parentElement;
+    expect(within(row).queryByText('Caltech_Staff-Version_1002379.pdf')).toBeNull();
+    expect(within(row).getAllByRole('link').some((link) => link.getAttribute('href').includes('Caltech_Staff-Version_1002379.pdf'))).toBe(true);
+    const items = within(screen.getByText('Individual files').parentElement).getAllByRole('listitem');
+    expect(items[0]).toBe(row);
+    expect(screen.getByText('Individual files').compareDocumentPosition(screen.getByText('Reviewer Materials')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  test('says the staff version is not received yet when it is missing', async () => {
+  test('says the staff version is not built yet when it is missing', async () => {
     global.fetch.mockResolvedValueOnce({
       ok: true,
       json: async () => j27Body({ staffVersion: { key: 'staffVersion', label: 'Staff version', found: false } }),
@@ -245,7 +244,7 @@ describe('single-submission layout (J27 onward)', () => {
     render(<ProposalTab context={context} />);
 
     const row = (await screen.findByText('Staff version')).parentElement;
-    expect(within(row).getByText('not received yet')).toBeInTheDocument();
+    expect(within(row).getByText('not built yet')).toBeInTheDocument();
     expect(within(row).queryByRole('link')).toBeNull();
   });
 });

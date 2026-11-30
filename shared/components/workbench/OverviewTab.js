@@ -1,8 +1,8 @@
 /**
  * Request Workbench Overview. In the phase layout it reads top to bottom:
  * request snapshot (with the short title), abstract with the applicant's summary
- * answers folded under it, Executive Summary (read-first), keywords, documents
- * (staff version visible, the rest folded), reviewer counts (folded), and last the
+ * answers folded under it, the one-page summary (read-first), keywords, documents
+ * (folded; the staff version's links sit in the snapshot), reviewer counts (folded), and last the
  * next-step card, which stays mounted because its reads feed the stage strip.
  * The legacy layout keeps its original order.
  */
@@ -12,7 +12,7 @@ import { Card } from '../Layout';
 import { StatusBadge } from './StatusTab';
 import J27Overview from './J27Overview';
 import RequestNarrativesCard from './RequestNarrativesCard';
-import { OverviewDocuments } from './ProposalTab';
+import { OverviewDocuments, ProposalLinks, useProposalDocuments } from './ProposalTab';
 import { ApplicantAnswers, KeywordsCard } from './IntakeFields';
 import useReviewerProgress from './useReviewerProgress';
 
@@ -95,6 +95,8 @@ export default function OverviewTab({ context, requestId, onSelectTab, j27Handof
   // A 2027-or-later request page loads the rollup itself and reports it to the
   // strip (C7 amendment, 2026-11-12); this tab then reads that state and fetches nothing.
   const ownProgress = useReviewerProgress(pageProgress ? null : requestId);
+  // Phase layout only: the snapshot's Proposal links and the Documents card share one read.
+  const documents = useProposalDocuments(j27Handoffs ? requestId : null);
   const reviewerProgress = pageProgress || ownProgress;
   // Step E: the page recomputes the J27 stage once the rollup settles (plan C7).
   useEffect(() => {
@@ -189,6 +191,7 @@ export default function OverviewTab({ context, requestId, onSelectTab, j27Handof
             <p className="mb-4 text-sm text-gray-900"><span className="text-xs uppercase tracking-wide text-gray-400 mr-2">Short title</span>{context.intake.shortTitle}</p>
           )}
           {snapshotFields}
+          <ProposalLinks requestId={requestId} docs={documents.docs} error={documents.error} />
         </Section>
       )}
       {context && (
@@ -201,7 +204,7 @@ export default function OverviewTab({ context, requestId, onSelectTab, j27Handof
       )}
       <RequestNarrativesCard requestId={requestId} readFirst />
       {context && <KeywordsCard intake={context.intake} requestId={requestId} />}
-      <OverviewDocuments requestId={requestId} />
+      <OverviewDocuments requestId={requestId} docs={documents.docs} error={documents.error} />
       <details className="rounded-xl border border-gray-200 bg-white p-4">
         <summary className="cursor-pointer text-sm font-semibold">Reviewer counts</summary>
         <div className="mt-4"><ReviewerProgress state={reviewerProgress} showHint={false} /></div>
