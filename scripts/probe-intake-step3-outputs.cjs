@@ -6,8 +6,9 @@
  * acquires the application's OAuth token.
  *
  * Prints, per step-3 output field, only whether it holds a value (and its
- * length for text), never the text itself; then each AI run row's prompt,
- * status, run source and date.
+ * length for text), never the text itself; then context fields (MR/SE Program
+ * field, Grant program, ready flag, Phase I status, test marker) with their
+ * labels; then each AI run row's prompt, status, run source and date.
  *
  * Owner-run:
  *   DATAVERSE_ALLOW_PROD_READS=yes node scripts/probe-intake-step3-outputs.cjs 1003542
@@ -25,6 +26,12 @@ const FIELDS = [
   'wmkf_ai_keywords', 'wmkf_ai_methodologies', 'wmkf_ai_pdscores',
   'wmkf_ai_injectionflag', 'wmkf_ai_injectionnotes', 'wmkf_ai_compliancecheck',
   'wmkf_ai_complianceissues', 'wmkf_ai_fitassessment', 'wmkf_ai_fitrationale',
+];
+// Context: whether step 3 set MR/SE (section 10 question 2), and whether the
+// request qualifies for a proposal list (ready, Scored, test marker).
+const CONTEXT = [
+  '_akoya_programid_value', '_wmkf_grantprogram_value', 'wmkf_readyforreview',
+  'wmkf_phaseistatus', 'wmkf_istestrequest',
 ];
 const FORMATTED = '@OData.Community.Display.V1.FormattedValue';
 
@@ -48,7 +55,7 @@ async function main() {
     return result.body;
   }
 
-  const select = ['akoya_requestid', 'akoya_requestnum', ...FIELDS].join(',');
+  const select = ['akoya_requestid', 'akoya_requestnum', ...FIELDS, ...CONTEXT].join(',');
   const rows = (await get(`/akoya_requests?$select=${select}&$filter=${encodeURIComponent(`akoya_requestnum eq '${requestNumber}'`)}&$top=2`)).value;
   if (rows.length !== 1) throw new Error(`Expected one request ${requestNumber}, found ${rows.length}`);
   const rec = rows[0];
@@ -60,6 +67,13 @@ async function main() {
     if (value === null || value === undefined || value === '') shown = 'EMPTY';
     else if (typeof value === 'string' && !rec[`${field}${FORMATTED}`]) shown = `set (${value.length} chars)`;
     else shown = `set (${rec[`${field}${FORMATTED}`] ?? value})`;
+    console.log(`${field.padEnd(32)} ${shown}`);
+  }
+
+  console.log(`\n--- context ---`);
+  for (const field of CONTEXT) {
+    const value = rec[field];
+    const shown = value === null || value === undefined ? 'EMPTY' : (rec[`${field}${FORMATTED}`] ?? String(value));
     console.log(`${field.padEnd(32)} ${shown}`);
   }
 
