@@ -48,7 +48,8 @@ The branch passed 510 focused tests, type checks and the production build. In th
    - Correction 2026-11-30: Connor's steps 3 (AI review) and 5 (staff version)
      are live for real J27 requests. Test request 1003542 has a staff version
      that the app finds, and its step-3 fields are filled apart from the injection
-     screen, which Connor is still building (owner-run probes
+     notes. Connor's injection screen is a phrase-list check (no AI) that notifies
+     the check-in team; a test this cycle (owner-run probes
      `scripts/probe-staff-version-match.mjs`, `scripts/probe-intake-step3-outputs.cjs`).
 
 ### Commits (on `main`)

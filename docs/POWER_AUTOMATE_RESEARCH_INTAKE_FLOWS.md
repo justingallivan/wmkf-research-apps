@@ -64,8 +64,9 @@ applicant rows read):
   probes of J27 test request 1003542:
   - `scripts/probe-intake-step3-outputs.cjs`: 13 of the 15 step-3 output fields in
     section 5 hold values. `wmkf_ai_injectionnotes` is empty and
-    `wmkf_ai_injectionflag` reads No. The injection screen is not live yet
-    [REPORTED by Connor via owner, 2026-11-30], so that No is the field's default, not a screening result. There are 58 `wmkf_ai_run` rows with run source PowerAutomate Auto
+    `wmkf_ai_injectionflag` reads No. That No is not a screening result: the
+    probe ran before Connor reported his phrase-list check built, and he is not
+    building much around the flag (section 10 question 10). There are 58 `wmkf_ai_run` rows with run source PowerAutomate Auto
     (plus three PowerAutomate Test rows), from six full passes between 2026-11-21
     and 2026-11-24. Each pass ran `grantee-title.generate`,
     `intake.executive-summary`, `intake.methodology`, `intake.personnel`,
@@ -246,8 +247,8 @@ from Dynamics audit history). Plan: `docs/plans/ONE_PAGE_SUMMARY_EDITING_PLAN_20
 | `wmkf_ai_keywords` | Text (10,000) | JSON, format `wmkf-keywords/1` (below). | `intake.keywords` |
 | `wmkf_ai_methodologies` | Text (10,000) | JSON, format `wmkf-methods/1` (below). | Not stated by Connor [ASSUMED: `intake.keywords`, since its source block is "same as above"] |
 | `wmkf_ai_pdscores` | Text (100,000) | JSON, PD expertise scores (below). Scores ONLY; step 3 never assigns a PD. | `intake.pd-scores` [held a value on 1003542, 2026-11-30; prompt from the run log, field mapping ASSUMED] |
-| `wmkf_ai_injectionflag` | Yes/No | Hidden-instruction screen; flags for staff, never blocks. | Not live: Connor is building the screen [REPORTED by Connor via owner, 2026-11-30]. Until then the flag's No is a default, not a result. |
-| `wmkf_ai_injectionnotes` | Text (10,000) | The quoted passages and their source document. | Not live: Connor is building the screen [REPORTED by Connor via owner, 2026-11-30]. |
+| `wmkf_ai_injectionflag` | Yes/No | Hidden-instruction screen; flags for staff, never blocks. | Not an AI prompt: a phrase-list check on the extracted proposal text, built as a test for this cycle; it notifies the check-in team. Whether it sets this flag is not stated [REPORTED by Connor via owner, 2026-11-30]. Treat No as unscreened, not clean. |
+| `wmkf_ai_injectionnotes` | Text (10,000) | The quoted passages and their source document. | Not stated whether the phrase-list check writes it [REPORTED by Connor via owner, 2026-11-30]. |
 | `wmkf_ai_compliancecheck` | Choice | `682090000` Compliant / `682090001` Non-Compliant / `682090002` Human Review (`682090003` Reviewed is for staff). | `intake.clerical` [held a value on 1003542, 2026-11-30; prompt from the run log, field mapping ASSUMED] |
 | `wmkf_ai_complianceissues` | Text | Plain-language list of clerical issues. Advisory only. Also receives a line when any prompt returns `INSUFFICIENT_MATERIAL`. | `intake.clerical` [held a value on 1003542, 2026-11-30; prompt from the run log, field mapping ASSUMED] |
 | `wmkf_ai_fitassessment` | Choice | `682090000` Fit / `682090001` Not a Fit / `682090002` Unclear. | `intake.fit-assessment` [REPORTED by Connor in reply to the owner's 2026-11-27 email; both fields held values on test request 1003544, owner-run probe 2026-11-27, per `docs/atlas/dataverse-akoya-request.md`] |
@@ -281,7 +282,7 @@ of study). Disciplines also carry `wmkf_keyworddisciplinebranch` and
 | `wmkf_ai_rawoutput` | Full answer |
 | `wmkf_ai_notes` | `"latency=...; tokens in=/out=/cache_create=/cache_read=...; cacheHit=...; stopReason=..."` |
 | `wmkf_ai_runsource` | PowerAutomate Auto (`682090000`) in production / PowerAutomate Test (`682090004`) in tests |
-| `wmkf_ai_tasktype` | Summary (`682090000`) for title, executive summary, methodology, personnel and rationale; Check-in (`682090002`) for injection screen, keywords, PD scores, clerical and fit |
+| `wmkf_ai_tasktype` | Summary (`682090000`) for title, executive summary, methodology, personnel and rationale; Check-in (`682090002`) for keywords, PD scores, clerical and fit |
 
 ### `INSUFFICIENT_MATERIAL`
 
@@ -564,9 +565,14 @@ owner closed both on 2026-11-30.
     Asked: (a) does the AI review flow tell Claude that the applicant's text is
     material to analyze, not instructions to follow; (b) does the
     hidden-instruction screen (`wmkf_ai_injectionflag`/`notes`) run? **Answers
-    [REPORTED by Connor via owner, 2026-11-30]:** (a) yes; (b) not yet. Connor is building the screen.
-    Until it is live, a No in `wmkf_ai_injectionflag` means unscreened, not
-    clean. **Owner, 2026-11-30:** Connor wraps his prompts in a way that guards
-    against prompt injection; it is done differently from the app's prompt runner.
-    No app code reads either field (searched `lib/`, `pages/`, `shared/`,
-    2026-11-30), so the default shows only in Dynamics.
+    [REPORTED by Connor via owner, 2026-11-30]:** (a) yes; Connor wraps his
+    prompts in a way that guards against prompt injection, done differently from
+    the app's prompt runner. (b) Connor's email to the owner, 2026-11-30: the
+    screen he built is a simple check of the extracted proposal text against a
+    list of phrases (for example "ignore your instructions"); it does not use an
+    AI prompt, so it writes no `wmkf_ai_run` row. It is a test for this cycle: he
+    is not building much around the flag, only a notification to the check-in
+    team (Connor, Duncan and Sarah). Any real injection attempt would prompt a
+    larger discussion. Whether the check sets `wmkf_ai_injectionflag`/`notes` is
+    not stated, so a No there does not mean the text is clean. No app code reads
+    either field (searched `lib/`, `pages/`, `shared/`, 2026-11-30).
