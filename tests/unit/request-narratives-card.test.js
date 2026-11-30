@@ -159,7 +159,8 @@ test('a one-page request shows three fields in order and saves only the edited o
   expect(await screen.findByRole('heading', { name: 'Summary for the Program Chairs' })).toBeInTheDocument();
   const labels = screen.getAllByRole('textbox').map(box => box.id);
   expect(labels).toEqual(['request-lay_abstract', 'request-methodology', 'request-personnel']);
-  expect(screen.getByText(/Staff rationale, under Scoring on Initial Assessment/)).toBeInTheDocument();
+  // Legacy layout has no Scoring section, so no pointer to it.
+  expect(screen.queryByText(/Staff rationale, under Scoring on Initial Assessment/)).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Methodology'), { target: { value: 'PD methods' } });
   requestJson.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ ...onePage, methodology: 'PD methods' });
   fireEvent.click(screen.getByText('Save request text'));
@@ -189,5 +190,6 @@ test('read-first one-page view labels each field', async () => {
   render(<RequestNarrativesCard requestId="a" readFirst />);
   expect(await screen.findByRole('heading', { name: 'Methodology' })).toBeInTheDocument();
   expect(screen.getByText('Claude methods')).toBeInTheDocument();
+  expect(screen.getByText(/Staff rationale, under Scoring on Initial Assessment/)).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Personnel' })).toBeInTheDocument();
 });

@@ -22,12 +22,13 @@ function WordCount({ text, target }) {
   );
 }
 
-function OnePageNotes({ data }) {
+// The Scoring pointer only makes sense in the phase layout (readFirst), which has that section.
+function OnePageNotes({ data, readFirst }) {
   if (!isOnePage(data)) return null;
   return (
     <>
       {data.onePage === 'unavailable' && <p className="mt-3 text-sm text-amber-700">Methodology and Personnel couldn’t be read. Reload to try again.</p>}
-      <p className="mt-3 text-sm text-gray-600">The rationale for the Program Chairs is the Staff rationale, under Scoring on Initial Assessment.</p>
+      {readFirst && <p className="mt-3 text-sm text-gray-600">The rationale for the Program Chairs is the Staff rationale, under Scoring on Initial Assessment.</p>}
     </>
   );
 }
@@ -167,7 +168,7 @@ function NarrativeEditor({ requestId, readFirst }) {
             <p className="whitespace-pre-wrap text-sm text-gray-700">{saved[key] || 'Not yet provided.'}</p>
           </div>
         ))}
-        <OnePageNotes data={saved} />
+        <OnePageNotes data={saved} readFirst={readFirst} />
         {notice && <p role="status" className="mt-2 text-sm text-gray-700">{notice}</p>}
         {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
         {error && <div className="mt-3"><Button type="button" variant="secondary" disabled={busy} onClick={() => reload()}>Reload saved text</Button></div>}
@@ -194,7 +195,7 @@ function NarrativeEditor({ requestId, readFirst }) {
         {saved.canEdit && <Button type="submit" loading={busy} disabled={!dirty || !saved.version || needsReload || busy}>Save request text</Button>}
         {dirty && <p className="text-sm text-gray-600">Unsaved changes</p>}
       </form>}
-      {draft && <OnePageNotes data={saved} />}
+      {draft && <OnePageNotes data={saved} readFirst={readFirst} />}
       <div className="mt-3 flex flex-wrap gap-2">
         <Button type="button" variant="secondary" disabled={busy} onClick={() => reload()}>Reload saved text</Button>
         {readFirst && <Button type="button" variant="secondary" disabled={busy} onClick={() => reload({ closeEditor: true })}>Cancel</Button>}

@@ -1,6 +1,6 @@
 # One-page summary editing — plan (2026-11-29)
 
-Status: **draft, revised after Codex adversarial review; owner decisions recorded (2026-11-29). Not built.**
+Status: **built on branch `claude/one-page-summary-editing` (2026-11-29); unit tests and gates green; not rehearsed, merged or deployed.**
 Owner: Justin. Author: Claude (Session 699), branch `claude/session-2026-11-28`.
 
 ## Why
@@ -235,8 +235,11 @@ and §10. Filled in before the merge to `main`:
   - Scenarios:
     - save each field;
     - a stale save gets 409;
-    - a non-lead save is refused, for the narrative fields and the Staff
-      rationale;
+    - before any write: a plain GET on a pre-2027 request and on the J27
+      test request (the base read now adds the program column and cycle
+      expand);
+- **Unit-test only:** a non-lead save being refused (narrative fields and Staff
+  rationale), since the rehearsal actor is the lead PD or a superuser.
 - **Expected durable writes:** the three fields and the Staff rationale on the
   named test request only. Before-values are recorded so the text can be
   restored. The cleanup owner is Claude, with the owner running the restore.
