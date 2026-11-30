@@ -26,6 +26,7 @@
  *       dedup. Name is shown read-only and never included in the emitted updates.
  */
 
+import { confirmContactEvidenceAge } from '../../../lib/utils/reviewer-contact-age';
 import { useState, useEffect, useRef } from 'react';
 import { buildGoogleSearchUrl } from '../../../lib/utils/google-search-url';
 import { requestEnvelope } from '../../utils/api-request';
@@ -200,6 +201,7 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
           return;
         }
       }
+      if (needsAddressVerification && !confirmContactEvidenceAge(candidate, normalizedEmail)) return;
       // CONFIRM mode: always send email/website/affiliation as the PD-confirmed
       // contact — even an unchanged field is an explicit "use this". The parent
       // must await the authenticated server attestation before stamping local UI.

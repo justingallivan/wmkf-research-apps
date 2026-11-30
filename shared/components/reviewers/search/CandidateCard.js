@@ -3,6 +3,7 @@
  */
 import { useState, useEffect, useRef, useId } from 'react';
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
+import { confirmContactEvidenceAge, contactEvidenceAge } from '../../../../lib/utils/reviewer-contact-age';
 import { heldFindContactEmails } from '../../../../lib/utils/reviewer-address-trust';
 import ContactLeads from '../ContactLeads';
 import FindMailboxReview from '../FindMailboxReview';
@@ -94,6 +95,7 @@ function FindContactSave({ candidate, onReview, onSave }) {
   }
   async function submit(event) {
     event.preventDefault();
+    if (!confirmContactEvidenceAge(review, email)) return;
     setBusy(true);
     setError('');
     try { await onSave(review, email, source); }
@@ -164,6 +166,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
     ? (c.emailSource || enr.emailSource || null)
     : (knownReviewer?.emailSource || c.emailSource || enr.emailSource || null);
   const emailReadiness = getCandidateEmailReadiness(c);
+  const oldSource = contactEvidenceAge(c, enr.email);
   const emailAction = email ? emailReadiness.action : 'missing';
   const emailEvidence = enr.emailEvidence || null;
   const evidencePublications = Array.isArray(emailEvidence?.publications)
@@ -538,6 +541,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                     )}
                     <td className={`break-all py-1.5 pr-2 ${emailDiffers && foundEmail ? 'bg-amber-50 font-medium text-amber-800' : ''}`}>
                       {foundEmail ? <span>{foundEmail}</span> : <span className="text-gray-500">None found</span>}
+                      {oldSource && sameValue(foundEmail, oldSource.email) && <span className="block text-amber-800">{oldSource.label} · Check address before inviting</span>}
                       {foundEmail && emailSource && sameValue(foundEmail, email) && !(recordEmail && sameValue(recordEmail, email)) && (
                         <span className="font-normal text-gray-500"> · {emailSourceDisplayLabel(emailSource)}{enr.emailYear ? `, ${enr.emailYear}` : ''}</span>
                       )}
@@ -648,7 +652,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                 </div>
               )}
 
-              {!identityUnverified && emailEvidence && (evidencePublications.length > 0 || (emailEvidence.sourceKind === 'institution_page' && emailEvidence.sourceUrl)) && (
+              {!identityUnverified && emailEvidence && (evidencePublications.length > 0 || (['institution_page', 'claude_fetched_page'].includes(emailEvidence.sourceKind) && emailEvidence.sourceUrl)) && (
                 <p>
                   <span className="font-medium text-gray-900">Email evidence: </span>
                   {evidencePublications.length > 0 && (
@@ -664,11 +668,11 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                       ))}
                     </>
                   )}
-                  {emailEvidence.sourceKind === 'institution_page' && emailEvidence.sourceUrl && (
+                  {['institution_page', 'claude_fetched_page'].includes(emailEvidence.sourceKind) && emailEvidence.sourceUrl && (
                     <>
                       {evidencePublications.length > 0 ? '; ' : ''}
                       <a href={emailEvidence.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline underline-offset-2" title="Open the institutional page used to verify this address">
-                        official profile
+                        {emailEvidence.sourceKind === 'claude_fetched_page' ? 'Opened contact source' : 'official profile'}
                       </a>
                       {ownershipLabel ? ` (${ownershipLabel})` : ''}
                       {alternativeAddressCount > 0

@@ -269,6 +269,10 @@ export function pruneDataverseContactEvidence(evidence) {
     institutions,
     reason: reasons.has(evidence.reason) ? evidence.reason : null,
     checkedAt: boundedText(evidence.checkedAt, 80),
+    ...(evidence.status === 'known' && evidence.staffMailboxVerification ? {staffMailboxVerification: {
+      email: boundedText(evidence.staffMailboxVerification.email, 254),
+      attestedAt: boundedText(evidence.staffMailboxVerification.attestedAt, 32),
+    }} : {}),
     ...(priorRequestContext ? { priorRequestContext } : {}),
   };
 }
@@ -374,6 +378,13 @@ export function pruneCandidateForRoster(c) {
       email: e.email || null,
       emailSource: e.emailSource || null,
       emailYear: e.emailYear || null,
+      ...(e.mailboxDateEvidence?.email && e.mailboxDateEvidence?.label ? {
+        mailboxDateEvidence: {
+          email: boundedText(e.mailboxDateEvidence.email, 254),
+          date: boundedText(e.mailboxDateEvidence.date, 10),
+          label: boundedText(e.mailboxDateEvidence.label, 150),
+        },
+      } : {}),
       emailAction: e.emailAction || null,
       emailActionReason: e.emailActionReason || null,
       emailEvidence: pruneEmailEvidence(e.emailEvidence),

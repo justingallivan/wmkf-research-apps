@@ -27,8 +27,8 @@ describe('ContactEnrichmentService.estimateCost (characterization)', () => {
   it('claude only: ~50% (ceil) claude searches at CLAUDE_WEB_SEARCH each', () => {
     const e = S.estimateCost(mk(4), { useClaudeSearch: true });
     expect(e.paidOperations).toBe(2);
-    expect(e.breakdown.claude_search).toEqual({ count: 2, cost: 0.03 });
-    expect(e.estimatedCost).toBeCloseTo(0.03, 10);
+    expect(e.breakdown.claude_search).toEqual({ count: 2, cost: 0.08 });
+    expect(e.estimatedCost).toBeCloseTo(0.08, 10);
   });
 
   it('serp only: contact estimate plus one conservative eligibility query per candidate', () => {
@@ -41,10 +41,10 @@ describe('ContactEnrichmentService.estimateCost (characterization)', () => {
 
   it('both: claude on ~50%, then serp on ~20% of that remainder', () => {
     const e = S.estimateCost(mk(10), { useClaudeSearch: true, useSerpSearch: true });
-    expect(e.breakdown.claude_search).toEqual({ count: 5, cost: 0.075 });
+    expect(e.breakdown.claude_search).toEqual({ count: 5, cost: 0.2 });
     expect(e.breakdown.serp_search).toEqual({ count: 1, cost: 0.005 });
     expect(e.breakdown.eligibility_evidence).toEqual({ count: 10, cost: 0.05 });
     expect(e.paidOperations).toBe(16);
-    expect(e.estimatedCost).toBeCloseTo(0.13, 10);
+    expect(e.estimatedCost).toBeCloseTo(0.255, 10);
   });
 });

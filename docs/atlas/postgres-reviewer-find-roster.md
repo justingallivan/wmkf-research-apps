@@ -113,6 +113,13 @@ Raw suggestion rows, reviewer-slot numbers, ETags, and the Potential Reviewer
 person GUID are stripped. This display context is not consumed by roster
 status, selectability, promotion, address readiness, or invitation policy.
 
+The compact contact projection can retain `mailboxDateEvidence` (email, date,
+and source label) even when the address is held for staff review. Find checks
+the selected address against this evidence when the PD chooses it. A known
+reviewer match can carry `staffMailboxVerification` (email and attestation
+time) for the age advisory. Existing identity and invitation decisions use
+their own evidence contracts.
+
 `update_contact_draft` accepts only website/affiliation and rejects unsafe schemes,
 documents, directories, and candidate-inconsistent profile URLs. For ordinary
 non-applicant rows it clears stale automated/staff contact authority and stamps

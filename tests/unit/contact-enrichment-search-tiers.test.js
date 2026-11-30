@@ -125,13 +125,13 @@ describe('ContactEnrichmentService.claudeWebSearch (characterization)', () => {
     expect(result).toBeNull();
   });
 
-  it('returns the validated value for a schema-valid, name-consistent email', async () => {
+  it('withholds a name-consistent address without page evidence', async () => {
     completeMock.mockResolvedValueOnce({
       text: '{"email":"jgallivan@mit.edu","facultyPageUrl":"https://mit.edu/~jgallivan","website":null}',
     });
     const result = await S.claudeWebSearch(candidate, 'sk-ant-test');
     expect(result).toEqual({
-      email: 'jgallivan@mit.edu',
+      email: null,
       facultyPageUrl: 'https://mit.edu/~jgallivan',
       website: null,
     });
@@ -162,14 +162,13 @@ describe('ContactEnrichmentService.claudeWebSearch (characterization)', () => {
     expect(result.facultyPageUrl).toBe('https://biology.mit.edu/people/jane-gallivan');
   });
 
-  it('rejects (nulls) an email whose local part is not name-consistent, and records the rejection', async () => {
+  it('drops an unsupported address without making it eligible for downstream readjudication', async () => {
     completeMock.mockResolvedValueOnce({
       text: '{"email":"totallyunrelated@mit.edu","facultyPageUrl":null,"website":null}',
     });
     const result = await S.claudeWebSearch(candidate, 'sk-ant-test');
     expect(result.email).toBeNull();
-    expect(result.emailRejectedReason).toBe('name_mismatch');
-    expect(result.rejectedEmail).toBe('totallyunrelated@mit.edu');
+    expect(result.rejectedEmail).toBeUndefined();
   });
 
   it('an already-aborted signal rethrows the abort error as-is (not wrapped)', async () => {
@@ -187,4 +186,38 @@ describe('ContactEnrichmentService.claudeWebSearch (characterization)', () => {
     completeMock.mockRejectedValueOnce(new Error('network blip'));
     await expect(S.claudeWebSearch(candidate, 'sk-ant-test')).rejects.toThrow('Claude API error: network blip');
   });
+});
+
+test('uses bounded search and fetch and binds a dated listing to the exact opened mailbox', async () => {
+  const url = 'https://mit.edu/course/fall2021';
+  const call = async (body) => {
+    completeMock.mockResolvedValueOnce({
+      text: JSON.stringify({email:'jgallivan@mit.edu',facultyPageUrl:url,website:null}),
+      content:[{type:'web_fetch_tool_result',content:{type:'web_fetch_result',url,
+        content:{title:'Jane Gallivan',source:{type:'text',data:body}}}}],
+    });
+    return S.claudeWebSearch({name:'Jane Gallivan',affiliation:'Department of Biology, MIT'}, 'sk-ant-test');
+  };
+  expect((await call('Jane Gallivan: jgallivan@mit.edu')).mailboxDateEvidence)
+    .toMatchObject({email:'jgallivan@mit.edu',date:'2021-09-01'});
+  expect(completeMock.mock.calls[0][0].tools.map(t=>[t.name,t.max_uses])).toEqual([['web_search',2],['web_fetch',3]]);
+  expect((await call('Jane Gallivan: ajgallivan@mit.edu')).email).toBeNull();
+});
+
+test('a paused lookup keeps its opened-page evidence and only the remaining tool budget', async () => {
+  const url = 'https://mit.edu/~jgallivan';
+  const prior = [
+    {type:'server_tool_use',name:'web_search'}, {type:'server_tool_use',name:'web_fetch'},
+    {type:'web_fetch_tool_result',content:{type:'web_fetch_result',url,
+      content:{title:'Jane Gallivan',source:{type:'text',data:'Jane Gallivan jgallivan@mit.edu'}}}},
+  ];
+  completeMock
+    .mockResolvedValueOnce({stopReason:'pause_turn',content:prior,text:''})
+    .mockResolvedValueOnce({stopReason:'end_turn',content:[],text:JSON.stringify({
+      email:'jgallivan@mit.edu', facultyPageUrl:url, website:null,
+    })});
+  expect((await S.claudeWebSearch({name:'Jane Gallivan', affiliation:'MIT'},'test')).email).toBe('jgallivan@mit.edu');
+  const resumed = completeMock.mock.calls[1][0];
+  expect(resumed.messages.at(-1).content).toEqual(prior);
+  expect(resumed.tools.map(t=>t.max_uses)).toEqual([1,2]);
 });

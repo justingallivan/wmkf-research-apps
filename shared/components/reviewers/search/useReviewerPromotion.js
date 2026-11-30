@@ -1,12 +1,14 @@
 /**
  * Ownership: operation hook: owns promotion/save commands; controller owns state and view modules render.
  */
+import { confirmContactEvidenceAge } from '../../../../lib/utils/reviewer-contact-age';
 import { useCallback, useState } from 'react';
 import { reviewerEngagementProjection } from '../../../utils/reviewer-engagement';
 import { readSseStream } from '../sse';
 import {
   correlateSaveResultsToRosterCandidates,
   isCandidateSelectable,
+  getCandidatePromotionDecision,
   mergeEnrichment,
   pruneCandidateForRoster,
 } from '../reviewer-search-logic';
@@ -201,6 +203,9 @@ export default function useReviewerPromotion({
     const keysToSave = candidateKeys instanceof Set ? candidateKeys : selected;
     const chosen = displayCandidates.filter((c) => keysToSave.has(candKey(c)) && isCandidateSelectable(c));
     if (chosen.length === 0) return;
+    for (const candidate of chosen) {
+      if (!confirmContactEvidenceAge(candidate, getCandidatePromotionDecision(candidate)?.email)) return;
+    }
     savingRef.current = myGen;
     const isCurrent = () => genRef.current === myGen;
     setSavingCount(chosen.length);

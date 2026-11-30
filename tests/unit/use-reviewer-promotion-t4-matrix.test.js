@@ -157,3 +157,21 @@ test('applicant promotion: POST sends exact body bytes/headers; a malformed 2xx 
   expect(JSON.parse(sentOpts.body)).toEqual({ requestId: REQ, suggestionId });
   expect(await screen.findByText(/Adding to Invite failed \(200\)/)).toBeInTheDocument();
 });
+
+test('choosing a five-year-old mailbox prompts before any invitation mutation; cancel keeps the choice available', async () => {
+  const email = 'ada@example.edu';
+  const c = candidate('Ada Lovelace', email, {contactEnrichment: {email, emailSource: 'pubmed',
+    mailboxDateEvidence: {email, date: '2005-04-01', label: 'Spring 2005 listing'}}});
+  const confirm = jest.spyOn(window,'confirm').mockReturnValue(false);
+  global.fetch = jest.fn(async url => {
+    if (String(url).includes('/api/workbench/reviewer-roster?')) return response({success:true,active:[c],allNames:[c.name]});
+    throw Error('Canceled selection must not save');
+  });
+  try {
+    render(<ReviewerSearchSection requestId={REQ} blobUrl="blob" proposalKey="proposal" />);
+    fireEvent.click(await screen.findByLabelText('Select Ada Lovelace'));
+    fireEvent.click(screen.getByRole('button',{name:/add 1 selected to invite/i}));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Spring 2005 listing'));
+    expect(global.fetch.mock.calls.some(([url])=>url==='/api/reviewer-finder/save-candidates')).toBe(false);
+  } finally { confirm.mockRestore(); }
+});
