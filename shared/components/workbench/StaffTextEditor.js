@@ -1,0 +1,321 @@
+/**
+ * StaffTextEditor — Tiptap editor for staff-text fields
+ * (shared/utils/staff-text.js; docs/plans/STAFF_TEXT_FORMATTING_PLAN_2026-11-30.md).
+ *
+ * The parent holds the stored text. The editor loads from the parsed model as
+ * document JSON (never HTML), and every edit emits
+ * `onChange(text, { problem })` with the canonical stored text; `problem` is
+ * non-null only if the text can't be stored exactly, and the parent must then
+ * block Save. Subscript and superscript are lifted off spaces and off words the
+ * format can't store as you type, so what the editor shows is what is stored.
+ * Bold, italic and underline lose edge spaces only when serialized, which is
+ * not visible.
+ */
+
+import { useEffect, useRef, useState } from 'react';
+import { EditorContent, useEditor } from '@tiptap/react';
+import { Extension } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
+import Subscript from '@tiptap/extension-subscript';
+import Superscript from '@tiptap/extension-superscript';
+import { Plugin } from '@tiptap/pm/state';
+import { DOMParser as ProseMirrorDOMParser } from '@tiptap/pm/model';
+import {
+  SUB_SUP_CONTENT,
+  docJsonToStaffModel,
+  parseStaffText,
+  serializeStaffModel,
+  staffModelToDocJson,
+} from '../../utils/staff-text';
+
+const STARTER_KIT_CONFIG = {
+  blockquote: false,
+  bulletList: false,
+  code: false,
+  codeBlock: false,
+  heading: false,
+  horizontalRule: false,
+  listItem: false,
+  orderedList: false,
+  strike: false,
+  link: false,
+  listKeymap: false,
+  trailingNode: false,
+};
+
+/**
+ * Ranges where subscript or superscript must be removed: on whitespace, and on
+ * any word the format can't store (SUB_SUP_CONTENT). Positions are ProseMirror
+ * document positions. Exported for tests.
+ */
+export function invalidSubSupRanges(doc) {
+  const ranges = [];
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return true;
+    const chars = [];
+    node.forEach((child, offset) => {
+      if (!child.isText) {
+        chars.push(null);
+        return;
+      }
+      const marks = new Set(child.marks.map((mark) => mark.type.name));
+      for (let i = 0; i < child.text.length; i += 1) {
+        chars.push({ ch: child.text[i], pos: pos + 1 + offset + i, marks });
+      }
+    });
+    for (const type of ['subscript', 'superscript']) {
+      let word = [];
+      const finish = () => {
+        if (word.length && !SUB_SUP_CONTENT.test(word.map((c) => c.ch).join(''))) {
+          ranges.push({ from: word[0].pos, to: word[word.length - 1].pos + 1, type });
+        }
+        word = [];
+      };
+      for (const char of chars) {
+        if (!char || !char.marks.has(type)) {
+          finish();
+        } else if (/\s/u.test(char.ch)) {
+          finish();
+          ranges.push({ from: char.pos, to: char.pos + 1, type });
+        } else {
+          word.push(char);
+        }
+      }
+      finish();
+    }
+    return false;
+  });
+  return ranges;
+}
+
+const SubSupGuard = Extension.create({
+  name: 'staffSubSupGuard',
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      appendTransaction(transactions, _oldState, state) {
+        if (!transactions.some((tr) => tr.docChanged)) return null;
+        const ranges = invalidSubSupRanges(state.doc);
+        if (!ranges.length) return null;
+        const tr = state.tr;
+        for (const { from, to, type } of ranges) tr.removeMark(from, to, state.schema.marks[type]);
+        return tr;
+      },
+    })];
+  },
+});
+
+export const STAFF_TEXT_EXTENSIONS = [
+  StarterKit.configure(STARTER_KIT_CONFIG),
+  Subscript.extend({ excludes: 'superscript' }),
+  Superscript.extend({ excludes: 'subscript' }),
+  SubSupGuard,
+];
+
+const HTML_ESCAPE = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (ch) => HTML_ESCAPE[ch]);
+const BLOCK_TAGS = new Set([
+  'address', 'article', 'aside', 'blockquote', 'div', 'dl', 'dt', 'dd',
+  'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3',
+  'h4', 'h5', 'h6', 'header', 'hr', 'li', 'main', 'nav', 'ol', 'p', 'pre',
+  'section', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'ul',
+]);
+
+function wrapMarks(text, marks) {
+  const tags = [];
+  if (marks.bold) tags.push('strong');
+  if (marks.italic) tags.push('em');
+  if (marks.underline) tags.push('u');
+  if (marks.subscript) tags.push('sub');
+  else if (marks.superscript) tags.push('sup');
+  return tags.reduceRight((inner, tag) => `<${tag}>${inner}</${tag}>`, text);
+}
+
+/**
+ * Reduce pasted HTML to paragraphs, line breaks and the five marks, with no
+ * attributes. Other structure becomes paragraph boundaries; links become text.
+ */
+export function sanitizeStaffPasteHtml(rawHtml) {
+  if (typeof DOMParser === 'undefined') {
+    const text = String(rawHtml || '').replace(/<[^>]*>/g, ' ');
+    return text.trim() ? `<p>${escapeHtml(text)}</p>` : '';
+  }
+  const parsed = new DOMParser().parseFromString(String(rawHtml || ''), 'text/html');
+  const paragraphs = [];
+  let current = [];
+  const flush = () => {
+    const content = current.join('');
+    if (content) paragraphs.push(content);
+    current = [];
+  };
+  const visit = (node, marks = {}) => {
+    if (node.nodeType === 3) {
+      current.push(wrapMarks(escapeHtml(node.nodeValue || ''), marks));
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const tag = node.tagName.toLowerCase();
+    if (tag === 'br') {
+      current.push('<br>');
+      return;
+    }
+    if (tag === 'script' || tag === 'style') return;
+    const block = BLOCK_TAGS.has(tag);
+    if (block) flush();
+    const next = { ...marks };
+    if (tag === 'strong' || tag === 'b') next.bold = true;
+    if (tag === 'em' || tag === 'i') next.italic = true;
+    if (tag === 'u' || tag === 'ins') next.underline = true;
+    if (tag === 'sub' && !next.superscript) next.subscript = true;
+    if (tag === 'sup' && !next.subscript) next.superscript = true;
+    Array.from(node.childNodes).forEach((child) => visit(child, next));
+    if (block) flush();
+  };
+  Array.from(parsed.body.childNodes).forEach((node) => visit(node));
+  flush();
+  return paragraphs.map((content) => `<p>${content}</p>`).join('');
+}
+
+function insertExternalDrop(view, event) {
+  const transfer = event.dataTransfer;
+  if (!transfer) return false;
+  const html = transfer.getData('text/html');
+  const plain = transfer.getData('text/plain');
+  if (!html && !plain) return false;
+  const container = document.createElement('div');
+  container.innerHTML = html ? sanitizeStaffPasteHtml(html) : `<p>${escapeHtml(plain)}</p>`;
+  const slice = ProseMirrorDOMParser.fromSchema(view.state.schema).parseSlice(container, { preserveWhitespace: true });
+  let coordinates = null;
+  try {
+    coordinates = view.posAtCoords({ left: event.clientX, top: event.clientY });
+  } catch {
+    // Non-layout environments can't resolve coordinates; use the selection.
+  }
+  const position = coordinates?.pos ?? view.state.selection.from;
+  view.dispatch(view.state.tr.replaceWith(position, position, slice.content).scrollIntoView());
+  event.preventDefault();
+  return true;
+}
+
+const docFor = (value) => staffModelToDocJson(parseStaffText(value));
+
+function ToolbarButton({ onClick, active, disabled, label, children }) {
+  const pressed = typeof active === 'boolean' ? { 'aria-pressed': active } : {};
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onClick}
+      className={`px-2 py-1 text-sm rounded border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 ${
+        active ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-100'
+      } disabled:opacity-40`}
+      {...pressed}
+    >
+      {children}
+    </button>
+  );
+}
+
+export default function StaffTextEditor({
+  value = '',
+  onChange,
+  disabled = false,
+  readOnly = false,
+  ariaLabel,
+  ariaLabelledBy,
+  describedBy,
+  maxLength,
+  toolbarLabel = 'Text formatting',
+}) {
+  const lastExternalValue = useRef(value);
+  const lastEmittedValue = useRef(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const [problem, setProblem] = useState(null);
+  const locked = disabled || readOnly;
+
+  const editor = useEditor({
+    extensions: STAFF_TEXT_EXTENSIONS,
+    content: docFor(value),
+    editable: !locked,
+    immediatelyRender: false,
+    // The toolbar reads isActive()/can() during render.
+    shouldRerenderOnTransaction: true,
+    editorProps: {
+      attributes: {
+        class: 'prose prose-sm max-w-none min-h-[8rem] px-3 py-2 focus:outline-none',
+        role: 'textbox',
+        'aria-multiline': 'true',
+        ...(ariaLabel ? { 'aria-label': ariaLabel } : {}),
+        ...(ariaLabelledBy ? { 'aria-labelledby': ariaLabelledBy } : {}),
+        ...(describedBy ? { 'aria-describedby': describedBy } : {}),
+        'aria-readonly': String(locked),
+      },
+      transformPastedHTML: sanitizeStaffPasteHtml,
+      handleDrop: (view, event, _slice, moved) => (moved ? false : insertExternalDrop(view, event)),
+    },
+    onUpdate: ({ editor: current }) => {
+      const result = serializeStaffModel(docJsonToStaffModel(current.getJSON()));
+      lastEmittedValue.current = result.text;
+      setProblem(result.problem);
+      if (onChangeRef.current) onChangeRef.current(result.text, { problem: result.problem });
+    },
+  });
+
+  // An echo of our own emit must not reset the caret. A genuinely new value
+  // (reload, "Start from Claude's draft") reseeds without emitting an update.
+  useEffect(() => {
+    if (!editor) return;
+    if (value === lastEmittedValue.current) {
+      lastExternalValue.current = value;
+      return;
+    }
+    if (value === lastExternalValue.current) return;
+    lastExternalValue.current = value;
+    lastEmittedValue.current = null;
+    setProblem(null);
+    editor.commands.setContent(docFor(value), { emitUpdate: false });
+  }, [editor, value]);
+
+  useEffect(() => {
+    if (editor) editor.setEditable(!locked, false);
+  }, [editor, locked]);
+
+  if (!editor) {
+    return (
+      <div className="border border-gray-300 rounded-lg">
+        <div className="min-h-[8rem] px-3 py-2 text-sm text-gray-400">Loading editor…</div>
+      </div>
+    );
+  }
+
+  const length = typeof value === 'string' ? value.length : 0;
+  const overLimit = Number.isFinite(maxLength) && length > maxLength;
+  const toggleSubscript = () => editor.chain().focus().unsetSuperscript().toggleSubscript().run();
+  const toggleSuperscript = () => editor.chain().focus().unsetSubscript().toggleSuperscript().run();
+
+  return (
+    <div>
+      <div className="border border-gray-300 rounded-lg bg-white focus-within:ring-2 focus-within:ring-gray-900">
+        <div role="toolbar" aria-label={toolbarLabel} className="flex flex-wrap gap-1 border-b border-gray-200 p-2 bg-gray-50 rounded-t-lg">
+          <ToolbarButton label="Bold" active={editor.isActive('bold')} disabled={locked} onClick={() => editor.chain().focus().toggleBold().run()}><strong>B</strong></ToolbarButton>
+          <ToolbarButton label="Italic" active={editor.isActive('italic')} disabled={locked} onClick={() => editor.chain().focus().toggleItalic().run()}><em>I</em></ToolbarButton>
+          <ToolbarButton label="Underline" active={editor.isActive('underline')} disabled={locked} onClick={() => editor.chain().focus().toggleUnderline().run()}><u>U</u></ToolbarButton>
+          <ToolbarButton label="Subscript" active={editor.isActive('subscript')} disabled={locked} onClick={toggleSubscript}>X₂</ToolbarButton>
+          <ToolbarButton label="Superscript" active={editor.isActive('superscript')} disabled={locked} onClick={toggleSuperscript}>X²</ToolbarButton>
+          <ToolbarButton label="Undo" disabled={locked || !editor.can().undo()} onClick={() => editor.chain().focus().undo().run()}>Undo</ToolbarButton>
+          <ToolbarButton label="Redo" disabled={locked || !editor.can().redo()} onClick={() => editor.chain().focus().redo().run()}>Redo</ToolbarButton>
+        </div>
+        <EditorContent editor={editor} />
+      </div>
+      {overLimit && (
+        <p role="alert" className="mt-1 text-xs text-red-700">
+          {(length - maxLength).toLocaleString('en-US')} characters over the {maxLength.toLocaleString('en-US')} character limit (formatting counts). Shorten the text or remove formatting to save.
+        </p>
+      )}
+      {problem && <p role="alert" className="mt-1 text-xs text-red-700">{problem}</p>}
+    </div>
+  );
+}

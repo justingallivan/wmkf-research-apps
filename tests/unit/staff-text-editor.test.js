@@ -1,0 +1,197 @@
+/**
+ * @jest-environment jsdom
+ */
+
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { Editor } from '@tiptap/core';
+import StaffTextEditor, { STAFF_TEXT_EXTENSIONS } from '../../shared/components/workbench/StaffTextEditor';
+import StaffText from '../../shared/components/workbench/StaffText';
+import {
+  docJsonToStaffModel,
+  parseStaffText,
+  serializeStaffModel,
+  staffModelToDocJson,
+} from '../../shared/utils/staff-text';
+
+// Rendered HTML of a React element, through Testing Library (jsdom).
+const renderToStaticMarkup = (element) => {
+  const { container, unmount } = render(element);
+  const html = container.innerHTML.replace(/ class="[^"]*"/g, '');
+  unmount();
+  return html;
+};
+const stored = (editor) => serializeStaffModel(docJsonToStaffModel(editor.getJSON())).text;
+const headless = (value) => new Editor({
+  extensions: STAFF_TEXT_EXTENSIONS,
+  content: staffModelToDocJson(parseStaffText(value)),
+});
+// Select [from, to) in the first paragraph by text offset (position = offset + 1).
+const select = (editor, from, to) => editor.commands.setTextSelection({ from: from + 1, to: to + 1 });
+
+describe('StaffText display', () => {
+  test('renders only text nodes and the five mark elements', () => {
+    const html = renderToStaticMarkup(<StaffText value={'**B** *i* ++u++ H~2~O ^3^He\nnext\n\n<script>alert(1)</script>'} />);
+    expect(html).toContain('<strong>B</strong> <em>i</em> <u>u</u> H<sub>2</sub>O <sup>3</sup>He<br>next');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(html).not.toMatch(/<script|on\w+=|href=/);
+  });
+
+  test('plain prose shows as written, lists and all', () => {
+    const html = renderToStaticMarkup(<StaffText value={'- one\n1. two\nabout ~50,000 and x^2+y^2'} />);
+    expect(html).toContain('- one<br>1. two<br>about ~50,000 and x^2+y^2');
+  });
+
+  test('empty value shows the empty fallback', () => {
+    expect(renderToStaticMarkup(<StaffText value="" empty={<span>none</span>} />)).toBe('<span>none</span>');
+  });
+});
+
+describe('editor rules (headless Tiptap)', () => {
+  test('subscript on a selection with a space covers only the words', () => {
+    const editor = headless('x2 mol');
+    select(editor, 1, 6);
+    editor.commands.toggleSubscript();
+    expect(stored(editor)).toBe('x~2~ ~mol~');
+    expect(editor.getHTML()).toBe('<p>x<sub>2</sub> <sub>mol</sub></p>');
+    editor.destroy();
+  });
+
+  test('superscript is lifted off a word the format cannot store, as soon as it is applied', () => {
+    const editor = headless('n+1 and 10-6');
+    select(editor, 0, 3);
+    editor.commands.toggleSuperscript();
+    expect(editor.getHTML()).toBe('<p>n+1 and 10-6</p>');
+    select(editor, 10, 12);
+    editor.commands.toggleSuperscript();
+    expect(stored(editor)).toBe('n+1 and 10^-6^');
+    editor.destroy();
+  });
+
+  test('typing a space inside subscript ends it', () => {
+    const editor = headless('H');
+    editor.commands.setTextSelection(2);
+    editor.commands.toggleSubscript();
+    for (const ch of '2 x') editor.commands.insertContent(ch);
+    expect(stored(editor)).toBe('H~2~ x');
+    editor.destroy();
+  });
+
+  test('italic over a trailing space stores without it, and reload matches', () => {
+    const editor = headless('alpha beta');
+    select(editor, 0, 6);
+    editor.commands.toggleItalic();
+    const text = stored(editor);
+    expect(text).toBe('*alpha* beta');
+    expect(renderToStaticMarkup(<StaffText value={text} />)).toContain('<em>alpha</em> beta');
+    editor.destroy();
+  });
+
+  test('nested marks with underline store and reload exactly', () => {
+    const editor = headless('alpha beta gamma');
+    select(editor, 0, 16);
+    editor.commands.toggleBold();
+    select(editor, 6, 16);
+    editor.commands.toggleItalic();
+    select(editor, 11, 16);
+    editor.commands.toggleUnderline();
+    const text = stored(editor);
+    expect(text).toBe('**alpha *beta ++gamma++***');
+    const reloaded = headless(text);
+    expect(reloaded.getHTML()).toBe(editor.getHTML());
+    editor.destroy();
+    reloaded.destroy();
+  });
+
+  test('crossing bold and italic that meet at a space: marks lift off the spaces (looks the same)', () => {
+    const editor = headless('alpha beta gamma');
+    select(editor, 0, 10);
+    editor.commands.toggleBold();
+    select(editor, 6, 16);
+    editor.commands.toggleItalic();
+    const reloaded = headless(stored(editor));
+    expect(reloaded.getHTML()).toBe('<p><strong>alpha</strong> <strong><em>beta</em></strong> <em>gamma</em></p>');
+    expect(reloaded.getText()).toBe(editor.getText());
+    editor.destroy();
+    reloaded.destroy();
+  });
+
+  test('a mark across a line break is closed and reopened around it', () => {
+    const editor = new Editor({ extensions: STAFF_TEXT_EXTENSIONS, content: '<p>one<br>two</p>' });
+    editor.commands.selectAll();
+    editor.commands.toggleBold();
+    expect(stored(editor)).toBe('**one**\n**two**');
+    editor.destroy();
+  });
+
+});
+
+describe('StaffTextEditor component', () => {
+  test('loads formatted text, shows the toolbar, and emits nothing on load', async () => {
+    const onChange = jest.fn();
+    render(<StaffTextEditor value={'*Drosophila* in H~2~O'} onChange={onChange} ariaLabel="Methodology" />);
+    const editor = await screen.findByRole('textbox', { name: 'Methodology' });
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Bold', 'Italic', 'Underline', 'Subscript', 'Superscript', 'Undo', 'Redo',
+    ]);
+    expect(editor.querySelector('em')).toHaveTextContent('Drosophila');
+    expect(editor.querySelector('sub')).toHaveTextContent('2');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  test('a toolbar edit emits canonical stored text, and the parent echo does not reseed', async () => {
+    const onChange = jest.fn();
+    const { rerender } = render(<StaffTextEditor value="Escherichia coli" onChange={onChange} ariaLabel="Summary" />);
+    const editor = await screen.findByRole('textbox', { name: 'Summary' });
+    fireEvent.focus(editor);
+    fireEvent.keyDown(editor, { key: 'a', code: 'KeyA', ctrlKey: true });
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Underline' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Underline' }));
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(onChange).toHaveBeenLastCalledWith('++Escherichia coli++', { problem: null });
+    rerender(<StaffTextEditor value="++Escherichia coli++" onChange={onChange} ariaLabel="Summary" />);
+    expect(editor.querySelector('u')).toHaveTextContent('Escherichia coli');
+  });
+
+  test('a new value from outside reseeds without emitting', async () => {
+    const onChange = jest.fn();
+    const { rerender } = render(<StaffTextEditor value="" onChange={onChange} ariaLabel="Staff rationale" />);
+    const editor = await screen.findByRole('textbox', { name: 'Staff rationale' });
+    rerender(<StaffTextEditor value={'Claude draft with *E. coli*'} onChange={onChange} ariaLabel="Staff rationale" />);
+    await waitFor(() => expect(editor.querySelector('em')).toHaveTextContent('E. coli'));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  test('read-only and disabled lock the editor and every button', async () => {
+    const { rerender } = render(<StaffTextEditor value="text" onChange={jest.fn()} ariaLabel="Personnel" readOnly />);
+    const editor = await screen.findByRole('textbox', { name: 'Personnel' });
+    expect(editor).toHaveAttribute('contenteditable', 'false');
+    screen.getAllByRole('button').forEach((button) => expect(button).toBeDisabled());
+    rerender(<StaffTextEditor value="text" onChange={jest.fn()} ariaLabel="Personnel" />);
+    await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
+    rerender(<StaffTextEditor value="text" onChange={jest.fn()} ariaLabel="Personnel" disabled />);
+    await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'false'));
+  });
+
+  test('pasted HTML keeps text and the five marks only', async () => {
+    const onChange = jest.fn();
+    render(<StaffTextEditor value="" onChange={onChange} ariaLabel="Summary" />);
+    const editor = await screen.findByRole('textbox', { name: 'Summary' });
+    fireEvent.focus(editor);
+    fireEvent.paste(editor, {
+      clipboardData: {
+        getData: (type) => (type === 'text/html'
+          ? '<h2>Head</h2><ul><li><u>under</u> <i>it</i></li></ul><a href="x">link</a><script>bad()</script>'
+          : 'Head under it link'),
+        types: ['text/html', 'text/plain'],
+        files: [],
+      },
+    });
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(onChange.mock.calls.at(-1)[0]).toBe('Head\n\n++under++ *it*\n\nlink');
+  });
+
+  test('over the limit (formatting counts) shows an alert', async () => {
+    render(<StaffTextEditor value="**abcd**" onChange={jest.fn()} ariaLabel="Summary" maxLength={6} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('2 characters over the 6 character limit (formatting counts)');
+  });
+});
