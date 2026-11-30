@@ -6,20 +6,22 @@ import { ApplicantAnswers, IntakeFindings, KeywordsCard } from '../../shared/com
 const present = {
   status: 'present',
   methodology: 'Radar on rovers.', personnel: null, rationale: 'Would locate old ice.',
-  fitAssessment: 'Fit', fitRationale: 'Instrument development serves the question.', riskFlags: null,
+  fitAssessment: 'Fit', fitRationale: 'Instrument development serves the question.',
   scientificQuestion: 'Where does old ice survive?', aiUse: null,
   fieldKeywords: JSON.stringify({ schema: 'wmkf-keywords/1', primary: { term: 'Glaciology', id: 'row-id-1' }, runner_up: null, secondary: [], objects: [], other: [] }),
   methodsKeywords: null,
 };
 
-test('intake findings show text, the fit check, empty fields and no flags', () => {
+test('intake findings show Claude\'s rationale and the fit check, with no flags item; Methodology and Personnel moved to the one-page card', () => {
   render(<IntakeFindings intake={present} />);
-  expect(screen.getByText('Radar on rovers.')).toBeInTheDocument();
   expect(screen.getByText('Would locate old ice.')).toBeInTheDocument();
+  expect(screen.queryByText('Radar on rovers.')).toBeNull();
+  expect(screen.queryByText('Methodology')).toBeNull();
+  expect(screen.queryByText('Personnel')).toBeNull();
   expect(screen.getByText('Fit')).toBeInTheDocument();
   expect(screen.getByText('Instrument development serves the question.')).toBeInTheDocument();
-  expect(screen.getAllByText('Not yet generated.')).toHaveLength(1);
-  expect(screen.getByText('None generated yet.')).toBeInTheDocument();
+  expect(screen.queryAllByText('Not yet generated.')).toHaveLength(0);
+  expect(screen.queryByText('Flags')).toBeNull();
 });
 
 test('an unavailable read says it could not load, never that nothing was generated', () => {

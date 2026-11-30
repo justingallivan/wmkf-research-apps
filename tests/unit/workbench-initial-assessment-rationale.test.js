@@ -4,7 +4,7 @@ import { getMetadataBatch } from '../../lib/dataverse/adapters/metadata';
 jest.mock('../../lib/dataverse/adapters/metadata', () => ({ getMetadataBatch: jest.fn() }));
 import handler from '../../pages/api/workbench/initial-assessment-rationale';
 import { getById, updateById } from '../../lib/dataverse/adapters/grant-request';
-import { requireAppAccess } from '../../lib/utils/auth';
+import { getUserRole, requireAppAccess } from '../../lib/utils/auth';
 
 // The phase rollout setting (phase-admission.js): absent, which outside Production means on.
 jest.mock('../../lib/services/settings-service', () => ({ getSettingStrict: jest.fn(async () => ({ found: false, value: null, revision: null })) }));
@@ -15,14 +15,14 @@ jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({
   linkedCycleCode: row => row?.cycleCode,
   linkedCycleExpand: () => 'cycle',
 }));
-jest.mock('../../lib/utils/auth', () => ({ requireAppAccess: jest.fn() }));
+jest.mock('../../lib/utils/auth', () => ({ requireAppAccess: jest.fn(), getUserRole: jest.fn() }));
 jest.mock('../../lib/dataverse/core/context', () => ({ withDalContext: (_name, callback) => callback() }));
 
 const requestId = '11111111-1111-4111-8111-111111111111';
 const actor = '22222222-2222-4222-8222-222222222222';
 const version = 'W/"123"';
 const body = { requestId, version, rationale: 'Staff rationale.' };
-const row = { akoya_requestid: requestId, cycleCode: 'J27', _etag: version };
+const row = { akoya_requestid: requestId, cycleCode: 'J27', _etag: version, _wmkf_programdirector_value: actor.toUpperCase() };
 const originalEnv = process.env;
 
 function response() {
@@ -34,13 +34,14 @@ function response() {
 beforeEach(() => {
   jest.resetAllMocks();
   process.env = { ...originalEnv, INITIAL_RATIONALE_SCHEMA_READY: 'on', VERCEL_ENV: 'preview', DYNAMICS_IMPERSONATION_ENABLED: 'true', DYNAMICS_URL: 'https://orgd9e66399.crm.dynamics.com' };
-  requireAppAccess.mockResolvedValue({ session: { user: { dynamicsSystemuserId: actor } } });
+  requireAppAccess.mockResolvedValue({ profileId: 7, session: { user: { dynamicsSystemuserId: actor } } });
+  getUserRole.mockResolvedValue('read_only');
   getById.mockResolvedValue(row);
 });
 
 afterEach(() => { process.env = originalEnv; });
 
-test('Workbench staff can save the Initial Assessment rationale without lead ownership', async () => {
+test('the lead PD saves the rationale as themselves; a body actor is ignored', async () => {
   const res = response();
   await handler({ method: 'POST', body: { ...body, actor: 'spoofed' } }, res);
   expect(res.status).toHaveBeenCalledWith(200);
@@ -48,6 +49,20 @@ test('Workbench staff can save the Initial Assessment rationale without lead own
   expect(updateById).toHaveBeenCalledWith(requestId, {
     wmkf_initialassessmentrationale: body.rationale,
   }, { ifMatch: version, actingUserSystemId: actor, noFallback: true });
+});
+
+test('another staff member cannot edit the rationale; a linked superuser can (owner, 2026-11-29)', async () => {
+  getById.mockResolvedValue({ ...row, _wmkf_programdirector_value: null });
+  const refused = response();
+  await handler({ method: 'POST', body }, refused);
+  expect(refused.status).toHaveBeenCalledWith(403);
+  expect(updateById).not.toHaveBeenCalled();
+  getUserRole.mockResolvedValue('superuser');
+  const allowed = response();
+  await handler({ method: 'POST', body }, allowed);
+  expect(getUserRole).toHaveBeenCalledWith(7);
+  expect(allowed.status).toHaveBeenCalledWith(200);
+  expect(updateById).toHaveBeenCalledTimes(1);
 });
 
 test('the reader returns the saved rationale', async () => {

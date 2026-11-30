@@ -16,7 +16,7 @@ dated; everything else is a proposal for review.
 On this branch, the J27 Overview lets staff with Workbench access, a linked
 Dynamics identity, and enabled impersonation change a request's primary discipline
 (`akoya_request.wmkf_programareaserved`) from the Keywords table
-(`wmkf_programlevel3`), branch `claude/ui-items-2026-11-27`
+(`wmkf_programlevel3`), branch `claude/discipline-editor-on-main`
 (`lib/services/workbench/primary-discipline-service.js`). The picker offers only
 Discipline keywords that carry a discipline branch, the rule the proposal lists
 use to place a proposal, with an additional active-state requirement for new
@@ -442,7 +442,7 @@ not proof of live permissions or a built keyword-create operation.
 
 ## Rollout
 
-1. Build on a fresh branch from `main` after `claude/ui-items-2026-11-27` is
+1. Build on a fresh branch from `main` after `claude/discipline-editor-on-main` is
    settled.
 2. Verify the additive migration/schema before enabling the routes; use isolated
    Postgres and mocked Dataverse/email (Mode A), then Mode C where it can prove

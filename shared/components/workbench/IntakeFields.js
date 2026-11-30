@@ -111,16 +111,6 @@ export function KeywordsCard({ intake, requestId = null }) {
   );
 }
 
-function Flags({ raw }) {
-  if (!raw) return <p className="text-sm text-gray-500">None generated yet.</p>;
-  let list = null;
-  try { list = JSON.parse(raw); } catch { list = null; }
-  const items = Array.isArray(list) ? list.filter((value) => typeof value === 'string' && value.trim()) : [];
-  return items.length
-    ? <Chips items={items} />
-    : <p className="text-sm text-gray-500">Flags are recorded in a format this page can’t show yet.</p>;
-}
-
 /** Claude's intake findings (Initial Assessment). */
 export function IntakeFindings({ intake }) {
   if (!intake) return null;
@@ -132,8 +122,7 @@ export function IntakeFindings({ intake }) {
         <p className="text-sm text-amber-600">{UNAVAILABLE}</p>
       ) : (
         <div className="space-y-4">
-          <Item label="Methodology"><Text value={intake.methodology} empty="Not yet generated." /></Item>
-          <Item label="Personnel"><Text value={intake.personnel} empty="Not yet generated." /></Item>
+          {/* Methodology and Personnel are staff-edited on the Overview's one-page summary card. */}
           <Item label="Intake rationale (Claude)"><Text value={intake.rationale} empty="Not yet generated." /></Item>
           <Item label="Fit check">
             {intake.fitAssessment
@@ -141,7 +130,6 @@ export function IntakeFindings({ intake }) {
               : <p className="text-sm text-gray-500">Not yet generated.</p>}
             {intake.fitRationale && <p className="mt-1 text-sm text-gray-700 whitespace-pre-wrap">{intake.fitRationale}</p>}
           </Item>
-          <Item label="Flags"><Flags raw={intake.riskFlags} /></Item>
         </div>
       )}
     </Card>

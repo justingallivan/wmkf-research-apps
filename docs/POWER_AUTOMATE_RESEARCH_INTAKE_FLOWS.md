@@ -204,6 +204,12 @@ Prompts marked "tested" have passed on a test request. Each task is one prompt
 from `wmkf_ai_prompt`, run in sequence on the same cached documents. **Every field
 is overwritten on each step-3 run** (it never runs after staff review starts).
 
+**Staff edits after step 3** (Production-live 2026-11-29, `main` `42af0a2fc`). The Workbench lets the lead PD or a superuser edit `wmkf_layabstract`,
+`wmkf_ai_methodologysummary` and `wmkf_ai_teaminfo` in place for the one-page Program
+Chairs summary. Owner, 2026-11-29: the intake flows stop long before PDs use the
+Workbench and are not rerun, so a rerun of step 3 would replace staff text (recoverable
+from Dynamics audit history). Plan: `docs/plans/ONE_PAGE_SUMMARY_EDITING_PLAN_2026-11-29.md`.
+
 ### Request (`akoya_request`)
 
 | Field | Type | Content | Prompt |
@@ -221,8 +227,13 @@ is overwritten on each step-3 run** (it never runs after staff review starts).
 | `wmkf_ai_injectionnotes` | Text (10,000) | The quoted passages and their source document. | Not yet written |
 | `wmkf_ai_compliancecheck` | Choice | `682090000` Compliant / `682090001` Non-Compliant / `682090002` Human Review (`682090003` Reviewed is for staff). | Not yet written |
 | `wmkf_ai_complianceissues` | Text | Plain-language list of clerical issues. Advisory only. Also receives a line when any prompt returns `INSUFFICIENT_MATERIAL`. | Not yet written |
-| `wmkf_ai_fitassessment` | Choice | `682090000` Fit / `682090001` Not a Fit / `682090002` Unclear. | Not yet written |
-| `wmkf_ai_fitrationale` | Text | — | Not yet written |
+| `wmkf_ai_fitassessment` | Choice | `682090000` Fit / `682090001` Not a Fit / `682090002` Unclear. | `intake.fit-assessment` [REPORTED by Connor in reply to the owner's 2026-11-27 email; both fields held values on test request 1003544, owner-run probe 2026-11-27, per `docs/atlas/dataverse-akoya-request.md`] |
+| `wmkf_ai_fitrationale` | Text | — | `intake.fit-assessment` [REPORTED, same reply] |
+
+Connor's map lists no step-3 prompt that writes `wmkf_ai_riskflags`, and no production Request has ever held a
+value in it [VERIFIED 2026-11-29 via `scripts/probe-riskflags-ever-written.cjs`:
+0 Requests with a value; an empty field means it was never written]. The
+workbook's intake "Flags" column is not stored in this field.
 
 ### Keyword table (`wmkf_programlevel3`)
 

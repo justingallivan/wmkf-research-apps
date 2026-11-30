@@ -19,7 +19,7 @@ jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({
   linkedCycleCode: row => row?.cycleCode,
   linkedCycleExpand: () => 'cycle',
 }));
-jest.mock('../../lib/utils/auth', () => ({ requireAppAccess: jest.fn() }));
+jest.mock('../../lib/utils/auth', () => ({ requireAppAccess: jest.fn(), getUserRole: jest.fn(async () => 'read_only') }));
 jest.mock('../../lib/dataverse/core/context', () => ({ withDalContext: (_name, callback) => callback() }));
 jest.mock('../../lib/services/review-manager/reviewers-service', () => ({ getReviewers: jest.fn() }));
 
@@ -56,7 +56,8 @@ beforeEach(() => {
   process.env = { ...originalEnv, VERCEL_ENV: 'production', DYNAMICS_URL: 'https://wmkf.crm.dynamics.com',
     WORKBENCH_PRODUCTION_SCHEMA_READY: 'on', WORKBENCH_PHASE_RELEASE: 'on', DYNAMICS_IMPERSONATION_ENABLED: 'true' };
   requireAppAccess.mockResolvedValue({ session: { user: { dynamicsSystemuserId: actor } } });
-  getById.mockResolvedValue({ akoya_requestid: requestId, cycleCode: 'J27', _etag: version });
+  // The actor is the lead PD: the Staff rationale is the lead PD's or a superuser's.
+  getById.mockResolvedValue({ akoya_requestid: requestId, cycleCode: 'J27', _etag: version, _wmkf_programdirector_value: actor });
   getReviewers.mockResolvedValue({ proposals: [{ staffReviewEvidenceHash: evidenceHash }] });
 });
 

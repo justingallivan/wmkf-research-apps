@@ -145,3 +145,62 @@ test('read-first mode offers no Edit button to a read-only user', async () => {
   expect(await screen.findByText('External abstract')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Edit Executive Summary' })).not.toBeInTheDocument();
 });
+
+// One-page Program Chairs summary (docs/plans/ONE_PAGE_SUMMARY_EDITING_PLAN_2026-11-29.md).
+const onePage = { ...record, onePage: 'available', methodology: 'Claude methods', personnel: 'PI first' };
+test('legacy and out-of-scope requests show only the Executive Summary, with no word counts', async () => {
+  requestJson.mockResolvedValue({ ...record, onePage: 'off', methodology: 'should not show' });
+  render(<RequestNarrativesCard requestId="a" />);
+  await screen.findByLabelText('Executive Summary');
+  expect(screen.queryByLabelText('Methodology')).not.toBeInTheDocument();
+  expect(screen.queryByText(/words/)).not.toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Executive Summary' })).toBeInTheDocument();
+});
+test('a one-page request shows three fields in order and saves only the edited one', async () => {
+  requestJson.mockResolvedValue(onePage);
+  render(<RequestNarrativesCard requestId="a" />);
+  expect(await screen.findByRole('heading', { name: 'Summary for the Program Chairs' })).toBeInTheDocument();
+  const labels = screen.getAllByRole('textbox').map(box => box.id);
+  expect(labels).toEqual(['request-lay_abstract', 'request-methodology', 'request-personnel']);
+  // Legacy layout has no Scoring section, so no pointer to it.
+  expect(screen.queryByText(/Staff rationale, under Scoring on Initial Assessment/)).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Methodology'), { target: { value: 'PD methods' } });
+  requestJson.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ ...onePage, methodology: 'PD methods' });
+  fireEvent.click(screen.getByText('Save request text'));
+  await waitFor(() => expect(requestJson).toHaveBeenCalledTimes(3));
+  expect(requestJson.mock.calls[1][1].body.changes).toEqual({ methodology: 'PD methods' });
+});
+test('word count turns amber past the target and Save stays enabled', async () => {
+  requestJson.mockResolvedValue(onePage);
+  render(<RequestNarrativesCard requestId="a" />);
+  fireEvent.change(await screen.findByLabelText('Methodology'), { target: { value: 'word '.repeat(101) } });
+  const count = screen.getByText(/101 of 100 words/);
+  expect(count).toHaveClass('text-amber-700');
+  expect(count).toHaveTextContent('you can still save');
+  expect(screen.getByText('Save request text')).not.toBeDisabled();
+  expect(screen.getByText('2 words')).toBeInTheDocument(); // Personnel: no target
+});
+test('unavailable one-page fields are named, and the Executive Summary still edits', async () => {
+  requestJson.mockResolvedValue({ ...record, onePage: 'unavailable' });
+  render(<RequestNarrativesCard requestId="a" readFirst />);
+  expect(await screen.findByText(/Methodology and Personnel couldn’t be read/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Summary for the Program Chairs' }));
+  // Edit reloads the current version before opening the editor.
+  expect(await screen.findByLabelText('Executive Summary')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Methodology')).not.toBeInTheDocument();
+});
+test('read-first one-page view labels each field', async () => {
+  requestJson.mockResolvedValue(onePage);
+  render(<RequestNarrativesCard requestId="a" readFirst />);
+  expect(await screen.findByRole('heading', { name: 'Methodology' })).toBeInTheDocument();
+  expect(screen.getByText('Claude methods')).toBeInTheDocument();
+  expect(screen.getByText(/Staff rationale, under Scoring on Initial Assessment/)).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Personnel' })).toBeInTheDocument();
+});
+
+test('earlier cycles show no card at all', async () => {
+  requestJson.mockResolvedValue({ ...record, cycleScope: false, onePage: 'off' });
+  const { container } = render(<RequestNarrativesCard requestId="a" />);
+  await waitFor(() => expect(container).toBeEmptyDOMElement());
+  expect(screen.queryByLabelText('Executive Summary')).not.toBeInTheDocument();
+});
