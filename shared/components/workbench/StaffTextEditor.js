@@ -120,6 +120,10 @@ export const STAFF_TEXT_EXTENSIONS = [
   SubSupGuard,
 ];
 
+// No Markdown shortcuts while typing or pasting: "2 * 3 * 4" stays as typed.
+// Formatting comes from the toolbar and keyboard shortcuts only.
+export const STAFF_TEXT_EDITOR_OPTIONS = Object.freeze({ enableInputRules: false, enablePasteRules: false });
+
 const HTML_ESCAPE = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (ch) => HTML_ESCAPE[ch]);
 const BLOCK_TAGS = new Set([
@@ -156,9 +160,20 @@ export function sanitizeStaffPasteHtml(rawHtml) {
     if (content) paragraphs.push(content);
     current = [];
   };
-  const visit = (node, marks = {}) => {
+  const visit = (node, marks = {}, pre = false) => {
     if (node.nodeType === 3) {
-      current.push(wrapMarks(escapeHtml(node.nodeValue || ''), marks));
+      if (!pre) {
+        current.push(wrapMarks(escapeHtml(node.nodeValue || ''), marks));
+        return;
+      }
+      // Preformatted text: a blank line is a paragraph, a newline a line break.
+      String(node.nodeValue || '').split(/\n[ \t]*\n/).forEach((block, index) => {
+        if (index > 0) flush();
+        block.split('\n').forEach((line, lineIndex) => {
+          if (lineIndex > 0) current.push('<br>');
+          if (line) current.push(wrapMarks(escapeHtml(line), marks));
+        });
+      });
       return;
     }
     if (node.nodeType !== 1) return;
@@ -177,15 +192,22 @@ export function sanitizeStaffPasteHtml(rawHtml) {
     if (tag === 'sub' && !next.superscript) next.subscript = true;
     if (tag === 'sup' && !next.subscript) next.superscript = true;
     // Word and Google Docs carry formatting in inline styles. Translate the
-    // five supported ones; Google Docs wraps everything in <b style="font-weight:normal">.
+    // five supported ones, including explicit resets on a child (an upright
+    // strain name inside an italic species name). Google Docs wraps everything
+    // in <b style="font-weight:normal">.
     const style = String(node.getAttribute('style') || '').toLowerCase();
     if (/font-weight\s*:\s*(bold|bolder|[6-9]00)\b/.test(style)) next.bold = true;
     else if (/font-weight\s*:\s*(normal|lighter|[1-5]00)\b/.test(style)) next.bold = false;
     if (/font-style\s*:\s*(italic|oblique)/.test(style)) next.italic = true;
-    if (/text-decoration[^;]*underline/.test(style)) next.underline = true;
-    if (/vertical-align\s*:\s*super/.test(style) && !next.subscript) next.superscript = true;
-    if (/vertical-align\s*:\s*sub\b/.test(style) && !next.superscript) next.subscript = true;
-    Array.from(node.childNodes).forEach((child) => visit(child, next));
+    else if (/font-style\s*:\s*normal/.test(style)) next.italic = false;
+    if (/text-decoration(-line)?\s*:[^;]*underline/.test(style)) next.underline = true;
+    else if (/text-decoration(-line)?\s*:\s*none/.test(style)) next.underline = false;
+    if (/vertical-align\s*:\s*super/.test(style)) { next.superscript = true; next.subscript = false; }
+    else if (/vertical-align\s*:\s*sub\b/.test(style)) { next.subscript = true; next.superscript = false; }
+    else if (/vertical-align\s*:\s*baseline/.test(style)) { next.subscript = false; next.superscript = false; }
+    const preserves = pre || tag === 'pre' || tag === 'textarea'
+      || /white-space\s*:\s*(pre|pre-wrap|pre-line|break-spaces)\b/.test(style);
+    Array.from(node.childNodes).forEach((child) => visit(child, next, preserves));
     if (block) flush();
   };
   Array.from(parsed.body.childNodes).forEach((node) => visit(node));
@@ -279,6 +301,7 @@ export default function StaffTextEditor({
     content: initialContent.current,
     editable: !locked,
     immediatelyRender: false,
+    ...STAFF_TEXT_EDITOR_OPTIONS,
     // The toolbar reads isActive()/can() during render.
     shouldRerenderOnTransaction: true,
     editorProps: {

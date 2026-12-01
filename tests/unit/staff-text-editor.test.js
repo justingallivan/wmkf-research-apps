@@ -4,7 +4,7 @@
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Editor } from '@tiptap/core';
-import StaffTextEditor, { STAFF_TEXT_EXTENSIONS, invalidSubSupRanges } from '../../shared/components/workbench/StaffTextEditor';
+import StaffTextEditor, { STAFF_TEXT_EDITOR_OPTIONS, STAFF_TEXT_EXTENSIONS, invalidSubSupRanges } from '../../shared/components/workbench/StaffTextEditor';
 import StaffText from '../../shared/components/workbench/StaffText';
 import {
   docJsonToStaffModel,
@@ -29,7 +29,8 @@ const renderToStaticMarkup = (element) => {
   return html;
 };
 const stored = (editor) => serializeStaffModel(docJsonToStaffModel(editor.getJSON())).text;
-const headless = (value) => new Editor({
+const headless = (value, options = STAFF_TEXT_EDITOR_OPTIONS) => new Editor({
+  ...options,
   extensions: STAFF_TEXT_EXTENSIONS,
   content: staffModelToDocJson(parseStaffText(value)),
 });
@@ -306,6 +307,65 @@ describe('review fixes, second pass (Codex, 2026-11-30)', () => {
     });
     await waitFor(() => expect(onChange).toHaveBeenCalled());
     expect(onChange.mock.calls.at(-1)[0]).toBe('10^6^ *E. coli* H~2~O **bold** ++under++');
+  });
+});
+
+describe('review fixes, third pass (Codex, 2026-11-30)', () => {
+  const paste = async (html, plain) => {
+    const onChange = jest.fn();
+    render(<StaffTextEditor value="" onChange={onChange} ariaLabel="Summary" />);
+    const box = await screen.findByRole('textbox', { name: 'Summary' });
+    fireEvent.focus(box);
+    fireEvent.paste(box, { clipboardData: { getData: (type) => (type === 'text/html' ? html : plain), types: html ? ['text/html', 'text/plain'] : ['text/plain'], files: [] } });
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    return onChange.mock.calls.at(-1)[0];
+  };
+
+  test('a pasted formula keeps its multiplication signs', async () => {
+    const text = await paste('', 'Area = 2 * 3 * 4');
+    expect(text).toBe('Area = 2 * 3 * 4');
+    expect(parseStaffText(text).paragraphs[0][0]).toEqual([{ text: 'Area = 2 * 3 * 4', marks: [] }]);
+  });
+
+  test('pasted HTML formula with asterisks is literal too', async () => {
+    const text = await paste('<p>Area = 2 * 3 * 4 and **not bold**</p>', 'x');
+    expect(parseStaffText(text).paragraphs[0][0]).toEqual([{ text: 'Area = 2 * 3 * 4 and **not bold**', marks: [] }]);
+  });
+
+  test('preformatted text keeps its lines and paragraphs', async () => {
+    expect(await paste('<pre>Regimen A\nDose 2\n\nRegimen B\nDose 3</pre>', 'x')).toBe('Regimen A\nDose 2\n\nRegimen B\nDose 3');
+  });
+
+  test('white-space: pre-wrap text keeps its line breaks', async () => {
+    expect(await paste('<div style="white-space: pre-wrap">One\nTwo</div>', 'x')).toBe('One\nTwo');
+  });
+
+  test('an upright span inside italic stays upright', async () => {
+    expect(await paste('<p style="font-style:italic">E. coli <span style="font-style:normal">K-12</span></p>', 'x')).toBe('*E. coli* K-12');
+  });
+
+  // Type through handleTextInput, the path keyboard input takes (and the one
+  // Markdown input rules hook into).
+  const typeKeys = (editor, keys) => {
+    for (const ch of keys) {
+      const { from, to } = editor.state.selection;
+      const handled = editor.view.someProp('handleTextInput', (handler) => handler(editor.view, from, to, ch));
+      if (!handled) editor.view.dispatch(editor.state.tr.insertText(ch, from, to));
+    }
+  };
+
+  test('typing Markdown-like text does not format it', () => {
+    const editor = headless('');
+    typeKeys(editor, '2 *3* and **b**');
+    expect(editor.getHTML()).toBe('<p>2 *3* and **b**</p>');
+    editor.destroy();
+  });
+
+  test('(control) with Markdown shortcuts on, the same typing would format', () => {
+    const editor = headless('', {});
+    typeKeys(editor, '2 *3* and **b**');
+    expect(editor.getHTML()).not.toBe('<p>2 *3* and **b**</p>');
+    editor.destroy();
   });
 });
 
