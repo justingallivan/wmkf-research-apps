@@ -91,6 +91,8 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   const ctxLoadGeneration = useRef(0);
   const tabScrollerRef = useRef(null);
   const routeRequestId = typeof requestId === 'string' && requestId ? requestId : null;
+  // Exact match: isGuid trims, but the load below compares the untrimmed route id.
+  const routeIsRecordId = !!routeRequestId && routeRequestId === routeRequestId.trim() && isGuid(routeRequestId);
   const routeKey = routeRequestId?.toLowerCase() || '';
   const [visitEditorRequestId, setVisitEditorRequestId] = useState(null);
   const [rationaleEditorRequestId, setRationaleEditorRequestId] = useState(null);
@@ -277,11 +279,11 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     setCtxOwnerGeneration(-1);
     setError(null);
     setErrorRequestId(null);
-    if (typeof requestId === 'string' && isGuid(requestId)) loadCtx(requestId);
+    if (routeIsRecordId) loadCtx(requestId);
     return () => {
       ctxLoadGeneration.current += 1;
     };
-  }, [requestId, loadCtx]);
+  }, [requestId, routeIsRecordId, loadCtx]);
 
   const refreshPhaseIStatus = () => {
     if (routeStateRef.current.generation === routeGeneration) return loadCtx(routeRequestId);
@@ -321,7 +323,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   // App links carry the request's record id. Anything else (a typed request
   // number, a truncated paste) cannot load, so say so once instead of letting
   // every card fail on its own.
-  if (routeRequestId && !isGuid(routeRequestId)) {
+  if (routeRequestId && !routeIsRecordId) {
     return (
       <Layout title="Request Workbench">
         <Card hover={false}>

@@ -97,6 +97,17 @@ test('a request number in the link shows one plain message and loads nothing', a
   expect(pending.has('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')).toBe(true);
 });
 
+test('a record id with surrounding spaces shows the same message and loads nothing', () => {
+  for (const padded of [' 0a0a0a0a-0000-4000-8000-00000000000a', '0a0a0a0a-0000-4000-8000-00000000000a ']) {
+    routeId = padded;
+    const view = render(<WorkbenchRequest />);
+    expect(screen.getByText('This link doesn’t open a request.')).toBeInTheDocument();
+    expect(screen.queryByTestId('overview')).not.toBeInTheDocument();
+    view.unmount();
+  }
+  expect(global.fetch).not.toHaveBeenCalled();
+});
+
 test('does not publish a stale request response after navigation', async () => {
   const view = render(<WorkbenchRequest />);
   const resolveA = pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a');
