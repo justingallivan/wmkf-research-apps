@@ -104,6 +104,8 @@ export function KeywordsCard({ intake }) {
   if (!intake) return null;
   const field = intake.status === 'present' ? parseFieldKeywords(intake.fieldKeywords) : undefined;
   const methods = intake.status === 'present' ? parseMethodsKeywords(intake.methodsKeywords) : undefined;
+  // The runner-up leads the Secondary chips, shown once even when also listed there.
+  const secondary = field ? [field.runnerUp, ...field.secondary.filter((term) => term !== field.runnerUp)].filter(Boolean) : [];
   return (
     <Card hover={false}>
       <h2 className="text-base font-semibold text-gray-900 mb-3">Keywords</h2>
@@ -116,22 +118,20 @@ export function KeywordsCard({ intake }) {
               : field === null ? <p className="text-sm text-amber-600">Couldn’t read the field keywords.</p>
                 : (
                   <div className="space-y-2 text-sm text-gray-700">
-                    {field.primary && (
-                      <p>
-                        <span className="font-medium text-gray-900">{field.primary}</span>
-                        {field.runnerUp && <span className="text-gray-500"> · runner-up {field.runnerUp}</span>}
-                      </p>
-                    )}
-                    {field.secondary.length > 0 && <div><span className="text-xs text-gray-500">Secondary</span><Chips items={field.secondary} /></div>}
-                    {field.objects.length > 0 && <div><span className="text-xs text-gray-500">Objects of study</span><Chips items={field.objects} /></div>}
-                    {field.other.length > 0 && <div><span className="text-xs text-gray-500">Other terms</span><Chips items={field.other} /></div>}
+                    {field.primary && <p className="font-medium text-gray-900">{field.primary}</p>}
+                    {secondary.length > 0 && <div><span className="text-xs text-gray-500">Secondary</span><Chips items={secondary} /></div>}
                   </div>
                 )}
           </Item>
           <Item label="Methods keywords">
-            {methods === undefined ? <p className="text-sm text-gray-500">Not yet generated.</p>
-              : methods === null ? <p className="text-sm text-amber-600">Couldn’t read the methods keywords.</p>
-                : methods.length ? <Chips items={methods} /> : <p className="text-sm text-gray-500">None listed.</p>}
+            <div className="space-y-2 text-sm text-gray-700">
+              {methods === undefined ? <p className="text-sm text-gray-500">Not yet generated.</p>
+                : methods === null ? <p className="text-sm text-amber-600">Couldn’t read the methods keywords.</p>
+                  : methods.length ? <Chips items={methods} /> : <p className="text-sm text-gray-500">None listed.</p>}
+              {/* Objects of study and other terms come from the field keywords JSON. */}
+              {field?.objects.length > 0 && <div><span className="text-xs text-gray-500">Objects of study</span><Chips items={field.objects} /></div>}
+              {field?.other.length > 0 && <div><span className="text-xs text-gray-500">Other terms</span><Chips items={field.other} /></div>}
+            </div>
           </Item>
         </div>
       )}
