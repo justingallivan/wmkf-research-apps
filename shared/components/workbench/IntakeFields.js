@@ -120,15 +120,18 @@ export function KeywordsCard({ intake }) {
                   <div className="space-y-2 text-sm text-gray-700">
                     {field.primary && <p className="font-medium text-gray-900">{field.primary}</p>}
                     {secondary.length > 0 && <div><span className="text-xs text-gray-500">Secondary</span><Chips items={secondary} /></div>}
-                    {field.objects.length > 0 && <div><span className="text-xs text-gray-500">Objects of study</span><Chips items={field.objects} /></div>}
-                    {field.other.length > 0 && <div><span className="text-xs text-gray-500">Other terms</span><Chips items={field.other} /></div>}
                   </div>
                 )}
           </Item>
           <Item label="Methods keywords">
-            {methods === undefined ? <p className="text-sm text-gray-500">Not yet generated.</p>
-              : methods === null ? <p className="text-sm text-amber-600">Couldn’t read the methods keywords.</p>
-                : methods.length ? <Chips items={methods} /> : <p className="text-sm text-gray-500">None listed.</p>}
+            <div className="space-y-2 text-sm text-gray-700">
+              {methods === undefined ? <p className="text-sm text-gray-500">Not yet generated.</p>
+                : methods === null ? <p className="text-sm text-amber-600">Couldn’t read the methods keywords.</p>
+                  : methods.length ? <Chips items={methods} /> : <p className="text-sm text-gray-500">None listed.</p>}
+              {/* Objects of study and other terms come from the field keywords JSON. */}
+              {field?.objects.length > 0 && <div><span className="text-xs text-gray-500">Objects of study</span><Chips items={field.objects} /></div>}
+              {field?.other.length > 0 && <div><span className="text-xs text-gray-500">Other terms</span><Chips items={field.other} /></div>}
+            </div>
           </Item>
         </div>
       )}

@@ -97,3 +97,13 @@ test('a runner-up not listed as secondary still shows as the first Secondary chi
   const chips = [...screen.getByText('Secondary').parentElement.querySelectorAll('li')].map((li) => li.textContent);
   expect(chips).toEqual(['Oceanography']);
 });
+
+test('objects of study and other terms render under Methods keywords, after the methods', () => {
+  const fieldKeywords = JSON.stringify({ schema: 'wmkf-keywords/1', primary: { term: 'Geochemistry' }, runner_up: null, secondary: [], objects: [{ term: 'Sun and heliosphere' }], other: ['speleothems'] });
+  const methodsKeywords = JSON.stringify({ schema: 'wmkf-methods/1', methods: [{ term: 'Mass spectrometry' }] });
+  render(<KeywordsCard intake={{ ...present, fieldKeywords, methodsKeywords }} />);
+  const fieldItem = screen.getByText('Field keywords').parentElement;
+  const methodsItem = screen.getByText('Methods keywords').parentElement;
+  expect(fieldItem.textContent).not.toMatch(/Objects of study|Other terms|Sun and heliosphere|speleothems/);
+  expect(methodsItem.textContent).toBe('Methods keywordsMass spectrometryObjects of studySun and heliosphereOther termsspeleothems');
+});
