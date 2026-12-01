@@ -459,3 +459,31 @@ Do not use bold, headings, bullet lists, numbered lists, links or HTML.
 Separate paragraphs with one blank line.
 ```
 
+### Personnel prompt (`intake.personnel`) — add after the block above
+
+**Owner decision, 2026-11-30:** the prompt writes the underlines itself. This is
+the simpler option; the alternative was having the flow or the app underline
+names found in the Dynamics personnel list, as the pre-site-visit renderer does
+(`lib/services/pre-site-visit/docx-renderer.js`). Revisit if the first J27
+submissions show misspelled or varied names.
+
+The rules come from the existing prompts:
+- `shared/config/prompts/pre-site-visit-proposal-core.js`: names exactly as in
+  the personnel list, list order, no degrees, "PI"/"co-PI".
+- `proposal-summarizer.js` and `phase-i-writeup.js`: underlined investigator
+  names, lowercase titles, factual tone.
+
+```text
+PERSONNEL FORMAT
+- Introduce every person in the personnel list, in list order (PI first), using
+  each name exactly as given. Do not add, remove, rename or merge anyone.
+- Underline each person's full name wherever it appears, with ++Full Name++.
+  Do not underline later surname-only mentions.
+- Follow each name with PI or co-PI (lowercase "co", never "Co-PI" or
+  "Principal Investigator").
+- Give title, department and institution with lowercase academic titles
+  ("assistant professor of geology"). No degrees or credentials.
+- State expertise and project role factually ("specializes in…", "developed…");
+  no promotional language.
+```
+
