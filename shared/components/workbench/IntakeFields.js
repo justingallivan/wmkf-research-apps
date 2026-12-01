@@ -104,6 +104,8 @@ export function KeywordsCard({ intake }) {
   if (!intake) return null;
   const field = intake.status === 'present' ? parseFieldKeywords(intake.fieldKeywords) : undefined;
   const methods = intake.status === 'present' ? parseMethodsKeywords(intake.methodsKeywords) : undefined;
+  // The runner-up leads the Secondary chips, shown once even when also listed there.
+  const secondary = field ? [field.runnerUp, ...field.secondary.filter((term) => term !== field.runnerUp)].filter(Boolean) : [];
   return (
     <Card hover={false}>
       <h2 className="text-base font-semibold text-gray-900 mb-3">Keywords</h2>
@@ -117,21 +119,7 @@ export function KeywordsCard({ intake }) {
                 : (
                   <div className="space-y-2 text-sm text-gray-700">
                     {field.primary && <p className="font-medium text-gray-900">{field.primary}</p>}
-                    {(field.runnerUp || field.secondary.length > 0) && (
-                      <div>
-                        <span className="text-xs text-gray-500">Secondary</span>
-                        <ul className="flex flex-wrap gap-2">
-                          {field.runnerUp && (
-                            <li className="rounded-full bg-gray-100 px-2 py-1 text-xs text-gray-700">
-                              {field.runnerUp} <span className="text-gray-500">· runner-up</span>
-                            </li>
-                          )}
-                          {field.secondary.filter((term) => term !== field.runnerUp).map((term, index) => (
-                            <li key={`${index}:${term}`} className="rounded-full bg-gray-100 px-2 py-1 text-xs text-gray-700">{term}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
+                    {secondary.length > 0 && <div><span className="text-xs text-gray-500">Secondary</span><Chips items={secondary} /></div>}
                     {field.objects.length > 0 && <div><span className="text-xs text-gray-500">Objects of study</span><Chips items={field.objects} /></div>}
                     {field.other.length > 0 && <div><span className="text-xs text-gray-500">Other terms</span><Chips items={field.other} /></div>}
                   </div>
