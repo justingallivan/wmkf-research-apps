@@ -271,8 +271,10 @@ The editor is tested in a real Tiptap instance for:
      - **Restore:** after pasting the original back, all five fields matched
        the before values (same lengths, and the Executive Summary text
        identical).
-     - **Not exercised:** pasting from Word or Google Docs (covered by jsdom
-       tests only), and the stale-save 409 (the card's unchanged logic, covered
+     - **Paste:** the owner pasted formatted text and the formatting was kept
+       (owner, 2026-11-30). That text was not stored, so there is no stored-value
+       check for it.
+     - **Not exercised:** the stale-save 409 (the card's unchanged logic, covered
        by tests).
 5. **Staff rationale.**
    - **Where it can run.** Its route opens on a production deployment, or
