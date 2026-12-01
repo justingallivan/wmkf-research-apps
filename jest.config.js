@@ -15,16 +15,19 @@ const customJestConfig = {
     '<rootDir>/node_modules/',
     '<rootDir>/node_modules.nosync/',
     '<rootDir>/tests/e2e/', // E2E tests handled separately
-    '<rootDir>/.claude/worktrees/' // agent worktrees (full repo copies)
+    '<rootDir>/.claude/worktrees/', // agent worktrees (full repo copies)
+    '<rootDir>/outputs/', // machine-local outputs, which can hold agent worktrees
   ],
   // iCloud-exclusion artifacts (*.nosync). Without this, Jest's haste map
   // scans node_modules.nosync/ and aborts on duplicate package names.
   // Agent worktrees (.claude/worktrees/) are full repo copies and collide
   // the same way (duplicate vendor/ packages) while an agent is working.
+  // outputs/ is gitignored and can hold a worktree too (j27-staff-release).
   modulePathIgnorePatterns: [
     '<rootDir>/node_modules\\.nosync/',
     '<rootDir>/\\.next\\.nosync/',
     '<rootDir>/\\.claude/worktrees/',
+    '<rootDir>/outputs/',
   ],
   collectCoverageFrom: [
     'shared/**/*.{js,jsx}',
