@@ -55,3 +55,23 @@ test('nothing renders without an intake block (pre-2027 requests)', () => {
   const { container } = render(<><IntakeFindings intake={undefined} /><KeywordsCard intake={undefined} /><ApplicantAnswers intake={undefined} /></>);
   expect(container).toBeEmptyDOMElement();
 });
+
+test('DOIs in applicant answers link to doi.org; surrounding punctuation stays as text', () => {
+  render(<ApplicantAnswers intake={{
+    status: 'present',
+    publications: 'Smith 2024, 10.1038/s41586-024-07000-1. Also (doi: 10.1002/anie.202301234), and 10.1016/S0140-6736(20)30183-5;',
+    scientificQuestion: 'Where does old ice survive?',
+  }} />);
+  const links = screen.getAllByRole('link');
+  expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+    ['10.1038/s41586-024-07000-1', 'https://doi.org/10.1038/s41586-024-07000-1'],
+    ['10.1002/anie.202301234', 'https://doi.org/10.1002/anie.202301234'],
+    ['10.1016/S0140-6736(20)30183-5', 'https://doi.org/10.1016/S0140-6736(20)30183-5'],
+  ]);
+  links.forEach((a) => {
+    expect(a).toHaveAttribute('target', '_blank');
+    expect(a).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+  expect(links[0].closest('p').textContent).toBe('Smith 2024, 10.1038/s41586-024-07000-1. Also (doi: 10.1002/anie.202301234), and 10.1016/S0140-6736(20)30183-5;');
+  expect(screen.getByText('Where does old ice survive?').querySelector('a')).toBeNull();
+});

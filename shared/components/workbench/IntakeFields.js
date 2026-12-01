@@ -11,9 +11,40 @@ import StaffText from './StaffText';
 
 const UNAVAILABLE = 'Couldn’t load the intake fields for this request.';
 
+// A DOI is "10.<registrant>/<suffix>"; the suffix runs to whitespace. Trailing
+// sentence punctuation, and a closing bracket with no opener inside the DOI, are
+// left as text.
+const DOI_RE = /\b10\.\d{4,9}\/[^\s"<>]+/g;
+
+function trimDoi(raw) {
+  let doi = raw.replace(/[.,;:]+$/, '');
+  for (const [open, close] of [['(', ')'], ['[', ']']]) {
+    while (doi.endsWith(close) && doi.split(close).length > doi.split(open).length) {
+      doi = doi.slice(0, -1).replace(/[.,;:]+$/, '');
+    }
+  }
+  return doi;
+}
+
+/** Plain text with each DOI turned into a doi.org link. */
+export function linkDois(text) {
+  const parts = [];
+  let last = 0;
+  for (const match of text.matchAll(DOI_RE)) {
+    const doi = trimDoi(match[0]);
+    if (match.index > last) parts.push(text.slice(last, match.index));
+    parts.push(
+      <a key={match.index} className="text-blue-700 underline underline-offset-2" href={`https://doi.org/${doi.split('/').map(encodeURIComponent).join('/')}`} target="_blank" rel="noopener noreferrer">{doi}</a>,
+    );
+    last = match.index + doi.length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
+}
+
 function Text({ value, empty = 'Not provided.' }) {
   return value
-    ? <p className="text-sm text-gray-700 whitespace-pre-wrap">{value}</p>
+    ? <p className="text-sm text-gray-700 whitespace-pre-wrap">{linkDois(value)}</p>
     : <p className="text-sm text-gray-500">{empty}</p>;
 }
 
