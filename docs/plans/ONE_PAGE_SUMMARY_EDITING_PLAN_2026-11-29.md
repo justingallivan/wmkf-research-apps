@@ -1,6 +1,6 @@
 # One-page summary editing — plan (2026-11-29)
 
-Status: **rehearsed on test request 1003544 and merged to `main` (owner-approved, 2026-11-29); after-deploy checks pending.**
+Status: **rehearsed on test request 1003544 and merged to `main` (owner-approved, 2026-11-29); after-deploy checks passed 2026-12-01 (Session 703).**
 Owner: Justin. Author: Claude (Session 699), branch `claude/session-2026-11-28`.
 
 ## Why
@@ -264,6 +264,14 @@ and §10. Filled in before the merge to `main`:
   - **After deploy:** the owner opens 1003544's Initial Assessment, edits and
     restores the Staff rationale, and confirms "Start from Claude's draft"
     appears only when the box is empty.
+  - **Done 2026-12-01 (Session 703, PASS).** 1003544's Overview shows the
+    card; D26 request 1002852 shows none. On 1003544 (no scoring decision),
+    "Start from Claude's draft" showed for an empty box and hid once text was
+    typed; nothing was saved, because saving would record "Scored" and the
+    form cannot return to no decision. The save and restore ran on test request
+    1003542, already Scored: a plain-text rationale saved through Save
+    assessment and survived reload, then an empty rationale saved and the
+    reload showed the box empty with the button back.
 - **Unit-test only:** a non-lead save being refused (narrative fields and Staff
   rationale), since the rehearsal actor is the lead PD or a superuser.
 - **Durable writes made:** three PATCHes on 1003544 (save, restore) plus the
