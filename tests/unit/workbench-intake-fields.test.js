@@ -75,3 +75,25 @@ test('DOIs in applicant answers link to doi.org; surrounding punctuation stays a
   expect(links[0].closest('p').textContent).toBe('Smith 2024, 10.1038/s41586-024-07000-1. Also (doi: 10.1002/anie.202301234), and 10.1016/S0140-6736(20)30183-5;');
   expect(screen.getByText('Where does old ice survive?').querySelector('a')).toBeNull();
 });
+
+test('the runner-up is the first Secondary chip, marked, and not repeated', () => {
+  const fieldKeywords = JSON.stringify({
+    schema: 'wmkf-keywords/1',
+    primary: { term: 'Geochemistry' },
+    runner_up: { term: 'Astronomy and Astrophysics' },
+    secondary: [{ term: 'Paleoclimatology' }, { term: 'Astronomy and Astrophysics' }, { term: 'Geology and Geophysics' }],
+    objects: [], other: [],
+  });
+  const { container } = render(<KeywordsCard intake={{ ...present, fieldKeywords }} />);
+  const chips = [...screen.getByText('Secondary').parentElement.querySelectorAll('li')].map((li) => li.textContent);
+  expect(chips).toEqual(['Astronomy and Astrophysics · runner-up', 'Paleoclimatology', 'Geology and Geophysics']);
+  expect(container.textContent.match(/Astronomy and Astrophysics/g)).toHaveLength(1);
+  expect(screen.getByText('Geochemistry')).toBeInTheDocument();
+});
+
+test('a runner-up not listed as secondary still shows as the first Secondary chip', () => {
+  const fieldKeywords = JSON.stringify({ schema: 'wmkf-keywords/1', primary: { term: 'Glaciology' }, runner_up: { term: 'Oceanography' }, secondary: [], objects: [], other: [] });
+  render(<KeywordsCard intake={{ ...present, fieldKeywords }} />);
+  const chips = [...screen.getByText('Secondary').parentElement.querySelectorAll('li')].map((li) => li.textContent);
+  expect(chips).toEqual(['Oceanography · runner-up']);
+});

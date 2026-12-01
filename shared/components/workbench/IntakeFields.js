@@ -116,13 +116,22 @@ export function KeywordsCard({ intake }) {
               : field === null ? <p className="text-sm text-amber-600">Couldn’t read the field keywords.</p>
                 : (
                   <div className="space-y-2 text-sm text-gray-700">
-                    {field.primary && (
-                      <p>
-                        <span className="font-medium text-gray-900">{field.primary}</span>
-                        {field.runnerUp && <span className="text-gray-500"> · runner-up {field.runnerUp}</span>}
-                      </p>
+                    {field.primary && <p className="font-medium text-gray-900">{field.primary}</p>}
+                    {(field.runnerUp || field.secondary.length > 0) && (
+                      <div>
+                        <span className="text-xs text-gray-500">Secondary</span>
+                        <ul className="flex flex-wrap gap-2">
+                          {field.runnerUp && (
+                            <li className="rounded-full bg-gray-100 px-2 py-1 text-xs text-gray-700">
+                              {field.runnerUp} <span className="text-gray-500">· runner-up</span>
+                            </li>
+                          )}
+                          {field.secondary.filter((term) => term !== field.runnerUp).map((term, index) => (
+                            <li key={`${index}:${term}`} className="rounded-full bg-gray-100 px-2 py-1 text-xs text-gray-700">{term}</li>
+                          ))}
+                        </ul>
+                      </div>
                     )}
-                    {field.secondary.length > 0 && <div><span className="text-xs text-gray-500">Secondary</span><Chips items={field.secondary} /></div>}
                     {field.objects.length > 0 && <div><span className="text-xs text-gray-500">Objects of study</span><Chips items={field.objects} /></div>}
                     {field.other.length > 0 && <div><span className="text-xs text-gray-500">Other terms</span><Chips items={field.other} /></div>}
                   </div>
