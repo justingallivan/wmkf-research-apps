@@ -38,16 +38,23 @@ const MARK_RANK = Object.fromEntries(MARKS.map((mark, index) => [mark, index]));
 const NESTED = ['bold', 'italic', 'underline'];
 const SPECIAL = new Set(['\\', '*', '+', '~', '^']);
 const SIGN = '[+\\-−]';
-const PIECE = `${SIGN}?[\\p{L}\\p{N}]+${SIGN}?`;
+const ALNUM = '[\\p{L}\\p{N}]';
+const PIECE = `${SIGN}?${ALNUM}+${SIGN}?`;
 /** One stored sub/sup atom's content. */
 export const SUB_SUP_CONTENT = new RegExp(`^${PIECE}$`, 'u');
+// The word patterns below are written so letters/digits and signs alternate in
+// disjoint blocks: matching is linear, with no nested repetition to backtrack.
 /**
  * A sub/sup word the format can store: one or more atoms back to back
- * (`10^n^^−1^` is the word "n−1", stored as two atoms).
+ * (`10^n^^−1^` is the word "n−1", stored as two atoms). Equivalently: at most
+ * one sign at each end, and one or two signs between letter/digit blocks.
  */
-export const SUB_SUP_WORD = new RegExp(`^(?:${PIECE})+$`, 'u');
-/** SUB_SUP_WORD, or one still being typed: a lone sign, or a word ending in a second sign. */
-export const SUB_SUP_PENDING = new RegExp(`^(?:${PIECE})*${SIGN}?$`, 'u');
+export const SUB_SUP_WORD = new RegExp(`^${SIGN}?${ALNUM}+(?:${SIGN}{1,2}${ALNUM}+)*${SIGN}?$`, 'u');
+/**
+ * SUB_SUP_WORD, or one still being typed at the caret: a lone sign, or a word
+ * ending in a second sign (the next atom's leading sign).
+ */
+export const SUB_SUP_PENDING = new RegExp(`^${SIGN}?(?:${ALNUM}+(?:${SIGN}{1,2}${ALNUM}+)*${SIGN}{0,2})?$`, 'u');
 const PIECES = new RegExp(PIECE, 'gu');
 const ATOM = {
   '^': { mark: 'superscript', pattern: new RegExp(`^\\^(${SIGN}?[\\p{L}\\p{N}]+${SIGN}?)\\^`, 'u') },
@@ -350,10 +357,13 @@ function encodeLine(runs, full, flat) {
       stack.push(mark);
       out += delimiter[mark];
     }
-    // A sub/sup run is stored as back-to-back atoms (normalization guarantees
-    // it splits; `n−1` becomes `^n−^^1^`).
-    if (run.marks.includes('subscript')) out += run.text.match(PIECES).map((piece) => `~${piece}~`).join('');
-    else if (run.marks.includes('superscript')) out += run.text.match(PIECES).map((piece) => `^${piece}^`).join('');
+    // A sub/sup run is stored as back-to-back atoms (`n−1` becomes `^n−^^1^`).
+    // A run that is only part of a word (bold on just the sign of `-6`) may not
+    // split; it is written as literal text, so the round-trip check fails and
+    // reports a problem instead of storing something different.
+    const atom = run.marks.includes('subscript') ? '~' : run.marks.includes('superscript') ? '^' : null;
+    if (atom && SUB_SUP_WORD.test(run.text)) out += run.text.match(PIECES).map((piece) => `${atom}${piece}${atom}`).join('');
+    else if (atom) out += escapeLiteral(run.text, true);
     else {
       const next = runs[index + 1];
       const nextChar = next ? (next.marks.length ? '*' : next.text[0]) : undefined;
@@ -368,34 +378,41 @@ function encodeLine(runs, full, flat) {
 // shared nesting read best in Dynamics, so they come first.
 const ENCODINGS = [[false, false], [true, false], [false, true], [true, true]];
 
-const nestedKey = (run) => run.marks.filter((mark) => NESTED.includes(mark)).join();
-
-// Fallback when no encoding re-parses: where bold/italic/underline change at a
-// space, lift those marks off the space at that boundary only, so delimiters
-// sit next to non-spaces. Spaces elsewhere keep their marks. Invisible for bold
-// and italic; an underline shows a gap at that one space.
-function liftBoundaryWhitespace(runs) {
+// Fallback when no encoding re-parses: where bold/italic/underline open or
+// close at a space, lift only the marks that open or close there off that
+// space, so delimiters sit next to non-spaces. Marks continuing on both sides,
+// and spaces elsewhere, are untouched. Invisible for bold and italic; an
+// underline that opens or closes at a space starts or ends one space later.
+// With `stars`, a second pass: at every change of bold/italic/underline, bold
+// and italic come off the boundary space even when they continue (they may
+// have to be reopened there because of nesting). Underline is still lifted
+// only where it opens or closes.
+function liftBoundaryWhitespace(runs, stars = false) {
+  const nested = (run) => (run ? run.marks.filter((mark) => NESTED.includes(mark)) : []);
+  const changes = (a, b) => nested(a).join() !== nested(b).join();
   const out = [];
   runs.forEach((run, index) => {
-    if (!nestedKey(run)) {
-      out.push(run);
-      return;
-    }
-    const bare = run.marks.filter((mark) => !NESTED.includes(mark));
+    const own = nested(run);
+    const before = runs[index - 1];
+    const after = runs[index + 1];
+    const opening = own.filter((mark) => !nested(before).includes(mark)
+      || (stars && mark !== 'underline' && changes(before, run)));
+    const closing = own.filter((mark) => !nested(after).includes(mark)
+      || (stars && mark !== 'underline' && changes(run, after)));
     let { text } = run;
     let lead = '';
     let trail = '';
-    if (index === 0 || nestedKey(runs[index - 1]) !== nestedKey(run)) {
+    if (opening.length) {
       [lead] = text.match(/^\s*/u);
       text = text.slice(lead.length);
     }
-    if (index === runs.length - 1 || nestedKey(runs[index + 1]) !== nestedKey(run)) {
+    if (closing.length) {
       [trail] = text.match(/\s*$/u);
       text = text.slice(0, text.length - trail.length);
     }
-    if (lead) out.push({ text: lead, marks: bare });
+    if (lead) out.push({ text: lead, marks: run.marks.filter((mark) => !opening.includes(mark)) });
     if (text) out.push({ text, marks: run.marks });
-    if (trail) out.push({ text: trail, marks: bare });
+    if (trail) out.push({ text: trail, marks: run.marks.filter((mark) => !closing.includes(mark)) });
   });
   return charsToRuns(runsToChars(out));
 }
@@ -422,16 +439,27 @@ function encodeExactly(runs) {
  * caller must not store `text`.
  */
 export function serializeStaffModel(model) {
+  try {
+    return serializeUnchecked(model);
+  } catch {
+    // Never throw into an editor update: report a problem so Save is blocked.
+    return { text: '', problem: 'This text couldn’t be prepared for saving. Undo the last change and try again.' };
+  }
+}
+
+function serializeUnchecked(model) {
   const canonical = normalizeStaffModel(model);
   let problem = null;
   const paragraphs = canonical.paragraphs.map((lines) => lines.map((runs) => {
     let candidate = runs;
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      const encoded = encodeExactly(candidate);
-      if (encoded !== null) return encoded;
-      const lifted = liftBoundaryWhitespace(candidate);
-      if (sameLine(lifted, candidate)) break;
-      candidate = lifted;
+    for (const stars of [false, true]) {
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        const encoded = encodeExactly(candidate);
+        if (encoded !== null) return encoded;
+        const lifted = liftBoundaryWhitespace(candidate, stars);
+        if (sameLine(lifted, candidate)) break;
+        candidate = lifted;
+      }
     }
     const encoded = encodeExactly(unmarkNestedWhitespace(candidate));
     if (encoded !== null) return encoded;

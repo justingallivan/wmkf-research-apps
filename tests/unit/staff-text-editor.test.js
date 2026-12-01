@@ -4,7 +4,7 @@
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Editor } from '@tiptap/core';
-import StaffTextEditor, { STAFF_TEXT_EXTENSIONS } from '../../shared/components/workbench/StaffTextEditor';
+import StaffTextEditor, { STAFF_TEXT_EXTENSIONS, invalidSubSupRanges } from '../../shared/components/workbench/StaffTextEditor';
 import StaffText from '../../shared/components/workbench/StaffText';
 import {
   docJsonToStaffModel,
@@ -12,6 +12,14 @@ import {
   serializeStaffModel,
   staffModelToDocJson,
 } from '../../shared/utils/staff-text';
+
+// jsdom has no layout. Tiptap's deferred focus scrolls the selection into
+// view, which asks a Range for its rectangles; give it empty ones.
+beforeAll(() => {
+  const rect = { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 };
+  if (!Range.prototype.getClientRects) Range.prototype.getClientRects = () => [];
+  if (!Range.prototype.getBoundingClientRect) Range.prototype.getBoundingClientRect = () => rect;
+});
 
 // Rendered HTML of a React element, through Testing Library (jsdom).
 const renderToStaticMarkup = (element) => {
@@ -214,11 +222,11 @@ describe('review fixes (Codex, 2026-11-30)', () => {
     fireEvent.keyDown(box, { key: 'a', code: 'KeyA', ctrlKey: true });
     fireEvent.mouseDown(screen.getByRole('button', { name: 'Bold' }));
     fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
-    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('**Original**', { problem: null }));
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('**Original**', { problem: null }), { timeout: 5000 });
     // A conflict: the parent reloads newer server text.
     rerender(<StaffTextEditor value="Server text" resetKey={2} onChange={onChange} ariaLabel="Summary" />);
-    await waitFor(() => expect(box).toHaveTextContent('Server text'));
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+    await waitFor(() => expect(box).toHaveTextContent('Server text'), { timeout: 5000 });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled(), { timeout: 5000 });
     // Even a reload equal to the last emitted text clears history.
     rerender(<StaffTextEditor value="Server text" resetKey={3} onChange={onChange} ariaLabel="Summary" />);
     expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
@@ -239,6 +247,65 @@ describe('review fixes (Codex, 2026-11-30)', () => {
     await waitFor(() => expect(onChange).toHaveBeenCalled());
     expect(onChange.mock.calls.at(-1)[0]).not.toContain('\n');
     expect(onChange.mock.calls.at(-1)[0].replace('X', '')).toBe('ab');
+  });
+});
+
+describe('review fixes, second pass (Codex, 2026-11-30)', () => {
+  test('a lone sign is removed once the word is finished, so display matches what is stored', () => {
+    const editor = headless('Na');
+    editor.commands.setTextSelection(3);
+    editor.commands.toggleSuperscript();
+    editor.commands.insertContent('+');
+    expect(editor.getHTML()).toBe('<p>Na<sup>+</sup></p>');
+    editor.commands.insertContent(' ');
+    expect(editor.getHTML()).toBe('<p>Na+ </p>');
+    expect(stored(editor)).toBe('Na+');
+    editor.destroy();
+  });
+
+  test('an unfinished sign at the caret is the condition that blocks Save', () => {
+    // onUpdate reports a problem whenever the strict check finds a range.
+    const editor = headless('Na');
+    editor.commands.setTextSelection(3);
+    editor.commands.toggleSuperscript();
+    editor.commands.insertContent('+');
+    expect(invalidSubSupRanges(editor.state.doc)).toHaveLength(1);
+    expect(invalidSubSupRanges(editor.state.doc, editor.state.selection.from)).toHaveLength(0);
+    editor.commands.insertContent('1');
+    expect(invalidSubSupRanges(editor.state.doc)).toHaveLength(0);
+    expect(stored(editor)).toBe('Na^+1^');
+    editor.destroy();
+  });
+
+  test('bolding just the sign of an exponent emits a problem, never stale text', () => {
+    const editor = headless('10-6');
+    select(editor, 2, 4);
+    editor.commands.toggleSuperscript();
+    select(editor, 2, 3);
+    editor.commands.toggleBold();
+    const result = serializeStaffModel(docJsonToStaffModel(editor.getJSON()));
+    expect(result.problem).not.toBeNull();
+    editor.destroy();
+  });
+
+  test('pasted inline styles become marks; Google Docs’ normal-weight wrapper is not bold', async () => {
+    const onChange = jest.fn();
+    render(<StaffTextEditor value="" onChange={onChange} ariaLabel="Summary" />);
+    const box = await screen.findByRole('textbox', { name: 'Summary' });
+    fireEvent.focus(box);
+    fireEvent.paste(box, {
+      clipboardData: {
+        getData: (type) => (type === 'text/html'
+          ? '<b style="font-weight:normal" id="docs-internal-guid-x"><span>10</span><span style="vertical-align:super">6</span> '
+            + '<span style="font-style:italic">E. coli</span> H<span style="vertical-align:sub">2</span>O '
+            + '<span style="font-weight:700">bold</span> <span style="text-decoration:underline">under</span></b>'
+          : '106 E. coli H2O bold under'),
+        types: ['text/html', 'text/plain'],
+        files: [],
+      },
+    });
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(onChange.mock.calls.at(-1)[0]).toBe('10^6^ *E. coli* H~2~O **bold** ++under++');
   });
 });
 

@@ -22,6 +22,7 @@ import { EditorState, Plugin } from '@tiptap/pm/state';
 import { DOMParser as ProseMirrorDOMParser, Slice } from '@tiptap/pm/model';
 import {
   SUB_SUP_PENDING,
+  SUB_SUP_WORD,
   docJsonToStaffModel,
   parseStaffText,
   serializeStaffModel,
@@ -45,11 +46,13 @@ const STARTER_KIT_CONFIG = {
 
 /**
  * Ranges where subscript or superscript must be removed: on whitespace, and on
- * any word the format can't store. A word still being typed may end in a sign
- * (`-` before `6`, SUB_SUP_PENDING); if left as a lone sign it is stored
- * unmarked. Positions are ProseMirror document positions. Exported for tests.
+ * any word the format can't store. `pendingAt` is the caret position: a word
+ * ending exactly there may still be being typed (`-` before `6`), so it only
+ * has to match SUB_SUP_PENDING. Without `pendingAt` every word must be
+ * storable (SUB_SUP_WORD). Positions are ProseMirror document positions.
+ * Exported for tests.
  */
-export function invalidSubSupRanges(doc) {
+export function invalidSubSupRanges(doc, pendingAt = null) {
   const ranges = [];
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return true;
@@ -67,7 +70,9 @@ export function invalidSubSupRanges(doc) {
     for (const type of ['subscript', 'superscript']) {
       let word = [];
       const finish = () => {
-        if (word.length && !SUB_SUP_PENDING.test(word.map((c) => c.ch).join(''))) {
+        const text = word.map((c) => c.ch).join('');
+        const typing = word.length && word[word.length - 1].pos + 1 === pendingAt;
+        if (word.length && !(typing ? SUB_SUP_PENDING : SUB_SUP_WORD).test(text)) {
           ranges.push({ from: word[0].pos, to: word[word.length - 1].pos + 1, type });
         }
         word = [];
@@ -93,9 +98,12 @@ const SubSupGuard = Extension.create({
   name: 'staffSubSupGuard',
   addProseMirrorPlugins() {
     return [new Plugin({
+      // Runs on edits and on caret moves, so a sign left unfinished when the
+      // caret leaves the word is removed then.
       appendTransaction(transactions, _oldState, state) {
-        if (!transactions.some((tr) => tr.docChanged)) return null;
-        const ranges = invalidSubSupRanges(state.doc);
+        if (!transactions.some((tr) => tr.docChanged || tr.selectionSet)) return null;
+        const { selection } = state;
+        const ranges = invalidSubSupRanges(state.doc, selection.empty ? selection.from : null);
         if (!ranges.length) return null;
         const tr = state.tr;
         for (const { from, to, type } of ranges) tr.removeMark(from, to, state.schema.marks[type]);
@@ -168,6 +176,15 @@ export function sanitizeStaffPasteHtml(rawHtml) {
     if (tag === 'u' || tag === 'ins') next.underline = true;
     if (tag === 'sub' && !next.superscript) next.subscript = true;
     if (tag === 'sup' && !next.subscript) next.superscript = true;
+    // Word and Google Docs carry formatting in inline styles. Translate the
+    // five supported ones; Google Docs wraps everything in <b style="font-weight:normal">.
+    const style = String(node.getAttribute('style') || '').toLowerCase();
+    if (/font-weight\s*:\s*(bold|bolder|[6-9]00)\b/.test(style)) next.bold = true;
+    else if (/font-weight\s*:\s*(normal|lighter|[1-5]00)\b/.test(style)) next.bold = false;
+    if (/font-style\s*:\s*(italic|oblique)/.test(style)) next.italic = true;
+    if (/text-decoration[^;]*underline/.test(style)) next.underline = true;
+    if (/vertical-align\s*:\s*super/.test(style) && !next.subscript) next.superscript = true;
+    if (/vertical-align\s*:\s*sub\b/.test(style) && !next.superscript) next.subscript = true;
     Array.from(node.childNodes).forEach((child) => visit(child, next));
     if (block) flush();
   };
@@ -279,10 +296,17 @@ export default function StaffTextEditor({
     },
     onUpdate: ({ editor: current }) => {
       const result = serializeStaffModel(docJsonToStaffModel(current.getJSON()));
+      // A sign still being typed shows as superscript or subscript but would be
+      // stored plain: block Save until the word is finished or the caret leaves.
+      const unfinished = invalidSubSupRanges(current.state.doc).length > 0;
+      const problem = result.problem
+        || (unfinished ? 'Finish the superscript or subscript (a sign needs a letter or digit next to it).' : null);
       lastEmittedValue.current = result.text;
-      setProblem(result.problem);
-      if (onChangeRef.current) onChangeRef.current(result.text, { problem: result.problem });
+      setProblem(problem);
+      if (onChangeRef.current) onChangeRef.current(result.text, { problem });
     },
+    // The guard removes an unfinished sign when the caret leaves the word; that
+    // is a document change, so onUpdate runs and clears the problem.
   });
 
   // An echo of our own emit must not reset the caret. A server load (resetKey)

@@ -1,4 +1,6 @@
 import {
+  SUB_SUP_PENDING,
+  SUB_SUP_WORD,
   canonicalStaffText,
   docJsonToStaffModel,
   normalizeStaffModel,
@@ -227,6 +229,36 @@ describe('review fixes (Codex, 2026-11-30)', () => {
     expect(problem).toBeNull();
     expect(text.startsWith('++earlier words++')).toBe(true);
     expect(oneLine(text)[0]).toEqual(['earlier words', 'underline']);
+  });
+});
+
+describe('review fixes, second pass (Codex, 2026-11-30)', () => {
+  test('bold on just the sign of an exponent reports a problem instead of throwing', () => {
+    const result = store(model([['10'], ['-', ['superscript', 'bold']], ['6', ['superscript']]]));
+    expect(result.problem).not.toBeNull();
+  });
+
+  test('sub/sup word checks are linear on long near-misses', () => {
+    const nearMiss = `${'a1'.repeat(25000)}/`;
+    const started = Date.now();
+    expect(SUB_SUP_WORD.test(nearMiss)).toBe(false);
+    expect(SUB_SUP_PENDING.test(nearMiss)).toBe(false);
+    expect(Date.now() - started).toBeLessThan(200);
+    expect(SUB_SUP_WORD.test('n\u22121')).toBe(true);
+    expect(SUB_SUP_WORD.test('2+-3')).toBe(true);
+    expect(SUB_SUP_WORD.test('a+-+b')).toBe(false);
+    expect(SUB_SUP_PENDING.test('-')).toBe(true);
+    expect(SUB_SUP_PENDING.test('n\u2212')).toBe(true);
+  });
+
+  test('a crossing later on the line keeps underline on an earlier phrase with an italic change', () => {
+    const line = [
+      ['first', ['underline', 'italic']], [' words', ['underline']], [' then '],
+      ['alpha ', ['bold']], ['beta', ['bold', 'italic']], [' gamma', ['italic']],
+    ];
+    const { text, problem } = store(model(line));
+    expect(problem).toBeNull();
+    expect(oneLine(text).slice(0, 2)).toEqual([['first', 'italic+underline'], [' words', 'underline']]);
   });
 });
 

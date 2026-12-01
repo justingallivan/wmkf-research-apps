@@ -331,12 +331,35 @@ The editor is tested in a real Tiptap instance for:
      one-page summaries, and the 1,000,000-character column limit is far beyond
      real use.
 
+**Codex second pass, 2026-11-30 (needs-attention).** It confirmed fixes 1–8
+and found five more, all fixed:
+9. **Bolding only the sign of `10^-6^` crashed the serializer,** leaving the
+   previous draft in the form. A run that is only part of a word now reports a
+   problem. The serializer never throws; a crash becomes a problem that blocks
+   Save.
+10. **The sub/sup word patterns could backtrack exponentially.** They are now
+    linear: letters/digits and signs alternate in separate blocks.
+11. **A lone sign stayed superscript after the word ended.** The pending
+    exception now applies only to the word at the caret. The guard reruns when
+    the caret moves, and an unfinished sign at the caret reports a problem, so
+    Save is blocked until the word is finished.
+12. **Lifting still removed unrelated underline.** Lifting now removes only the
+    marks that open or close at that space. A second step lifts bold and italic,
+    which are invisible on a space, at style changes. Lifting every space is the
+    final step.
+13. **Pasting from Word or Google Docs lost formatting set by inline styles.**
+    Inline styles for bold, italic, underline, superscript and subscript now
+    become marks. Google Docs' `<b style="font-weight:normal">` wrapper is not
+    treated as bold.
+
+Verified after the fixes: the full unit suite (28,012 tests), `check:types` and
+`next build`.
+
 **Still to review with Codex:**
 - the star-run rule;
 - the wider sub and sup rule;
 - the serializer fallbacks;
-- the formatted AI draft rationale;
-- the fixes above.
+- a final check of fixes 9–13.
 
 ## Owner decisions (2026-11-30, continued)
 

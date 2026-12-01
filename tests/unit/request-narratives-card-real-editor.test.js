@@ -15,6 +15,13 @@ jest.mock('../../shared/components/Layout', () => ({
 const first = { success: true, requestId: 'a', canEdit: true, version: 'W/"1"', lay_abstract: 'Original text' };
 const newer = { ...first, version: 'W/"2"', lay_abstract: 'Colleague text' };
 
+// jsdom has no layout; Tiptap's deferred focus asks a Range for rectangles.
+beforeAll(() => {
+  const rect = { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 };
+  if (!Range.prototype.getClientRects) Range.prototype.getClientRects = () => [];
+  if (!Range.prototype.getBoundingClientRect) Range.prototype.getBoundingClientRect = () => rect;
+});
+
 beforeEach(() => {
   jest.resetAllMocks();
   useRouter.mockReturnValue({ events: { on: jest.fn(), off: jest.fn(), emit: jest.fn() }, beforePopState: jest.fn() });
