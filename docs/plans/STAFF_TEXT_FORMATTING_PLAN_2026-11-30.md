@@ -306,11 +306,37 @@ The editor is tested in a real Tiptap instance for:
 - `check:types`;
 - `next build`.
 
-**Codex has not yet reviewed:**
+**Codex code review, 2026-11-30 (needs-attention): eight findings, all fixed.**
+1. **Copying Claude's draft lost an exponent.** `10^n^^−1^` was flattened to
+   baseline text. Back-to-back atoms now form one storable word
+   (`SUB_SUP_WORD`), stored as several atoms.
+2. **Undo after a conflict reload restored the discarded draft.** Every server
+   load now passes a new `resetKey`, which reseeds the editor and clears its
+   undo history. There is a real-editor card test
+   (`tests/unit/request-narratives-card-real-editor.test.js`).
+3. **An untouched rationale with stored edge whitespace looked changed.** Both
+   sides are now trimmed before comparing (this predated the branch).
+4. **The last resort removed unrelated underline.** Marks are now lifted only
+   at the space where they change; lifting every space is the final step.
+5. **Typing `-6` in superscript dropped the superscript.** The live guard allows
+   a sign still being typed (`SUB_SUP_PENDING`). A lone sign left on its own is
+   stored unmarked.
+6. **A nested repeat of a mark (`*outer *inner* tail*`) ended the outer span.**
+   The parser now counts depth per mark.
+7. **Dropping text mid-sentence split the paragraph.** The dropped slice is
+   opened and placed inside the paragraph.
+8. **Large fields re-parsed on every render.** The initial content is now parsed
+   once.
+   - Serializing on each keystroke still costs O(n). It is accepted: these are
+     one-page summaries, and the 1,000,000-character column limit is far beyond
+     real use.
+
+**Still to review with Codex:**
 - the star-run rule;
 - the wider sub and sup rule;
 - the serializer fallbacks;
-- the formatted AI draft rationale.
+- the formatted AI draft rationale;
+- the fixes above.
 
 ## Owner decisions (2026-11-30, continued)
 

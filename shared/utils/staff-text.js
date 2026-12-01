@@ -25,9 +25,10 @@
  * { text, marks } and marks is a sorted subset of MARKS. The serializer
  * canonicalizes, encodes with minimal escaping, and proves each line by
  * re-parsing it. A line that fails is re-encoded with every literal escaped,
- * then with every mark closed at each change of formatting, then (last resort)
- * with bold/italic/underline lifted off the spaces between words; a line that
- * still fails is reported as a problem instead of being stored.
+ * then with every mark closed at each change of formatting, then with
+ * bold/italic/underline lifted off the space where they change (last resort:
+ * off every space on the line); a line that still fails is reported as a
+ * problem instead of being stored.
  *
  * Pure and dependency-free: safe for the browser, the server and Jest.
  */
@@ -37,7 +38,17 @@ const MARK_RANK = Object.fromEntries(MARKS.map((mark, index) => [mark, index]));
 const NESTED = ['bold', 'italic', 'underline'];
 const SPECIAL = new Set(['\\', '*', '+', '~', '^']);
 const SIGN = '[+\\-−]';
-export const SUB_SUP_CONTENT = new RegExp(`^${SIGN}?[\\p{L}\\p{N}]+${SIGN}?$`, 'u');
+const PIECE = `${SIGN}?[\\p{L}\\p{N}]+${SIGN}?`;
+/** One stored sub/sup atom's content. */
+export const SUB_SUP_CONTENT = new RegExp(`^${PIECE}$`, 'u');
+/**
+ * A sub/sup word the format can store: one or more atoms back to back
+ * (`10^n^^−1^` is the word "n−1", stored as two atoms).
+ */
+export const SUB_SUP_WORD = new RegExp(`^(?:${PIECE})+$`, 'u');
+/** SUB_SUP_WORD, or one still being typed: a lone sign, or a word ending in a second sign. */
+export const SUB_SUP_PENDING = new RegExp(`^(?:${PIECE})*${SIGN}?$`, 'u');
+const PIECES = new RegExp(PIECE, 'gu');
 const ATOM = {
   '^': { mark: 'superscript', pattern: new RegExp(`^\\^(${SIGN}?[\\p{L}\\p{N}]+${SIGN}?)\\^`, 'u') },
   '~': { mark: 'subscript', pattern: new RegExp(`^~(${SIGN}?[\\p{L}\\p{N}]+${SIGN}?)~`, 'u') },
@@ -131,24 +142,26 @@ function parseLine(src) {
     action.unmatched = true;
   }
 
-  // Pass 3: walk with the active mark set.
-  const active = new Set();
+  // Pass 3: walk with a depth per mark, so a nested repeat of the same mark
+  // (`*outer *inner* tail*`) doesn't end the outer span.
+  const depth = new Map();
+  const active = () => [...depth.keys()].filter((mark) => depth.get(mark) > 0);
   const chars = [];
   const pushText = (text, marks) => {
     for (const ch of text) chars.push({ ch, marks });
   };
   for (const item of items) {
-    if (item.kind === 'char') pushText(item.text, [...active]);
-    else if (item.kind === 'atom') pushText(item.text, [...active, item.mark]);
+    if (item.kind === 'char') pushText(item.text, active());
+    else if (item.kind === 'atom') pushText(item.text, [...active(), item.mark]);
     else {
       for (const action of item.actions) {
-        if (action.close) active.delete(action.close);
+        if (action.close) depth.set(action.close, depth.get(action.close) - 1);
       }
-      pushText(item.literal, [...active]);
+      pushText(item.literal, active());
       for (const action of item.actions) {
         if (!action.open) continue;
-        if (action.unmatched) pushText(action.text, [...active]);
-        else active.add(action.open);
+        if (action.unmatched) pushText(action.text, active());
+        else depth.set(action.open, (depth.get(action.open) || 0) + 1);
       }
     }
   }
@@ -214,7 +227,7 @@ function trimEdges(model) {
  * - marks outside MARKS dropped; subscript wins over superscript on one char;
  * - bold/italic/underline never start or end on whitespace;
  * - sub/sup never cover whitespace, and each covered word must match
- *   SUB_SUP_CONTENT, otherwise it loses the mark;
+ *   SUB_SUP_WORD, otherwise it loses the mark;
  * - whitespace-only lines become paragraph breaks; empty paragraphs and the
  *   field's leading and trailing whitespace are removed.
  */
@@ -270,7 +283,7 @@ function normalizeLine(runs) {
       const finishWord = (wordEnd) => {
         if (wordStart < 0) return;
         const word = chars.slice(wordStart, wordEnd).map((char) => char.ch).join('');
-        if (!SUB_SUP_CONTENT.test(word)) {
+        if (!SUB_SUP_WORD.test(word)) {
           for (let k = wordStart; k < wordEnd; k += 1) chars[k].marks.delete(mark);
         }
         wordStart = -1;
@@ -337,8 +350,10 @@ function encodeLine(runs, full, flat) {
       stack.push(mark);
       out += delimiter[mark];
     }
-    if (run.marks.includes('subscript')) out += `~${run.text}~`;
-    else if (run.marks.includes('superscript')) out += `^${run.text}^`;
+    // A sub/sup run is stored as back-to-back atoms (normalization guarantees
+    // it splits; `n−1` becomes `^n−^^1^`).
+    if (run.marks.includes('subscript')) out += run.text.match(PIECES).map((piece) => `~${piece}~`).join('');
+    else if (run.marks.includes('superscript')) out += run.text.match(PIECES).map((piece) => `^${piece}^`).join('');
     else {
       const next = runs[index + 1];
       const nextChar = next ? (next.marks.length ? '*' : next.text[0]) : undefined;
@@ -353,14 +368,52 @@ function encodeLine(runs, full, flat) {
 // shared nesting read best in Dynamics, so they come first.
 const ENCODINGS = [[false, false], [true, false], [false, true], [true, true]];
 
-// Last resort when no encoding re-parses: bold, italic and underline leave the
-// whitespace between words, so every marked span starts and ends on a
-// non-space. Invisible for bold and italic; underline shows gaps between words.
+const nestedKey = (run) => run.marks.filter((mark) => NESTED.includes(mark)).join();
+
+// Fallback when no encoding re-parses: where bold/italic/underline change at a
+// space, lift those marks off the space at that boundary only, so delimiters
+// sit next to non-spaces. Spaces elsewhere keep their marks. Invisible for bold
+// and italic; an underline shows a gap at that one space.
+function liftBoundaryWhitespace(runs) {
+  const out = [];
+  runs.forEach((run, index) => {
+    if (!nestedKey(run)) {
+      out.push(run);
+      return;
+    }
+    const bare = run.marks.filter((mark) => !NESTED.includes(mark));
+    let { text } = run;
+    let lead = '';
+    let trail = '';
+    if (index === 0 || nestedKey(runs[index - 1]) !== nestedKey(run)) {
+      [lead] = text.match(/^\s*/u);
+      text = text.slice(lead.length);
+    }
+    if (index === runs.length - 1 || nestedKey(runs[index + 1]) !== nestedKey(run)) {
+      [trail] = text.match(/\s*$/u);
+      text = text.slice(0, text.length - trail.length);
+    }
+    if (lead) out.push({ text: lead, marks: bare });
+    if (text) out.push({ text, marks: run.marks });
+    if (trail) out.push({ text: trail, marks: bare });
+  });
+  return charsToRuns(runsToChars(out));
+}
+
+// Last resort: lift bold/italic/underline off every space on the line.
 function unmarkNestedWhitespace(runs) {
   const chars = runsToChars(runs).map(({ ch, marks }) => ({
     ch, marks: isSpace(ch) ? marks.filter((mark) => !NESTED.includes(mark)) : marks,
   }));
   return charsToRuns(chars);
+}
+
+function encodeExactly(runs) {
+  for (const [full, flat] of ENCODINGS) {
+    const encoded = encodeLine(runs, full, flat);
+    if (sameLine(parseLine(encoded), runs)) return encoded;
+  }
+  return null;
 }
 
 /**
@@ -372,15 +425,18 @@ export function serializeStaffModel(model) {
   const canonical = normalizeStaffModel(model);
   let problem = null;
   const paragraphs = canonical.paragraphs.map((lines) => lines.map((runs) => {
-    for (const [full, flat] of ENCODINGS) {
-      const encoded = encodeLine(runs, full, flat);
-      if (sameLine(parseLine(encoded), runs)) return encoded;
+    let candidate = runs;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const encoded = encodeExactly(candidate);
+      if (encoded !== null) return encoded;
+      const lifted = liftBoundaryWhitespace(candidate);
+      if (sameLine(lifted, candidate)) break;
+      candidate = lifted;
     }
-    const split = unmarkNestedWhitespace(runs);
-    const encoded = encodeLine(split, true, true);
-    if (sameLine(parseLine(encoded), split)) return encoded;
+    const encoded = encodeExactly(unmarkNestedWhitespace(candidate));
+    if (encoded !== null) return encoded;
     problem = 'Some formatting in this text can’t be saved. Remove it and try again.';
-    return encoded;
+    return encodeLine(unmarkNestedWhitespace(candidate), true, true);
   }).join('\n'));
   return { text: paragraphs.join('\n\n'), problem };
 }

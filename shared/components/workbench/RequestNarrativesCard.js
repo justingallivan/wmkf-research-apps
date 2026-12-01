@@ -55,6 +55,8 @@ function NarrativeEditor({ requestId, readFirst }) {
   const [needsReload, setNeedsReload] = useState(false);
   // Per-field formatting the editor reports it can't store; blocks Save.
   const [problems, setProblems] = useState({});
+  // Bumped on every load from the server; the editors reseed and clear undo.
+  const [loadCount, setLoadCount] = useState(0);
   const generation = useRef(0);
   const pending = useRef(false);
   const url = `/api/workbench/request-narratives?requestId=${encodeURIComponent(requestId)}`;
@@ -63,7 +65,7 @@ function NarrativeEditor({ requestId, readFirst }) {
     const token = ++generation.current;
     requestJson(url).then(data => {
       if (token !== generation.current) return;
-      setSaved(data); setDraft(textValues(data));
+      setSaved(data); setDraft(textValues(data)); setLoadCount(count => count + 1);
     }).catch(failure => {
       if (token === generation.current) setError(failure.message);
     });
@@ -122,7 +124,7 @@ function NarrativeEditor({ requestId, readFirst }) {
     try {
       const data = await requestJson(url);
       if (token !== generation.current) return;
-      setSaved(data); setDraft(textValues(data)); setProblems({}); setError(''); setNotice(''); setNeedsReload(false);
+      setSaved(data); setDraft(textValues(data)); setProblems({}); setLoadCount(count => count + 1); setError(''); setNotice(''); setNeedsReload(false);
       if (closeEditor) setEditing(false);
     } catch (failure) {
       if (token === generation.current) setError(failure.message);
@@ -148,7 +150,7 @@ function NarrativeEditor({ requestId, readFirst }) {
       try {
         const data = await requestJson(url);
         if (token !== generation.current) return;
-        setSaved(data); setDraft(textValues(data)); setProblems({}); setNeedsReload(false);
+        setSaved(data); setDraft(textValues(data)); setProblems({}); setLoadCount(count => count + 1); setNeedsReload(false);
         if (readFirst) setEditing(false);
       } catch {
         if (token === generation.current) setError('Saved, but the latest text could not be reloaded. Reload before editing again.');
@@ -196,7 +198,7 @@ function NarrativeEditor({ requestId, readFirst }) {
         {fieldKeys(saved).map(key => { const field = REQUEST_NARRATIVE_FIELDS[key]; return <div key={key}>
           <p className="block text-sm font-medium text-gray-900">{field.label}</p>
           <div className="mt-1">{saved.canEdit ? <StaffTextEditor
-            value={draft[key]} disabled={busy} readOnly={needsReload} maxLength={field.maxLength}
+            value={draft[key]} resetKey={loadCount} disabled={busy} readOnly={needsReload} maxLength={field.maxLength}
             ariaLabel={field.label} toolbarLabel={`${field.label} formatting`}
             onChange={(text, { problem } = {}) => {
               setDraft(current => ({ ...current, [key]: text }));

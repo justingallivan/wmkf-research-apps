@@ -23,6 +23,8 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
   const [saved, setSaved] = useState(false);
   // Formatting the editor reports it can't store; blocks Save.
   const [rationaleProblem, setRationaleProblem] = useState(null);
+  // Bumped on every load from the server; the editor reseeds and clears undo.
+  const [loadCount, setLoadCount] = useState(0);
   const generation = useRef(0);
   const inFlight = useRef(false);
   async function load() {
@@ -31,7 +33,7 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
     try {
       const result = await read(requestId);
       if (current !== generation.current) return;
-      setRecord(result); setDraft(result); setRationaleProblem(null);
+      setRecord(result); setDraft(result); setRationaleProblem(null); setLoadCount(count => count + 1);
     } catch (failure) {
       if (current === generation.current) setError(failure.message);
     } finally {
@@ -47,8 +49,10 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
   function change(key, value) {
     setDraft(previous => ({ ...previous, [key]: value })); setSaved(false);
   }
+  // Both sides trimmed: the server trims on save, so stored edge whitespace
+  // alone must not make an untouched rationale look changed.
   const dirty = record && draft && (draft.decision !== record.decision || (draft.decision === 'yes'
-    ? draft.rationale.trim() !== record.rationale
+    ? draft.rationale.trim() !== (record.rationale ?? '').trim()
     : draft.reason !== record.reason || (draft.reason === OTHER_TRIAGE_REASON && draft.notes !== record.notes)));
   const valid = draft?.decision === 'yes' ? draft.rationale.length <= 10000 && !rationaleProblem : draft?.decision === 'no'
     && record.options.some(option => option.value === draft.reason && option.available)
@@ -78,6 +82,7 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
         return submitted.includes(key) ? updated[key] !== expected : draft[key] !== record[key] && updated[key] !== record[key];
       });
       setRecord({ ...updated, version: conflict ? null : updated.version });
+      if (!conflict) setLoadCount(count => count + 1);
       if (!conflict) setDraft(previous => ({ ...previous, ...Object.fromEntries(keys.filter(key => submitted.includes(key) || draft[key] === record[key]).map(key => [key, updated[key]])) }));
       setSaved(!conflict);
       if (conflict) setError('The saved assessment changed. Your unsaved drafts remain here; reload the saved assessment before saving again.');
@@ -105,7 +110,7 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
         <h3 className="text-lg font-semibold">Staff rationale</h3>
         <p id="assessment-guidance" className="text-sm text-gray-600">Describe the strengths of this proposal and any questions staff should carry forward.</p>
         {canManage ? <>
-          <StaffTextEditor value={draft.rationale} disabled={busy} maxLength={10000}
+          <StaffTextEditor value={draft.rationale} resetKey={loadCount} disabled={busy} maxLength={10000}
             ariaLabel="Staff rationale" describedBy="assessment-guidance" toolbarLabel="Staff rationale formatting"
             onChange={(text, { problem } = {}) => { change('rationale', text); setRationaleProblem(problem || null); }} />
           <RationaleWordCount text={draft.rationale} />

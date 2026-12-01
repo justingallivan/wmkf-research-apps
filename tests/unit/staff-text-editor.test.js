@@ -57,13 +57,13 @@ describe('editor rules (headless Tiptap)', () => {
   });
 
   test('superscript is lifted off a word the format cannot store, as soon as it is applied', () => {
-    const editor = headless('n+1 and 10-6');
+    const editor = headless('1/2 and 10-6');
     select(editor, 0, 3);
     editor.commands.toggleSuperscript();
-    expect(editor.getHTML()).toBe('<p>n+1 and 10-6</p>');
+    expect(editor.getHTML()).toBe('<p>1/2 and 10-6</p>');
     select(editor, 10, 12);
     editor.commands.toggleSuperscript();
-    expect(stored(editor)).toBe('n+1 and 10^-6^');
+    expect(stored(editor)).toBe('1/2 and 10^-6^');
     editor.destroy();
   });
 
@@ -195,3 +195,50 @@ describe('StaffTextEditor component', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('2 characters over the 6 character limit (formatting counts)');
   });
 });
+
+describe('review fixes (Codex, 2026-11-30)', () => {
+  test('typing a negative exponent key by key keeps it superscript', () => {
+    const editor = headless('10');
+    editor.commands.setTextSelection(3);
+    editor.commands.toggleSuperscript();
+    for (const ch of '-6') editor.commands.insertContent(ch);
+    expect(stored(editor)).toBe('10^-6^');
+    editor.destroy();
+  });
+
+  test('a server reload clears undo, so Undo cannot bring back the discarded draft', async () => {
+    const onChange = jest.fn();
+    const { rerender } = render(<StaffTextEditor value="Original" resetKey={1} onChange={onChange} ariaLabel="Summary" />);
+    const box = await screen.findByRole('textbox', { name: 'Summary' });
+    fireEvent.focus(box);
+    fireEvent.keyDown(box, { key: 'a', code: 'KeyA', ctrlKey: true });
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Bold' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('**Original**', { problem: null }));
+    // A conflict: the parent reloads newer server text.
+    rerender(<StaffTextEditor value="Server text" resetKey={2} onChange={onChange} ariaLabel="Summary" />);
+    await waitFor(() => expect(box).toHaveTextContent('Server text'));
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+    // Even a reload equal to the last emitted text clears history.
+    rerender(<StaffTextEditor value="Server text" resetKey={3} onChange={onChange} ariaLabel="Summary" />);
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  });
+
+  test('dropping plain text mid-word stays in the paragraph', async () => {
+    const onChange = jest.fn();
+    render(<StaffTextEditor value="ab" onChange={onChange} ariaLabel="Summary" />);
+    const box = await screen.findByRole('textbox', { name: 'Summary' });
+    // jsdom has no layout; ProseMirror's drop handling asks for the element.
+    const originalElementFromPoint = document.elementFromPoint;
+    document.elementFromPoint = () => box;
+    fireEvent.drop(box, {
+      clientX: 0, clientY: 0,
+      dataTransfer: { getData: (type) => (type === 'text/plain' ? 'X' : ''), types: ['text/plain'], files: [] },
+    });
+    document.elementFromPoint = originalElementFromPoint;
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(onChange.mock.calls.at(-1)[0]).not.toContain('\n');
+    expect(onChange.mock.calls.at(-1)[0].replace('X', '')).toBe('ab');
+  });
+});
+

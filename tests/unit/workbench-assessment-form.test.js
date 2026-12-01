@@ -138,4 +138,10 @@ it('shows a saved rationale with its formatting to readers who can’t edit', as
   render(<AssessmentForm requestId="request" canManage={false} onSaved={onSaved} />);
   expect((await screen.findByText('in vivo')).tagName).toBe('EM');
 });
+it('an untouched rationale with stored edge whitespace is not dirty', async () => {
+  requestJson.mockResolvedValue({ ...record, decision: 'yes', rationale: 'Prior text ' });
+  render(<AssessmentForm requestId="request" canManage onSaved={onSaved} />);
+  await screen.findByRole('combobox', { name: 'Scoring decision' });
+  expect(screen.getByRole('button', { name: 'Save assessment' })).toBeDisabled();
+});
 

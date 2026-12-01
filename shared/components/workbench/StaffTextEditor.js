@@ -18,10 +18,10 @@ import { Extension } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
-import { Plugin } from '@tiptap/pm/state';
-import { DOMParser as ProseMirrorDOMParser } from '@tiptap/pm/model';
+import { EditorState, Plugin } from '@tiptap/pm/state';
+import { DOMParser as ProseMirrorDOMParser, Slice } from '@tiptap/pm/model';
 import {
-  SUB_SUP_CONTENT,
+  SUB_SUP_PENDING,
   docJsonToStaffModel,
   parseStaffText,
   serializeStaffModel,
@@ -45,8 +45,9 @@ const STARTER_KIT_CONFIG = {
 
 /**
  * Ranges where subscript or superscript must be removed: on whitespace, and on
- * any word the format can't store (SUB_SUP_CONTENT). Positions are ProseMirror
- * document positions. Exported for tests.
+ * any word the format can't store. A word still being typed may end in a sign
+ * (`-` before `6`, SUB_SUP_PENDING); if left as a lone sign it is stored
+ * unmarked. Positions are ProseMirror document positions. Exported for tests.
  */
 export function invalidSubSupRanges(doc) {
   const ranges = [];
@@ -66,7 +67,7 @@ export function invalidSubSupRanges(doc) {
     for (const type of ['subscript', 'superscript']) {
       let word = [];
       const finish = () => {
-        if (word.length && !SUB_SUP_CONTENT.test(word.map((c) => c.ch).join(''))) {
+        if (word.length && !SUB_SUP_PENDING.test(word.map((c) => c.ch).join(''))) {
           ranges.push({ from: word[0].pos, to: word[word.length - 1].pos + 1, type });
         }
         word = [];
@@ -190,13 +191,26 @@ function insertExternalDrop(view, event) {
   } catch {
     // Non-layout environments can't resolve coordinates; use the selection.
   }
-  const position = coordinates?.pos ?? view.state.selection.from;
-  view.dispatch(view.state.tr.replaceWith(position, position, slice.content).scrollIntoView());
+  // A drop point between blocks (or unresolvable) falls back to the selection,
+  // so dropped text always lands inside a paragraph.
+  let position = coordinates?.pos ?? view.state.selection.from;
+  if (!view.state.doc.resolve(position).parent.isTextblock) position = view.state.selection.from;
+  // Open the parsed paragraphs (maxOpen) so dropped words join the surrounding
+  // paragraph instead of becoming paragraphs of their own.
+  view.dispatch(view.state.tr.replaceRange(position, position, Slice.maxOpen(slice.content)).scrollIntoView());
   event.preventDefault();
   return true;
 }
 
 const docFor = (value) => staffModelToDocJson(parseStaffText(value));
+
+// Replace the content and start a fresh undo history, so Undo can't bring back
+// a draft the staff member discarded by reloading.
+function reseed(editor, value) {
+  editor.commands.setContent(docFor(value), { emitUpdate: false });
+  const { state } = editor;
+  editor.view.updateState(EditorState.create({ doc: state.doc, plugins: state.plugins }));
+}
 
 function ToolbarButton({ onClick, active, disabled, label, children }) {
   const pressed = typeof active === 'boolean' ? { 'aria-pressed': active } : {};
@@ -228,8 +242,15 @@ export default function StaffTextEditor({
   describedBy,
   maxLength,
   toolbarLabel = 'Text formatting',
+  // Change on every load from the server (even one equal to the draft) to
+  // reseed the editor and clear its undo history.
+  resetKey,
 }) {
   const lastExternalValue = useRef(value);
+  const lastResetKey = useRef(resetKey);
+  // Parsed once for the first render; later values arrive through reseed().
+  const initialContent = useRef(null);
+  if (initialContent.current === null) initialContent.current = docFor(value);
   const lastEmittedValue = useRef(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -238,7 +259,7 @@ export default function StaffTextEditor({
 
   const editor = useEditor({
     extensions: STAFF_TEXT_EXTENSIONS,
-    content: docFor(value),
+    content: initialContent.current,
     editable: !locked,
     immediatelyRender: false,
     // The toolbar reads isActive()/can() during render.
@@ -264,10 +285,19 @@ export default function StaffTextEditor({
     },
   });
 
-  // An echo of our own emit must not reset the caret. A genuinely new value
-  // (reload, "Start from Claude's draft") reseeds without emitting an update.
+  // An echo of our own emit must not reset the caret. A server load (resetKey)
+  // or a genuinely new value ("Start from Claude's draft") reseeds without
+  // emitting an update and clears the undo history.
   useEffect(() => {
     if (!editor) return;
+    if (resetKey !== lastResetKey.current) {
+      lastResetKey.current = resetKey;
+      lastExternalValue.current = value;
+      lastEmittedValue.current = null;
+      setProblem(null);
+      reseed(editor, value);
+      return;
+    }
     if (value === lastEmittedValue.current) {
       lastExternalValue.current = value;
       return;
@@ -276,8 +306,8 @@ export default function StaffTextEditor({
     lastExternalValue.current = value;
     lastEmittedValue.current = null;
     setProblem(null);
-    editor.commands.setContent(docFor(value), { emitUpdate: false });
-  }, [editor, value]);
+    reseed(editor, value);
+  }, [editor, value, resetKey]);
 
   useEffect(() => {
     if (editor) editor.setEditable(!locked, false);

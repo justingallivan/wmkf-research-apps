@@ -107,7 +107,10 @@ describe('serialize', () => {
 
   test('sub/sup never covers whitespace or unstorable words', () => {
     expect(store(model([['x'], ['2 mol', ['subscript']]])).text).toBe('x~2~ ~mol~');
-    expect(store(model([['n'], ['n+1', ['superscript']]])).text).toBe('nn+1');
+    expect(store(model([['x'], ['1/2', ['superscript']]])).text).toBe('x1/2');
+    // Back-to-back atoms make one word: n−1 stores as two atoms and reloads whole.
+    expect(store(model([['10'], ['n\u22121', ['superscript']]])).text).toBe('10^n\u2212^^1^');
+    expect(oneLine('10^n\u2212^^1^')).toEqual([['10', ''], ['n\u22121', 'superscript']]);
     expect(store(model([['10'], ['-6', ['superscript']]])).text).toBe('10^-6^');
   });
 
@@ -201,3 +204,29 @@ describe('serialize: randomized round trip', () => {
     expect(lifted).toBeLessThan(150);
   });
 });
+
+describe('review fixes (Codex, 2026-11-30)', () => {
+  test('Claude’s draft with adjacent atoms keeps its exponent when copied', () => {
+    expect(canonicalStaffText('10^n^^\u22121^')).toBe('10^n\u2212^^1^');
+    expect(staffTextToPlain(canonicalStaffText('10^n^^\u22121^'))).toBe('10n\u22121');
+    expect(oneLine(canonicalStaffText('10^n^^\u22121^'))).toEqual([['10', ''], ['n\u22121', 'superscript']]);
+  });
+
+  test('a nested repeat of the same mark does not end the outer span', () => {
+    expect(oneLine('*outer *inner* tail*')).toEqual([['outer inner tail', 'italic']]);
+    expect(oneLine('**a **b** c**')).toEqual([['a b c', 'bold']]);
+    expect(oneLine('++a ++b++ c++')).toEqual([['a b c', 'underline']]);
+  });
+
+  test('the boundary fallback leaves unrelated underlining on the line alone', () => {
+    const line = [
+      ['earlier words', ['underline']], [' then '],
+      ['alpha ', ['bold']], ['beta', ['bold', 'italic']], [' gamma', ['italic']],
+    ];
+    const { text, problem } = store(model(line));
+    expect(problem).toBeNull();
+    expect(text.startsWith('++earlier words++')).toBe(true);
+    expect(oneLine(text)[0]).toEqual(['earlier words', 'underline']);
+  });
+});
+
