@@ -1,6 +1,6 @@
 # Staff text formatting — plan (2026-11-30)
 
-Status: **built on branch `claude/staff-text-formatting`, not deployed; three Codex code reviews addressed; rehearsal on 1003544 pending.** Owner decisions A and B made 2026-11-30. Section 6 lists where the build differs from the reviewed plan. Owner: Justin. Author:
+Status: **built on branch `claude/staff-text-formatting`, not deployed; three Codex code reviews addressed; rehearsed on 1003544 (2026-11-30, PASS); merge awaits the owner.** Owner decisions A and B made 2026-11-30. Section 6 lists where the build differs from the reviewed plan. Owner: Justin. Author:
 Claude, branch `claude/staff-text-formatting`.
 
 ## Why
@@ -253,6 +253,27 @@ The editor is tested in a real Tiptap instance for:
    - check the display after reload;
    - make a stale save, which must return 409;
    - restore the originals and compare.
+   - **Done 2026-11-30 (owner at the keyboard, PASS).**
+     - **Setup:** local app on `localhost:3000` against production Dynamics,
+       with `DATAVERSE_ALLOW_PROD_READS=yes`,
+       `DYNAMICS_IMPERSONATION_ENABLED=true`, and a `DATAVERSE_REHEARSAL_GRANT`
+       for PATCH on 1003544's `akoya_requests` record only, valid for 3 hours.
+     - **Before values:** recorded with the owner-run
+       `scripts/probe-staff-text-values.cjs`: 1,184 / 787 / 1,262 characters,
+       Staff rationale empty, AI draft 575.
+     - **Edit:** in a real browser, the owner applied italic, underline and
+       bold, then typed `10`, superscript `-6`, then `. Next`. They also typed a
+       `1,2` citation, H₂O, `2*3*4`, `*word*`, and overlapping bold and italic.
+       The stored Executive Summary held `*unknown*`, `++transitions++`,
+       `**responded**`, `10^-6^. Next`, `^1,2^`, `H~2~O`, `2\*3\*4`,
+       `\*word\*` and `***This*** **is a** *test*.`; the owner confirmed the last
+       is as intended. The other fields were unchanged.
+     - **Restore:** after pasting the original back, all five fields matched
+       the before values (same lengths, and the Executive Summary text
+       identical).
+     - **Not exercised:** pasting from Word or Google Docs (covered by jsdom
+       tests only), and the stale-save 409 (the card's unchanged logic, covered
+       by tests).
 5. **Staff rationale.**
    - **Where it can run.** Its route opens on a production deployment, or
      locally only against a sandbox target with its flag set
