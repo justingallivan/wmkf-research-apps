@@ -4,7 +4,7 @@
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-let routeId = 'request-a';
+let routeId = '0a0a0a0a-0000-4000-8000-00000000000a';
 let tabName = 'overview';
 const pending = new Map();
 
@@ -58,7 +58,7 @@ jest.mock('../../shared/components/workbench/FinalWriteupTab', () => function Ta
 import { WorkbenchRequest } from '../../pages/workbench/[requestId]';
 
 beforeEach(() => {
-  routeId = 'request-a';
+  routeId = '0a0a0a0a-0000-4000-8000-00000000000a';
   tabName = 'overview';
   pending.clear();
   global.fetch = jest.fn((url) => new Promise((resolve) => pending.set(String(url), resolve)));
@@ -67,48 +67,76 @@ beforeEach(() => {
 test('hides the prior request context synchronously when the route changes', async () => {
   const view = render(<WorkbenchRequest />);
   await act(async () => {
-    pending.get('/api/workbench/resolve-request?requestId=request-a')({
+    pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')({
       ok: true,
-      json: async () => ({ success: true, requestId: 'REQUEST-A', title: 'Request A' }),
+      json: async () => ({ success: true, requestId: '0A0A0A0A-0000-4000-8000-00000000000A', title: 'Request A' }),
     });
   });
-  await waitFor(() => expect(screen.getByTestId('overview')).toHaveAttribute('data-context', 'REQUEST-A'));
+  await waitFor(() => expect(screen.getByTestId('overview')).toHaveAttribute('data-context', '0A0A0A0A-0000-4000-8000-00000000000A'));
 
-  routeId = 'request-b';
+  routeId = '0b0b0b0b-0000-4000-8000-00000000000b';
   view.rerender(<WorkbenchRequest />);
   expect(screen.getByTestId('overview')).toHaveAttribute('data-context', '');
   expect(screen.getByTestId('overview')).toHaveAttribute('data-title', '');
 });
 
+test('a request number in the link shows one plain message and loads nothing', async () => {
+  routeId = '1003544';
+  const view = render(<WorkbenchRequest />);
+  expect(screen.getByText('This link doesn’t open a request.')).toBeInTheDocument();
+  expect(screen.getByText('Go to the Workbench')).toBeInTheDocument();
+  expect(screen.queryByTestId('overview')).not.toBeInTheDocument();
+  expect(screen.queryByRole('navigation', { name: 'Request sections' })).not.toBeInTheDocument();
+  expect(screen.queryByText(/GUID/)).not.toBeInTheDocument();
+  expect(global.fetch).not.toHaveBeenCalled();
+
+  // Following a real app link afterwards loads the request as usual.
+  routeId = '0a0a0a0a-0000-4000-8000-00000000000a';
+  view.rerender(<WorkbenchRequest />);
+  expect(screen.queryByText('This link doesn’t open a request.')).not.toBeInTheDocument();
+  expect(pending.has('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')).toBe(true);
+});
+
+test('a record id with surrounding spaces shows the same message and loads nothing', () => {
+  for (const padded of [' 0a0a0a0a-0000-4000-8000-00000000000a', '0a0a0a0a-0000-4000-8000-00000000000a ']) {
+    routeId = padded;
+    const view = render(<WorkbenchRequest />);
+    expect(screen.getByText('This link doesn’t open a request.')).toBeInTheDocument();
+    expect(screen.queryByTestId('overview')).not.toBeInTheDocument();
+    view.unmount();
+  }
+  expect(global.fetch).not.toHaveBeenCalled();
+});
+
 test('does not publish a stale request response after navigation', async () => {
   const view = render(<WorkbenchRequest />);
-  const resolveA = pending.get('/api/workbench/resolve-request?requestId=request-a');
-  routeId = 'request-b';
+  const resolveA = pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a');
+  routeId = '0b0b0b0b-0000-4000-8000-00000000000b';
   view.rerender(<WorkbenchRequest />);
-  const resolveB = pending.get('/api/workbench/resolve-request?requestId=request-b');
+  const resolveB = pending.get('/api/workbench/resolve-request?requestId=0b0b0b0b-0000-4000-8000-00000000000b');
   await act(async () => {
     resolveB({
       ok: true,
-      json: async () => ({ success: true, requestId: 'request-b', title: 'Fresh B' }),
+      json: async () => ({ success: true, requestId: '0b0b0b0b-0000-4000-8000-00000000000b', title: 'Fresh B' }),
     });
-    resolveA({ ok: true, json: async () => ({ success: true, requestId: 'request-a', title: 'Stale A' }) });
+    resolveA({ ok: true, json: async () => ({ success: true, requestId: '0a0a0a0a-0000-4000-8000-00000000000a', title: 'Stale A' }) });
   });
-  expect(screen.getByTestId('overview')).toHaveAttribute('data-context', 'request-b');
+  expect(screen.getByTestId('overview')).toHaveAttribute('data-context', '0b0b0b0b-0000-4000-8000-00000000000b');
 });
 
 test('does not resurrect A after A→B→A when the latest A load is denied', async () => {
   const view = render(<WorkbenchRequest />);
   await act(async () => {
-    pending.get('/api/workbench/resolve-request?requestId=request-a')({ ok: true, json: async () => ({ success: true, requestId: 'REQUEST-A', title: 'A' }) });
+    pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')({ ok: true, json: async () => ({ success: true, requestId: '0A0A0A0A-0000-4000-8000-00000000000A', title: 'A' }) });
   });
-  await waitFor(() => expect(screen.getByTestId('overview')).toHaveAttribute('data-context', 'REQUEST-A'));
+  await waitFor(() => expect(screen.getByTestId('overview')).toHaveAttribute('data-context', '0A0A0A0A-0000-4000-8000-00000000000A'));
 
-  routeId = 'request-b';
+  routeId = '0b0b0b0b-0000-4000-8000-00000000000b';
   view.rerender(<WorkbenchRequest />);
-  routeId = 'request-a';
+  routeId = '0a0a0a0a-0000-4000-8000-00000000000a';
   view.rerender(<WorkbenchRequest />);
   await act(async () => {
-    pending.get('/api/workbench/resolve-request?requestId=request-a')({ ok: false, json: async () => ({ error: 'Denied' }) });
+    pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')({ ok: false, json: async () => ({ error: 'Denied' }) });
   });
   expect(screen.getByTestId('overview')).toHaveAttribute('data-context', '');
 });
@@ -116,7 +144,7 @@ test('does not resurrect A after A→B→A when the latest A load is denied', as
 test('suppresses a mismatched successful response', async () => {
   const view = render(<WorkbenchRequest />);
   await act(async () => {
-    pending.get('/api/workbench/resolve-request?requestId=request-a')({ ok: true, json: async () => ({ success: true, requestId: 'request-other', title: 'Wrong' }) });
+    pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')({ ok: true, json: async () => ({ success: true, requestId: '0c0c0c0c-0000-4000-8000-00000000000c', title: 'Wrong' }) });
   });
   expect(screen.getByTestId('overview')).toHaveAttribute('data-context', '');
 });
@@ -124,19 +152,19 @@ test('suppresses a mismatched successful response', async () => {
 test('clears every context consumer and canManage on B after a valid A snapshot', async () => {
   const view = render(<WorkbenchRequest />);
   await act(async () => {
-    pending.get('/api/workbench/resolve-request?requestId=request-a')({
+    pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')({
       ok: true,
-      json: async () => ({ success: true, requestId: 'request-a', title: 'A', programDirectorId: 'user-1' }),
+      json: async () => ({ success: true, requestId: '0a0a0a0a-0000-4000-8000-00000000000a', title: 'A', programDirectorId: 'user-1' }),
     });
   });
-  await waitFor(() => expect(screen.getByTestId('overview')).toHaveAttribute('data-context', 'request-a'));
+  await waitFor(() => expect(screen.getByTestId('overview')).toHaveAttribute('data-context', '0a0a0a0a-0000-4000-8000-00000000000a'));
   tabName = 'reviewers';
   view.rerender(<WorkbenchRequest />);
-  expect(screen.getByTestId('reviewers')).toHaveAttribute('data-context', 'request-a');
+  expect(screen.getByTestId('reviewers')).toHaveAttribute('data-context', '0a0a0a0a-0000-4000-8000-00000000000a');
   expect(screen.getByTestId('reviewers')).toHaveAttribute('data-can-manage', 'true');
 
   for (const tab of ['overview', 'proposal', 'reviewers', 'awardee']) {
-    routeId = 'request-b';
+    routeId = '0b0b0b0b-0000-4000-8000-00000000000b';
     tabName = tab;
     view.rerender(<WorkbenchRequest />);
     const probe = screen.getByTestId(tab);
@@ -148,14 +176,14 @@ test('clears every context consumer and canManage on B after a valid A snapshot'
 test('suppresses a prior request error after navigation', async () => {
   const view = render(<WorkbenchRequest />);
   await act(async () => {
-    pending.get('/api/workbench/resolve-request?requestId=request-a')({
+    pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')({
       ok: false,
       json: async () => ({ error: 'Request A failed' }),
     });
   });
   await waitFor(() => expect(screen.getByText(/Request A failed/)).toBeInTheDocument());
 
-  routeId = 'request-b';
+  routeId = '0b0b0b0b-0000-4000-8000-00000000000b';
   view.rerender(<WorkbenchRequest />);
   expect(screen.queryByText(/Request A failed/)).not.toBeInTheDocument();
 });
@@ -165,9 +193,9 @@ test.each([false, undefined])('rejects a matching context without success=true (
   tabName = 'reviewers';
   render(<WorkbenchRequest />);
   await act(async () => {
-    pending.get('/api/workbench/resolve-request?requestId=request-a')({
+    pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')({
       ok: true,
-      json: async () => ({ success, requestId: 'request-a', title: 'Invalid A', programDirectorId: 'user-1' }),
+      json: async () => ({ success, requestId: '0a0a0a0a-0000-4000-8000-00000000000a', title: 'Invalid A', programDirectorId: 'user-1' }),
     });
   });
   expect(screen.getByTestId('reviewers')).toHaveAttribute('data-context', '');
@@ -183,7 +211,7 @@ test.each([false, undefined])('rejects a matching context without success=true (
 test('T5(b) non-2xx with no body error falls back to the status-templated message, as today', async () => {
   render(<WorkbenchRequest />);
   await act(async () => {
-    pending.get('/api/workbench/resolve-request?requestId=request-a')({
+    pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')({
       ok: false, status: 503, json: async () => ({}),
     });
   });
@@ -193,7 +221,7 @@ test('T5(b) non-2xx with no body error falls back to the status-templated messag
 test('T5(c) network rejection surfaces its own message, as today', async () => {
   render(<WorkbenchRequest />);
   await act(async () => {
-    pending.get('/api/workbench/resolve-request?requestId=request-a')(Promise.reject(new Error('network down')));
+    pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')(Promise.reject(new Error('network down')));
   });
   await waitFor(() => expect(screen.getByText(/network down/)).toBeInTheDocument());
 });
@@ -201,7 +229,7 @@ test('T5(c) network rejection surfaces its own message, as today', async () => {
 test('T5(d) malformed 2xx body (tolerant) is treated as a mismatched context, as today', async () => {
   render(<WorkbenchRequest />);
   await act(async () => {
-    pending.get('/api/workbench/resolve-request?requestId=request-a')({
+    pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')({
       ok: true, status: 200, json: async () => { throw new SyntaxError('bad json'); },
     });
   });
@@ -211,7 +239,7 @@ test('T5(d) malformed 2xx body (tolerant) is treated as a mismatched context, as
 test('T5(e) unparseable non-2xx body (e.g. a 502 HTML page) falls back to the status-templated message, as today', async () => {
   render(<WorkbenchRequest />);
   await act(async () => {
-    pending.get('/api/workbench/resolve-request?requestId=request-a')({
+    pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')({
       ok: false, status: 502, json: async () => { throw new SyntaxError('<html>Bad gateway</html>'); },
     });
   });
@@ -224,10 +252,10 @@ test('Final Writeup reads the saved visit assessment while the Deliberations dra
   const resolve = async (url, body) => {
     await act(async () => pending.get(url)({ ok: true, json: async () => body }));
   };
-  await resolve('/api/workbench/resolve-request?requestId=request-a', {
-    success: true, requestId: 'request-a', cycleCode: 'J27', phaseLayout: true,
+  await resolve('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a', {
+    success: true, requestId: '0a0a0a0a-0000-4000-8000-00000000000a', cycleCode: 'J27', phaseLayout: true,
   });
-  const assessmentUrl = '/api/workbench/staff-visit-assessment?requestId=request-a';
+  const assessmentUrl = '/api/workbench/staff-visit-assessment?requestId=0a0a0a0a-0000-4000-8000-00000000000a';
   const record = { assessment: 'Saved assessment', version: 'W/"123"' };
   await resolve(assessmentUrl, record);
   fireEvent.change(screen.getByRole('textbox', { name: 'Staff assessment of the presentation' }), {
@@ -249,13 +277,13 @@ test('J27 Initial Assessment hides the Word option and keeps the rationale draft
   tabName = 'initial-assessment';
   const view = render(<WorkbenchRequest staffReviewSummary initialRationaleEnabled />);
   await act(async () => {
-    pending.get('/api/workbench/resolve-request?requestId=request-a')({
-      ok: true, json: async () => ({ success: true, requestId: 'request-a', cycleCode: 'J27', phaseLayout: true, phaseIStatus: 100000004,
+    pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')({
+      ok: true, json: async () => ({ success: true, requestId: '0a0a0a0a-0000-4000-8000-00000000000a', cycleCode: 'J27', phaseLayout: true, phaseIStatus: 100000004,
         programDirectorId: 'user-1', intake: { status: 'present', rationale: 'Radar on rovers.' } }),
     });
   });
   await act(async () => {
-    pending.get('/api/workbench/initial-assessment-rationale?mode=assessment&requestId=request-a')({
+    pending.get('/api/workbench/initial-assessment-rationale?mode=assessment&requestId=0a0a0a0a-0000-4000-8000-00000000000a')({
       ok: true, json: async () => ({ decision: 'yes', decisionEditable: true, notes: '', reason: null, options: [], rationale: 'Saved rationale', version: 'W/"123"' }),
     });
   });
@@ -301,8 +329,8 @@ test.each([
 ])('cycle %s with phaseLayout %s from the server uses the phase layout: %s', async (cycleCode, phaseLayout, expected) => {
   tabName = 'overview';
   render(<WorkbenchRequest staffReviewSummary />);
-  await act(async () => pending.get('/api/workbench/resolve-request?requestId=request-a')({
-    ok: true, json: async () => ({ success: true, requestId: 'request-a', cycleCode, phaseLayout }),
+  await act(async () => pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')({
+    ok: true, json: async () => ({ success: true, requestId: '0a0a0a0a-0000-4000-8000-00000000000a', cycleCode, phaseLayout }),
   }));
   expect(screen.queryAllByText('Peer Review').length > 0).toBe(expected);
 });
@@ -310,8 +338,8 @@ test.each([
 test('a deployment that cannot admit any request keeps the old tabs even if a context says otherwise', async () => {
   tabName = 'overview';
   render(<WorkbenchRequest />);
-  await act(async () => pending.get('/api/workbench/resolve-request?requestId=request-a')({
-    ok: true, json: async () => ({ success: true, requestId: 'request-a', cycleCode: 'J27', phaseLayout: true }),
+  await act(async () => pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')({
+    ok: true, json: async () => ({ success: true, requestId: '0a0a0a0a-0000-4000-8000-00000000000a', cycleCode: 'J27', phaseLayout: true }),
   }));
   expect(screen.queryAllByText('Peer Review')).toHaveLength(0);
 });
@@ -319,17 +347,17 @@ test('a deployment that cannot admit any request keeps the old tabs even if a co
 test.each([null, 100000004, 100000005])('Initial Assessment selects the editor for scoring status %s', async (phaseIStatus) => {
   tabName = 'initial-assessment';
   render(<WorkbenchRequest staffReviewSummary initialRationaleEnabled />);
-  await act(async () => pending.get('/api/workbench/resolve-request?requestId=request-a')({
-    ok: true, json: async () => ({ success: true, requestId: 'request-a', cycleCode: 'J27', phaseLayout: true, phaseIStatus, programDirectorId: 'user-1' }),
+  await act(async () => pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')({
+    ok: true, json: async () => ({ success: true, requestId: '0a0a0a0a-0000-4000-8000-00000000000a', cycleCode: 'J27', phaseLayout: true, phaseIStatus, programDirectorId: 'user-1' }),
   }));
   if (phaseIStatus === 100000004) {
-    await act(async () => pending.get('/api/workbench/initial-assessment-rationale?mode=assessment&requestId=request-a')({
+    await act(async () => pending.get('/api/workbench/initial-assessment-rationale?mode=assessment&requestId=0a0a0a0a-0000-4000-8000-00000000000a')({
       ok: true, json: async () => ({ decision: 'yes', decisionEditable: true, notes: '', reason: null, options: [], rationale: 'Saved staff rationale', version: 'W/"1"' }),
     }));
     expect(screen.getByRole('textbox', { name: 'Staff rationale' })).toBeVisible();
     expect(screen.queryByRole('combobox', { name: 'Reason' })).toBeNull();
   } else if (phaseIStatus === 100000005) {
-    await act(async () => pending.get('/api/workbench/initial-assessment-rationale?mode=assessment&requestId=request-a')({
+    await act(async () => pending.get('/api/workbench/initial-assessment-rationale?mode=assessment&requestId=0a0a0a0a-0000-4000-8000-00000000000a')({
       ok: true, json: async () => ({ decision: 'no', decisionEditable: true, rationale: '', reason: 682090000, notes: 'Existing notes', version: 'W/"1"', editable: true,
         maxLength: 2000, options: [{ value: 682090000, label: 'Limited impact', available: true }] }),
     }));

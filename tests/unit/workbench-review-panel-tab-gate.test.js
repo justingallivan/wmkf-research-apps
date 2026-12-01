@@ -9,7 +9,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 const mockPush = jest.fn();
-let mockQuery = { requestId: 'request-1', tab: 'review-panel' };
+let mockQuery = { requestId: '01010101-0000-4000-8000-000000000001', tab: 'review-panel' };
 let mockAccess = { isSuperuser: false, hasAccess: () => false };
 
 jest.mock('next/router', () => ({ useRouter: () => ({ query: mockQuery, pathname: '/workbench/[requestId]', push: mockPush }) }));
@@ -58,7 +58,7 @@ import { WorkbenchRequest, visibleTabsFor } from '../../pages/workbench/[request
 beforeEach(() => {
   mockPush.mockClear();
   mockAccess = { isSuperuser: false, hasAccess: () => false };
-  mockQuery = { requestId: 'request-1', tab: 'review-panel' };
+  mockQuery = { requestId: '01010101-0000-4000-8000-000000000001', tab: 'review-panel' };
   global.fetch = jest.fn(() => new Promise(() => {}));
 });
 
@@ -96,7 +96,7 @@ test('with the grant, the tab button renders and the deep link mounts ReviewPane
   render(<WorkbenchRequest />);
   const button = screen.getByRole('button', { name: 'Review Panel' });
   expect(button).toHaveAttribute('aria-current', 'page');
-  expect(screen.getByTestId('review-panel-tab')).toHaveAttribute('data-request-id', 'request-1');
+  expect(screen.getByTestId('review-panel-tab')).toHaveAttribute('data-request-id', '01010101-0000-4000-8000-000000000001');
 });
 
 test('a deep-linked tab is centered in the horizontally overflowing mobile tab strip', () => {
@@ -128,8 +128,8 @@ test('a deep-linked tab is centered in the horizontally overflowing mobile tab s
 
 test('sandbox shell presents five phases and preserves reviewer deep links', async () => {
   mockAccess = { isSuperuser: false, hasAccess: () => true };
-  mockQuery = { requestId: 'request-1', tab: 'reviews' };
-  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, requestId: 'request-1', cycleCode: 'J27', phaseLayout: true }) }));
+  mockQuery = { requestId: '01010101-0000-4000-8000-000000000001', tab: 'reviews' };
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, requestId: '01010101-0000-4000-8000-000000000001', cycleCode: 'J27', phaseLayout: true }) }));
   await act(async () => { render(<WorkbenchRequest staffReviewSummary />); });
   const nav = screen.getByRole('navigation', { name: 'Request sections' });
   expect([...nav.querySelectorAll('button')].map((button) => button.textContent)).toEqual([
@@ -141,8 +141,8 @@ test('sandbox shell presents five phases and preserves reviewer deep links', asy
 
 test.each(['review-panel', 'integrity'])('sandbox legacy %s link cannot mount a gated surface without its grant', async (tab) => {
   mockAccess = { isSuperuser: true, hasAccess: () => false };
-  mockQuery = { requestId: 'request-1', tab };
-  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, requestId: 'request-1', cycleCode: 'J27', phaseLayout: true }) }));
+  mockQuery = { requestId: '01010101-0000-4000-8000-000000000001', tab };
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, requestId: '01010101-0000-4000-8000-000000000001', cycleCode: 'J27', phaseLayout: true }) }));
   await act(async () => { render(<WorkbenchRequest staffReviewSummary />); });
   expect(screen.queryByTestId('review-panel-tab')).toBeNull();
   expect(screen.queryByRole('button', { name: 'AI Review Panel' })).toBeNull();
@@ -151,10 +151,10 @@ test.each(['review-panel', 'integrity'])('sandbox legacy %s link cannot mount a 
 
 test('the existing group-review link opens the AI Review Panel with its new label', async () => {
   mockAccess = { isSuperuser: false, hasAccess: (key) => key === 'review-panel' };
-  mockQuery = { requestId: 'request-1', tab: 'peer-review', section: 'group-review' };
-  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, requestId: 'request-1', cycleCode: 'J27', phaseLayout: true }) }));
+  mockQuery = { requestId: '01010101-0000-4000-8000-000000000001', tab: 'peer-review', section: 'group-review' };
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, requestId: '01010101-0000-4000-8000-000000000001', cycleCode: 'J27', phaseLayout: true }) }));
   await act(async () => { render(<WorkbenchRequest staffReviewSummary />); });
-  expect(screen.getByTestId('review-panel-tab')).toHaveAttribute('data-request-id', 'request-1');
+  expect(screen.getByTestId('review-panel-tab')).toHaveAttribute('data-request-id', '01010101-0000-4000-8000-000000000001');
   expect(screen.getByTestId('review-panel-tab')).toHaveAttribute('data-title', 'AI Review Panel');
   const sections = within(screen.getByRole('navigation', { name: 'Peer Review sections' }));
   expect(sections.getAllByRole('button').map(button => button.textContent)).toEqual(['Reviewers', 'Reports', 'AI Review Panel']);
@@ -166,25 +166,25 @@ test('the existing group-review link opens the AI Review Panel with its new labe
 
 test('phase navigation writes canonical phase and section links', async () => {
   mockAccess = { isSuperuser: false, hasAccess: () => true };
-  mockQuery = { requestId: 'request-1', tab: 'peer-review', sub: 'track' };
-  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, requestId: 'request-1', cycleCode: 'J27', phaseLayout: true }) }));
+  mockQuery = { requestId: '01010101-0000-4000-8000-000000000001', tab: 'peer-review', sub: 'track' };
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, requestId: '01010101-0000-4000-8000-000000000001', cycleCode: 'J27', phaseLayout: true }) }));
   await act(async () => { render(<WorkbenchRequest staffReviewSummary />); });
   fireEvent.click(screen.getByRole('button', { name: 'Reports', exact: true }));
   expect(mockPush).toHaveBeenLastCalledWith(
-    { pathname: '/workbench/request-1', query: { sub: 'track', tab: 'peer-review', section: 'reports' } },
+    { pathname: '/workbench/01010101-0000-4000-8000-000000000001', query: { sub: 'track', tab: 'peer-review', section: 'reports' } },
     undefined, { shallow: true },
   );
   fireEvent.click(screen.getByRole('button', { name: 'Final Assessment', exact: true }));
   expect(mockPush).toHaveBeenLastCalledWith(
-    { pathname: '/workbench/request-1', query: { tab: 'final-assessment' } },
+    { pathname: '/workbench/01010101-0000-4000-8000-000000000001', query: { tab: 'final-assessment' } },
     undefined, { shallow: true },
   );
 });
 
 test('sandbox requests outside J27 retain the existing navigation', async () => {
   mockAccess = { isSuperuser: false, hasAccess: () => true };
-  mockQuery = { requestId: 'request-1', tab: 'reviews' };
-  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, requestId: 'request-1', cycleCode: 'D26', phaseLayout: false }) }));
+  mockQuery = { requestId: '01010101-0000-4000-8000-000000000001', tab: 'reviews' };
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, requestId: '01010101-0000-4000-8000-000000000001', cycleCode: 'D26', phaseLayout: false }) }));
   await act(async () => { render(<WorkbenchRequest staffReviewSummary />); });
   expect(screen.getByRole('button', { name: 'Reviews', exact: true })).toHaveAttribute('aria-current', 'page');
   expect(screen.queryByRole('button', { name: 'Peer Review', exact: true })).toBeNull();
@@ -201,8 +201,8 @@ test.each([
   ['final-writeup', 'Final Assessment', null],
 ])('J27 legacy %s selects its phase and section', async (tab, phase, section) => {
   mockAccess = { isSuperuser: false, hasAccess: () => true };
-  mockQuery = { requestId: 'request-1', tab };
-  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, requestId: 'request-1', cycleCode: 'J27', phaseLayout: true }) }));
+  mockQuery = { requestId: '01010101-0000-4000-8000-000000000001', tab };
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, requestId: '01010101-0000-4000-8000-000000000001', cycleCode: 'J27', phaseLayout: true }) }));
   await act(async () => { render(<WorkbenchRequest staffReviewSummary />); });
   expect(screen.getByRole('button', { name: phase, exact: true })).toHaveAttribute('aria-current', 'page');
   if (section) expect(screen.getByRole('button', { name: section, exact: true })).toHaveAttribute('aria-current', 'page');
@@ -213,10 +213,10 @@ test.each([
   ['awardee', undefined],
   ['overview', 'awardee'],
 ])('J27 Awardee bookmarks open a separate tab only after an award (%s)', async (tab, section) => {
-  mockQuery = { requestId: 'request-1', tab, section };
+  mockQuery = { requestId: '01010101-0000-4000-8000-000000000001', tab, section };
   const mockRequest = (statusClass) => {
     global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({
-      success: true, requestId: 'request-1', cycleCode: 'J27', phaseLayout: true, statusClass,
+      success: true, requestId: '01010101-0000-4000-8000-000000000001', cycleCode: 'J27', phaseLayout: true, statusClass,
     }) }));
   };
   mockRequest('IN_FLIGHT');
@@ -233,7 +233,7 @@ test.each([
 });
 
 test('canonical phase links wait for request context and remain retryable on failure', async () => {
-  mockQuery = { requestId: 'request-1', tab: 'peer-review', section: 'reports' };
+  mockQuery = { requestId: '01010101-0000-4000-8000-000000000001', tab: 'peer-review', section: 'reports' };
   let resolve;
   global.fetch = jest.fn(() => new Promise((done) => { resolve = done; }));
   render(<WorkbenchRequest staffReviewSummary />);
@@ -243,18 +243,18 @@ test('canonical phase links wait for request context and remain retryable on fai
   expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
   expect(screen.queryByTestId('overview-tab')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  await act(async () => { resolve({ ok: true, json: async () => ({ success: true, requestId: 'request-1', cycleCode: 'J27', phaseLayout: true }) }); });
+  await act(async () => { resolve({ ok: true, json: async () => ({ success: true, requestId: '01010101-0000-4000-8000-000000000001', cycleCode: 'J27', phaseLayout: true }) }); });
   expect(screen.getByRole('button', { name: 'Reports', exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
 test('Panel navigation returns to the roster and retains the Finder proposal choice', async () => {
   mockAccess = { isSuperuser: false, hasAccess: () => true };
-  mockQuery = { requestId: 'request-1', tab: 'peer-review', section: 'panel', sub: 'find',
+  mockQuery = { requestId: '01010101-0000-4000-8000-000000000001', tab: 'peer-review', section: 'panel', sub: 'find',
     proposalFile: 'document-key', repairCandidate: 'candidate', repairSuggestion: 'suggestion' };
-  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, requestId: 'request-1', cycleCode: 'J27', phaseLayout: true }) }));
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, requestId: '01010101-0000-4000-8000-000000000001', cycleCode: 'J27', phaseLayout: true }) }));
   await act(async () => { render(<WorkbenchRequest staffReviewSummary />); });
   fireEvent.click(screen.getByRole('button', { name: 'Reviewers', exact: true }));
-  expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/workbench/request-1', query: {
+  expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/workbench/01010101-0000-4000-8000-000000000001', query: {
     tab: 'peer-review', section: 'panel', proposalFile: 'document-key',
   } }, undefined, { shallow: true });
 });
@@ -266,9 +266,9 @@ test.each([
   [100000004, true, true],
 ])('J27 exposes the recommendation to Chairs only after a Scored decision on a test request (%s, %s)', async (phaseIStatus, isTestRequest, visible) => {
   mockAccess = { isSuperuser: true, hasAccess: () => true };
-  mockQuery = { requestId: 'request-1', tab: 'initial-assessment' };
+  mockQuery = { requestId: '01010101-0000-4000-8000-000000000001', tab: 'initial-assessment' };
   global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({
-    success: true, requestId: 'request-1', cycleCode: 'J27', phaseLayout: true, isTestRequest, phaseIStatus, requestVersion: 'W/"1"',
+    success: true, requestId: '01010101-0000-4000-8000-000000000001', cycleCode: 'J27', phaseLayout: true, isTestRequest, phaseIStatus, requestVersion: 'W/"1"',
   }) }));
   await act(async () => { render(<WorkbenchRequest staffReviewSummary initialRationaleEnabled chairsRecommendationEnabled />); });
   expect(Boolean(screen.queryByRole('combobox', { name: 'Recommendation' }))).toBe(visible);
@@ -276,8 +276,8 @@ test.each([
 
 
 test('J27 Deliberations leads with the presentation and keeps staff inputs below it', async () => {
-  mockQuery = { requestId: 'request-1', tab: 'deliberations' };
-  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, requestId: 'request-1', cycleCode: 'J27', phaseLayout: true }) }));
+  mockQuery = { requestId: '01010101-0000-4000-8000-000000000001', tab: 'deliberations' };
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, requestId: '01010101-0000-4000-8000-000000000001', cycleCode: 'J27', phaseLayout: true }) }));
   await act(async () => { render(<WorkbenchRequest staffReviewSummary meetingRosterEnabled />); });
 
   const presentation = screen.getByRole('heading', { name: 'Presentation and staff discussion' });
@@ -295,8 +295,8 @@ test('J27 Deliberations leads with the presentation and keeps staff inputs below
 });
 
 test('J27 Final Assessment leads with the Draft Writeup and groups the three saved records', async () => {
-  mockQuery = { requestId: 'request-1', tab: 'final-assessment' };
-  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, requestId: 'request-1', cycleCode: 'J27', phaseLayout: true }) }));
+  mockQuery = { requestId: '01010101-0000-4000-8000-000000000001', tab: 'final-assessment' };
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, requestId: '01010101-0000-4000-8000-000000000001', cycleCode: 'J27', phaseLayout: true }) }));
   await act(async () => { render(<WorkbenchRequest staffReviewSummary meetingRosterEnabled />); });
 
   const recommendation = screen.getByRole('heading', { name: 'Draft Writeup' });

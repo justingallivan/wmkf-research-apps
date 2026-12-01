@@ -44,6 +44,7 @@ import FinalWriteupTab from '../../shared/components/workbench/FinalWriteupTab';
 import { computeCanManage } from '../../shared/components/reviewers/reviewer-modes';
 import { requestEnvelope } from '../../shared/utils/api-request';
 import { classifyTarget } from '../../lib/dataverse/core/interlock';
+import { isGuid } from '../../lib/utils/guid';
 
 // Implemented tabs: Overview, Proposal, Initial Assessment, Reviewers, Reviews,
 // Review Panel (S511; visible only with the `review-panel` app grant — `gate`),
@@ -90,6 +91,8 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   const ctxLoadGeneration = useRef(0);
   const tabScrollerRef = useRef(null);
   const routeRequestId = typeof requestId === 'string' && requestId ? requestId : null;
+  // Exact match: isGuid trims, but the load below compares the untrimmed route id.
+  const routeIsRecordId = !!routeRequestId && routeRequestId === routeRequestId.trim() && isGuid(routeRequestId);
   const routeKey = routeRequestId?.toLowerCase() || '';
   const [visitEditorRequestId, setVisitEditorRequestId] = useState(null);
   const [rationaleEditorRequestId, setRationaleEditorRequestId] = useState(null);
@@ -236,7 +239,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       0,
       activeButton.offsetLeft - (scroller.clientWidth - activeButton.offsetWidth) / 2,
     );
-  }, [activeTab, visibleTabs.length]);
+  }, [activeTab, visibleTabs.length, routeIsRecordId]);
 
   // Request context (header, PD for the canManage gate, title for the panel).
   // Resolved by GUID — which the route always has — so it loads on direct/
@@ -276,11 +279,11 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     setCtxOwnerGeneration(-1);
     setError(null);
     setErrorRequestId(null);
-    if (typeof requestId === 'string' && requestId) loadCtx(requestId);
+    if (routeIsRecordId) loadCtx(requestId);
     return () => {
       ctxLoadGeneration.current += 1;
     };
-  }, [requestId, loadCtx]);
+  }, [requestId, routeIsRecordId, loadCtx]);
 
   const refreshPhaseIStatus = () => {
     if (routeStateRef.current.generation === routeGeneration) return loadCtx(routeRequestId);
@@ -316,6 +319,21 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     const sender = readEmailSignaturePreference(preferences);
     return { signature: sender.signature || sender.name || session?.user?.profileName || '' };
   }, [preferences, session?.user?.profileName]);
+
+  // App links carry the request's record id. Anything else (a typed request
+  // number, a truncated paste) cannot load, so say so once instead of letting
+  // every card fail on its own.
+  if (routeRequestId && !routeIsRecordId) {
+    return (
+      <Layout title="Request Workbench">
+        <Card hover={false}>
+          <h1 className="text-base font-semibold text-gray-900">This link doesn’t open a request.</h1>
+          <p className="mt-2 text-sm text-gray-600">Use Find and open a request on the Workbench to look it up by number.</p>
+          <Link href="/workbench" className="mt-3 inline-block text-sm font-medium underline">Go to the Workbench</Link>
+        </Card>
+      </Layout>
+    );
+  }
 
   return (
     <Layout title="Request Workbench">
