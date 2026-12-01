@@ -1,6 +1,6 @@
 # Staff text formatting — plan (2026-11-30)
 
-Status: **built on branch `claude/staff-text-formatting`, not deployed; three Codex code reviews addressed; rehearsed on 1003544 (2026-11-30, PASS); merge awaits the owner.** Owner decisions A and B made 2026-11-30. Section 6 lists where the build differs from the reviewed plan. Owner: Justin. Author:
+Status: **built on branch `claude/staff-text-formatting`; three Codex code reviews addressed; rehearsed on 1003544 (2026-11-30, PASS); merged to `main` on the owner's decision (2026-11-30). Rollback point: Vercel `wmkfresearchapps-3r6f9w3q3` (`main` `8e09c177a`). Pending: the Staff rationale check after deploy, on a request already scored "yes"; Connor's prompt change.** Owner decisions A and B made 2026-11-30. Section 6 lists where the build differs from the reviewed plan. Owner: Justin. Author:
 Claude, branch `claude/staff-text-formatting`.
 
 ## Why

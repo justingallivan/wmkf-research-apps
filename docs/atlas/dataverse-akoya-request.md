@@ -102,7 +102,7 @@ Content / abstract:
   (Claude's draft); the one-page rationale is the Staff rationale. Owner, 2026-11-29:
   intake step 3 stops before staff use and is not rerun. Field audit is on for all of them
   [VERIFIED via owner-run `probe-one-page-summary-fields.cjs --target=prod`, 2026-11-29]. Plan: `docs/plans/ONE_PAGE_SUMMARY_EDITING_PLAN_2026-11-29.md`.
-  **Staff text format [built on branch `claude/staff-text-formatting`, NOT deployed; 2026-11-30].**
+  **Staff text format [merged to `main` 2026-11-30, owner decision; rehearsed on 1003544; Staff rationale after-deploy check pending].**
   - **Fields:** `wmkf_layabstract`, `wmkf_ai_methodologysummary`, `wmkf_ai_teaminfo`,
     `wmkf_initialassessmentrationale` and `wmkf_recommendationrationale`.
   - **Storage:** these fields hold a small Markdown subset (`**bold**`, `*italic*`,

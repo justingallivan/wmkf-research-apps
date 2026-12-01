@@ -242,7 +242,7 @@ on 2026-11-30 that they will write the staff text format: italics, superscript
 and subscript markers. The instruction block for Connor is in the appendix of
 `docs/plans/STAFF_TEXT_FORMATTING_PLAN_2026-11-30.md`. Plain text stays valid,
 so nothing breaks before he changes the prompts. The app's support for the format
-is built on a branch and not deployed.
+was merged to `main` on 2026-11-30.
 
 | Field | Type | Content | Prompt |
 |---|---|---|---|
