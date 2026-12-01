@@ -1,6 +1,6 @@
 # Staff text formatting — plan (2026-11-30)
 
-Status: **built on branch `claude/staff-text-formatting`, not deployed; code review and rehearsal pending.** Owner decisions A and B made 2026-11-30. Section 6 lists where the build differs from the reviewed plan. Owner: Justin. Author:
+Status: **built on branch `claude/staff-text-formatting`, not deployed; three Codex code reviews addressed; rehearsal on 1003544 pending.** Owner decisions A and B made 2026-11-30. Section 6 lists where the build differs from the reviewed plan. Owner: Justin. Author:
 Claude, branch `claude/staff-text-formatting`.
 
 ## Why
@@ -352,14 +352,26 @@ and found five more, all fixed:
     become marks. Google Docs' `<b style="font-weight:normal">` wrapper is not
     treated as bold.
 
-Verified after the fixes: the full unit suite (28,012 tests), `check:types` and
+**Codex third pass, 2026-11-30.** Fixes 9–13 held. It found three paste
+problems, all fixed:
+14. **Pasting `2 * 3 * 4` was reinterpreted as Markdown,** italicizing the 3.
+    Tiptap's Markdown input and paste rules are now off
+    (`STAFF_TEXT_EDITOR_OPTIONS`). Formatting comes only from the toolbar and
+    keyboard shortcuts (Ctrl+B, Ctrl+I, Ctrl+U). A control test shows the same
+    typing is formatted when the rules are on.
+15. **Pasted preformatted text (`<pre>`, `white-space: pre*`) lost its line
+    breaks.** Its newlines now become line breaks, and its blank lines become
+    paragraphs.
+16. **An upright span inside italic (a strain name) pasted as italic.** Inline
+    style resets (`font-style: normal`, `text-decoration: none`,
+    `vertical-align: baseline`) now clear the inherited mark.
+
+Verified after all fixes: the full unit suite (28,019 tests), `check:types` and
 `next build`.
 
-**Still to review with Codex:**
-- the star-run rule;
-- the wider sub and sup rule;
-- the serializer fallbacks;
-- a final check of fixes 9–13.
+**Codex reviews.** Three passes (`needs-attention` each time), with findings
+narrowing from editor and serializer logic to paste edge cases. All 16 findings
+are fixed and covered by tests. The owner decides on merge after the rehearsal.
 
 ## Owner decisions (2026-11-30, continued)
 
