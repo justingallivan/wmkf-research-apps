@@ -31,7 +31,7 @@ for (const name of ['OverviewTab', 'ReviewsTab', 'ProposalTab', 'StatusTab', 'Aw
 import { WorkbenchRequest } from '../../pages/workbench/[requestId]';
 
 // phaseLayout is the server's per-request admission (phase-admission.js via resolve-request).
-const context = (phaseLayout) => ({ ok: true, json: async () => ({ success: true, requestId: 'request-a', requestNumber: '1000384', cycleCode: 'J27', requestVersion: 'W/"1"', phaseLayout }) });
+const context = (phaseLayout) => ({ ok: true, json: async () => ({ success: true, requestId: '0a0a0a0a-0000-4000-8000-00000000000a', requestNumber: '1000384', cycleCode: 'J27', requestVersion: 'W/"1"', phaseLayout }) });
 let resolved = context(true);
 
 beforeEach(() => {
@@ -42,24 +42,24 @@ beforeEach(() => {
 
 async function renderAndResolve(props) {
   render(<WorkbenchRequest {...props} />);
-  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=request-a')(resolved); });
+  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')(resolved); });
   return screen.findByTestId('scoring');
 }
 
 test('the legacy layout keeps the explicit Save button for a 2027-or-later request', async () => {
-  routeQuery = { requestId: 'request-a', tab: 'proposal' };
+  routeQuery = { requestId: '0a0a0a0a-0000-4000-8000-00000000000a', tab: 'proposal' };
   const card = await renderAndResolve({ staffReviewSummary: false });
   expect(card).toHaveAttribute('data-explicit-save', 'true');
 });
 
 test('the J27 phase layout saves on change', async () => {
-  routeQuery = { requestId: 'request-a', tab: 'initial-assessment', section: 'proposal' };
+  routeQuery = { requestId: '0a0a0a0a-0000-4000-8000-00000000000a', tab: 'initial-assessment', section: 'proposal' };
   const card = await renderAndResolve({ staffReviewSummary: true });
   expect(card).toHaveAttribute('data-explicit-save', 'false');
 });
 
 test('a 2027 request the server does not admit keeps the explicit Save button (rollout off)', async () => {
-  routeQuery = { requestId: 'request-a', tab: 'proposal' };
+  routeQuery = { requestId: '0a0a0a0a-0000-4000-8000-00000000000a', tab: 'proposal' };
   resolved = context(false);
   const card = await renderAndResolve({ staffReviewSummary: true });
   expect(card).toHaveAttribute('data-explicit-save', 'true');

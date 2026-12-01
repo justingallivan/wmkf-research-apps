@@ -7,7 +7,7 @@
  */
 import { act, render, screen, waitFor } from '@testing-library/react';
 
-let routeId = 'request-a';
+let routeId = '0a0a0a0a-0000-4000-8000-00000000000a';
 let routeTab = 'overview';
 let routeSection;
 const pending = new Map();
@@ -54,13 +54,13 @@ const invitedInput = { ...input, request: { ...input.request, requestStatus: 'Ph
 const resolved = (id, j27 = true, stageInput = invitedInput) => ({ ok: true, json: async () => ({ success: true, requestId: id, requestNumber: '1000384', cycleCode: 'J27', phaseLayout: true, ...(j27 ? { j27: { phase: 'initial-assessment', input: stageInput } } : {}) }) });
 
 beforeEach(() => {
-  routeId = 'request-a'; routeTab = 'overview'; routeSection = undefined; pending.clear(); overviewFacts = null;
+  routeId = '0a0a0a0a-0000-4000-8000-00000000000a'; routeTab = 'overview'; routeSection = undefined; pending.clear(); overviewFacts = null;
   global.fetch = jest.fn((url) => new Promise((resolve) => pending.set(String(url), resolve)));
 });
 
 test('the strip renders from the resolve DTO and recomputes when the Overview reports its reads', async () => {
   render(<WorkbenchRequest />);
-  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=request-a')(resolved('request-a')); });
+  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')(resolved('0a0a0a0a-0000-4000-8000-00000000000a')); });
   const strip = await screen.findByLabelText('Where this request stands');
   expect(strip).toHaveTextContent('Peer Review');
   // Reviewer counts are not loaded yet, so the strip does not claim that nothing is waiting.
@@ -73,7 +73,7 @@ test('the strip renders from the resolve DTO and recomputes when the Overview re
 
 test('a request recommended to the Chairs reads as a wait, before and after its reviewer counts load', async () => {
   render(<WorkbenchRequest />);
-  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=request-a')(resolved('request-a', true, input)); });
+  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')(resolved('0a0a0a0a-0000-4000-8000-00000000000a', true, input)); });
   const strip = await screen.findByLabelText('Where this request stands');
   expect(strip).toHaveTextContent('Initial Assessment');
   expect(strip).toHaveTextContent('Awaiting the Chairs’ outcome');
@@ -90,10 +90,10 @@ test('opened on Peer Review, the page loads the reviewer counts itself and the s
   routeTab = 'peer-review'; routeSection = 'reports';
   const awaitingPhaseII = { ...invitedInput, request: { ...invitedInput.request, requestStatus: 'Proposal Invited' } };
   render(<WorkbenchRequest staffReviewSummary />);
-  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=request-a')(resolved('request-a', true, awaitingPhaseII)); });
+  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')(resolved('0a0a0a0a-0000-4000-8000-00000000000a', true, awaitingPhaseII)); });
   const strip = await screen.findByLabelText('Where this request stands');
   expect(screen.queryByTestId('overview')).toBeNull();
-  const rollupUrl = '/api/workbench/reviewer-rollup?requestId=request-a';
+  const rollupUrl = '/api/workbench/reviewer-rollup?requestId=0a0a0a0a-0000-4000-8000-00000000000a';
   await waitFor(() => expect(pending.has(rollupUrl)).toBe(true));
   const body = { success: true, counts: { candidates: 2, invited: 0, accepted: 0, completed: 0, received: 0 }, needed: 3 };
   await act(async () => { pending.get(rollupUrl)({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) }); });
@@ -109,9 +109,9 @@ test('opened on Peer Review, the page loads the reviewer counts itself and the s
 test('returning to the Overview reads the reviewer counts again and the strip follows the new counts', async () => {
   routeTab = 'peer-review'; routeSection = 'reports';
   const view = render(<WorkbenchRequest staffReviewSummary />);
-  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=request-a')(resolved('request-a')); });
+  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')(resolved('0a0a0a0a-0000-4000-8000-00000000000a')); });
   await screen.findByLabelText('Where this request stands');
-  const rollupUrl = '/api/workbench/reviewer-rollup?requestId=request-a';
+  const rollupUrl = '/api/workbench/reviewer-rollup?requestId=0a0a0a0a-0000-4000-8000-00000000000a';
   const answer = (counts) => { const body = { success: true, counts, needed: 3 }; return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) }; };
   await waitFor(() => expect(pending.has(rollupUrl)).toBe(true));
   await act(async () => { pending.get(rollupUrl)(answer({ candidates: 2, invited: 0, accepted: 0, completed: 0, received: 0 })); });
@@ -127,29 +127,29 @@ test('returning to the Overview reads the reviewer counts again and the strip fo
 
 test('a request opened on the Overview reads the reviewer counts once', async () => {
   render(<WorkbenchRequest staffReviewSummary />);
-  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=request-a')(resolved('request-a')); });
+  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')(resolved('0a0a0a0a-0000-4000-8000-00000000000a')); });
   await screen.findByLabelText('Where this request stands');
-  await waitFor(() => expect(pending.has('/api/workbench/reviewer-rollup?requestId=request-a')).toBe(true));
+  await waitFor(() => expect(pending.has('/api/workbench/reviewer-rollup?requestId=0a0a0a0a-0000-4000-8000-00000000000a')).toBe(true));
   await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
   expect(global.fetch.mock.calls.filter(([url]) => String(url).startsWith('/api/workbench/reviewer-rollup'))).toHaveLength(1);
 });
 
 test('a pre-2027 request makes no page-level reviewer counts read', async () => {
   render(<WorkbenchRequest />);
-  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=request-a')(resolved('request-a', false)); });
+  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')(resolved('0a0a0a0a-0000-4000-8000-00000000000a', false)); });
   await waitFor(() => expect(screen.getByTestId('overview')).toBeInTheDocument());
   expect(global.fetch.mock.calls.filter(([url]) => String(url).startsWith('/api/workbench/reviewer-rollup'))).toHaveLength(0);
 });
 
 test('facts reported for one request never shape another request\'s strip', async () => {
   const view = render(<WorkbenchRequest />);
-  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=request-a')(resolved('request-a')); });
+  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')(resolved('0a0a0a0a-0000-4000-8000-00000000000a')); });
   await screen.findByLabelText('Where this request stands');
   const reportForA = overviewFacts;
-  routeId = 'request-b';
+  routeId = '0b0b0b0b-0000-4000-8000-00000000000b';
   view.rerender(<WorkbenchRequest />);
   expect(screen.queryByLabelText('Where this request stands')).toBeNull();
-  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=request-b')(resolved('request-b')); });
+  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=0b0b0b0b-0000-4000-8000-00000000000b')(resolved('0b0b0b0b-0000-4000-8000-00000000000b')); });
   const stripB = await screen.findByLabelText('Where this request stands');
   await act(async () => { reportForA({ progress: { status: 'ready', data: { counts: { candidates: 2 } } } }); });
   expect(stripB).not.toHaveTextContent('Nothing is waiting');
@@ -158,7 +158,7 @@ test('facts reported for one request never shape another request\'s strip', asyn
 
 test('a pre-2027 request renders no strip and passes no callback', async () => {
   render(<WorkbenchRequest />);
-  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=request-a')(resolved('request-a', false)); });
+  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')(resolved('0a0a0a0a-0000-4000-8000-00000000000a', false)); });
   await waitFor(() => expect(screen.getByTestId('overview')).toBeInTheDocument());
   expect(screen.queryByLabelText('Where this request stands')).toBeNull();
   expect(overviewFacts).toBeNull();
@@ -166,12 +166,12 @@ test('a pre-2027 request renders no strip and passes no callback', async () => {
 
 test('a late callback from request A cannot erase request B\'s facts once B has them', async () => {
   const view = render(<WorkbenchRequest />);
-  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=request-a')(resolved('request-a')); });
+  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')(resolved('0a0a0a0a-0000-4000-8000-00000000000a')); });
   await screen.findByLabelText('Where this request stands');
   const reportForA = overviewFacts;
-  routeId = 'request-b';
+  routeId = '0b0b0b0b-0000-4000-8000-00000000000b';
   view.rerender(<WorkbenchRequest />);
-  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=request-b')(resolved('request-b')); });
+  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=0b0b0b0b-0000-4000-8000-00000000000b')(resolved('0b0b0b0b-0000-4000-8000-00000000000b')); });
   await screen.findByLabelText('Where this request stands');
   await act(async () => { overviewFacts({ progress: { status: 'ready', data: { counts: { candidates: 2 } } } }); });
   expect(screen.getByLabelText('Where this request stands')).toHaveTextContent('Next: Send reviewer invitations');
@@ -182,14 +182,14 @@ test('a late callback from request A cannot erase request B\'s facts once B has 
 
 test('A → B → A starts A again from the server stage; nothing from the first visit is reused', async () => {
   const view = render(<WorkbenchRequest />);
-  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=request-a')(resolved('request-a')); });
+  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')(resolved('0a0a0a0a-0000-4000-8000-00000000000a')); });
   await screen.findByLabelText('Where this request stands');
   await act(async () => { overviewFacts({ progress: { status: 'ready', data: { counts: { candidates: 2 } } } }); });
   expect(screen.getByLabelText('Where this request stands')).toHaveTextContent('Next: Send reviewer invitations');
-  routeId = 'request-b'; view.rerender(<WorkbenchRequest />);
+  routeId = '0b0b0b0b-0000-4000-8000-00000000000b'; view.rerender(<WorkbenchRequest />);
   pending.clear();
-  routeId = 'request-a'; view.rerender(<WorkbenchRequest />);
-  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=request-a')(resolved('request-a')); });
+  routeId = '0a0a0a0a-0000-4000-8000-00000000000a'; view.rerender(<WorkbenchRequest />);
+  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')(resolved('0a0a0a0a-0000-4000-8000-00000000000a')); });
   const strip = await screen.findByLabelText('Where this request stands');
   expect(strip).not.toHaveTextContent('Nothing is waiting');
   expect(strip).not.toHaveTextContent('Next:');
@@ -199,7 +199,7 @@ test('a later unknown freshness result replaces an earlier known one on the same
   render(<WorkbenchRequest />);
   const peerReview = { ...input, request: { ...input.request, requestStatus: 'Phase II Pending', phaseIStatus: 100000003, phaseIIStatus: 100000002 }, reviewSummary: { status: 'present' } };
   await act(async () => {
-    pending.get('/api/workbench/resolve-request?requestId=request-a')({ ok: true, json: async () => ({ success: true, requestId: 'request-a', cycleCode: 'J27', phaseLayout: true, j27: { phase: 'peer-review', input: peerReview } }) });
+    pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')({ ok: true, json: async () => ({ success: true, requestId: '0a0a0a0a-0000-4000-8000-00000000000a', cycleCode: 'J27', phaseLayout: true, j27: { phase: 'peer-review', input: peerReview } }) });
   });
   await screen.findByLabelText('Where this request stands');
   await act(async () => { overviewFacts({ progress: { status: 'ready', data: { counts: { candidates: 3, invited: 3, accepted: 3, received: 1, completed: 0 } } }, summaryStale: true }); });
@@ -230,7 +230,7 @@ test.each([
     transition: { status: 'present', phase: null },
   };
   render(<WorkbenchRequest />);
-  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=request-a')(resolved('request-a', true, server)); });
+  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')(resolved('0a0a0a0a-0000-4000-8000-00000000000a', true, server)); });
   await screen.findByLabelText('Where this request stands');
   const notEnded = { status: 'present', exists: true, id: 'v1', ended: false, legacyException: false };
   const ended = { ...notEnded, ended: true };

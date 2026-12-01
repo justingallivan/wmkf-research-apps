@@ -44,6 +44,7 @@ import FinalWriteupTab from '../../shared/components/workbench/FinalWriteupTab';
 import { computeCanManage } from '../../shared/components/reviewers/reviewer-modes';
 import { requestEnvelope } from '../../shared/utils/api-request';
 import { classifyTarget } from '../../lib/dataverse/core/interlock';
+import { isGuid } from '../../lib/utils/guid';
 
 // Implemented tabs: Overview, Proposal, Initial Assessment, Reviewers, Reviews,
 // Review Panel (S511; visible only with the `review-panel` app grant — `gate`),
@@ -276,7 +277,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     setCtxOwnerGeneration(-1);
     setError(null);
     setErrorRequestId(null);
-    if (typeof requestId === 'string' && requestId) loadCtx(requestId);
+    if (typeof requestId === 'string' && isGuid(requestId)) loadCtx(requestId);
     return () => {
       ctxLoadGeneration.current += 1;
     };
@@ -316,6 +317,21 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     const sender = readEmailSignaturePreference(preferences);
     return { signature: sender.signature || sender.name || session?.user?.profileName || '' };
   }, [preferences, session?.user?.profileName]);
+
+  // App links carry the request's record id. Anything else (a typed request
+  // number, a truncated paste) cannot load, so say so once instead of letting
+  // every card fail on its own.
+  if (routeRequestId && !isGuid(routeRequestId)) {
+    return (
+      <Layout title="Request Workbench">
+        <Card hover={false}>
+          <h1 className="text-base font-semibold text-gray-900">This link doesn’t open a request.</h1>
+          <p className="mt-2 text-sm text-gray-600">Use Find and open a request on the Workbench to look it up by number.</p>
+          <Link href="/workbench" className="mt-3 inline-block text-sm font-medium underline">Go to the Workbench</Link>
+        </Card>
+      </Layout>
+    );
+  }
 
   return (
     <Layout title="Request Workbench">

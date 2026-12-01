@@ -4,7 +4,7 @@
 
 import { render, screen } from '@testing-library/react';
 
-let mockQuery = { requestId: 'request-1', tab: 'reviewers' };
+let mockQuery = { requestId: '01010101-0000-4000-8000-000000000001', tab: 'reviewers' };
 
 jest.mock('next/router', () => ({
   useRouter: () => ({
@@ -58,7 +58,7 @@ const originalVercelEnv = process.env.VERCEL_ENV;
 const originalDynamicsUrl = process.env.DYNAMICS_URL;
 
 beforeEach(() => {
-  mockQuery = { requestId: 'request-1', tab: 'reviewers' };
+  mockQuery = { requestId: '01010101-0000-4000-8000-000000000001', tab: 'reviewers' };
   global.fetch = jest.fn(() => new Promise(() => {}));
 });
 
@@ -92,7 +92,7 @@ test('shows the read-only contract and passes it through both reviewer request s
   expect(screen.getByRole('status')).toHaveTextContent('Preview is read-only for reviewer work.');
   expect(screen.getByTestId('reviewers-tab')).toHaveAttribute('data-preview-read-only', 'true');
 
-  mockQuery = { requestId: 'request-1', tab: 'reviews' };
+  mockQuery = { requestId: '01010101-0000-4000-8000-000000000001', tab: 'reviews' };
   rerender(<WorkbenchRequest previewReadOnly />);
 
   expect(screen.getByRole('status')).toHaveTextContent('Reviewer changes are disabled here.');
