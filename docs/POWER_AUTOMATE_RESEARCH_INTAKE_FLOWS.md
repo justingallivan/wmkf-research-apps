@@ -236,6 +236,14 @@ from Dynamics audit history). Plan: `docs/plans/ONE_PAGE_SUMMARY_EDITING_PLAN_20
 
 ### Request (`akoya_request`)
 
+**Text format change (pending).** The executive summary, methodology,
+personnel and rationale prompts below write plain text today. The owner decided
+on 2026-11-30 that they will write the staff text format: italics, superscript
+and subscript markers. The instruction block for Connor is in the appendix of
+`docs/plans/STAFF_TEXT_FORMATTING_PLAN_2026-11-30.md`. Plain text stays valid,
+so nothing breaks before he changes the prompts. The app's support for the format
+is built on a branch and not deployed.
+
 | Field | Type | Content | Prompt |
 |---|---|---|---|
 | `wmkf_wmkfprojectdescription` | Text (2,000) | Short project title. | `grantee-title.generate` (tested) |

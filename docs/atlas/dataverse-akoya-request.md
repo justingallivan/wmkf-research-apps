@@ -102,6 +102,20 @@ Content / abstract:
   (Claude's draft); the one-page rationale is the Staff rationale. Owner, 2026-11-29:
   intake step 3 stops before staff use and is not rerun. Field audit is on for all of them
   [VERIFIED via owner-run `probe-one-page-summary-fields.cjs --target=prod`, 2026-11-29]. Plan: `docs/plans/ONE_PAGE_SUMMARY_EDITING_PLAN_2026-11-29.md`.
+  **Staff text format [built on branch `claude/staff-text-formatting`, NOT deployed; 2026-11-30].**
+  - **Fields:** `wmkf_layabstract`, `wmkf_ai_methodologysummary`, `wmkf_ai_teaminfo`,
+    `wmkf_initialassessmentrationale` and `wmkf_recommendationrationale`.
+  - **Storage:** these fields hold a small Markdown subset (`**bold**`, `*italic*`,
+    `++underline++`, `~sub~`, `^sup^`), not HTML. Plain text is valid and shows
+    unchanged.
+  - **The app's side:** it parses, renders and edits the format through
+    `shared/utils/staff-text.js`, `StaffText.js` and `StaffTextEditor.js`.
+  - **Connor's side:** under owner decision A, his intake prompts write the
+    format.
+  - **Data check:** none of the existing J27 values contained the format's
+    symbols [VERIFIED via owner-run `scripts/probe-staff-text-collisions.cjs`,
+    2026-11-30].
+  - Plan: `docs/plans/STAFF_TEXT_FORMATTING_PLAN_2026-11-30.md`.
   Observed populated on Production test request 1003544 (owner-run probe
   2026-11-27). `wmkf_ai_riskflags` is not read: it has never held a value in
   Production [VERIFIED 2026-11-29 via `scripts/probe-riskflags-ever-written.cjs`]. Definitions: J27 application instructions

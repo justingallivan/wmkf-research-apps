@@ -69,10 +69,11 @@ describe('editor rules (headless Tiptap)', () => {
     const editor = headless('1/2 and 10-6');
     select(editor, 0, 3);
     editor.commands.toggleSuperscript();
-    expect(editor.getHTML()).toBe('<p>1/2 and 10-6</p>');
+    // Only the slash can't be superscript; the digits keep it.
+    expect(editor.getHTML()).toBe('<p><sup>1</sup>/<sup>2</sup> and 10-6</p>');
     select(editor, 10, 12);
     editor.commands.toggleSuperscript();
-    expect(stored(editor)).toBe('1/2 and 10^-6^');
+    expect(stored(editor)).toBe('^1^/^2^ and 10^-6^');
     editor.destroy();
   });
 
@@ -366,6 +367,37 @@ describe('review fixes, third pass (Codex, 2026-11-30)', () => {
     typeKeys(editor, '2 *3* and **b**');
     expect(editor.getHTML()).not.toBe('<p>2 *3* and **b**</p>');
     editor.destroy();
+  });
+});
+
+describe('punctuation after an exponent (advisor check, 2026-11-30)', () => {
+  test('typing 6 then a period with superscript on keeps the 6 superscript', () => {
+    const editor = headless('10');
+    editor.commands.setTextSelection(3);
+    editor.commands.toggleSuperscript();
+    for (const ch of '6. Next') editor.commands.insertContent(ch);
+    expect(stored(editor)).toBe('10^6^. Next');
+    editor.destroy();
+  });
+
+  test('pasted citation superscripts survive', () => {
+    const editor = headless('');
+    editor.commands.setContent('<p>protein<sup>1,2</sup> and 10<sup>6,</sup></p>');
+    expect(stored(editor)).toBe('protein^1,2^ and 10^6^,');
+    editor.destroy();
+  });
+
+  test('Bold still works after a reload reseeds the editor', async () => {
+    const onChange = jest.fn();
+    const { rerender } = render(<StaffTextEditor value="Old" resetKey={1} onChange={onChange} ariaLabel="Summary" />);
+    const box = await screen.findByRole('textbox', { name: 'Summary' });
+    rerender(<StaffTextEditor value="Server text" resetKey={2} onChange={onChange} ariaLabel="Summary" />);
+    await waitFor(() => expect(box).toHaveTextContent('Server text'), { timeout: 5000 });
+    fireEvent.focus(box);
+    fireEvent.keyDown(box, { key: 'a', code: 'KeyA', ctrlKey: true });
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Bold' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('**Server text**', { problem: null }), { timeout: 5000 });
   });
 });
 

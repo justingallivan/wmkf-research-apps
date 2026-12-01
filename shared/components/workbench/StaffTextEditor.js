@@ -22,11 +22,11 @@ import { EditorState, Plugin } from '@tiptap/pm/state';
 import { DOMParser as ProseMirrorDOMParser, Slice } from '@tiptap/pm/model';
 import {
   SUB_SUP_PENDING,
-  SUB_SUP_WORD,
   docJsonToStaffModel,
   parseStaffText,
   serializeStaffModel,
   staffModelToDocJson,
+  subSupKeepMask,
 } from '../../utils/staff-text';
 
 const STARTER_KIT_CONFIG = {
@@ -72,8 +72,12 @@ export function invalidSubSupRanges(doc, pendingAt = null) {
       const finish = () => {
         const text = word.map((c) => c.ch).join('');
         const typing = word.length && word[word.length - 1].pos + 1 === pendingAt;
-        if (word.length && !(typing ? SUB_SUP_PENDING : SUB_SUP_WORD).test(text)) {
-          ranges.push({ from: word[0].pos, to: word[word.length - 1].pos + 1, type });
+        if (word.length && !(typing && SUB_SUP_PENDING.test(text))) {
+          // Only the characters the format can't store lose the mark: `6.`
+          // keeps the 6 (the same rule the serializer applies).
+          subSupKeepMask(text).forEach((kept, offset) => {
+            if (!kept) ranges.push({ from: word[offset].pos, to: word[offset].pos + 1, type });
+          });
         }
         word = [];
       };

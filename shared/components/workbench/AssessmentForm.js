@@ -48,6 +48,8 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
   }, []);
   function change(key, value) {
     setDraft(previous => ({ ...previous, [key]: value })); setSaved(false);
+    // The editor remounts from the draft text when the decision changes back.
+    if (key === 'decision') setRationaleProblem(null);
   }
   // Both sides trimmed: the server trims on save, so stored edge whitespace
   // alone must not make an untouched rationale look changed.

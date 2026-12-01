@@ -109,7 +109,9 @@ describe('serialize', () => {
 
   test('sub/sup never covers whitespace or unstorable words', () => {
     expect(store(model([['x'], ['2 mol', ['subscript']]])).text).toBe('x~2~ ~mol~');
-    expect(store(model([['x'], ['1/2', ['superscript']]])).text).toBe('x1/2');
+    // Only the slash can't be superscript; 1 and 2 keep it.
+    expect(store(model([['x'], ['1/2', ['superscript']]])).text).toBe('x^1^/^2^');
+    expect(store(model([['x'], ['(1)', ['superscript']]])).text).toBe('x(^1^)');
     // Back-to-back atoms make one word: n−1 stores as two atoms and reloads whole.
     expect(store(model([['10'], ['n\u22121', ['superscript']]])).text).toBe('10^n\u2212^^1^');
     expect(oneLine('10^n\u2212^^1^')).toEqual([['10', ''], ['n\u22121', 'superscript']]);
@@ -183,6 +185,7 @@ describe('serialize: randomized round trip', () => {
 
   test('5,000 generated documents', () => {
     let lifted = 0;
+    let blocked = 0;
     for (let n = 0; n < 5000; n += 1) {
       const paragraphs = Array.from({ length: 1 + Math.floor(random() * 2) }, () => (
         Array.from({ length: 1 + Math.floor(random() * 2) }, () => (
@@ -194,6 +197,15 @@ describe('serialize: randomized round trip', () => {
       ));
       const generated = { paragraphs };
       const { text, problem } = serializeStaffModel(generated);
+      // By design, a sub/sup word split by a bold/italic/underline change into a
+      // piece that can't stand alone (bold on just a sign) blocks Save.
+      const splitSign = normalizeStaffModel(generated).paragraphs.flat(2)
+        .some((run) => (run.marks.includes('subscript') || run.marks.includes('superscript')) && !SUB_SUP_WORD.test(run.text));
+      if (splitSign) {
+        expect(problem).not.toBeNull();
+        blocked += 1;
+        continue;
+      }
       expect({ n, problem }).toEqual({ n, problem: null });
       // Usually the model reloads exactly; the last-resort encoding may lift
       // bold/italic/underline off spaces. Either way, what reloads is stable.
@@ -204,6 +216,7 @@ describe('serialize: randomized round trip', () => {
     // These documents are dense with delimiters and overlapping marks; ~1.7%
     // need the last resort today. The cap catches an encoder regression.
     expect(lifted).toBeLessThan(150);
+    expect(blocked).toBeLessThan(50);
   });
 });
 
@@ -259,6 +272,54 @@ describe('review fixes, second pass (Codex, 2026-11-30)', () => {
     const { text, problem } = store(model(line));
     expect(problem).toBeNull();
     expect(oneLine(text).slice(0, 2)).toEqual([['first', 'italic+underline'], [' words', 'underline']]);
+  });
+});
+
+describe('punctuation in sub/sup (advisor check, 2026-11-30)', () => {
+  test('citations, ranges and decimal exponents are storable atoms', () => {
+    expect(oneLine('protein^1,2^ and^3–5^ and 10^1.5^')).toEqual([
+      ['protein', ''], ['1,2', 'superscript'], [' and', ''], ['3\u20135', 'superscript'], [' and 10', ''], ['1.5', 'superscript'],
+    ]);
+  });
+  test('a trailing period or comma leaves the exponent superscript', () => {
+    expect(store(model([['10'], ['6.', ['superscript']]])).text).toBe('10^6^.');
+    expect(store(model([['ref'], ['1,', ['superscript']]])).text).toBe('ref^1^,');
+  });
+  test('ordinary text with commas and periods still reads as written', () => {
+    for (const text of ['about ~50,000 years and ~2 million', 'x^2+y^2', 'a ~ 1.5 ~ b', 'the ^ caret ^ sign']) {
+      expect(oneLine(text)).toEqual([[text, '']]);
+    }
+  });
+});
+
+describe('stored text: randomized first edit', () => {
+  // Every existing value and Connor's AI text arrive as strings; the first
+  // keystroke re-serializes the whole field from the parsed model.
+  let seed = 3011;
+  const random = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const CHARS = ['a', 'B', '2', ' ', ' ', '*', '*', '+', '~', '^', '\\', '-', 'α', ',', '.', '\n', '<', '(', '_', '#'];
+
+  test('5,000 generated strings re-serialize without changing what they show', () => {
+    let changed = 0;
+    let blocked = 0;
+    for (let n = 0; n < 5000; n += 1) {
+      const text = Array.from({ length: 1 + Math.floor(random() * 24) }, () => CHARS[Math.floor(random() * CHARS.length)]).join('');
+      const parsed = parseStaffText(text);
+      const result = serializeStaffModel(parsed);
+      const splitSign = parsed.paragraphs.flat(2)
+        .some((run) => (run.marks.includes('subscript') || run.marks.includes('superscript')) && !SUB_SUP_WORD.test(run.text));
+      if (splitSign) {
+        expect(result.problem).not.toBeNull();
+        blocked += 1;
+        continue;
+      }
+      expect({ n, text, problem: result.problem }).toEqual({ n, text, problem: null });
+      const reloaded = parseStaffText(result.text);
+      if (JSON.stringify(reloaded) !== JSON.stringify(normalizeStaffModel(parsed))) changed += 1;
+      expect(parseStaffText(serializeStaffModel(reloaded).text)).toEqual(reloaded);
+    }
+    expect(changed).toBeLessThan(50);
+    expect(blocked).toBeLessThan(25);
   });
 });
 

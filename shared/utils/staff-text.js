@@ -39,27 +39,68 @@ const NESTED = ['bold', 'italic', 'underline'];
 const SPECIAL = new Set(['\\', '*', '+', '~', '^']);
 const SIGN = '[+\\-−]';
 const ALNUM = '[\\p{L}\\p{N}]';
-const PIECE = `${SIGN}?${ALNUM}+${SIGN}?`;
+// Inside an atom, letter/digit blocks may be joined by one comma, period or
+// en dash: citations (^1,2^, ^1–3^) and decimal exponents (10^1.5^).
+const INNER = '[,.\u2013]';
+const BLOCKS = `${ALNUM}+(?:${INNER}${ALNUM}+)*`;
+const PIECE = `${SIGN}?${BLOCKS}${SIGN}?`;
 /** One stored sub/sup atom's content. */
 export const SUB_SUP_CONTENT = new RegExp(`^${PIECE}$`, 'u');
-// The word patterns below are written so letters/digits and signs alternate in
-// disjoint blocks: matching is linear, with no nested repetition to backtrack.
+// The word patterns below alternate letter/digit blocks with separators from
+// disjoint classes: matching is linear, with no nested repetition to backtrack.
 /**
  * A sub/sup word the format can store: one or more atoms back to back
  * (`10^n^^−1^` is the word "n−1", stored as two atoms). Equivalently: at most
- * one sign at each end, and one or two signs between letter/digit blocks.
+ * one sign at each end; between letter/digit blocks, one or two signs or one
+ * comma, period or en dash.
  */
-export const SUB_SUP_WORD = new RegExp(`^${SIGN}?${ALNUM}+(?:${SIGN}{1,2}${ALNUM}+)*${SIGN}?$`, 'u');
+export const SUB_SUP_WORD = new RegExp(`^${SIGN}?${ALNUM}+(?:(?:${SIGN}{1,2}|${INNER})${ALNUM}+)*${SIGN}?$`, 'u');
 /**
  * SUB_SUP_WORD, or one still being typed at the caret: a lone sign, or a word
- * ending in a second sign (the next atom's leading sign).
+ * ending in a separator that the next character may complete.
  */
-export const SUB_SUP_PENDING = new RegExp(`^${SIGN}?(?:${ALNUM}+(?:${SIGN}{1,2}${ALNUM}+)*${SIGN}{0,2})?$`, 'u');
+export const SUB_SUP_PENDING = new RegExp(`^${SIGN}?(?:${ALNUM}+(?:(?:${SIGN}{1,2}|${INNER})${ALNUM}+)*(?:${SIGN}{0,2}|${INNER}))?$`, 'u');
 const PIECES = new RegExp(PIECE, 'gu');
 const ATOM = {
-  '^': { mark: 'superscript', pattern: new RegExp(`^\\^(${SIGN}?[\\p{L}\\p{N}]+${SIGN}?)\\^`, 'u') },
-  '~': { mark: 'subscript', pattern: new RegExp(`^~(${SIGN}?[\\p{L}\\p{N}]+${SIGN}?)~`, 'u') },
+  '^': { mark: 'superscript', pattern: new RegExp(`^\\^(${PIECE})\\^`, 'u') },
+  '~': { mark: 'subscript', pattern: new RegExp(`^~(${PIECE})~`, 'u') },
 };
+const ALNUM_CHAR = /[\p{L}\p{N}]/u;
+
+/**
+ * Which characters of a sub/sup word keep the mark. A storable word keeps all.
+ * Otherwise characters that can never be in sub/sup lose it, and each
+ * remaining segment is trimmed from its edges until storable, so `6.` keeps
+ * the 6 and `1/2` keeps 1 and 2. Linear in practice: each trim step re-tests
+ * a shrinking segment with the linear SUB_SUP_WORD.
+ */
+export function subSupKeepMask(word) {
+  const chars = [...word];
+  if (SUB_SUP_WORD.test(word)) return chars.map(() => true);
+  const keep = chars.map(() => false);
+  const allowed = (ch) => ALNUM_CHAR.test(ch) || /^[+\-\u2212,.\u2013]$/u.test(ch);
+  let k = 0;
+  while (k < chars.length) {
+    if (!allowed(chars[k])) {
+      k += 1;
+      continue;
+    }
+    let end = k;
+    while (end < chars.length && allowed(chars[end])) end += 1;
+    let s = k;
+    let e = end;
+    while (s < e && !SUB_SUP_WORD.test(chars.slice(s, e).join(''))) {
+      if (!ALNUM_CHAR.test(chars[e - 1])) e -= 1;
+      else if (!ALNUM_CHAR.test(chars[s])) s += 1;
+      else break;
+    }
+    if (s < e && SUB_SUP_WORD.test(chars.slice(s, e).join(''))) {
+      for (let i = s; i < e; i += 1) keep[i] = true;
+    }
+    k = end;
+  }
+  return keep;
+}
 const isSpace = (ch) => ch === undefined || /\s/u.test(ch);
 
 // ---------- parse (stored text → model) ----------
@@ -233,8 +274,8 @@ function trimEdges(model) {
  * Canonicalize a model into exactly what can be stored:
  * - marks outside MARKS dropped; subscript wins over superscript on one char;
  * - bold/italic/underline never start or end on whitespace;
- * - sub/sup never cover whitespace, and each covered word must match
- *   SUB_SUP_WORD, otherwise it loses the mark;
+ * - sub/sup never cover whitespace; in a word that isn't storable
+ *   (SUB_SUP_WORD) only the characters subSupKeepMask rejects lose the mark;
  * - whitespace-only lines become paragraph breaks; empty paragraphs and the
  *   field's leading and trailing whitespace are removed.
  */
@@ -290,9 +331,9 @@ function normalizeLine(runs) {
       const finishWord = (wordEnd) => {
         if (wordStart < 0) return;
         const word = chars.slice(wordStart, wordEnd).map((char) => char.ch).join('');
-        if (!SUB_SUP_WORD.test(word)) {
-          for (let k = wordStart; k < wordEnd; k += 1) chars[k].marks.delete(mark);
-        }
+        subSupKeepMask(word).forEach((kept, offset) => {
+          if (!kept) chars[wordStart + offset].marks.delete(mark);
+        });
         wordStart = -1;
       };
       for (let k = start; k < end; k += 1) {

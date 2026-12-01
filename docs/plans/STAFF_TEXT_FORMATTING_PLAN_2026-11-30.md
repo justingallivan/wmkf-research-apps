@@ -90,9 +90,11 @@ and `StaffTextEditor` (section 6).
 - **Marks.**
   - `**bold**`, `*italic*`, `++underline++`, `~sub~`, `^sup^`.
   - Marks may nest (bold italic underline) but never cross a line break.
-  - Sub and sup hold one optional leading sign, Unicode letters and digits, and
-    one optional trailing sign: `^3^He`, `H~2~O`, `Ca^2+^`, `10^-6^`, `~α~`.
-    Anything else, including whitespace, is not a mark and shows as written.
+  - Sub and sup hold one optional leading sign, Unicode letters and digits
+    (blocks may be joined by one comma, period or en dash), and one optional
+    trailing sign: `^3^He`, `H~2~O`, `Ca^2+^`, `10^-6^`, `~α~`, `^1,2^`, `^1–3^`,
+    `10^1.5^`. Anything else, including whitespace, is not a mark and shows as
+    written.
 - **Escapes.**
   - A backslash before one of `\ * + ~ ^` makes that character literal.
   - Any other backslash is an ordinary character, so Windows paths and "\n" in
@@ -369,9 +371,18 @@ problems, all fixed:
 Verified after all fixes: the full unit suite (28,019 tests), `check:types` and
 `next build`.
 
+**Final self-check (advisor), 2026-11-30.**
+17. **Typing `6.` or pasting `^1,2^` flattened the exponent,** because one
+    unstorable character stripped the whole word. Now only the characters the
+    format can't store lose the mark (`subSupKeepMask`; `1/2` keeps 1 and 2).
+    Citations, ranges and decimal exponents are storable.
+18. **Added a randomized test that starts from stored text,** a Bold-after-reload
+    test, and a fix for a stale problem flag after a Scoring decision change.
+    The Atlas and the intake flow map note the format on this branch.
+
 **Codex reviews.** Three passes (`needs-attention` each time), with findings
 narrowing from editor and serializer logic to paste edge cases. All 16 findings
-are fixed and covered by tests. The owner decides on merge after the rehearsal.
+are fixed and covered by tests. Fixes 14–18 have not been re-reviewed by Codex. The owner decides on merge after the rehearsal.
 
 ## Owner decisions (2026-11-30, continued)
 
@@ -415,6 +426,7 @@ Write plain prose with these markers only:
   conventionally italic terms. Example: *Drosophila melanogaster*, *BRCA1*.
 - Superscript: wrap in carets: letters and digits, optionally with one + or -
   at the start or end. Example: ^3^He, ^14^C, Ca^2+^, 10^6^, 10^-6^, cm^-1^.
+  Citation numbers: ^1,2^ or ^1–3^.
 - Subscript: wrap in tildes: letters and digits only. Example: H~2~O, CO~2~.
 - No spaces inside any marker. Never let a marker span a line break.
 Do not use the characters *, ~, ^ or + anywhere else. Write "about 50,000",
