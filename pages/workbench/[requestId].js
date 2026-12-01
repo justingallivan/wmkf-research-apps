@@ -239,7 +239,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       0,
       activeButton.offsetLeft - (scroller.clientWidth - activeButton.offsetWidth) / 2,
     );
-  }, [activeTab, visibleTabs.length]);
+  }, [activeTab, visibleTabs.length, routeIsRecordId]);
 
   // Request context (header, PD for the canManage gate, title for the panel).
   // Resolved by GUID — which the route always has — so it loads on direct/
