@@ -30,6 +30,12 @@ Do:
 - Ask Connor (map section 10) rather than guessing on the open questions.
 
 Do not:
+- Treat `wmkf_layabstract`, `wmkf_ai_methodologysummary`, `wmkf_ai_teaminfo`,
+  `wmkf_initialassessmentrationale` or `wmkf_recommendationrationale` as plain
+  text. They hold the staff text format (`**b**`, `*i*`, `++u++`, `~sub~`,
+  `^sup^`; `shared/utils/staff-text.js`). Display them with `StaffText` and edit
+  them with `StaffTextEditor`, never as raw strings or HTML (live 2026-11-30;
+  `docs/plans/STAFF_TEXT_FORMATTING_PLAN_2026-11-30.md`).
 - Send the staff version to an AI model. It changes through the cycle (gains a
   budget later); the app only displays it. AI inputs are the applicant's exact
   Project Narrative / Narrative-Bibliography files (owner, 2026-11-30; map

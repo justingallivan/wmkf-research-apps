@@ -1,8 +1,4 @@
-# Session 702 Prompt — One-page summary and Overview live; discipline editor waits on Connor
-
-Two Claude sessions ran at the same time on 2026-11-29. Session 701 (this
-section) ran in worktree `WMKF_Apps-claude-2026-11-28`. Session 700's handoff
-follows unchanged below.
+# Session 703 Prompt — Formatted summary text live; waiting on Connor's prompt change
 
 ## Concurrent Find handoff (Codex, November 29)
 
@@ -12,181 +8,142 @@ Find uses Sonnet to look up public reviewer contact information. When a PD choos
 
 The branch passed 510 focused tests, type checks and the production build. In the Marc Caffee smoke test, Sonnet found the Purdue faculty profile and Find’s page reader verified the address. The undated profile produced no age warning in the committed PD dialog. Replaying a Fall 2021 listing for a different mailbox triggered the warning, and canceling stopped the save. The smoke test wrote no reviewer contact or invitation records.
 
-## Session 701 handoff (Claude, worktree `WMKF_Apps-claude-2026-11-28`)
+## Session 702 handoff (Claude, worktree `WMKF_Apps-claude-2026-11-30`, 2026-11-30)
 
 ### What Was Completed
 
-1. **CSO PD workflow compared with the build.**
-   - The CSO's nine-stage workflow document isn't stored in the repo.
-   - Owner rulings D73–D76 in `docs/plans/J27_ALIGNMENT_LOG_2026-10-24.md`:
-     - keep the current stage labels;
-     - no proposed-offramp state; the PD undoes an offramp if the Chairs object;
-     - no per-meeting triage record;
-     - Lead PD assignment is fixed in AkoyaGO.
-   - The remaining gaps are under Next Items.
-2. **One-page Chairs summary editing: Production-live** (`42af0a2fc`, Vercel
-   `wmkfresearchapps-j2mqh8wkd`; plan
-   `docs/plans/ONE_PAGE_SUMMARY_EDITING_PLAN_2026-11-29.md`; decisions D77–D80;
-   DEVELOPMENT_LOG entry added).
-   - Overview card "Summary for the Program Chairs": Executive Summary,
-     Methodology, Personnel.
-   - The Staff rationale is the one-page rationale, with a "Start from Claude's
-     draft" button.
-   - All four fields are lead PD or superuser only, with soft word-count targets.
-   - Pre-2027 requests show no Executive Summary card (D80).
-   - Rehearsed on test request 1003544 (save, stale 409, restore verified; the
-     record is in the plan).
-   - Codex reviewed the plan (needs-attention, revised) and the code (approve).
-   - Field metadata [VERIFIED owner-run `scripts/probe-one-page-summary-fields.cjs`]:
-     Methodology and Personnel hold 1,000,000 characters, and audit is on.
-3. **Overview proposal links: Production-live** (`1c910660a`, `d907771c7`;
-   Vercel `wmkfresearchapps-hj6qh254d`; D81).
-   - The snapshot ends with a Proposal row: the staff version's View and
-     Download links, or the Project Narrative "(staff version not built yet)".
-   - Documents is folded, with Individual files (staff version first) above
-     Reviewer Materials.
-   - Correction 2026-11-30: Connor's steps 3 (AI review) and 5 (staff version)
-     are live for real J27 requests. Test request 1003542 has a staff version
-     that the app finds, and its step-3 fields are filled apart from the injection
-     notes. Connor's injection screen is a phrase-list check (no AI) that notifies
-     the check-in team; a test this cycle (owner-run probes
-     `scripts/probe-staff-version-match.mjs`, `scripts/probe-intake-step3-outputs.cjs`).
+1. **Connor's intake flows: status corrected.**
+   - The AI review step and the staff-version step are live for real J27 requests.
+   - Test request 1003542 has all step-3 fields, and the app finds its staff
+     version [VERIFIED via owner-run `scripts/probe-intake-step3-outputs.cjs`
+     and `scripts/probe-staff-version-match.mjs`].
+   - The MR/SE Program field stays empty; the owner will set it later, by a means
+     to be decided (alignment log C5).
+2. **Grantee short-title cron retired** (`6a823de29`, D82). Connor's AI review
+   writes `wmkf_wmkfprojectdescription`. The Admin "Used by" text for the title
+   prompt is plain-worded (`baa98afa8`, also changed live in Admin).
+3. **Answers from Connor recorded** in intake flow map section 10:
+   - the methods prompt doesn't matter;
+   - submission acceptance is always manual;
+   - he wraps his prompts against injection, and the injection screen is a
+     phrase list (no AI) that notifies the check-in team, run as a test this
+     cycle;
+   - the keyword-change flow is still under discussion (the staff version
+     evolves, e.g. it gains a budget later);
+   - the reviewer copy isn't built yet; he will build it.
+4. **The staff version is display-only, never AI input** (owner rule,
+   `8bc7615e9`). Code check: only the Workbench documents and the proposal-list
+   PDF read it.
+5. **Formatted text in the Workbench: Production-live.**
+   - Commit `a453eb528`, Vercel `wmkfresearchapps-5bh3ia7qc`; rollback
+     `wmkfresearchapps-3r6f9w3q3`.
+   - **Plan:** `docs/plans/STAFF_TEXT_FORMATTING_PLAN_2026-11-30.md`.
+   - **Where:** bold, italic, underline, subscript and superscript in the Overview
+     "Summary for the Program Chairs" fields and the Staff rationale. Claude's
+     draft rationale displays formatted.
+   - **Storage:** a Markdown subset, not HTML:
+     - `shared/utils/staff-text.js` (the format);
+     - `StaffText.js` (the display);
+     - `StaffTextEditor.js` (the editor; Markdown input and paste rules are off).
+   - **Reviews:** Codex reviewed the plan twice and the code three times; all 16
+     findings are fixed. A final advisor check fixed punctuation after exponents.
+   - **Checks:** 28,026 unit tests, the type check and the build pass.
+   - **Rehearsal:** the owner ran it on 1003544 in a real browser, including
+     paste, then restored the original text [VERIFIED via owner-run
+     `scripts/probe-staff-text-values.cjs`].
+   - **Data check:** no existing J27 value contained the format's symbols
+     [VERIFIED via owner-run `scripts/probe-staff-text-collisions.cjs`].
+6. **Connor guide sent.** The owner emailed Connor
+   `docs/plans/STAFF_TEXT_CONNOR_PROMPT_GUIDE_2026-11-30.md`. It holds the format
+   blocks for the four `intake.*` prompts, plus a Personnel block with
+   `++underlined names++` (owner chose the prompt-only option).
 
-### Commits (on `main`)
-- `869d8b45c`, `0d4519081`: D73–D79
-- `ec040682e` … `b9e8baee0`: plan, revisions, metadata probe
-- `76477e19b` … `42af0a2fc`: one-page build, rehearsal record, merge
-- `573043e41`: D80 (no card on earlier cycles)
-- `1d7d8aab4`: docs marked live
-- `1c910660a`, `129dd594e`, `d907771c7`: Overview proposal links (D81)
-- This handoff: `DEVELOPMENT_LOG.md` entry and this file
+### Commits (all on `main`)
+- `375af12ab`, `3a4136562`, `cb3b69d99`: steps 3 and 5 live; probes
+- `6a823de29`, `e9c8c0960`: cron retired; rollback record
+- `2a544b45a` … `36c76c223`: injection answers, Admin wording, MR/SE
+- `778194c1a`, `8bc7615e9`, `8e09c177a`: Connor answers, staff-version rule, injection screen
+- `9fdbeeedb` … `b32927eb1`: formatting plan, reviews, data check
+- `9c2858ab3` … `446fe7de4`: formatting build and review fixes
+- `85ad113e2` … `a453eb528`: rehearsal probe and record, merge
+- `62937ff2c`, `ea333be5d`: Personnel block; Connor guide
+- This handoff: `DEVELOPMENT_LOG.md` entry, memory note, this file
 
 ### Next Items
 
-**Verified open (owner, quick):**
-1. After-deploy checks on https://applications.wmkeck.org:
-   - 1003544's Overview shows the one-page card;
-   - D26 request 1002852 shows no Executive Summary card;
-   - on 1003544's Initial Assessment, edit and restore the Staff rationale, and
-     check that "Start from Claude's draft" appears only when the box is empty.
+**Verified open (owner):**
+1. **Staff rationale check after deploy.**
+   - On a test request already scored "yes", open Initial Assessment, format a
+     few words in the Staff rationale, save, check the display, then restore.
+   - Before and after, run
+     `DATAVERSE_ALLOW_PROD_READS=yes node scripts/probe-staff-text-values.cjs <request>`.
+   - Evidence: plan Rollout step 5.
+2. **Connor's reply** on whether his flow loads prompts by name with the current
+   version.
+   - If yes, the owner (or Claude, with approval) publishes the new prompt
+     versions from Workbench Admin, then reruns the AI review on a test request.
+   - If no, Connor edits the prompts.
+   - Ideally done before real J27 submissions arrive.
 
-   The Staff rationale route couldn't be rehearsed locally, because it opens
-   only on a production deployment.
+**Optional:**
+- A fourth Codex pass on the final fixes (paste handling, the punctuation rule).
+  They're live and were never re-reviewed.
 
-   Rollback points:
-   - one-page summary: `wmkfresearchapps-bv0km39wr` (`4dfd904e3`);
-   - Overview links: `wmkfresearchapps-rk0mn6x98` (`1d7d8aab4`).
+**Blocked on Connor:**
+1. **Discipline editor** (branch `claude/discipline-editor-on-main`) waits for
+   staff to get the Keywords "Append To" privilege; the owner asked Connor
+   2026-11-30. Then: retest on 1003544, merge newer `main`, rerun the gates,
+   merge.
+2. **Reviewer copy** `Reviewer Materials/Proposal_<num>.pdf`: not built. J27
+   reviewer invitations need it from the 2027-02-24 Chairs meeting.
 
-**Verified open (next builds from the CSO workflow; not started):**
-1. Ready and sign-off flags (stages 3–4):
-   - the Lead PD certifies the text is ready;
-   - all PDs confirm they've read it and agree.
+**Owner decision needed (carried):**
+1. Tracking summary approvals (CSO, President, Sarah publishing).
+2. Whether offramped proposals leave the Proposal Ranking pool.
+3. Award letter and interim/final report review: nothing is built.
+4. Keyword suggestions plan (on the discipline branch).
+5. MR/SE Program field: how it will be set (C5).
 
-   The Final Writeup "reviewed by" roster is a model. The field map lists
-   "Certified by / date" as missing.
-2. Advance questions (D68, decided, not built): needed by about Mar 25.
-3. Smaller items:
-   - a consultant-needed flag;
-   - PD-added concerns;
-   - the Field Primer runs automatically and is named Field Analysis.
+**Parked:**
+- Proposal-list check: waits for real J27 proposals. Test request 1003542 has
+  no Factory run ID, so lists exclude it as an anomaly.
 
-**Owner decision needed:**
-1. Tracking summary approvals (CSO and President approval, Sarah publishing).
-2. Whether offramped proposals should leave the Proposal Ranking pool. The pool
-   is Phase II Pending proposals, and an offramp doesn't change that status
-   (unverified against data).
-3. Award letter and interim/final report review (stage 9): nothing is built.
+**Verify before acting:**
+- **Session 701 after-deploy checks.** One-page card on 1003544, no Executive
+  Summary on D26 request 1002852. Ask the owner whether these were done.
+- **Cleanup (after the preservation preflight):**
+  - merged branches `claude/plain-title-prompt-usedby`,
+    `claude/staff-text-formatting` and the Session 701 branches;
+  - worktrees `WMKF_Apps-claude-2026-11-28` and `WMKF_Apps-claude-2026-11-30`.
 
 **Gotchas:**
-- Branch Previews can't load data: Preview lacks `DATAVERSE_ALLOW_PROD_READS`,
-  so the interlock refuses production reads. Display-only changes were checked
-  in production with a recorded rollback instead. The stable alias
-  `wmkfresearchapps-preview.vercel.app` was restored to
-  `dpl_8C5J3QpUy5uaPA1VLPAk12FprrRX`.
-- `resolve-request-service.js` `loadIntakeFields` still reads Methodology and
-  Personnel, though nothing displays them now. It's harmless; it could be
-  trimmed.
-- Remote `claude/one-page-summary-editing` is stale (pre-rebase; force-push
-  not allowed).
-
-**Verify before acting (cleanup, after the preservation preflight):**
-- Merged, no longer needed: branches `claude/session-2026-11-28`,
-  `claude/one-page-summary-editing`, `claude/overview-proposal-links`,
-  `claude/session-stop-2026-11-29`, and worktree `WMKF_Apps-claude-2026-11-28`.
-  Its `.env.local` is a copy of the main checkout's.
-
-
-## Session 700 handoff (Claude, worktree `WMKF_Apps-claude-2026-11-29`)
-
-**AI risk flags: closed.** `wmkf_ai_riskflags` has never held a value in
-Production [VERIFIED 2026-11-29 via owner-run `scripts/probe-riskflags-ever-written.cjs`:
-0 Requests]. Per the owner, an empty Production field means it was never written,
-because Connor deactivates fields rather than clearing them. Connor says his
-`intake.fit-assessment` prompt writes the workbook's intake flags to
-`wmkf_ai_fitassessment` + `wmkf_ai_fitrationale`. The Workbench's always-empty
-Flags item is gone, and Fit check is unchanged. Production-live on `main`
-(`3dcef5a3a`); CI green on `4dfd904e3`. Workbook flag storage (decision 2 in
-`docs/plans/J27_WORKBOOK_FIELD_MAP_2026-11-16.md`) is still open.
-
-**Owner decision:** the step-3 injection screen, compliance check and PD scores
-run before a PD opens the Workbench. Don't build Workbench displays for them
-(recorded in `.claude-memory/project-connor-intake-flow-map.md`).
-
-**Discipline editor: merge-ready, blocked on Connor.** It's on branch
-`claude/discipline-editor-on-main` at `fc01c2769`, pushed and not deployed.
-That branch is the old `claude/ui-items-2026-11-27` (unchanged at `fd3b8b9c4`)
-with `main` merged in twice. The merges resolved conflicts in the one-page Edit
-button (main's label plus the branch's reload-before-edit), the route matrix
-row, and the Overview Keywords/Documents lines. Workbench tests pass (1,332), and
-so do the route, Atlas and doc gates and the type check. The edit runs as the
-staff member's own Dynamics user and failed earlier for lack of
-`prvAppendTowmkf_ProgramLevel3` (Append To on Keywords). Connor's change is
-expected tomorrow at the earliest.
-
-### Next Items
-
-**Verified open (blocked on Connor):**
-1. When Connor confirms the privilege, the owner retries the discipline change on
-   1003544 (still Glaciology and Cryospheric Science) on a Preview deployment of
-   the branch. If it saves, merge newer `main`, rerun the gates, merge to `main`,
-   and change the "not deployed" notes in `docs/atlas/dataverse-akoya-request.md`
-   and `docs/API_ROUTE_SECURITY_MATRIX.md` to live. Then the old branch and its
-   worktree (`WMKF_Apps-claude-2026-11-27`) can go, after the preservation
-   preflight.
-
-**Owner decision needed:**
-1. Keyword suggestions: the plan, `docs/plans/KEYWORD_SUGGESTIONS_PLAN_2026-11-27.md`,
-   is on the discipline branch and is not built.
-
-**Gotcha:** the full unit run had one failure,
-`tests/unit/reviewer-rehearsal-launcher.test.js` (TERM→KILL timing). It passed 3
-of 3 when run alone, and the branch doesn't touch it. Treat it as a load flake
-unless it repeats.
-
-### Commits (this session)
-- `bbca264f1` probe for whether `wmkf_ai_riskflags` was ever written
-- `bac5b6703` memory: an empty production field means never written
-- `3dcef5a3a` remove the never-written Flags item; docs record Connor's answer
-- `4dfd904e3` Atlas: J27 intake display is on `main`
-- `2984d92e9` memory: pre-PD step-3 screens stay out of the Workbench
-- Branch only: `7a0f9334f`, `fc01c2769` (merges of `main` into the discipline branch)
-
-No milestone entry was required: the changes were small display cleanups and docs.
+- **Screen tests stub the editor.** Card, Scoring-form and page tests replace
+  `StaffTextEditor` with a text box. The real editor is tested in
+  `tests/unit/staff-text-editor.test.js` and
+  `request-narratives-card-real-editor.test.js`.
+- **jsdom needs Range rectangles** for Tiptap focus; see the `beforeAll`
+  polyfill in those tests.
+- **Full-suite load flakes** happen in unrelated T5-matrix suites. Rerun them
+  alone before treating one as a failure.
 
 ## Concurrent Workstreams
 
 | Stream | Owning reference | Resume boundary |
 |---|---|---|
-| Discipline editor (Claude) | branch `claude/discipline-editor-on-main` | Connor's Keywords privilege, then Preview retest |
+| Staff text formatting (Claude) | `docs/plans/STAFF_TEXT_FORMATTING_PLAN_2026-11-30.md` | Live; Staff rationale check after deploy; Connor's prompts |
+| Discipline editor (Claude) | branch `claude/discipline-editor-on-main` | Connor's Keywords privilege, then retest |
 | Keyword suggestions (Claude, plan only) | plan on the discipline branch | Owner decision |
-| One-page summary editing / Overview proposal links (D77–D81) | `docs/plans/ONE_PAGE_SUMMARY_EDITING_PLAN_2026-11-29.md` | Production-live (`42af0a2fc`, `d907771c7`); owner after-deploy checks pending |
+| One-page summary editing / Overview proposal links (D77–D81) | `docs/plans/ONE_PAGE_SUMMARY_EDITING_PLAN_2026-11-29.md` | Live; owner after-deploy checks unconfirmed |
 | Find contact ownership / J27 pilot (Codex) | branch `codex/pre-j27-find-pdf-readiness`; `docs/plans/J27_FIND_CONTACT_OWNERSHIP_PLAN.md` | Check branch and deployed state before resuming |
 | Parked: recent Keck awards on Find cards | `docs/REVIEWER_EXISTING_RECORD_CONTEXT_PLAN.md` | New owner request only |
 | D26 reviewer baseline | private `outputs/d26-invitation-baseline/` (main checkout) | Done; reference only |
 | Reviewer-finding direction | `outputs/reviewer-finding-review-2026-11-21/comparison-2026-11-26.md` (private) | Owner decision after Codex |
 | Applicant reviewer identity (W2) | `docs/plans/APPLICANT_REVIEWER_IDENTITY_W2_PLAN_2026-11-21.md` | Shadow live; pilot on hold |
-| PA intake flows (Connor) | `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md` | Steps 1, 2, 3 and 5 live (2026-11-30); steps 6–7 planned |
+| PA intake flows (Connor) | `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md` | Steps 1, 2, 3 and 5 live; injection phrase check as a test; steps 6–7 planned |
 
-Earlier handoffs are kept in Git: Session 700 alone at `git show fe3ec495e:SESSION_PROMPT.md`, Session 699 at `git show bda265af4:SESSION_PROMPT.md`,
-and Session 698 at `git show 2b3d58f24:SESSION_PROMPT.md`. Recheck those
-workstreams with their owners before acting.
+Earlier handoffs are kept in Git:
+- Sessions 701 and 700: `git show ea333be5d:SESSION_PROMPT.md`
+- Session 699: `git show bda265af4:SESSION_PROMPT.md`
+- Session 698: `git show 2b3d58f24:SESSION_PROMPT.md`
+
+Recheck those workstreams with their owners before acting.

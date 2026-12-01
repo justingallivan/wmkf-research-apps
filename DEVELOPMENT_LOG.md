@@ -10,6 +10,18 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## November 2026 — Formatted text in the Workbench summary fields; title cron retired (Session 702)
+
+**Milestone:** Staff format the Program Chairs summary fields and the Staff rationale with bold, italic, underline, subscript and superscript. The text is stored as a small Markdown subset that Dynamics shows as readable text. The grantee short-title cron is retired: Connor's AI review writes the title.
+**Sessions:** Claude, 2026-11-30. Codex reviewed the plan twice and the code three times (all needs-attention; 16 findings fixed). Rehearsed by the owner in a real browser on test request 1003544, then restored. The owner approved the merge.
+**Ship state:**
+- `a453eb528`, Vercel `wmkfresearchapps-5bh3ia7qc` (rollback `wmkfresearchapps-3r6f9w3q3`). Pending: the Staff rationale check after deploy.
+- `shared/utils/staff-text.js` (grammar, canonical serializer with round-trip proof), `StaffText.js` (React display, no HTML), `StaffTextEditor.js` (Tiptap; Markdown input and paste rules off).
+- Title cron removed (`6a823de29`; D82). Staff version is display-only, never AI input (`8bc7615e9`).
+- Connor's prompts are to write the format (owner decision A); the guide was sent to him on 2026-11-30.
+**Why it matters:** The one-pager text needs italics, isotopes and underlined names. Staff can now produce them in the app as more of the cycle moves out of Word.
+**Pointers:** `docs/plans/STAFF_TEXT_FORMATTING_PLAN_2026-11-30.md`; `docs/plans/STAFF_TEXT_CONNOR_PROMPT_GUIDE_2026-11-30.md`; `docs/plans/J27_ALIGNMENT_LOG_2026-10-24.md` D82.
+
 ## November 2026 — One-page Chairs summary editable in the Workbench (Session 701)
 
 **Milestone:** Lead PDs and superusers edit the one-page Program Chairs summary in the J27 Workbench: Executive Summary, Methodology and Personnel on the Overview, and the Staff rationale as the Chairs rationale.
