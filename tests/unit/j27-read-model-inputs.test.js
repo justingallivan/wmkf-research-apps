@@ -38,7 +38,7 @@ const row = (over = {}) => ({
   akoya_requestid: REQ, akoya_requeststatus: 'Phase I Pending', wmkf_GrantCycle: { wmkf_cyclecode: 'J27' },
   wmkf_readyforreview: true, _wmkf_grantprogram_value: 'C247B11A-A7CB-EE11-9078-000D3A341E8F', ...over,
 });
-const facts = (over = {}) => ({ anySuggestion: new Set(), integrity: new Map(), ...over });
+const facts = (over = {}) => ({ anySuggestion: new Set(), integrity: new Map(), recommendations: new Map(), ...over });
 const calendar = { status: 'present', offrampMeetingDate: '2027-03-15', reviewsDueDate: '2027-03-01', today: '2026-11-09' };
 
 beforeEach(() => {
@@ -166,7 +166,10 @@ describe('composition', () => {
     expect(deriveJ27ForRow(row({ _wmkf_grantprogram_value: '8dcab30b-958f-ee11-8179-000d3a341e8f' }), facts(), { calendar, scope })).toBeNull();
     expect(deriveJ27ForRow(row(), facts(), { calendar, scope: { readinessOnlyProgramIds: [] } })).toBeNull();
     expect(deriveJ27ForRow(row(), facts(), { calendar })).toBeNull();
-    const stage = deriveJ27ForRow(row(), facts(), { calendar, scope });
+    // The scoring task needs the recommendation editor, which shows with the Staff
+    // rationale: an admitted request with the rationale wave on (D83 slice 1).
+    process.env.TEST_RATIONALE_WAVE = 'on';
+    const stage = deriveJ27ForRow(row(), facts(), { calendar, scope, phaseAdmission: () => true });
     expect(stage.phase).toBe('initial-assessment');
     expect(stage.input.request.cycleCode).toBe('J27');
     expect(j27DashboardDto(stage)).toEqual({
@@ -179,8 +182,10 @@ describe('composition', () => {
 describe('triage recommendation (D83 slice 1)', () => {
   const LEAD = 'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE';
   const scope = { readinessOnlyProgramIds: ['c247b11a-a7cb-ee11-9078-000d3a341e8f'] };
+  const phaseAdmission = () => true;
   const leadRow = () => row({ _wmkf_programdirector_value: LEAD });
   const saved = (recommendation) => ({ recommendation, reason: null, notes: '', updatedAt: null });
+  beforeEach(() => { process.env.TEST_RATIONALE_WAVE = 'on'; });
   const withLeadRec = (value) => facts({ recommendations: new Map([[REQ, new Map([[LEAD.toLowerCase(), saved(value)]])]]) });
 
   test('the lead PD recommendation reaches the input, matched case-insensitively', () => {
@@ -195,21 +200,33 @@ describe('triage recommendation (D83 slice 1)', () => {
     expect(composeJ27Tier1(leadRow(), other, { calendar }).recommendation).toEqual({ status: 'present', recorded: false, value: null });
   });
   test('record-scoring disappears once the lead PD recommends', () => {
-    const stage = deriveJ27ForRow(leadRow(), withLeadRec('save'), { calendar, scope });
+    const stage = deriveJ27ForRow(leadRow(), withLeadRec('save'), { calendar, scope, phaseAdmission });
     expect(stage.taskKeys).not.toContain('record-scoring');
     expect(j27DashboardDto(stage).triageRecommendation).toBe('save');
   });
-  test('record-scoring stays when no recommendation is recorded or the read failed', () => {
-    const none = deriveJ27ForRow(leadRow(), facts({ recommendations: new Map() }), { calendar, scope });
+  test('record-scoring stays when the read found no recommendation', () => {
+    const none = deriveJ27ForRow(leadRow(), facts({ recommendations: new Map() }), { calendar, scope, phaseAdmission });
     expect(none.taskKeys).toContain('record-scoring');
     expect(j27DashboardDto(none).triageRecommendation).toBeNull();
-    const unavailable = deriveJ27ForRow(leadRow(), facts({ recommendations: null }), { calendar, scope });
-    expect(unavailable.taskKeys).toContain('record-scoring');
-    expect(j27DashboardDto(unavailable).triageRecommendation).toBeNull();
+  });
+  test('a failed read adds no task and reports the recommendation as unknown', () => {
+    const unavailable = deriveJ27ForRow(leadRow(), facts({ recommendations: null }), { calendar, scope, phaseAdmission });
+    expect(unavailable.taskKeys).not.toContain('record-scoring');
+    expect(j27DashboardDto(unavailable).triageRecommendation).toBe('unknown');
+  });
+  test('with the rationale wave off (editor not provisioned) no scoring task is added', () => {
+    delete process.env.TEST_RATIONALE_WAVE;
+    const stage = deriveJ27ForRow(leadRow(), facts({ recommendations: new Map() }), { calendar, scope, phaseAdmission });
+    expect(stage.input.rationale).toEqual({ status: 'not-provisioned' });
+    expect(stage.taskKeys).not.toContain('record-scoring');
+    expect(j27DashboardDto(stage).triageRecommendation).toBeNull();
+  });
+  test('a recorded Triage reaches the DTO as triage', () => {
+    expect(j27DashboardDto(deriveJ27ForRow(leadRow(), withLeadRec('triage'), { calendar, scope, phaseAdmission })).triageRecommendation).toBe('triage');
   });
   test('the recommendation does not change the basis', () => {
-    const a = deriveJ27ForRow(leadRow(), facts({ recommendations: null }), { calendar, scope });
-    const b = deriveJ27ForRow(leadRow(), withLeadRec('triage'), { calendar, scope });
+    const a = deriveJ27ForRow(leadRow(), facts({ recommendations: null }), { calendar, scope, phaseAdmission });
+    const b = deriveJ27ForRow(leadRow(), withLeadRec('triage'), { calendar, scope, phaseAdmission });
     expect(b.basis).toBe(a.basis);
   });
 });

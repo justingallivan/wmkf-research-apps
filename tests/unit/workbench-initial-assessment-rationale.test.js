@@ -224,9 +224,28 @@ describe('recommendation mode (Postgres only, D83 slice 1)', () => {
     const res = response();
     await handler({ method: 'POST', body: { requestId, mode: 'recommendation', recommendation: 'triage', reason: 682090001, notes: '', actor: 'spoofed' } }, res);
     expect(res.status).toHaveBeenCalledWith(200);
-    expect(saveTriageRecommendation).toHaveBeenCalledWith({ requestId, actor, recommendation: 'triage', reason: 682090001, notes: '' });
+    expect(saveTriageRecommendation).toHaveBeenCalledWith({
+      requestId, actor, recommendation: 'triage', reason: 682090001, notes: '', beforeWrite: expect.any(Function),
+    });
     expect(res.json).toHaveBeenCalledWith({ success: true, recommendation: saved });
     expect(updateById).not.toHaveBeenCalled();
+  });
+
+  test('POST passes a beforeWrite that re-runs admission: resolves while admitted, 404s once admission turns false', async () => {
+    let outcomes;
+    saveTriageRecommendation.mockImplementation(async ({ beforeWrite }) => {
+      const stillAdmitted = await beforeWrite().then(() => 'ok');
+      delete process.env.INITIAL_RATIONALE_SCHEMA_READY;
+      const revoked = await beforeWrite().catch(error => error);
+      outcomes = { stillAdmitted, revoked };
+      throw revoked;
+    });
+    const res = response();
+    await handler({ method: 'POST', body: { requestId, mode: 'recommendation', recommendation: 'save' } }, res);
+    expect(outcomes.stillAdmitted).toBe('ok');
+    expect(outcomes.revoked).toMatchObject({ httpStatus: 404, message: 'Staff rationale is unavailable.' });
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Staff rationale is unavailable.' });
   });
 
   test('POST requires a mapped staff identity', async () => {

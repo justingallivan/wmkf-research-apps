@@ -71,7 +71,9 @@ export function standingKey(row) {
   // Unscored: the lead PD's recommendation (D83 slice 1), carried on the row.
   if (stage.triageRecommendation === 'save') return 'save-for-now';
   if (stage.triageRecommendation === 'triage') return 'triage';
-  return 'no-recommendation';
+  // A failed recommendation read (or an older payload) is not "no recommendation".
+  if (stage.triageRecommendation === null) return 'no-recommendation';
+  return null;
 }
 
 /**
@@ -89,7 +91,8 @@ export function rowChip(row) {
   }
   if (stage.phase === 'initial-assessment') {
     const key = standingKey(row);
-    return { kind: 'standing', key, label: J27_STANDING_LABEL[key] };
+    // An unknown standing (recommendation read failed) falls through to the phase name.
+    if (key) return { kind: 'standing', key, label: J27_STANDING_LABEL[key] };
   }
   if (stage.phase === 'peer-review' && J27_REVIEWER_STAGE_LABEL[row.workRemaining]) {
     return { kind: 'reviewer-stage', key: row.workRemaining, label: J27_REVIEWER_STAGE_LABEL[row.workRemaining] };

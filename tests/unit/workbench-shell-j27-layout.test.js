@@ -44,7 +44,8 @@ const response = (body, ok = true) => ({ ok, status: ok ? 200 : 500, json: async
 const stage = (over = {}) => ({
   phase: 'initial-assessment', basis: 'partial', primaryTask: 'record-scoring', taskKeys: ['record-scoring', 'identify-reviewers'],
   blockerKeys: [], recorded: { scoring: 'unset', chairsRecommendation: 'unset', chairsOutcome: 'pending', label: null, unmapped: false },
-  outcome: 'none', ...over,
+  // The lead PD recommendation read succeeded and found none (D83 slice 1).
+  outcome: 'none', triageRecommendation: null, ...over,
 });
 const ROWS = [
   { requestId: 'r1', requestNumber: '1009001', title: 'Mapping signalling lipids', institution: 'Northfield University', projectLeader: 'Alex Sample', programDirector: 'Jordan Example', workRemaining: 'find', j27: stage() },

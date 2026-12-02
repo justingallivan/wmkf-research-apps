@@ -517,9 +517,11 @@ describe('J27 read model on the proposal list (plan C7)', () => {
     const byNumber = Object.fromEntries(body.proposals.map((p) => [p.requestNumber, p]));
     expect(byNumber['1002836']).not.toHaveProperty('j27');
     // Memo waves are off in this env: their keys are not-provisioned and do not degrade; the later-phase facts are mocked neutral, so the basis is full.
+    // Not admitted, so the rationale (and the recommendation editor beside it) is not provisioned:
+    // no scoring task (D83 slice 1); see the admitted case below.
     expect(byNumber['1000380'].j27).toEqual({
-      phase: 'initial-assessment', basis: 'full', primaryTask: 'record-scoring',
-      taskKeys: ['record-scoring', 'identify-reviewers'], blockerKeys: ['presentation-end-unverified'],
+      phase: 'initial-assessment', basis: 'full', primaryTask: 'identify-reviewers',
+      taskKeys: ['identify-reviewers'], blockerKeys: ['presentation-end-unverified'],
       recorded: { scoring: 'unset', chairsRecommendation: 'unset', chairsOutcome: 'pending', label: null, unmapped: false }, outcome: 'none',
       timing: 'not-scheduled', review: null, triageRecommendation: null,
     });
@@ -530,6 +532,38 @@ describe('J27 read model on the proposal list (plan C7)', () => {
     });
     expect(byNumber['1000385'].j27).not.toHaveProperty('input');
     expect(byNumber['1000385'].reviewers.candidates).toBe(1);
+  });
+  test('an admitted row with the rationale editor provisioned: the lead PD recommendation drives the scoring task and standing', async () => {
+    const env = jest.replaceProperty(process, 'env', { ...process.env, INITIAL_RATIONALE_SCHEMA_READY: 'on', DYNAMICS_URL: 'https://orgd9e66399.crm.dynamics.com' });
+    try {
+      admits.mockReturnValue(true);
+      queryAllRequests.mockResolvedValue({ capped: false, records: [j27(80), j27(81)] });
+      const lead81 = String(j27(81)._wmkf_programdirector_value).toLowerCase();
+      listRecommendationsByRequest.mockResolvedValue(new Map([['r-81', new Map([[lead81, { recommendation: 'triage', reason: 682090001, notes: '', updatedAt: null }]])]]));
+      const body = await loadDashboard(args({ cycleCode: 'J27', scope: 'all' }));
+      const byNumber = Object.fromEntries(body.proposals.map((p) => [p.requestNumber, p]));
+      expect(byNumber['1000380'].j27).toMatchObject({ primaryTask: 'record-scoring', triageRecommendation: null });
+      expect(byNumber['1000381'].j27.taskKeys).not.toContain('record-scoring');
+      expect(byNumber['1000381'].j27.triageRecommendation).toBe('triage');
+    } finally {
+      env.restore();
+      admits.mockReturnValue(false);
+    }
+  });
+  test('a failed recommendation read: triageRecommendation is unknown and no scoring task', async () => {
+    const env = jest.replaceProperty(process, 'env', { ...process.env, INITIAL_RATIONALE_SCHEMA_READY: 'on', DYNAMICS_URL: 'https://orgd9e66399.crm.dynamics.com' });
+    try {
+      admits.mockReturnValue(true);
+      queryAllRequests.mockResolvedValue({ capped: false, records: [j27(80)] });
+      listRecommendationsByRequest.mockRejectedValue(new Error('Recommendations are unavailable.'));
+      const body = await loadDashboard(args({ cycleCode: 'J27', scope: 'all' }));
+      expect(body.proposals[0].j27.triageRecommendation).toBe('unknown');
+      expect(body.proposals[0].j27.taskKeys).not.toContain('record-scoring');
+    } finally {
+      env.restore();
+      admits.mockReturnValue(false);
+      listRecommendationsByRequest.mockResolvedValue(new Map());
+    }
   });
   test('one admission read per page, asked about each staged row with its linked cycle', async () => {
     queryAllRequests.mockResolvedValue({ capped: false, records: [j27(80), j27(85)] });

@@ -42,7 +42,8 @@ export default async function handler(req, res) {
         if (req.method === 'GET') return res.status(200).json(await getTriageRecommendation({ requestId, actor: isGuid(actor) ? actor : null }));
         if (!isGuid(actor)) return res.status(403).json({ error: 'A mapped staff identity is required.' });
         const saved = await saveTriageRecommendation({ requestId, actor,
-          recommendation: req.body.recommendation, reason: req.body.reason, notes: req.body.notes });
+          recommendation: req.body.recommendation, reason: req.body.reason, notes: req.body.notes,
+          beforeWrite: async () => { if (!(await admitted())) throw new ServiceHttpError(UNAVAILABLE, { httpStatus: 404 }); } });
         return res.status(200).json({ success: true, recommendation: saved });
       }
       if (req.method === 'GET' && mode === 'assessment') return res.status(200).json(await getAssessment(requestId, { profileId: access.profileId }));

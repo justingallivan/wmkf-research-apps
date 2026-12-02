@@ -26,6 +26,8 @@ function row(request = {}, over = {}, extra = {}) {
     rosterMemo: { status: 'absent' },
     reviewers: { status: 'present', anySuggestion: false, counts: counts() },
     integrity: { status: 'present', latest: null },
+    // The recommendation read succeeded and found none (D83 slice 1).
+    recommendation: { status: 'present', recorded: false, value: null },
     calendar: { status: 'present', today: '2027-01-15', offrampMeetingDate: null },
     capabilities: { status: 'present', readOnly: false },
     features: { status: 'present', chairsRecommendationEnabled: true },
@@ -72,6 +74,20 @@ describe('the four January samples (build plan finding 1)', () => {
     expect(triage.j27.taskKeys).not.toContain('record-scoring');
     expect(matchesPhaseFilters(triage, { standing: 'triage' })).toBe(true);
     expect(matchesPhaseFilters(save, { standing: 'triage' })).toBe(false);
+  });
+  test('a failed recommendation read: no standing, the phase chip, and no scoring task', () => {
+    const r = row({}, { recommendation: { status: 'unavailable' } });
+    expect(r.j27.triageRecommendation).toBe('unknown');
+    expect(standingKey(r)).toBeNull();
+    expect(rowChip(r)).toMatchObject({ kind: 'phase', key: 'initial-assessment' });
+    expect(r.j27.taskKeys).not.toContain('record-scoring');
+    expect(standingCounts([r])).toEqual({ 'no-recommendation': 0, 'save-for-now': 0, triage: 0, scored: 0, recommended: 0 });
+  });
+  test('an older payload without triageRecommendation has no standing', () => {
+    const r = notScored();
+    const { triageRecommendation, ...older } = r.j27;
+    expect(triageRecommendation).toBeNull();
+    expect(standingKey({ ...r, j27: older })).toBeNull();
   });
   test('scored: the recommendation task', () => {
     const r = scored();
