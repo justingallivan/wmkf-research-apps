@@ -779,3 +779,39 @@ test('T2 handleDelete: a network rejection surfaces the raw error message', asyn
   await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
   await waitFor(() => expect(screen.getByText('network down')).toBeInTheDocument());
 });
+
+test('reassigning a shared entry to a Board member turns sharing off and lets the server apply the default', async () => {
+  global.fetch = jest.fn((url, options) => {
+    if (String(url).includes('/consultants')) {
+      return Promise.resolve(jsonResponse({ items: [
+        { id: 1, name: 'Ada Lovelace', affiliation: 'Analytical Engines', roleType: 'Consultant' },
+        { id: 2, name: 'Kelsey Trustee', affiliation: 'UCLA', roleType: 'Board' },
+      ] }));
+    }
+    if (options?.method === 'PATCH') return Promise.resolve(jsonResponse({ item: sampleEntry({ shared: false }) }));
+    return Promise.resolve(jsonResponse({ items: [sampleEntry()] }));
+  });
+  render(<ConsultantFeedbackSection requestId={REQUEST_ID} />);
+  await waitFor(() => expect(screen.getByText('Ada Lovelace')).toBeInTheDocument());
+  await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  const share = screen.getByRole('checkbox', { name: /Shared on proposal review packet/ });
+  expect(share).toBeChecked();
+  const combobox = screen.getByRole('combobox', { name: 'Consultant or Board member' });
+  await userEvent.clear(combobox);
+  await userEvent.type(combobox, 'Kelsey');
+  await userEvent.keyboard('{ArrowDown}{Enter}');
+  expect(share).not.toBeChecked();
+  // Choosing the original consultant again restores the saved setting.
+  await userEvent.clear(combobox);
+  await userEvent.type(combobox, 'Ada');
+  await userEvent.keyboard('{ArrowDown}{Enter}');
+  expect(share).toBeChecked();
+  await userEvent.clear(combobox);
+  await userEvent.type(combobox, 'Kelsey');
+  await userEvent.keyboard('{ArrowDown}{Enter}');
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(global.fetch.mock.calls.some(([, o]) => o?.method === 'PATCH')).toBe(true));
+  const body = JSON.parse(global.fetch.mock.calls.find(([, o]) => o?.method === 'PATCH')[1].body);
+  expect(body.consultantRosterId).toBe(2);
+  expect(body).not.toHaveProperty('shared');
+});

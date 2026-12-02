@@ -277,6 +277,25 @@ describe('updateFeedbackEntry', () => {
     expect(client.query).toHaveBeenCalledWith('COMMIT');
   });
 
+  test.each([
+    ['reassigned to a Board member without a share choice: turns off', { consultantRosterId: 6 }, 'Board', false],
+    ['reassigned to a Board member and shared explicitly: stays on', { consultantRosterId: 6, shared: true }, 'Board', true],
+    ['reassigned to another consultant without a share choice: unchanged', { consultantRosterId: 6 }, 'Consultant', true],
+    ['author unchanged without a share choice: unchanged', { consultantRosterId: 5 }, 'Consultant', true],
+  ])('sharing when %s', async (_label, patch, role, expected) => {
+    client.query.mockImplementation(async (q) => {
+      if (q.includes('FOR UPDATE')) return { rows: [EXISTING] };
+      if (q.includes('FROM expertise_roster WHERE id')) return { rows: [{ id: 6, role_type: role }] };
+      if (q.startsWith('UPDATE consultant_feedback')) {
+        return { rows: [{ id: 4, received_on: '2026-09-01', body_html: '<p>Original.</p>', shared: expected, consultant_roster_id: patch.consultantRosterId, one_off_name: null, one_off_affiliation: null, updated_at: new Date() }] };
+      }
+      return { rows: [] };
+    });
+    await updateFeedbackEntry({ id: 4, requestId: REQUEST_ID, actorProfileId: ACTOR_ID, patch });
+    const update = client.query.mock.calls.find(([q]) => q.startsWith('UPDATE consultant_feedback'));
+    expect(update[1][5]).toBe(expected);
+  });
+
   test('an author change re-runs eligibility and rejects an ineligible roster id', async () => {
     client.query.mockImplementation(async (q) => {
       if (q.includes('FOR UPDATE')) return { rows: [EXISTING] };

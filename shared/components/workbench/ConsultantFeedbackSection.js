@@ -356,6 +356,7 @@ export default function ConsultantFeedbackSection({ requestId, previewReadOnly =
       shared: item.shared,
     });
     originalAuthorRef.current = {
+      shared: item.shared,
       rosterId: item.consultant.rosterId != null ? item.consultant.rosterId : null,
       oneOffName: item.oneOff ? (item.consultant.name || '') : null,
       oneOffAffiliation: item.oneOff ? (item.consultant.affiliation || null) : null,
@@ -490,7 +491,9 @@ export default function ConsultantFeedbackSection({ requestId, previewReadOnly =
             ...(authorUnchanged ? {} : author),
             bodyHtml: form.bodyHtml,
             receivedOn: form.receivedOn,
-            shared: form.shared,
+            // On an author change, send sharing only if staff set it, so the
+            // server applies the new author's default instead of the old one.
+            ...(authorUnchanged || form.sharedTouched ? { shared: form.shared } : {}),
           },
           tolerantBody: true,
         });
@@ -657,8 +660,13 @@ export default function ConsultantFeedbackSection({ requestId, previewReadOnly =
                     ...current,
                     consultantRosterId: consultant ? String(consultant.id) : '',
                     consultantName: consultant?.name || '',
-                    ...(!editingId && !current.sharedTouched && consultant
-                      ? { shared: consultant.roleType !== 'Board' } : {}),
+                    // Choosing a Board member turns sharing off until staff tick
+                    // it, on a new entry and on an author change (D83 (11)).
+                    // Choosing someone else again restores the default: on for a
+                    // new entry, the saved value when editing.
+                    ...(!current.sharedTouched && consultant
+                      ? { shared: consultant.roleType === 'Board' ? false
+                        : (editingId ? originalAuthorRef.current?.shared !== false : true) } : {}),
                   }))}
                 />
                 <button
