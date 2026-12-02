@@ -1290,7 +1290,7 @@ Terminal jobs expire after 30 days; rejected staging/blob cleanup uses the
 existing exact-path cleanup with a seven-day retention. `scripts/materials-upload-job.js`
 supports exact-job inspection and guarded retry/cancel on loopback Postgres. Its Production mode uses the fixed local-shell `MATERIALS_UPLOAD_PRODUCTION_DATABASE_URL`, explicit target/host/database, verified TLS, and exact job/action confirmations; inspection is read-only and connected database/schema assertions run inside the transaction. Retry can reset an exhausted attempt count and start a fresh two-hour budget only for an unleased `needs_attention` job with a matching unleased, unconsumed staging owner and a non-infected failure. **[PRODUCTION SOURCE AND READ-ONLY PATH VERIFIED 2026-10-02.]** PR #404 is merged. The owner-authorized agent probe passed Production target/TLS checks and returned expected `job_not_found` for the deliberately nonexistent UUID `00000000-0000-4000-8000-000000000000`; no recovery mutation was performed.
 
-### `triage_recommendations` (migration 114; branch `claude/j27-pd-recommendations`, NOT YET MERGED OR APPLIED)
+### `triage_recommendations` (migration 114 applied to Production 2026-12-02 by the owner via `scripts/apply-migrations.js`; code on branch `claude/j27-pd-recommendations`, NOT YET MERGED)
 
 J27 lead Program Director triage recommendations (D83 slice 1, `docs/plans/J27_ALIGNMENT_LOG_2026-10-24.md`
 (16), (19)). One row per request per PD (`request_id`, `pd_systemuser_id` primary key): `recommendation`
