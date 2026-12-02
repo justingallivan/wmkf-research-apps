@@ -4,11 +4,11 @@ import { requestJson } from '../../utils/api-request';
 const endpoint = '/api/workbench/proposal-lists';
 
 /**
- * Advisor picks on a Scored request (owner decisions 2026-11-19): any staff
- * member ticks the Chairs and Board members who should see this proposal.
- * Creating that person's proposal list highlights it for them. Each tick saves
- * on its own. The section renders only when the server says the request is
- * Scored, and not at all where proposal lists are off (503). A read-only
+ * Advisor picks at any stage (owner decisions 2026-11-19; D83 (11), 2026-12-01):
+ * any staff member ticks the Board members and consultants asked to look at
+ * this proposal, which records who ticked and when. A Board member's tick
+ * highlights the proposal on their proposal list. Each tick saves on its own.
+ * The section is hidden where proposal lists are off (503). A read-only
  * Preview deployment shows the ticks disabled (the server refuses them too).
  * Mounted keyed by request ID, so a request change remounts it.
  */
@@ -48,21 +48,41 @@ export default function AdvisorPicks({ requestId }) {
     }
   }
 
-  if (hidden || (state && !state.scored)) return null;
-  return <section aria-label="Advisors who should see this" className="mt-4 border-t pt-4">
-    <h3 className="text-lg font-semibold">Advisors who should see this</h3>
-    <p className="text-sm text-gray-600">Ticked proposals are highlighted on that person’s proposal list.</p>
+  if (hidden) return null;
+  const advisorList = Array.isArray(state?.advisors) ? state.advisors : [];
+  const groups = state ? [
+    ['Board members', advisorList.filter(advisor => advisor.roleType === 'Board')],
+    ['Consultants', advisorList.filter(advisor => advisor.roleType === 'Consultant')],
+  ] : [];
+  return <section aria-label="Advisors asked to look at this" className="mt-4 border-t pt-4">
+    <h3 className="text-lg font-semibold">Advisors asked to look at this</h3>
+    <p className="text-sm text-gray-600">Tick a Board member or consultant to record that they were asked. A ticked proposal is highlighted on that Board member’s proposal list; the CSO sends the proposal by email.</p>
     {!state && !error && <p role="status" className="mt-2 text-sm">Loading advisors…</p>}
-    {state && !state.advisors.length && <p className="mt-2 text-sm text-gray-600">No Board members are on the roster.</p>}
-    {state && state.advisors.length > 0 && <div className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
-      {state.advisors.map(advisor => (
-        <label key={advisor.rosterId} className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={advisor.picked} disabled={saving !== null || state.readOnly}
-            onChange={event => toggle(advisor.rosterId, event.target.checked)} />
-          {advisor.name}
-        </label>
-      ))}
-    </div>}
+    {state && !advisorList.length && <p className="mt-2 text-sm text-gray-600">No Board members or consultants are offered.</p>}
+    {groups.filter(([, advisors]) => advisors.length).map(([label, advisors]) => (
+      <div key={label} className="mt-3">
+        <h4 className="text-sm font-medium text-gray-900">{label}</h4>
+        <ul className="mt-1 space-y-1">
+          {advisors.map(advisor => (
+            <li key={advisor.rosterId} className="flex flex-wrap items-center gap-2 text-sm">
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={advisor.picked} disabled={saving !== null || state.readOnly}
+                  onChange={event => toggle(advisor.rosterId, event.target.checked)} />
+                {advisor.name}
+              </label>
+              {advisor.picked && (advisor.pickedBy || advisor.pickedAt) && <span className="text-xs text-gray-500">
+                Asked{advisor.pickedBy ? ` by ${advisor.pickedBy}` : ''}{advisor.pickedAt ? ` on ${formatDate(advisor.pickedAt)}` : ''}
+              </span>}
+            </li>
+          ))}
+        </ul>
+      </div>
+    ))}
     {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
   </section>;
+}
+
+function formatDate(iso) {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }

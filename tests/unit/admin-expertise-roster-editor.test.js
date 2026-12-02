@@ -36,3 +36,18 @@ test('lost update response can reload persisted fields and ETag before retry', a
   fireEvent.click(screen.getByRole('button',{name:'Save person'}));await waitFor(()=>expect(onSaved).toHaveBeenCalled());
   const writes=fetch.mock.calls.filter(c=>c[1]?.method==='PATCH');expect(JSON.parse(writes[1][1].body).etag).toBe('W/"2"');
 });
+
+test('a Board member can be held back from advisor picks; staff rows show no such control', async () => {
+  const onSaved = jest.fn();
+  const board = { ...initial, role_type: 'Board', dataverse_contact_id: null, advisor_picks_held: false };
+  render(<RosterEditor initial={board} users={[]} onSaved={onSaved} onCancel={() => {}} />);
+  const offer = screen.getByLabelText('Offer for advisor picks');
+  expect(offer).toBeChecked();
+  fireEvent.click(offer);
+  fireEvent.click(screen.getByRole('button', { name: 'Save person' }));
+  await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  const payload = JSON.parse(fetch.mock.calls.find(c => c[1]?.method === 'PATCH')[1].body);
+  expect(payload).toMatchObject({ role_type: 'Board', advisor_picks_held: true, is_active: true });
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'Research Program Staff' } });
+  expect(screen.queryByLabelText('Offer for advisor picks')).not.toBeInTheDocument();
+});

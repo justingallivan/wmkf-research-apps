@@ -14,6 +14,7 @@ jest.mock('../../shared/components/workbench/StaffTextEditor', () => ({
       onChange={(event) => onChange(event.target.value, { problem: event.target.value.includes('[unstorable]') ? 'Some formatting can’t be saved.' : null })} />
   ),
 }));
+jest.mock('../../shared/components/workbench/AdvisorPicks', () => function AdvisorPicks() { return <div data-testid="advisor-picks" />; });
 jest.mock('../../shared/components/Layout', () => ({ Button: ({ children, loading, ...props }) => <button {...props} disabled={props.disabled || loading}>{children}</button> }));
 const record = { decision: '', decisionEditable: true, rationale: 'Saved rationale', reason: 682090000, notes: 'Saved notes', version: 'W/"1"', maxLength: 2000, options: TRIAGE_REASONS.map(o => ({ ...o, available: true })) };
 const onSaved = jest.fn();
@@ -145,3 +146,7 @@ it('an untouched rationale with stored edge whitespace is not dirty', async () =
   expect(screen.getByRole('button', { name: 'Save assessment' })).toBeDisabled();
 });
 
+it('shows the advisor picks at any stage, including before a scoring decision', async () => {
+  await open();
+  expect(screen.getByTestId('advisor-picks')).toBeInTheDocument();
+});

@@ -1,10 +1,12 @@
 /**
- * ConsultantFeedbackSection — "Consultant feedback" section on the Request
- * Workbench Reviews tab (docs/plans/CONSULTANT_FEEDBACK_PLAN_2026-09-14.md
- * §3.5). Staff record informal feedback from a retained consultant, attribute
- * it to an active `expertise_roster` consultant or a one-off name/affiliation
- * stored on the entry itself (CF6), and toggle whether it is shared on the
- * external deliberation briefing page (default on, CF2).
+ * ConsultantFeedbackSection — "Consultant and Board feedback" section on the
+ * Request Workbench Reviews tab and, for J27 and later, under the Initial
+ * Assessment (docs/plans/CONSULTANT_FEEDBACK_PLAN_2026-09-14.md §3.5;
+ * alignment log D83 (11)). Staff record informal feedback from a retained
+ * consultant or a Board member, attribute it to an active roster consultant or
+ * Board member or a one-off name/affiliation stored on the entry itself (CF6),
+ * and toggle whether it is shared on the external deliberation briefing page
+ * (default on for consultants, CF2; off when a Board member is chosen).
  *
  * `previewReadOnly` disables every mutation with the same title-text pattern
  * the tab already uses. `fetchIdRef` is the tab's monotonic-fetch-id guard
@@ -150,11 +152,11 @@ function ConsultantCombobox({ consultants, value, displayName, onSelect }) {
               onMouseEnter={() => setActiveIndex(index)}
               className={`cursor-pointer px-3 py-2 text-sm ${index === activeIndex ? 'bg-gray-100 text-gray-950' : 'text-gray-700'}`}
             >
-              <span className="block font-medium">{consultant.name}</span>
+              <span className="block font-medium">{consultant.name}{consultant.roleType === 'Board' && <span className="ml-1 text-xs font-normal text-gray-500">(Board)</span>}</span>
               {consultant.affiliation && <span className="block text-xs text-gray-500">{consultant.affiliation}</span>}
             </li>
           )) : (
-            <li className="px-3 py-2 text-sm text-gray-500">No matching consultants.</li>
+            <li className="px-3 py-2 text-sm text-gray-500">No matching consultants or Board members.</li>
           )}
         </ul>
       )}
@@ -206,6 +208,9 @@ function emptyForm() {
     receivedOn: todayIso(),
     bodyHtml: '',
     shared: true,
+    // A Board member's reply starts unshared (D83 (11)); once staff change
+    // the checkbox themselves, choosing a person no longer resets it.
+    sharedTouched: false,
   };
 }
 
@@ -351,6 +356,7 @@ export default function ConsultantFeedbackSection({ requestId, previewReadOnly =
       shared: item.shared,
     });
     originalAuthorRef.current = {
+      shared: item.shared,
       rosterId: item.consultant.rosterId != null ? item.consultant.rosterId : null,
       oneOffName: item.oneOff ? (item.consultant.name || '') : null,
       oneOffAffiliation: item.oneOff ? (item.consultant.affiliation || null) : null,
@@ -485,7 +491,9 @@ export default function ConsultantFeedbackSection({ requestId, previewReadOnly =
             ...(authorUnchanged ? {} : author),
             bodyHtml: form.bodyHtml,
             receivedOn: form.receivedOn,
-            shared: form.shared,
+            // On an author change, send sharing only if staff set it, so the
+            // server applies the new author's default instead of the old one.
+            ...(authorUnchanged || form.sharedTouched ? { shared: form.shared } : {}),
           },
           tolerantBody: true,
         });
@@ -620,7 +628,7 @@ export default function ConsultantFeedbackSection({ requestId, previewReadOnly =
     <section aria-labelledby="consultant-feedback-heading" className="mt-6">
       <div className="flex items-center justify-between">
         <h2 id="consultant-feedback-heading" className="text-sm font-semibold text-gray-900">
-          Consultant feedback
+          Consultant and Board feedback
         </h2>
         {!currentFormOpen && (
           <button
@@ -641,7 +649,7 @@ export default function ConsultantFeedbackSection({ requestId, previewReadOnly =
       {currentFormOpen && (
         <div className="mt-3 rounded-xl border border-gray-200 bg-white p-4 space-y-3">
           <div>
-            <label className="block text-xs font-medium text-gray-700" htmlFor="consultant-feedback-consultant">Consultant</label>
+            <label className="block text-xs font-medium text-gray-700" htmlFor="consultant-feedback-consultant">Consultant or Board member</label>
             {!form.addingPerson ? (
               <div className="mt-1 flex items-center gap-2">
                 <ConsultantCombobox
@@ -652,6 +660,13 @@ export default function ConsultantFeedbackSection({ requestId, previewReadOnly =
                     ...current,
                     consultantRosterId: consultant ? String(consultant.id) : '',
                     consultantName: consultant?.name || '',
+                    // Choosing a Board member turns sharing off until staff tick
+                    // it, on a new entry and on an author change (D83 (11)).
+                    // Choosing someone else again restores the default: on for a
+                    // new entry, the saved value when editing.
+                    ...(!current.sharedTouched && consultant
+                      ? { shared: consultant.roleType === 'Board' ? false
+                        : (editingId ? originalAuthorRef.current?.shared !== false : true) } : {}),
                   }))}
                 />
                 <button
@@ -766,7 +781,7 @@ export default function ConsultantFeedbackSection({ requestId, previewReadOnly =
             <input
               type="checkbox"
               checked={form.shared}
-              onChange={(e) => setForm((f) => ({ ...f, shared: e.target.checked }))}
+              onChange={(e) => setForm((f) => ({ ...f, shared: e.target.checked, sharedTouched: true }))}
             />
             Shared on proposal review packet
           </label>

@@ -131,7 +131,7 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
       </>}
       <Button type="submit" size="sm" loading={busy} disabled={!record.version || !dirty || !valid}>Save assessment</Button>
     </form>}
-    {record?.decision === 'yes' && <AdvisorPicks key={requestId} requestId={requestId} />}
+    {record && <AdvisorPicks key={requestId} requestId={requestId} />}
     {!record && busy && <p role="status">Loading assessment…</p>}
     {saved && <p role="status" className="mt-2 text-sm">Assessment saved.</p>}
     {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}

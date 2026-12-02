@@ -77,7 +77,8 @@ function makeDeps(overrides = {}) {
       .filter(([, roster]) => rosterId === null || Number(roster) === rosterId)
       .map(([request]) => request))]),
     listPicksForRequest: jest.fn(async (requestId) => [...picks]
-      .map((key) => key.split(':')).filter(([request]) => request === requestId).map(([, roster]) => Number(roster))),
+      .map((key) => key.split(':')).filter(([request]) => request === requestId)
+      .map(([, roster]) => ({ rosterId: Number(roster), pickedBy: ACTOR.systemUserId, pickedAt: NOW }))),
     listPicksForRequests: jest.fn(async (requestIds) => [...picks]
       .map((key) => key.split(':'))
       .filter(([request]) => requestIds.includes(request))
@@ -102,11 +103,13 @@ function makeDeps(overrides = {}) {
       schemaReady: () => true,
       getBoardDates: jest.fn(async () => ({ wmkf_cyclecode: 'J27', wmkf_meetingdate: '2027-06-09T00:00:00Z' })),
       getDirectory: jest.fn(async () => ({
-        staff: [],
+        staff: [{ kind: 'staff', name: 'Staff Person', systemUserId: ACTOR.systemUserId.toUpperCase() }],
         external: [
-          { kind: 'roster', rosterId: 7, name: 'Board Member', email: 'board@example.org', roleType: 'Board', affiliation: 'Caltech' },
-          { kind: 'roster', rosterId: 8, name: 'No Email', email: null, roleType: 'Board', affiliation: null },
-          { kind: 'roster', rosterId: 9, name: 'A Consultant', email: 'consultant@example.org', roleType: 'Consultant', affiliation: null },
+          { kind: 'roster', rosterId: 7, name: 'Board Member', email: 'board@example.org', roleType: 'Board', affiliation: 'Caltech', advisorPicksHeld: false },
+          { kind: 'roster', rosterId: 8, name: 'No Email', email: null, roleType: 'Board', affiliation: null, advisorPicksHeld: false },
+          { kind: 'roster', rosterId: 9, name: 'A Consultant', email: 'consultant@example.org', roleType: 'Consultant', affiliation: null, advisorPicksHeld: false },
+          { kind: 'roster', rosterId: 10, name: 'Busy Trustee', email: 'trustee@example.org', roleType: 'Board', affiliation: null, advisorPicksHeld: true },
+          { kind: 'roster', rosterId: 11, name: 'Staff Expert', email: null, roleType: 'Research Program Staff', affiliation: null, advisorPicksHeld: false },
         ],
       })),
       loadSnapshot: jest.fn(async () => [snapshotItem(REQ_A, '1001'), snapshotItem(REQ_B, '1002', 'MIT')]),
@@ -281,7 +284,7 @@ describe('marks, rebuild, revoke, overview', () => {
   test('overview offers only Board members and never returns the digest or sealed token', async () => {
     const { deps } = await withList();
     const overview = await getProposalListOverview({ cycleCode: 'J27', listKind: 'ordinary', actor: ACTOR }, deps);
-    expect(overview.recipients.map((r) => r.name)).toEqual(['Board Member', 'No Email']);
+    expect(overview.recipients.map((r) => r.name)).toEqual(['Board Member', 'No Email', 'Busy Trustee']);
     expect(overview.sectionSource.placeholder).toBe(false);
     expect(overview.links).toHaveLength(1);
     expect(JSON.stringify(overview)).not.toMatch(/sealed:|token_digest|token_ciphertext/);
@@ -319,18 +322,54 @@ describe('advisor picks', () => {
     expect(items.get(LINK_ID)).toHaveLength(2);
   });
 
-  test('reads every Board member with their tick, and whether the request is Scored', async () => {
+  test('reads the offered Board members and consultants with who ticked them and when', async () => {
     const { deps } = makeDeps();
     await setAdvisorPick({ requestId: REQ_A, rosterId: 7, picked: true, actor: ACTOR }, deps);
+    const asked = { pickedBy: 'Staff Person', pickedAt: NOW.toISOString() };
+    const none = { pickedBy: null, pickedAt: null };
     expect(await getAdvisorPicks({ requestId: REQ_A.toUpperCase() }, deps)).toEqual({
       scored: true,
       readOnly: false,
       advisors: [
-        { rosterId: 7, name: 'Board Member', picked: true },
-        { rosterId: 8, name: 'No Email', picked: false },
+        { rosterId: 7, name: 'Board Member', roleType: 'Board', picked: true, ...asked },
+        { rosterId: 8, name: 'No Email', roleType: 'Board', picked: false, ...none },
+        { rosterId: 9, name: 'A Consultant', roleType: 'Consultant', picked: false, ...none },
       ],
     });
+  });
+
+  test('picks are open at any stage, including a request not yet scored', async () => {
+    const { deps, picks } = makeDeps();
     expect((await getAdvisorPicks({ requestId: REQ_C }, deps)).scored).toBe(false);
+    await setAdvisorPick({ requestId: REQ_C, rosterId: 7, picked: true, actor: ACTOR }, deps);
+    expect(picks.has(`${REQ_C}:7`)).toBe(true);
+  });
+
+  test('a consultant can be ticked, and their tick never highlights a Board member’s list', async () => {
+    const { deps, items } = makeDeps();
+    await setAdvisorPick({ requestId: REQ_B, rosterId: 9, picked: true, actor: ACTOR }, deps);
+    await createProposalList({ cycleCode: 'J27', listKind: 'ordinary', rosterId: 7, actor: ACTOR }, deps);
+    expect(items.get(LINK_ID).every((i) => i.highlighted === false)).toBe(true);
+  });
+
+  test('a held-back Board member is not offered and cannot be ticked, but an existing tick can be removed', async () => {
+    const { deps, picks } = makeDeps();
+    expect((await getAdvisorPicks({ requestId: REQ_A }, deps)).advisors.map((a) => a.rosterId)).not.toContain(10);
+    await expect(setAdvisorPick({ requestId: REQ_A, rosterId: 10, picked: true, actor: ACTOR }, deps))
+      .rejects.toMatchObject({ code: 'proposal_list_recipient_unresolved' });
+    expect(deps.store.setPick).not.toHaveBeenCalled();
+    picks.add(`${REQ_A}:10`); // ticked before the hold-back
+    const before = await getAdvisorPicks({ requestId: REQ_A }, deps);
+    expect(before.advisors.find((a) => a.rosterId === 10)).toMatchObject({ name: 'Busy Trustee', picked: true });
+    const after = await setAdvisorPick({ requestId: REQ_A, rosterId: 10, picked: false, actor: ACTOR }, deps);
+    expect(picks.has(`${REQ_A}:10`)).toBe(false);
+    expect(after.advisors.map((a) => a.rosterId)).not.toContain(10);
+  });
+
+  test('a held-back Board member still gets a proposal list', async () => {
+    const { deps } = makeDeps();
+    const overview = await getProposalListOverview({ cycleCode: 'J27', listKind: 'ordinary', actor: ACTOR }, deps);
+    expect(overview.recipients.map((r) => r.rosterId)).toContain(10);
   });
 
   test('an untick removes the pick', async () => {
@@ -341,9 +380,15 @@ describe('advisor picks', () => {
     expect(result.advisors.find((a) => a.rosterId === 7).picked).toBe(false);
   });
 
+  test('an untick of someone not ticked writes nothing', async () => {
+    const { deps } = makeDeps();
+    await setAdvisorPick({ requestId: REQ_A, rosterId: 8, picked: false, actor: ACTOR }, deps);
+    expect(deps.store.setPick).not.toHaveBeenCalled();
+  });
+
   test.each([
-    [{ requestId: REQ_C, rosterId: 7, picked: true }, 'proposal_list_pick_not_scored'],
-    [{ requestId: REQ_A, rosterId: 9, picked: true }, 'proposal_list_recipient_unresolved'],
+    [{ requestId: REQ_A, rosterId: 11, picked: true }, 'proposal_list_recipient_unresolved'],
+    [{ requestId: REQ_A, rosterId: 99, picked: true }, 'proposal_list_recipient_unresolved'],
     [{ requestId: REQ_A, rosterId: 7, picked: 'yes' }, 'proposal_list_pick_invalid'],
     [{ requestId: 'not-a-guid', rosterId: 7, picked: true }, 'proposal_list_request_invalid'],
     [{ requestId: LINK_ID, rosterId: 7, picked: true }, 'proposal_list_request_not_found'],

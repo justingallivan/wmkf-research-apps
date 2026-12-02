@@ -28,6 +28,8 @@ for (const name of ['OverviewTab', 'ReviewsTab', 'ProposalTab', 'StatusTab', 'Aw
   jest.mock(`../../shared/components/workbench/${name}`, () => ({ __esModule: true, default: function TabStub() { return <div />; }, FieldPrimer: function PrimerStub() { return <div />; } }));
 }
 
+jest.mock('../../shared/components/workbench/AssessmentForm', () => function AssessmentFormStub() { return <div data-testid="assessment-form" />; });
+jest.mock('../../shared/components/workbench/ConsultantFeedbackSection', () => function FeedbackStub() { return <div data-testid="advisor-feedback" />; });
 import { WorkbenchRequest } from '../../pages/workbench/[requestId]';
 
 // phaseLayout is the server's per-request admission (phase-admission.js via resolve-request).
@@ -63,4 +65,12 @@ test('a 2027 request the server does not admit keeps the explicit Save button (r
   resolved = context(false);
   const card = await renderAndResolve({ staffReviewSummary: true });
   expect(card).toHaveAttribute('data-explicit-save', 'true');
+});
+
+test('the Initial Assessment section shows consultant and Board feedback beside the assessment', async () => {
+  routeQuery = { requestId: '0a0a0a0a-0000-4000-8000-00000000000a', tab: 'initial-assessment', section: 'proposal' };
+  render(<WorkbenchRequest staffReviewSummary initialRationaleEnabled />);
+  await act(async () => { pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')(resolved); });
+  expect(await screen.findByTestId('assessment-form')).toBeInTheDocument();
+  expect(screen.getByTestId('advisor-feedback')).toBeInTheDocument();
 });
