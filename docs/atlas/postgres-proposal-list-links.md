@@ -37,7 +37,7 @@ Board members staff ticked during Scoring to see a proposal: `request_id`,
 `recipient_source`), `picked_by` (staff Dynamics system-user id), `picked_at`.
 Primary key `(request_id, roster_id)`; an index on `roster_id`. A repeat tick
 keeps the first row (`ON CONFLICT DO NOTHING`); an untick deletes the row. No
-cleanup: at most one row per request per roster member. **[BUILT on branch `claude/advisor-picks-every-stage`, 2026-12-01; not merged or deployed; wave 43 not applied.]** Picks are
+cleanup: at most one row per request per roster member. **[on `main` 2026-12-01 (merge `c06606bdd`); wave 43 applied to Production 2026-12-01 by the owner (dry run, then execute) and the roster read with the new column verified by the owner-run `scripts/probe-board-advisor-roster.mjs`; Production deployment not yet verified.]** Picks are
 open at any stage of a J27-or-later request and cover consultants as well as
 Board members (alignment log D83 (11)); `picked_by`/`picked_at` show who asked
 and when. A consultant's row never highlights a Board member's list (lists are
@@ -72,9 +72,8 @@ Staff write through `POST /api/workbench/proposal-lists`
   its URL, and the marks on requests that are still listed. A newly listed request starts highlighted when it is ticked for the
   recipient.
 - `pick` inserts or deletes one
-  `proposal_list_advisor_picks` row, only for a J27-or-later request whose
-  Scoring decision is Scored and a Board-role roster member **[BUILT on branch `claude/advisor-picks-every-stage`, 2026-12-01; not merged or deployed; wave 43 not applied.]** On the
-  branch: any J27-or-later request; a tick needs an active Board or Consultant
+  `proposal_list_advisor_picks` row (first release: only a Scored J27-or-later
+  request and a Board-role roster member) **[on `main` 2026-12-01 (merge `c06606bdd`); wave 43 applied to Production 2026-12-01 by the owner (dry run, then execute) and the roster read with the new column verified by the owner-run `scripts/probe-board-advisor-roster.mjs`; Production deployment not yet verified.]** Now: any J27-or-later request; a tick needs an active Board or Consultant
   roster member not held back (`wmkf_AdvisorPicksHeld`), an untick only an
   existing row; `GET ?requestId=`
   reads the request's picks. The staff detail read (`GET ?linkId=`) adds each

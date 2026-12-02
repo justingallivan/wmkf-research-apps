@@ -21,11 +21,10 @@ reference string, intentionally not a cascading relationship. It survives catego
 changes and deactivation. Contact/User alternate keys reserve links across inactive
 and active rows; creation key makes create retries recoverable. No hard delete.
 Wave 43 (`lib/dataverse/schema/wave43-expertise-profile-advisor-picks-hold/`) adds
-`wmkf_AdvisorPicksHeld` (Boolean, default No) **[BUILT on branch `claude/advisor-picks-every-stage`, 2026-12-01; not merged or deployed; wave 43 not applied.]** Yes means the
+`wmkf_AdvisorPicksHeld` (Boolean, default No) **[on `main` 2026-12-01 (merge `c06606bdd`); wave 43 applied to Production 2026-12-01 by the owner (dry run, then execute) and the roster read with the new column verified by the owner-run `scripts/probe-board-advisor-roster.mjs`; Production deployment not yet verified.]** Yes means the
 Workbench does not offer the person as an advisor pick; blank or No means offered
 (contract field `advisor_picks_held`, decoded `=== true`). Every other use is
-unchanged. The adapter selects the column, so it must exist in Production before
-code that selects it deploys. Auditing at organization, entity and editable-column levels and all three Active
+unchanged. The adapter selects the column, so any environment the adapter reads must have it. Auditing at organization, entity and editable-column levels and all three Active
 keys passed the live import preflight. Editor/application effective rights were verified;
 Connor retains broader existing rights.
 
