@@ -69,7 +69,15 @@ test('legacy Site Visit directory still includes the Expertise Finder roster', a
     roleType: 'Consultant',
     role: 'Professor',
     affiliation: 'Example University',
+    advisorPicksHeld: false,
   }]);
+});
+
+test('a roster row held back from advisor picks is still listed, marked held', async () => {
+  const directory = await getSiteVisitRecipientDirectory(dependencies({
+    listRoster: jest.fn(async () => [{ id: 20, name: 'Busy Trustee', role_type: 'Board', preferred_email: 'busy@example.org', advisor_picks_held: true }]),
+  }));
+  expect(directory.external).toEqual([expect.objectContaining({ rosterId: 20, advisorPicksHeld: true, email: 'busy@example.org' })]);
 });
 
 test('linked rows use only an active Dataverse Contact primary email', async () => {

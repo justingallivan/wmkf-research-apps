@@ -8,8 +8,9 @@ const picks = (overrides = {}) => ({
   success: true,
   scored: true,
   advisors: [
-    { rosterId: 7, name: 'Edward Stolper', picked: false },
-    { rosterId: 8, name: 'Kelsey Martin', picked: true },
+    { rosterId: 7, name: 'Edward Stolper', roleType: 'Board', picked: false, pickedBy: null, pickedAt: null },
+    { rosterId: 8, name: 'Kelsey Martin', roleType: 'Board', picked: true, pickedBy: 'Pat Director', pickedAt: '2026-12-01T18:00:00.000Z' },
+    { rosterId: 9, name: 'Ada Consultant', roleType: 'Consultant', picked: false, pickedBy: null, pickedAt: null },
   ],
   ...overrides,
 });
@@ -24,8 +25,8 @@ it('shows one checkbox per advisor and saves a tick on its own', async () => {
   expect(requestJson).toHaveBeenCalledWith('/api/workbench/proposal-lists?requestId=request');
 
   requestJson.mockResolvedValueOnce(picks({ advisors: [
-    { rosterId: 7, name: 'Edward Stolper', picked: true },
-    { rosterId: 8, name: 'Kelsey Martin', picked: true },
+    { rosterId: 7, name: 'Edward Stolper', roleType: 'Board', picked: true, pickedBy: 'Pat Director', pickedAt: '2026-12-01T18:00:00.000Z' },
+    { rosterId: 8, name: 'Kelsey Martin', roleType: 'Board', picked: true, pickedBy: 'Pat Director', pickedAt: '2026-12-01T18:00:00.000Z' },
   ] }));
   fireEvent.click(stolper);
   await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Edward Stolper' })).toBeChecked());
@@ -35,11 +36,13 @@ it('shows one checkbox per advisor and saves a tick on its own', async () => {
   });
 });
 
-it('renders nothing when the server says the request is not Scored', async () => {
+it('shows Board members and consultants at any stage, with who asked and when', async () => {
   requestJson.mockResolvedValueOnce(picks({ scored: false }));
-  const { container } = render(<AdvisorPicks requestId="request" />);
-  await waitFor(() => expect(requestJson).toHaveBeenCalled());
-  await waitFor(() => expect(container).toBeEmptyDOMElement());
+  render(<AdvisorPicks requestId="request" />);
+  expect(await screen.findByRole('heading', { name: 'Board members' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Consultants' })).toBeInTheDocument();
+  expect(screen.getByRole('checkbox', { name: 'Ada Consultant' })).not.toBeChecked();
+  expect(screen.getByText(/Asked by Pat Director on Dec 1, 2026/)).toBeInTheDocument();
 });
 
 it('renders nothing where proposal lists are off', async () => {
@@ -50,10 +53,10 @@ it('renders nothing where proposal lists are off', async () => {
 
 it('shows a save failure and keeps the saved ticks', async () => {
   requestJson.mockResolvedValueOnce(picks())
-    .mockRejectedValueOnce(Object.assign(new Error('Advisors can be ticked only on a Scored request.'), { status: 409 }));
+    .mockRejectedValueOnce(Object.assign(new Error('That person is not offered as an advisor.'), { status: 409 }));
   render(<AdvisorPicks requestId="request" />);
   fireEvent.click(await screen.findByRole('checkbox', { name: 'Edward Stolper' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('only on a Scored request');
+  expect(await screen.findByRole('alert')).toHaveTextContent('not offered as an advisor');
   expect(screen.getByRole('checkbox', { name: 'Edward Stolper' })).not.toBeChecked();
 });
 

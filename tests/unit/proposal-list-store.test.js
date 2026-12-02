@@ -7,7 +7,8 @@
 const mockClient = { query: jest.fn(), release: jest.fn() };
 jest.mock('@vercel/postgres', () => ({ db: { connect: jest.fn(async () => mockClient) }, sql: jest.fn() }));
 
-import { replaceItems } from '../../lib/services/proposal-lists/list-store';
+import { listPicksForRequest, replaceItems } from '../../lib/services/proposal-lists/list-store';
+import { sql } from '@vercel/postgres';
 
 const LINK = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const REQ_A = '11111111-1111-4111-8111-111111111111';
@@ -59,4 +60,10 @@ test('a link that is not live is left untouched', async () => {
   script({ live: false, marks: [{ request_id: REQ_A, highlighted: true, own_institution: false }] });
   expect(await replaceItems(LINK, snapshot)).toBe(false);
   expect(mockClient.query.mock.calls.some(([text]) => /DELETE|INSERT/.test(text))).toBe(false);
+});
+
+test('advisor picks for a request return who ticked and when', async () => {
+  const at = new Date('2026-12-01T18:00:00Z');
+  sql.mockResolvedValueOnce({ rows: [{ roster_id: '7', picked_by: 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA', picked_at: at }] });
+  expect(await listPicksForRequest(REQ_A)).toEqual([{ rosterId: 7, pickedBy: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pickedAt: at }]);
 });
