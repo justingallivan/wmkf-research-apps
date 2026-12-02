@@ -15,8 +15,10 @@ jest.mock('../../shared/components/workbench/StaffTextEditor', () => ({
   ),
 }));
 jest.mock('../../shared/components/workbench/AdvisorPicks', () => function AdvisorPicks() { return <div data-testid="advisor-picks" />; });
+// TriageRecommendation is covered by workbench-triage-recommendation.test.js.
+jest.mock('../../shared/components/workbench/TriageRecommendation', () => function TriageRecommendation({ requestId }) { return <div data-testid="triage-recommendation">{requestId}</div>; });
 jest.mock('../../shared/components/Layout', () => ({ Button: ({ children, loading, ...props }) => <button {...props} disabled={props.disabled || loading}>{children}</button> }));
-const record = { decision: '', decisionEditable: true, rationale: 'Saved rationale', reason: 682090000, notes: 'Saved notes', version: 'W/"1"', maxLength: 2000, options: TRIAGE_REASONS.map(o => ({ ...o, available: true })) };
+const record = { decision: '', decisionEditable: true, canDecide: true, rationale: 'Saved rationale', reason: 682090000, notes: 'Saved notes', version: 'W/"1"', maxLength: 2000, options: TRIAGE_REASONS.map(o => ({ ...o, available: true })) };
 const onSaved = jest.fn();
 beforeEach(() => { jest.resetAllMocks(); requestJson.mockResolvedValue(record); });
 async function open() { render(<AssessmentForm requestId="request" canManage onSaved={onSaved} />); await screen.findByRole('combobox', { name: 'Scoring decision' }); }
@@ -149,4 +151,20 @@ it('an untouched rationale with stored edge whitespace is not dirty', async () =
 it('shows the advisor picks at any stage, including before a scoring decision', async () => {
   await open();
   expect(screen.getByTestId('advisor-picks')).toBeInTheDocument();
+});
+
+it('renders the triage recommendation above the scoring decision', async () => {
+  await open();
+  expect(screen.getByTestId('triage-recommendation')).toHaveTextContent('request');
+});
+it('only canDecide (a superuser) enables the scoring decision; the lead PD recommends instead (D83)', async () => {
+  requestJson.mockResolvedValue({ ...record, canDecide: false });
+  render(<AssessmentForm requestId="request" canManage onSaved={onSaved} />);
+  expect(await screen.findByRole('combobox', { name: 'Scoring decision' })).toBeDisabled();
+  expect(screen.getByText('Scored / Not Scored is set when a triage meeting confirms it. Lead Program Directors recommend above.')).toBeInTheDocument();
+});
+it('a superuser without canManage can still change the decision', async () => {
+  render(<AssessmentForm requestId="request" canManage={false} onSaved={onSaved} />);
+  expect(await screen.findByRole('combobox', { name: 'Scoring decision' })).not.toBeDisabled();
+  expect(screen.queryByText(/set when a triage meeting confirms it/)).toBeNull();
 });

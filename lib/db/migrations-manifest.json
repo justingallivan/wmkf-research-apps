@@ -109,6 +109,7 @@
     "110_vercel_service_checks.sql",
     "111_neon_service_checks.sql",
     "112_cloudmersive_service_checks.sql",
-    "113_reviewer_find_handoffs.sql"
+    "113_reviewer_find_handoffs.sql",
+    "114_triage_recommendations.sql"
   ]
 }

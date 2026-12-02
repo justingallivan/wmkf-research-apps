@@ -41,6 +41,7 @@ function row(request = {}, over = {}, extra = {}) {
 }
 
 const notScored = () => row();
+const leadRecommends = (value) => row({}, { recommendation: { status: 'present', recorded: true, value } });
 const scored = () => row({ phaseIStatus: SCORING_STATUS.yes });
 const recommended = (over) => row({ phaseIStatus: CHAIRS_RECOMMENDATION_STATUS.yes }, over);
 const invited = (request = {}, over, extra) => row({ phaseIStatus: INVITED, ...request }, over, extra);
@@ -58,8 +59,19 @@ describe('label coverage', () => {
 describe('the four January samples (build plan finding 1)', () => {
   test('not yet scored: chip and the scoring task', () => {
     const r = notScored();
-    expect(rowChip(r)).toMatchObject({ kind: 'standing', key: 'not-yet-scored', label: J27_STANDING_LABEL['not-yet-scored'] });
+    expect(rowChip(r)).toMatchObject({ kind: 'standing', key: 'no-recommendation', label: 'No recommendation yet' });
+    expect(J27_STANDING_LABEL['no-recommendation']).toBe('No recommendation yet');
     expect(rowLine(r)).toMatchObject({ kind: 'next', key: 'record-scoring' });
+  });
+  test('unscored with the lead PD recommendation: Save for now or Triage chip, no scoring task (D83)', () => {
+    const save = leadRecommends('save');
+    expect(rowChip(save)).toMatchObject({ kind: 'standing', key: 'save-for-now', label: 'Save for now' });
+    expect(save.j27.taskKeys).not.toContain('record-scoring');
+    const triage = leadRecommends('triage');
+    expect(rowChip(triage)).toMatchObject({ kind: 'standing', key: 'triage', label: 'Triage' });
+    expect(triage.j27.taskKeys).not.toContain('record-scoring');
+    expect(matchesPhaseFilters(triage, { standing: 'triage' })).toBe(true);
+    expect(matchesPhaseFilters(save, { standing: 'triage' })).toBe(false);
   });
   test('scored: the recommendation task', () => {
     const r = scored();
@@ -306,7 +318,9 @@ describe('notes, search, tabs and counts', () => {
     expect(rowsForTab(rows, 'requests')).toHaveLength(5);
     expect(rowsForTab(rows, 'initial-assessment')).toHaveLength(4);
     expect(rowsForTab(rows, 'peer-review')).toHaveLength(1);
-    expect(standingCounts(rows)).toEqual({ 'not-yet-scored': 1, scored: 1, recommended: 1 });
+    expect(standingCounts(rows)).toEqual({ 'no-recommendation': 1, 'save-for-now': 0, triage: 0, scored: 1, recommended: 1 });
+    expect(standingCounts([...rows, leadRecommends('save'), leadRecommends('triage'), leadRecommends('triage')]))
+      .toEqual({ 'no-recommendation': 1, 'save-for-now': 1, triage: 2, scored: 1, recommended: 1 });
   });
   test('a tab count is the number of rows of that phase with a Next line', () => {
     const rows = [notScored(), scored(), recommended(), invited(), row({ phaseIStatus: SCORING_STATUS.no })];

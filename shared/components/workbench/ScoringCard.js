@@ -102,7 +102,7 @@ export default function ScoringCard({ context, canManage, refresh, chairsRecomme
         <p className="mt-2 text-sm text-gray-600">
           {chairsRecommendation ? (current === 'yes' ? 'Recommended Invite' : current === 'no' ? 'Recommended Do Not Invite' : 'Decision pending') : previewReadOnly ? 'Scoring is read-only on Preview.'
               // Say why only when authority is the one thing missing (staff flow audit, finding 6).
-              : editable && requestVersion && !canManage ? 'Scoring is read-only. Only the lead Program Director or a superuser can record it.'
+              : editable && requestVersion && !canManage ? 'Scoring is set when a triage meeting confirms it. Lead Program Directors recommend on Initial Assessment.'
                 : 'Scoring is read-only.'}
         </p>
       )}

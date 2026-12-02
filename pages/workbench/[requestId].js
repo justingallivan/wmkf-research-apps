@@ -467,7 +467,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
               <ScoringCard
                 key={`scoring:${routeRequestId}`}
                 context={visibleContext}
-                canManage={canManage && !previewReadOnly}
+                canManage={isSuperuser && !previewReadOnly}
                 previewReadOnly={previewReadOnly}
                 refresh={refreshPhaseIStatus}
                 explicitSave
@@ -558,7 +558,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           <ScoringCard
             key={`scoring:${routeRequestId}`}
             context={visibleContext}
-            canManage={canManage && !previewReadOnly}
+            canManage={isSuperuser && !previewReadOnly}
             previewReadOnly={previewReadOnly}
             refresh={refreshPhaseIStatus}
             explicitSave={false}

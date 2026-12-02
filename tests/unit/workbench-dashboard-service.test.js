@@ -24,6 +24,10 @@ const readLatestIntegrityStates = jest.fn(async () => new Map());
 jest.mock('../../lib/services/workbench/j27-integrity-jobs', () => ({
   readLatestIntegrityStates: (...a) => readLatestIntegrityStates(...a),
 }));
+const listRecommendationsByRequest = jest.fn(async () => new Map());
+jest.mock('../../lib/services/workbench/triage-recommendation-service', () => ({
+  listRecommendationsByRequest: (...a) => listRecommendationsByRequest(...a),
+}));
 const loadJ27LaterFacts = jest.fn();
 // Admission itself is covered in workbench-phase-admission.test.js and at deriveJ27ForRow.
 const admits = jest.fn(() => false);
@@ -506,6 +510,8 @@ describe('J27 read model on the proposal list (plan C7)', () => {
     expect(existsAnySuggestionForRequests).toHaveBeenCalledTimes(1);
     expect(existsAnySuggestionForRequests).toHaveBeenCalledWith(['r-80', 'r-85'], { concurrency: 4 });
     expect(readLatestIntegrityStates).toHaveBeenCalledTimes(1);
+    expect(listRecommendationsByRequest).toHaveBeenCalledTimes(1);
+    expect(listRecommendationsByRequest).toHaveBeenCalledWith(['r-80', 'r-85']);
     expect(getCycleDatesById).toHaveBeenCalledTimes(1);
     expect(getCycleDatesById).toHaveBeenCalledWith('cycle-j27');
     const byNumber = Object.fromEntries(body.proposals.map((p) => [p.requestNumber, p]));
@@ -515,7 +521,7 @@ describe('J27 read model on the proposal list (plan C7)', () => {
       phase: 'initial-assessment', basis: 'full', primaryTask: 'record-scoring',
       taskKeys: ['record-scoring', 'identify-reviewers'], blockerKeys: ['presentation-end-unverified'],
       recorded: { scoring: 'unset', chairsRecommendation: 'unset', chairsOutcome: 'pending', label: null, unmapped: false }, outcome: 'none',
-      timing: 'not-scheduled', review: null,
+      timing: 'not-scheduled', review: null, triageRecommendation: null,
     });
     expect(byNumber['1000385'].j27).toMatchObject({
       phase: 'peer-review', primaryTask: 'review-integrity',

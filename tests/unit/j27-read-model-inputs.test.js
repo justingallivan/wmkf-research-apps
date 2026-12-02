@@ -13,6 +13,10 @@ const readLatestIntegrityStates = jest.fn();
 jest.mock('../../lib/services/workbench/j27-integrity-jobs', () => ({
   readLatestIntegrityStates: (...a) => readLatestIntegrityStates(...a),
 }));
+const listRecommendationsByRequest = jest.fn();
+jest.mock('../../lib/services/workbench/triage-recommendation-service', () => ({
+  listRecommendationsByRequest: (...a) => listRecommendationsByRequest(...a),
+}));
 // Field readiness (sandbox rule or the Production switch) is covered in workbench-field-readiness.test.js.
 jest.mock('../../lib/utils/workbench-field-readiness', () => ({
   reviewSummaryFieldsReady: () => process.env.TEST_SUMMARY_WAVE === 'on',
@@ -97,7 +101,12 @@ describe('batch facts', () => {
     process.env.TEST_INTEGRITY_TARGET = 'orgd9e66399.crm.dynamics.com';
     existsAnySuggestionForRequests.mockResolvedValue(new Set([REQ]));
     readLatestIntegrityStates.mockResolvedValue(new Map());
+    const recommendations = new Map([[REQ, new Map()]]);
+    listRecommendationsByRequest.mockResolvedValue(recommendations);
     const loaded = await loadJ27Facts([REQ, 'other']);
+    expect(listRecommendationsByRequest).toHaveBeenCalledTimes(1);
+    expect(listRecommendationsByRequest).toHaveBeenCalledWith([REQ, 'other']);
+    expect(loaded.recommendations).toBe(recommendations);
     expect(existsAnySuggestionForRequests).toHaveBeenCalledTimes(1);
     expect(existsAnySuggestionForRequests).toHaveBeenCalledWith([REQ, 'other'], { concurrency: 4 });
     expect(readLatestIntegrityStates).toHaveBeenCalledWith('orgd9e66399.crm.dynamics.com', [REQ, 'other']);
@@ -106,7 +115,9 @@ describe('batch facts', () => {
   test('each failed read yields null independently', async () => {
     existsAnySuggestionForRequests.mockRejectedValue(new Error('dataverse down'));
     readLatestIntegrityStates.mockResolvedValue(new Map([[REQ, { status: 'present', latest: null }]]));
+    listRecommendationsByRequest.mockRejectedValue(new Error('no POSTGRES_URL'));
     const loaded = await loadJ27Facts([REQ]);
+    expect(loaded.recommendations).toBeNull();
     expect(loaded.anySuggestion).toBeNull();
     expect(loaded.integrity.get(REQ)).toEqual({ status: 'present', latest: null });
     existsAnySuggestionForRequests.mockResolvedValue(new Set());
@@ -160,8 +171,46 @@ describe('composition', () => {
     expect(stage.input.request.cycleCode).toBe('J27');
     expect(j27DashboardDto(stage)).toEqual({
       phase: 'initial-assessment', basis: 'partial', primaryTask: 'record-scoring', taskKeys: ['record-scoring'],
-      blockerKeys: [], recorded: stage.recorded, outcome: 'none', timing: null, review: null,
+      blockerKeys: [], recorded: stage.recorded, outcome: 'none', timing: null, review: null, triageRecommendation: null,
     });
+  });
+});
+
+describe('triage recommendation (D83 slice 1)', () => {
+  const LEAD = 'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE';
+  const scope = { readinessOnlyProgramIds: ['c247b11a-a7cb-ee11-9078-000d3a341e8f'] };
+  const leadRow = () => row({ _wmkf_programdirector_value: LEAD });
+  const saved = (recommendation) => ({ recommendation, reason: null, notes: '', updatedAt: null });
+  const withLeadRec = (value) => facts({ recommendations: new Map([[REQ, new Map([[LEAD.toLowerCase(), saved(value)]])]]) });
+
+  test('the lead PD recommendation reaches the input, matched case-insensitively', () => {
+    expect(composeJ27Tier1(leadRow(), withLeadRec('triage'), { calendar }).recommendation)
+      .toEqual({ status: 'present', recorded: true, value: 'triage' });
+    expect(composeJ27Tier1(leadRow(), facts({ recommendations: new Map() }), { calendar }).recommendation)
+      .toEqual({ status: 'present', recorded: false, value: null });
+    expect(composeJ27Tier1(leadRow(), facts({ recommendations: null }), { calendar }).recommendation).toEqual({ status: 'unavailable' });
+  });
+  test('another PD recommendation does not count as the lead PD recommendation', () => {
+    const other = facts({ recommendations: new Map([[REQ, new Map([['99999999-9999-4999-8999-999999999999', saved('save')]])]]) });
+    expect(composeJ27Tier1(leadRow(), other, { calendar }).recommendation).toEqual({ status: 'present', recorded: false, value: null });
+  });
+  test('record-scoring disappears once the lead PD recommends', () => {
+    const stage = deriveJ27ForRow(leadRow(), withLeadRec('save'), { calendar, scope });
+    expect(stage.taskKeys).not.toContain('record-scoring');
+    expect(j27DashboardDto(stage).triageRecommendation).toBe('save');
+  });
+  test('record-scoring stays when no recommendation is recorded or the read failed', () => {
+    const none = deriveJ27ForRow(leadRow(), facts({ recommendations: new Map() }), { calendar, scope });
+    expect(none.taskKeys).toContain('record-scoring');
+    expect(j27DashboardDto(none).triageRecommendation).toBeNull();
+    const unavailable = deriveJ27ForRow(leadRow(), facts({ recommendations: null }), { calendar, scope });
+    expect(unavailable.taskKeys).toContain('record-scoring');
+    expect(j27DashboardDto(unavailable).triageRecommendation).toBeNull();
+  });
+  test('the recommendation does not change the basis', () => {
+    const a = deriveJ27ForRow(leadRow(), facts({ recommendations: null }), { calendar, scope });
+    const b = deriveJ27ForRow(leadRow(), withLeadRec('triage'), { calendar, scope });
+    expect(b.basis).toBe(a.basis);
   });
 });
 

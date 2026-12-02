@@ -52,7 +52,8 @@ test.each([
   [100000000, 'no', 100000005],
   [100000004, 'no', 100000005],
   [100000005, 'yes', 100000004],
-])('lead PD may edit from %s to %s', async (current, decision, status) => {
+])('a superuser may edit from %s to %s', async (current, decision, status) => {
+  getUserRole.mockResolvedValue('superuser');
   getById.mockResolvedValue({ ...row, wmkf_phaseistatus: current });
   await expect(saveScoring({ ...input, decision })).resolves.toEqual({ success: true });
   expect(updateById).toHaveBeenCalledWith(requestId, { wmkf_phaseistatus: status }, {
@@ -60,8 +61,17 @@ test.each([
   });
 });
 
+test('the lead PD cannot save the scoring decision; lead PDs recommend instead (D83)', async () => {
+  await expect(saveScoring(input)).rejects.toMatchObject({
+    httpStatus: 403,
+    message: 'Only a superuser can save the scoring decision; lead Program Directors recommend instead.',
+  });
+  expect(updateById).not.toHaveBeenCalled();
+});
+
 test.each([707510005, 707510006, 100000003, 100000002, 707510004, 100000001, 707510001, 707510002, 707510003, 682090001, 999])(
   'refuses locked or unknown status %s', async (status) => {
+    getUserRole.mockResolvedValue('superuser');
     getById.mockResolvedValue({ ...row, wmkf_phaseistatus: status });
     await expect(saveScoring(input)).rejects.toMatchObject({ httpStatus: 409 });
     expect(updateById).not.toHaveBeenCalled();
@@ -82,18 +92,21 @@ test.each([
   { _etag: 'W/"124"' },
   { _etag: undefined },
 ])('rejects an ineligible cycle or stale/missing version: %o', async (changes) => {
+  getUserRole.mockResolvedValue('superuser');
   getById.mockResolvedValue({ ...row, ...changes });
   await expect(saveScoring(input)).rejects.toMatchObject({ httpStatus: 409 });
   expect(updateById).not.toHaveBeenCalled();
 });
 
 test('maps a concurrent Dataverse edit to a conflict without retrying', async () => {
+  getUserRole.mockResolvedValue('superuser');
   updateById.mockRejectedValue({ status: 412 });
   await expect(saveScoring(input)).rejects.toMatchObject({ httpStatus: 409 });
   expect(updateById).toHaveBeenCalledTimes(1);
 });
 
 test('saving the same decision skips the PATCH', async () => {
+  getUserRole.mockResolvedValue('superuser');
   getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 100000004 });
   await expect(saveScoring(input)).resolves.toEqual({ success: true });
   expect(updateById).not.toHaveBeenCalled();
@@ -187,6 +200,7 @@ describe('sandbox recommendation to Chairs', () => {
 
 // The step belongs to every cycle from J27 on, not to the cycle named J27.
 test.each(['D27', 'J28'])('a later cycle (%s) is scored like J27', async (code) => {
+  getUserRole.mockResolvedValue('superuser');
   getById.mockResolvedValue({ ...row, wmkf_GrantCycle: { wmkf_cyclecode: code } });
   await expect(saveScoring(input)).resolves.toEqual({ success: true });
 });

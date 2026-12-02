@@ -1,5 +1,6 @@
 import { getAssessment, saveAssessment } from '../../../lib/services/workbench/assessment-service';
 import { getNotScoredReason, saveNotScoredReason } from '../../../lib/services/workbench/not-scored-reason-service';
+import { getTriageRecommendation, saveTriageRecommendation } from '../../../lib/services/workbench/triage-recommendation-service';
 import { requireAppAccess } from '../../../lib/utils/auth';
 import { actorRefFromSession } from '../../../lib/utils/actor-ref';
 import { isGuid } from '../../../lib/utils/guid';
@@ -34,8 +35,17 @@ export default async function handler(req, res) {
   return withDalContext('workbench-initial-assessment-rationale', async () => {
     try {
       const mode = (req.method === 'GET' ? req.query.mode : req.body?.mode) ?? 'rationale';
-      if (!['rationale', 'not-scored', 'assessment'].includes(mode)) return res.status(400).json({ error: 'Unknown assessment editor.' });
-      if (req.method === 'GET' && mode === 'assessment') return res.status(200).json(await getAssessment(requestId));
+      if (!['rationale', 'not-scored', 'assessment', 'recommendation'].includes(mode)) return res.status(400).json({ error: 'Unknown assessment editor.' });
+      if (mode === 'recommendation') {
+        // Postgres working state only (D83 slice 1): no Dataverse write, so no impersonation gate.
+        const actor = actorRefFromSession(access.session);
+        if (req.method === 'GET') return res.status(200).json(await getTriageRecommendation({ requestId, actor: isGuid(actor) ? actor : null }));
+        if (!isGuid(actor)) return res.status(403).json({ error: 'A mapped staff identity is required.' });
+        const saved = await saveTriageRecommendation({ requestId, actor,
+          recommendation: req.body.recommendation, reason: req.body.reason, notes: req.body.notes });
+        return res.status(200).json({ success: true, recommendation: saved });
+      }
+      if (req.method === 'GET' && mode === 'assessment') return res.status(200).json(await getAssessment(requestId, { profileId: access.profileId }));
       if (req.method === 'GET') return res.status(200).json(await (mode === 'not-scored' ? getNotScoredReason(requestId) : getInitialAssessmentRationale(requestId)));
       const actor = actorRefFromSession(access.session);
       if (!isGuid(actor)) return res.status(403).json({ error: 'A mapped staff identity is required.' });

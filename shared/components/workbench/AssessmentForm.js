@@ -8,6 +8,7 @@ import NotScoredReasonFields from './NotScoredReasonFields';
 import StaffText from './StaffText';
 import StaffTextEditor from './StaffTextEditor';
 import AdvisorPicks from './AdvisorPicks';
+import TriageRecommendation from './TriageRecommendation';
 
 const endpoint = '/api/workbench/initial-assessment-rationale';
 const read = requestId => requestJson(`${endpoint}?mode=assessment&requestId=${encodeURIComponent(requestId)}`);
@@ -98,16 +99,17 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
     }
   }
   return <section className="mb-4 rounded-xl border bg-white p-5" aria-label="Initial assessment">
+    <TriageRecommendation key={`recommendation:${requestId}`} requestId={requestId} onSaved={onSaved} />
     <h2 className="text-base font-semibold">Scoring</h2>
     {record && draft && <form className="mt-3 space-y-4" onSubmit={save}>
       <label className="flex w-fit flex-col gap-1 text-sm font-medium">Scoring decision
         <select className="min-h-10 rounded-lg border border-gray-300 bg-white px-3" value={draft.decision}
-          disabled={busy || !canManage || !record.decisionEditable} onChange={event => change('decision', event.target.value)}>
+          disabled={busy || !record.canDecide || !record.decisionEditable} onChange={event => change('decision', event.target.value)}>
           <option value="" disabled>Select a decision</option><option value="yes">Scored</option><option value="no">Not Scored</option>
         </select>
       </label>
       {!record.decisionEditable && <p className="text-sm text-gray-600">Scoring is closed.</p>}
-      {record.decisionEditable && !canManage && <p className="text-sm text-gray-600">Only the lead Program Director or a superuser can change the scoring decision.</p>}
+      {record.decisionEditable && !record.canDecide && <p className="text-sm text-gray-600">Scored / Not Scored is set when a triage meeting confirms it. Lead Program Directors recommend above.</p>}
       {draft.decision === 'yes' && <section aria-label="Staff rationale" className="space-y-3">
         <h3 className="text-lg font-semibold">Staff rationale</h3>
         <p id="assessment-guidance" className="text-sm text-gray-600">Describe the strengths of this proposal and any questions staff should carry forward.</p>

@@ -19,7 +19,7 @@ export const J27_PHASE_LABEL = {
 
 export const J27_TASK_LABEL = {
   'record-rationale': 'Record the staff rationale',
-  'record-scoring': 'Record Scored or Not Scored',
+  'record-scoring': 'Recommend Save for now or Triage',
   'record-chairs-recommendation': 'Record the recommendation to Chairs',
   'review-integrity': 'Review the integrity findings',
   'identify-reviewers': 'Identify reviewers',
@@ -57,7 +57,10 @@ export const J27_OUTCOME_LABEL = {
 
 /** Where an open Initial Assessment request stands (cycle page chip and filter). */
 export const J27_STANDING_LABEL = {
-  'not-yet-scored': 'Not yet scored',
+  // Before a meeting scores it, the lead PD's recommendation (D83 slice 1).
+  'no-recommendation': 'No recommendation yet',
+  'save-for-now': 'Save for now',
+  triage: 'Triage',
   scored: 'Scored',
   recommended: 'Recommended to Chairs',
 };

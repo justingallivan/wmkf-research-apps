@@ -68,7 +68,10 @@ export function standingKey(row) {
   if (!stage || stage.phase !== 'initial-assessment' || isClosedRow(row)) return null;
   if (stage.recorded?.chairsRecommendation === 'yes') return 'recommended';
   if (stage.recorded?.scoring === 'scored') return 'scored';
-  return 'not-yet-scored';
+  // Unscored: the lead PD's recommendation (D83 slice 1), carried on the row.
+  if (stage.triageRecommendation === 'save') return 'save-for-now';
+  if (stage.triageRecommendation === 'triage') return 'triage';
+  return 'no-recommendation';
 }
 
 /**

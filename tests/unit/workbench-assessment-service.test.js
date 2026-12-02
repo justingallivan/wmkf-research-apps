@@ -19,18 +19,33 @@ it('preloads both saved branches in one request read', async () => {
   expect(await getAssessment('request')).toMatchObject({ rationale: 'Saved rationale', notes: 'Existing notes', reason: 682090000, decision: '', decisionEditable: true });
   expect(getById).toHaveBeenCalledTimes(1);
 });
+it('reports canDecide only for a superuser', async () => {
+  expect(await getAssessment('request', { profileId: 'profile' })).toMatchObject({ canDecide: false });
+  getUserRole.mockResolvedValue('superuser');
+  expect(await getAssessment('request', { profileId: 'profile' })).toMatchObject({ canDecide: true });
+  expect(getUserRole).toHaveBeenLastCalledWith('profile');
+});
+it('refuses the lead PD changing the decision; lead PDs recommend instead (D83)', async () => {
+  await expect(saveAssessment(input())).rejects.toMatchObject({
+    httpStatus: 403, message: 'Only a superuser can change the scoring decision; lead Program Directors recommend instead.',
+  });
+  expect(updateById).not.toHaveBeenCalled();
+});
 it('saves decision and standard reason in exactly one conditional write, preserving both text fields', async () => {
+  getUserRole.mockResolvedValue('superuser');
   const args = input(); await saveAssessment(args);
   expect(updateById).toHaveBeenCalledTimes(1);
   expect(updateById).toHaveBeenCalledWith('request', { wmkf_phaseistatus: 100000005, wmkf_declinereason: 682090001 }, { ifMatch: row._etag, actingUserSystemId: 'lead', noFallback: true });
   expect(args.beforeWrite).toHaveBeenCalledTimes(1);
 });
 it('writes Other notes with decision and reason atomically', async () => {
+  getUserRole.mockResolvedValue('superuser');
   await saveAssessment({ ...input(), reason: OTHER_TRIAGE_REASON, notes: ' New notes\n' });
   expect(updateById).toHaveBeenCalledTimes(1);
   expect(updateById.mock.calls[0][1]).toEqual({ wmkf_phaseistatus: 100000005, wmkf_declinereason: OTHER_TRIAGE_REASON, wmkf_denialnotes: ' New notes\n' });
 });
 it('writes Scored and rationale without clearing the prior decline reason or notes', async () => {
+  getUserRole.mockResolvedValue('superuser');
   getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 100000005 });
   await saveAssessment({ ...input(), decision: 'yes', reason: undefined, rationale: ' Revised rationale ' });
   expect(updateById.mock.calls[0][1]).toEqual({ wmkf_phaseistatus: 100000004, wmkf_initialassessmentrationale: 'Revised rationale' });
@@ -77,6 +92,7 @@ it.each([707510005, 999])('does not reopen closed or unknown status %s', async s
   await expect(saveAssessment(input())).rejects.toThrow('closed'); expect(updateById).not.toHaveBeenCalled();
 });
 it('respects the admission recheck and ETag race', async () => {
+  getUserRole.mockResolvedValue('superuser');
   await expect(saveAssessment({ ...input(), beforeWrite: async () => { throw new Error('Admission changed'); } })).rejects.toThrow('Admission');
   expect(updateById).not.toHaveBeenCalled();
   updateById.mockRejectedValue({ status: 412 });

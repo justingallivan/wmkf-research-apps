@@ -1,0 +1,109 @@
+import { useEffect, useRef, useState } from 'react';
+import { Button } from '../Layout';
+import { requestJson } from '../../utils/api-request';
+import { OTHER_TRIAGE_REASON } from '../../config/triageReasons';
+import { triageRecommendationReasonLabel } from '../../config/triageRecommendationReasons';
+import NotScoredReasonFields from './NotScoredReasonFields';
+
+const endpoint = '/api/workbench/initial-assessment-rationale';
+const read = requestId => requestJson(`${endpoint}?mode=recommendation&requestId=${encodeURIComponent(requestId)}`);
+const EMPTY = { recommendation: '', reason: null, notes: '' };
+
+// The lead PD's recommendation before a triage meeting (D83 (9), (16)). It is
+// working state only; a meeting confirms the disposition. Keyed by request.
+export default function TriageRecommendation({ requestId, onSaved }) {
+  const [record, setRecord] = useState(null);
+  const [draft, setDraft] = useState(EMPTY);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+  const generation = useRef(0);
+
+  async function load() {
+    const current = ++generation.current;
+    setBusy(true); setError('');
+    try {
+      const result = await read(requestId);
+      if (current !== generation.current) return;
+      setRecord(result);
+      setDraft(result.recommendation ? { ...EMPTY, ...result.recommendation } : EMPTY);
+    } catch (failure) {
+      if (current === generation.current) setError(failure.message);
+    } finally {
+      if (current === generation.current) setBusy(false);
+    }
+  }
+  useEffect(() => {
+    load();
+    return () => { generation.current += 1; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (!record) {
+    return <div className="mb-5">{busy ? <p role="status" className="text-sm">Loading recommendation…</p>
+      : error && <p role="alert" className="text-sm text-red-700">{error}</p>}</div>;
+  }
+
+  const savedRec = record.recommendation;
+  const change = (key, value) => { setDraft(previous => ({ ...previous, [key]: value })); setSaved(false); };
+  const valid = draft.recommendation === 'save' || (draft.recommendation === 'triage'
+    && record.reasons.some(option => option.value === draft.reason)
+    && (draft.reason !== OTHER_TRIAGE_REASON || (draft.notes.trim() && draft.notes.length <= record.notesMaxLength)));
+  const dirty = draft.recommendation !== (savedRec?.recommendation ?? '')
+    || (draft.recommendation === 'triage' && (draft.reason !== (savedRec?.reason ?? null)
+      || (draft.reason === OTHER_TRIAGE_REASON && draft.notes.trim() !== (savedRec?.notes ?? ''))));
+
+  async function save(event) {
+    event.preventDefault();
+    if (busy || !valid || !dirty) return;
+    const current = generation.current;
+    setBusy(true); setError(''); setSaved(false);
+    try {
+      const body = { requestId, mode: 'recommendation', recommendation: draft.recommendation };
+      if (draft.recommendation === 'triage') {
+        body.reason = draft.reason;
+        if (draft.reason === OTHER_TRIAGE_REASON) body.notes = draft.notes;
+      }
+      const result = await requestJson(endpoint, { method: 'POST', body });
+      if (current !== generation.current) return;
+      setRecord(previous => ({ ...previous, recommendation: result.recommendation }));
+      setDraft({ ...EMPTY, ...result.recommendation });
+      setSaved(true);
+      if (typeof onSaved === 'function') await onSaved();
+    } catch (failure) {
+      if (current === generation.current) setError(failure.message);
+    } finally {
+      if (current === generation.current) setBusy(false);
+    }
+  }
+
+  const summary = !savedRec ? 'No recommendation yet'
+    : savedRec.recommendation === 'save' ? 'Save for now'
+      : `Triage · ${triageRecommendationReasonLabel(savedRec.reason) ?? 'Reason unavailable'}`;
+
+  return <section aria-label="Triage recommendation" className="mb-6 space-y-3 border-b border-gray-200 pb-5">
+    <h2 className="text-base font-semibold">Lead PD recommendation</h2>
+    {!record.canRecommend ? <>
+      <p className="text-sm text-gray-900">{record.hasLeadPd ? summary : 'This proposal has no lead Program Director yet.'}</p>
+      {savedRec?.recommendation === 'triage' && savedRec.reason === OTHER_TRIAGE_REASON && savedRec.notes
+        && <p className="whitespace-pre-wrap text-sm text-gray-700">{savedRec.notes}</p>}
+      <p className="text-xs text-gray-500">Only the lead Program Director can recommend. A triage meeting decides.</p>
+    </> : <form className="space-y-3" onSubmit={save}>
+      <fieldset className="flex flex-wrap gap-4 text-sm">
+        <legend className="sr-only">Recommendation</legend>
+        <label className="flex items-center gap-2"><input type="radio" name={`recommendation-${requestId}`} value="save"
+          checked={draft.recommendation === 'save'} disabled={busy} onChange={() => change('recommendation', 'save')} />Save for now</label>
+        <label className="flex items-center gap-2"><input type="radio" name={`recommendation-${requestId}`} value="triage"
+          checked={draft.recommendation === 'triage'} disabled={busy} onChange={() => change('recommendation', 'triage')} />Triage</label>
+      </fieldset>
+      {draft.recommendation === 'triage' && <NotScoredReasonFields reason={draft.reason} otherRationale={draft.notes}
+        options={record.reasons.map(option => ({ ...option, available: true }))} maxLength={record.notesMaxLength} disabled={busy}
+        onReasonChange={value => change('reason', value)} onOtherRationaleChange={value => change('notes', value)} />}
+      <div className="flex items-center gap-3">
+        <Button type="submit" size="sm" loading={busy} disabled={!valid || !dirty}>Save recommendation</Button>
+        <p className="text-xs text-gray-500">{saved ? 'Saved. ' : ''}You can change this until a triage meeting confirms it.</p>
+      </div>
+    </form>}
+    {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+  </section>;
+}

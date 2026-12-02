@@ -23,7 +23,7 @@
  *   section   reviewers | drafts | writeup-review — a phase tab's second section
  *             (Peer Review: Reviewers; Deliberations: Drafts; Final Assessment: Writeup review)
  *   showing   everything | <ending>        — All requests menu (default: open requests)
- *   standing  not-yet-scored | scored | recommended — Initial Assessment filter
+ *   standing  no-recommendation | save-for-now | triage | scored | recommended — Initial Assessment filter
  *   closed    1                            — phase tabs list closed requests too
  * An old view key opened in the new layout, or a new one opened in today's
  * layout, is mapped at render time by `resolveWorkbenchView`; the address is
@@ -50,7 +50,7 @@ export const WORKBENCH_LOCATION_KEYS = [
 ];
 
 export const J27_SHOWING_VALUES = ['everything', 'not-scored', 'not-recommended', 'not-invited', 'offramped', 'decided-no-award', 'withdrawn', 'decided-award'];
-export const J27_STANDING_VALUES = ['not-yet-scored', 'scored', 'recommended'];
+export const J27_STANDING_VALUES = ['no-recommendation', 'save-for-now', 'triage', 'scored', 'recommended'];
 
 /** Old view key → the new layout's tab (and section). */
 const TO_STAGE_VIEW = {
