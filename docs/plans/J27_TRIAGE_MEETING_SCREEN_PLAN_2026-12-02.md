@@ -1,0 +1,170 @@
+# J27 triage meeting screen (slice 2a) — plan (2026-12-02)
+
+Status: **planned, not built.** Owner: Justin. Author: Claude (Session 707).
+Branch when built: `claude/j27-triage-meeting`. Decisions: D83 in
+`docs/plans/J27_ALIGNMENT_LOG_2026-10-24.md`, especially (4)–(6), (13)–(15),
+(17)–(19), and (21) below.
+
+## Scope
+
+Owner decisions, Session 707 (recorded as D83 (21)):
+
+1. **Early close first.** By about Jan 6: the meeting screen, bands, driver,
+   move log and the early-meeting close (Below the line → Not Scored with its
+   reason). The about-50 close (Above the line → Scored) and the about-25 close
+   (Chairs recommendation yes/no, which also starts the automatic integrity
+   screen) ship in slice 2b, before those meetings.
+2. **The driver picks the meeting kind at close.** Slice 2a offers one choice,
+   "Close this meeting". Slice 2b adds "Close as the about-50 meeting" and
+   "Close as the final meeting". There is no meeting setup step.
+3. **Anyone with Workbench access can drive.** A click takes over; the server
+   rejects moves from anyone who is not the current driver.
+
+Not in 2a: the about-50 and about-25 closes; the empty-Bubble and
+every-proposal-recommended rules for the final close; Staff rationale
+reminders; reasons for proposals 26–50; disagreement flags (they need
+ask-to-read, D83 (7), deferred); Previous / Next on the recommendation block.
+
+## The screen
+
+`/workbench/triage-meeting`, linked from the Initial Assessment list; the cycle
+comes from the Workbench cycle picker, never a code literal.
+Modelled on Proposal Ranking's look only (that app's rounds, snapshots and
+facilitator machinery are not reused; D83 (19) asks for simple).
+
+- Three bands: **Above the line**, **Bubble**, **Below the line**. Above the
+  line starts collapsed to its counts.
+- Group by primary field or lead PD (toggle). Filter "Bubble and Below only".
+- Row: request number, primary field, title, institution, lead PD, triage
+  reason (Below the line), "No recommendation yet" marker, "Recommendation
+  changed since placed" marker; the number opens the request Overview in a new
+  window.
+- Live counts per band, with breakdowns by primary field and by institution.
+- ↑ / ↓ move one band (no dragging). Moving a row to Below the line asks for a
+  reason from the five-reason dropdown (Other opens text), prefilled with the
+  lead PD's reason when they recommended Triage; the driver may change it.
+- Driver banner: "Driving: <name> · Take over". Non-drivers see no move
+  buttons. Every screen refreshes by polling about every 5 seconds (no live
+  socket; Proposal Ranking has no periodic refresh either [VERIFIED via grep
+  of `shared/components/proposal-ranking/`: its only `setTimeout` is a retry
+  delay, `client.js:36`]).
+
+## Which proposals, and where they start
+
+Rows are the living J27 Research proposals: to be built on the same Dataverse
+selection as the Initial Assessment list (`selectProposalRecords`,
+`dashboard-service.js:346`; reuse to be confirmed in the build) (cycle, Research program scope, readiness), excluding
+`wmkf_phaseistatus` Not Scored. Withdrawn, ineligible, late and lead-PD changes
+therefore follow Dataverse on every read; nothing is copied.
+
+A row's band:
+
+1. its stored placement, if one exists; otherwise
+2. from the lead PD recommendation: Triage → Below the line (with that reason);
+   Save for now or none → Above the line (none shows the marker).
+
+Each close stores a placement for every surviving row, so each proposal starts
+the next meeting where the last ended (D83 (14)), and a recommendation saved
+after that shows "changed since" instead of moving the row (D83 (18f)).
+
+## Storage (Postgres, migration 116; number to be reconciled before allocation)
+
+All rows carry `target_host` (as migration 115) because Preview can share the
+Production database.
+
+- `triage_meeting_driver` — one row per (target_host, cycle_code): driver
+  system-user id and name, since.
+- `triage_placements` — (target_host, request_id) → band
+  (`above`|`bubble`|`below`), reason (existing `wmkf_declinereason` value),
+  notes (Other), placed_at, placed_by.
+- `triage_moves` — permanent log: who, when, request, from band, to band,
+  reason; also take-overs and each close's per-proposal result
+  (`confirmed`, `skipped`, `failed` with message).
+
+A move is "set band from X to Y": the server rejects it (409) if the stored
+band is no longer X, so two stale screens cannot both apply.
+
+## The close (slice 2a)
+
+Driver only. A confirmation lists the Below-the-line proposals. For each, in
+order:
+
+- skip if Dataverse already shows Not Scored with the same reason (re-run safe);
+- otherwise one staff-attributed, ETag-conditional PATCH of
+  `wmkf_phaseistatus` = Not Scored, `wmkf_declinereason`, and
+  `wmkf_denialnotes` only for Other — the fields the Not Scored reason writes
+  today [VERIFIED via `not-scored-reason-service.js:40-58`]; only from a status
+  `isScoringEditable` accepts (`shared/config/j27Scoring.js`);
+- log the result in `triage_moves`.
+
+The browser drives the close in batches of about 20 requests per call until
+none remain, so no single function runs long; a failure or closed tab is
+resumed by pressing Close again. After the last batch the server stores a
+placement for every surviving row. Marking Not Scored triggers nothing outside
+the app (owner statement, D83 (18d)); inside the app only a Chairs "yes"
+starts the integrity screen [VERIFIED via `scoring-service.js:81-84`].
+
+## Review findings built into this plan (contract-reconcile, Session 707)
+
+1. **Driver check is atomic.** Each move and close batch checks the driver in
+   the same SQL statement that writes (a `WHERE` on the driver row), not a read
+   followed by a write, so a take-over between the two cannot let the old
+   driver's move through.
+2. **Close batches re-check per request** [PLANNED]: fresh Dataverse read,
+   phase admission (as `saveTriageRecommendation`'s `beforeWrite`), the reason's
+   live-metadata `available` check (`getReasonMetadata`,
+   `not-scored-reason-service.js:22-35`), notes bounded by the live memo length,
+   `ifMatch`. The response lists each request id with `confirmed`, `skipped` or
+   `failed`; the server, not the browser, says how many remain. A failed row
+   stays Below the line and is retried by the next Close.
+3. **After a confirmed Not Scored** the request's placement row is deleted; the
+   proposal leaves the screen because it is no longer living. Residual risk: a
+   superuser who later sets it back to Scored brings it back with its band
+   derived from the lead PD recommendation (Below the line if Triage), not
+   where it was. Acceptable for 2a; that change is made in the Assessment
+   editor, which writes no move to the log.
+4. **A Scored proposal moved Below the line** is marked Not Scored by the close,
+   because `isScoringEditable` accepts Scored (`shared/config/j27Scoring.js:3-6` [VERIFIED]).
+   Before the about-50 meeting only the superuser fallback sets Scored, so the
+   close confirmation names any such proposal.
+5. **Label consumers of the eight reasons** [VERIFIED via grep of
+   `TRIAGE_REASONS` in lib/pages/shared/scripts]: `not-scored-reason-service.js`,
+   `assessment-service.js`, `triage-recommendation-service.js`,
+   `NotScoredReason.js`, `NotScoredReasonFields.js`, `AssessmentForm.js`,
+   `TriageRecommendation.js`, `scripts/extend-request-decline-reasons.mjs`. The
+   rename window (below) must keep each working.
+6. **No cycle literal** (memory `feedback-mutable-parameters-not-in-code`).
+
+## Reason labels
+
+The Dataverse option labels are renamed in this release (D83 (12), (19)):
+Too applied/translational → Too applied or translational; Basic science
+question unclear → Unclear basic science question; Limited impact → Limited
+impact or incremental; Implementation/risk → Feasibility. An owner-run script
+(dry run, then execute) does the rename. Because the Not Scored reason save
+checks exact live labels (`not-scored-reason-service.js:31-32`), the code
+accepts either the old or the new label for those four until the rename is
+verified, then the old labels are removed.
+
+## Route and security
+
+`/api/workbench/triage-meeting` (GET state; POST `take-over`, `move`,
+`close-batch`). `requireAppAccess('reviewers')`, mapped session staff actor,
+J27 and phase admission as the Initial Assessment routes, trusted DAL context,
+GUID validation on request ids, impersonated Dataverse writes for the close.
+New rows in the API route security matrix and the Postgres Atlas.
+
+## Tests and checks
+
+Unit tests: band derivation; move conflict; driver enforcement; close skip,
+write, failure and resume; label acceptance during the rename window. All
+startup gates. Rehearsal on Production test requests (memory
+`feedback-question-the-rehearsal-venue`): place two or three test requests,
+close, confirm Not Scored with reason, re-run the close.
+
+## Slice 2b (before the about-50 meeting)
+
+About-50 close (Above the line → Scored); about-25 close (Chairs
+recommendation yes/no and the integrity-screen fan-out); final-close rules
+(Bubble empty, every proposal recommended); Staff rationale reminders; where
+reasons for proposals 26–50 are stored.
