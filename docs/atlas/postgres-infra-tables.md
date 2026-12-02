@@ -1294,8 +1294,8 @@ supports exact-job inspection and guarded retry/cancel on loopback Postgres. Its
 
 J27 lead Program Director triage recommendations (D83 slice 1, `docs/plans/J27_ALIGNMENT_LOG_2026-10-24.md`
 (16), (19)). One row per Dataverse host, request and PD (`target_host`, `request_id`, `pd_systemuser_id`
-primary key; `target_host` is the hostname of `DYNAMICS_URL`, added by migration 115 on the same branch, not yet
-applied, because Preview and Production can share this database): `recommendation`
+primary key; `target_host` is the hostname of `DYNAMICS_URL`, added by migration 115, applied to Production 2026-12-02 by the
+owner, because Preview and Production can share this database): `recommendation`
 `save` (Save for now) or `triage`, `reason` (an existing `wmkf_declinereason` option value from
 `shared/config/triageRecommendationReasons.js`), `notes` (Other explanation, at most 2000 characters),
 `updated_at`. Working state only: it never writes Dataverse; a triage meeting confirms dispositions (slice 2,
