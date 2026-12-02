@@ -66,8 +66,14 @@ test('Executive Summary saves, clears, rejects stale edits and protects dirty na
       await expect(box.or(edit)).toBeVisible();
       if (await edit.isVisible()) await edit.click();
     };
+    // The field is the staff text editor (a contenteditable textbox), so check
+    // its visible lines; the exact stored text is checked on the mocked PATCH.
+    const expectBox = async (value) => {
+      if (!value) return expect(box).toHaveText('');
+      for (const line of value.split('\n')) await expect(box).toContainText(line);
+    };
     await openEditor();
-    await expect(box).toHaveValue(text);
+    await expectBox(text);
     // The normal E2E server uses the legacy shell. A field-ready local server
     // also exercises the J27 shell without changing production settings.
     if (await page.getByRole('button', { name: 'Peer Review', exact: true }).count()) {
@@ -80,30 +86,32 @@ test('Executive Summary saves, clears, rejects stale edits and protects dirty na
     expect(writes).toBe(0);
     await page.getByRole('button', { name: 'Save request text' }).click();
     await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+    // A typed newline is Enter: a new paragraph, stored with a blank line.
+    expect(text).toBe('Staff revision\n\nwith a second line.');
     await page.reload();
     await openEditor();
-    await expect(box).toHaveValue('Staff revision\nwith a second line.');
+    await expectBox(text);
     await box.fill('');
     await page.getByRole('button', { name: 'Save request text' }).click();
     await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
     await page.reload();
     await openEditor();
-    await expect(box).toHaveValue('');
+    await expectBox('');
     expect(text).toBeNull();
     await box.fill('Keep my draft');
     text = 'Another staff member saved this.'; version++;
     await page.getByRole('button', { name: 'Save request text' }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'request changed' })).toContainText('request changed');
-    await expect(box).toHaveValue('Keep my draft');
+    await expectBox('Keep my draft');
     await expect(box).not.toBeDisabled();
     await expect(page.getByRole('button', { name: 'Save request text' })).toBeDisabled();
     page.once('dialog', dialog => dialog.dismiss());
     await page.getByRole('button', { name: 'Initial Assessment', exact: true }).click();
-    await expect(box).toHaveValue('Keep my draft');
+    await expectBox('Keep my draft');
     await expect(page).toHaveURL(/tab=overview/);
     page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'Reload saved text' }).click();
-    await expect(box).toHaveValue('Another staff member saved this.');
+    await expectBox('Another staff member saved this.');
     await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
     expect(writes).toBe(2);
     expect(unexpected).toEqual([]);
