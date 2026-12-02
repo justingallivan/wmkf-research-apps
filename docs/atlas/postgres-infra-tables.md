@@ -1139,7 +1139,7 @@ visit with no background job), `created_by`/`updated_by`/`created_at`/`updated_a
 Constraints: `consultant_feedback_has_content` (`body_html IS NOT NULL OR
 requestdocument_id IS NOT NULL`); `consultant_feedback_one_author` (exactly
 one of `consultant_roster_id` / `one_off_name`). Server-side eligibility
-(`is_active = true AND role_type = 'Consultant'` against the selected roster backend; **[on `main` 2026-12-01 (merge `c06606bdd`); wave 43 applied to Production 2026-12-01 by the owner (dry run, then execute) and the roster read with the new column verified by the owner-run `scripts/probe-board-advisor-roster.mjs`; Production deployment not yet verified.]** Consultant or Board, and a Board author's entry defaults to not shared;
+(`is_active = true AND role_type = 'Consultant'` against the selected roster backend; **[on `main` 2026-12-01 (merge `c06606bdd`); wave 43 applied to Production 2026-12-01 by the owner (dry run, then execute) and the roster read with the new column verified by the owner-run `scripts/probe-board-advisor-roster.mjs`; Production deployment verified 2026-12-02 (Session 706 signed-in check on test request 1003542).]** Consultant or Board, and a Board author's entry defaults to not shared;
 Dataverse plus numeric bridge in production since 2026-11-19; Postgres remains the unset-mode default for recovery)
 is enforced in the service on create and on any author change — the FK alone
 would accept a Board member or an inactive roster row.
