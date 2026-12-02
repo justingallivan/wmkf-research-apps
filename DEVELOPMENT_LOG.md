@@ -10,6 +10,17 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — J27 triage: lead PDs recommend, meetings decide (Session 706)
+
+**Milestone:** J27 Initial Assessment moves from a lead PD's final Scored / Not Scored to a recommendation (Save for now, or Triage with a reason) that a triage meeting confirms (D83, confirmed with the CSO).
+**Sessions:** Claude, 2026-12-02. Design reviewed by Codex (gaps answered as D83 (18)); slice 1 reviewed by Codex (four findings fixed). The owner approved the merge.
+**Ship state:**
+- `a9f2b118b`; Postgres `triage_recommendations` (migrations 114, 115, applied by the owner), keyed by Dataverse host.
+- J27 Scored / Not Scored is superuser-only until the meeting screen ships; the lead PD task reads "Recommend Save for now or Triage".
+- Initial Assessment list filters: No recommendation yet / Save for now / Triage / Scored / Recommended to Chairs. Signed-in check passed on test requests 1003542 and 1003528.
+**Why it matters:** About 300 J27 proposals arrive about Dec 7; PDs can recommend before the first triage meeting (about Jan 6).
+**Pointers:** `docs/plans/J27_ALIGNMENT_LOG_2026-10-24.md` D83 (1)–(20); `lib/services/workbench/triage-recommendation-service.js`; CSO summary doc "J27 Triage Workflow".
+
 ## November 2026 — One-page Chairs summary editable in the Workbench (Session 701)
 
 **Milestone:** Lead PDs and superusers edit the one-page Program Chairs summary in the J27 Workbench: Executive Summary, Methodology and Personnel on the Overview, and the Staff rationale as the Chairs rationale.
