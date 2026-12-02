@@ -5,6 +5,8 @@ jest.mock('../../lib/dataverse/adapters/metadata', () => ({ getMetadataBatch: je
 import handler from '../../pages/api/workbench/initial-assessment-rationale';
 import { getById, updateById } from '../../lib/dataverse/adapters/grant-request';
 import { getUserRole, requireAppAccess } from '../../lib/utils/auth';
+import { getTriageRecommendation, saveTriageRecommendation } from '../../lib/services/workbench/triage-recommendation-service';
+import { ServiceHttpError } from '../../lib/services/service-http-error';
 
 // The phase rollout setting (phase-admission.js): absent, which outside Production means on.
 jest.mock('../../lib/services/settings-service', () => ({ getSettingStrict: jest.fn(async () => ({ found: false, value: null, revision: null })) }));
@@ -16,6 +18,9 @@ jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({
   linkedCycleExpand: () => 'cycle',
 }));
 jest.mock('../../lib/utils/auth', () => ({ requireAppAccess: jest.fn(), getUserRole: jest.fn() }));
+jest.mock('../../lib/services/workbench/triage-recommendation-service', () => ({
+  getTriageRecommendation: jest.fn(), saveTriageRecommendation: jest.fn(),
+}));
 jest.mock('../../lib/dataverse/core/context', () => ({ withDalContext: (_name, callback) => callback() }));
 
 const requestId = '11111111-1111-4111-8111-111111111111';
@@ -154,6 +159,7 @@ test('unknown editor modes fail without writing', async () => {
 });
 
 test('combined assessment saves status and rationale with the session actor in one write', async () => {
+  getUserRole.mockResolvedValue('superuser');
   getById.mockResolvedValue({ ...row, _wmkf_programdirector_value: actor, wmkf_phaseistatus: null, wmkf_denialnotes: 'Preserve notes' });
   const res = response();
   await handler({ method: 'POST', body: { ...body, mode: 'assessment', decision: 'yes', actor: 'spoofed' } }, res);
@@ -161,6 +167,23 @@ test('combined assessment saves status and rationale with the session actor in o
   expect(updateById).toHaveBeenCalledTimes(1);
   expect(updateById).toHaveBeenCalledWith(requestId, { wmkf_phaseistatus: 100000004, wmkf_initialassessmentrationale: body.rationale },
     { ifMatch: version, actingUserSystemId: actor, noFallback: true });
+});
+test('combined assessment refuses the lead PD changing the decision (D83: lead PDs recommend)', async () => {
+  getById.mockResolvedValue({ ...row, _wmkf_programdirector_value: actor, wmkf_phaseistatus: null });
+  const res = response();
+  await handler({ method: 'POST', body: { ...body, mode: 'assessment', decision: 'yes' } }, res);
+  expect(res.status).toHaveBeenCalledWith(403);
+  expect(updateById).not.toHaveBeenCalled();
+});
+test('combined assessment GET reports canDecide from the session profile', async () => {
+  getById.mockResolvedValue({ ...row, wmkf_phaseistatus: null });
+  getMetadataBatch.mockResolvedValue([{ OptionSet: { Options: [] } }, { MaxLength: 2000 }]);
+  getUserRole.mockResolvedValue('superuser');
+  const res = response();
+  await handler({ method: 'GET', query: { requestId, mode: 'assessment' } }, res);
+  expect(res.status).toHaveBeenCalledWith(200);
+  expect(getUserRole).toHaveBeenCalledWith(7);
+  expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ canDecide: true }));
 });
 test('combined assessment rejects unknown decisions without writing', async () => {
   const res = response();
@@ -171,4 +194,72 @@ test('combined assessment validates version before entering its service', async 
   const res = response();
   await handler({ method: 'POST', body: { ...body, mode: 'assessment', decision: 'yes', version: '*' } }, res);
   expect(res.status).toHaveBeenCalledWith(400); expect(updateById).not.toHaveBeenCalled();
+});
+
+describe('recommendation mode (Postgres only, D83 slice 1)', () => {
+  const saved = { recommendation: 'triage', reason: 682090001, notes: '', updatedAt: null };
+
+  test('GET passes the session actor and runs without staff attribution enabled', async () => {
+    delete process.env.DYNAMICS_IMPERSONATION_ENABLED;
+    getTriageRecommendation.mockResolvedValue({ canRecommend: true, recommendation: null });
+    const res = response();
+    await handler({ method: 'GET', query: { requestId, mode: 'recommendation' } }, res);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(getTriageRecommendation).toHaveBeenCalledWith({ requestId, actor });
+    expect(res.json).toHaveBeenCalledWith({ canRecommend: true, recommendation: null });
+  });
+
+  test('GET without a mapped staff identity reads with a null actor', async () => {
+    requireAppAccess.mockResolvedValue({ profileId: 7, session: { user: {} } });
+    getTriageRecommendation.mockResolvedValue({ canRecommend: false, recommendation: null });
+    const res = response();
+    await handler({ method: 'GET', query: { requestId, mode: 'recommendation' } }, res);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(getTriageRecommendation).toHaveBeenCalledWith({ requestId, actor: null });
+  });
+
+  test('POST saves as the session actor (body actor ignored) without the impersonation gate or Dataverse writes', async () => {
+    delete process.env.DYNAMICS_IMPERSONATION_ENABLED;
+    saveTriageRecommendation.mockResolvedValue(saved);
+    const res = response();
+    await handler({ method: 'POST', body: { requestId, mode: 'recommendation', recommendation: 'triage', reason: 682090001, notes: '', actor: 'spoofed' } }, res);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(saveTriageRecommendation).toHaveBeenCalledWith({
+      requestId, actor, recommendation: 'triage', reason: 682090001, notes: '', beforeWrite: expect.any(Function),
+    });
+    expect(res.json).toHaveBeenCalledWith({ success: true, recommendation: saved });
+    expect(updateById).not.toHaveBeenCalled();
+  });
+
+  test('POST passes a beforeWrite that re-runs admission: resolves while admitted, 404s once admission turns false', async () => {
+    let outcomes;
+    saveTriageRecommendation.mockImplementation(async ({ beforeWrite }) => {
+      const stillAdmitted = await beforeWrite().then(() => 'ok');
+      delete process.env.INITIAL_RATIONALE_SCHEMA_READY;
+      const revoked = await beforeWrite().catch(error => error);
+      outcomes = { stillAdmitted, revoked };
+      throw revoked;
+    });
+    const res = response();
+    await handler({ method: 'POST', body: { requestId, mode: 'recommendation', recommendation: 'save' } }, res);
+    expect(outcomes.stillAdmitted).toBe('ok');
+    expect(outcomes.revoked).toMatchObject({ httpStatus: 404, message: 'Staff rationale is unavailable.' });
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Staff rationale is unavailable.' });
+  });
+
+  test('POST requires a mapped staff identity', async () => {
+    requireAppAccess.mockResolvedValue({ profileId: 7, session: { user: {} } });
+    const res = response();
+    await handler({ method: 'POST', body: { requestId, mode: 'recommendation', recommendation: 'save' } }, res);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(saveTriageRecommendation).not.toHaveBeenCalled();
+  });
+
+  test('POST relays the service status (non-lead 403)', async () => {
+    saveTriageRecommendation.mockRejectedValue(new ServiceHttpError('Only the lead Program Director can recommend for this proposal.', { httpStatus: 403 }));
+    const res = response();
+    await handler({ method: 'POST', body: { requestId, mode: 'recommendation', recommendation: 'save' } }, res);
+    expect(res.status).toHaveBeenCalledWith(403);
+  });
 });

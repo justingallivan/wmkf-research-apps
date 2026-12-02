@@ -83,7 +83,7 @@ test('the recommendation dropdown saves immediately and keeps screen uncertainty
 
 test('a read-only card says why only when authority is what is missing', () => {
   const view = render(<ScoringCard context={context} canManage={false} refresh={jest.fn()} />);
-  expect(screen.getByText('Scoring is read-only. Only the lead Program Director or a superuser can record it.')).toBeInTheDocument();
+  expect(screen.getByText('Scoring is set when a triage meeting confirms it. Lead Program Directors recommend on Initial Assessment.')).toBeInTheDocument();
   view.rerender(<ScoringCard context={context} canManage={false} previewReadOnly refresh={jest.fn()} />);
   expect(screen.getByText('Scoring is read-only on Preview.')).toBeInTheDocument();
   // The lead with no request version cannot save either; that is not an authority problem.

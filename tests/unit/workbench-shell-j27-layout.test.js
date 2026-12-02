@@ -44,7 +44,8 @@ const response = (body, ok = true) => ({ ok, status: ok ? 200 : 500, json: async
 const stage = (over = {}) => ({
   phase: 'initial-assessment', basis: 'partial', primaryTask: 'record-scoring', taskKeys: ['record-scoring', 'identify-reviewers'],
   blockerKeys: [], recorded: { scoring: 'unset', chairsRecommendation: 'unset', chairsOutcome: 'pending', label: null, unmapped: false },
-  outcome: 'none', ...over,
+  // The lead PD recommendation read succeeded and found none (D83 slice 1).
+  outcome: 'none', triageRecommendation: null, ...over,
 });
 const ROWS = [
   { requestId: 'r1', requestNumber: '1009001', title: 'Mapping signalling lipids', institution: 'Northfield University', projectLeader: 'Alex Sample', programDirector: 'Jordan Example', workRemaining: 'find', j27: stage() },
@@ -104,8 +105,8 @@ test('a J27 Research cycle opens on All requests with the six tabs, one row per 
   expect(screen.queryByTestId('legacy-request-list')).not.toBeInTheDocument();
 
   // Standing chip and the line under it.
-  expect(screen.getByText('Not yet scored')).toBeInTheDocument();
-  expect(screen.getByText('Next: Record Scored or Not Scored')).toBeInTheDocument();
+  expect(screen.getByText('No recommendation yet')).toBeInTheDocument();
+  expect(screen.getByText('Next: Recommend Save for now or Triage')).toBeInTheDocument();
   expect(screen.getByText('Recommended to Chairs')).toBeInTheDocument();
   expect(screen.getByText('Awaiting the Chairs’ outcome')).toBeInTheDocument();
   expect(screen.queryByText('Next: Identify reviewers')).not.toBeInTheDocument();
@@ -262,7 +263,9 @@ test('Initial Assessment filters by standing; a standing with no requests is dis
   await screen.findByText('Mapping signalling lipids');
   const standing = within(screen.getByRole('group', { name: 'Standing' }));
   expect(standing.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
-  expect(standing.getByRole('button', { name: 'Not yet scored (1)' })).toBeEnabled();
+  expect(standing.getByRole('button', { name: 'No recommendation yet (1)' })).toBeEnabled();
+  expect(standing.getByRole('button', { name: 'Save for now (0)' })).toBeDisabled();
+  expect(standing.getByRole('button', { name: 'Triage (0)' })).toBeDisabled();
   expect(standing.getByRole('button', { name: 'Scored (0)' })).toBeDisabled();
   fireEvent.click(standing.getByRole('button', { name: 'Recommended to Chairs (1)' }));
   await waitFor(() => expect(screen.queryByText('Mapping signalling lipids')).not.toBeInTheDocument());

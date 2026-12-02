@@ -17,6 +17,7 @@ const PRESENT = { status: 'present' };
 const UNAVAILABLE = { status: 'unavailable' };
 const counts = (over = {}) => ({ status: 'present', candidates: 0, invited: 0, accepted: 0, received: 0, completed: 0, ...over });
 const ALWAYS = []; // D7 closed: no always-on blocker
+const NO_RECOMMENDATION = { status: 'present', recorded: false, value: null };
 
 /**
  * Tier 1 present, reviewer counts and tier 2 not loaded: the request page
@@ -33,6 +34,8 @@ function tier1(request = {}, over = {}) {
     rationale: ABSENT, reviewSummary: ABSENT, visitAssessment: ABSENT, rosterMemo: ABSENT,
     reviewers: { status: 'present', anySuggestion: false, counts: NL },
     integrity: { status: 'present', latest: null },
+    // The lead PD's triage recommendation read succeeded and found none (D83 slice 1).
+    recommendation: NO_RECOMMENDATION,
     calendar: { status: 'present', offrampMeetingDate: '2027-03-15', reviewsDueDate: '2027-03-01', today: '2026-11-09' },
     capabilities: { status: 'present', readOnly: false },
     features: { status: 'present', chairsRecommendationEnabled: true },
@@ -454,5 +457,33 @@ describe('C8.6 invariants', () => {
     }));
     expect(r.taskKeys).toEqual(['identify-reviewers', 'read-reports', 'record-offramp']);
     expect(r.primaryTask).toBe('read-reports');
+  });
+});
+
+describe('lead PD triage recommendation and the scoring task (D83 slice 1)', () => {
+  const tasksOf = (over) => deriveJ27Stage(tier1({}, over)).taskKeys;
+  test('unset scoring with no recorded recommendation: record-scoring', () => {
+    expect(tasksOf({})).toContain('record-scoring');
+  });
+  test('a recorded recommendation removes record-scoring', () => {
+    expect(tasksOf({ recommendation: { status: 'present', recorded: true, value: 'save' } })).not.toContain('record-scoring');
+    expect(tasksOf({ recommendation: { status: 'present', recorded: true, value: 'triage' } })).not.toContain('record-scoring');
+  });
+  test('an unavailable or missing recommendation input adds no task', () => {
+    expect(tasksOf({ recommendation: UNAVAILABLE })).not.toContain('record-scoring');
+    const input = tier1();
+    delete input.recommendation;
+    expect(deriveJ27Stage(input).taskKeys).not.toContain('record-scoring');
+  });
+  test('a not-provisioned rationale (editor hidden) adds no task', () => {
+    expect(tasksOf({ rationale: { status: 'not-provisioned' } })).not.toContain('record-scoring');
+  });
+  test('the recommendation does not change the basis', () => {
+    const basis = (recommendation) => deriveJ27Stage(tier1({}, { recommendation })).basis;
+    expect(basis(UNAVAILABLE)).toBe(basis(NO_RECOMMENDATION));
+    expect(basis({ status: 'present', recorded: true, value: 'save' })).toBe(basis(NO_RECOMMENDATION));
+  });
+  test('a recorded scoring decision never adds record-scoring regardless of the recommendation', () => {
+    expect(deriveJ27Stage(tier1({ phaseIStatus: SCORING_STATUS.yes }, { rationale: PRESENT })).taskKeys).not.toContain('record-scoring');
   });
 });

@@ -1,0 +1,93 @@
+/** @jest-environment jsdom */
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import TriageRecommendation from '../../shared/components/workbench/TriageRecommendation';
+import { requestJson } from '../../shared/utils/api-request';
+import { OTHER_TRIAGE_REASON } from '../../shared/config/triageReasons';
+import { TRIAGE_RECOMMENDATION_REASONS } from '../../shared/config/triageRecommendationReasons';
+
+jest.mock('../../shared/utils/api-request', () => ({ requestJson: jest.fn() }));
+jest.mock('../../shared/components/Layout', () => ({ Button: ({ children, loading, size, ...props }) => <button {...props} disabled={props.disabled || loading}>{children}</button> }));
+
+const endpoint = '/api/workbench/initial-assessment-rationale';
+const record = (over = {}) => ({
+  hasLeadPd: true, canRecommend: true, recommendation: null, reasons: TRIAGE_RECOMMENDATION_REASONS, notesMaxLength: 2000, ...over,
+});
+const onSaved = jest.fn();
+const posts = () => requestJson.mock.calls.filter(([, init]) => init?.method === 'POST');
+
+beforeEach(() => { jest.resetAllMocks(); });
+
+test('reads the recommendation for this request', async () => {
+  requestJson.mockResolvedValue(record());
+  render(<TriageRecommendation requestId="r 1" onSaved={onSaved} />);
+  await screen.findByRole('radio', { name: 'Save for now' });
+  expect(requestJson).toHaveBeenCalledWith(`${endpoint}?mode=recommendation&requestId=r%201`);
+});
+
+test('the lead PD sees the radios and saves Save for now', async () => {
+  requestJson.mockResolvedValueOnce(record());
+  render(<TriageRecommendation requestId="request" onSaved={onSaved} />);
+  const save = await screen.findByRole('button', { name: 'Save recommendation' });
+  expect(save).toBeDisabled();
+  fireEvent.click(screen.getByRole('radio', { name: 'Save for now' }));
+  requestJson.mockResolvedValueOnce({ success: true, recommendation: { recommendation: 'save', reason: null, notes: '' } });
+  await act(async () => { fireEvent.click(save); });
+  expect(posts()).toEqual([[endpoint, { method: 'POST', body: { requestId: 'request', mode: 'recommendation', recommendation: 'save' } }]]);
+  expect(onSaved).toHaveBeenCalledTimes(1);
+  expect(screen.getByText(/^Saved\./)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Save recommendation' })).toBeDisabled();
+});
+
+test('Triage needs a reason, and Other needs an explanation, before Save enables', async () => {
+  requestJson.mockResolvedValueOnce(record());
+  render(<TriageRecommendation requestId="request" onSaved={onSaved} />);
+  fireEvent.click(await screen.findByRole('radio', { name: 'Triage' }));
+  const save = screen.getByRole('button', { name: 'Save recommendation' });
+  expect(save).toBeDisabled();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Reason' }), { target: { value: OTHER_TRIAGE_REASON } });
+  expect(save).toBeDisabled();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Other rationale' }), { target: { value: 'Overlaps a funded grant.' } });
+  expect(save).not.toBeDisabled();
+  requestJson.mockResolvedValueOnce({ success: true, recommendation: { recommendation: 'triage', reason: OTHER_TRIAGE_REASON, notes: 'Overlaps a funded grant.' } });
+  await act(async () => { fireEvent.click(save); });
+  expect(posts()[0][1].body).toEqual({
+    requestId: 'request', mode: 'recommendation', recommendation: 'triage', reason: OTHER_TRIAGE_REASON, notes: 'Overlaps a funded grant.',
+  });
+});
+
+test('a standard Triage reason posts without notes; a save error is shown', async () => {
+  requestJson.mockResolvedValueOnce(record());
+  render(<TriageRecommendation requestId="request" onSaved={onSaved} />);
+  fireEvent.click(await screen.findByRole('radio', { name: 'Triage' }));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Reason' }), { target: { value: TRIAGE_RECOMMENDATION_REASONS[0].value } });
+  requestJson.mockRejectedValueOnce(new Error('Only the lead Program Director can recommend for this proposal.'));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save recommendation' })); });
+  expect(posts()[0][1].body).toEqual({ requestId: 'request', mode: 'recommendation', recommendation: 'triage', reason: TRIAGE_RECOMMENDATION_REASONS[0].value });
+  expect(screen.getByRole('alert')).toHaveTextContent('Only the lead Program Director can recommend');
+  expect(onSaved).not.toHaveBeenCalled();
+});
+
+test('a non-lead sees a read-only summary with no radios', async () => {
+  requestJson.mockResolvedValueOnce(record({
+    canRecommend: false, recommendation: { recommendation: 'triage', reason: TRIAGE_RECOMMENDATION_REASONS[0].value, notes: '' },
+  }));
+  render(<TriageRecommendation requestId="request" onSaved={onSaved} />);
+  expect(await screen.findByText(`Triage · ${TRIAGE_RECOMMENDATION_REASONS[0].label}`)).toBeInTheDocument();
+  expect(screen.getByText('Only the lead Program Director can recommend. A triage meeting decides.')).toBeInTheDocument();
+  expect(screen.queryByRole('radio')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Save recommendation' })).toBeNull();
+});
+
+test('a non-lead sees the Other explanation, "No recommendation yet", or that there is no lead PD', async () => {
+  requestJson.mockResolvedValueOnce(record({
+    canRecommend: false, recommendation: { recommendation: 'triage', reason: OTHER_TRIAGE_REASON, notes: 'Out of scope.' },
+  }));
+  const view = render(<TriageRecommendation key="a" requestId="request" />);
+  expect(await screen.findByText('Out of scope.')).toBeInTheDocument();
+  requestJson.mockResolvedValueOnce(record({ canRecommend: false }));
+  view.rerender(<TriageRecommendation key="b" requestId="request" />);
+  expect(await screen.findByText('No recommendation yet')).toBeInTheDocument();
+  requestJson.mockResolvedValueOnce(record({ canRecommend: false, hasLeadPd: false }));
+  view.rerender(<TriageRecommendation key="c" requestId="request" />);
+  expect(await screen.findByText('This proposal has no lead Program Director yet.')).toBeInTheDocument();
+});
