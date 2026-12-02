@@ -1,0 +1,12 @@
+{
+  "name": "expertise-profile-advisor-picks-hold",
+  "kind": "extensions-on-existing",
+  "entityLogicalName": "wmkf_expertiseprofile",
+  "attributes": [{
+    "type": "Boolean",
+    "schemaName": "wmkf_AdvisorPicksHeld",
+    "displayName": "Held back from advisor picks",
+    "description": "When Yes, the Workbench does not offer this Board member or consultant as an advisor pick (alignment log D83). The person stays active on the roster for every other use. Blank or No means offered.",
+    "default": false
+  }]
+}

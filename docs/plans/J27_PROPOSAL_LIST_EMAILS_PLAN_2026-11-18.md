@@ -73,6 +73,8 @@ Decisions 6, 11 and 13 above are edited to match.
 
 ## Advisor picks and scored-only lists [LIVE]
 
+**Change built 2026-12-01 on branch `claude/advisor-picks-every-stage` (not merged or deployed; alignment log D83 (11)):** picks open at any stage, include consultants, show who ticked and when, and leave out roster members held back by the roster's new "Offer for advisor picks" setting (Dataverse wave 43, not yet applied). The bullets below describe Production until that branch ships.
+
 Merged to `main` in PR #654 (merge `8819feb62`) and deployed to Production on 2026-11-19. Migration 105 applied to Production by the owner on 2026-11-19 [VERIFIED via the owner-run `node scripts/apply-migrations.js` and `node scripts/probe-proposal-list-schema.mjs`: 0 pending, table present, recorded].
 
 - **Where:** the Initial Assessment form, below the Scoring decision, once the saved

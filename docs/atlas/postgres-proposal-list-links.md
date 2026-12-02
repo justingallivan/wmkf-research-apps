@@ -37,7 +37,11 @@ Board members staff ticked during Scoring to see a proposal: `request_id`,
 `recipient_source`), `picked_by` (staff Dynamics system-user id), `picked_at`.
 Primary key `(request_id, roster_id)`; an index on `roster_id`. A repeat tick
 keeps the first row (`ON CONFLICT DO NOTHING`); an untick deletes the row. No
-cleanup: at most one row per scored request per Board member.
+cleanup: at most one row per request per roster member. **[BUILT on branch `claude/advisor-picks-every-stage`, 2026-12-01; not merged or deployed; wave 43 not applied.]** Picks are
+open at any stage of a J27-or-later request and cover consultants as well as
+Board members (alignment log D83 (11)); `picked_by`/`picked_at` show who asked
+and when. A consultant's row never highlights a Board member's list (lists are
+addressed by roster id) but does count toward a `test` list's "ticked for anyone".
 
 `section` is the discipline branch and `subsection` the discipline group of the
 request's keyword (`_wmkf_programareaserved_value`) in the Keywords table
@@ -69,7 +73,10 @@ Staff write through `POST /api/workbench/proposal-lists`
   recipient.
 - `pick` inserts or deletes one
   `proposal_list_advisor_picks` row, only for a J27-or-later request whose
-  Scoring decision is Scored and a Board-role roster member; `GET ?requestId=`
+  Scoring decision is Scored and a Board-role roster member **[BUILT on branch `claude/advisor-picks-every-stage`, 2026-12-01; not merged or deployed; wave 43 not applied.]** On the
+  branch: any J27-or-later request; a tick needs an active Board or Consultant
+  roster member not held back (`wmkf_AdvisorPicksHeld`), an untick only an
+  existing row; `GET ?requestId=`
   reads the request's picks. The staff detail read (`GET ?linkId=`) adds each
   item's `tickedFor` names from `proposal_list_advisor_picks` and the Board
   roster; the external recipient routes never read the picks table. The names

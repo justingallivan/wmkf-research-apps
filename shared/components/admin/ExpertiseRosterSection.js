@@ -14,7 +14,7 @@ const FIELDS = [
 ];
 const LONG = new Set(['subfields_specialties', 'methods_techniques', 'distinctions', 'expertise', 'keck_affiliation_details']);
 const INPUT = 'mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-gray-500';
-const EMPTY = { name: '', role_type: 'Consultant', is_active: true, lead_pd_eligible: false, dataverse_contact_id: null, dataverse_user_id: null, preferred_email: null };
+const EMPTY = { name: '', role_type: 'Consultant', is_active: true, lead_pd_eligible: false, advisor_picks_held: false, dataverse_contact_id: null, dataverse_user_id: null, preferred_email: null };
 
 export default function ExpertiseRosterSection() {
   const [data, setData] = useState(null);
@@ -110,6 +110,10 @@ export function RosterEditor({ initial, users, onSaved, onCancel }) {
         {form.dataverse_user_id && <p className="text-sm">{selectedUser?.name || 'Linked staff account (not currently available)'} <Button type="button" variant="link" onClick={() => setForm(old => ({ ...old, dataverse_user_id: null, lead_pd_eligible: false }))}>Unlink staff account</Button></p>}
         {userSearch && <ul className="max-h-48 overflow-y-auto divide-y divide-gray-100">{users.filter(u => `${u.name} ${u.email}`.toLowerCase().includes(userSearch.toLowerCase())).map(u => <li key={u.id}><Button type="button" variant="link" onClick={() => { set('dataverse_user_id', u.id); setUserSearch(''); }}>{u.name} — {u.email}</Button></li>)}</ul>}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={!form.is_active || !form.dataverse_user_id} checked={form.lead_pd_eligible} onChange={e => set('lead_pd_eligible', e.target.checked)} />Eligible for future lead-PD recommendations</label>
+      </div>}
+      {['Board', 'Consultant'].includes(form.role_type) && <div>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!form.advisor_picks_held} onChange={e => set('advisor_picks_held', !e.target.checked)} />Offer for advisor picks</label>
+        <p className="text-xs text-gray-600">When unticked, the Workbench does not offer this person when staff record who was asked to look at a proposal. They stay on the roster for everything else, including proposal lists.</p>
       </div>}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_active} onChange={e => setForm(old => ({ ...old, is_active: e.target.checked, lead_pd_eligible: e.target.checked && old.lead_pd_eligible }))} />Active roster member</label>
       <p className="text-xs text-gray-600">Inactive people remain in the roster and keep their historical references.</p>
