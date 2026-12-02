@@ -24,7 +24,7 @@ Wave 43 (`lib/dataverse/schema/wave43-expertise-profile-advisor-picks-hold/`) ad
 `wmkf_AdvisorPicksHeld` (Boolean, default No) **[on `main` 2026-12-01 (merge `c06606bdd`); wave 43 applied to Production 2026-12-01 by the owner (dry run, then execute) and the roster read with the new column verified by the owner-run `scripts/probe-board-advisor-roster.mjs`; Production deployment verified 2026-12-02 (Session 706 signed-in check on test request 1003542).]** Yes means the
 Workbench does not offer the person as an advisor pick; blank or No means offered
 (contract field `advisor_picks_held`, decoded `=== true`). Every other use is
-unchanged. The adapter selects the column, so any environment the adapter reads must have it. Auditing at organization, entity and editable-column levels and all three Active
+unchanged. The adapter selects the column, so any environment the adapter reads must have it. Changes to it are audited: organization, entity and `wmkf_advisorpicksheld` column `IsAuditEnabled` all true [VERIFIED 2026-12-02 via owner-run `scripts/probe-advisor-picks-held-audit.mjs`]. Auditing at organization, entity and editable-column levels and all three Active
 keys passed the live import preflight. Editor/application effective rights were verified;
 Connor retains broader existing rights.
 
