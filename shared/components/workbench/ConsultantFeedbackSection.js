@@ -150,11 +150,11 @@ function ConsultantCombobox({ consultants, value, displayName, onSelect }) {
               onMouseEnter={() => setActiveIndex(index)}
               className={`cursor-pointer px-3 py-2 text-sm ${index === activeIndex ? 'bg-gray-100 text-gray-950' : 'text-gray-700'}`}
             >
-              <span className="block font-medium">{consultant.name}</span>
+              <span className="block font-medium">{consultant.name}{consultant.roleType === 'Board' && <span className="ml-1 text-xs font-normal text-gray-500">(Board)</span>}</span>
               {consultant.affiliation && <span className="block text-xs text-gray-500">{consultant.affiliation}</span>}
             </li>
           )) : (
-            <li className="px-3 py-2 text-sm text-gray-500">No matching consultants.</li>
+            <li className="px-3 py-2 text-sm text-gray-500">No matching consultants or Board members.</li>
           )}
         </ul>
       )}
@@ -206,6 +206,9 @@ function emptyForm() {
     receivedOn: todayIso(),
     bodyHtml: '',
     shared: true,
+    // A Board member's reply starts unshared (D83 (11)); once staff change
+    // the checkbox themselves, choosing a person no longer resets it.
+    sharedTouched: false,
   };
 }
 
@@ -620,7 +623,7 @@ export default function ConsultantFeedbackSection({ requestId, previewReadOnly =
     <section aria-labelledby="consultant-feedback-heading" className="mt-6">
       <div className="flex items-center justify-between">
         <h2 id="consultant-feedback-heading" className="text-sm font-semibold text-gray-900">
-          Consultant feedback
+          Consultant and Board feedback
         </h2>
         {!currentFormOpen && (
           <button
@@ -641,7 +644,7 @@ export default function ConsultantFeedbackSection({ requestId, previewReadOnly =
       {currentFormOpen && (
         <div className="mt-3 rounded-xl border border-gray-200 bg-white p-4 space-y-3">
           <div>
-            <label className="block text-xs font-medium text-gray-700" htmlFor="consultant-feedback-consultant">Consultant</label>
+            <label className="block text-xs font-medium text-gray-700" htmlFor="consultant-feedback-consultant">Consultant or Board member</label>
             {!form.addingPerson ? (
               <div className="mt-1 flex items-center gap-2">
                 <ConsultantCombobox
@@ -652,6 +655,8 @@ export default function ConsultantFeedbackSection({ requestId, previewReadOnly =
                     ...current,
                     consultantRosterId: consultant ? String(consultant.id) : '',
                     consultantName: consultant?.name || '',
+                    ...(!editingId && !current.sharedTouched && consultant
+                      ? { shared: consultant.roleType !== 'Board' } : {}),
                   }))}
                 />
                 <button
@@ -766,7 +771,7 @@ export default function ConsultantFeedbackSection({ requestId, previewReadOnly =
             <input
               type="checkbox"
               checked={form.shared}
-              onChange={(e) => setForm((f) => ({ ...f, shared: e.target.checked }))}
+              onChange={(e) => setForm((f) => ({ ...f, shared: e.target.checked, sharedTouched: true }))}
             />
             Shared on proposal review packet
           </label>

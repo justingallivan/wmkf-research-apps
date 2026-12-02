@@ -472,7 +472,7 @@ describe('slice 3 polish', () => {
     await waitFor(() => expect(screen.getByText('No consultant feedback recorded yet.')).toBeInTheDocument());
     await userEvent.click(screen.getByRole('button', { name: 'Add feedback' }));
 
-    const combobox = screen.getByRole('combobox', { name: 'Consultant' });
+    const combobox = screen.getByRole('combobox', { name: 'Consultant or Board member' });
     await userEvent.type(combobox, 'Navy');
     expect(screen.getByRole('option', { name: /Grace Hopper/ })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: /Ada Lovelace/ })).not.toBeInTheDocument();
@@ -486,6 +486,36 @@ describe('slice 3 polish', () => {
     expect(combobox).toHaveAttribute('aria-expanded', 'false');
     expect(combobox).toHaveValue('Grace Hopper');
   });
+});
+
+test('choosing a Board member starts the entry unshared; a consultant leaves it shared; a manual change sticks', async () => {
+  mockFetchSequence({
+    consultants: [
+      { id: 1, name: 'Ada Lovelace', affiliation: 'Analytical Engines', roleType: 'Consultant' },
+      { id: 2, name: 'Kelsey Trustee', affiliation: 'UCLA', roleType: 'Board' },
+    ],
+  });
+  render(<ConsultantFeedbackSection requestId={REQUEST_ID} />);
+  await waitFor(() => expect(screen.getByText('No consultant feedback recorded yet.')).toBeInTheDocument());
+  await userEvent.click(screen.getByRole('button', { name: 'Add feedback' }));
+  const combobox = screen.getByRole('combobox', { name: 'Consultant or Board member' });
+  const share = screen.getByRole('checkbox', { name: /Shared on proposal review packet/ });
+  await userEvent.type(combobox, 'Kelsey');
+  expect(screen.getByRole('option', { name: /Kelsey Trustee \(Board\)/ })).toBeInTheDocument();
+  await userEvent.keyboard('{ArrowDown}{Enter}');
+  expect(share).not.toBeChecked();
+  await userEvent.clear(combobox);
+  await userEvent.type(combobox, 'Ada');
+  await userEvent.keyboard('{ArrowDown}{Enter}');
+  expect(share).toBeChecked();
+  // Staff touch the checkbox (off, then back on); choosing a Board member no longer resets it.
+  await userEvent.click(share);
+  await userEvent.click(share);
+  await userEvent.clear(combobox);
+  await userEvent.type(combobox, 'Kelsey');
+  await userEvent.keyboard('{ArrowDown}{Enter}');
+  expect(combobox).toHaveValue('Kelsey Trustee');
+  expect(share).toBeChecked();
 });
 
 test('previewReadOnly disables the Add feedback button', async () => {
@@ -566,7 +596,7 @@ test('T2 load(): consultants non-2xx is silent (no error, empty roster) — bran
   await userEvent.click(screen.getByRole('button', { name: 'Add feedback' }));
   await userEvent.click(screen.getByRole('combobox'));
   expect(screen.getByRole('listbox').children).toHaveLength(1);
-  expect(screen.getByText('No matching consultants.')).toBeInTheDocument();
+  expect(screen.getByText('No matching consultants or Board members.')).toBeInTheDocument();
 });
 
 test('T2 handleSave PATCH (edit): non-2xx with no body error uses the dynamic status fallback', async () => {

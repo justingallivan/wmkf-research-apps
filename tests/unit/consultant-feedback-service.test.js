@@ -75,21 +75,21 @@ describe('writeFeedbackEntry', () => {
   // that would stay green even if that predicate were deleted from the
   // service.
   const ROSTER = {
-    20: { id: 20, role_type: 'Board', is_active: true },
+    20: { id: 20, role_type: 'Research Program Staff', is_active: true },
     30: { id: 30, role_type: 'Consultant', is_active: false },
     // 40: intentionally absent (missing roster id).
   };
 
   test.each([
-    ['a Board roster row', 20],
+    ['a staff roster row', 20],
     ['an inactive roster row', 30],
     ['a missing roster id', 40],
   ])('rejects %s with consultant_not_eligible', async (_label, rosterId) => {
     client.query.mockImplementation(async (q, params) => {
       if (q.includes('FROM expertise_roster WHERE id')) {
         const row = ROSTER[params[0]];
-        const eligible = !!row && row.is_active === true && row.role_type === 'Consultant';
-        return { rows: eligible ? [{ id: row.id }] : [] };
+        const eligible = !!row && row.is_active === true && ['Consultant', 'Board'].includes(row.role_type);
+        return { rows: eligible ? [{ id: row.id, role_type: row.role_type }] : [] };
       }
       return { rows: [] };
     });
@@ -101,8 +101,28 @@ describe('writeFeedbackEntry', () => {
     expect(client.query.mock.calls.some(([q]) => q.startsWith('INSERT INTO consultant_feedback'))).toBe(false);
     const eligibilityCall = client.query.mock.calls.find(([q]) => q.includes('FROM expertise_roster WHERE id'));
     expect(eligibilityCall[0]).toContain('is_active = true');
-    expect(eligibilityCall[0]).toContain("role_type = 'Consultant'");
+    expect(eligibilityCall[0]).toContain("role_type IN ('Consultant', 'Board')");
     expect(eligibilityCall[1]).toEqual([rosterId]);
+  });
+
+  test.each([
+    ['a Board member', 'Board', undefined, false],
+    ['a consultant', 'Consultant', undefined, true],
+    ['a Board member shared explicitly', 'Board', true, true],
+  ])('%s: shared defaults from the author role when absent', async (_label, roleType, shared, expected) => {
+    client.query.mockImplementation(async (q) => {
+      if (q.includes('FROM expertise_roster WHERE id')) return { rows: [{ id: 5, role_type: roleType }] };
+      if (q.includes('SELECT cf.id')) {
+        return { rows: [{ id: 1, received_on: '2026-09-01', body_html: '<p>Good.</p>', shared: expected, consultant_roster_id: 5, one_off_name: null, one_off_affiliation: null, updated_at: new Date('2026-09-01T00:00:00Z'), roster_name: 'Ada', roster_affiliation: null }] };
+      }
+      return { rows: [] };
+    });
+    await writeFeedbackEntry({
+      requestId: REQUEST_ID, actorProfileId: ACTOR_ID, mutationId: MUTATION_ID,
+      consultantRosterId: 5, bodyHtml: '<p>Good.</p>', receivedOn: '2026-09-01', ...(shared === undefined ? {} : { shared }),
+    });
+    const insert = client.query.mock.calls.find(([q]) => q.startsWith('INSERT INTO consultant_feedback'));
+    expect(insert[1][7]).toBe(expected);
   });
 
   test('replays the original row when the same mutation id is submitted twice (lost-response retry)', async () => {
@@ -435,11 +455,11 @@ describe('loadSharedConsultantFeedbackForBriefing', () => {
   });
 });
 
-test('listEligibleConsultants queries only active Consultant rows', async () => {
-  sql.query.mockResolvedValueOnce({ rows: [{ id: 1, name: 'Ada', affiliation: 'Acme' }] });
+test('listEligibleConsultants queries only active Consultant and Board rows, with their role', async () => {
+  sql.query.mockResolvedValueOnce({ rows: [{ id: 1, name: 'Ada', affiliation: 'Acme', role_type: 'Board' }] });
   const result = await listEligibleConsultants();
-  expect(result).toEqual([{ id: 1, name: 'Ada', affiliation: 'Acme' }]);
-  expect(sql.query.mock.calls[0][0]).toContain("role_type = 'Consultant'");
+  expect(result).toEqual([{ id: 1, name: 'Ada', affiliation: 'Acme', roleType: 'Board' }]);
+  expect(sql.query.mock.calls[0][0]).toContain("role_type IN ('Consultant', 'Board')");
 });
 
 test('listConsultantFeedback rejects a non-GUID requestId before any query', async () => {

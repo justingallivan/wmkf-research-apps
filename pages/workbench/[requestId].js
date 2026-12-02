@@ -30,6 +30,7 @@ import { useProfile } from '../../shared/context/ProfileContext';
 import { readEmailSignaturePreference } from '../../shared/config/reviewerFinderPreferences';
 import ReviewersTab from '../../shared/components/reviewers/ReviewersTab';
 import ReviewsTab from '../../shared/components/workbench/ReviewsTab';
+import ConsultantFeedbackSection from '../../shared/components/workbench/ConsultantFeedbackSection';
 import { isChairsRecommendationEditable } from '../../shared/config/j27Scoring';
 import ScoringCard from '../../shared/components/workbench/ScoringCard';
 import ProposalTab, { FieldPrimer } from '../../shared/components/workbench/ProposalTab';
@@ -570,6 +571,11 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
             canManage={canManage && !previewReadOnly} claudeRationale={visibleContext?.intake?.rationale}
             onSaved={refreshPhaseIStatus} />
         </div>
+      )}
+      {editingInitialRationale && (
+        // Board and consultant replies can be recorded while triage is under
+        // way (D83 (11)); the same section also stays on Peer Review → Reports.
+        <ConsultantFeedbackSection key={`feedback:${routeRequestId}`} requestId={routeRequestId} previewReadOnly={previewReadOnly} />
       )}
       {showChairsRecommendation && activeTab === 'proposal' && isChairsRecommendationEditable(visibleContext.phaseIStatus) && (
         <div className="mt-4">
