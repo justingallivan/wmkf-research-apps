@@ -93,3 +93,8 @@ test('failed binding confirmation after create retries the existing keyed person
   expect(await saveRoster(input,actor,{create:true})).toMatchObject({member:{id}});
   expect(profiles.create).toHaveBeenCalledTimes(1);
 });
+test('holding a person back from advisor picks reaches the Dataverse write', async () => {
+  profiles.get.mockResolvedValue({ ...record, wmkf_category: contract.CATEGORIES.Board });
+  await saveRoster({ id, etag: 'W/"1"', advisor_picks_held: true }, actor);
+  expect(profiles.update).toHaveBeenCalledWith(id, expect.objectContaining({ wmkf_advisorpicksheld: true, wmkf_category: contract.CATEGORIES.Board }), 'W/"1"', actor, { clearStaffUser: false });
+});

@@ -1,10 +1,12 @@
 /**
- * ConsultantFeedbackSection — "Consultant feedback" section on the Request
- * Workbench Reviews tab (docs/plans/CONSULTANT_FEEDBACK_PLAN_2026-09-14.md
- * §3.5). Staff record informal feedback from a retained consultant, attribute
- * it to an active `expertise_roster` consultant or a one-off name/affiliation
- * stored on the entry itself (CF6), and toggle whether it is shared on the
- * external deliberation briefing page (default on, CF2).
+ * ConsultantFeedbackSection — "Consultant and Board feedback" section on the
+ * Request Workbench Reviews tab and, for J27 and later, under the Initial
+ * Assessment (docs/plans/CONSULTANT_FEEDBACK_PLAN_2026-09-14.md §3.5;
+ * alignment log D83 (11)). Staff record informal feedback from a retained
+ * consultant or a Board member, attribute it to an active roster consultant or
+ * Board member or a one-off name/affiliation stored on the entry itself (CF6),
+ * and toggle whether it is shared on the external deliberation briefing page
+ * (default on for consultants, CF2; off when a Board member is chosen).
  *
  * `previewReadOnly` disables every mutation with the same title-text pattern
  * the tab already uses. `fetchIdRef` is the tab's monotonic-fetch-id guard
