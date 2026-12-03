@@ -136,8 +136,9 @@ findings, checked against the code:
   reads before it locks, so concurrent copies could commit a different
   membership than the clipboard shows.
 
-**Revised mechanism [PROPOSED]: one link per advisor and proposal, separate
-from the Board lists.**
+**Revised mechanism [PLANNED; owner approved one link per proposal,
+2026-12-03 Session 709]: one link per advisor and proposal, separate from the
+Board lists.**
 - **New table** (one migration, next free number claimed off `main` at build
   time), e.g. `advisor_proposal_links`: cycle, list kind (ordinary/test), the
   advisor's roster id (the advisor, not the delivery address), the request id
@@ -168,11 +169,11 @@ from the Board lists.**
    answers "not available yet" when SharePoint has no valid staff PDF and
    "unavailable" on a failed check. To probe on real picks before building; the
    email marks a proposal whose staff version is not ready.
-2. **Untick cuts off access** at once (proposed, revised above). A PDF already
+2. **Untick cuts off access** at once (part of the approved design). A PDF already
    downloaded cannot be recalled.
-3. **How long a link lasts.** Codex recommends a consultation deadline capped
-   by the Board meeting date rather than the Board date itself. Owner to set
-   the duration.
+3. **How long a link lasts: decided** (owner, 2026-12-03, Session 709): until
+   the cycle's Board meeting date, like the Board lists (Codex had suggested a
+   shorter consultation deadline).
 4. **One button** (Copy email creates links, then copies) is viable with the
    retry-safe rules above.
 
