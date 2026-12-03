@@ -111,6 +111,7 @@
     "112_cloudmersive_service_checks.sql",
     "113_reviewer_find_handoffs.sql",
     "114_triage_recommendations.sql",
-    "115_triage_recommendations_target.sql"
+    "115_triage_recommendations_target.sql",
+    "116_triage_meeting.sql"
   ]
 }
