@@ -49,8 +49,8 @@ Milestone: DEVELOPMENT_LOG entry "J27 triage meeting screen live (Session 708)".
 2. **Rehearsal remainder for slice 2a**: the owner runs the meeting close a
    second time and confirms nothing changes. 1003528 is already closed Not
    Scored ("Unclear basic science question").
-3. **Advisor pick collation page check** (deploy of `c2fc13096` was pending at
-   handoff; watch `gh api repos/{owner}/{repo}/commits/c2fc13096/status`):
+3. **Advisor pick collation page check** (`c2fc13096` deployed to Production
+   2026-12-02, Vercel status success):
    - On `/proposal-lists`, choose J27 and Test requests. The tick on 1003542
      should appear under its advisor with a Phase I status.
    - A new test list should start with nothing highlighted.
@@ -115,7 +115,7 @@ Milestone: DEVELOPMENT_LOG entry "J27 triage meeting screen live (Session 708)".
 | Stream | Owning reference | Resume boundary |
 |---|---|---|
 | J27 triage (D83) | `docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md` | Slice 2a live; sliding cards and slice 2b next |
-| Advisor picks / proposal lists | `docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md` | Decision 20 live; page check pending |
+| Advisor picks / proposal lists | `docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md` | Decision 20 deployed; page check pending |
 | Staff text formatting | `docs/plans/STAFF_TEXT_CONNOR_PROMPT_GUIDE_2026-11-30.md` | Formatting unpublished; step 5 remainder |
 | Find contact ownership / J27 pilot (Codex) | branch `codex/pre-j27-find-pdf-readiness` | Owner decision |
 | J27 self-service contact (Codex) | worktree `outputs/j27-staff-release` | Check with Codex first |
