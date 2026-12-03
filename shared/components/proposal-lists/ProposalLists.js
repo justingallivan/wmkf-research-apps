@@ -284,6 +284,10 @@ export default function ProposalLists() {
   }, [cycle]);
   const [pickedTab, setPickedTab] = useState(null);
   const tab = pickedTab ?? (router.query.tab === 'advisors' ? 'advisors' : 'lists');
+  // Board lists loads only once it is opened, then stays mounted while hidden,
+  // so unsaved highlights survive a look at the Advisors tab.
+  const [listsOpened, setListsOpened] = useState(false);
+  const listsLive = tab === 'lists' || listsOpened;
   const [kind, setKind] = useState('ordinary');
   const [overview, setOverview] = useState(null);
   const [error, setError] = useState(null);
@@ -296,7 +300,7 @@ export default function ProposalLists() {
   // the page has already left is dropped.
   const readSeq = useRef(0);
   const load = useCallback(async (signal) => {
-    if (!cycle) return;
+    if (!cycle || !listsLive) return;
     const seq = ++readSeq.current;
     setError(null);
     try {
@@ -307,7 +311,7 @@ export default function ProposalLists() {
       setOverview(null);
       setError(e.message);
     }
-  }, [cycle, kind]);
+  }, [cycle, kind, listsLive]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -360,7 +364,7 @@ export default function ProposalLists() {
         <div role="tablist" aria-label="Share Proposals" className="flex gap-1 border-b border-gray-200">
           {TABS.map((t) => (
             <button key={t.key} type="button" role="tab" aria-selected={tab === t.key}
-              onClick={() => setPickedTab(t.key)}
+              onClick={() => { if (tab === 'lists' || t.key === 'lists') setListsOpened(true); setPickedTab(t.key); }}
               className={`-mb-px border-b-2 px-4 py-2 text-sm font-semibold ${tab === t.key ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-600 hover:text-gray-900'}`}>
               {t.label}
             </button>
@@ -388,8 +392,9 @@ export default function ProposalLists() {
       )}
       {!cycle && <p className="text-sm text-gray-700">Choose a cycle to start.</p>}
 
-      {tab === 'lists' && error && <p className="text-sm text-red-700">{error}</p>}
-      {tab === 'lists' && cycle && overview && (
+      <div hidden={tab !== 'lists'} className="space-y-6">
+      {error && <p className="text-sm text-red-700">{error}</p>}
+      {cycle && overview && (
         <>
           <p className="text-sm text-gray-700">
             Make a list for each Board member, choose the proposals to highlight for them, then copy the link into an email to them.
@@ -519,7 +524,8 @@ export default function ProposalLists() {
           </Card>
         </>
       )}
-      {tab === 'lists' && cycle && !overview && !error && <p className="text-sm text-gray-500">Loading…</p>}
+      {cycle && !overview && !error && listsLive && <p className="text-sm text-gray-500">Loading…</p>}
+      </div>
       {tab === 'advisors' && cycle && <AdvisorPickCollation key={`${cycle}:${kind}`} cycle={cycle} kind={kind} />}
       {cycle && kind === 'ordinary' && (
         <p className="text-right text-xs text-gray-500">

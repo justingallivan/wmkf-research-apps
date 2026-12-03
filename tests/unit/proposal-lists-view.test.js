@@ -132,15 +132,32 @@ describe('tabs', () => {
     expect(screen.queryByText('Advisor Person')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Advisors to consult' }));
     expect(await screen.findByText('Advisor Person')).toBeInTheDocument();
-    expect(screen.queryByText('JunePerson')).not.toBeInTheDocument();
+    expect(screen.getByText('JunePerson')).not.toBeVisible();
   });
 
-  test('?tab=advisors opens the advisor tab', async () => {
+  test('?tab=advisors opens the advisor tab without reading the Board lists', async () => {
     mockQuery = { cycle: 'J27', tab: 'advisors' };
     global.fetch = fetchBoth();
     render(<ProposalLists />);
     expect(await screen.findByText('Advisor Person')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Advisors to consult' })).toHaveAttribute('aria-selected', 'true');
+    expect(global.fetch.mock.calls.map(([url]) => String(url)).filter((url) => !url.includes('advisorPicks=1'))).toEqual([]);
+    fireEvent.click(screen.getByRole('tab', { name: 'Board lists' }));
+    expect(await screen.findByText('JunePerson')).toBeInTheDocument();
+  });
+
+  test('unsaved highlights survive a look at the Advisors tab', async () => {
+    const item = { requestId: 'r-1', requestNumber: '1001', title: 'Proposal 1', institution: 'U', projectLeader: 'P', section: 'Unassigned', subsection: null, highlighted: false, ownInstitution: false, tickedFor: [] };
+    global.fetch = jest.fn((url) => Promise.resolve(String(url).includes('linkId=')
+      ? json({ success: true, link: link('JunePerson'), items: [item] })
+      : String(url).includes('advisorPicks=1') ? json({ success: true, collation }) : json(overview('J27', [link('JunePerson')]))));
+    render(<ProposalLists />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose highlights' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Highlight Proposal 1' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Advisors to consult' }));
+    await screen.findByText('Advisor Person');
+    fireEvent.click(screen.getByRole('tab', { name: 'Board lists' }));
+    expect(screen.getByRole('checkbox', { name: 'Highlight Proposal 1' })).toBeChecked();
   });
 
   test('the page remembers the last cycle chosen', async () => {
