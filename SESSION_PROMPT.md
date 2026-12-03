@@ -1,113 +1,102 @@
-# Session 707 Prompt — J27 triage slice 2 (meeting screen) next; slice 1 live
+# Session 708 Prompt — J27 triage meeting screen (slice 2a) build in progress
 
-## Session 706 Summary (Claude, main checkout, 2026-12-02)
+## Session 707 Summary (Claude, 2026-12-02)
 
-All startup gates green; pulled 307 commits. Three threads: release follow-ups,
-repo hygiene, and the J27 triage design through to a shipped first slice.
+All 41 startup gates and 31 self-tests green; `main` up to date. Codex worktree
+`/private/tmp/wmkf-session-2026-12-02` (`codex/session-2026-12-02`) was clean
+with nothing ahead of main.
 
 ### What Was Completed
 
-1. **J27 triage design confirmed (D83 (12)–(20))** in
-   `docs/plans/J27_ALIGNMENT_LOG_2026-10-24.md`.
-   - Triage reasons: Too applied or translational; Limited impact or
-     incremental; Unclear basic science question; Feasibility; Other.
-     All eight Dataverse options stay; three are renamed in place, and
-     Implementation/risk becomes Feasibility (rename still to do, with slice 2).
-   - Working state in Postgres. Dataverse is written only at meeting close.
-     Bands are Above the line / Bubble / Below the line at every meeting, and
-     they carry over between meetings.
-   - Survivors become Scored when the about-50 meeting closes. The about-25
-     meeting sets the Chairs recommendation (a later `wmkf_phaseistatus`
-     value). Drops before 25 get a dropdown reason. The about 25 need a
-     written Staff rationale, with a dashboard reminder.
-   - Codex design review (thread `01a238bc-5069-7cc1-ad1d-f159b0ccfa1f`)
-     answered in D83 (18). Simple safety only (D83 (19)): a move log and a
-     close that is safe to re-run.
-   - CSO summary doc "J27 Triage Workflow"
-     (https://claude.ai/artifact/Yahq4Wve8ztLNeSPjVv47V). The owner: "Beth
-     liked what she saw. Let's proceed."
-2. **Slice 1 shipped** (merge `a9f2b118b`; Codex review fixes `893c88427`,
-   review thread `01a23901-5fbf-7551-9ee6-86bd5ec887cc`).
-   - Lead PD recommendation block on Initial Assessment → Assessment.
-   - Postgres `triage_recommendations`, keyed by Dataverse host (migrations
-     114 and 115, both applied to Production by the owner).
-   - J27 Scored / Not Scored is superuser-only (assessment and scoring
-     services, both Scoring cards).
-   - The lead PD task reads "Recommend Save for now or Triage".
-   - Initial Assessment standings: No recommendation yet / Save for now /
-     Triage / Scored / Recommended to Chairs.
-   - Signed-in check passed. A test "Save for now" row remains on 1003528.
-3. **Release follow-ups.** Advisor picks verified in Production; the four
-   offered Board members match the roster; auditing on `wmkf_AdvisorPicksHeld`
-   confirmed by the owner-run `scripts/probe-advisor-picks-held-audit.mjs`.
-   Session 704's DOI links, runner-up chip and Objects of study verified on
-   1003542. The duplicate-runner-up case did not occur there.
-4. **Repo hygiene.**
-   - Dependabot alert 145 fixed: Jest's glob moved to 14.0.6 (`f20fdce83`).
-   - The E2E test for the Executive Summary editor was fixed after being red
-     on main since Dec 1.
-   - The Postgres integration job runs in band (`c9c815b09`).
-   - npm 11 and 12 both drop workflow's nested chokidar/readdirp entries from
-     the lockfile (memory `project-ci-npm10-lockfile-parity`).
-   - Old `/usr/local` global CLIs removed (Codex, Vercel, npm).
+1. **Slice 2 scoped with the owner (D83 (21))**: the Jan 6 build covers the
+   early-meeting close only (Below the line → Not Scored with its reason). The
+   about-50 close (Scored) and about-25 close (Chairs recommendation, which
+   starts the integrity screen, `scoring-service.js:81-84`) follow in slice 2b.
+   The driver picks the meeting kind at close. Anyone with Workbench access can
+   drive.
+2. **Plan written and reviewed** (`/contract-reconcile`, six findings folded
+   in): `docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md`, commit
+   `033931e55` on `main`.
+3. **Build started** on branch `claude/j27-triage-meeting`, worktree
+   `/Users/gallivan/Code/WMKF_Apps-triage-meeting` (its `node_modules` is a
+   symlink to the main checkout's). WIP commit `b61853687`, pushed:
+   - `lib/db/migrations/116_triage_meeting.sql`: `triage_meeting_driver`,
+     `triage_placements`, `triage_moves`. **Not applied anywhere.**
+   - `selectTriageMeetingRecords` in `lib/services/workbench/dashboard-service.js`
+     (Research selection for a cycle, J27 stage rows only).
+4. **Migration number**: owner-run `scripts/probe-meeting-migration-filenames.cjs`
+   showed 114, 115 and an unknown `114_reviewer_find_relationship_checks.sql`
+   recorded in Production; 116 is free.
 
-Unit suite: 1,560 suites pass. `admin-overview-section` flaked once under
-full-suite load and passed three times alone.
-
-**Milestone:** DEVELOPMENT_LOG entry "J27 triage: lead PDs recommend, meetings
-decide (Session 706)".
+No milestone: nothing shipped.
 
 ## Next Items
 
 ### Verified Open
 
-1. **Slice 2: triage meeting screen**, needed by about Jan 6. Evidence: D83
-   (4)–(6), (13)–(15), (17)–(19).
-   - Bands; one driver; anyone can take over.
-   - Counts per band, field and institution.
-   - A driver-supplied reason when moving a row down.
-   - The close writes Dataverse: Not Scored + `wmkf_declinereason` /
-     `wmkf_denialnotes`, Scored at the about-50 close, the Chairs
-     recommendation at the about-25 close.
-   - The final close is blocked by a non-empty Bubble or an unrecommended
-     proposal.
-   - Move log; a close that is safe to re-run; rename the Dataverse reason
-     option labels in the same release (the Not Scored reason save checks
-     exact labels, `lib/services/workbench/not-scored-reason-service.js:31-32`).
-2. **Consultant-input label after the first triage meeting.** The owner wants
-   this ready soon (D83 (19)). Alerting the CSO or advisor is undecided.
-3. **Ask-to-read** (D83 (7)). The owner: "We need to remember to build" it.
-   The table key already allows reader rows.
-4. **Previous / Next on the recommendation block** (D83 (16)). Not built.
-5. **Staff text formatting step 5, remainder.** Carried from Session 705, not
-   rechecked. Evidence: `docs/plans/STAFF_TEXT_FORMATTING_PLAN_2026-11-30.md`.
-6. **CSO workflow builds**: PD certify/agree; Advance questions (D68, about
-   Mar 25); PD-added concerns; Field Primer renamed Field Analysis. Reweigh
-   against D83. The consultant-needed flag is now item 2.
+1. **Finish slice 2a** on `claude/j27-triage-meeting`. Remaining, in order:
+   - `lib/services/workbench/triage-meeting-service.js`: get state, take over,
+     move, close batch. Design decided this session:
+     - Living row = `deriveRecorded` scoring `unset` or `scored`, not unmapped,
+       and `deriveOutcome(...) === 'none'` (`j27-read-model.js:108-142`); also
+       phase admission via `loadPhaseAdmission()`.
+     - Primary field = `_wmkf_programareaserved_value_formatted` (the primary
+       discipline keyword; the dashboard calls it `programArea`).
+     - Test requests show a Test badge (`testRequestVisibilityDto`) and stay
+       out of counts (`testRequestCountsAsOrdinary`).
+     - Move and its log in one SQL statement (data-modifying CTE), with the
+       driver check and from-band check in its `WHERE`; 0 rows → 403 if not
+       driver, else 409.
+     - Close batch: driver only; about 20 per call; fresh `getById` + ETag;
+       admission; `getReasonMetadata` availability; skip if already Not
+       Scored; delete the placement on success; log every result. The browser
+       passes the close start time so rows that failed in this run are not
+       retried in a loop. When none remain, store placements for every
+       surviving row.
+     - Polling: GET returns a version (latest `triage_moves.id` + driver); the
+       browser refetches the full list only when it changes.
+     - Actor name from `access.session.user.name`.
+   - Route `/api/workbench/triage-meeting`, modelled on
+     `pages/api/workbench/initial-assessment-rationale.js`
+     (`requireAppAccess('reviewers')`, `withDalContext`, impersonation for the
+     close).
+   - Page `/workbench/triage-meeting` and a link from the Initial Assessment list.
+   - `TRIAGE_REASONS`: show the new labels and accept the old (`previousLabel`)
+     in `getReasonMetadata` until the rename is verified; owner-run rename
+     script modelled on `scripts/extend-request-decline-reasons.mjs`.
+   - Tests, API route security matrix row, Postgres Atlas page, gates, Codex
+     review, then owner applies migration 116 and a Production test-request
+     rehearsal.
+2. **Slice 2b** before the about-50 meeting (plan, last section).
+3. Carried from Session 706, not rechecked: consultant-input label after the
+   first triage meeting; ask-to-read (D83 (7)); Previous / Next on the
+   recommendation block; Staff text formatting step 5 remainder; CSO workflow
+   builds.
 
 ### Owner Decision Needed
 
-1. Should the app alert the CSO or the advisor when a PD ticks someone, or
-   only record it as today? Ties to item 2 above.
-2. Carried from Session 705, not rechecked: J27 Find enablement vs the parked
-   branch; tracking summary approvals; offramped proposals in Proposal
-   Ranking; stage 9 award/report review; keyword suggestions; Sonnet Find
-   promotion.
+1. Unchanged from Session 706: whether to alert the CSO or advisor when a PD
+   ticks someone; the Session 705 carryovers (J27 Find enablement, tracking
+   summary approvals, offramped proposals in Proposal Ranking, stage 9 review,
+   keyword suggestions, Sonnet Find promotion).
+2. **Unknown migration in Production**: `114_reviewer_find_relationship_checks.sql`
+   is recorded in `schema_migrations` but exists on no branch, in no Git
+   history, worktree or doc on this machine. Probably applied from another
+   machine or a Codex cloud session. Ask Codex / check the other Mac.
 
 ### Blocked
 
-1. Discipline editor (`claude/discipline-editor-on-main`): waits on Connor's
-   `prvAppendTowmkf_ProgramLevel3`. Not rechecked.
+1. Discipline editor (`origin/claude/discipline-editor-on-main`, remote only):
+   waits on Connor's `prvAppendTowmkf_ProgramLevel3`. Not rechecked.
 
 ### Verify Before Acting
 
-1. **Branch and worktree cleanup**: merged branches now include
-   `claude/j27-pd-recommendations`. Unmerged `claude/one-page-summary-editing`
-   (Nov 29) touches the Assessment form and service; it is likely stale but
-   unverified. Run the preservation preflight first. Do not delete
-   `outputs/j27-staff-release` (live Codex worktree).
-2. The old root-owned Gemini package at `/usr/local/lib/node_modules/@google`
-   (about 490 MB) needs the owner's `sudo rm -rf`. Optional; nothing uses it.
+1. Branch and worktree cleanup (Session 706 item, unchanged): run the
+   preservation preflight first; keep `outputs/j27-staff-release`.
+2. Old root-owned Gemini package in `/usr/local/lib/node_modules/@google`:
+   owner `sudo rm -rf`, optional.
+3. **Dependabot**: the push on 2026-12-02 reported 3 open alerts on `main`
+   (1 critical, 1 high, 1 moderate). Not looked at.
 
 ## Gotchas
 
@@ -128,15 +117,16 @@ decide (Session 706)".
 
 | Stream | Owning reference | Resume boundary |
 |---|---|---|
-| J27 triage (D83) | `docs/plans/J27_ALIGNMENT_LOG_2026-10-24.md` D83 | Slice 1 live; slice 2 next |
+| J27 triage (D83) | `docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md` | Slice 1 live; slice 2a WIP on `claude/j27-triage-meeting` (`b61853687`) |
 | Advisor picks / Board feedback | `docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md` | Live and verified |
-| Staff text formatting | `docs/plans/STAFF_TEXT_FORMATTING_PLAN_2026-11-30.md` | Step 5 remainder |
+| Staff text formatting | [Tested wording and results](docs/plans/STAFF_TEXT_CONNOR_PROMPT_GUIDE_2026-11-30.md#december-2-tested-candidate-unpublished) | Rationale v2 budget live; formatting unpublished. Disposable flow test and step 5 remainder pending. |
 | Find contact ownership / J27 pilot (Codex) | branch `codex/pre-j27-find-pdf-readiness` | Owner decision |
 | J27 self-service contact (Codex) | worktree `outputs/j27-staff-release` | Check with Codex first |
 | Discipline editor (Claude) | branch `claude/discipline-editor-on-main` | Connor's privilege |
 | PA intake flows (Connor) | `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md` | Steps 1, 2, 3, 5 live |
 
-Earlier handoffs are kept in Git: Session 705 at
+Earlier handoffs are kept in Git: Session 706 at
+`git show 9b6e11a66:SESSION_PROMPT.md`; Session 705 at
 `git show 27b523794:SESSION_PROMPT.md`; Session 704 at
 `git show 52ccfcc4b:SESSION_PROMPT.md`.
 
@@ -148,6 +138,8 @@ Earlier handoffs are kept in Git: Session 705 at
 | `shared/components/workbench/TriageRecommendation.js` | Recommendation block |
 | `shared/config/triageRecommendationReasons.js` | Five reasons → existing option values |
 | `lib/db/migrations/114_*`, `115_*` | Recommendation table and host key |
+| `lib/db/migrations/116_triage_meeting.sql` (branch) | Meeting driver, placements, move log |
+| `lib/services/workbench/not-scored-reason-service.js` | Not Scored write and live label check the close reuses |
 
 ## Testing
 
