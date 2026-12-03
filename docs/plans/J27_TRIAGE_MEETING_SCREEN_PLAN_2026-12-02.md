@@ -1,6 +1,6 @@
 # J27 triage meeting screen (slice 2a) — plan (2026-12-02)
 
-Status: **in build** on `claude/j27-triage-meeting` (Session 708). Owner: Justin. Author: Claude (Session 707).
+Status: **built**, merged to `main` 2026-12-02 (`f9b60882b`), Vercel deploy succeeded; Production test-request rehearsal pending (Session 708). Owner: Justin. Author: Claude (Session 707).
 Branch when built: `claude/j27-triage-meeting`. Decisions: D83 in
 `docs/plans/J27_ALIGNMENT_LOG_2026-10-24.md`, especially (4)–(6), (13)–(15),
 (17)–(19), and (21) below.
