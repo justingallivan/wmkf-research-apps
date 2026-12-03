@@ -1,6 +1,6 @@
 # HTML for intake narratives and staff editing
 
-**Status** · Proposed December 3, 2026. Storage decision confirmed by Connor via Justin on December 3: store the narratives as HTML in the existing request fields. Connor handles downstream post-processing to create the Word document. The Workbench renderer, editor and versioned save paths are implemented on the feature branch. External rehearsal and production rollout are pending. The December 2 marker-format candidate remains the experimental comparator. This plan covers four machine outputs and five request fields. No HTML prompt publication, schema change or backfill has been performed for this plan.
+**Status · Live December 3, 2026.** [Verified via Production Workbench and Admin readback] Workbench release `c2f654e46` and all four HTML prompts are live: Executive Summary v4, Methodology v5, Personnel v6, and Rationale v3. The plan below records the rollout design and pre-publication baseline.
 
 ## Storage and ownership
 
@@ -91,4 +91,4 @@ Claude Opus 5.5 approved the editor-generated HTML write paths. Its implementati
 
 The local replay used the archived plain and marker outputs for all four fields on three proposals. Conversion through the actual staff editor preserved visible text and rendered markup across all 24 comparisons, including archived empty responses. The local side-by-side report contains proposal text. A separate synthetic fixture exercises the five marks, staff edits, literal entities, line breaks and paragraphs. Both rationale save modes have POST-to-GET tests with a simulated Dataverse adapter. These tests exercise Workbench independently of model generation and Connor’s flow.
 
-Before publishing, run the value-shape inventory for the intended rollout population, test fresh HTML prompt responses, and complete Connor’s disposable Power Automate and Word rehearsal above.
+**Release follow-up — Connor.** On the next Power Automate run, Connor should confirm the four selected versions and compare the generated Word passage with the saved Workbench text. Check species italics, investigator-name underlining, subscripts and superscripts, paragraph and line breaks, literal ampersands, and the latest saved staff rationale. Report the request number and affected passage if they differ.
