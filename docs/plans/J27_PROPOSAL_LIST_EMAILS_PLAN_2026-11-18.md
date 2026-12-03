@@ -3,7 +3,7 @@ title: J27 proposal lists for Program Chairs and Board experts
 domain: workbench
 kind: plan
 status: active
-summary: "Personal no-login pages listing the scored J27 proposals for Program Chairs and Board members, with highlighted proposals on top and a link to each proposal's staff version. Production-live with keyword sections; the CSO pastes each link into their own email. Advisor picks during Scoring (which pre-fill highlights) and scored-only membership are live (PR #654). For J27 and later, membership uses the Grant program, not the Program field."
+summary: "Personal no-login pages listing the scored J27 proposals for Program Chairs and Board members, with highlighted proposals on top and a link to each proposal's staff version. Production-live with keyword sections; the CSO pastes each link into their own email. Advisor picks and scored-only membership are live (PR #654); since 2026-12-02 picks no longer pre-fill highlights and are collated per advisor for the CSO (decision 20). For J27 and later, membership uses the Grant program, not the Program field."
 canonical: false
 cataloged: 2026-11-18
 last_verified: 2026-11-19
@@ -66,14 +66,15 @@ Decisions 6, 11 and 13 above are edited to match.
 | # | Decision |
 |---|---|
 | 15 | A list holds only the scored proposals (about 50), not every submission. The Chairs get the titles of all submissions in advance by another route. Lists go out after Scoring and before finalists are selected. Everyone with a link can still open every proposal **on their list**. |
-| 16 | During Scoring, any staff member with Workbench access ticks the Chairs and Board members who should see a scored proposal ("advisor picks"). Those ticks set the highlights on that person's list, so the CSO does not highlight by hand. PDs are unlikely to change ticks after lists go out, so a tick does not change a list already made, except that a refresh highlights newly listed ticked proposals. |
+| 16 | During Scoring, any staff member with Workbench access ticks the Chairs and Board members who should see a scored proposal ("advisor picks"). Those ticks set the highlights on that person's list, so the CSO does not highlight by hand (superseded by decision 20). PDs are unlikely to change ticks after lists go out, so a tick does not change a list already made, except that a refresh highlights newly listed ticked proposals. |
 | 17 | The CSO sends each link by pasting it into their own email. The app sends nothing. |
 | 18 | No roster chair marker; the list-type picker is not remembered. |
 | 19 | `/proposal-lists` stays open to all staff with Request Workbench access; it is not narrowed to the CSO (owner, 2026-11-20). |
+| 20 | (owner, 2026-12-02, Session 708; supersedes the highlight half of decision 16) A tick is a recommendation that the person be consulted. Ticks no longer set highlights: the CSO highlights by hand. `/proposal-lists` shows a view-only collation of the cycle's ticks grouped by Board member or consultant, with each person's email and, per proposal, who ticked it and when, so the CSO can send the emails. Nothing records that an email was sent. |
 
 ## Advisor picks and scored-only lists [LIVE]
 
-**Change on `main` 2026-12-01 (merge `c06606bdd`); wave 43 applied to Production 2026-12-01 by the owner (dry run, then execute) and the roster read with the new column verified by the owner-run `scripts/probe-board-advisor-roster.mjs`; Production deployment verified 2026-12-02 (Session 706 signed-in check on test request 1003542) (alignment log D83 (11)):** picks open at any stage, include consultants, show who ticked and when, and leave out roster members held back by the roster's new "Offer for advisor picks" setting (Dataverse wave 43). The bullets below describe the earlier release and are superseded where they conflict. Known limit, accepted by the owner 2026-12-01 after the Codex adversarial review: a pick stores only the roster id, so if a consultant who was ticked is later recategorized as a Board member on the same roster record, their Board list highlights that earlier consultant ask (their list already contains every listed proposal; storing the role per pick would need a migration).
+**Change on `main` 2026-12-01 (merge `c06606bdd`); wave 43 applied to Production 2026-12-01 by the owner (dry run, then execute) and the roster read with the new column verified by the owner-run `scripts/probe-board-advisor-roster.mjs`; Production deployment verified 2026-12-02 (Session 706 signed-in check on test request 1003542) (alignment log D83 (11)):** picks open at any stage, include consultants, show who ticked and when, and leave out roster members held back by the roster's new "Offer for advisor picks" setting (Dataverse wave 43). The bullets below describe the earlier release and are superseded where they conflict. Known limit, accepted by the owner 2026-12-01 after the Codex adversarial review: a pick stores only the roster id, so if a consultant who was ticked is later recategorized as a Board member on the same roster record, the earlier consultant tick is shown under their Board role (their list already contains every listed proposal; storing the role per pick would need a migration). Since ticks stopped setting highlights (decision 20), it affects only the collation's role label.
 
 Merged to `main` in PR #654 (merge `8819feb62`) and deployed to Production on 2026-11-19. Migration 105 applied to Production by the owner on 2026-11-19 [VERIFIED via the owner-run `node scripts/apply-migrations.js` and `node scripts/probe-proposal-list-schema.mjs`: 0 pending, table present, recorded].
 
@@ -90,18 +91,18 @@ Merged to `main` in PR #654 (merge `8819feb62`) and deployed to Production on 20
 - **Membership:** the snapshot keeps only requests whose Scoring decision is Scored,
   including those that have since moved to a recommendation to Chairs or a Chairs
   outcome (`isScoredRow` in `list-snapshot-service.js`).
-- **Highlights:** creating a Board member's list highlights the proposals ticked for
-  them. A **test** list highlights a test proposal ticked for anyone, so the whole path
-  can be checked on test requests without a real Board list. A refresh keeps the marks
-  on proposals already listed and highlights newly listed ones from their ticks.
+- **Highlights:** **[On `main` 2026-12-02 (Session 708); Production page check pending]** staff highlight by hand. Ticks never pre-highlight a new list or a refresh, ordinary or test (decision 20); existing lists keep the highlights they were given before this change.
+- **Collation for the CSO:** **[On `main` 2026-12-02 (Session 708); Production page check pending]** a card on `/proposal-lists`, "Advisors recommended to consult in <cycle>", reads `GET ?advisorPicks=1&cycle=&kind=` (`getAdvisorPickCollation`): every pick whose request is linked to the chosen cycle, grouped by advisor (Board members, then consultants, then "No longer on the roster"), with the roster email, the request number, title and current Phase I status, and who ticked it and when. The list-type picker scopes it like the lists: Scored proposals shows ordinary requests, Test requests only Factory test requests; ticks on the other kind, or on a request that cannot be classified, are left out and counted. View only; it contacts no one.
 - **Ticked-for note (staff only):** in the highlight editor on `/proposal-lists`, each
   proposal shows "Ticked for:" and the names of the Board members ticked for it, so
-  the CSO can see why a proposal is highlighted (owner, 2026-11-19). The recipient
+  the CSO can see who is recommended for it (owner, 2026-11-19). The recipient
   page never shows it.
 - **Release order:** the owner applies migration 105 to Production **before** the
   branch merges, because Production list creation reads the new table at once.
-- **Rehearsal:** score a Production test request, tick an advisor on it, create a test
-  list, and check the proposal is highlighted at the top.
+- **Rehearsal:** (first release) score a Production test request, tick an advisor on it, create a test
+  list, and check the proposal is highlighted at the top. After decision 20: tick an advisor on a
+  Production test request, choose Test requests on `/proposal-lists`, and check it appears under that
+  advisor in the collation card, and that a new test list starts with nothing highlighted.
 
 ## What is built [MERGED, OFF]
 
@@ -219,7 +220,7 @@ test-requests choice across reloads (owner decision, 2026-11-19).
 | Keyword sections (decision 1): first real use | Built and merged to `main` 2026-11-19; migration 102 applied by the owner first [VERIFIED via `node scripts/probe-proposal-list-schema.mjs`, 2026-11-19]. Not yet run in a browser or against Dataverse; the keyword-table read first runs when a list is created or refreshed. Settled: which request field holds the main discipline keyword. A request has two lookups to the Keywords table, `wmkf_programlevel3` and `wmkf_programareaserved`, plus the `wmkf_ai_keywords` text list [VERIFIED via the owner-run `node scripts/probe-keyword-taxonomy.cjs --target=prod`, 2026-11-19]. The build reads `wmkf_programareaserved`; the choice is one constant, `SECTION_KEYWORD_LOOKUP`. Evidence for that field: [VERIFIED via the owner-run `node scripts/probe-request-keywords.cjs --target=prod`, 2026-11-19: one request in all of Production has any of the three fields filled, intake test 1003526, whose `wmkf_programareaserved` points at the Discipline keyword "Structural Biology" (Life Sciences / Molecular and Cellular Biology); `wmkf_programlevel3` and `wmkf_ai_keywords` are empty on every request]. The owner accepted that request as the guide on 2026-11-19, so the staff-page warning is removed. |
 | Chair marker on the roster (decision 3) | Not needed to send: the two Program Chairs are Edward M. Stolper and James S. Economou (owner, 2026-11-19), and both appear in the staff page's Board member picker in Production alongside Board members Andrea M. Ghez and Kelsey C. Martin [VERIFIED via the live staff page, 2026-11-19], so staff create their lists by name. **Dropped by the owner 2026-11-19; not to be built.** |
 | Sending the email from the app, with an exact preview | **Not to be built** (decision 17, owner 2026-11-19): the CSO pastes the link into their own email. |
-| Pre-filling highlights from expert matching | Replaced by advisor picks (decision 16): PDs tick advisors during Scoring. |
+| Pre-filling highlights from expert matching | Not to be built. Advisor picks replaced it (decision 16), and picks no longer pre-fill highlights either (decision 20). |
 | A link to the staff page from the Workbench navigation | Owner: where it should appear. |
 
 Not planned: open tracking, an "extend link" action, per-chair personalization.

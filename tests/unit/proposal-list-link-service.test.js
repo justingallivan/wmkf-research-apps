@@ -5,12 +5,25 @@
  *
  * @jest-environment node
  */
+const mockFindByIds = jest.fn();
+jest.mock('../../lib/dataverse/adapters/grant-request.js', () => ({
+  ...jest.requireActual('../../lib/dataverse/adapters/grant-request.js'),
+  findByIds: (...args) => mockFindByIds(...args),
+}));
+// The real expand checks the request-scoped Dynamics restriction context.
+jest.mock('../../lib/dataverse/adapters/operations-grant-cycle.js', () => ({
+  ...jest.requireActual('../../lib/dataverse/adapters/operations-grant-cycle.js'),
+  linkedCycleExpand: () => 'wmkf_GrantCycle($select=wmkf_cyclecode)',
+}),
+);
 import { hashToken } from '../../lib/services/external-token';
 import {
   computeProposalListExpiry,
   createProposalList,
   getAdvisorPicks,
+  getAdvisorPickCollation,
   getProposalListDetail,
+  readPickedRequests,
   getProposalListOverview,
   rebuildProposalList,
   revokeProposalList,
@@ -72,10 +85,9 @@ function makeDeps(overrides = {}) {
       })));
       return true;
     }),
-    listPickedRequestIds: jest.fn(async (rosterId) => [...new Set([...picks]
+    listAllPicks: jest.fn(async () => [...picks]
       .map((key) => key.split(':'))
-      .filter(([, roster]) => rosterId === null || Number(roster) === rosterId)
-      .map(([request]) => request))]),
+      .map(([requestId, roster]) => ({ requestId, rosterId: Number(roster), pickedBy: ACTOR.systemUserId, pickedAt: NOW }))),
     listPicksForRequest: jest.fn(async (requestId) => [...picks]
       .map((key) => key.split(':')).filter(([request]) => request === requestId)
       .map(([, roster]) => ({ rosterId: Number(roster), pickedBy: ACTOR.systemUserId, pickedAt: NOW }))),
@@ -292,33 +304,30 @@ describe('marks, rebuild, revoke, overview', () => {
 });
 
 describe('advisor picks', () => {
-  test('a Board member’s list highlights only the proposals ticked for them', async () => {
+  test('a tick never highlights the ticked Board member’s new list', async () => {
     const { deps, items } = makeDeps();
     await setAdvisorPick({ requestId: REQ_B, rosterId: 7, picked: true, actor: ACTOR }, deps);
-    await setAdvisorPick({ requestId: REQ_A, rosterId: 8, picked: true, actor: ACTOR }, deps);
     const { link } = await createProposalList({ cycleCode: 'J27', listKind: 'ordinary', rosterId: 7, actor: ACTOR }, deps);
-    expect(items.get(LINK_ID).map((i) => [i.request_number, i.highlighted])).toEqual([['1001', false], ['1002', true]]);
-    expect(link.highlightedCount).toBe(1);
-    expect(deps.store.listPickedRequestIds).toHaveBeenCalledWith(7);
+    expect(items.get(LINK_ID).map((i) => [i.request_number, i.highlighted])).toEqual([['1001', false], ['1002', false]]);
+    expect(link.highlightedCount).toBe(0);
   });
 
-  test('a test list highlights a proposal ticked for anyone', async () => {
+  test('a tick never highlights a test list', async () => {
     const { deps, items } = makeDeps();
     await setAdvisorPick({ requestId: REQ_A, rosterId: 8, picked: true, actor: ACTOR }, deps);
-    await createProposalList({ cycleCode: 'J27', listKind: 'test', rosterId: 7, actor: ACTOR }, deps);
-    expect(deps.store.listPickedRequestIds).toHaveBeenCalledWith(null);
-    expect(items.get(LINK_ID).map((i) => [i.request_number, i.highlighted])).toEqual([['1001', true], ['1002', false]]);
+    await createProposalList({ cycleCode: 'J27', listKind: 'test', actor: ACTOR }, deps);
+    expect(items.get(LINK_ID).map((i) => [i.request_number, i.highlighted])).toEqual([['1001', false], ['1002', false]]);
   });
 
-  test('rebuild highlights a newly listed ticked proposal but leaves marks on listed ones alone', async () => {
+  test('rebuild adds a ticked proposal unhighlighted and keeps marks on listed ones', async () => {
     const { deps, items } = makeDeps();
     await createProposalList({ cycleCode: 'J27', listKind: 'ordinary', rosterId: 7, actor: ACTOR }, deps);
-    // Ticked after the list was made: REQ_B is already listed (unmarked), REQ_C is new.
-    await deps.store.setPick(REQ_B, 7, true);
+    items.get(LINK_ID).find((i) => i.request_id === REQ_B).highlighted = true;
+    // Ticked after the list was made: REQ_C is new to the list.
     await deps.store.setPick(REQ_C, 7, true);
     deps.loadSnapshot.mockResolvedValue([snapshotItem(REQ_B, '1002', 'MIT'), snapshotItem(REQ_C, '1003', 'UCLA')]);
     const { items: after } = await rebuildProposalList({ linkId: LINK_ID, actor: ACTOR }, deps);
-    expect(after.map((i) => [i.requestNumber, i.highlighted])).toEqual([['1002', false], ['1003', true]]);
+    expect(after.map((i) => [i.requestNumber, i.highlighted])).toEqual([['1002', true], ['1003', false]]);
     expect(items.get(LINK_ID)).toHaveLength(2);
   });
 
@@ -480,3 +489,112 @@ describe('ticked-for names never turn a committed change into an error', () => {
     expect((await getProposalListDetail({ linkId: LINK_ID }, deps)).tickedForUnavailable).toBe(false);
   });
 });
+
+describe('advisor pick collation', () => {
+  const REQ_OTHER_CYCLE = '44444444-4444-4444-8444-444444444444';
+  const REQ_TEST = '55555555-5555-4555-8555-555555555555';
+  const RUN = '66666666-6666-4666-8666-666666666666';
+  const request = (id, number, extra = {}) => ({
+    akoya_requestid: id.toUpperCase(), akoya_requestnum: number, akoya_title: `Title ${number}`,
+    wmkf_phaseistatus_formatted: 'Scored', wmkf_GrantCycle: { wmkf_cyclecode: 'J27' },
+    wmkf_istestrequest: false, wmkf_testcreationrunid: null, ...extra,
+  });
+  const ENV = process.env.TEST_REQUEST_ISOLATION;
+  beforeEach(() => { process.env.TEST_REQUEST_ISOLATION = 'on'; });
+  afterEach(() => { if (ENV === undefined) delete process.env.TEST_REQUEST_ISOLATION; else process.env.TEST_REQUEST_ISOLATION = ENV; });
+
+  function collationDeps() {
+    const made = makeDeps({
+      readRequests: jest.fn(async () => [
+        request(REQ_A, 1001),
+        request(REQ_B, 1002, { wmkf_phaseistatus_formatted: 'Not Scored' }),
+        request(REQ_OTHER_CYCLE, 900, { wmkf_GrantCycle: { wmkf_cyclecode: 'D26' } }),
+        request(REQ_TEST, 1099, { wmkf_istestrequest: true, wmkf_testcreationrunid: RUN }),
+      ]),
+    });
+    return made;
+  }
+
+  test('groups the cycle’s picks by advisor, Board first, with email, who ticked and the current status', async () => {
+    const { deps } = collationDeps();
+    for (const [id, roster] of [[REQ_B, 7], [REQ_A, 7], [REQ_A, 9], [REQ_A, 8], [REQ_A, 10], [REQ_A, 99], [REQ_A, 98],
+      [REQ_OTHER_CYCLE, 7], [REQ_TEST, 7]]) {
+      await deps.store.setPick(id, roster, true);
+    }
+    const result = await getAdvisorPickCollation({ cycleCode: 'j27' }, deps);
+    const ticked = { pickedBy: 'Staff Person', pickedAt: NOW.toISOString() };
+    const a = { requestId: REQ_A, requestNumber: '1001', title: 'Title 1001', phaseIStatus: 'Scored', ...ticked };
+    expect(result.cycleCode).toBe('J27');
+    expect(result.picksHidden).toBe(1);
+    expect(result.advisors.map((g) => [g.name, g.roleType, g.email, g.proposals.map((p) => p.requestNumber)])).toEqual([
+      ['Board Member', 'Board', 'board@example.org', ['1001', '1002']],
+      ['Busy Trustee', 'Board', 'trustee@example.org', ['1001']],
+      ['No Email', 'Board', null, ['1001']],
+      ['A Consultant', 'Consultant', 'consultant@example.org', ['1001']],
+      ['No longer on the roster', null, null, ['1001']],
+      ['No longer on the roster', null, null, ['1001']],
+    ]);
+    expect(new Set(result.advisors.map((g) => g.key)).size).toBe(result.advisors.length);
+    expect(result.advisors[0].proposals).toEqual([a, { ...a, requestId: REQ_B, requestNumber: '1002', title: 'Title 1002', phaseIStatus: 'Not Scored' }]);
+    expect(JSON.stringify(result)).not.toContain('900');
+    expect(JSON.stringify(result)).not.toContain('1099');
+    expect(JSON.stringify(result)).not.toContain(ACTOR.systemUserId);
+  });
+
+  test('no picks means no request read', async () => {
+    const { deps } = collationDeps();
+    expect(await getAdvisorPickCollation({ cycleCode: 'J27' }, deps)).toEqual({ cycleCode: 'J27', listKind: 'ordinary', advisors: [], picksHidden: 0 });
+    expect(deps.readRequests).not.toHaveBeenCalled();
+  });
+
+  test('an invalid cycle or list type is refused', async () => {
+    const { deps } = collationDeps();
+    await expect(getAdvisorPickCollation({ cycleCode: 'nope' }, deps)).rejects.toMatchObject({ httpStatus: 400 });
+    await expect(getAdvisorPickCollation({ cycleCode: 'J27', listKind: 'other' }, deps)).rejects.toMatchObject({ httpStatus: 400 });
+  });
+
+  test('the test list type shows only Factory test requests and counts the rest', async () => {
+    const { deps } = collationDeps();
+    for (const [id, roster] of [[REQ_A, 7], [REQ_TEST, 7], [REQ_TEST, 9]]) await deps.store.setPick(id, roster, true);
+    const result = await getAdvisorPickCollation({ cycleCode: 'J27', listKind: 'test' }, deps);
+    expect(result.advisors.map((g) => [g.name, g.proposals.map((p) => p.requestNumber)])).toEqual([
+      ['Board Member', ['1099']], ['A Consultant', ['1099']],
+    ]);
+    expect(result.picksHidden).toBe(1);
+  });
+
+  test('a request that cannot be classified is hidden from the ordinary collation, not shown', async () => {
+    const { deps } = collationDeps();
+    deps.readRequests.mockResolvedValue([{ ...request(REQ_A, 1001), wmkf_istestrequest: undefined }].map((row) => {
+      const { wmkf_istestrequest, ...rest } = row; return rest;
+    }));
+    await deps.store.setPick(REQ_A, 7, true);
+    const result = await getAdvisorPickCollation({ cycleCode: 'J27' }, deps);
+    expect(result.advisors).toEqual([]);
+    expect(result.picksHidden).toBe(1);
+  });
+
+  test('an unresolved staff member shows no name, never an id', async () => {
+    const { deps } = collationDeps();
+    deps.store.listAllPicks.mockResolvedValue([{ requestId: REQ_A, rosterId: 7, pickedBy: '12345678-1234-4234-8234-123456789abc', pickedAt: NOW }]);
+    const result = await getAdvisorPickCollation({ cycleCode: 'J27' }, deps);
+    expect(result.advisors[0].proposals[0].pickedBy).toBeNull();
+    expect(JSON.stringify(result)).not.toContain('12345678-1234');
+  });
+});
+
+describe('readPickedRequests', () => {
+  test('reads in chunks of 50 with the cycle expanded, and refuses a short read', async () => {
+    const ids = Array.from({ length: 51 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    mockFindByIds.mockImplementation(async (chunk) => ({ records: chunk.map((id) => ({ akoya_requestid: id })), hasMore: false }));
+    expect(await readPickedRequests(ids)).toHaveLength(51);
+    expect(mockFindByIds.mock.calls.map(([chunk]) => chunk.length)).toEqual([50, 1]);
+    const [, options] = mockFindByIds.mock.calls[0];
+    expect(options.select).toContain('akoya_requestnum');
+    expect(options.select).toContain('wmkf_phaseistatus');
+    expect(options.expand).toBeTruthy();
+    mockFindByIds.mockResolvedValueOnce({ records: [], hasMore: true });
+    await expect(readPickedRequests(ids.slice(0, 1))).rejects.toMatchObject({ httpStatus: 502 });
+  });
+});
+
