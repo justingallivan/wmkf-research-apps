@@ -40,7 +40,9 @@ facilitator machinery are not reused; D83 (19) asks for simple).
   changed since placed" marker; the number opens the request Overview in a new
   window.
 - Live counts per band, with breakdowns by primary field and by institution.
-- ↑ / ↓ move one band (no dragging). Moving a row to Below the line asks for a
+- Moves: the driver slides a card into another band (revised Session 709 from
+  the first build's ↑ / ↓ buttons; see "Moves: smooth sliding cards" below), or
+  uses the card's "Move to" menu. Moving a row to Below the line asks for a
   reason from the five-reason dropdown (Other opens text), prefilled with the
   lead PD's reason when they recommended Triage; the driver may change it.
 - Driver banner: "Driving: <name> · Take over". Non-drivers see no move
@@ -197,10 +199,33 @@ recommendation yes/no and the integrity-screen fan-out); final-close rules
 (Bubble empty, every proposal recommended); Staff rationale reminders; where
 reasons for proposals 26–50 are stored.
 
-**Moves: smooth sliding cards instead of arrows** [PLANNED] (owner, 2026-12-02,
+**Moves: smooth sliding cards instead of arrows** [BUILT on branch `claude/triage-sliding-cards`, Session 709; not yet on `main`] (owner, 2026-12-02,
 Session 708). Slice 2a moves a proposal between bands with up/down arrow
 buttons. Next time, replace them with the smooth drag-and-slide card mechanism
 the Proposal Ranking app uses (`@hello-pangea/dnd` in
 `shared/components/proposal-ranking/AssessmentWorkflow.js`). The server move
 contract (`moveProposal` with `from`/`to`, the reason prompt when a card lands
 in Below the line, driver-only) stays as it is; only the interaction changes.
+
+As built (`shared/components/workbench/TriageMeeting.js`): every band, and
+every group within it, is a drop target; only the band matters, since order
+within a band is not stored. A drop in the card's own band, or outside any
+band, does nothing. Collapsed Above the line shows a drop zone; an empty band
+accepts drops. A card sent Below the line (by drop or menu) waits there with
+the reason picker open and focused; nothing is saved until the reason is, and
+Cancel sends the card back. The save names the band the card had on the server
+when it was sent, so the server refuses it if someone else moved the proposal
+meanwhile. A refresh drops the waiting card (nothing saved) if someone else
+moved the proposal (with a message), if this screen stopped driving, or if the
+proposal left the meeting. A failed save keeps the card waiting with its
+entries, to retry or cancel (two Codex reviews, Session 709). A saving move shows the card in its new band at
+once. No poll starts during a drag; a refresh that finishes mid-drag is held
+and redone when the drag ends, and that drop is ignored with a message, since
+it was judged on old state. Each card also has a "Move to" menu, the keyboard path (Proposal
+Ranking's equivalent is its "Change position" dialog). While a move is saving
+(until its refresh finishes), a reason is being chosen, or the close panel is
+open, no card moves and Close this meeting is disabled. Viewers get plain cards with no drag handles.
+
+Not yet tried with a real mouse: a Preview deployment that reads Production is
+read-only (`lib/services/workbench/preview-read-only.js`), so the first real
+drag happens on `main`, on test requests.

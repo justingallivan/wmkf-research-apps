@@ -1,10 +1,13 @@
 /**
  * J27 triage meeting screen, slice 2a (docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md).
- * Three bands, one driver, ↑/↓ moves, and the early-meeting close
- * (Below the line → Not Scored with its reason). Polls about every 5 seconds.
+ * Three bands, one driver, and the early-meeting close (Below the line →
+ * Not Scored with its reason). The driver moves a proposal by sliding its card
+ * into another band (the drag mechanism Proposal Ranking uses) or with the
+ * card's "Move to" menu. Polls about every 5 seconds, paused during a drag.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, ArrowUp, ArrowDown } from 'lucide-react';
+import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
+import { ChevronDown, ChevronRight, GripVertical } from 'lucide-react';
 import TestRequestBadge from '../TestRequestBadge';
 import { requestEnvelope } from '../../utils/api-request';
 
@@ -59,7 +62,7 @@ function ReasonPicker({ reasons, notesMaxLength, initialReason, initialNotes, on
     <div className="mt-2 flex flex-wrap items-end gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
       <label className="flex flex-col gap-1 text-sm font-medium text-gray-700">
         Triage reason
-        <select value={reason} onChange={(e) => setReason(e.target.value === '' ? '' : Number(e.target.value))}
+        <select autoFocus value={reason} onChange={(e) => setReason(e.target.value === '' ? '' : Number(e.target.value))}
           className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-normal">
           <option value="">Choose a reason</option>
           {reasons.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
@@ -79,13 +82,34 @@ function ReasonPicker({ reasons, notesMaxLength, initialReason, initialNotes, on
   );
 }
 
-function Row({ row, isDriver, reasonLabel, picking, onMove, onPick, pickerProps }) {
-  const index = BANDS.findIndex((b) => b.key === row.band);
-  const up = index > 0 ? BANDS[index - 1].key : null;
-  const down = index < BANDS.length - 1 ? BANDS[index + 1].key : null;
+/** Droppable ids are `band|group`; only the band matters to a move. */
+export function bandOfDroppable(droppableId) {
+  const band = String(droppableId || '').split('|')[0];
+  return BANDS.some((b) => b.key === band) ? band : null;
+}
+
+/**
+ * The move a finished drag asks for, or null. A drop counts only into another
+ * band, and only if the card is still in the band it was dragged from (a poll
+ * may have moved it meanwhile).
+ */
+export function dropMove({ draggableId, destination }, startBand, rows) {
+  const to = destination ? bandOfDroppable(destination.droppableId) : null;
+  const row = rows.find((r) => r.requestId === draggableId);
+  if (!to || !row || row.band !== startBand || to === row.band) return null;
+  return { row, to };
+}
+
+function Row({ row, isDriver, reasonLabel, picking, onMove, onPick, pickerProps, handleProps, busy }) {
   return (
-    <li className="border-b border-gray-100 py-2 last:border-b-0">
+    <>
       <div className="flex items-start gap-3">
+        {isDriver && (
+          <span {...handleProps} aria-label={`Move ${row.requestNumber}, now ${BANDS.find((b) => b.key === row.band)?.label}`}
+            className="-ml-1 inline-flex h-8 w-6 shrink-0 cursor-grab items-center justify-center rounded text-gray-400 hover:text-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gray-600">
+            <GripVertical className="h-4 w-4" aria-hidden />
+          </span>
+        )}
         <a href={requestHref(row)} target="_blank" rel="noopener noreferrer"
           className="w-20 shrink-0 font-semibold tabular-nums text-gray-900 underline-offset-4 hover:underline">
           {row.requestNumber}
@@ -110,17 +134,56 @@ function Row({ row, isDriver, reasonLabel, picking, onMove, onPick, pickerProps 
           </p>
         </div>
         {isDriver && (
-          <div className="flex shrink-0 gap-1">
-            <button type="button" className={SECONDARY} disabled={!up} aria-label={up ? `Move ${row.requestNumber} up` : undefined}
-              onClick={() => onMove(row, up)}><ArrowUp className="h-4 w-4" aria-hidden /></button>
-            <button type="button" className={SECONDARY} disabled={!down} aria-label={down ? `Move ${row.requestNumber} down` : undefined}
-              onClick={() => (down === 'below' ? onPick(row) : onMove(row, down))}><ArrowDown className="h-4 w-4" aria-hidden /></button>
-          </div>
+          <select value="" disabled={busy} aria-label={`Move ${row.requestNumber} to`}
+            onChange={(e) => { if (e.target.value) (e.target.value === 'below' ? onPick(row) : onMove(row, e.target.value)); }}
+            className="shrink-0 rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm text-gray-700">
+            <option value="">Move to…</option>
+            {BANDS.filter((b) => b.key !== row.band).map((b) => <option key={b.key} value={b.key}>{b.label}</option>)}
+          </select>
         )}
       </div>
-      {picking && row.band === 'bubble' && <ReasonPicker {...pickerProps}
+      {picking && <ReasonPicker {...pickerProps}
         initialReason={row.recommendedReason} initialNotes={row.recommendedNotes} />}
-    </li>
+    </>
+  );
+}
+
+const CARD = 'rounded-lg border border-gray-200 bg-white px-3 py-2';
+
+/**
+ * One droppable list of cards. Without a driver it is a plain list, so
+ * viewers get no drag handles or focus stops.
+ */
+function CardList({ droppableId, rows, isDriver, busy, dragFrom, reduced, renderRow, empty }) {
+  if (!isDriver) {
+    return rows.length ? <ul className="space-y-2">{rows.map((row) => <li key={row.requestId} className={CARD}>{renderRow(row, null)}</li>)}</ul> : empty;
+  }
+  return (
+    <Droppable droppableId={droppableId} isDropDisabled={dragFrom === bandOfDroppable(droppableId)}>
+      {(drop, dropState) => (
+        <ul ref={drop.innerRef} {...drop.droppableProps}
+          className={`min-h-[2.5rem] space-y-2 rounded-lg ${dropState.isDraggingOver ? 'bg-gray-100 ring-2 ring-gray-400' : ''}`}>
+          {rows.map((row, index) => (
+            <Draggable key={row.requestId} draggableId={row.requestId} index={index} isDragDisabled={busy}>
+              {(drag, dragState) => (
+                <li ref={drag.innerRef} {...drag.draggableProps}
+                  style={{
+                    ...drag.draggableProps.style,
+                    // The drag library completes a drop on transform transitionend;
+                    // `none` (or 0s) leaves reduced-motion users stuck dropping.
+                    ...(reduced ? dragState.isDropAnimating ? { transitionDuration: '0.001s' } : { transition: 'none' } : {}),
+                  }}
+                  className={`${CARD} ${dragState.isDragging ? 'shadow-lg' : ''}`}>
+                  {renderRow(row, drag.dragHandleProps)}
+                </li>
+              )}
+            </Draggable>
+          ))}
+          {drop.placeholder}
+          {!rows.length && empty && <li>{empty}</li>}
+        </ul>
+      )}
+    </Droppable>
   );
 }
 
@@ -247,8 +310,19 @@ export default function TriageMeeting({ cycleCode }) {
   const [groupBy, setGroupBy] = useState('primaryField');
   const [bubbleAndBelow, setBubbleAndBelow] = useState(false);
   const [aboveOpen, setAboveOpen] = useState(false);
-  const [picking, setPicking] = useState(null);
+  // A card sent Below the line, waiting for its reason: { requestId, from } (from = its band on the server then).
+  const [draft, setDraft] = useState(null);
+  const picking = draft?.requestId ?? null;
+  // State, not a ref: when a save ends the check below must run again on the state that save loaded.
+  const [savingDraft, setSavingDraft] = useState(null);
   const [closing, setClosing] = useState(false);
+  // Display-only band for a card whose move is saving, so it stays where it was dropped.
+  const [pending, setPending] = useState({});
+  const [dragFrom, setDragFrom] = useState(null);
+  const [reduced, setReduced] = useState(false);
+  const dragStart = useRef(null);
+  // A load that finishes mid-drag is dropped and redone when the drag ends.
+  const reloadAfterDrag = useRef(false);
   const versionRef = useRef(null);
   const loadSeq = useRef(0);
   const loading = useRef(false);
@@ -261,6 +335,7 @@ export default function TriageMeeting({ cycleCode }) {
       .catch(() => ({ ok: false, error: { message: 'The meeting could not be loaded.' } }));
     if (seq !== loadSeq.current) return;
     loading.current = false;
+    if (dragStart.current) { reloadAfterDrag.current = true; return; }
     if (!envelope.ok) { setError(envelope.error?.message || 'The meeting could not be loaded.'); return; }
     setError(null);
     versionRef.current = envelope.data.version;
@@ -269,11 +344,19 @@ export default function TriageMeeting({ cycleCode }) {
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
+    const media = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    if (!media) return undefined;
+    const sync = () => setReduced(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+  useEffect(() => {
     let last = Date.now();
     let cancelled = false;
     const timer = setInterval(async () => {
       // Polls never start a full load while one is in flight, so a slow read can finish.
-      if (document.hidden || loading.current) return;
+      if (document.hidden || loading.current || dragStart.current) return;
       if (Date.now() - last > FULL_REFRESH_MS) { last = Date.now(); load(); return; }
       const envelope = await requestEnvelope(`${API}?cycleCode=${encodeURIComponent(cycleCode)}&versionOnly=1`).catch(() => null);
       if (!cancelled && envelope?.ok && envelope.data.version !== versionRef.current) { last = Date.now(); load(); }
@@ -294,15 +377,80 @@ export default function TriageMeeting({ cycleCode }) {
 
   const reasonLabel = useCallback((value) => state?.reasons.find((r) => r.value === value)?.label || 'Reason not set', [state]);
   const rows = useMemo(() => state?.rows || [], [state]);
-  const byBand = useMemo(() => Object.fromEntries(BANDS.map((b) => [b.key, rows.filter((r) => r.band === b.key)])), [rows]);
+  const shown = useMemo(() => rows.map((r) => (pending[r.requestId] ? { ...r, band: pending[r.requestId] } : r)), [rows, pending]);
+  const byBand = useMemo(() => Object.fromEntries(BANDS.map((b) => [b.key, shown.filter((r) => r.band === b.key)])), [shown]);
+  // Each load checks a waiting card against the server: it is dropped if the proposal left the meeting,
+  // this screen stopped driving, or someone else moved the proposal (nothing is saved in any case).
+  useEffect(() => {
+    if (!draft || !state || savingDraft === draft.requestId) return;
+    const row = rows.find((r) => r.requestId === draft.requestId);
+    const driving = state.isDriver && !state.readOnly;
+    if (row && driving && row.band === draft.from) return;
+    setDraft(null);
+    setPending((p) => { const next = { ...p }; delete next[draft.requestId]; return next; });
+    if (row && driving) setActionError(`Someone else moved ${row.requestNumber} while you were choosing a reason. Nothing was saved.`);
+  }, [draft, rows, state, savingDraft]);
 
   if (error && !state) return <p className="rounded-xl border border-gray-200 bg-white p-5 text-sm text-gray-800" role="alert">{error}</p>;
   if (!state) return <p className="text-sm text-gray-600" role="status">Loading…</p>;
 
   // A read-only Preview shows the meeting without controls (the route refuses its POSTs).
   const isDriver = state.isDriver && !state.readOnly;
-  const move = (row, to, reason, notes) => post({ action: 'move', requestId: row.requestId, from: row.band, to, reason, notes })
-    .then((ok) => { if (ok) setPicking(null); });
+  const clearPending = (requestId) => setPending((p) => { const next = { ...p }; delete next[requestId]; return next; });
+  const move = async (row, to, reason, notes) => {
+    const isDraft = draft?.requestId === row.requestId;
+    // `from` is the band the server had when the move began, never the band shown while a reason is chosen,
+    // so the server refuses the move if someone else moved the proposal meanwhile.
+    const from = isDraft ? draft.from : rows.find((r) => r.requestId === row.requestId)?.band || row.band;
+    if (isDraft) setSavingDraft(row.requestId);
+    setPending((p) => ({ ...p, [row.requestId]: to }));
+    const ok = await post({ action: 'move', requestId: row.requestId, from, to, reason, notes });
+    if (isDraft) setSavingDraft(null);
+    // A failed reason save keeps the card waiting Below with its picker, to retry or cancel.
+    if (ok || !isDraft) clearPending(row.requestId);
+    if (ok && isDraft) setDraft(null);
+  };
+  // A card headed Below the line waits there, with the reason picker open, until saved or cancelled.
+  const pickReason = (row) => {
+    const from = rows.find((r) => r.requestId === row.requestId)?.band || row.band;
+    setPending((p) => ({ ...p, [row.requestId]: 'below' }));
+    setDraft({ requestId: row.requestId, from });
+  };
+  const cancelPick = () => { if (picking) clearPending(picking); setDraft(null); };
+  // No new move while one is saving or a reason is being chosen.
+  // Nor while the close panel is open: it confirms the list frozen when it opened.
+  const locked = busy || closing || picking !== null || Object.keys(pending).length > 0;
+  const onDragStart = ({ draggableId }) => {
+    const band = shown.find((r) => r.requestId === draggableId)?.band || null;
+    dragStart.current = { band };
+    setDragFrom(band);
+  };
+  const onDragEnd = (result) => {
+    const startBand = dragStart.current?.band;
+    dragStart.current = null;
+    setDragFrom(null);
+    // A refresh landed during the drag: the drop was judged on old state, so it is ignored.
+    if (reloadAfterDrag.current) {
+      reloadAfterDrag.current = false;
+      load();
+      if (result.destination) setActionError('The meeting changed while you were dragging. Nothing was moved; try again.');
+      return;
+    }
+    const target = isDriver && !locked ? dropMove(result, startBand, shown) : null;
+    if (!target) return;
+    if (target.to === 'below') pickReason(target.row);
+    else move(target.row, target.to);
+  };
+  const renderRow = (row, handleProps) => (
+    <Row row={row} isDriver={isDriver} reasonLabel={reasonLabel} busy={locked} handleProps={handleProps}
+      picking={picking === row.requestId}
+      onMove={(r, to) => move(r, to)}
+      onPick={pickReason}
+      pickerProps={{ reasons: state.reasons, notesMaxLength: state.notesMaxLength, busy: busy || savingDraft !== null,
+        onCancel: cancelPick,
+        onSave: (reason, notes) => move(row, 'below', reason, notes) }} />
+  );
+  const noProposals = <p className="mt-2 text-sm text-gray-600">No proposals.</p>;
 
   return (
     <div>
@@ -323,7 +471,8 @@ export default function TriageMeeting({ cycleCode }) {
           <input type="checkbox" className="rounded border-gray-300" checked={bubbleAndBelow} onChange={(e) => setBubbleAndBelow(e.target.checked)} />
           Bubble and Below only
         </label>
-        {isDriver && !closing && <button type="button" className={PRIMARY} onClick={() => setClosing(true)}>Close this meeting</button>}
+        {isDriver && !closing && <button type="button" className={PRIMARY} disabled={locked}
+          onClick={() => setClosing(true)}>Close this meeting</button>}
       </div>
       {error && <p className="mb-3 text-sm text-amber-800" role="status">{error} Showing the last loaded state.</p>}
       {actionError && <p className="mb-3 text-sm text-red-700" role="alert">{actionError}</p>}
@@ -332,6 +481,7 @@ export default function TriageMeeting({ cycleCode }) {
         <CloseFlow rows={rows} cycleCode={cycleCode} reasonLabel={reasonLabel} isDriver={isDriver}
           onDone={(dismiss) => { if (dismiss) setClosing(false); load(); }} />
       )}
+      <DragDropContext onDragStart={onDragStart} onDragEnd={onDragEnd}>
       {BANDS.filter((b) => !bubbleAndBelow || b.key !== 'above').map((band) => {
         const bandRows = byBand[band.key];
         const ordinary = bandRows.filter((r) => r.countsAsOrdinary !== false).length;
@@ -350,26 +500,27 @@ export default function TriageMeeting({ cycleCode }) {
               </h2>
               <Breakdown rows={bandRows} />
             </header>
+            {collapsed && isDriver && (
+              <div className="mt-3">
+                <CardList droppableId={`${band.key}|`} rows={[]} isDriver busy={locked} dragFrom={dragFrom} reduced={reduced} renderRow={renderRow}
+                  empty={<p className="rounded-lg border border-dashed border-gray-300 px-3 py-2 text-sm text-gray-600">Drop a card here to move it Above the line.</p>} />
+              </div>
+            )}
             {!collapsed && groupRows(bandRows, groupBy).map(([group, groupRowsList]) => (
               <div key={group} className="mt-3">
-                <h3 className="text-sm font-semibold text-gray-700">{group}</h3>
-                <ul>
-                  {groupRowsList.map((row) => (
-                    <Row key={row.requestId} row={row} isDriver={isDriver} reasonLabel={reasonLabel}
-                      picking={picking === row.requestId}
-                      onMove={(r, to) => move(r, to)}
-                      onPick={(r) => setPicking(r.requestId)}
-                      pickerProps={{ reasons: state.reasons, notesMaxLength: state.notesMaxLength, busy,
-                        onCancel: () => setPicking(null),
-                        onSave: (reason, notes) => move(row, 'below', reason, notes) }} />
-                  ))}
-                </ul>
+                <h3 className="mb-2 text-sm font-semibold text-gray-700">{group}</h3>
+                <CardList droppableId={`${band.key}|${group}`} rows={groupRowsList} isDriver={isDriver} busy={locked}
+                  dragFrom={dragFrom} reduced={reduced} renderRow={renderRow} empty={null} />
               </div>
             ))}
-            {!collapsed && bandRows.length === 0 && <p className="mt-2 text-sm text-gray-600">No proposals.</p>}
+            {!collapsed && bandRows.length === 0 && (isDriver
+              ? <div className="mt-3"><CardList droppableId={`${band.key}|`} rows={[]} isDriver busy={locked} dragFrom={dragFrom} reduced={reduced}
+                  renderRow={renderRow} empty={<p className="px-3 py-2 text-sm text-gray-600">No proposals. Drop a card here.</p>} /></div>
+              : noProposals)}
           </section>
         );
       })}
+      </DragDropContext>
     </div>
   );
 }
