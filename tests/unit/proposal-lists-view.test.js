@@ -283,6 +283,33 @@ describe('advisor Copy email', () => {
     expect(screen.queryByText(/Could not load which links are open/)).not.toBeInTheDocument();
   });
 
+  test('when the recommendations cannot be read, open links can still be switched off', async () => {
+    global.fetch = jest.fn((url, init = {}) => {
+      if (init.method === 'POST') return Promise.resolve(json({ success: true, revoked: 1 }));
+      if (String(url).includes('advisorLinks=1')) return Promise.resolve(json({ success: true, counts: { 7: 1 }, names: { 7: 'Board Member' } }));
+      return Promise.resolve(json({ success: false, error: 'Roster unavailable' }, false));
+    });
+    render(<AdvisorPickCollation cycle="J27" />);
+    expect(await screen.findByText('Board Member')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Switch off links' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Switch off links' }).at(-1));
+    await waitFor(() => expect(global.fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true));
+    const post = global.fetch.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(post[1].body)).toEqual({ action: 'advisor-revoke', cycle: 'J27', kind: 'ordinary', rosterId: 7 });
+  });
+
+  test('a failed Copy email still refreshes the counts, so links it committed can be switched off', async () => {
+    global.fetch = jest.fn((url, init = {}) => {
+      if (init.method === 'POST') { counts = { 7: 1 }; return Promise.resolve(json({ success: false, error: 'A link could not be prepared. Try again.' }, false)); }
+      if (String(url).includes('advisorLinks=1')) return Promise.resolve(json({ success: true, counts, names: {} }));
+      return Promise.resolve(json({ success: true, collation }));
+    });
+    render(<AdvisorPickCollation cycle="J27" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy email' }));
+    expect(await screen.findByText('A link could not be prepared. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText('1 live link')).toBeInTheDocument();
+  });
+
   test('links of someone no longer listed can still be switched off', async () => {
     counts = { 42: 3 };
     global.fetch = fetchAll();

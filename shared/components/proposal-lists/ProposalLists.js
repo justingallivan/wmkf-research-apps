@@ -272,12 +272,15 @@ function AdvisorActions({ advisor, cycle, kind, liveCount, onChanged, startCopy,
       }
       if (!mounted.current) return;
       setResult({ text, copied, notReady: prepared.proposals.filter((p) => p.staffVersionReady === false).map((p) => p.requestNumber), skipped: prepared.skipped || [] });
-      onChanged();
     } catch (e) {
       if (mounted.current) setError(e.message);
     } finally {
       endCopy();
-      if (mounted.current) setBusy(false);
+      if (mounted.current) {
+        setBusy(false);
+        // Even a failed copy may have committed some links: refresh so Switch off shows them.
+        onChanged();
+      }
     }
   };
 
@@ -434,9 +437,10 @@ export function AdvisorPickCollation({ cycle, kind = 'ordinary' }) {
           ))}
         </ul>
       )}
-      {collation && (() => {
-        // Links still open for someone not listed above (for example, taken off the roster), so they can be switched off.
-        const listed = new Set(collation.advisors.map((advisor) => advisor.rosterId).filter(Boolean));
+      {(collation || error) && (() => {
+        // Links still open for someone not listed above (for example, taken off the roster, or every
+        // advisor when the recommendations could not be read), so they can be switched off.
+        const listed = new Set((collation?.advisors || []).map((advisor) => advisor.rosterId).filter(Boolean));
         const unlisted = Object.keys(counts).map(Number).filter((id) => counts[id] > 0 && !listed.has(id));
         if (!unlisted.length) return null;
         return (
