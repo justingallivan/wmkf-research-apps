@@ -195,18 +195,18 @@ function ListEditor({ linkId, onChanged }) {
  * or consultant. Its own read and error, so a failed collation never hides the
  * lists. Only the newest read for the current cycle may paint.
  */
-export function AdvisorPickCollation({ cycle }) {
+export function AdvisorPickCollation({ cycle, kind = 'ordinary' }) {
   const [collation, setCollation] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => {
     if (!cycle) return undefined;
-    // Mounted keyed by cycle, so a cycle change starts from empty state.
+    // Mounted keyed by cycle and list type, so a change starts from empty state.
     const controller = new AbortController();
-    requestJson(`${API}?advisorPicks=1&cycle=${encodeURIComponent(cycle)}`, { signal: controller.signal })
+    requestJson(`${API}?advisorPicks=1&cycle=${encodeURIComponent(cycle)}&kind=${encodeURIComponent(kind)}`, { signal: controller.signal })
       .then((data) => { if (!controller.signal.aborted) setCollation(data.collation); })
       .catch((e) => { if (e?.name !== 'AbortError' && !controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
-  }, [cycle]);
+  }, [cycle, kind]);
 
   return (
     <Card hover={false}>
@@ -217,7 +217,7 @@ export function AdvisorPickCollation({ cycle }) {
       {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
       {!error && !collation && <p className="mt-3 text-sm text-gray-500">Loading…</p>}
       {collation && collation.advisors.length === 0 && (
-        <p className="mt-3 text-sm text-gray-600">No proposals in {cycle} have an advisor ticked.</p>
+        <p className="mt-3 text-sm text-gray-600">No {kind === 'test' ? 'test requests' : 'proposals'} in {cycle} have an advisor ticked.</p>
       )}
       {collation && collation.advisors.length > 0 && (
         <ul className="mt-3 divide-y divide-gray-100">
@@ -248,9 +248,9 @@ export function AdvisorPickCollation({ cycle }) {
           ))}
         </ul>
       )}
-      {collation?.testPicksHidden > 0 && (
+      {collation?.picksHidden > 0 && (
         <p className="mt-3 text-xs text-gray-500">
-          {collation.testPicksHidden} tick{collation.testPicksHidden === 1 ? '' : 's'} on test requests not shown.
+          {collation.picksHidden} tick{collation.picksHidden === 1 ? '' : 's'} not shown: {kind === 'test' ? 'not on test requests' : 'on test requests or requests that could not be classified'}.
         </p>
       )}
     </Card>
@@ -496,7 +496,7 @@ export default function ProposalLists() {
         </>
       )}
       {cycle && !overview && !error && <p className="text-sm text-gray-500">Loading…</p>}
-      {cycle && <AdvisorPickCollation key={cycle} cycle={cycle} />}
+      {cycle && <AdvisorPickCollation key={`${cycle}:${kind}`} cycle={cycle} kind={kind} />}
     </div>
   );
 }

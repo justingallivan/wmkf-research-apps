@@ -82,7 +82,7 @@ test('the editor says when the ticked-for names cannot be shown', async () => {
 describe('advisor pick collation', () => {
   const collation = {
     cycleCode: 'J27',
-    testPicksHidden: 2,
+    picksHidden: 2,
     advisors: [
       { key: 'roster:7', name: 'Board Member', roleType: 'Board', email: 'board@example.org', onRoster: true,
         proposals: [{ requestId: 'r1', requestNumber: '1001', title: 'First', phaseIStatus: 'Not Scored', pickedBy: 'Staff Person', pickedAt: '2026-12-01T18:00:00.000Z' }] },
@@ -95,13 +95,13 @@ describe('advisor pick collation', () => {
     global.fetch = jest.fn(() => Promise.resolve(json({ success: true, collation })));
     render(<AdvisorPickCollation cycle="J27" />);
     expect(await screen.findByText('Board Member')).toBeInTheDocument();
-    expect(global.fetch.mock.calls[0][0]).toBe('/api/workbench/proposal-lists?advisorPicks=1&cycle=J27');
+    expect(global.fetch.mock.calls[0][0]).toBe('/api/workbench/proposal-lists?advisorPicks=1&cycle=J27&kind=ordinary');
     expect(screen.getByRole('link', { name: 'board@example.org' })).toHaveAttribute('href', 'mailto:board@example.org');
     expect(screen.getByRole('link', { name: '1001' })).toHaveAttribute('href', '/workbench/r1?tab=overview&n=1001');
     expect(screen.getByText(/Not Scored/)).toBeInTheDocument();
     expect(screen.getByText('Ticked by Staff Person on December 1, 2026')).toBeInTheDocument();
     expect(screen.getByText('No email on the roster')).toBeInTheDocument();
-    expect(screen.getByText('2 ticks on test requests not shown.')).toBeInTheDocument();
+    expect(screen.getByText('2 ticks not shown: on test requests or requests that could not be classified.')).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 

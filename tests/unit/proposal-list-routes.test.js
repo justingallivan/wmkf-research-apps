@@ -113,12 +113,12 @@ describe('staff route', () => {
   });
 
   test('advisor pick collation: GET by cycle, view only', async () => {
-    getAdvisorPickCollation.mockResolvedValueOnce({ cycleCode: 'J27', advisors: [], testPicksHidden: 0 });
+    getAdvisorPickCollation.mockResolvedValueOnce({ cycleCode: 'J27', listKind: 'test', advisors: [], picksHidden: 0 });
     const read = mockRes();
-    await staffHandler({ method: 'GET', query: { advisorPicks: '1', cycle: 'J27' } }, read);
+    await staffHandler({ method: 'GET', query: { advisorPicks: '1', cycle: 'J27', kind: 'test' } }, read);
     expect(read.statusCode).toBe(200);
-    expect(read.body).toEqual({ success: true, collation: { cycleCode: 'J27', advisors: [], testPicksHidden: 0 } });
-    expect(getAdvisorPickCollation).toHaveBeenCalledWith({ cycleCode: 'J27' });
+    expect(read.body).toEqual({ success: true, collation: { cycleCode: 'J27', listKind: 'test', advisors: [], picksHidden: 0 } });
+    expect(getAdvisorPickCollation).toHaveBeenCalledWith({ cycleCode: 'J27', listKind: 'test' });
     expect(getProposalListOverview).not.toHaveBeenCalled();
   });
 

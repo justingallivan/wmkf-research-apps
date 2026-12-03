@@ -6,7 +6,7 @@
  *   GET  ?cycle=&kind=            → { success, overview }
  *   GET  ?linkId=                 → { success, link, items }
  *   GET  ?requestId=              → { success, scored, advisors } (advisor picks)
- *   GET  ?advisorPicks=1&cycle=   → { success, collation } (picks grouped by advisor, view only)
+ *   GET  ?advisorPicks=1&cycle=&kind= → { success, collation } (picks grouped by advisor, view only)
  *   POST { action: 'create', cycle, kind, rosterId? }
  *   POST { action: 'rebuild' | 'revoke', linkId }
  *   POST { action: 'marks', linkId, highlightedRequestIds, ownInstitutionRequestIds }
@@ -70,7 +70,10 @@ export default async function handler(req, res) {
           return res.status(200).json({ success: true, ...picks });
         }
         if (req.query?.advisorPicks !== undefined) {
-          const collation = await getAdvisorPickCollation({ cycleCode: String(req.query?.cycle || '') });
+          const collation = await getAdvisorPickCollation({
+            cycleCode: String(req.query?.cycle || ''),
+            listKind: String(req.query?.kind || 'ordinary'),
+          });
           return res.status(200).json({ success: true, collation });
         }
         if (req.query?.linkId !== undefined) {
