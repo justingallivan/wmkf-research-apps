@@ -1306,7 +1306,7 @@ unknown (never "No recommendation yet") and adds no task. **Readers:** the same 
 for the lead PD task (`record-scoring`, labelled "Recommend Save for now or Triage") and the Initial Assessment
 standing filter (No recommendation yet / Save for now / Triage). PDs who ask to read (D83 (7)) are not built;
 the key already allows their rows. No foreign keys; no cleanup.
-### `triage_meeting_driver`, `triage_placements`, `triage_moves` (migration 116; branch `claude/j27-triage-meeting`, not merged; **not applied anywhere**)
+### `triage_meeting_driver`, `triage_placements`, `triage_moves` (migration 116, applied to Production 2026-12-02 by the owner via `scripts/apply-migrations.js`; code on branch `claude/j27-triage-meeting`, not merged)
 
 J27 triage meeting screen, slice 2a (`docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md`; D83 (21)).
 Every row carries `target_host` (hostname of `DYNAMICS_URL`, as migration 115) because Preview and Production
