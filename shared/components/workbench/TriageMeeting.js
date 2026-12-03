@@ -142,11 +142,12 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone }) {
   const [phase, setPhase] = useState('confirm');
   const [results, setResults] = useState([]);
   const [error, setError] = useState(null);
-  const below = rows.filter((r) => r.band === 'below');
+  // Frozen when the panel opens: the list shown is exactly the list confirmed.
+  const [below] = useState(() => rows.filter((r) => r.band === 'below'));
   const scored = below.filter((r) => r.scored);
 
   // What the driver confirmed: the server skips any proposal whose disposition changed since.
-  const [confirmed] = useState(() => below.map((r) => ({ requestId: r.requestId, reason: r.reason, notes: r.notes || '' })));
+  const confirmed = below.map((r) => ({ requestId: r.requestId, key: r.closeKey }));
   const run = async () => {
     setPhase('running');
     setError(null);
@@ -164,7 +165,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone }) {
       runId = envelope.data.runId;
       setResults((prev) => [...prev, ...envelope.data.results]);
       if (envelope.data.stopped) {
-        setError(envelope.data.stopped);
+        setError(envelope.data.uncertain ? `${envelope.data.stopped} Proposal: ${numberOf(envelope.data.uncertain)}.` : envelope.data.stopped);
         setPhase('stopped');
         onDone();
         return;
@@ -180,7 +181,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone }) {
     onDone();
   };
 
-  const numberOf = (id) => rows.find((r) => r.requestId === id)?.requestNumber || id;
+  const numberOf = (id) => below.find((r) => r.requestId === id)?.requestNumber || rows.find((r) => r.requestId === id)?.requestNumber || id;
   const failed = results.filter((r) => r.result === 'failed');
   return (
     <section className="mb-6 rounded-xl border border-gray-300 bg-white p-5" aria-label="Close this meeting">
@@ -197,7 +198,11 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone }) {
             </p>
           )}
           <ul className="mt-3 max-h-64 overflow-auto text-sm text-gray-700">
-            {below.map((r) => <li key={r.requestId}>{r.requestNumber} · {r.title} · {reasonLabel(r.reason)}</li>)}
+            {below.map((r) => (
+              <li key={r.requestId}>
+                {r.requestNumber} · {r.title} · {reasonLabel(r.reason)}{r.reason === OTHER_REASON && r.notes ? `: ${r.notes}` : ''}
+              </li>
+            ))}
           </ul>
           <div className="mt-4 flex gap-3">
             <button type="button" className={PRIMARY} onClick={run}>Close and mark Not Scored</button>
@@ -244,13 +249,16 @@ export default function TriageMeeting({ cycleCode }) {
   const [closing, setClosing] = useState(false);
   const versionRef = useRef(null);
   const loadSeq = useRef(0);
+  const loading = useRef(false);
 
   const load = useCallback(async () => {
     // Only the latest load may write state: a slow poll must not overwrite a newer reload.
     const seq = ++loadSeq.current;
+    loading.current = true;
     const envelope = await requestEnvelope(`${API}?cycleCode=${encodeURIComponent(cycleCode)}`)
       .catch(() => ({ ok: false, error: { message: 'The meeting could not be loaded.' } }));
     if (seq !== loadSeq.current) return;
+    loading.current = false;
     if (!envelope.ok) { setError(envelope.error?.message || 'The meeting could not be loaded.'); return; }
     setError(null);
     versionRef.current = envelope.data.version;
@@ -262,7 +270,8 @@ export default function TriageMeeting({ cycleCode }) {
     let last = Date.now();
     let cancelled = false;
     const timer = setInterval(async () => {
-      if (document.hidden) return;
+      // Polls never start a full load while one is in flight, so a slow read can finish.
+      if (document.hidden || loading.current) return;
       if (Date.now() - last > FULL_REFRESH_MS) { last = Date.now(); load(); return; }
       const envelope = await requestEnvelope(`${API}?cycleCode=${encodeURIComponent(cycleCode)}&versionOnly=1`).catch(() => null);
       if (!cancelled && envelope?.ok && envelope.data.version !== versionRef.current) { last = Date.now(); load(); }

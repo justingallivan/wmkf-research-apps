@@ -139,8 +139,12 @@ starts the integrity screen [VERIFIED via `scoring-service.js:81-84`].
 
 ## Codex review of the build (Session 708)
 
-Built in after the branch review: the close is bound to the reasons the driver
-confirmed (a changed disposition is skipped, never applied); before each write
+Built in after the branch review: the close is bound to what the driver
+confirmed, as a short key per proposal over its reason, Other notes and Scored
+state (a changed disposition, or a proposal Scored since, is skipped, never
+applied); the confirmation shows and sends one frozen list; a write needs a
+concrete ETag; a database error keeps the results already done and names the
+uncertain proposal; the next meeting's bands are stored from a fresh read; before each write
 the server re-reads the driver and the band (a take-over stops the batch; a row
 moved up is skipped), list membership (Research program, readiness, J27 stage)
 and the rollout setting; each attempt is logged before the write and settled

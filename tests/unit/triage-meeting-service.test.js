@@ -10,7 +10,7 @@ import { loadPhaseAdmission, resolvePhaseAdmission } from '../../lib/services/wo
 import { getReasonMetadata } from '../../lib/services/workbench/not-scored-reason-service';
 import { listLeadRecommendations } from '../../lib/services/workbench/triage-recommendation-service';
 import {
-  CLOSE_BATCH_SIZE, closeMeetingBatch, deriveBand, getMeetingState, isLivingRow, moveProposal, takeOverMeeting,
+  CLOSE_BATCH_SIZE, closeKey, closeMeetingBatch, deriveBand, getMeetingState, isLivingRow, moveProposal, takeOverMeeting,
 } from '../../lib/services/workbench/triage-meeting-service';
 import { SCORING_STATUS, CHAIRS_RECOMMENDATION_STATUS } from '../../shared/config/j27Scoring';
 import { OTHER_TRIAGE_REASON } from '../../shared/config/triageReasons';
@@ -184,7 +184,7 @@ describe('moveProposal', () => {
 
 describe('closeMeetingBatch', () => {
   const RUN = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-  const shownFor = (...items) => items.map(([n, reason = REASON, notes = '']) => ({ requestId: id(n), reason, notes }));
+  const shownFor = (...items) => items.map(([n, reason = REASON, notes = '', scored = false]) => ({ requestId: id(n), key: closeKey({ reason, notes, scored }) }));
   const close = (args = {}) => closeMeetingBatch({ cycleCode: 'J27', confirmed: shownFor([1], [2, OTHER_TRIAGE_REASON, 'why']), actor: DRIVER, actorName: 'Driver', ...args });
   const settled = () => [...db.logs.values()].map((l) => [l.requestId, l.action]);
   const recommend = (map) => {
@@ -202,10 +202,14 @@ describe('closeMeetingBatch', () => {
   });
 
   test('issues a run id, writes Not Scored for confirmed Below rows, and logs before each write', async () => {
-    selectTriageMeetingRecords.mockResolvedValue([request(1), request(2), request(3)]);
+    const live = [request(1), request(2), request(3)];
+    selectTriageMeetingRecords.mockImplementation(async () => live.map((r) => ({ ...r })));
     recommend({ [id(1)]: triage(), [id(2)]: triage(OTHER_TRIAGE_REASON, 'why') });
-    getById.mockImplementation(async (rid) => request(Number(rid.slice(-2))));
-    updateById.mockImplementation(async () => { expect(settled().at(-1)[1]).toBe('close-failed'); });
+    getById.mockImplementation(async (rid) => ({ ...live.find((r) => r.akoya_requestid === rid) }));
+    updateById.mockImplementation(async (rid, patch) => {
+      expect(settled().at(-1)[1]).toBe('close-failed');
+      Object.assign(live.find((r) => r.akoya_requestid === rid), patch);
+    });
     const out = await close();
     expect(out.runId).toMatch(/^[0-9a-f-]{36}$/);
     expect(out.results).toEqual([
@@ -216,7 +220,7 @@ describe('closeMeetingBatch', () => {
     expect(updateById).toHaveBeenCalledWith(id(1), { wmkf_phaseistatus: SCORING_STATUS.no, wmkf_declinereason: REASON },
       { ifMatch: 'W/"1"', actingUserSystemId: DRIVER, noFallback: true });
     expect(updateById.mock.calls[1][1]).toEqual({ wmkf_phaseistatus: SCORING_STATUS.no, wmkf_declinereason: OTHER_TRIAGE_REASON, wmkf_denialnotes: 'why' });
-    expect(getById).toHaveBeenCalledWith(id(1), { select: 'list-fields', expand: 'cycle' });
+    expect(getById).toHaveBeenCalledWith(id(1), { select: 'list-fields,wmkf_declinereason', expand: 'cycle' });
     expect(settled()).toEqual([[id(1), 'close-confirmed'], [id(2), 'close-confirmed']]);
     expect([...db.logs.values()].every((l) => l.runId === out.runId)).toBe(true);
     const [q, params] = queriesLike('unnest($4::uuid[]')[0];
@@ -286,7 +290,7 @@ describe('closeMeetingBatch', () => {
     recommend(Object.fromEntries(rows.map((r) => [r.akoya_requestid, triage()])));
     getById.mockImplementation(async (rid) => request(Number(rid.slice(-2))));
     db.attempted = [id(1), id(2)];
-    const out = await close({ runId: RUN, confirmed: rows.map((r) => ({ requestId: r.akoya_requestid, reason: REASON })) });
+    const out = await close({ runId: RUN, confirmed: rows.map((r) => ({ requestId: r.akoya_requestid, key: closeKey({ reason: REASON, scored: false }) })) });
     expect(out.runId).toBe(RUN);
     expect(queriesLike('run_id = $3')[0][1][2]).toBe(RUN);
     expect(out.results).toHaveLength(CLOSE_BATCH_SIZE);
@@ -309,6 +313,41 @@ describe('closeMeetingBatch', () => {
   test('rejects a malformed run id or confirmed list', async () => {
     await expect(close({ runId: 'nope' })).rejects.toMatchObject({ httpStatus: 400 });
     await expect(close({ confirmed: 'all' })).rejects.toMatchObject({ httpStatus: 400 });
-    await expect(close({ confirmed: [{ requestId: 'x', reason: REASON }] })).rejects.toMatchObject({ httpStatus: 400 });
+    await expect(close({ confirmed: [{ requestId: 'x', key: 'abc' }] })).rejects.toMatchObject({ httpStatus: 400 });
+    await expect(close({ confirmed: [{ requestId: id(1), key: 'not-hex' }] })).rejects.toMatchObject({ httpStatus: 400 });
+  });
+
+  test('a proposal Scored after confirmation is skipped; a missing ETag fails without a write', async () => {
+    selectTriageMeetingRecords.mockResolvedValue([request(1), request(2)]);
+    recommend({ [id(1)]: triage(), [id(2)]: triage() });
+    getById.mockImplementation(async (rid) => (rid === id(1)
+      ? request(1, { wmkf_phaseistatus: SCORING_STATUS.yes })
+      : request(2, { _etag: undefined })));
+    const out = await close({ confirmed: shownFor([1], [2]) });
+    expect(out.results.map((r) => r.result)).toEqual(['skipped', 'failed']);
+    expect(out.results[0].message).toMatch(/Scored decision/);
+    expect(out.results[1].message).toMatch(/no version/);
+    expect(updateById).not.toHaveBeenCalled();
+  });
+
+  test('a database error mid-batch keeps earlier results and names the uncertain proposal', async () => {
+    selectTriageMeetingRecords.mockResolvedValue([request(1), request(2)]);
+    recommend({ [id(1)]: triage(), [id(2)]: triage() });
+    getById.mockImplementation(async (rid) => request(Number(rid.slice(-2))));
+    const base = sql.query.getMockImplementation();
+    sql.query.mockImplementation(async (q, p) => (q.includes('AS rec_reason') && p[2] === id(2) ? Promise.reject(new Error('db down')) : base(q, p)));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const out = await close({ confirmed: shownFor([1], [2]) });
+    console.error.mockRestore();
+    expect(out.results).toEqual([{ requestId: id(1), result: 'confirmed', message: null }]);
+    expect(out).toMatchObject({ uncertain: id(2), remaining: 1, stopped: expect.stringMatching(/database error/) });
+  });
+
+  test('closeKey changes with reason, Other notes and Scored, and ignores notes on other reasons', () => {
+    const base = closeKey({ reason: REASON, notes: '', scored: false });
+    expect(closeKey({ reason: REASON, notes: 'ignored', scored: false })).toBe(base);
+    expect(closeKey({ reason: REASON, notes: '', scored: true })).not.toBe(base);
+    expect(closeKey({ reason: OTHER_TRIAGE_REASON, notes: 'a', scored: false }))
+      .not.toBe(closeKey({ reason: OTHER_TRIAGE_REASON, notes: 'b', scored: false }));
   });
 });

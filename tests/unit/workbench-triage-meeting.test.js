@@ -15,7 +15,7 @@ const row = (n, over = {}) => ({
 const state = (over = {}) => ({
   cycleCode: 'J27', version: '1::', driver: { id: 'me', name: 'Driver Person' }, isDriver: true,
   reasons: TRIAGE_RECOMMENDATION_REASONS, notesMaxLength: 2000,
-  rows: [row(1, { band: 'bubble' }), row(2, { band: 'below', reason: 682090001, recommendedReason: 682090001 }), row(3)],
+  rows: [row(1, { band: 'bubble' }), row(2, { band: 'below', reason: 682090001, recommendedReason: 682090001, closeKey: '0123456789abcdef' }), row(3)],
   ...over,
 });
 const ok = (data) => ({ ok: true, status: 200, data, error: null });
@@ -83,7 +83,7 @@ test('the close confirms, then runs batches until none remain', async () => {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
   expect(batches).toBe(2);
   const [first, second] = posts();
-  expect(first).toEqual({ action: 'close-batch', cycleCode: 'J27', confirmed: [{ requestId: 'id-2', reason: 682090001, notes: '' }] });
+  expect(first).toEqual({ action: 'close-batch', cycleCode: 'J27', confirmed: [{ requestId: 'id-2', key: '0123456789abcdef' }] });
   expect(second).toMatchObject({ runId: 'run-1', confirmed: first.confirmed });
   expect(screen.getByText(/1 marked Not Scored, 0 skipped, 1 failed/)).toBeInTheDocument();
   expect(screen.getByText(/Nope\./)).toBeInTheDocument();
@@ -108,4 +108,23 @@ test('a read-only preview shows no controls', async () => {
   expect(screen.queryByRole('button', { name: 'Take over' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Close this meeting' })).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: '1001' })).toHaveAttribute('href', '/workbench/id-1?tab=overview&n=1001');
+});
+
+test('the confirmation shows and submits the list frozen when it opened', async () => {
+  let call = 0;
+  requestEnvelope.mockImplementation(async (url, init) => {
+    if (init?.method === 'POST') return ok({ success: true, runId: 'r', remaining: 0, results: [] });
+    call += 1;
+    // A later refresh adds a second Below proposal; the open confirmation must not change.
+    return ok(call === 1 ? state() : state({ rows: [...state().rows, row(4, { band: 'below', reason: 682090004, closeKey: 'ffffffffffffffff' })] }));
+  });
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 2');
+  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  // A move while the confirmation is open reloads the state (now with proposal 4 Below the line).
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Move 1001 up' })); });
+  expect(await screen.findByText('Proposal 4')).toBeInTheDocument();
+  expect(screen.getByText(/1 proposal Below the line/)).toBeInTheDocument();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+  expect(posts().find((body) => body.action === 'close-batch').confirmed).toEqual([{ requestId: 'id-2', key: '0123456789abcdef' }]);
 });
