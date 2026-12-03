@@ -1306,3 +1306,25 @@ unknown (never "No recommendation yet") and adds no task. **Readers:** the same 
 for the lead PD task (`record-scoring`, labelled "Recommend Save for now or Triage") and the Initial Assessment
 standing filter (No recommendation yet / Save for now / Triage). PDs who ask to read (D83 (7)) are not built;
 the key already allows their rows. No foreign keys; no cleanup.
+### `triage_meeting_driver`, `triage_placements`, `triage_moves` (migration 116, applied to Production 2026-12-02 by the owner via `scripts/apply-migrations.js`; code on branch `claude/j27-triage-meeting`, not merged)
+
+J27 triage meeting screen, slice 2a (`docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md`; D83 (21)).
+Every row carries `target_host` (hostname of `DYNAMICS_URL`, as migration 115) because Preview and Production
+can share this database. `triage_meeting_driver`: one row per (`target_host`, `cycle_code`), the current
+driver's system-user id and name and `since`; anyone with Workbench access takes over. `triage_placements`:
+(`target_host`, `request_id`) → `band` (`above`, `bubble`, `below`), `reason` (an existing `wmkf_declinereason`
+value, required only for `below`), `notes` (Other only), `placed_at`, `placed_by`, and `closing_run` / `closing_at` (set by the close's claim just
+before a proposal's Dataverse write; moves are refused while set, and a claim older than 5 minutes lapses). No row means the band is
+derived from the lead PD recommendation (Triage → below with its reason, otherwise above). `triage_moves`:
+permanent log of `move`, `take-over`, `close-confirmed`, `close-skipped` and `close-failed` with actor, bands,
+reason, notes, message and the close's server-issued `run_id` (each close attempt is written as `close-failed`
+"Interrupted…" before its Dataverse write and settled after it). **Writers:** `lib/services/workbench/triage-meeting-service.js` via
+`POST /api/workbench/triage-meeting`: `takeOverMeeting` (driver upsert and its log in one statement);
+`moveProposal` (driver check `FOR SHARE`, from-band check, placement upsert and log in one statement);
+`closeMeetingBatch` (per-request attempt log settled after the write, placement delete after a confirmed close
+or an already-Not-Scored skip, and after the last batch, while the caller still drives, a stored placement for
+every surviving row with none). **Readers:** the same route's GET (meeting state;
+`versionOnly=1` polls the latest move id, driver and latest recommendation time). Dataverse is written only by
+the close (Not Scored with its reason, staff-attributed). Residual: a proposal later set back to Scored in the
+Assessment editor returns with its band derived from the recommendation, not where it was.
+

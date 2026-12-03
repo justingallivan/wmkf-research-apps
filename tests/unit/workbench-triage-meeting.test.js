@@ -1,0 +1,149 @@
+/** @jest-environment jsdom */
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import TriageMeeting, { breakdown, groupRows } from '../../shared/components/workbench/TriageMeeting';
+import { requestEnvelope } from '../../shared/utils/api-request';
+import { TRIAGE_RECOMMENDATION_REASONS } from '../../shared/config/triageRecommendationReasons';
+
+jest.mock('../../shared/utils/api-request', () => ({ requestEnvelope: jest.fn() }));
+
+const API = '/api/workbench/triage-meeting';
+const row = (n, over = {}) => ({
+  requestId: `id-${n}`, requestNumber: `100${n}`, title: `Proposal ${n}`, institution: 'Uni', primaryField: 'Chemistry',
+  leadPd: 'Lead', band: 'above', reason: null, notes: '', noRecommendation: false, recommendationChanged: false,
+  recommendedReason: null, recommendedNotes: '', scored: false, countsAsOrdinary: true, ...over,
+});
+const state = (over = {}) => ({
+  cycleCode: 'J27', version: '1::', driver: { id: 'me', name: 'Driver Person' }, isDriver: true,
+  reasons: TRIAGE_RECOMMENDATION_REASONS, notesMaxLength: 2000,
+  rows: [row(1, { band: 'bubble' }), row(2, { band: 'below', reason: 682090001, recommendedReason: 682090001, closeKey: '0123456789abcdef' }), row(3)],
+  ...over,
+});
+const ok = (data) => ({ ok: true, status: 200, data, error: null });
+const posts = () => requestEnvelope.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => init.body);
+
+beforeEach(() => {
+  jest.resetAllMocks();
+  requestEnvelope.mockImplementation(async (url, init) => (init?.method === 'POST' ? ok({ success: true }) : ok(state())));
+});
+
+test('helpers count ordinary rows only and group by name', () => {
+  const rows = [row(1), row(2, { primaryField: 'Physics' }), row(3, { countsAsOrdinary: false })];
+  expect(breakdown(rows, 'primaryField')).toEqual([['Chemistry', 1], ['Physics', 1]]);
+  expect(groupRows(rows, 'primaryField').map(([name, list]) => [name, list.length])).toEqual([['Chemistry', 2], ['Physics', 1]]);
+});
+
+test('bands show counts; Above the line starts collapsed', async () => {
+  render(<TriageMeeting cycleCode="J27" />);
+  expect(await screen.findByRole('heading', { name: /Bubble \(1\)/ })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: /Above the line \(1\)/ })).toBeInTheDocument();
+  expect(screen.queryByText('Proposal 3')).not.toBeInTheDocument();
+  expect(screen.getByText('Proposal 1')).toBeInTheDocument();
+  expect(requestEnvelope).toHaveBeenCalledWith(`${API}?cycleCode=J27`);
+});
+
+test('a non-driver sees no move buttons and can take over', async () => {
+  requestEnvelope.mockImplementation(async (url, init) => (init?.method === 'POST' ? ok({ success: true }) : ok(state({ isDriver: false }))));
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 1');
+  expect(screen.queryByRole('button', { name: /Move 1001/ })).not.toBeInTheDocument();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Take over' })); });
+  expect(posts()).toEqual([{ cycleCode: 'J27', action: 'take-over' }]);
+});
+
+test('moving to Below the line asks for a reason, prefilled from the recommendation when there is one', async () => {
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 1');
+  fireEvent.click(screen.getByRole('button', { name: 'Move 1001 down' }));
+  const save = screen.getByRole('button', { name: 'Move Below the line' });
+  expect(save).toBeDisabled();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Triage reason' }), { target: { value: '682090004' } });
+  await act(async () => { fireEvent.click(save); });
+  expect(posts()).toEqual([{ cycleCode: 'J27', action: 'move', requestId: 'id-1', from: 'bubble', to: 'below', reason: 682090004, notes: undefined }]);
+});
+
+test('moving up needs no reason', async () => {
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 2');
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Move 1002 up' })); });
+  expect(posts()).toEqual([{ cycleCode: 'J27', action: 'move', requestId: 'id-2', from: 'below', to: 'bubble', reason: undefined, notes: undefined }]);
+});
+
+test('the close confirms, then runs batches until none remain', async () => {
+  let batches = 0;
+  requestEnvelope.mockImplementation(async (url, init) => {
+    if (init?.method !== 'POST') return ok(state());
+    batches += 1;
+    return ok({ success: true, runId: 'run-1', remaining: batches === 1 ? 1 : 0,
+      results: [{ requestId: batches === 1 ? 'id-2' : 'id-9', result: batches === 1 ? 'confirmed' : 'failed', message: batches === 1 ? null : 'Nope.' }] });
+  });
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 2');
+  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  expect(screen.getByText(/1 proposal Below the line will be marked Not Scored/)).toBeInTheDocument();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+  expect(batches).toBe(2);
+  const [first, second] = posts();
+  expect(first).toEqual({ action: 'close-batch', cycleCode: 'J27', confirmed: [{ requestId: 'id-2', key: '0123456789abcdef' }] });
+  expect(second).toMatchObject({ runId: 'run-1', confirmed: first.confirmed });
+  expect(screen.getByText(/1 marked Not Scored, 0 skipped, 1 failed/)).toBeInTheDocument();
+  expect(screen.getByText(/Nope\./)).toBeInTheDocument();
+});
+
+test('a take-over or the batch cap ends in a stopped state, never "Closed."', async () => {
+  requestEnvelope.mockImplementation(async (url, init) => (init?.method !== 'POST' ? ok(state())
+    : ok({ success: true, runId: 'r', remaining: 3, results: [], stopped: 'Someone else took over the meeting. The close stopped.' })));
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 2');
+  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+  expect(screen.getByText(/^Stopped\./)).toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('took over');
+});
+
+test('a read-only preview shows no controls', async () => {
+  requestEnvelope.mockImplementation(async () => ok(state({ readOnly: true })));
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 1');
+  expect(screen.queryByRole('button', { name: /Move 1001/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Take over' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Close this meeting' })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '1001' })).toHaveAttribute('href', '/workbench/id-1?tab=overview&n=1001');
+});
+
+test('the confirmation shows and submits the list frozen when it opened', async () => {
+  let call = 0;
+  requestEnvelope.mockImplementation(async (url, init) => {
+    if (init?.method === 'POST') return ok({ success: true, runId: 'r', remaining: 0, results: [] });
+    call += 1;
+    // A later refresh adds a second Below proposal; the open confirmation must not change.
+    return ok(call === 1 ? state() : state({ rows: [...state().rows, row(4, { band: 'below', reason: 682090004, closeKey: 'ffffffffffffffff' })] }));
+  });
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 2');
+  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  // A move while the confirmation is open reloads the state (now with proposal 4 Below the line).
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Move 1001 up' })); });
+  expect(await screen.findByText('Proposal 4')).toBeInTheDocument();
+  expect(screen.getByText(/1 proposal Below the line/)).toBeInTheDocument();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+  expect(posts().find((body) => body.action === 'close-batch').confirmed).toEqual([{ requestId: 'id-2', key: '0123456789abcdef' }]);
+});
+
+test('a take-over during the close keeps its results on the former driver\'s screen', async () => {
+  let gets = 0;
+  requestEnvelope.mockImplementation(async (url, init) => {
+    if (init?.method === 'POST') {
+      return ok({ success: true, runId: 'r', remaining: 1, stopped: 'Someone else took over the meeting. The close stopped.',
+        results: [{ requestId: 'id-2', result: 'confirmed', message: null }] });
+    }
+    gets += 1;
+    return ok(gets === 1 ? state() : state({ isDriver: false, driver: { id: 'other', name: 'Other Person' } }));
+  });
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 2');
+  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+  expect(await screen.findByText(/Other Person/)).toBeInTheDocument();
+  expect(screen.getByText(/1 marked Not Scored/)).toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('took over');
+});

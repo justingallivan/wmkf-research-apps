@@ -1,6 +1,6 @@
 # J27 triage meeting screen (slice 2a) — plan (2026-12-02)
 
-Status: **planned, not built.** Owner: Justin. Author: Claude (Session 707).
+Status: **in build** on `claude/j27-triage-meeting` (Session 708). Owner: Justin. Author: Claude (Session 707).
 Branch when built: `claude/j27-triage-meeting`. Decisions: D83 in
 `docs/plans/J27_ALIGNMENT_LOG_2026-10-24.md`, especially (4)–(6), (13)–(15),
 (17)–(19), and (21) below.
@@ -53,7 +53,7 @@ facilitator machinery are not reused; D83 (19) asks for simple).
 
 Rows are the living J27 Research proposals: to be built on the same Dataverse
 selection as the Initial Assessment list (`selectProposalRecords`,
-`dashboard-service.js:346`; reuse to be confirmed in the build) (cycle, Research program scope, readiness), excluding
+`dashboard-service.js:346`; reused through `selectTriageMeetingRecords`) (cycle, Research program scope, readiness), excluding
 `wmkf_phaseistatus` Not Scored. Withdrawn, ineligible, late and lead-PD changes
 therefore follow Dataverse on every read; nothing is copied.
 
@@ -89,7 +89,9 @@ band is no longer X, so two stale screens cannot both apply.
 Driver only. A confirmation lists the Below-the-line proposals. For each, in
 order:
 
-- skip if Dataverse already shows Not Scored with the same reason (re-run safe);
+- skip if Dataverse already shows Not Scored, whatever its reason: a recorded
+  reason is never overwritten (re-run safe; a different reason is logged as
+  skipped with a message);
 - otherwise one staff-attributed, ETag-conditional PATCH of
   `wmkf_phaseistatus` = Not Scored, `wmkf_declinereason`, and
   `wmkf_denialnotes` only for Other — the fields the Not Scored reason writes
@@ -135,6 +137,25 @@ starts the integrity screen [VERIFIED via `scoring-service.js:81-84`].
    rename window (below) must keep each working.
 6. **No cycle literal** (memory `feedback-mutable-parameters-not-in-code`).
 
+## Codex review of the build (Session 708)
+
+Built in after the branch review: the close is bound to what the driver
+confirmed, as a short key per proposal over its reason, Other notes and Scored
+state (a changed disposition, or a proposal Scored since, is skipped, never
+applied); the confirmation shows and sends one frozen list; a write needs a
+concrete ETag; a database error keeps the results already done and names the
+uncertain proposal; the next meeting's bands are stored from a fresh read, and a take-over
+before that is reported; the run works through exactly the confirmed
+proposals, each getting one outcome; each proposal is claimed in one
+statement (driver, band, reason) before its write, and moves wait for the
+claim; the close panel stays visible to whoever started it after a take-over; before each write
+the server re-reads the driver and the band (a take-over stops the batch; a row
+moved up is skipped), list membership (Research program, readiness, J27 stage)
+and the rollout setting; each attempt is logged before the write and settled
+after it; attempts are grouped by a server-issued run id instead of browser
+time; a read-only Preview may read but never POST; the request link opens
+Overview. Residual: a take-over after a proposal's claim lets that single write finish.
+
 ## Reason labels
 
 The Dataverse option labels are renamed in this release (D83 (12), (19)):
@@ -145,6 +166,13 @@ impact or incremental; Implementation/risk → Feasibility. An owner-run script
 checks exact live labels (`not-scored-reason-service.js:31-32`), the code
 accepts either the old or the new label for those four until the rename is
 verified, then the old labels are removed.
+
+**Done 2026-12-02 (Session 708):** the owner ran the rename (dry run, then
+`--execute`; published and read back). The rename ran before the label code was
+on `main`, so for one deploy cycle Production's Not Scored and Assessment
+editors showed those four reasons as unavailable; the label commit was
+cherry-picked to `main` (`3e4dadfef`, Vercel deploy succeeded). The old labels
+were then removed on this branch.
 
 ## Route and security
 

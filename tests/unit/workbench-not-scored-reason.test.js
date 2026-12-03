@@ -50,7 +50,7 @@ it('returns conflict after an ETag race without retrying', async () => {
   updateById.mockRejectedValue({ status: 412 });
   await expect(saveNotScoredReason(input())).rejects.toThrow('request changed'); expect(updateById).toHaveBeenCalledTimes(1);
 });
-it('accepts the previous or the new label during the rename window, and shows the new label', async () => {
+it('accepts the current label (and a previousLabel when one is set), and shows the current label', async () => {
   const live = (pick) => [{ OptionSet: { Options: TRIAGE_REASONS.map(o => ({ Value: o.value, Label: { LocalizedLabels: [{ LanguageCode: 1033, Label: pick(o) }] } })) } }, { MaxLength: 2000 }];
   for (const pick of [o => o.previousLabel || o.label, o => o.label]) {
     getMetadataBatch.mockResolvedValue(live(pick));
