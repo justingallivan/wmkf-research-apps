@@ -235,3 +235,18 @@ describe('closeMeetingBatch', () => {
     await expect(close({ startedAt: new Date(Date.now() - 2 * 86400000).toISOString() })).rejects.toMatchObject({ httpStatus: 400 });
   });
 });
+
+test('a confirmed write is reported confirmed even if the placement delete fails', async () => {
+  selectTriageMeetingRecords.mockResolvedValue([request(1)]);
+  listLeadRecommendations.mockResolvedValue(new Map([[id(1), triage()]]));
+  getById.mockResolvedValue(request(1));
+  const base = sql.query.getMockImplementation();
+  sql.query.mockImplementation(async (q, p) => {
+    if (q.startsWith('DELETE FROM triage_placements')) throw new Error('db down');
+    return base(q, p);
+  });
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  const out = await closeMeetingBatch({ cycleCode: 'J27', startedAt: new Date(Date.now() - 1000).toISOString(), actor: DRIVER, actorName: 'Driver' });
+  expect(out.results).toEqual([{ requestId: id(1), result: 'confirmed', message: null }]);
+  console.error.mockRestore();
+});

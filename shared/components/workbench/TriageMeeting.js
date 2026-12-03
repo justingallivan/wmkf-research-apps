@@ -118,7 +118,7 @@ function Row({ row, isDriver, reasonLabel, picking, onMove, onPick, pickerProps 
           </div>
         )}
       </div>
-      {picking && <ReasonPicker {...pickerProps}
+      {picking && row.band === 'bubble' && <ReasonPicker {...pickerProps}
         initialReason={row.recommendedReason} initialNotes={row.recommendedNotes} />}
     </li>
   );
@@ -229,10 +229,14 @@ export default function TriageMeeting({ cycleCode }) {
   const [picking, setPicking] = useState(null);
   const [closing, setClosing] = useState(false);
   const versionRef = useRef(null);
+  const loadSeq = useRef(0);
 
   const load = useCallback(async () => {
+    // Only the latest load may write state: a slow poll must not overwrite a newer reload.
+    const seq = ++loadSeq.current;
     const envelope = await requestEnvelope(`${API}?cycleCode=${encodeURIComponent(cycleCode)}`)
       .catch(() => ({ ok: false, error: { message: 'The meeting could not be loaded.' } }));
+    if (seq !== loadSeq.current) return;
     if (!envelope.ok) { setError(envelope.error?.message || 'The meeting could not be loaded.'); return; }
     setError(null);
     versionRef.current = envelope.data.version;
