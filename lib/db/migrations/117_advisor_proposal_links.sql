@@ -14,6 +14,9 @@
 -- URL can be copied again. The raw token is never stored in clear.
 -- An untick revokes the advisor's live links for that proposal in the same
 -- statement that deletes the pick (lib/services/proposal-lists/list-store.js).
+-- picked_at copies the pick's own picked_at when the link is made: a link opens
+-- only while that same pick exists, so a link that raced an untick stays dead
+-- even after a re-tick (a re-tick is a new pick with a new picked_at).
 
 CREATE TABLE IF NOT EXISTS advisor_proposal_links (
   id UUID PRIMARY KEY,
@@ -25,6 +28,7 @@ CREATE TABLE IF NOT EXISTS advisor_proposal_links (
   owner_staff UUID,
   request_id UUID NOT NULL,
   request_number TEXT NOT NULL,
+  picked_at TIMESTAMPTZ NOT NULL,
   jti TEXT NOT NULL UNIQUE,
   token_digest CHAR(64) NOT NULL UNIQUE,
   token_ciphertext TEXT NOT NULL,

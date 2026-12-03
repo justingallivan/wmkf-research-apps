@@ -244,7 +244,11 @@ export function buildAdvisorEmailText(prepared) {
 function AdvisorActions({ advisor, cycle, kind, liveCount, onChanged, startCopy, endCopy, anyCopying }) {
   const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
-  useEffect(() => () => { mounted.current = false; }, []);
+  useEffect(() => {
+    // Set on every setup, so a Strict Mode replay does not leave a visible row marked gone.
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
   const [confirmOff, setConfirmOff] = useState(false);

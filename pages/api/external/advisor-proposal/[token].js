@@ -5,7 +5,8 @@
  * PDF (docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md "Advisor links").
  * The token names its own row, and the row names the request: the caller
  * supplies nothing else, so a link can never open a different proposal.
- * Ordering: method → rate-limit → verify → record outcome → resolve.
+ * Ordering: method → rate-limit → verify → record outcome → current Board
+ * date (a meeting moved earlier ends the link) → resolve.
  *
  * Opened by a person clicking a link in an email, so a refusal is a short
  * readable page when the request accepts HTML (same status code); other
@@ -15,6 +16,7 @@ import { verifyAdvisorProposalToken } from '../../../../lib/external/verify-advi
 import { checkRateLimit, recordTokenOutcome } from '../../../../lib/external/rate-limit';
 import { withDalContext } from '../../../../lib/dataverse/core/context';
 import { resolveStaffVersionPdf } from '../../../../lib/services/proposal-lists/list-page-service';
+import { assertAdvisorLinkWithinBoardDate } from '../../../../lib/services/proposal-lists/advisor-link-service';
 import { ServiceHttpError } from '../../../../lib/services/service-http-error';
 
 function encodeFilename(name) {
@@ -76,11 +78,15 @@ export default async function handler(req, res) {
       return refuse(req, res, verified.reason === 'not_found' ? 404 : 401, { ok: false, reason: verified.reason });
     }
     const { link } = verified;
-    const file = await withDalContext('external-advisor-proposal-document', () => resolveStaffVersionPdf({
-      requestId: link.request_id,
-      requestNumber: link.request_number,
-      cycleCode: link.cycle_code,
-    }));
+    const file = await withDalContext('external-advisor-proposal-document', async () => {
+      // The cycle's current Board date ends the link even if the meeting moved earlier.
+      await assertAdvisorLinkWithinBoardDate(link);
+      return resolveStaffVersionPdf({
+        requestId: link.request_id,
+        requestNumber: link.request_number,
+        cycleCode: link.cycle_code,
+      });
+    });
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Disposition', `inline; filename="${encodeFilename(file.filename)}"`);

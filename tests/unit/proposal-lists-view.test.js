@@ -4,6 +4,7 @@
  *
  * @jest-environment jsdom
  */
+import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ProposalLists, { AdvisorPickCollation, buildAdvisorEmailText } from '../../shared/components/proposal-lists/ProposalLists';
 
@@ -216,6 +217,16 @@ describe('advisor Copy email', () => {
     return Promise.resolve(json({ success: true, collation }));
   });
   beforeEach(() => { counts = {}; });
+
+  test('Copy email works under React Strict Mode (effects replayed in development)', async () => {
+    global.fetch = fetchAll();
+    const writeText = jest.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(<React.StrictMode><AdvisorPickCollation cycle="J27" /></React.StrictMode>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy email' }));
+    expect(await screen.findByText(/Email copied/)).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(buildAdvisorEmailText(prepared));
+  });
 
   test('while one Copy email runs, the other rows cannot start one', async () => {
     let release;

@@ -21,6 +21,7 @@ import {
   prepareAdvisorEmail,
   revokeAdvisorLinksFor,
   listAdvisorLinkCounts,
+  assertAdvisorLinkWithinBoardDate,
 } from '../../lib/services/proposal-lists/advisor-link-service';
 import { setPick } from '../../lib/services/proposal-lists/list-store';
 import { ServiceHttpError } from '../../lib/services/service-http-error';
@@ -68,7 +69,7 @@ function memoryStore() {
         id: link.id, cycle_code: link.cycleCode, list_kind: link.listKind, roster_id: link.rosterId,
         recipient_name: link.recipientName, recipient_email: link.recipientEmail, owner_staff: link.ownerStaff, request_id: link.requestId,
         request_number: link.requestNumber, token_digest: link.tokenDigest, token_ciphertext: link.tokenCiphertext,
-        expires_at: link.expiresAt, revoked_at: null,
+        expires_at: link.expiresAt, revoked_at: null, pick_live: true,
       };
       rows.push(row);
       return { row, created: true };
@@ -162,6 +163,17 @@ describe('prepareAdvisorEmail', () => {
     await expect(prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d)).rejects.toMatchObject({ code: 'advisor_link_nothing_usable' });
   });
 
+  test('a live row whose own pick was replaced (raced an untick, then re-ticked) is revoked, never reused', async () => {
+    const d = deps();
+    const first = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    const escaped = d.store.rows[0];
+    escaped.pick_live = false;
+    const second = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    expect(escaped.revoked_at).toBeTruthy();
+    expect(second.proposals[0].url).not.toBe(first.proposals[0].url);
+    expect(second.proposals[1].url).toBe(first.proposals[1].url);
+  });
+
   test('a moved Board meeting moves the end date and keeps the URL while the token reaches it', async () => {
     const d = deps();
     const first = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
@@ -250,6 +262,21 @@ describe('prepareAdvisorEmail', () => {
   });
 });
 
+describe('Board date checked on every open', () => {
+  const link = { cycle_code: 'J27' };
+  const at = (date, over = {}) => ({ ...deps(), getBoardDates: async () => (date ? { wmkf_meetingdate: date } : {}), ...over });
+  test('a meeting moved earlier ends links already sent', async () => {
+    await expect(assertAdvisorLinkWithinBoardDate(link, at('2020-01-01'))).rejects.toMatchObject({ httpStatus: 401, body: { ok: false, reason: 'expired' } });
+  });
+  test('a future meeting, or none set, lets the row expiry decide', async () => {
+    await expect(assertAdvisorLinkWithinBoardDate(link, at(BOARD_DAY))).resolves.toBeUndefined();
+    await expect(assertAdvisorLinkWithinBoardDate(link, at(null))).resolves.toBeUndefined();
+  });
+  test('a failed read refuses (throws) rather than opening', async () => {
+    await expect(assertAdvisorLinkWithinBoardDate(link, at(BOARD_DAY, { getBoardDates: async () => { throw new Error('down'); } }))).rejects.toThrow('down');
+  });
+});
+
 describe('counts and switch-off', () => {
   test('switch-off revokes only that advisor’s links in the cycle and kind; counts follow', async () => {
     const d = deps({ collation: collationWith([
@@ -289,10 +316,14 @@ describe('untick revokes in the same statement', () => {
       id: 'x', cycleCode: 'J27', listKind: 'ordinary', rosterId: 7, recipientName: 'n', recipientEmail: 'e', ownerStaff: null,
       requestId: REQ_A, requestNumber: '1001', jti: 'j', tokenDigest: 'd', tokenCiphertext: 'c', expiresAt: FUTURE, createdBy: ACTOR.systemUserId,
     });
-    expect(sql.mock.calls[0][0].join('?')).toMatch(/WHERE EXISTS \(\s*SELECT 1 FROM proposal_list_advisor_picks\s+WHERE request_id = \? AND roster_id = \?/);
+    const insert = sql.mock.calls[0][0].join('?');
+    expect(insert).toMatch(/p\.picked_at,[\s\S]*FROM proposal_list_advisor_picks p\s+WHERE p\.request_id = \? AND p\.roster_id = \?/);
     sql.mockClear();
     await store.getAdvisorLinkByDigest('d');
-    expect(sql.mock.calls[0][0].join('?')).toMatch(/EXISTS \([\s\S]*proposal_list_advisor_picks[\s\S]*\) AS pick_live/);
+    expect(sql.mock.calls[0][0].join('?')).toMatch(/EXISTS \([\s\S]*proposal_list_advisor_picks[\s\S]*AND p\.picked_at = l\.picked_at\s*\) AS pick_live/);
+    sql.mockClear();
+    await store.getLiveAdvisorLink({ cycleCode: 'J27', listKind: 'ordinary', rosterId: 7, requestId: REQ_A, ownerStaff: null });
+    expect(sql.mock.calls[0][0].join('?')).toMatch(/AND p\.picked_at = l\.picked_at\s*\) AS pick_live/);
   });
 
   test('a tick does not touch advisor links', async () => {
@@ -345,7 +376,9 @@ describe('external route', () => {
   let verify;
   let resolve;
   let IsolatedError;
+  let boardCheck;
   beforeAll(() => {
+    jest.doMock('../../lib/services/proposal-lists/advisor-link-service', () => ({ assertAdvisorLinkWithinBoardDate: jest.fn(async () => {}) }));
     jest.doMock('../../lib/external/verify-advisor-proposal-token', () => ({ verifyAdvisorProposalToken: jest.fn() }));
     jest.doMock('../../lib/services/proposal-lists/list-page-service', () => ({ resolveStaffVersionPdf: jest.fn() }));
     jest.isolateModules(() => {
@@ -353,6 +386,7 @@ describe('external route', () => {
       verify = require('../../lib/external/verify-advisor-proposal-token').verifyAdvisorProposalToken;
       resolve = require('../../lib/services/proposal-lists/list-page-service').resolveStaffVersionPdf;
       IsolatedError = require('../../lib/services/service-http-error').ServiceHttpError;
+      boardCheck = require('../../lib/services/proposal-lists/advisor-link-service').assertAdvisorLinkWithinBoardDate;
     });
   });
 
@@ -365,6 +399,17 @@ describe('external route', () => {
     expect(res.statusCode).toBe(200);
     expect(res.headers['Content-Type']).toBe('application/pdf');
     expect(res.headers['Cache-Control']).toBe('private, no-store');
+  });
+
+  test('a Board meeting moved earlier refuses before SharePoint is read', async () => {
+    verify.mockResolvedValueOnce({ ok: true, link: { request_id: REQ_A, request_number: '1001', cycle_code: 'J27' } });
+    boardCheck.mockRejectedValueOnce(new IsolatedError('ended', { httpStatus: 401, code: 'expired', body: { ok: false, reason: 'expired' } }));
+    const res = mockRes();
+    await handler({ method: 'GET', headers: { accept: 'text/html' }, query: { token: 't' } }, res);
+    expect(boardCheck).toHaveBeenCalledWith({ request_id: REQ_A, request_number: '1001', cycle_code: 'J27' });
+    expect(resolve).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(401);
+    expect(res.body).toContain('This link is no longer active');
   });
 
   test('a refused token never reaches SharePoint and a browser gets a readable page', async () => {
