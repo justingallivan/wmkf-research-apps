@@ -34,7 +34,8 @@ facilitator machinery are not reused; D83 (19) asks for simple).
 
 - Three bands: **Above the line**, **Bubble**, **Below the line**. Above the
   line starts collapsed to its counts.
-- Group by primary field or lead PD (toggle). Filter "Bubble and Below only".
+- Group by primary field or lead PD, or no groups in request number order
+  (owner, Session 709). Filter "Bubble and Below only".
 - Row: request number, primary field, title, institution, lead PD, triage
   reason (Below the line), "No recommendation yet" marker, "Recommendation
   changed since placed" marker; the number opens the request Overview in a new
