@@ -11,9 +11,13 @@
  *   POST { action: 'rebuild' | 'revoke', linkId }
  *   POST { action: 'marks', linkId, highlightedRequestIds, ownInstitutionRequestIds }
  *   POST { action: 'pick', requestId, rosterId, picked }
+ *   GET  ?advisorLinks=1&cycle=&kind= → { success, counts } (live advisor links per advisor)
+ *   POST { action: 'advisor-email', cycle, kind, rosterId } → links for each ticked proposal, created or reused
+ *   POST { action: 'advisor-revoke', cycle, kind, rosterId } → switch off that advisor's links
  * The actor comes only from the authenticated session; a `test` list always
  * goes to that signed-in staff member. The raw token leaves the server only
- * inside `link.url` for the signed-in staff caller.
+ * inside `link.url` (and, for advisor links, each proposal's `url`) for the
+ * signed-in staff caller.
  */
 import { requireAppAccess } from '../../../lib/utils/auth';
 import { withDalContext } from '../../../lib/dataverse/core/context';
@@ -29,6 +33,11 @@ import {
   setAdvisorPick,
   setProposalListMarks,
 } from '../../../lib/services/proposal-lists/list-link-service';
+import {
+  listAdvisorLinkCounts,
+  prepareAdvisorEmail,
+  revokeAdvisorLinksFor,
+} from '../../../lib/services/proposal-lists/advisor-link-service';
 
 export const config = { api: { bodyParser: { sizeLimit: '128kb' } } };
 
@@ -38,6 +47,8 @@ const FIELDS = {
   revoke: new Set(['action', 'linkId']),
   marks: new Set(['action', 'linkId', 'highlightedRequestIds', 'ownInstitutionRequestIds']),
   pick: new Set(['action', 'requestId', 'rosterId', 'picked']),
+  'advisor-email': new Set(['action', 'cycle', 'kind', 'rosterId']),
+  'advisor-revoke': new Set(['action', 'cycle', 'kind', 'rosterId']),
 };
 
 function sendError(res, error) {
@@ -68,6 +79,14 @@ export default async function handler(req, res) {
         if (req.query?.requestId !== undefined) {
           const picks = await getAdvisorPicks({ requestId: String(req.query.requestId || '').trim() });
           return res.status(200).json({ success: true, ...picks });
+        }
+        if (req.query?.advisorLinks !== undefined) {
+          const links = await listAdvisorLinkCounts({
+            cycleCode: String(req.query?.cycle || ''),
+            listKind: String(req.query?.kind || 'ordinary'),
+            actor,
+          });
+          return res.status(200).json({ success: true, ...links });
         }
         if (req.query?.advisorPicks !== undefined) {
           const collation = await getAdvisorPickCollation({
@@ -115,6 +134,9 @@ export default async function handler(req, res) {
         result = await rebuildProposalList({ linkId, actor });
       } else if (body.action === 'revoke') {
         result = await revokeProposalList({ linkId, actor });
+      } else if (body.action === 'advisor-email' || body.action === 'advisor-revoke') {
+        const args = { cycleCode: String(body.cycle || ''), listKind: String(body.kind || ''), rosterId: body.rosterId, actor };
+        result = body.action === 'advisor-email' ? await prepareAdvisorEmail(args) : await revokeAdvisorLinksFor(args);
       } else if (body.action === 'pick') {
         result = await setAdvisorPick({
           requestId: String(body.requestId || '').trim(),
