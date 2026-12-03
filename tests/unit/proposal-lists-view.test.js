@@ -192,6 +192,9 @@ describe('advisor Copy email', () => {
     { key: 'roster:7', rosterId: 7, name: 'Board Member', roleType: 'Board', email: 'board@example.org', onRoster: true,
       proposals: [{ requestId: 'r1', requestNumber: '1001', title: 'First', pickedBy: 'Staff Person' }] },
   ] };
+  const twoAdvisors = { ...collation, advisors: [...collation.advisors,
+    { key: 'roster:8', rosterId: 8, name: 'Consultant', roleType: 'Consultant', email: 'c@example.org', onRoster: true,
+      proposals: [{ requestId: 'r2', requestNumber: '1002', title: 'Second', pickedBy: 'Staff Person' }] }] };
   const prepared = {
     success: true, cycleCode: 'J27', listKind: 'ordinary', meetingDate: '2027-06-09', expiresAt: '2027-06-10T08:00:00.000Z',
     advisor: { rosterId: 7, name: 'Board Member', roleType: 'Board', email: 'board@example.org' },
@@ -213,6 +216,43 @@ describe('advisor Copy email', () => {
     return Promise.resolve(json({ success: true, collation }));
   });
   beforeEach(() => { counts = {}; });
+
+  test('while one Copy email runs, the other rows cannot start one', async () => {
+    let release;
+    global.fetch = jest.fn((url, init = {}) => {
+      if (init.method === 'POST') return new Promise((resolve) => { release = () => resolve(json(prepared)); });
+      if (String(url).includes('advisorLinks=1')) return Promise.resolve(json({ success: true, counts: {} }));
+      return Promise.resolve(json({ success: true, collation: twoAdvisors }));
+    });
+    Object.assign(navigator, { clipboard: { writeText: jest.fn(async () => {}) } });
+    render(<AdvisorPickCollation cycle="J27" />);
+    const buttons = await screen.findAllByRole('button', { name: 'Copy email' });
+    expect(buttons).toHaveLength(2);
+    fireEvent.click(buttons[0]);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /Copy email/ })[1]).toBeDisabled());
+    fireEvent.click(screen.getAllByRole('button', { name: /Copy email/ })[1]);
+    expect(global.fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+    release();
+    expect(await screen.findByText(/Email copied/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /Copy email/ })[1]).not.toBeDisabled());
+  });
+
+  test('a copy still running when the tab changes cycle writes nothing to the clipboard', async () => {
+    let release;
+    global.fetch = jest.fn((url, init = {}) => {
+      if (init.method === 'POST') return new Promise((resolve) => { release = () => resolve(json(prepared)); });
+      if (String(url).includes('advisorLinks=1')) return Promise.resolve(json({ success: true, counts: {} }));
+      return Promise.resolve(json({ success: true, collation }));
+    });
+    const writeText = jest.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    const { unmount } = render(<AdvisorPickCollation cycle="J27" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy email' }));
+    unmount();
+    release();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(writeText).not.toHaveBeenCalled();
+  });
 
   test('links of someone no longer listed can still be switched off', async () => {
     counts = { 42: 3 };

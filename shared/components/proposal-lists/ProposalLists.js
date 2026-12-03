@@ -236,19 +236,28 @@ export function buildAdvisorEmailText(prepared) {
   return lines.join('\n');
 }
 
-function AdvisorActions({ advisor, cycle, kind, liveCount, onChanged }) {
+/**
+ * One copy at a time across the tab (`startCopy`/`endCopy`), so a slower copy can never
+ * put one advisor's links on the clipboard after another's said "copied"; and
+ * nothing is written once the row is gone (cycle or list type changed).
+ */
+function AdvisorActions({ advisor, cycle, kind, liveCount, onChanged, startCopy, endCopy, anyCopying }) {
   const [busy, setBusy] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
   const [confirmOff, setConfirmOff] = useState(false);
   const canEmail = advisor.onRoster && (kind === 'test' || Boolean(advisor.email));
 
   const copyEmail = async () => {
+    if (!startCopy()) return;
     setBusy(true);
     setError(null);
     setResult(null);
     try {
       const prepared = await requestJson(API, { method: 'POST', body: { action: 'advisor-email', cycle, kind, rosterId: advisor.rosterId } });
+      if (!mounted.current) return;
       const text = buildAdvisorEmailText(prepared);
       let copied = false;
       try {
@@ -257,12 +266,14 @@ function AdvisorActions({ advisor, cycle, kind, liveCount, onChanged }) {
       } catch {
         copied = false;
       }
+      if (!mounted.current) return;
       setResult({ text, copied, notReady: prepared.proposals.filter((p) => p.staffVersionReady === false).map((p) => p.requestNumber), skipped: prepared.skipped || [] });
       onChanged();
     } catch (e) {
-      setError(e.message);
+      if (mounted.current) setError(e.message);
     } finally {
-      setBusy(false);
+      endCopy();
+      if (mounted.current) setBusy(false);
     }
   };
 
@@ -285,7 +296,7 @@ function AdvisorActions({ advisor, cycle, kind, liveCount, onChanged }) {
     <div className="mt-2 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         {canEmail && (
-          <Button size="sm" loading={busy} onClick={copyEmail}>Copy email</Button>
+          <Button size="sm" loading={busy} disabled={anyCopying && !busy} onClick={copyEmail}>Copy email</Button>
         )}
         {liveCount > 0 && (
           <>
@@ -335,6 +346,18 @@ export function AdvisorPickCollation({ cycle, kind = 'ordinary' }) {
   const [error, setError] = useState(null);
   const [counts, setCounts] = useState({});
   const [names, setNames] = useState({});
+  const copyLock = useRef(false);
+  const [anyCopying, setAnyCopying] = useState(false);
+  const startCopy = useCallback(() => {
+    if (copyLock.current) return false;
+    copyLock.current = true;
+    setAnyCopying(true);
+    return true;
+  }, []);
+  const endCopy = useCallback(() => {
+    copyLock.current = false;
+    setAnyCopying(false);
+  }, []);
   const countsSeq = useRef(0);
   const loadCounts = useCallback(async (signal) => {
     const seq = ++countsSeq.current;
@@ -393,7 +416,7 @@ export function AdvisorPickCollation({ cycle, kind = 'ordinary' }) {
                 ))}
               </ul>
               <AdvisorActions advisor={advisor} cycle={cycle} kind={kind} liveCount={counts[advisor.rosterId] || 0}
-                onChanged={() => loadCounts()} />
+                onChanged={() => loadCounts()} startCopy={startCopy} endCopy={endCopy} anyCopying={anyCopying} />
             </li>
           ))}
         </ul>
@@ -411,7 +434,7 @@ export function AdvisorPickCollation({ cycle, kind = 'ordinary' }) {
                 <li key={id} className="py-2">
                   <p className="text-sm text-gray-800">{names[id] || 'Unknown advisor'}</p>
                   <AdvisorActions advisor={{ rosterId: id, name: names[id] || 'this person', onRoster: false }} cycle={cycle} kind={kind}
-                    liveCount={counts[id]} onChanged={() => loadCounts()} />
+                    liveCount={counts[id]} onChanged={() => loadCounts()} startCopy={startCopy} endCopy={endCopy} anyCopying={anyCopying} />
                 </li>
               ))}
             </ul>

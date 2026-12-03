@@ -51,15 +51,19 @@ beforeEach(() => jest.clearAllMocks());
 /** In-memory store with the live-link key the migration's unique index enforces. */
 function memoryStore() {
   const rows = [];
+  // Picks unticked since the collation was read: an insert for them finds no pick.
+  const unticked = new Set();
   const key = (r) => [r.cycle_code ?? r.cycleCode, r.list_kind ?? r.listKind, Number(r.roster_id ?? r.rosterId),
     String(r.request_id ?? r.requestId).toLowerCase(), (r.owner_staff ?? r.ownerStaff) || ''].join('|');
   const live = (k) => rows.find((r) => !r.revoked_at && key(r) === k) || null;
   return {
     rows,
+    unticked,
     getLiveAdvisorLink: jest.fn(async (args) => live(key(args))),
     insertAdvisorLinkIfAbsent: jest.fn(async (link) => {
       const existing = live(key(link));
       if (existing) return { row: existing, created: false };
+      if (unticked.has(`${link.requestId}|${link.rosterId}`)) return { row: null, created: false };
       const row = {
         id: link.id, cycle_code: link.cycleCode, list_kind: link.listKind, roster_id: link.rosterId,
         recipient_name: link.recipientName, recipient_email: link.recipientEmail, owner_staff: link.ownerStaff, request_id: link.requestId,
@@ -68,6 +72,12 @@ function memoryStore() {
       };
       rows.push(row);
       return { row, created: true };
+    }),
+    updateAdvisorLinkExpiry: jest.fn(async (id, expiresAt) => {
+      const r = rows.find((x) => x.id === id && !x.revoked_at);
+      if (!r) return null;
+      r.expires_at = expiresAt;
+      return r;
     }),
     revokeAdvisorLinkById: jest.fn(async (id) => { const r = rows.find((x) => x.id === id); if (r) r.revoked_at = new Date(); }),
     listLiveAdvisorLinks: jest.fn(async ({ cycleCode, listKind, ownerStaff }) => rows.filter((r) => !r.revoked_at
@@ -139,6 +149,39 @@ describe('prepareAdvisorEmail', () => {
     expect(d.store.revokeAdvisorLinkById).toHaveBeenCalledWith(d.store.rows[0].id, ACTOR.systemUserId);
     expect(d.store.rows.filter((r) => !r.revoked_at)).toHaveLength(2);
     expect(again.proposals[0].url).toMatch(/advisor-proposal/);
+  });
+
+  test('a proposal unticked while the email is prepared gets no link and is left out', async () => {
+    const d = deps();
+    d.store.unticked.add(`${REQ_B}|7`);
+    const result = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    expect(result.proposals.map((p) => p.requestNumber)).toEqual(['1001']);
+    expect(d.store.rows.map((r) => r.request_number)).toEqual(['1001']);
+    d.store.unticked.add(`${REQ_A}|7`);
+    d.store.rows.length = 0;
+    await expect(prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d)).rejects.toMatchObject({ code: 'advisor_link_nothing_usable' });
+  });
+
+  test('a moved Board meeting moves the end date and keeps the URL while the token reaches it', async () => {
+    const d = deps();
+    const first = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    const later = new Date(FUTURE.getTime() + 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    d.getBoardDates = async () => ({ wmkf_meetingdate: later });
+    const second = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    expect(second.proposals.map((p) => p.url)).toEqual(first.proposals.map((p) => p.url));
+    expect(d.store.rows).toHaveLength(2);
+    expect(d.store.rows.every((r) => new Date(r.expires_at).toISOString() === second.expiresAt)).toBe(true);
+  });
+
+  test('a Board meeting moved past the token ceiling replaces the links', async () => {
+    const d = deps();
+    const first = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    const muchLater = new Date(FUTURE.getTime() + 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    d.getBoardDates = async () => ({ wmkf_meetingdate: muchLater });
+    const second = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    expect(second.proposals[0].url).not.toBe(first.proposals[0].url);
+    expect(d.store.rows.filter((r) => r.revoked_at)).toHaveLength(2);
+    expect(d.store.rows.filter((r) => !r.revoked_at).every((r) => new Date(r.expires_at).toISOString() === second.expiresAt)).toBe(true);
   });
 
   test('test links go to the staff member and are keyed to them, so two staff never share one', async () => {
@@ -239,6 +282,19 @@ describe('untick revokes in the same statement', () => {
     expect(sql.mock.calls[0].slice(1)).toEqual([REQ_A, 7, ACTOR.systemUserId, REQ_A, 7]);
   });
 
+  test('a link is inserted only while the pick exists, and a token read reports whether it still does', async () => {
+    const store = jest.requireActual('../../lib/services/proposal-lists/advisor-link-store');
+    sql.mockClear();
+    await store.insertAdvisorLinkIfAbsent({
+      id: 'x', cycleCode: 'J27', listKind: 'ordinary', rosterId: 7, recipientName: 'n', recipientEmail: 'e', ownerStaff: null,
+      requestId: REQ_A, requestNumber: '1001', jti: 'j', tokenDigest: 'd', tokenCiphertext: 'c', expiresAt: FUTURE, createdBy: ACTOR.systemUserId,
+    });
+    expect(sql.mock.calls[0][0].join('?')).toMatch(/WHERE EXISTS \(\s*SELECT 1 FROM proposal_list_advisor_picks\s+WHERE request_id = \? AND roster_id = \?/);
+    sql.mockClear();
+    await store.getAdvisorLinkByDigest('d');
+    expect(sql.mock.calls[0][0].join('?')).toMatch(/EXISTS \([\s\S]*proposal_list_advisor_picks[\s\S]*\) AS pick_live/);
+  });
+
   test('a tick does not touch advisor links', async () => {
     await setPick(REQ_A, 7, true, ACTOR.systemUserId);
     expect(sql.mock.calls[0][0].join('?')).not.toMatch(/advisor_proposal_links/);
@@ -247,7 +303,7 @@ describe('untick revokes in the same statement', () => {
 
 describe('verifyAdvisorProposalToken', () => {
   const mint = (audience = ADVISOR_PROPOSAL_AUDIENCE) => mintScopedToken({ subject: 's', audience, ops: ['view_advisor_proposal'], expiresAt: FUTURE });
-  const rowFor = (jwt, over = {}) => ({ id: 'l1', token_digest: hashToken(jwt), expires_at: FUTURE, revoked_at: null, ...over });
+  const rowFor = (jwt, over = {}) => ({ id: 'l1', token_digest: hashToken(jwt), expires_at: FUTURE, revoked_at: null, pick_live: true, ...over });
   const vdeps = (rows, over = {}) => ({ schemaReady: () => true, getLinkByDigest: jest.fn(async (d) => rows[d] || null), ...over });
 
   test('accepts a live link and returns its row', async () => {
@@ -265,6 +321,9 @@ describe('verifyAdvisorProposalToken', () => {
     const { jwt } = await mint();
     const digest = hashToken(jwt);
     expect(await verifyAdvisorProposalToken(jwt, vdeps({ [digest]: rowFor(jwt, { revoked_at: new Date() }) }))).toEqual({ ok: false, reason: 'revoked' });
+    // Unticked, even if the row escaped revocation by racing the untick; and an unknown pick state fails closed.
+    expect(await verifyAdvisorProposalToken(jwt, vdeps({ [digest]: rowFor(jwt, { pick_live: false }) }))).toEqual({ ok: false, reason: 'revoked' });
+    expect(await verifyAdvisorProposalToken(jwt, vdeps({ [digest]: rowFor(jwt, { pick_live: undefined }) }))).toEqual({ ok: false, reason: 'revoked' });
     expect(await verifyAdvisorProposalToken(jwt, vdeps({ [digest]: rowFor(jwt, { expires_at: new Date(Date.now() - 1000) }) }))).toEqual({ ok: false, reason: 'expired' });
     expect(await verifyAdvisorProposalToken(jwt, vdeps({}))).toEqual({ ok: false, reason: 'invalid_claim' });
     const off = vdeps({ [digest]: rowFor(jwt) }, { schemaReady: () => false });

@@ -121,7 +121,13 @@ to consult tab; `setPick` untick revokes in the same statement (Atlas: `docs/atl
 Differences from the text below: an email line is the request number and title, with no institution
 (the collation does not read it, and a short line reads better in Outlook); a test link is addressed to,
 and keyed by, the signed-in staff member; the tab lists links still open for anyone no longer shown
-(for example, taken off the roster) so they can be switched off. Tests: `tests/unit/advisor-proposal-links.test.js`
+(for example, taken off the roster) so they can be switched off. After the Codex adversarial review of the
+build (Session 709): a link opens only while its pick exists (the verifier reads `pick_live`, and the insert
+requires the pick), closing an untick racing a Copy email; a moved Board meeting moves a link's end date, or
+replaces the link when its token cannot reach the new date; one Copy email runs at a time on the tab, and none
+writes to the clipboard after the cycle or list type changes. Not changed: the PDF is read whole before it is
+sent, as on the Board list document route; a staff version near the hosting response limit would fail on both
+routes [ASSUMED: no large staff version tried]. Tests: `tests/unit/advisor-proposal-links.test.js`
 and `tests/unit/proposal-lists-view.test.js`. First Production check after the merge: tick an advisor on a test
 request, Copy email under Test requests, open a link, untick, and confirm the link stops opening.
 
