@@ -87,7 +87,9 @@ export default function TriageRecommendation({ requestId, onSaved }) {
       <p className="text-sm text-gray-900">{record.hasLeadPd ? summary : 'This proposal has no lead Program Director yet.'}</p>
       {savedRec?.recommendation === 'triage' && savedRec.reason === OTHER_TRIAGE_REASON && savedRec.notes
         && <p className="whitespace-pre-wrap text-sm text-gray-700">{savedRec.notes}</p>}
-      <p className="text-xs text-gray-500">Only the lead Program Director can recommend. A triage meeting decides.</p>
+      <p className="text-xs text-gray-500">{record.decided
+        ? `Decision recorded: ${record.decided}. The recommendation can no longer change.`
+        : 'Only the lead Program Director can recommend. A triage meeting decides.'}</p>
     </> : <form className="space-y-3" onSubmit={save}>
       <fieldset className="flex flex-wrap gap-4 text-sm">
         <legend className="sr-only">Recommendation</legend>

@@ -241,3 +241,23 @@ describe('batch reads', () => {
     expect(result.get(requestId)).toMatchObject({ recommendation: 'save' });
   });
 });
+
+describe('after a recorded decision', () => {
+  test('Scored and unset stay open; Not Scored, a Chairs recommendation or an unmapped status close the block', async () => {
+    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 100000004 });
+    expect(await getTriageRecommendation({ requestId, actor: lead })).toMatchObject({ canRecommend: true, decided: null });
+    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 100000005 });
+    expect(await getTriageRecommendation({ requestId, actor: lead })).toMatchObject({ canRecommend: false, decided: 'Not Scored' });
+    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 707510005 });
+    expect((await getTriageRecommendation({ requestId, actor: lead })).canRecommend).toBe(false);
+    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 123 });
+    expect(await getTriageRecommendation({ requestId, actor: lead })).toMatchObject({ canRecommend: false, decided: 'Decision recorded' });
+  });
+
+  test('a save after Not Scored is refused (409) without a write', async () => {
+    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 100000005 });
+    await expect(saveTriageRecommendation({ beforeWrite, requestId, actor: lead, recommendation: 'save' })).rejects.toMatchObject({ httpStatus: 409 });
+    expect(insertCalls()).toHaveLength(0);
+    expect(beforeWrite).not.toHaveBeenCalled();
+  });
+});
