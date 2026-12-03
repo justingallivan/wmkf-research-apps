@@ -47,3 +47,10 @@ test('editor aliases and numeric entities normalize once', () => {
   expect(stored).toBe('<p><strong>10</strong> <em>oak</em> ≤ 5 &amp;lt;</p>');
   expect(staffValueToHtml(stored)).toBe(stored);
 });
+test('reads benign intake HTML variants and still requires canonical staff saves', () => {
+  const input = '\n<P>10<SUP>&minus;6</SUP><br />A &times; B</P>\n<p>oak&rsquo;s</p>\n';
+  const expected = '<p>10<sup>−6</sup><br>A × B</p><p>oak’s</p>';
+  expect(staffValueToHtml(input)).toBe(expected);
+  expect(() => validateStaffHtml('html-1', input, 10000)).toThrow();
+  validateStaffHtml('html-1', expected, 10000);
+});

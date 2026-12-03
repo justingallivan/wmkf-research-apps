@@ -1,6 +1,6 @@
 import StaffTextEditor from './StaffTextEditor';
 import StaffText from './StaffText';
-import { STAFF_HTML_FORMAT } from '../../utils/staff-html';
+import { staffValueToHtml, STAFF_HTML_FORMAT } from '../../utils/staff-html';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../Layout';
 import { requestJson } from '../../utils/api-request';
@@ -101,7 +101,7 @@ export default function InitialAssessmentRationale({ requestId, proposalHref = n
             <div className="space-y-2 text-sm">
               <p className="font-medium">Current saved rationale</p>
               <StaffText value={record.rationale} empty="The saved rationale was cleared." />
-              <Button size="sm" type="button" onClick={() => setConflict(false)}>Keep my draft</Button>
+              <Button size="sm" type="button" onClick={() => { setDraft(staffValueToHtml(draft)); setConflict(false); }}>Keep my draft</Button>
               {' '}
               <Button size="sm" type="button" onClick={() => {
                 setDraft(record.rationale);

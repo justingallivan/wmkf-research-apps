@@ -1,6 +1,6 @@
 # HTML for intake narratives and staff editing
 
-**Status** · Proposed December 3, 2026. Storage decision confirmed by Connor via Justin on December 3: store the narratives as HTML in the existing request fields. Connor handles downstream post-processing to create the Word document. Implementation and rehearsal are pending. The December 2 marker-format candidate remains the experimental comparator. This plan covers four machine outputs and five request fields. No HTML prompt publication, schema change or backfill has been performed for this plan.
+**Status** · Proposed December 3, 2026. Storage decision confirmed by Connor via Justin on December 3: store the narratives as HTML in the existing request fields. Connor handles downstream post-processing to create the Word document. The Workbench renderer, editor and versioned save paths are implemented on the feature branch. External rehearsal and production rollout are pending. The December 2 marker-format candidate remains the experimental comparator. This plan covers four machine outputs and five request fields. No HTML prompt publication, schema change or backfill has been performed for this plan.
 
 ## Storage and ownership
 
@@ -83,3 +83,12 @@ These are external checks for Connor on a fresh disposable request. The publishe
 5. **Ship in compatibility order.** Release readers and compatible exports first; verify them against old and new fixtures. Enable HTML staff writes and then publish the four prompts only after the validator, editor, consumers and disposable rehearsal pass. Use the normal runtime branch/Preview/promotion process and the scoped repo gates. Capture prior versions, monitoring and ownership. To roll back, restore prior producer behavior and republish prior prompt wording while keeping the compatible reader and HTML-capable editor deployed for already-saved HTML. If the HTML editor must be disabled, make those values read-only until lossless editing is available. Do not roll back to a marker-only reader or bulk rewrite staff edits. Update the Atlas, flow map, staff guide and handoff at the actual release boundary.
 
 **Implementation verification.** Run the staff-text codec/editor, request-narratives card/service, assessment and rationale-only save, J27 readiness and reviewer sanitizer regression suites. Run route and Atlas coverage gates for affected surfaces and the documentation currency and fact-consistency gates for the release handoff. Record the deployed producer/consumer contract in the Request Atlas and intake flow map after the disposable rehearsal.
+
+
+## December 3 Workbench branch verification
+
+Claude Opus 5.5 approved the editor-generated HTML write paths. Its implementation review identified a reader compatibility issue with common HTML variations. The reader now accepts uppercase tags, paragraph boundary whitespace, spaced break tags and named HTML entities. The save API still requires canonical HTML. A regression fixture covers the difference.
+
+The local replay used the archived plain and marker outputs for all four fields on three proposals. Conversion through the actual staff editor preserved visible text and rendered markup across all 24 comparisons, including archived empty responses. The local side-by-side report contains proposal text. A separate synthetic fixture exercises the five marks, staff edits, literal entities, line breaks and paragraphs. Both rationale save modes have POST-to-GET tests with a simulated Dataverse adapter. These tests exercise Workbench independently of model generation and Connor’s flow.
+
+Before publishing, run the value-shape inventory for the intended rollout population, test fresh HTML prompt responses, and complete Connor’s disposable Power Automate and Word rehearsal above.
