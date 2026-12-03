@@ -113,7 +113,7 @@ export function RosterEditor({ initial, users, onSaved, onCancel }) {
       </div>}
       {['Board', 'Consultant'].includes(form.role_type) && <div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!form.advisor_picks_held} onChange={e => set('advisor_picks_held', !e.target.checked)} />Offer for advisor picks</label>
-        <p className="text-xs text-gray-600">When unticked, the Workbench does not offer this person when staff record who was asked to look at a proposal. They stay on the roster for everything else, including proposal lists.</p>
+        <p className="text-xs text-gray-600">When unticked, the Workbench does not offer this person when staff recommend who should be consulted on a proposal. They stay on the roster for everything else, including proposal lists.</p>
       </div>}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_active} onChange={e => setForm(old => ({ ...old, is_active: e.target.checked, lead_pd_eligible: e.target.checked && old.lead_pd_eligible }))} />Active roster member</label>
       <p className="text-xs text-gray-600">Inactive people remain in the roster and keep their historical references.</p>
