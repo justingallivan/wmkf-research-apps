@@ -6,7 +6,7 @@
  */
 import clientModule from '../lib/dataverse/client.js';
 import { classifyTarget } from '../lib/dataverse/core/interlock.js';
-import { TRIAGE_REASONS } from '../shared/config/triageReasons.js';
+import { TRIAGE_REASONS, matchesTriageReasonLabel } from '../shared/config/triageReasons.js';
 const args = process.argv.slice(2);
 if (!args.includes('--target=prod') || args.some(a => !['--target=prod', '--execute'].includes(a))) throw new Error('Specify --target=prod [--execute]');
 const { loadEnvLocal, getAccessToken, createClient } = clientModule;
@@ -25,8 +25,8 @@ async function inspect() {
   for (const intended of TRIAGE_REASONS) {
     const live = options.find(option => option.Value === intended.value);
     const label = option => option.Label?.LocalizedLabels?.find(l => l.LanguageCode === 1033)?.Label;
-    if (live && label(live) !== intended.label) throw new Error(`Value ${intended.value} has a conflicting label`);
-    if (options.some(option => option.Value !== intended.value && label(option) === intended.label)) throw new Error(`Label ${intended.label} has a different value`);
+    if (live && !matchesTriageReasonLabel(intended, label(live))) throw new Error(`Value ${intended.value} has a conflicting label`);
+    if (options.some(option => option.Value !== intended.value && matchesTriageReasonLabel(intended, label(option)))) throw new Error(`Label ${intended.label} has a different value`);
     if (!live) {
       if (intended.value < 682090005) throw new Error(`Expected existing option ${intended.value} is missing`);
       missing.push(intended);

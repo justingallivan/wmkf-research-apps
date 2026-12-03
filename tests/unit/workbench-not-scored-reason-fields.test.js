@@ -7,8 +7,8 @@ it('keeps the five existing choices and offers three additions; only Other shows
   const props = { reason: null, otherRationale: 'Existing explanation', options: TRIAGE_REASONS.map(o => ({ ...o, available: true })), onReasonChange: jest.fn(), onOtherRationaleChange: jest.fn() };
   const view = render(<NotScoredReasonFields {...props} />);
   expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['Select a reason',
-    'Too applied/translational', 'Limited impact', 'Continuation/incremental', 'Basic science question unclear',
-    'Implementation/risk', 'Overlap with existing funding', 'Overlap with a recent Keck award', 'Other']);
+    'Too applied or translational', 'Limited impact or incremental', 'Continuation/incremental', 'Unclear basic science question',
+    'Feasibility', 'Overlap with existing funding', 'Overlap with a recent Keck award', 'Other']);
   expect(screen.queryByRole('textbox')).toBeNull();
   fireEvent.change(screen.getByRole('combobox', { name: 'Reason' }), { target: { value: String(OTHER_TRIAGE_REASON) } });
   expect(props.onReasonChange).toHaveBeenCalledWith(OTHER_TRIAGE_REASON);
