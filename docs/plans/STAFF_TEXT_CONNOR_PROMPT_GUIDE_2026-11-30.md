@@ -2,6 +2,8 @@
 
 Owner: Justin. For: Connor. Background: `docs/plans/STAFF_TEXT_FORMATTING_PLAN_2026-11-30.md`.
 
+The November 30 blocks below are the original proposal. For the narrower, tested candidate, use the December 2 section at the end.
+
 ## What changed in the Workbench
 
 Staff can now format four request fields in the Workbench with bold, italic,
@@ -132,3 +134,29 @@ the Workbench (Overview, "Summary for the Program Chairs"). Species names
 should be italic, isotopes superscript and investigator names underlined.
 Justin can also run `scripts/probe-staff-text-values.cjs <test request>` to
 see the exact stored text.
+
+## December 2 tested candidate (unpublished)
+
+Replace the single “Plain text only” writing-rule bullet in the four Admin prompt bodies with this text. Retain the existing system prompts and response contracts.
+
+```text
+Apply these formatting rules only to the narrative text you return. Keep the required response structure and any insufficient-material response exactly as specified.
+- Use *italics* for scientific names or terms conventionally written in italics.
+- When writing scientific notation, use carets for superscripts (for example, ^3^He or Ca^2+^) and tildes for subscripts (for example, H~2~O). For a charge consisting only of a sign, use plain text (ThF+). Keep ordinary names such as helium-3 and P450 in ordinary text.
+- Put markers directly against the text they enclose. Spaces within a multiword name are valid. Keep each marked span on one line.
+- Use no headings, bold, standalone lists, links or HTML. Follow the existing paragraph and sentence rules.
+```
+
+Append this line for Executive Summary, Methodology and Personnel (the three JSON responses):
+
+```text
+On insufficient material return the specified JSON object alone, with no explanation before or after it.
+```
+
+Append this additional line for Personnel:
+
+```text
+Underline each investigator's full name at first mention with ++Full Name++. Leave later surname-only mentions unmarked. Follow the existing roster, name, role, rank and institution rules.
+```
+
+The independently published Rationale v2 budget is 8,192 tokens. Admin readback confirmed identical v1/v2 system and body text. Session 706 tested these candidate edits locally with the Workbench renderer. Production flow selection and writeback still need a disposable end-to-end check.
