@@ -131,6 +131,44 @@ test('sliding a card Below the line asks for a reason first; Cancel leaves it wh
   expect(posts()).toEqual([{ cycleCode: 'J27', action: 'move', requestId: 'id-1', from: 'bubble', to: 'below', reason: 682090004, notes: undefined }]);
 });
 
+test('a card dropped Below the line waits there for its reason; Cancel sends it back', async () => {
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 1');
+  await slide('id-1', 'below|Chemistry');
+  expect(screen.getByRole('heading', { name: /Below the line \(2\)/ })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: /Bubble \(0\)/ })).toBeInTheDocument();
+  expect(screen.getByRole('combobox', { name: 'Triage reason' })).toHaveFocus();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByRole('heading', { name: /Bubble \(1\)/ })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Close this meeting' })).toBeEnabled();
+});
+
+test('a refresh that finishes mid-drag is held until the drag ends', async () => {
+  jest.useFakeTimers();
+  try {
+    let release;
+    let gets = 0;
+    requestEnvelope.mockImplementation((url) => {
+      if (url.includes('versionOnly')) return Promise.resolve(ok({ version: '2::' }));
+      gets += 1;
+      if (gets === 2) return new Promise((resolve) => { release = () => resolve(ok(state({ version: '2::', rows: [...state().rows, row(4, { band: 'bubble' })] }))); });
+      return Promise.resolve(ok(gets === 1 ? state() : state({ version: '2::', rows: [...state().rows, row(4, { band: 'bubble' })] })));
+    });
+    render(<TriageMeeting cycleCode="J27" />);
+    await act(async () => {});
+    expect(screen.getByText('Proposal 1')).toBeInTheDocument();
+    await act(async () => { jest.advanceTimersByTime(5000); });
+    act(() => mockDnd.onDragStart({ draggableId: 'id-1' }));
+    await act(async () => { release(); });
+    expect(screen.queryByText('Proposal 4')).not.toBeInTheDocument();
+    await act(async () => mockDnd.onDragEnd({ draggableId: 'id-1', destination: null }));
+    expect(screen.getByText('Proposal 4')).toBeInTheDocument();
+    expect(gets).toBe(3);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 test('a drop in the same band or outside any band changes nothing', async () => {
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 1');

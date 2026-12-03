@@ -62,7 +62,7 @@ function ReasonPicker({ reasons, notesMaxLength, initialReason, initialNotes, on
     <div className="mt-2 flex flex-wrap items-end gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
       <label className="flex flex-col gap-1 text-sm font-medium text-gray-700">
         Triage reason
-        <select value={reason} onChange={(e) => setReason(e.target.value === '' ? '' : Number(e.target.value))}
+        <select autoFocus value={reason} onChange={(e) => setReason(e.target.value === '' ? '' : Number(e.target.value))}
           className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-normal">
           <option value="">Choose a reason</option>
           {reasons.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
@@ -142,7 +142,7 @@ function Row({ row, isDriver, reasonLabel, picking, onMove, onPick, pickerProps,
           </select>
         )}
       </div>
-      {picking && row.band !== 'below' && <ReasonPicker {...pickerProps}
+      {picking && <ReasonPicker {...pickerProps}
         initialReason={row.recommendedReason} initialNotes={row.recommendedNotes} />}
     </>
   );
@@ -180,7 +180,7 @@ function CardList({ droppableId, rows, isDriver, busy, dragFrom, reduced, render
             </Draggable>
           ))}
           {drop.placeholder}
-          {!rows.length && empty}
+          {!rows.length && empty && <li>{empty}</li>}
         </ul>
       )}
     </Droppable>
@@ -317,6 +317,8 @@ export default function TriageMeeting({ cycleCode }) {
   const [dragFrom, setDragFrom] = useState(null);
   const [reduced, setReduced] = useState(false);
   const dragStart = useRef(null);
+  // A load that finishes mid-drag is dropped and redone when the drag ends.
+  const reloadAfterDrag = useRef(false);
   const versionRef = useRef(null);
   const loadSeq = useRef(0);
   const loading = useRef(false);
@@ -329,6 +331,7 @@ export default function TriageMeeting({ cycleCode }) {
       .catch(() => ({ ok: false, error: { message: 'The meeting could not be loaded.' } }));
     if (seq !== loadSeq.current) return;
     loading.current = false;
+    if (dragStart.current) { reloadAfterDrag.current = true; return; }
     if (!envelope.ok) { setError(envelope.error?.message || 'The meeting could not be loaded.'); return; }
     setError(null);
     versionRef.current = envelope.data.version;
@@ -372,18 +375,36 @@ export default function TriageMeeting({ cycleCode }) {
   const rows = useMemo(() => state?.rows || [], [state]);
   const shown = useMemo(() => rows.map((r) => (pending[r.requestId] ? { ...r, band: pending[r.requestId] } : r)), [rows, pending]);
   const byBand = useMemo(() => Object.fromEntries(BANDS.map((b) => [b.key, shown.filter((r) => r.band === b.key)])), [shown]);
+  // A proposal that leaves the meeting while its reason is being chosen must not leave the screen locked.
+  useEffect(() => {
+    if (picking && state && !rows.some((r) => r.requestId === picking)) {
+      setPicking(null);
+      setPending((p) => { const next = { ...p }; delete next[picking]; return next; });
+    }
+  }, [picking, rows, state]);
 
   if (error && !state) return <p className="rounded-xl border border-gray-200 bg-white p-5 text-sm text-gray-800" role="alert">{error}</p>;
   if (!state) return <p className="text-sm text-gray-600" role="status">Loading…</p>;
 
   // A read-only Preview shows the meeting without controls (the route refuses its POSTs).
   const isDriver = state.isDriver && !state.readOnly;
+  const clearPending = (requestId) => setPending((p) => { const next = { ...p }; delete next[requestId]; return next; });
   const move = async (row, to, reason, notes) => {
+    // `from` is the band the server has, not the one shown while a reason is chosen.
+    const from = rows.find((r) => r.requestId === row.requestId)?.band || row.band;
     setPending((p) => ({ ...p, [row.requestId]: to }));
-    const ok = await post({ action: 'move', requestId: row.requestId, from: row.band, to, reason, notes });
-    setPending((p) => { const next = { ...p }; delete next[row.requestId]; return next; });
+    const ok = await post({ action: 'move', requestId: row.requestId, from, to, reason, notes });
+    clearPending(row.requestId);
     if (ok) setPicking(null);
   };
+  // A card headed Below the line waits there, with the reason picker open, until saved or cancelled.
+  const pickReason = (row) => {
+    setPending((p) => ({ ...p, [row.requestId]: 'below' }));
+    setPicking(row.requestId);
+  };
+  const cancelPick = () => { if (picking) clearPending(picking); setPicking(null); };
+  // No new move while one is saving or a reason is being chosen.
+  const locked = busy || picking !== null || Object.keys(pending).length > 0;
   const onDragStart = ({ draggableId }) => {
     const band = shown.find((r) => r.requestId === draggableId)?.band || null;
     dragStart.current = { band };
@@ -393,18 +414,19 @@ export default function TriageMeeting({ cycleCode }) {
     const startBand = dragStart.current?.band;
     dragStart.current = null;
     setDragFrom(null);
-    const target = isDriver && !busy ? dropMove(result, startBand, shown) : null;
+    if (reloadAfterDrag.current) { reloadAfterDrag.current = false; load(); }
+    const target = isDriver && !locked ? dropMove(result, startBand, shown) : null;
     if (!target) return;
-    if (target.to === 'below') setPicking(target.row.requestId);
+    if (target.to === 'below') pickReason(target.row);
     else move(target.row, target.to);
   };
   const renderRow = (row, handleProps) => (
-    <Row row={row} isDriver={isDriver} reasonLabel={reasonLabel} busy={busy} handleProps={handleProps}
+    <Row row={row} isDriver={isDriver} reasonLabel={reasonLabel} busy={locked} handleProps={handleProps}
       picking={picking === row.requestId}
       onMove={(r, to) => move(r, to)}
-      onPick={(r) => setPicking(r.requestId)}
+      onPick={pickReason}
       pickerProps={{ reasons: state.reasons, notesMaxLength: state.notesMaxLength, busy,
-        onCancel: () => setPicking(null),
+        onCancel: cancelPick,
         onSave: (reason, notes) => move(row, 'below', reason, notes) }} />
   );
   const noProposals = <p className="mt-2 text-sm text-gray-600">No proposals.</p>;
@@ -428,7 +450,7 @@ export default function TriageMeeting({ cycleCode }) {
           <input type="checkbox" className="rounded border-gray-300" checked={bubbleAndBelow} onChange={(e) => setBubbleAndBelow(e.target.checked)} />
           Bubble and Below only
         </label>
-        {isDriver && !closing && <button type="button" className={PRIMARY} disabled={busy || picking !== null || Object.keys(pending).length > 0}
+        {isDriver && !closing && <button type="button" className={PRIMARY} disabled={locked}
           onClick={() => setClosing(true)}>Close this meeting</button>}
       </div>
       {error && <p className="mb-3 text-sm text-amber-800" role="status">{error} Showing the last loaded state.</p>}
@@ -459,19 +481,19 @@ export default function TriageMeeting({ cycleCode }) {
             </header>
             {collapsed && isDriver && (
               <div className="mt-3">
-                <CardList droppableId={`${band.key}|`} rows={[]} isDriver busy={busy} dragFrom={dragFrom} reduced={reduced} renderRow={renderRow}
+                <CardList droppableId={`${band.key}|`} rows={[]} isDriver busy={locked} dragFrom={dragFrom} reduced={reduced} renderRow={renderRow}
                   empty={<p className="rounded-lg border border-dashed border-gray-300 px-3 py-2 text-sm text-gray-600">Drop a card here to move it Above the line.</p>} />
               </div>
             )}
             {!collapsed && groupRows(bandRows, groupBy).map(([group, groupRowsList]) => (
               <div key={group} className="mt-3">
                 <h3 className="mb-2 text-sm font-semibold text-gray-700">{group}</h3>
-                <CardList droppableId={`${band.key}|${group}`} rows={groupRowsList} isDriver={isDriver} busy={busy}
+                <CardList droppableId={`${band.key}|${group}`} rows={groupRowsList} isDriver={isDriver} busy={locked}
                   dragFrom={dragFrom} reduced={reduced} renderRow={renderRow} empty={null} />
               </div>
             ))}
             {!collapsed && bandRows.length === 0 && (isDriver
-              ? <div className="mt-3"><CardList droppableId={`${band.key}|`} rows={[]} isDriver busy={busy} dragFrom={dragFrom} reduced={reduced}
+              ? <div className="mt-3"><CardList droppableId={`${band.key}|`} rows={[]} isDriver busy={locked} dragFrom={dragFrom} reduced={reduced}
                   renderRow={renderRow} empty={<p className="px-3 py-2 text-sm text-gray-600">No proposals. Drop a card here.</p>} /></div>
               : noProposals)}
           </section>

@@ -211,10 +211,16 @@ As built (`shared/components/workbench/TriageMeeting.js`): every band, and
 every group within it, is a drop target; only the band matters, since order
 within a band is not stored. A drop in the card's own band, or outside any
 band, does nothing. Collapsed Above the line shows a drop zone; an empty band
-accepts drops. A card dropped Below the line stays where it was with the reason
-picker open; Cancel leaves it there. A saved move shows the card in its new band
-at once, while the save runs. Polling pauses during a drag, and a drop is
-ignored if the card's band changed meanwhile. Each card also has a "Move to"
-menu, the keyboard path (Proposal Ranking's equivalent is its "Change
-position" dialog). Close this meeting is disabled while a reason is being
-chosen or a move is saving. Viewers get plain cards with no drag handles.
+accepts drops. A card sent Below the line (by drop or menu) waits there with
+the reason picker open and focused; nothing is saved until the reason is, and
+Cancel sends the card back. A saving move shows the card in its new band at
+once. No poll starts during a drag, and a refresh that finishes mid-drag is held
+and redone when the drag ends; a drop is ignored if the card's band changed
+meanwhile. Each card also has a "Move to" menu, the keyboard path (Proposal
+Ranking's equivalent is its "Change position" dialog). While a move is saving
+or a reason is being chosen, no other card moves and Close this meeting is
+disabled. Viewers get plain cards with no drag handles.
+
+Not yet tried with a real mouse: a Preview deployment that reads Production is
+read-only (`lib/services/workbench/preview-read-only.js`), so the first real
+drag happens on `main`, on test requests.
