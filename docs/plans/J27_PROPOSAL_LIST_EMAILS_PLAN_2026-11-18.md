@@ -71,7 +71,7 @@ Decisions 6, 11 and 13 above are edited to match.
 | 18 | No roster chair marker; the list-type picker is not remembered. |
 | 19 | `/proposal-lists` stays open to all staff with Request Workbench access; it is not narrowed to the CSO (owner, 2026-11-20). |
 | 20 | (owner, 2026-12-02, Session 708; supersedes the highlight half of decision 16) A tick is a recommendation that the person be consulted. Ticks no longer set highlights: the CSO highlights by hand. `/proposal-lists` shows a view-only collation of the cycle's ticks grouped by Board member or consultant, with each person's email and, per proposal, who ticked it and when, so the CSO can send the emails. Nothing records that an email was sent. |
-| 21 | (owner, 2026-12-03, Session 709, after calling the page "about as bad as you can get from a user's experience": hard to find, too much information, no clear task) `/proposal-lists`, "Share Proposals" in the Tools menu, gets two tabs with one job each: **Board lists** (the list links) and **Advisors to consult** (the collation). Each tab says what to do; test requests sit behind a link; the page remembers the last cycle; the advisor tick panel links to the Advisors tab. Each advisor gets a **Copy email** button whose text lists their recommended proposals, each a no-login link to the staff version. This revises decision 5 for advisor emails only (an advisor gets a few proposals, not a 300-proposal list). The tabs are built; the advisor links are planned below ("Advisor links"). |
+| 21 | (owner, 2026-12-03, Session 709, after calling the page "about as bad as you can get from a user's experience": hard to find, too much information, no clear task) `/proposal-lists`, "Share Proposals" in the Tools menu, gets two tabs with one job each: **Board lists** (the list links) and **Advisors to consult** (the collation). Each tab says what to do; test requests sit behind a link; the page remembers the last cycle; the advisor tick panel links to the Advisors tab. Each advisor gets a **Copy email** button whose text lists their recommended proposals, each a no-login link to the staff version. This revises decision 5 for advisor emails only (an advisor gets a few proposals, not a 300-proposal list). The tabs are built; the advisor links are built on a branch, not merged ("Advisor links" below). |
 
 ## Advisor picks and scored-only lists [LIVE]
 
@@ -108,9 +108,22 @@ Merged to `main` in PR #654 (merge `8819feb62`) and deployed to Production on 20
   proposal's tick panel, and use "Show test requests" to find the ticks (on 1003528 and 1003545 as of
   2026-12-03, per the probe; not on 1003542 as an earlier handoff said).
 
-## Advisor links [PLANNED] (decision 21)
+## Advisor links [BUILT on branch `claude/advisor-links`, not merged] (decision 21)
 
-Not built. To be reviewed before any code.
+**Build status (Session 709, 2026-12-03).** Built on `claude/advisor-links` to the revised
+mechanism below; not on `main`. Before the merge the owner applies migration 117
+(`node scripts/apply-migrations.js`), because the untick statement writes the new table.
+Pieces: migration `117_advisor_proposal_links.sql`; `lib/services/proposal-lists/advisor-link-store.js`
+and `advisor-link-service.js`; `lib/external/verify-advisor-proposal-token.js`;
+`pages/api/external/advisor-proposal/[token].js`; the `advisor-email`/`advisor-revoke` actions and the
+`?advisorLinks=1` read on `/api/workbench/proposal-lists`; Copy email and Switch off on the Advisors
+to consult tab; `setPick` untick revokes in the same statement (Atlas: `docs/atlas/postgres-proposal-list-links.md`).
+Differences from the text below: an email line is the request number and title, with no institution
+(the collation does not read it, and a short line reads better in Outlook); a test link is addressed to,
+and keyed by, the signed-in staff member; the tab lists links still open for anyone no longer shown
+(for example, taken off the roster) so they can be switched off. Tests: `tests/unit/advisor-proposal-links.test.js`
+and `tests/unit/proposal-lists-view.test.js`. First Production check after the merge: tick an advisor on a test
+request, Copy email under Test requests, open a link, untick, and confirm the link stops opening.
 
 **What the CSO gets.** In the Advisors to consult tab, each advisor with an
 email on the roster has a **Copy email** button. It copies text ready to paste
@@ -137,7 +150,7 @@ findings, checked against the code:
   reads before it locks, so concurrent copies could commit a different
   membership than the clipboard shows.
 
-**Revised mechanism [PLANNED; owner approved one link per proposal,
+**Revised mechanism [BUILT on branch; owner approved one link per proposal,
 2026-12-03 Session 709]: one link per advisor and proposal, separate from the
 Board lists.**
 - **New table** (one migration, next free number claimed off `main` at build

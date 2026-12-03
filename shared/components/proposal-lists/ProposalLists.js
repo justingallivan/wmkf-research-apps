@@ -205,29 +205,165 @@ function ListEditor({ linkId, onChanged }) {
   );
 }
 
+/** A YYYY-MM-DD date as "June 9, 2027" (no time zone shift). */
+function formatDateOnly(day) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day || '')) return null;
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+}
+
 /**
- * View-only collation of advisor picks for one cycle, grouped by Board member
- * or consultant. Its own read and error, so a failed collation never hides the
- * lists. Only the newest read for the current cycle may paint.
+ * The email text for one advisor, from what the server committed: one line
+ * and one link per proposal. A proposal whose staff version is not in
+ * SharePoint yet says so.
+ */
+export function buildAdvisorEmailText(prepared) {
+  const count = prepared.proposals.length;
+  const until = formatDateOnly(prepared.meetingDate);
+  const lines = [
+    `To: ${prepared.advisor.email}`,
+    '',
+    `Dear ${prepared.advisor.name},`,
+    '',
+    `Program staff at the W. M. Keck Foundation recommended that you look at the following ${count === 1 ? 'proposal' : `${count} proposals`} from the ${prepared.cycleCode} cycle.`
+      + ` Each link opens one proposal; no login is needed.${until ? ` The links work through ${until}.` : ''} Please do not forward them.`,
+    '',
+  ];
+  for (const proposal of prepared.proposals) {
+    lines.push(`${proposal.requestNumber}  ${proposal.title}${proposal.staffVersionReady === false ? ' (available here soon)' : ''}`);
+    lines.push(proposal.url);
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+
+function AdvisorActions({ advisor, cycle, kind, liveCount, onChanged }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [result, setResult] = useState(null);
+  const [confirmOff, setConfirmOff] = useState(false);
+  const canEmail = advisor.onRoster && (kind === 'test' || Boolean(advisor.email));
+
+  const copyEmail = async () => {
+    setBusy(true);
+    setError(null);
+    setResult(null);
+    try {
+      const prepared = await requestJson(API, { method: 'POST', body: { action: 'advisor-email', cycle, kind, rosterId: advisor.rosterId } });
+      const text = buildAdvisorEmailText(prepared);
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+      setResult({ text, copied, notReady: prepared.proposals.filter((p) => p.staffVersionReady === false).map((p) => p.requestNumber), skipped: prepared.skipped || [] });
+      onChanged();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const switchOff = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await requestJson(API, { method: 'POST', body: { action: 'advisor-revoke', cycle, kind, rosterId: advisor.rosterId } });
+      setConfirmOff(false);
+      setResult(null);
+      onChanged();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-2 space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {canEmail && (
+          <Button size="sm" loading={busy} onClick={copyEmail}>Copy email</Button>
+        )}
+        {liveCount > 0 && (
+          <>
+            <span className="text-xs text-gray-600">{liveCount} live link{liveCount === 1 ? '' : 's'}</span>
+            <Button variant="link" disabled={busy} onClick={() => setConfirmOff(true)}>Switch off links</Button>
+          </>
+        )}
+      </div>
+      {kind === 'test' && canEmail && <p className="text-xs text-gray-500">A test email is addressed to you, not to the advisor.</p>}
+      {confirmOff && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <p>Switch off {advisor.name}’s links? Every proposal link already sent to them stops opening. Copy email makes new links.</p>
+          <div className="mt-2 flex gap-2">
+            <Button variant="danger" size="sm" loading={busy} onClick={switchOff}>Switch off links</Button>
+            <Button variant="secondary" size="sm" onClick={() => setConfirmOff(false)}>Keep links</Button>
+          </div>
+        </div>
+      )}
+      {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
+      {result && (
+        <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm text-gray-800" role="status">
+          {result.copied
+            ? <p>Email copied. Paste it into a new message in Outlook.</p>
+            : <p>The links are ready, but the text could not be copied automatically. Select it below and copy it.</p>}
+          {result.notReady.length > 0 && (
+            <p className="mt-1 text-amber-800">Not available yet (no staff version): {result.notReady.join(', ')}. Its link will work once the staff version is saved.</p>
+          )}
+          {result.skipped.length > 0 && <p className="mt-1 text-amber-800">Left out, no usable request number: {result.skipped.join(', ')}.</p>}
+          {!result.copied && (
+            <textarea readOnly value={result.text} rows={10} aria-label={`Email text for ${advisor.name}`}
+              className="mt-2 w-full rounded border border-gray-300 p-2 font-mono text-xs" onFocus={(e) => e.target.select()} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Advisor picks for one cycle, grouped by Board member or consultant, with
+ * Copy email (one no-login link per proposal, created or reused by the
+ * server) and Switch off. Its own reads and error, so a failed collation never
+ * hides the lists. Mounted keyed by cycle and list type.
  */
 export function AdvisorPickCollation({ cycle, kind = 'ordinary' }) {
   const [collation, setCollation] = useState(null);
   const [error, setError] = useState(null);
+  const [counts, setCounts] = useState({});
+  const [names, setNames] = useState({});
+  const countsSeq = useRef(0);
+  const loadCounts = useCallback(async (signal) => {
+    const seq = ++countsSeq.current;
+    try {
+      const data = await requestJson(`${API}?advisorLinks=1&cycle=${encodeURIComponent(cycle)}&kind=${encodeURIComponent(kind)}`, { signal });
+      if (seq === countsSeq.current) {
+        setCounts(data.counts || {});
+        setNames(data.names || {});
+      }
+    } catch {
+      // Counts are a convenience: without them the tab still copies emails.
+    }
+  }, [cycle, kind]);
   useEffect(() => {
     if (!cycle) return undefined;
-    // Mounted keyed by cycle and list type, so a change starts from empty state.
     const controller = new AbortController();
     requestJson(`${API}?advisorPicks=1&cycle=${encodeURIComponent(cycle)}&kind=${encodeURIComponent(kind)}`, { signal: controller.signal })
       .then((data) => { if (!controller.signal.aborted) setCollation(data.collation); })
       .catch((e) => { if (e?.name !== 'AbortError' && !controller.signal.aborted) setError(e.message); });
+    loadCounts(controller.signal);
     return () => controller.abort();
-  }, [cycle, kind]);
+  }, [cycle, kind, loadCounts]);
 
   return (
     <Card hover={false}>
       <p className="text-sm text-gray-700">
         Program staff recommended that each person below look at these {cycle} proposals.
-        Email each person their proposals. Nothing here contacts anyone.
+        Press Copy email, then paste it into a new Outlook message to that person. Each proposal gets its own link,
+        which opens only that proposal, needs no login, and works through the Board meeting. Nothing here sends anything.
       </p>
       {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
       {!error && !collation && <p className="mt-3 text-sm text-gray-500">Loading…</p>}
@@ -256,10 +392,32 @@ export function AdvisorPickCollation({ cycle, kind = 'ordinary' }) {
                   </li>
                 ))}
               </ul>
+              <AdvisorActions advisor={advisor} cycle={cycle} kind={kind} liveCount={counts[advisor.rosterId] || 0}
+                onChanged={() => loadCounts()} />
             </li>
           ))}
         </ul>
       )}
+      {collation && (() => {
+        // Links still open for someone not listed above (for example, taken off the roster), so they can be switched off.
+        const listed = new Set(collation.advisors.map((advisor) => advisor.rosterId).filter(Boolean));
+        const unlisted = Object.keys(counts).map(Number).filter((id) => counts[id] > 0 && !listed.has(id));
+        if (!unlisted.length) return null;
+        return (
+          <div className="mt-4 border-t border-gray-100 pt-3">
+            <p className="text-sm font-medium text-gray-900">Links still open for people not listed above</p>
+            <ul className="mt-1 divide-y divide-gray-100">
+              {unlisted.map((id) => (
+                <li key={id} className="py-2">
+                  <p className="text-sm text-gray-800">{names[id] || 'Unknown advisor'}</p>
+                  <AdvisorActions advisor={{ rosterId: id, name: names[id] || 'this person', onRoster: false }} cycle={cycle} kind={kind}
+                    liveCount={counts[id]} onChanged={() => loadCounts()} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })()}
       {collation?.picksHidden > 0 && (
         <p className="mt-3 text-xs text-gray-500">
           {collation.picksHidden} tick{collation.picksHidden === 1 ? '' : 's'} not shown: {kind === 'test' ? 'not on test requests' : 'on test requests or requests that could not be classified'}.
