@@ -130,7 +130,7 @@ decide (Session 706)".
 |---|---|---|
 | J27 triage (D83) | `docs/plans/J27_ALIGNMENT_LOG_2026-10-24.md` D83 | Slice 1 live; slice 2 next |
 | Advisor picks / Board feedback | `docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md` | Live and verified |
-| Staff text formatting | `docs/plans/STAFF_TEXT_FORMATTING_PLAN_2026-11-30.md` | Step 5 remainder |
+| Staff text formatting | [Tested wording and results](docs/plans/STAFF_TEXT_CONNOR_PROMPT_GUIDE_2026-11-30.md#december-2-tested-candidate-unpublished) | Rationale v2 budget live; formatting unpublished. Disposable flow test and step 5 remainder pending. |
 | Find contact ownership / J27 pilot (Codex) | branch `codex/pre-j27-find-pdf-readiness` | Owner decision |
 | J27 self-service contact (Codex) | worktree `outputs/j27-staff-release` | Check with Codex first |
 | Discipline editor (Claude) | branch `claude/discipline-editor-on-main` | Connor's privilege |
