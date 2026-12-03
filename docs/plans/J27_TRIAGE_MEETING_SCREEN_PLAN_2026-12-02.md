@@ -167,6 +167,13 @@ checks exact live labels (`not-scored-reason-service.js:31-32`), the code
 accepts either the old or the new label for those four until the rename is
 verified, then the old labels are removed.
 
+**Done 2026-12-02 (Session 708):** the owner ran the rename (dry run, then
+`--execute`; published and read back). The rename ran before the label code was
+on `main`, so for one deploy cycle Production's Not Scored and Assessment
+editors showed those four reasons as unavailable; the label commit was
+cherry-picked to `main` (`3e4dadfef`, Vercel deploy succeeded). The old labels
+were then removed on this branch.
+
 ## Route and security
 
 `/api/workbench/triage-meeting` (GET state; POST `take-over`, `move`,
