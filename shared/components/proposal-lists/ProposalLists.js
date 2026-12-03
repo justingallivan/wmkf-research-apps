@@ -3,7 +3,9 @@
  * (docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md).
  *
  * Staff choose a cycle, give a Board member a personal list link, choose the
- * proposals to highlight for that person, and copy or preview the link. A
+ * proposals to highlight for that person, and copy or preview the link. The
+ * page also collates advisor picks by Board member or consultant, view only,
+ * for the CSO to send by email. A
  * `test` list holds Factory test requests only and always belongs to the
  * signed-in staff member. Every mutation is re-checked by the server; this
  * page only mirrors those rules.
@@ -188,6 +190,73 @@ function ListEditor({ linkId, onChanged }) {
   );
 }
 
+/**
+ * View-only collation of advisor picks for one cycle, grouped by Board member
+ * or consultant. Its own read and error, so a failed collation never hides the
+ * lists. Only the newest read for the current cycle may paint.
+ */
+export function AdvisorPickCollation({ cycle }) {
+  const [collation, setCollation] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    if (!cycle) return undefined;
+    // Mounted keyed by cycle, so a cycle change starts from empty state.
+    const controller = new AbortController();
+    requestJson(`${API}?advisorPicks=1&cycle=${encodeURIComponent(cycle)}`, { signal: controller.signal })
+      .then((data) => { if (!controller.signal.aborted) setCollation(data.collation); })
+      .catch((e) => { if (e?.name !== 'AbortError' && !controller.signal.aborted) setError(e.message); });
+    return () => controller.abort();
+  }, [cycle]);
+
+  return (
+    <Card hover={false}>
+      <h2 className="text-base font-semibold text-gray-900">Advisors recommended to consult in {cycle}</h2>
+      <p className="mt-1 text-sm text-gray-600">
+        Proposals staff ticked for each Board member or consultant, to send by email. Nothing here contacts anyone or records that an email was sent.
+      </p>
+      {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
+      {!error && !collation && <p className="mt-3 text-sm text-gray-500">Loading…</p>}
+      {collation && collation.advisors.length === 0 && (
+        <p className="mt-3 text-sm text-gray-600">No proposals in {cycle} have an advisor ticked.</p>
+      )}
+      {collation && collation.advisors.length > 0 && (
+        <ul className="mt-3 divide-y divide-gray-100">
+          {collation.advisors.map((advisor) => (
+            <li key={advisor.key} className="py-3">
+              <p className="font-medium text-gray-900">
+                {advisor.name}
+                {advisor.roleType && <span className="ml-2 text-sm font-normal text-gray-600">{advisor.roleType === 'Board' ? 'Board member' : 'Consultant'}</span>}
+              </p>
+              {advisor.onRoster && (
+                <p className="text-sm text-gray-600">
+                  {advisor.email ? <a className="text-blue-700 underline" href={`mailto:${advisor.email}`}>{advisor.email}</a> : 'No email on the roster'}
+                </p>
+              )}
+              <ul className="mt-2 space-y-1">
+                {advisor.proposals.map((proposal) => (
+                  <li key={proposal.requestId} className="text-sm text-gray-800">
+                    <a className="font-medium text-blue-700 underline" href={`/workbench/${proposal.requestId}?tab=overview&n=${proposal.requestNumber}`}>{proposal.requestNumber}</a>
+                    {' '}{proposal.title}
+                    {proposal.phaseIStatus && <span className="text-gray-600"> · {proposal.phaseIStatus}</span>}
+                    <span className="block text-xs text-gray-500">
+                      Ticked{proposal.pickedBy ? ` by ${proposal.pickedBy}` : ''}{proposal.pickedAt ? ` on ${formatDay(proposal.pickedAt)}` : ''}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+      {collation?.testPicksHidden > 0 && (
+        <p className="mt-3 text-xs text-gray-500">
+          {collation.testPicksHidden} tick{collation.testPicksHidden === 1 ? '' : 's'} on test requests not shown.
+        </p>
+      )}
+    </Card>
+  );
+}
+
 export default function ProposalLists() {
   const router = useRouter();
   const cycles = useMemo(() => conventionalCycles(), []);
@@ -269,7 +338,7 @@ export default function ProposalLists() {
       <Card hover={false}>
         <p className="text-sm text-gray-700">
           Give a Board member a personal link to a page listing every scored proposal in a cycle.
-          Proposals staff ticked for that person during Scoring start out highlighted.
+          Choose the proposals to highlight for each person by hand.
           Each title opens that proposal’s staff version. No login is needed, so treat a link like the proposals themselves.
         </p>
         <div className="mt-4 flex flex-wrap items-end gap-4">
@@ -427,6 +496,7 @@ export default function ProposalLists() {
         </>
       )}
       {cycle && !overview && !error && <p className="text-sm text-gray-500">Loading…</p>}
+      {cycle && <AdvisorPickCollation key={cycle} cycle={cycle} />}
     </div>
   );
 }

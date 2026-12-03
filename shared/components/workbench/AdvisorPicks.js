@@ -7,8 +7,9 @@ const endpoint = '/api/workbench/proposal-lists';
  * Advisor picks at any stage (owner decisions 2026-11-19; D83 (11), 2026-12-01):
  * any staff member ticks the Board members and consultants they recommend be
  * consulted on this proposal (a recommendation, not a record that anyone was
- * asked), which records who ticked and when. A Board member's tick
- * highlights the proposal on their proposal list. Each tick saves on its own.
+ * asked), which records who ticked and when. Ticks are collated per advisor
+ * on /proposal-lists for the CSO, who sends the emails; they do not highlight
+ * proposal lists (owner, 2026-12-02). Each tick saves on its own.
  * The section is hidden where proposal lists are off (503). A read-only
  * Preview deployment shows the ticks disabled (the server refuses them too).
  * Mounted keyed by request ID, so a request change remounts it.
@@ -57,7 +58,7 @@ export default function AdvisorPicks({ requestId }) {
   ] : [];
   return <section aria-label="Advisors recommended to consult" className="mt-4 border-t pt-4">
     <h3 className="text-lg font-semibold">Advisors recommended to consult</h3>
-    <p className="text-sm text-gray-600">Tick a Board member or consultant you recommend consulting on this proposal. Ticking does not contact them. A ticked proposal is highlighted on that Board member’s proposal list; the CSO sends the proposal by email.</p>
+    <p className="text-sm text-gray-600">Tick a Board member or consultant you recommend consulting on this proposal. Ticking does not contact them. The CSO sees the ticks on the Proposal lists page and sends the proposals by email.</p>
     {!state && !error && <p role="status" className="mt-2 text-sm">Loading advisors…</p>}
     {state && !advisorList.length && <p className="mt-2 text-sm text-gray-600">No Board members or consultants are offered.</p>}
     {groups.filter(([, advisors]) => advisors.length).map(([label, advisors]) => (

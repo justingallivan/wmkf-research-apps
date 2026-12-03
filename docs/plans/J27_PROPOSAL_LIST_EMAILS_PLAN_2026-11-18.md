@@ -3,7 +3,7 @@ title: J27 proposal lists for Program Chairs and Board experts
 domain: workbench
 kind: plan
 status: active
-summary: "Personal no-login pages listing the scored J27 proposals for Program Chairs and Board members, with highlighted proposals on top and a link to each proposal's staff version. Production-live with keyword sections; the CSO pastes each link into their own email. Advisor picks during Scoring (which pre-fill highlights) and scored-only membership are live (PR #654). For J27 and later, membership uses the Grant program, not the Program field."
+summary: "Personal no-login pages listing the scored J27 proposals for Program Chairs and Board members, with highlighted proposals on top and a link to each proposal's staff version. Production-live with keyword sections; the CSO pastes each link into their own email. Advisor picks and scored-only membership are live (PR #654); picks pre-fill highlights on main today, and a branch replaces that with a per-advisor collation for the CSO (decision 20). For J27 and later, membership uses the Grant program, not the Program field."
 canonical: false
 cataloged: 2026-11-18
 last_verified: 2026-11-19
@@ -66,10 +66,11 @@ Decisions 6, 11 and 13 above are edited to match.
 | # | Decision |
 |---|---|
 | 15 | A list holds only the scored proposals (about 50), not every submission. The Chairs get the titles of all submissions in advance by another route. Lists go out after Scoring and before finalists are selected. Everyone with a link can still open every proposal **on their list**. |
-| 16 | During Scoring, any staff member with Workbench access ticks the Chairs and Board members who should see a scored proposal ("advisor picks"). Those ticks set the highlights on that person's list, so the CSO does not highlight by hand. PDs are unlikely to change ticks after lists go out, so a tick does not change a list already made, except that a refresh highlights newly listed ticked proposals. |
+| 16 | During Scoring, any staff member with Workbench access ticks the Chairs and Board members who should see a scored proposal ("advisor picks"). Those ticks set the highlights on that person's list, so the CSO does not highlight by hand (superseded by decision 20). PDs are unlikely to change ticks after lists go out, so a tick does not change a list already made, except that a refresh highlights newly listed ticked proposals. |
 | 17 | The CSO sends each link by pasting it into their own email. The app sends nothing. |
 | 18 | No roster chair marker; the list-type picker is not remembered. |
 | 19 | `/proposal-lists` stays open to all staff with Request Workbench access; it is not narrowed to the CSO (owner, 2026-11-20). |
+| 20 | (owner, 2026-12-02, Session 708; supersedes the highlight half of decision 16) A tick is a recommendation that the person be consulted. Ticks no longer set highlights: the CSO highlights by hand. `/proposal-lists` shows a view-only collation of the cycle's ticks grouped by Board member or consultant, with each person's email and, per proposal, who ticked it and when, so the CSO can send the emails. Nothing records that an email was sent. |
 
 ## Advisor picks and scored-only lists [LIVE]
 
@@ -94,6 +95,7 @@ Merged to `main` in PR #654 (merge `8819feb62`) and deployed to Production on 20
   them. A **test** list highlights a test proposal ticked for anyone, so the whole path
   can be checked on test requests without a real Board list. A refresh keeps the marks
   on proposals already listed and highlights newly listed ones from their ticks.
+- **[On branch `claude/advisor-picks-collation`, not merged (owner decisions 2026-12-02, Session 708)]:** ticks no longer pre-highlight a new list or a refresh (ordinary or test); existing lists keep the highlights they already have. A card on `/proposal-lists`, "Advisors recommended to consult in <cycle>", reads `GET ?advisorPicks=1&cycle=` (`getAdvisorPickCollation`): every pick whose request is linked to the chosen cycle, grouped by advisor (Board members, then consultants, then "No longer on the roster"), with the roster email, the request number, title and current Phase I status, and who ticked it and when. Picks on Factory test requests are left out and counted. View only; it contacts no one.
 - **Ticked-for note (staff only):** in the highlight editor on `/proposal-lists`, each
   proposal shows "Ticked for:" and the names of the Board members ticked for it, so
   the CSO can see why a proposal is highlighted (owner, 2026-11-19). The recipient

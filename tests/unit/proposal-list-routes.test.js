@@ -19,6 +19,7 @@ jest.mock('../../lib/services/proposal-lists/list-page-service', () => ({
 jest.mock('../../lib/services/proposal-lists/list-link-service', () => ({
   createProposalList: jest.fn(),
   getAdvisorPicks: jest.fn(),
+  getAdvisorPickCollation: jest.fn(),
   setAdvisorPick: jest.fn(),
   getProposalListDetail: jest.fn(),
   getProposalListOverview: jest.fn(),
@@ -37,6 +38,7 @@ import {
   revokeProposalList,
   setProposalListMarks,
   getAdvisorPicks,
+  getAdvisorPickCollation,
   setAdvisorPick,
 } from '../../lib/services/proposal-lists/list-link-service';
 import { ServiceHttpError } from '../../lib/services/service-http-error';
@@ -108,6 +110,16 @@ describe('staff route', () => {
     expect(setProposalListMarks).toHaveBeenCalledWith(expect.objectContaining({ linkId: LINK_ID, highlightedRequestIds: ['a'], ownInstitutionRequestIds: [] }));
     expect(res.statusCode).toBe(409);
     expect(res.body.code).toBe('proposal_list_marks_not_on_list');
+  });
+
+  test('advisor pick collation: GET by cycle, view only', async () => {
+    getAdvisorPickCollation.mockResolvedValueOnce({ cycleCode: 'J27', advisors: [], testPicksHidden: 0 });
+    const read = mockRes();
+    await staffHandler({ method: 'GET', query: { advisorPicks: '1', cycle: 'J27' } }, read);
+    expect(read.statusCode).toBe(200);
+    expect(read.body).toEqual({ success: true, collation: { cycleCode: 'J27', advisors: [], testPicksHidden: 0 } });
+    expect(getAdvisorPickCollation).toHaveBeenCalledWith({ cycleCode: 'J27' });
+    expect(getProposalListOverview).not.toHaveBeenCalled();
   });
 
   test('advisor picks: GET by request, POST takes the actor from the session', async () => {
