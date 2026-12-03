@@ -196,3 +196,11 @@ About-50 close (Above the line → Scored); about-25 close (Chairs
 recommendation yes/no and the integrity-screen fan-out); final-close rules
 (Bubble empty, every proposal recommended); Staff rationale reminders; where
 reasons for proposals 26–50 are stored.
+
+**Moves: smooth sliding cards instead of arrows** [PLANNED] (owner, 2026-12-02,
+Session 708). Slice 2a moves a proposal between bands with up/down arrow
+buttons. Next time, replace them with the smooth drag-and-slide card mechanism
+the Proposal Ranking app uses (`@hello-pangea/dnd` in
+`shared/components/proposal-ranking/AssessmentWorkflow.js`). The server move
+contract (`moveProposal` with `from`/`to`, the reason prompt when a card lands
+in Below the line, driver-only) stays as it is; only the interaction changes.

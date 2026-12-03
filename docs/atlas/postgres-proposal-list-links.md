@@ -40,7 +40,7 @@ keeps the first row (`ON CONFLICT DO NOTHING`); an untick deletes the row. No
 cleanup: at most one row per request per roster member. **[on `main` 2026-12-01 (merge `c06606bdd`); wave 43 applied to Production 2026-12-01 by the owner (dry run, then execute) and the roster read with the new column verified by the owner-run `scripts/probe-board-advisor-roster.mjs`; Production deployment verified 2026-12-02 (Session 706 signed-in check on test request 1003542).]** Picks are
 open at any stage of a J27-or-later request and cover consultants as well as
 Board members (alignment log D83 (11)); `picked_by`/`picked_at` show who asked
-and when. No row highlights any list; picks feed the staff collation on `/proposal-lists` **[Branch `claude/advisor-picks-collation`, not merged]**.
+and when. No row highlights any list; picks feed the staff collation on `/proposal-lists` **[On `main` 2026-12-02 (Session 708); Production page check pending]**.
 
 `section` is the discipline branch and `subsection` the discipline group of the
 request's keyword (`_wmkf_programareaserved_value`) in the Keywords table
@@ -65,9 +65,9 @@ Staff write through `POST /api/workbench/proposal-lists`
   passes the Workbench discovery predicate, with no Program Director or caller
   scope, and whose Scoring decision is Scored or later. For J27 and later,
   Research is the request's Grant program (`_wmkf_grantprogram_value`), not the
-  Program field. An incomplete read fails the create. Every item starts unhighlighted; advisor picks never seed highlights **[Branch `claude/advisor-picks-collation`, not merged]**.
+  Program field. An incomplete read fails the create. Every item starts unhighlighted; advisor picks never seed highlights **[On `main` 2026-12-02 (Session 708); Production page check pending]**.
 - `rebuild` replaces a live link's items in one transaction and keeps the link,
-  its URL, and the marks on requests that are still listed. A newly listed request starts unhighlighted **[Branch `claude/advisor-picks-collation`, not merged]**.
+  its URL, and the marks on requests that are still listed. A newly listed request starts unhighlighted **[On `main` 2026-12-02 (Session 708); Production page check pending]**.
 - `pick` inserts or deletes one
   `proposal_list_advisor_picks` row (first release: only a Scored J27-or-later
   request and a Board-role roster member) **[on `main` 2026-12-01 (merge `c06606bdd`); wave 43 applied to Production 2026-12-01 by the owner (dry run, then execute) and the roster read with the new column verified by the owner-run `scripts/probe-board-advisor-roster.mjs`; Production deployment verified 2026-12-02 (Session 706 signed-in check on test request 1003542).]** Now: any J27-or-later request; a tick needs an active Board or Consultant
@@ -79,7 +79,7 @@ Staff write through `POST /api/workbench/proposal-lists`
   are best effort: if the picks or roster read fails, the detail (and a `marks`
   or `rebuild` that has already committed) still succeeds, with
   `tickedForUnavailable: true`.
-- **[Branch `claude/advisor-picks-collation`, not merged]** `GET ?advisorPicks=1&cycle=&kind=` reads every `proposal_list_advisor_picks`
+- **[On `main` 2026-12-02 (Session 708); Production page check pending]** `GET ?advisorPicks=1&cycle=&kind=` reads every `proposal_list_advisor_picks`
   row, the picked requests by id (number, title, Phase I status, linked cycle, test markers) and the roster
   directory (names, emails), and returns the cycle's picks for that list type grouped by advisor for the staff collation.
   Read only; the external recipient routes still never read the picks table.
