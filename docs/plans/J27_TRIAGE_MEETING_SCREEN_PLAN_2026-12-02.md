@@ -1,6 +1,6 @@
 # J27 triage meeting screen (slice 2a) — plan (2026-12-02)
 
-Status: **planned, not built.** Owner: Justin. Author: Claude (Session 707).
+Status: **in build** on `claude/j27-triage-meeting` (Session 708). Owner: Justin. Author: Claude (Session 707).
 Branch when built: `claude/j27-triage-meeting`. Decisions: D83 in
 `docs/plans/J27_ALIGNMENT_LOG_2026-10-24.md`, especially (4)–(6), (13)–(15),
 (17)–(19), and (21) below.
@@ -53,7 +53,7 @@ facilitator machinery are not reused; D83 (19) asks for simple).
 
 Rows are the living J27 Research proposals: to be built on the same Dataverse
 selection as the Initial Assessment list (`selectProposalRecords`,
-`dashboard-service.js:346`; reuse to be confirmed in the build) (cycle, Research program scope, readiness), excluding
+`dashboard-service.js:346`; reused through `selectTriageMeetingRecords`) (cycle, Research program scope, readiness), excluding
 `wmkf_phaseistatus` Not Scored. Withdrawn, ineligible, late and lead-PD changes
 therefore follow Dataverse on every read; nothing is copied.
 
@@ -89,7 +89,9 @@ band is no longer X, so two stale screens cannot both apply.
 Driver only. A confirmation lists the Below-the-line proposals. For each, in
 order:
 
-- skip if Dataverse already shows Not Scored with the same reason (re-run safe);
+- skip if Dataverse already shows Not Scored, whatever its reason: a recorded
+  reason is never overwritten (re-run safe; a different reason is logged as
+  skipped with a message);
 - otherwise one staff-attributed, ETag-conditional PATCH of
   `wmkf_phaseistatus` = Not Scored, `wmkf_declinereason`, and
   `wmkf_denialnotes` only for Other — the fields the Not Scored reason writes
