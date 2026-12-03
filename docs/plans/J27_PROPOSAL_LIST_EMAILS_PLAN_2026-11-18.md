@@ -105,7 +105,8 @@ Merged to `main` in PR #654 (merge `8819feb62`) and deployed to Production on 20
   Production test request, choose Test requests on `/proposal-lists`, and check it appears under that
   advisor in the collation card, and that a new test list starts with nothing highlighted. After decision 21: open Share
   Proposals from the Tools menu, check the two tabs, follow "See all advisor recommendations" from a
-  proposal's tick panel, and use "Show test requests" to find the tick on 1003542.
+  proposal's tick panel, and use "Show test requests" to find the ticks (on 1003528 and 1003545 as of
+  2026-12-03, per the probe; not on 1003542 as an earlier handoff said).
 
 ## Advisor links [PLANNED] (decision 21)
 
@@ -167,8 +168,12 @@ Board lists.**
 **Open questions (revised).**
 1. **Staff versions at triage.** Not verified for early J27 picks; the resolver
    answers "not available yet" when SharePoint has no valid staff PDF and
-   "unavailable" on a failed check. To probe on real picks before building; the
-   email marks a proposal whose staff version is not ready.
+   "unavailable" on a failed check. The email marks a proposal whose staff
+   version is not ready. Probe 2026-12-03 (owner-run
+   `scripts/probe-advisor-pick-staff-versions.mjs --cycle J27`): the only two
+   picked requests, both test requests, split: 1003545 has a staff version,
+   1003528 does not. Real J27 proposals not yet checked (rerun with their
+   request numbers).
 2. **Untick cuts off access** at once (part of the approved design). A PDF already
    downloaded cannot be recalled.
 3. **How long a link lasts: decided** (owner, 2026-12-03, Session 709): until
