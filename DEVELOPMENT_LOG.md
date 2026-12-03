@@ -10,6 +10,18 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — J27 triage meeting screen live (Session 708)
+
+**Milestone:** A driver runs the J27 triage meeting on one shared screen: Above the line / Bubble / Below the line bands, moves with a logged reason, and the early-meeting close that marks Below the line proposals Not Scored with their reason (D83, slice 2a).
+**Sessions:** Claude, 2026-12-02. Plan reviewed with `/contract-reconcile`; branch reviewed by Codex. The owner applied migration 116, ran the decline-reason label rename, and approved each merge.
+**Ship state:**
+- `f9b60882b`; Postgres `triage_meeting_driver`, `triage_placements`, `triage_moves` (migration 116), keyed by Dataverse host. Route `/api/workbench/triage-meeting`; page `/workbench/triage-meeting`.
+- Four decline-reason labels renamed in Production (owner-run). Incident: the rename ran before the tolerant code reached `main`; hotfixed `3e4dadfef` (memory `feedback-ship-tolerant-code-before-owner-metadata-change`).
+- Recommendation read-only once a decision is recorded (`508ad81aa`). Advisor picks: a tick recommends consulting someone and is collated per advisor for the CSO on `/proposal-lists`; ticks no longer pre-highlight lists (`c2fc13096`).
+- Partial rehearsal: test request 1003528 closed Not Scored by the meeting.
+**Why it matters:** The first J27 triage meeting (about Jan 6) can run in the app instead of a spreadsheet.
+**Pointers:** `docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md`; `docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md` decision 20; `lib/services/workbench/triage-meeting-service.js`.
+
 ## December 2026 — J27 triage: lead PDs recommend, meetings decide (Session 706)
 
 **Milestone:** J27 Initial Assessment moves from a lead PD's final Scored / Not Scored to a recommendation (Save for now, or Triage with a reason) that a triage meeting confirms (D83, confirmed with the CSO).
