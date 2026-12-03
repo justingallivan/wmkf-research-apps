@@ -218,13 +218,13 @@ when it was sent, so the server refuses it if someone else moved the proposal
 meanwhile. A refresh drops the waiting card (nothing saved) if someone else
 moved the proposal (with a message), if this screen stopped driving, or if the
 proposal left the meeting. A failed save keeps the card waiting with its
-entries, to retry or cancel (Codex review, Session 709). A saving move shows the card in its new band at
-once. No poll starts during a drag, and a refresh that finishes mid-drag is held
-and redone when the drag ends; a drop is ignored if the card's band changed
-meanwhile. Each card also has a "Move to" menu, the keyboard path (Proposal
+entries, to retry or cancel (two Codex reviews, Session 709). A saving move shows the card in its new band at
+once. No poll starts during a drag; a refresh that finishes mid-drag is held
+and redone when the drag ends, and that drop is ignored with a message, since
+it was judged on old state. Each card also has a "Move to" menu, the keyboard path (Proposal
 Ranking's equivalent is its "Change position" dialog). While a move is saving
-or a reason is being chosen, no other card moves and Close this meeting is
-disabled. Viewers get plain cards with no drag handles.
+(until its refresh finishes), a reason is being chosen, or the close panel is
+open, no card moves and Close this meeting is disabled. Viewers get plain cards with no drag handles.
 
 Not yet tried with a real mouse: a Preview deployment that reads Production is
 read-only (`lib/services/workbench/preview-read-only.js`), so the first real

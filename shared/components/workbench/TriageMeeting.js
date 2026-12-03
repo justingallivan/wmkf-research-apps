@@ -418,7 +418,8 @@ export default function TriageMeeting({ cycleCode }) {
   };
   const cancelPick = () => { if (picking) clearPending(picking); setDraft(null); };
   // No new move while one is saving or a reason is being chosen.
-  const locked = busy || picking !== null || Object.keys(pending).length > 0;
+  // Nor while the close panel is open: it confirms the list frozen when it opened.
+  const locked = busy || closing || picking !== null || Object.keys(pending).length > 0;
   const onDragStart = ({ draggableId }) => {
     const band = shown.find((r) => r.requestId === draggableId)?.band || null;
     dragStart.current = { band };
@@ -428,7 +429,13 @@ export default function TriageMeeting({ cycleCode }) {
     const startBand = dragStart.current?.band;
     dragStart.current = null;
     setDragFrom(null);
-    if (reloadAfterDrag.current) { reloadAfterDrag.current = false; load(); }
+    // A refresh landed during the drag: the drop was judged on old state, so it is ignored.
+    if (reloadAfterDrag.current) {
+      reloadAfterDrag.current = false;
+      load();
+      if (result.destination) setActionError('The meeting changed while you were dragging. Nothing was moved; try again.');
+      return;
+    }
     const target = isDriver && !locked ? dropMove(result, startBand, shown) : null;
     if (!target) return;
     if (target.to === 'below') pickReason(target.row);
@@ -439,7 +446,7 @@ export default function TriageMeeting({ cycleCode }) {
       picking={picking === row.requestId}
       onMove={(r, to) => move(r, to)}
       onPick={pickReason}
-      pickerProps={{ reasons: state.reasons, notesMaxLength: state.notesMaxLength, busy,
+      pickerProps={{ reasons: state.reasons, notesMaxLength: state.notesMaxLength, busy: busy || savingDraft !== null,
         onCancel: cancelPick,
         onSave: (reason, notes) => move(row, 'below', reason, notes) }} />
   );

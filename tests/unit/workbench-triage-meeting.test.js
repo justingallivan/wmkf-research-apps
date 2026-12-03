@@ -161,9 +161,12 @@ test('a refresh that finishes mid-drag is held until the drag ends', async () =>
     act(() => mockDnd.onDragStart({ draggableId: 'id-1' }));
     await act(async () => { release(); });
     expect(screen.queryByText('Proposal 4')).not.toBeInTheDocument();
-    await act(async () => mockDnd.onDragEnd({ draggableId: 'id-1', destination: null }));
+    await act(async () => mockDnd.onDragEnd({ draggableId: 'id-1', destination: { droppableId: 'above|', index: 0 } }));
     expect(screen.getByText('Proposal 4')).toBeInTheDocument();
     expect(gets).toBe(3);
+    // The drop was judged on the state from before the refresh, so it is ignored.
+    expect(posts()).toEqual([]);
+    expect(screen.getByRole('alert')).toHaveTextContent('The meeting changed while you were dragging');
   } finally {
     jest.useRealTimers();
   }
@@ -229,6 +232,27 @@ test('a failed reason save keeps the card waiting Below to retry or cancel', asy
   expect(screen.getByRole('button', { name: 'Close this meeting' })).toBeEnabled();
 });
 
+test('the reason picker stays disabled until its save has finished refreshing', async () => {
+  let releaseGet;
+  let gets = 0;
+  requestEnvelope.mockImplementation((url, init) => {
+    if (init?.method === 'POST') return Promise.resolve(ok({ success: true }));
+    gets += 1;
+    if (gets === 2) return new Promise((resolve) => { releaseGet = () => resolve(ok(state({ rows: [row(1, { band: 'below', reason: 682090004 }), state().rows[1], row(3)] }))); });
+    return Promise.resolve(ok(state()));
+  });
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 1');
+  await slide('id-1', 'below|Chemistry');
+  fireEvent.change(screen.getByRole('combobox', { name: 'Triage reason' }), { target: { value: '682090004' } });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Move Below the line' })); });
+  expect(screen.getByRole('button', { name: 'Move Below the line' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  await act(async () => { releaseGet(); });
+  expect(screen.queryByRole('button', { name: 'Move Below the line' })).not.toBeInTheDocument();
+  expect(posts().filter((b) => b.action === 'move')).toHaveLength(1);
+});
+
 test('a drop in the same band or outside any band changes nothing', async () => {
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 1');
@@ -280,20 +304,26 @@ test('a read-only preview shows no controls', async () => {
   expect(screen.getByRole('link', { name: '1001' })).toHaveAttribute('href', '/workbench/id-1?tab=overview&n=1001');
 });
 
-test('the confirmation shows and submits the list frozen when it opened', async () => {
+test('the confirmation shows and submits the list frozen when it opened; no card moves meanwhile', async () => {
+  jest.useFakeTimers();
   let call = 0;
   requestEnvelope.mockImplementation(async (url, init) => {
     if (init?.method === 'POST') return ok({ success: true, runId: 'r', remaining: 0, results: [] });
     call += 1;
     // A later refresh adds a second Below proposal; the open confirmation must not change.
-    return ok(call === 1 ? state() : state({ rows: [...state().rows, row(4, { band: 'below', reason: 682090004, closeKey: 'ffffffffffffffff' })] }));
+    if (url.includes('versionOnly')) return ok({ version: '2::' });
+    return ok(call === 1 ? state() : state({ version: '2::', rows: [...state().rows, row(4, { band: 'below', reason: 682090004, closeKey: 'ffffffffffffffff' })] }));
   });
   render(<TriageMeeting cycleCode="J27" />);
-  await screen.findByText('Proposal 2');
+  await act(async () => {});
   fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
-  // A move while the confirmation is open reloads the state (now with proposal 4 Below the line).
-  await moveTo('1001', 'above');
-  expect(await screen.findByText('Proposal 4')).toBeInTheDocument();
+  expect(screen.getByRole('combobox', { name: 'Move 1001 to' })).toBeDisabled();
+  await slide('id-1', 'above|');
+  expect(posts()).toEqual([]);
+  // A refresh while the confirmation is open brings proposal 4 Below the line.
+  await act(async () => { jest.advanceTimersByTime(5000); });
+  jest.useRealTimers();
+  expect(screen.getByText('Proposal 4')).toBeInTheDocument();
   expect(screen.getByText(/1 proposal Below the line/)).toBeInTheDocument();
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
   expect(posts().find((body) => body.action === 'close-batch').confirmed).toEqual([{ requestId: 'id-2', key: '0123456789abcdef' }]);
