@@ -1300,13 +1300,13 @@ owner, because Preview and Production can share this database): `recommendation`
 `shared/config/triageRecommendationReasons.js`), `notes` (Other explanation, at most 2000 characters),
 `updated_at`. Working state only: it never writes Dataverse; a triage meeting confirms dispositions (slice 2,
 not built). **Writer:** `saveTriageRecommendation` in `lib/services/workbench/triage-recommendation-service.js`,
-lead PD only, via `POST /api/workbench/initial-assessment-rationale` `mode: 'recommendation'`, with phase admission
+lead PD only and only while the recorded scoring decision is unset or Scored (a recorded Not Scored or later decision closes it, 409; Session 708), via `POST /api/workbench/initial-assessment-rationale` `mode: 'recommendation'`, with phase admission
 re-checked immediately before the upsert; upsert per PD, no history. A failed batch read leaves the row's standing
 unknown (never "No recommendation yet") and adds no task. **Readers:** the same route's GET; `loadJ27Facts` (`lib/services/workbench/j27-read-model-inputs.js`)
 for the lead PD task (`record-scoring`, labelled "Recommend Save for now or Triage") and the Initial Assessment
 standing filter (No recommendation yet / Save for now / Triage). PDs who ask to read (D83 (7)) are not built;
 the key already allows their rows. No foreign keys; no cleanup.
-### `triage_meeting_driver`, `triage_placements`, `triage_moves` (migration 116, applied to Production 2026-12-02 by the owner via `scripts/apply-migrations.js`; code merged to `main` 2026-12-02 (`f9b60882b`), Vercel deploy succeeded; Production test-request rehearsal pending)
+### `triage_meeting_driver`, `triage_placements`, `triage_moves` (migration 116, applied to Production 2026-12-02 by the owner via `scripts/apply-migrations.js`; code merged to `main` 2026-12-02 (`f9b60882b`), Vercel deploy succeeded; Production rehearsal in part: the owner reports test request 1003528 was marked Not Scored with "Unclear basic science question" by the meeting close (2026-12-02); the close re-run was not reported)
 
 J27 triage meeting screen, slice 2a (`docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md`; D83 (21)).
 Every row carries `target_host` (hostname of `DYNAMICS_URL`, as migration 115) because Preview and Production

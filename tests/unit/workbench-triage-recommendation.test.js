@@ -91,3 +91,12 @@ test('a non-lead sees the Other explanation, "No recommendation yet", or that th
   view.rerender(<TriageRecommendation key="c" requestId="request" />);
   expect(await screen.findByText('This proposal has no lead Program Director yet.')).toBeInTheDocument();
 });
+
+test('after a recorded decision the block is read-only and says why', async () => {
+  requestJson.mockResolvedValue(record({ canRecommend: false, decided: 'Not Scored', recommendation: { recommendation: 'save', reason: null, notes: '' } }));
+  render(<TriageRecommendation requestId="request" onSaved={onSaved} />);
+  expect(await screen.findByText('Save for now')).toBeInTheDocument();
+  expect(screen.getByText('Decision recorded: Not Scored. The recommendation can no longer change.')).toBeInTheDocument();
+  expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Save recommendation' })).not.toBeInTheDocument();
+});
