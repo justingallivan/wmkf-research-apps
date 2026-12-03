@@ -128,3 +128,22 @@ test('the confirmation shows and submits the list frozen when it opened', async 
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
   expect(posts().find((body) => body.action === 'close-batch').confirmed).toEqual([{ requestId: 'id-2', key: '0123456789abcdef' }]);
 });
+
+test('a take-over during the close keeps its results on the former driver\'s screen', async () => {
+  let gets = 0;
+  requestEnvelope.mockImplementation(async (url, init) => {
+    if (init?.method === 'POST') {
+      return ok({ success: true, runId: 'r', remaining: 1, stopped: 'Someone else took over the meeting. The close stopped.',
+        results: [{ requestId: 'id-2', result: 'confirmed', message: null }] });
+    }
+    gets += 1;
+    return ok(gets === 1 ? state() : state({ isDriver: false, driver: { id: 'other', name: 'Other Person' } }));
+  });
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 2');
+  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+  expect(await screen.findByText(/Other Person/)).toBeInTheDocument();
+  expect(screen.getByText(/1 marked Not Scored/)).toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('took over');
+});

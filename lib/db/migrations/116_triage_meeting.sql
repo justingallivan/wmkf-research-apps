@@ -26,6 +26,10 @@ CREATE TABLE IF NOT EXISTS triage_placements (
   notes TEXT,
   placed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   placed_by UUID,
+  -- Set while a close is writing this proposal (claimed before the Dataverse write);
+  -- moves are refused while it is set, and a claim older than 5 minutes has lapsed.
+  closing_run UUID,
+  closing_at TIMESTAMPTZ,
   PRIMARY KEY (target_host, request_id),
   CHECK ((band = 'below' AND reason IS NOT NULL) OR (band <> 'below' AND reason IS NULL AND notes IS NULL))
 );

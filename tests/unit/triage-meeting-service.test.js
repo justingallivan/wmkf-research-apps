@@ -60,6 +60,7 @@ const queriesLike = (text) => sql.query.mock.calls.filter(([q]) => q.includes(te
 beforeEach(() => {
   jest.resetAllMocks();
   db = { placements: [], driver: DRIVER, attempted: [], move: { moved: 1, driving: 1 }, logs: new Map(), logSeq: 0,
+    claim: () => ({ claimed: 1, driving: 1 }),
     // The fresh guard read: the driver still drives; the band follows the recommendation map below.
     guard: () => ({ driving: 1, band: null, recommendation: 'triage', rec_reason: REASON, rec_notes: null, rec_updated_at: '2026-12-01T00:00:00Z' }) };
   loadPhaseAdmission.mockResolvedValue(() => true);
@@ -74,7 +75,10 @@ beforeEach(() => {
       return { rows: db.driver ? [{ driver_systemuser_id: db.driver, driver_name: 'Driver', since: 'now' }] : [] };
     }
     if (q.includes('max(id)')) return { rows: [{ move_id: 7, driver_id: db.driver, recommended_at: null }] };
-    if (q.includes("action IN ('close-failed', 'close-skipped')")) return { rows: db.attempted.map((r) => ({ request_id: r })) };
+    if (q.includes("action IN ('close-confirmed', 'close-failed', 'close-skipped')")) return { rows: db.attempted.map((r) => ({ request_id: r })) };
+    if (q.includes('claim AS (')) return { rows: [db.claim(p)] };
+    if (q.includes('AS stored')) return { rows: [{ driving: db.driver === DRIVER ? 1 : 0, stored: p[3].length }] };
+    if (q.includes("VALUES ($1, $2, $3, $4, 'below'")) { db.logSeq += 1; db.logs.set(db.logSeq, { requestId: p[2], action: p[3], runId: p[7] }); return { rows: [] }; }
     if (q.includes('AS rec_reason')) return { rows: [db.guard(p)] };
     if (q.includes('RETURNING id') && q.includes("'close-failed'")) { db.logSeq += 1; db.logs.set(db.logSeq, { requestId: p[2], action: 'close-failed', runId: p[5] }); return { rows: [{ id: db.logSeq }] }; }
     if (q.startsWith('UPDATE triage_moves')) { Object.assign(db.logs.get(p[0]), { action: p[1], message: p[2] }); return { rows: [] }; }
@@ -224,7 +228,8 @@ describe('closeMeetingBatch', () => {
     expect(settled()).toEqual([[id(1), 'close-confirmed'], [id(2), 'close-confirmed']]);
     expect([...db.logs.values()].every((l) => l.runId === out.runId)).toBe(true);
     const [q, params] = queriesLike('unnest($4::uuid[]')[0];
-    expect(q).toContain('WHERE EXISTS (SELECT 1 FROM triage_meeting_driver');
+    expect(q).toContain('FOR SHARE');
+    expect(queriesLike('claim AS (').map(([, p2]) => [p2[2], p2[5], p2[6]])).toEqual([[id(1), out.runId, REASON], [id(2), out.runId, OTHER_TRIAGE_REASON]]);
     expect(params.slice(3)).toEqual([[id(3)], ['above'], [null], [null]]);
   });
 
@@ -235,10 +240,12 @@ describe('closeMeetingBatch', () => {
     const base = db.guard;
     db.guard = (p) => (p[2] === id(2) ? { driving: 1, band: 'bubble', reason: null, notes: null, placed_at: '2026-12-02T00:00:00Z' } : base(p));
     const out = await close();
-    expect(out.results.map((r) => [r.requestId, r.result])).toEqual([[id(1), 'skipped'], [id(2), 'skipped'], [id(4), 'skipped']]);
+    expect(out.results.map((r) => [r.requestId, r.result])).toEqual([[id(1), 'skipped'], [id(2), 'skipped']]);
     expect(out.results[0].message).toMatch(/Changed since the close was confirmed/);
     expect(out.results[1].message).toMatch(/Moved out of Below the line/);
-    expect(out.results[2].message).toMatch(/Changed since/); // not in the confirmed list at all
+    // Proposal 4 is Below the line but was never confirmed: no outcome, no write, no log.
+    expect([...db.logs.values()].some((l) => l.requestId === id(4))).toBe(false);
+    expect(getById).not.toHaveBeenCalledWith(id(4), expect.anything());
     expect(updateById).not.toHaveBeenCalled();
   });
 
@@ -306,7 +313,7 @@ describe('closeMeetingBatch', () => {
     const base = sql.query.getMockImplementation();
     sql.query.mockImplementation(async (q, p) => (q.startsWith('DELETE FROM triage_placements') ? Promise.reject(new Error('db down')) : base(q, p)));
     jest.spyOn(console, 'error').mockImplementation(() => {});
-    expect((await close()).results).toEqual([{ requestId: id(1), result: 'confirmed', message: null }]);
+    expect((await close({ confirmed: shownFor([1]) })).results).toEqual([{ requestId: id(1), result: 'confirmed', message: null }]);
     console.error.mockRestore();
   });
 
@@ -349,5 +356,36 @@ describe('closeMeetingBatch', () => {
     expect(closeKey({ reason: REASON, notes: '', scored: true })).not.toBe(base);
     expect(closeKey({ reason: OTHER_TRIAGE_REASON, notes: 'a', scored: false }))
       .not.toBe(closeKey({ reason: OTHER_TRIAGE_REASON, notes: 'b', scored: false }));
+  });
+
+  test('a lost claim (moved or changed during the run) is skipped without a write; a lost driver stops', async () => {
+    selectTriageMeetingRecords.mockResolvedValue([request(1), request(2)]);
+    recommend({ [id(1)]: triage(), [id(2)]: triage(OTHER_TRIAGE_REASON, 'why') });
+    getById.mockImplementation(async (rid) => request(Number(rid.slice(-2))));
+    db.claim = (p) => (p[2] === id(1) ? { claimed: 0, driving: 1 } : { claimed: 0, driving: 0 });
+    const out = await close();
+    expect(out.results).toEqual([{ requestId: id(1), result: 'skipped', message: expect.stringMatching(/while the close was running/) }]);
+    expect(out.stopped).toMatch(/took over/);
+    expect(updateById).not.toHaveBeenCalled();
+  });
+
+  test('a confirmed proposal that left before its batch still gets one outcome; earlier outcomes of the run are not redone', async () => {
+    selectTriageMeetingRecords.mockResolvedValue([]);
+    recommend({});
+    getById.mockResolvedValue(request(1, { akoya_requeststatus: 'Phase I Declined' }));
+    db.attempted = [id(2)];
+    const out = await close();
+    expect(out.results).toEqual([{ requestId: id(1), result: 'skipped', message: expect.stringMatching(/left the meeting/) }]);
+    expect(out.remaining).toBe(0);
+  });
+
+  test('a take-over before the next meeting bands are stored is reported, not called complete', async () => {
+    selectTriageMeetingRecords.mockResolvedValue([request(3)]);
+    recommend({});
+    db.attempted = [id(1), id(2)];
+    const base = sql.query.getMockImplementation();
+    sql.query.mockImplementation(async (q, p) => (q.includes('AS stored') ? { rows: [{ driving: 0, stored: 0 }] } : base(q, p)));
+    const out = await close();
+    expect(out).toMatchObject({ remaining: 0, stopped: expect.stringMatching(/took over before the bands/) });
   });
 });

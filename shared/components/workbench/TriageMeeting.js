@@ -138,7 +138,7 @@ function Breakdown({ rows }) {
   );
 }
 
-function CloseFlow({ rows, cycleCode, reasonLabel, onDone }) {
+function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver }) {
   const [phase, setPhase] = useState('confirm');
   const [results, setResults] = useState([]);
   const [error, setError] = useState(null);
@@ -205,7 +205,9 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone }) {
             ))}
           </ul>
           <div className="mt-4 flex gap-3">
-            <button type="button" className={PRIMARY} onClick={run}>Close and mark Not Scored</button>
+            {isDriver
+              ? <button type="button" className={PRIMARY} onClick={run}>Close and mark Not Scored</button>
+              : <p className="text-sm text-gray-700">You are no longer driving.</p>}
             <button type="button" className={SECONDARY} onClick={() => onDone(true)}>Cancel</button>
           </div>
         </>
@@ -325,8 +327,9 @@ export default function TriageMeeting({ cycleCode }) {
       </div>
       {error && <p className="mb-3 text-sm text-amber-800" role="status">{error} Showing the last loaded state.</p>}
       {actionError && <p className="mb-3 text-sm text-red-700" role="alert">{actionError}</p>}
-      {closing && isDriver && (
-        <CloseFlow rows={rows} cycleCode={cycleCode} reasonLabel={reasonLabel}
+      {/* Stays mounted for whoever started it, so a take-over cannot hide the results. */}
+      {closing && (
+        <CloseFlow rows={rows} cycleCode={cycleCode} reasonLabel={reasonLabel} isDriver={isDriver}
           onDone={(dismiss) => { if (dismiss) setClosing(false); load(); }} />
       )}
       {BANDS.filter((b) => !bubbleAndBelow || b.key !== 'above').map((band) => {

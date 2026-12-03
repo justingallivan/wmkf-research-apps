@@ -1313,7 +1313,8 @@ Every row carries `target_host` (hostname of `DYNAMICS_URL`, as migration 115) b
 can share this database. `triage_meeting_driver`: one row per (`target_host`, `cycle_code`), the current
 driver's system-user id and name and `since`; anyone with Workbench access takes over. `triage_placements`:
 (`target_host`, `request_id`) → `band` (`above`, `bubble`, `below`), `reason` (an existing `wmkf_declinereason`
-value, required only for `below`), `notes` (Other only), `placed_at`, `placed_by`. No row means the band is
+value, required only for `below`), `notes` (Other only), `placed_at`, `placed_by`, and `closing_run` / `closing_at` (set by the close's claim just
+before a proposal's Dataverse write; moves are refused while set, and a claim older than 5 minutes lapses). No row means the band is
 derived from the lead PD recommendation (Triage → below with its reason, otherwise above). `triage_moves`:
 permanent log of `move`, `take-over`, `close-confirmed`, `close-skipped` and `close-failed` with actor, bands,
 reason, notes, message and the close's server-issued `run_id` (each close attempt is written as `close-failed`

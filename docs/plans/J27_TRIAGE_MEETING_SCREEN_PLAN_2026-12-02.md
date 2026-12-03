@@ -144,14 +144,17 @@ confirmed, as a short key per proposal over its reason, Other notes and Scored
 state (a changed disposition, or a proposal Scored since, is skipped, never
 applied); the confirmation shows and sends one frozen list; a write needs a
 concrete ETag; a database error keeps the results already done and names the
-uncertain proposal; the next meeting's bands are stored from a fresh read; before each write
+uncertain proposal; the next meeting's bands are stored from a fresh read, and a take-over
+before that is reported; the run works through exactly the confirmed
+proposals, each getting one outcome; each proposal is claimed in one
+statement (driver, band, reason) before its write, and moves wait for the
+claim; the close panel stays visible to whoever started it after a take-over; before each write
 the server re-reads the driver and the band (a take-over stops the batch; a row
 moved up is skipped), list membership (Research program, readiness, J27 stage)
 and the rollout setting; each attempt is logged before the write and settled
 after it; attempts are grouped by a server-issued run id instead of browser
 time; a read-only Preview may read but never POST; the request link opens
-Overview. Residual: a take-over between one request's fresh driver read and its
-write lets that single write finish.
+Overview. Residual: a take-over after a proposal's claim lets that single write finish.
 
 ## Reason labels
 
