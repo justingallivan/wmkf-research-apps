@@ -7,7 +7,9 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ProposalLists, { AdvisorPickCollation } from '../../shared/components/proposal-lists/ProposalLists';
 
-jest.mock('next/router', () => ({ useRouter: () => ({ isReady: true, query: { cycle: 'J27' } }) }));
+let mockQuery = { cycle: 'J27' };
+jest.mock('next/router', () => ({ useRouter: () => ({ isReady: true, query: mockQuery }) }));
+beforeEach(() => { mockQuery = { cycle: 'J27' }; window.localStorage.clear(); });
 jest.mock('../../shared/components/Layout', () => ({
   __esModule: true,
   Button: ({ children, variant, size, loading, ...props }) => <button {...props} disabled={props.disabled || loading}>{children}</button>,
@@ -98,8 +100,8 @@ describe('advisor pick collation', () => {
     expect(global.fetch.mock.calls[0][0]).toBe('/api/workbench/proposal-lists?advisorPicks=1&cycle=J27&kind=ordinary');
     expect(screen.getByRole('link', { name: 'board@example.org' })).toHaveAttribute('href', 'mailto:board@example.org');
     expect(screen.getByRole('link', { name: '1001' })).toHaveAttribute('href', '/workbench/r1?tab=overview&n=1001');
-    expect(screen.getByText(/Not Scored/)).toBeInTheDocument();
-    expect(screen.getByText('Ticked by Staff Person on December 1, 2026')).toBeInTheDocument();
+    expect(screen.getByText(/recommended by Staff Person/)).toBeInTheDocument();
+    expect(screen.queryByText(/Not Scored/)).not.toBeInTheDocument();
     expect(screen.getByText('No email on the roster')).toBeInTheDocument();
     expect(screen.getByText('2 ticks not shown: on test requests or requests that could not be classified.')).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
@@ -112,3 +114,57 @@ describe('advisor pick collation', () => {
   });
 });
 
+
+describe('tabs', () => {
+  const collation = { cycleCode: 'J27', picksHidden: 0, advisors: [
+    { key: 'roster:7', name: 'Advisor Person', roleType: 'Board', email: 'a@example.org', onRoster: true,
+      proposals: [{ requestId: 'r1', requestNumber: '1001', title: 'First', pickedBy: 'Staff Person' }] },
+  ] };
+  const fetchBoth = () => jest.fn((url) => Promise.resolve(String(url).includes('advisorPicks=1')
+    ? json({ success: true, collation })
+    : json(overview(String(url).includes('cycle=D27') ? 'D27' : 'J27', [link('JunePerson')]))));
+
+  test('Board lists is the default tab and shows no advisor card', async () => {
+    global.fetch = fetchBoth();
+    render(<ProposalLists />);
+    expect(await screen.findByText('JunePerson')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Board lists' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByText('Advisor Person')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Advisors to consult' }));
+    expect(await screen.findByText('Advisor Person')).toBeInTheDocument();
+    expect(screen.queryByText('JunePerson')).not.toBeInTheDocument();
+  });
+
+  test('?tab=advisors opens the advisor tab', async () => {
+    mockQuery = { cycle: 'J27', tab: 'advisors' };
+    global.fetch = fetchBoth();
+    render(<ProposalLists />);
+    expect(await screen.findByText('Advisor Person')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Advisors to consult' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('the page remembers the last cycle chosen', async () => {
+    global.fetch = fetchBoth();
+    const { unmount } = render(<ProposalLists />);
+    await screen.findByText('JunePerson');
+    fireEvent.change(screen.getByLabelText('Cycle'), { target: { value: 'D27' } });
+    await screen.findByRole('heading', { name: 'Lists for D27' });
+    unmount();
+    mockQuery = { tab: 'advisors' };
+    render(<ProposalLists />);
+    expect(await screen.findByText('Advisor Person')).toBeInTheDocument();
+    expect(screen.getByLabelText('Cycle')).toHaveValue('D27');
+    expect(global.fetch.mock.calls.at(-1)[0]).toContain('cycle=D27');
+  });
+
+  test('test requests sit behind a link, with a way back', async () => {
+    global.fetch = fetchBoth();
+    render(<ProposalLists />);
+    await screen.findByText('JunePerson');
+    fireEvent.click(screen.getByRole('button', { name: 'Show test requests' }));
+    await waitFor(() => expect(global.fetch.mock.calls.at(-1)[0]).toContain('kind=test'));
+    expect(screen.getByText(/Showing test requests/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to real proposals' }));
+    await waitFor(() => expect(global.fetch.mock.calls.at(-1)[0]).toContain('kind=ordinary'));
+  });
+});

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { requestJson } from '../../utils/api-request';
 
 const endpoint = '/api/workbench/proposal-lists';
@@ -8,7 +9,7 @@ const endpoint = '/api/workbench/proposal-lists';
  * any staff member ticks the Board members and consultants they recommend be
  * consulted on this proposal (a recommendation, not a record that anyone was
  * asked), which records who ticked and when. Ticks are collated per advisor
- * on /proposal-lists for the CSO, who sends the emails; they do not highlight
+ * on /proposal-lists (Advisors to consult tab, linked from here) for the CSO, who sends the emails; they do not highlight
  * proposal lists (owner, 2026-12-02). Each tick saves on its own.
  * The section is hidden where proposal lists are off (503). A read-only
  * Preview deployment shows the ticks disabled (the server refuses them too).
@@ -58,7 +59,8 @@ export default function AdvisorPicks({ requestId }) {
   ] : [];
   return <section aria-label="Advisors recommended to consult" className="mt-4 border-t pt-4">
     <h3 className="text-lg font-semibold">Advisors recommended to consult</h3>
-    <p className="text-sm text-gray-600">Tick a Board member or consultant you recommend consulting on this proposal. Ticking does not contact them. The CSO sees the ticks on the Proposal lists page and sends the proposals by email.</p>
+    <p className="text-sm text-gray-600">Tick a Board member or consultant you recommend consulting on this proposal. Ticking does not contact them. The CSO sees every tick under Share Proposals and sends the proposals by email.{' '}
+      <Link href="/proposal-lists?tab=advisors" className="text-blue-700 underline">See all advisor recommendations</Link></p>
     {!state && !error && <p role="status" className="mt-2 text-sm">Loading advisors…</p>}
     {state && !advisorList.length && <p className="mt-2 text-sm text-gray-600">No Board members or consultants are offered.</p>}
     {groups.filter(([, advisors]) => advisors.length).map(([label, advisors]) => (

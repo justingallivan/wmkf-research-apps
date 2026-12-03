@@ -2,10 +2,12 @@
  * Staff compose page for proposal list links
  * (docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md).
  *
- * Staff choose a cycle, give a Board member a personal list link, choose the
- * proposals to highlight for that person, and copy or preview the link. The
- * page also collates advisor picks by Board member or consultant, view only,
- * for the CSO to send by email. A
+ * "Share Proposals" has two tabs, one job each. Board lists: staff give a
+ * Board member a personal list link, choose the proposals to highlight for
+ * that person, and copy or preview the link. Advisors to consult: advisor
+ * picks collated by Board member or consultant, view only, for the CSO to
+ * send by email (`?tab=advisors` opens it). The page remembers the last cycle
+ * in this browser. A
  * `test` list holds Factory test requests only and always belongs to the
  * signed-in staff member. Every mutation is re-checked by the server; this
  * page only mirrors those rules.
@@ -17,7 +19,20 @@ import { requestJson } from '../../utils/api-request';
 import { conventionalCycles } from '../../../lib/utils/cycle-code';
 
 const API = '/api/workbench/proposal-lists';
-const KIND_LABEL = { ordinary: 'Scored proposals', test: 'Test requests (for checking the page)' };
+const CYCLE_KEY = 'proposal-lists:cycle';
+const TABS = [
+  { key: 'lists', label: 'Board lists' },
+  { key: 'advisors', label: 'Advisors to consult' },
+];
+
+function rememberedCycle() {
+  try {
+    const value = window.localStorage.getItem(CYCLE_KEY);
+    return /^[JD]\d{2}$/.test(value || '') ? value : null;
+  } catch {
+    return null;
+  }
+}
 
 function formatDay(iso) {
   if (!iso) return null;
@@ -210,9 +225,9 @@ export function AdvisorPickCollation({ cycle, kind = 'ordinary' }) {
 
   return (
     <Card hover={false}>
-      <h2 className="text-base font-semibold text-gray-900">Advisors recommended to consult in {cycle}</h2>
-      <p className="mt-1 text-sm text-gray-600">
-        Proposals staff ticked for each Board member or consultant, to send by email. Nothing here contacts anyone or records that an email was sent.
+      <p className="text-sm text-gray-700">
+        Program staff recommended that each person below look at these {cycle} proposals.
+        Email each person their proposals. Nothing here contacts anyone.
       </p>
       {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
       {!error && !collation && <p className="mt-3 text-sm text-gray-500">Loading…</p>}
@@ -237,10 +252,7 @@ export function AdvisorPickCollation({ cycle, kind = 'ordinary' }) {
                   <li key={proposal.requestId} className="text-sm text-gray-800">
                     <a className="font-medium text-blue-700 underline" href={`/workbench/${proposal.requestId}?tab=overview&n=${proposal.requestNumber}`}>{proposal.requestNumber}</a>
                     {' '}{proposal.title}
-                    {proposal.phaseIStatus && <span className="text-gray-600"> · {proposal.phaseIStatus}</span>}
-                    <span className="block text-xs text-gray-500">
-                      Ticked{proposal.pickedBy ? ` by ${proposal.pickedBy}` : ''}{proposal.pickedAt ? ` on ${formatDay(proposal.pickedAt)}` : ''}
-                    </span>
+                    {proposal.pickedBy && <span className="text-xs text-gray-500"> · recommended by {proposal.pickedBy}</span>}
                   </li>
                 ))}
               </ul>
@@ -262,7 +274,16 @@ export default function ProposalLists() {
   const cycles = useMemo(() => conventionalCycles(), []);
   const queryCycle = typeof router.query.cycle === 'string' && /^[JD]\d{2}$/.test(router.query.cycle) ? router.query.cycle : null;
   const [pickedCycle, setPickedCycle] = useState(null);
-  const cycle = pickedCycle ?? queryCycle ?? '';
+  // Read after mount: the server render has no browser storage.
+  const [storedCycle, setStoredCycle] = useState(null);
+  useEffect(() => { setStoredCycle(rememberedCycle()); }, []);
+  const cycle = pickedCycle ?? queryCycle ?? storedCycle ?? '';
+  useEffect(() => {
+    if (!cycle) return;
+    try { window.localStorage.setItem(CYCLE_KEY, cycle); } catch { /* storage off: nothing to remember */ }
+  }, [cycle]);
+  const [pickedTab, setPickedTab] = useState(null);
+  const tab = pickedTab ?? (router.query.tab === 'advisors' ? 'advisors' : 'lists');
   const [kind, setKind] = useState('ordinary');
   const [overview, setOverview] = useState(null);
   const [error, setError] = useState(null);
@@ -334,14 +355,17 @@ export default function ProposalLists() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Proposal lists" subtitle="Personal links to the scored proposals for Program Chairs and Board members." />
-      <Card hover={false}>
-        <p className="text-sm text-gray-700">
-          Give a Board member a personal link to a page listing every scored proposal in a cycle.
-          Choose the proposals to highlight for each person by hand.
-          Each title opens that proposal’s staff version. No login is needed, so treat a link like the proposals themselves.
-        </p>
-        <div className="mt-4 flex flex-wrap items-end gap-4">
+      <PageHeader title="Share Proposals" subtitle="Send Board members and consultants the proposals they should see." />
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div role="tablist" aria-label="Share Proposals" className="flex gap-1 border-b border-gray-200">
+          {TABS.map((t) => (
+            <button key={t.key} type="button" role="tab" aria-selected={tab === t.key}
+              onClick={() => setPickedTab(t.key)}
+              className={`-mb-px border-b-2 px-4 py-2 text-sm font-semibold ${tab === t.key ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-600 hover:text-gray-900'}`}>
+              {t.label}
+            </button>
+          ))}
+        </div>
           <label className="text-sm font-medium text-gray-800">
             Cycle
             <select
@@ -350,27 +374,27 @@ export default function ProposalLists() {
               onChange={(e) => resetFor(() => setPickedCycle(e.target.value))}
             >
               <option value="">Choose a cycle</option>
-              {[...new Set([...(queryCycle ? [queryCycle] : []), ...cycles])].map((code) => (
+              {[...new Set([...(queryCycle ? [queryCycle] : []), ...(storedCycle ? [storedCycle] : []), ...cycles])].map((code) => (
                 <option key={code} value={code}>{code}</option>
               ))}
             </select>
           </label>
-          <label className="text-sm font-medium text-gray-800">
-            List
-            <select
-              className="mt-1 block rounded-lg border border-gray-300 px-3 py-1.5 text-sm"
-              value={kind}
-              onChange={(e) => resetFor(() => setKind(e.target.value))}
-            >
-              {Object.entries(KIND_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
-        </div>
-        {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
-      </Card>
+      </div>
+      {kind === 'test' && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          Showing test requests, for checking the page.{' '}
+          <button type="button" className="font-semibold underline" onClick={() => resetFor(() => setKind('ordinary'))}>Back to real proposals</button>
+        </p>
+      )}
+      {!cycle && <p className="text-sm text-gray-700">Choose a cycle to start.</p>}
 
-      {cycle && overview && (
+      {tab === 'lists' && error && <p className="text-sm text-red-700">{error}</p>}
+      {tab === 'lists' && cycle && overview && (
         <>
+          <p className="text-sm text-gray-700">
+            Make a list for each Board member, choose the proposals to highlight for them, then copy the link into an email to them.
+            The link needs no login, so treat it like the proposals themselves.
+          </p>
           {overview.sectionSource?.placeholder && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
               Sections on the page are a stand-in. {overview.sectionSource.label}
@@ -495,8 +519,13 @@ export default function ProposalLists() {
           </Card>
         </>
       )}
-      {cycle && !overview && !error && <p className="text-sm text-gray-500">Loading…</p>}
-      {cycle && <AdvisorPickCollation key={`${cycle}:${kind}`} cycle={cycle} kind={kind} />}
+      {tab === 'lists' && cycle && !overview && !error && <p className="text-sm text-gray-500">Loading…</p>}
+      {tab === 'advisors' && cycle && <AdvisorPickCollation key={`${cycle}:${kind}`} cycle={cycle} kind={kind} />}
+      {cycle && kind === 'ordinary' && (
+        <p className="text-right text-xs text-gray-500">
+          <button type="button" className="underline" onClick={() => resetFor(() => setKind('test'))}>Show test requests</button>
+        </p>
+      )}
     </div>
   );
 }
