@@ -7,6 +7,9 @@ import { readRequestNarratives, saveRequestNarratives } from '../../../lib/servi
 // Large enough for the one-page columns' 1,000,000-character maximum.
 export const config = { api: { bodyParser: { sizeLimit: '3mb' } } };
 
+import { validateStaffHtml } from '../../../lib/services/workbench/validate-staff-html';
+import { REQUEST_NARRATIVE_FIELDS } from '../../../shared/config/requestNarratives';
+
 export default async function handler(req, res) {
   if (!['GET', 'PATCH'].includes(req.method)) {
     res.setHeader('Allow', 'GET, PATCH');
@@ -20,6 +23,13 @@ export default async function handler(req, res) {
   return withDalContext('workbench-request-narratives', async () => {
     try {
       const identity = { requestId, profileId: access.profileId, callerSystemId: actorRefFromSession(access.session) };
+      if (req.method === 'PATCH') {
+        for (const [key, value] of Object.entries(req.body?.changes ?? {})) {
+          if (Object.hasOwn(REQUEST_NARRATIVE_FIELDS, key)) {
+            validateStaffHtml(req.body.format, value, REQUEST_NARRATIVE_FIELDS[key].maxLength);
+          }
+        }
+      }
       const result = req.method === 'GET'
         ? await readRequestNarratives(identity)
         : await saveRequestNarratives({ ...identity, version: req.body?.version, changes: req.body?.changes });

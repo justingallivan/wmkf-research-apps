@@ -26,7 +26,7 @@ jest.mock('../../lib/dataverse/core/context', () => ({ withDalContext: (_name, c
 const requestId = '11111111-1111-4111-8111-111111111111';
 const actor = '22222222-2222-4222-8222-222222222222';
 const version = 'W/"123"';
-const body = { requestId, version, rationale: 'Staff rationale.' };
+const body = { requestId, version, format: 'html-1', rationale: '<p>Staff rationale.</p>' };
 const row = { akoya_requestid: requestId, cycleCode: 'J27', _etag: version, _wmkf_programdirector_value: actor.toUpperCase() };
 const originalEnv = process.env;
 
@@ -262,4 +262,24 @@ describe('recommendation mode (Postgres only, D83 slice 1)', () => {
     await handler({ method: 'POST', body: { requestId, mode: 'recommendation', recommendation: 'save' } }, res);
     expect(res.status).toHaveBeenCalledWith(403);
   });
+});
+test.each(['assessment', 'rationale'])('rejects an unversioned rationale edit in %s mode', async mode => {
+  const res = response();
+  await handler({ method: 'POST', body: { ...body, mode, decision: 'yes', format: undefined } }, res);
+  expect(res.status).toHaveBeenCalledWith(409);
+  expect(updateById).not.toHaveBeenCalled();
+});
+test.each(['assessment', 'rationale'])('round-trips formatted rationale through %s POST and GET', async mode => {
+  const rationale = '<p><em>Quercus alba</em>, ThF<sup>+</sup> &amp; H<sub>2</sub>O.</p>';
+  let stored = { ...row, wmkf_phaseistatus: 100000004 };
+  getById.mockImplementation(async () => stored);
+  getMetadataBatch.mockResolvedValue([{ OptionSet: { Options: [] } }, { MaxLength: 2000 }]);
+  updateById.mockImplementation(async (_id, patch) => { stored = { ...stored, ...patch, _etag: 'W/"124"' }; });
+  const write = response();
+  await handler({ method: 'POST', body: { ...body, mode, decision: 'yes', rationale } }, write);
+  expect(write.status).toHaveBeenCalledWith(200);
+  expect(stored.wmkf_initialassessmentrationale).toBe(rationale);
+  const read = response();
+  await handler({ method: 'GET', query: { requestId, mode } }, read);
+  expect(read.json).toHaveBeenCalledWith(expect.objectContaining({ rationale, version: 'W/"124"' }));
 });

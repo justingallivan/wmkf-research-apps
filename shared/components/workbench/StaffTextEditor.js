@@ -1,33 +1,13 @@
-/**
- * StaffTextEditor — Tiptap editor for staff-text fields
- * (shared/utils/staff-text.js; docs/plans/STAFF_TEXT_FORMATTING_PLAN_2026-11-30.md).
- *
- * The parent holds the stored text. The editor loads from the parsed model as
- * document JSON (never HTML), and every edit emits
- * `onChange(text, { problem })` with the canonical stored text; `problem` is
- * non-null only if the text can't be stored exactly, and the parent must then
- * block Save. Subscript and superscript are lifted off spaces and off words the
- * format can't store as you type, so what the editor shows is what is stored.
- * Bold, italic and underline lose edge spaces only when serialized, which is
- * not visible.
- */
-
-import { useEffect, useRef, useState } from 'react';
+/** Staff narrative editor. Load legacy markers or safe HTML and emit canonical HTML on edits. */
+import { useEffect, useRef } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
-import { Extension } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
-import { EditorState, Plugin } from '@tiptap/pm/state';
+import { EditorState } from '@tiptap/pm/state';
 import { DOMParser as ProseMirrorDOMParser, Slice } from '@tiptap/pm/model';
-import {
-  SUB_SUP_PENDING,
-  docJsonToStaffModel,
-  parseStaffText,
-  serializeStaffModel,
-  staffModelToDocJson,
-  subSupKeepMask,
-} from '../../utils/staff-text';
+import { docJsonToStaffModel, staffModelToDocJson } from '../../utils/staff-text';
+import { readStaffValue, serializeStaffHtml } from '../../utils/staff-html';
 
 const STARTER_KIT_CONFIG = {
   blockquote: false,
@@ -44,84 +24,10 @@ const STARTER_KIT_CONFIG = {
   trailingNode: false,
 };
 
-/**
- * Ranges where subscript or superscript must be removed: on whitespace, and on
- * any word the format can't store. `pendingAt` is the caret position: a word
- * ending exactly there may still be being typed (`-` before `6`), so it only
- * has to match SUB_SUP_PENDING. Without `pendingAt` every word must be
- * storable (SUB_SUP_WORD). Positions are ProseMirror document positions.
- * Exported for tests.
- */
-export function invalidSubSupRanges(doc, pendingAt = null) {
-  const ranges = [];
-  doc.descendants((node, pos) => {
-    if (!node.isTextblock) return true;
-    const chars = [];
-    node.forEach((child, offset) => {
-      if (!child.isText) {
-        chars.push(null);
-        return;
-      }
-      const marks = new Set(child.marks.map((mark) => mark.type.name));
-      for (let i = 0; i < child.text.length; i += 1) {
-        chars.push({ ch: child.text[i], pos: pos + 1 + offset + i, marks });
-      }
-    });
-    for (const type of ['subscript', 'superscript']) {
-      let word = [];
-      const finish = () => {
-        const text = word.map((c) => c.ch).join('');
-        const typing = word.length && word[word.length - 1].pos + 1 === pendingAt;
-        if (word.length && !(typing && SUB_SUP_PENDING.test(text))) {
-          // Only the characters the format can't store lose the mark: `6.`
-          // keeps the 6 (the same rule the serializer applies).
-          subSupKeepMask(text).forEach((kept, offset) => {
-            if (!kept) ranges.push({ from: word[offset].pos, to: word[offset].pos + 1, type });
-          });
-        }
-        word = [];
-      };
-      for (const char of chars) {
-        if (!char || !char.marks.has(type)) {
-          finish();
-        } else if (/\s/u.test(char.ch)) {
-          finish();
-          ranges.push({ from: char.pos, to: char.pos + 1, type });
-        } else {
-          word.push(char);
-        }
-      }
-      finish();
-    }
-    return false;
-  });
-  return ranges;
-}
-
-const SubSupGuard = Extension.create({
-  name: 'staffSubSupGuard',
-  addProseMirrorPlugins() {
-    return [new Plugin({
-      // Runs on edits and on caret moves, so a sign left unfinished when the
-      // caret leaves the word is removed then.
-      appendTransaction(transactions, _oldState, state) {
-        if (!transactions.some((tr) => tr.docChanged || tr.selectionSet)) return null;
-        const { selection } = state;
-        const ranges = invalidSubSupRanges(state.doc, selection.empty ? selection.from : null);
-        if (!ranges.length) return null;
-        const tr = state.tr;
-        for (const { from, to, type } of ranges) tr.removeMark(from, to, state.schema.marks[type]);
-        return tr;
-      },
-    })];
-  },
-});
-
 export const STAFF_TEXT_EXTENSIONS = [
   StarterKit.configure(STARTER_KIT_CONFIG),
   Subscript.extend({ excludes: 'superscript' }),
   Superscript.extend({ excludes: 'subscript' }),
-  SubSupGuard,
 ];
 
 // No Markdown shortcuts while typing or pasting: "2 * 3 * 4" stays as typed.
@@ -245,7 +151,7 @@ function insertExternalDrop(view, event) {
   return true;
 }
 
-const docFor = (value) => staffModelToDocJson(parseStaffText(value));
+const docFor = (value) => staffModelToDocJson(readStaffValue(value));
 
 // Replace the content and start a fresh undo history, so Undo can't bring back
 // a draft the staff member discarded by reloading.
@@ -297,7 +203,6 @@ export default function StaffTextEditor({
   const lastEmittedValue = useRef(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
-  const [problem, setProblem] = useState(null);
   const locked = disabled || readOnly;
 
   const editor = useEditor({
@@ -322,18 +227,10 @@ export default function StaffTextEditor({
       handleDrop: (view, event, _slice, moved) => (moved ? false : insertExternalDrop(view, event)),
     },
     onUpdate: ({ editor: current }) => {
-      const result = serializeStaffModel(docJsonToStaffModel(current.getJSON()));
-      // A sign still being typed shows as superscript or subscript but would be
-      // stored plain: block Save until the word is finished or the caret leaves.
-      const unfinished = invalidSubSupRanges(current.state.doc).length > 0;
-      const problem = result.problem
-        || (unfinished ? 'Finish the superscript or subscript (a sign needs a letter or digit next to it).' : null);
-      lastEmittedValue.current = result.text;
-      setProblem(problem);
-      if (onChangeRef.current) onChangeRef.current(result.text, { problem });
+      const html = serializeStaffHtml(docJsonToStaffModel(current.getJSON()));
+      lastEmittedValue.current = html;
+      onChangeRef.current?.(html, { problem: null });
     },
-    // The guard removes an unfinished sign when the caret leaves the word; that
-    // is a document change, so onUpdate runs and clears the problem.
   });
 
   // An echo of our own emit must not reset the caret. A server load (resetKey)
@@ -345,7 +242,6 @@ export default function StaffTextEditor({
       lastResetKey.current = resetKey;
       lastExternalValue.current = value;
       lastEmittedValue.current = null;
-      setProblem(null);
       reseed(editor, value);
       return;
     }
@@ -356,7 +252,6 @@ export default function StaffTextEditor({
     if (value === lastExternalValue.current) return;
     lastExternalValue.current = value;
     lastEmittedValue.current = null;
-    setProblem(null);
     reseed(editor, value);
   }, [editor, value, resetKey]);
 
@@ -396,7 +291,6 @@ export default function StaffTextEditor({
           {(length - maxLength).toLocaleString('en-US')} characters over the {maxLength.toLocaleString('en-US')} character limit (formatting counts). Shorten the text or remove formatting to save.
         </p>
       )}
-      {problem && <p role="alert" className="mt-1 text-xs text-red-700">{problem}</p>}
     </div>
   );
 }

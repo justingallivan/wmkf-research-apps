@@ -64,6 +64,11 @@ async function main() {
     const present = rows.filter((row) => typeof row[field] === 'string' && row[field].length > 0);
     const withSymbols = present.filter((row) => SYMBOLS.test(row[field]));
     console.log(`--- ${field}: ${present.length} set, ${withSymbols.length} contain * ~ ^ + or \\ ---`);
+    const angle = present.filter(row => /[<>]/.test(row[field])).length;
+    const entity = present.filter(row => /&(?:[a-z]+|#\d+|#x[\da-f]+);/i.test(row[field])).length;
+    const paragraph = present.filter(row => /^\s*<p(?:\s|>)/i.test(row[field]));
+    console.log(`  literal angle brackets: ${angle}; entity-shaped: ${entity}; paragraph-shaped: ${paragraph.length}`);
+    if (paragraph.length) console.log('  inspect privately:', paragraph.map(row => row.akoya_requestnum).join(', '));
     for (const [mark, pattern] of Object.entries(MARKS)) {
       const hits = present.filter((row) => pattern.test(row[field])).map((row) => row.akoya_requestnum);
       if (hits.length) console.log(`  ${mark.padEnd(12)} ${hits.length}: ${hits.join(', ')}`);

@@ -12,6 +12,8 @@ import {
 import { rationaleFieldReady } from '../../../lib/utils/workbench-field-readiness';
 import { phaseRouteAdmitted } from '../../../lib/services/workbench/phase-admission';
 
+import { validateStaffHtml } from '../../../lib/services/workbench/validate-staff-html';
+
 const UNAVAILABLE = 'Staff rationale is unavailable.';
 
 export const config = { api: { bodyParser: { sizeLimit: '64kb' } } };
@@ -54,6 +56,9 @@ export default async function handler(req, res) {
         return res.status(503).json({ error: 'Staff-attributed saves are unavailable.' });
       }
       const { rationale, version } = req.body;
+      if (mode === 'rationale' || (mode === 'assessment' && rationale !== undefined)) {
+        validateStaffHtml(req.body.format, rationale, 10000);
+      }
       if (mode === 'assessment') {
         if (typeof version !== 'string' || !/^W\/"[0-9]+"$/.test(version)) return res.status(400).json({ error: 'A valid request version is required.' });
         await saveAssessment({ requestId, version, actor, profileId: access.profileId,

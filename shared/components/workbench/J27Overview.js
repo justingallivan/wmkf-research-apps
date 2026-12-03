@@ -1,3 +1,4 @@
+import { staffVisibleText } from '../../utils/staff-html';
 import { deriveRecorded } from '../../../lib/services/workbench/j27-read-model';
 import { useEffect, useState } from 'react';
 import { SCORING_STATUS, isScoringEditable, CHAIRS_RECOMMENDATION_STATUS } from '../../config/j27Scoring';
@@ -5,7 +6,7 @@ import { requestEnvelope } from '../../utils/api-request';
 
 const terminalClasses = new Set(['DECIDED_AWARD', 'DECIDED_NO_AWARD', 'WITHDRAWN']);
 function memoPresent(record, field) {
-  return typeof record[field] === 'string' ? Boolean(record[field].trim()) : null;
+  return typeof record[field] === 'string' ? Boolean((field === 'rationale' ? staffVisibleText(record[field]) : record[field]).trim()) : null;
 }
 
 function nextAction(context, handoff, progress, chairsRecommendationEnabled) {

@@ -102,3 +102,9 @@ it('does not write an identical assessment again', async () => {
   getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 100000005 });
   await saveAssessment({ ...input(), reason: row.wmkf_declinereason }); expect(updateById).not.toHaveBeenCalled();
 });
+it('preserves untouched legacy rationale byte-for-byte on a decision-only save', async () => {
+  getUserRole.mockResolvedValue('superuser');
+  getById.mockResolvedValue({ ...row, wmkf_initialassessmentrationale: '  *Legacy*\n' });
+  await saveAssessment({ ...input(), decision: 'yes', reason: undefined });
+  expect(updateById.mock.calls[0][1]).toEqual({ wmkf_phaseistatus: 100000004 });
+});

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import { requestJson } from '../../utils/api-request';
 import { REQUEST_NARRATIVE_FIELDS, countWords } from '../../config/requestNarratives';
-import { staffTextToPlain } from '../../utils/staff-text';
+import { staffVisibleText, STAFF_HTML_FORMAT } from '../../utils/staff-html';
 import { Button, Card } from '../Layout';
 import StaffText from './StaffText';
 import StaffTextEditor from './StaffTextEditor';
@@ -16,7 +16,7 @@ const isOnePage = data => data?.onePage === 'available' || data?.onePage === 'un
 
 // Words are counted on the text staff see, without formatting markers.
 function WordCount({ text, target }) {
-  const words = countWords(staffTextToPlain(text));
+  const words = countWords(staffVisibleText(text));
   if (!target) return <p className="mt-1 text-xs text-gray-500">{words} {words === 1 ? 'word' : 'words'}</p>;
   const over = words > target;
   return (
@@ -142,7 +142,7 @@ function NarrativeEditor({ requestId, readFirst }) {
       .filter(key => draft[key] !== (saved[key] ?? '')).map(key => [key, draft[key]]));
     try {
       await requestJson('/api/workbench/request-narratives', {
-        method: 'PATCH', body: { requestId, version: saved.version, changes },
+        method: 'PATCH', body: { requestId, version: saved.version, format: STAFF_HTML_FORMAT, changes },
       });
       if (token !== generation.current) return;
       setNotice('Saved.'); setNeedsReload(true);

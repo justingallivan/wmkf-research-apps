@@ -92,7 +92,7 @@ it('Start from Claude’s draft fills an empty rationale without saving, then hi
   requestJson.mockResolvedValue(scored);
   render(<AssessmentForm requestId="request" canManage claudeRationale="Claude says impact." onSaved={onSaved} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Start from Claude’s draft' }));
-  expect(screen.getByRole('textbox', { name: 'Staff rationale' })).toHaveValue('Claude says impact.');
+  expect(screen.getByRole('textbox', { name: 'Staff rationale' })).toHaveValue('<p>Claude says impact.</p>');
   expect(requestJson.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
   expect(screen.queryByRole('button', { name: 'Start from Claude’s draft' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Save assessment' })).not.toBeDisabled();
@@ -131,7 +131,7 @@ it('starts from Claude’s draft in its stored form and blocks Save while format
   await screen.findByRole('combobox', { name: 'Scoring decision' });
   choose('yes');
   fireEvent.click(screen.getByRole('button', { name: 'Start from Claude’s draft' }));
-  expect(screen.getByRole('textbox', { name: 'Staff rationale' })).toHaveValue('Uses *E. coli*.');
+  expect(screen.getByRole('textbox', { name: 'Staff rationale' })).toHaveValue('<p>Uses <em>E. coli</em>.</p>');
   expect(screen.getByRole('button', { name: 'Save assessment' })).not.toBeDisabled();
   fireEvent.change(screen.getByRole('textbox', { name: 'Staff rationale' }), { target: { value: 'x [unstorable]' } });
   expect(screen.getByRole('button', { name: 'Save assessment' })).toBeDisabled();

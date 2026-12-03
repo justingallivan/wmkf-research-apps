@@ -10,8 +10,8 @@ const response = () => ({ setHeader: jest.fn(), status: jest.fn().mockReturnThis
 beforeEach(() => { jest.resetAllMocks(); requireAppAccess.mockResolvedValue({ profileId: 7, session: { user: {} } }); actorRefFromSession.mockReturnValue('trusted-actor'); });
 test('PATCH uses session identity only', async () => {
   const res = response();
-  const changes = { lay_abstract: 'Staff text' };
-  await handler({ method: 'PATCH', body: { requestId: id, version: 'W/"1"', changes, profileId: 999, callerSystemId: 'spoofed' } }, res);
+  const changes = { lay_abstract: '<p>Staff text</p>' };
+  await handler({ method: 'PATCH', body: { requestId: id, version: 'W/"1"', changes, format: 'html-1', profileId: 999, callerSystemId: 'spoofed' } }, res);
   expect(saveRequestNarratives).toHaveBeenCalledWith({ requestId: id, version: 'W/"1"', changes, profileId: 7, callerSystemId: 'trusted-actor' });
 });
 test('unauthenticated request cannot reach the service', async () => {
@@ -41,4 +41,10 @@ test.each([401, 403])('Dataverse permission failure %s gets a safe permission me
   await handler({ method: 'GET', query: { requestId: id } }, res);
   expect(res.status).toHaveBeenCalledWith(403);
   expect(res.json).toHaveBeenCalledWith({ error: expect.stringContaining('permission') });
+});
+test.each([[undefined, 'older client', 409], ['html-1', '<p class="other">text</p>', 400]])('refuses incompatible narrative writes before persistence', async (format, value, status) => {
+  const res = response();
+  await handler({ method: 'PATCH', body: { requestId: id, version: 'W/"1"', format, changes: { methodology: value } } }, res);
+  expect(res.status).toHaveBeenCalledWith(status);
+  expect(saveRequestNarratives).not.toHaveBeenCalled();
 });

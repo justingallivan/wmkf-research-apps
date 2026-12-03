@@ -3,7 +3,7 @@ import { Button } from '../Layout';
 import { requestJson } from '../../utils/api-request';
 import { OTHER_TRIAGE_REASON } from '../../config/triageReasons';
 import { STAFF_RATIONALE_WORD_TARGET, countWords } from '../../config/requestNarratives';
-import { canonicalStaffText, staffTextToPlain } from '../../utils/staff-text';
+import { staffValueToHtml, staffVisibleText, STAFF_HTML_FORMAT } from '../../utils/staff-html';
 import NotScoredReasonFields from './NotScoredReasonFields';
 import StaffText from './StaffText';
 import StaffTextEditor from './StaffTextEditor';
@@ -52,10 +52,9 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
     // The editor remounts from the draft text when the decision changes back.
     if (key === 'decision') setRationaleProblem(null);
   }
-  // Both sides trimmed: the server trims on save, so stored edge whitespace
-  // alone must not make an untouched rationale look changed.
+  const rationaleChanged = draft && record && draft.rationale !== record.rationale;
   const dirty = record && draft && (draft.decision !== record.decision || (draft.decision === 'yes'
-    ? draft.rationale.trim() !== (record.rationale ?? '').trim()
+    ? rationaleChanged
     : draft.reason !== record.reason || (draft.reason === OTHER_TRIAGE_REASON && draft.notes !== record.notes)));
   const valid = draft?.decision === 'yes' ? draft.rationale.length <= 10000 && !rationaleProblem : draft?.decision === 'no'
     && record.options.some(option => option.value === draft.reason && option.available)
@@ -69,7 +68,8 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
     try {
       await requestJson(endpoint, { method: 'POST', body: {
         requestId, mode: 'assessment', version: record.version, decision: draft.decision,
-        ...(draft.decision === 'yes' ? { rationale: draft.rationale } : {
+        ...(draft.decision === 'yes' && rationaleChanged && { rationale: draft.rationale, format: STAFF_HTML_FORMAT }),
+        ...(draft.decision === 'no' && {
           reason: draft.reason, ...(draft.reason === OTHER_TRIAGE_REASON && { notes: draft.notes }),
         }),
       } });
@@ -79,10 +79,9 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
       if (current !== generation.current) return;
       // Retain hidden drafts, but never pair them silently with a newer conflicting ETag.
       const keys = ['rationale', 'reason', 'notes'];
-      const submitted = draft.decision === 'yes' ? ['rationale'] : draft.reason === OTHER_TRIAGE_REASON ? ['reason', 'notes'] : ['reason'];
+      const submitted = draft.decision === 'yes' ? (rationaleChanged ? ['rationale'] : []) : draft.reason === OTHER_TRIAGE_REASON ? ['reason', 'notes'] : ['reason'];
       const conflict = updated.decision !== draft.decision || keys.some(key => {
-        const expected = key === 'rationale' ? draft.rationale.trim() : draft[key];
-        return submitted.includes(key) ? updated[key] !== expected : draft[key] !== record[key] && updated[key] !== record[key];
+        return submitted.includes(key) ? updated[key] !== draft[key] : draft[key] !== record[key] && updated[key] !== record[key];
       });
       setRecord({ ...updated, version: conflict ? null : updated.version });
       if (!conflict) setLoadCount(count => count + 1);
@@ -119,8 +118,8 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
             onChange={(text, { problem } = {}) => { change('rationale', text); setRationaleProblem(problem || null); }} />
           <RationaleWordCount text={draft.rationale} />
           {/* Claude's draft is written in the same format; copy it as it will be stored. */}
-          {!draft.rationale.trim() && claudeRationale?.trim() && <Button type="button" size="sm" variant="secondary" disabled={busy}
-            onClick={() => change('rationale', canonicalStaffText(claudeRationale))}>Start from Claude’s draft</Button>}
+          {!staffVisibleText(draft.rationale).trim() && staffVisibleText(claudeRationale).trim() && <Button type="button" size="sm" variant="secondary" disabled={busy}
+            onClick={() => change('rationale', staffValueToHtml(claudeRationale))}>Start from Claude’s draft</Button>}
         </> : <>
           <StaffText id="assessment-rationale" value={draft.rationale} empty={<p id="assessment-rationale" className="text-sm text-gray-700">Not yet written.</p>} />
           <p className="text-sm text-gray-600">Only the lead Program Director or a superuser can edit the staff rationale.</p>
@@ -145,7 +144,7 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
 }
 
 function RationaleWordCount({ text }) {
-  const words = countWords(staffTextToPlain(text));
+  const words = countWords(staffVisibleText(text));
   const over = words > STAFF_RATIONALE_WORD_TARGET;
   return <p className={`text-xs ${over ? 'text-amber-700' : 'text-gray-500'}`}>
     {words} of {STAFF_RATIONALE_WORD_TARGET} words{over && ' (over the one-page target; you can still save)'}

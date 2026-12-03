@@ -4,14 +4,14 @@
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Editor } from '@tiptap/core';
-import StaffTextEditor, { STAFF_TEXT_EDITOR_OPTIONS, STAFF_TEXT_EXTENSIONS, invalidSubSupRanges } from '../../shared/components/workbench/StaffTextEditor';
+import StaffTextEditor, { STAFF_TEXT_EDITOR_OPTIONS, STAFF_TEXT_EXTENSIONS } from '../../shared/components/workbench/StaffTextEditor';
 import StaffText from '../../shared/components/workbench/StaffText';
 import {
   docJsonToStaffModel,
-  parseStaffText,
-  serializeStaffModel,
   staffModelToDocJson,
 } from '../../shared/utils/staff-text';
+
+import { readStaffValue, serializeStaffHtml } from '../../shared/utils/staff-html';
 
 // jsdom has no layout. Tiptap's deferred focus scrolls the selection into
 // view, which asks a Range for its rectangles; give it empty ones.
@@ -28,11 +28,11 @@ const renderToStaticMarkup = (element) => {
   unmount();
   return html;
 };
-const stored = (editor) => serializeStaffModel(docJsonToStaffModel(editor.getJSON())).text;
+const stored = (editor) => serializeStaffHtml(docJsonToStaffModel(editor.getJSON()));
 const headless = (value, options = STAFF_TEXT_EDITOR_OPTIONS) => new Editor({
   ...options,
   extensions: STAFF_TEXT_EXTENSIONS,
-  content: staffModelToDocJson(parseStaffText(value)),
+  content: staffModelToDocJson(readStaffValue(value)),
 });
 // Select [from, to) in the first paragraph by text offset (position = offset + 1).
 const select = (editor, from, to) => editor.commands.setTextSelection({ from: from + 1, to: to + 1 });
@@ -56,44 +56,19 @@ describe('StaffText display', () => {
 });
 
 describe('editor rules (headless Tiptap)', () => {
-  test('subscript on a selection with a space covers only the words', () => {
-    const editor = headless('x2 mol');
-    select(editor, 1, 6);
-    editor.commands.toggleSubscript();
-    expect(stored(editor)).toBe('x~2~ ~mol~');
-    expect(editor.getHTML()).toBe('<p>x<sub>2</sub> <sub>mol</sub></p>');
+  test.each([
+    ['2 mol', 'toggleSubscript', '<p><sub>2 mol</sub></p>'],
+    ['1/2', 'toggleSuperscript', '<p><sup>1/2</sup></p>'],
+    ['+', 'toggleSuperscript', '<p><sup>+</sup></p>'],
+  ])('retains scientific mark across save and reload for %s', (value, command, expected) => {
+    const editor = headless(value);
+    editor.commands.selectAll();
+    editor.commands[command]();
+    expect(stored(editor)).toBe(expected);
+    const reloaded = headless(expected);
+    expect(reloaded.getHTML()).toBe(expected);
     editor.destroy();
-  });
-
-  test('superscript is lifted off a word the format cannot store, as soon as it is applied', () => {
-    const editor = headless('1/2 and 10-6');
-    select(editor, 0, 3);
-    editor.commands.toggleSuperscript();
-    // Only the slash can't be superscript; the digits keep it.
-    expect(editor.getHTML()).toBe('<p><sup>1</sup>/<sup>2</sup> and 10-6</p>');
-    select(editor, 10, 12);
-    editor.commands.toggleSuperscript();
-    expect(stored(editor)).toBe('^1^/^2^ and 10^-6^');
-    editor.destroy();
-  });
-
-  test('typing a space inside subscript ends it', () => {
-    const editor = headless('H');
-    editor.commands.setTextSelection(2);
-    editor.commands.toggleSubscript();
-    for (const ch of '2 x') editor.commands.insertContent(ch);
-    expect(stored(editor)).toBe('H~2~ x');
-    editor.destroy();
-  });
-
-  test('italic over a trailing space stores without it, and reload matches', () => {
-    const editor = headless('alpha beta');
-    select(editor, 0, 6);
-    editor.commands.toggleItalic();
-    const text = stored(editor);
-    expect(text).toBe('*alpha* beta');
-    expect(renderToStaticMarkup(<StaffText value={text} />)).toContain('<em>alpha</em> beta');
-    editor.destroy();
+    reloaded.destroy();
   });
 
   test('nested marks with underline store and reload exactly', () => {
@@ -105,21 +80,21 @@ describe('editor rules (headless Tiptap)', () => {
     select(editor, 11, 16);
     editor.commands.toggleUnderline();
     const text = stored(editor);
-    expect(text).toBe('**alpha *beta ++gamma++***');
+    expect(text).toBe('<p><strong>alpha </strong><strong><em>beta </em></strong><strong><em><u>gamma</u></em></strong></p>');
     const reloaded = headless(text);
     expect(reloaded.getHTML()).toBe(editor.getHTML());
     editor.destroy();
     reloaded.destroy();
   });
 
-  test('crossing bold and italic that meet at a space: marks lift off the spaces (looks the same)', () => {
+  test('overlapping bold and italic spans survive reload', () => {
     const editor = headless('alpha beta gamma');
     select(editor, 0, 10);
     editor.commands.toggleBold();
     select(editor, 6, 16);
     editor.commands.toggleItalic();
     const reloaded = headless(stored(editor));
-    expect(reloaded.getHTML()).toBe('<p><strong>alpha</strong> <strong><em>beta</em></strong> <em>gamma</em></p>');
+    expect(reloaded.getHTML()).toBe(editor.getHTML());
     expect(reloaded.getText()).toBe(editor.getText());
     editor.destroy();
     reloaded.destroy();
@@ -129,7 +104,7 @@ describe('editor rules (headless Tiptap)', () => {
     const editor = new Editor({ extensions: STAFF_TEXT_EXTENSIONS, content: '<p>one<br>two</p>' });
     editor.commands.selectAll();
     editor.commands.toggleBold();
-    expect(stored(editor)).toBe('**one**\n**two**');
+    expect(stored(editor)).toBe('<p><strong>one</strong><br><strong>two</strong></p>');
     editor.destroy();
   });
 
@@ -157,8 +132,8 @@ describe('StaffTextEditor component', () => {
     fireEvent.mouseDown(screen.getByRole('button', { name: 'Underline' }));
     fireEvent.click(screen.getByRole('button', { name: 'Underline' }));
     await waitFor(() => expect(onChange).toHaveBeenCalled());
-    expect(onChange).toHaveBeenLastCalledWith('++Escherichia coli++', { problem: null });
-    rerender(<StaffTextEditor value="++Escherichia coli++" onChange={onChange} ariaLabel="Summary" />);
+    expect(onChange).toHaveBeenLastCalledWith('<p><u>Escherichia coli</u></p>', { problem: null });
+    rerender(<StaffTextEditor value="<p><u>Escherichia coli</u></p>" onChange={onChange} ariaLabel="Summary" />);
     expect(editor.querySelector('u')).toHaveTextContent('Escherichia coli');
   });
 
@@ -197,7 +172,7 @@ describe('StaffTextEditor component', () => {
       },
     });
     await waitFor(() => expect(onChange).toHaveBeenCalled());
-    expect(onChange.mock.calls.at(-1)[0]).toBe('Head\n\n++under++ *it*\n\nlink');
+    expect(onChange.mock.calls.at(-1)[0]).toBe('<p>Head</p><p><u>under</u> <em>it</em></p><p>link</p>');
   });
 
   test('over the limit (formatting counts) shows an alert', async () => {
@@ -212,7 +187,7 @@ describe('review fixes (Codex, 2026-11-30)', () => {
     editor.commands.setTextSelection(3);
     editor.commands.toggleSuperscript();
     for (const ch of '-6') editor.commands.insertContent(ch);
-    expect(stored(editor)).toBe('10^-6^');
+    expect(stored(editor)).toBe('<p>10<sup>-6</sup></p>');
     editor.destroy();
   });
 
@@ -224,7 +199,7 @@ describe('review fixes (Codex, 2026-11-30)', () => {
     fireEvent.keyDown(box, { key: 'a', code: 'KeyA', ctrlKey: true });
     fireEvent.mouseDown(screen.getByRole('button', { name: 'Bold' }));
     fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
-    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('**Original**', { problem: null }), { timeout: 5000 });
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('<p><strong>Original</strong></p>', { problem: null }), { timeout: 5000 });
     // A conflict: the parent reloads newer server text.
     rerender(<StaffTextEditor value="Server text" resetKey={2} onChange={onChange} ariaLabel="Summary" />);
     await waitFor(() => expect(box).toHaveTextContent('Server text'), { timeout: 5000 });
@@ -248,48 +223,11 @@ describe('review fixes (Codex, 2026-11-30)', () => {
     document.elementFromPoint = originalElementFromPoint;
     await waitFor(() => expect(onChange).toHaveBeenCalled());
     expect(onChange.mock.calls.at(-1)[0]).not.toContain('\n');
-    expect(onChange.mock.calls.at(-1)[0].replace('X', '')).toBe('ab');
+    expect(onChange.mock.calls.at(-1)[0].replace('X', '')).toBe('<p>ab</p>');
   });
 });
 
 describe('review fixes, second pass (Codex, 2026-11-30)', () => {
-  test('a lone sign is removed once the word is finished, so display matches what is stored', () => {
-    const editor = headless('Na');
-    editor.commands.setTextSelection(3);
-    editor.commands.toggleSuperscript();
-    editor.commands.insertContent('+');
-    expect(editor.getHTML()).toBe('<p>Na<sup>+</sup></p>');
-    editor.commands.insertContent(' ');
-    expect(editor.getHTML()).toBe('<p>Na+ </p>');
-    expect(stored(editor)).toBe('Na+');
-    editor.destroy();
-  });
-
-  test('an unfinished sign at the caret is the condition that blocks Save', () => {
-    // onUpdate reports a problem whenever the strict check finds a range.
-    const editor = headless('Na');
-    editor.commands.setTextSelection(3);
-    editor.commands.toggleSuperscript();
-    editor.commands.insertContent('+');
-    expect(invalidSubSupRanges(editor.state.doc)).toHaveLength(1);
-    expect(invalidSubSupRanges(editor.state.doc, editor.state.selection.from)).toHaveLength(0);
-    editor.commands.insertContent('1');
-    expect(invalidSubSupRanges(editor.state.doc)).toHaveLength(0);
-    expect(stored(editor)).toBe('Na^+1^');
-    editor.destroy();
-  });
-
-  test('bolding just the sign of an exponent emits a problem, never stale text', () => {
-    const editor = headless('10-6');
-    select(editor, 2, 4);
-    editor.commands.toggleSuperscript();
-    select(editor, 2, 3);
-    editor.commands.toggleBold();
-    const result = serializeStaffModel(docJsonToStaffModel(editor.getJSON()));
-    expect(result.problem).not.toBeNull();
-    editor.destroy();
-  });
-
   test('pasted inline styles become marks; Google Docs’ normal-weight wrapper is not bold', async () => {
     const onChange = jest.fn();
     render(<StaffTextEditor value="" onChange={onChange} ariaLabel="Summary" />);
@@ -307,7 +245,7 @@ describe('review fixes, second pass (Codex, 2026-11-30)', () => {
       },
     });
     await waitFor(() => expect(onChange).toHaveBeenCalled());
-    expect(onChange.mock.calls.at(-1)[0]).toBe('10^6^ *E. coli* H~2~O **bold** ++under++');
+    expect(onChange.mock.calls.at(-1)[0]).toBe('<p>10<sup>6</sup> <em>E. coli</em> H<sub>2</sub>O <strong>bold</strong> <u>under</u></p>');
   });
 });
 
@@ -324,25 +262,25 @@ describe('review fixes, third pass (Codex, 2026-11-30)', () => {
 
   test('a pasted formula keeps its multiplication signs', async () => {
     const text = await paste('', 'Area = 2 * 3 * 4');
-    expect(text).toBe('Area = 2 * 3 * 4');
-    expect(parseStaffText(text).paragraphs[0][0]).toEqual([{ text: 'Area = 2 * 3 * 4', marks: [] }]);
+    expect(text).toBe('<p>Area = 2 * 3 * 4</p>');
+    expect(readStaffValue(text).paragraphs[0][0]).toEqual([{ text: 'Area = 2 * 3 * 4', marks: [] }]);
   });
 
   test('pasted HTML formula with asterisks is literal too', async () => {
     const text = await paste('<p>Area = 2 * 3 * 4 and **not bold**</p>', 'x');
-    expect(parseStaffText(text).paragraphs[0][0]).toEqual([{ text: 'Area = 2 * 3 * 4 and **not bold**', marks: [] }]);
+    expect(readStaffValue(text).paragraphs[0][0]).toEqual([{ text: 'Area = 2 * 3 * 4 and **not bold**', marks: [] }]);
   });
 
   test('preformatted text keeps its lines and paragraphs', async () => {
-    expect(await paste('<pre>Regimen A\nDose 2\n\nRegimen B\nDose 3</pre>', 'x')).toBe('Regimen A\nDose 2\n\nRegimen B\nDose 3');
+    expect(await paste('<pre>Regimen A\nDose 2\n\nRegimen B\nDose 3</pre>', 'x')).toBe('<p>Regimen A<br>Dose 2</p><p>Regimen B<br>Dose 3</p>');
   });
 
   test('white-space: pre-wrap text keeps its line breaks', async () => {
-    expect(await paste('<div style="white-space: pre-wrap">One\nTwo</div>', 'x')).toBe('One\nTwo');
+    expect(await paste('<div style="white-space: pre-wrap">One\nTwo</div>', 'x')).toBe('<p>One<br>Two</p>');
   });
 
   test('an upright span inside italic stays upright', async () => {
-    expect(await paste('<p style="font-style:italic">E. coli <span style="font-style:normal">K-12</span></p>', 'x')).toBe('*E. coli* K-12');
+    expect(await paste('<p style="font-style:italic">E. coli <span style="font-style:normal">K-12</span></p>', 'x')).toBe('<p><em>E. coli </em>K-12</p>');
   });
 
   // Type through handleTextInput, the path keyboard input takes (and the one
@@ -376,14 +314,14 @@ describe('punctuation after an exponent (advisor check, 2026-11-30)', () => {
     editor.commands.setTextSelection(3);
     editor.commands.toggleSuperscript();
     for (const ch of '6. Next') editor.commands.insertContent(ch);
-    expect(stored(editor)).toBe('10^6^. Next');
+    expect(stored(editor)).toBe('<p>10<sup>6. Next</sup></p>');
     editor.destroy();
   });
 
   test('pasted citation superscripts survive', () => {
     const editor = headless('');
     editor.commands.setContent('<p>protein<sup>1,2</sup> and 10<sup>6,</sup></p>');
-    expect(stored(editor)).toBe('protein^1,2^ and 10^6^,');
+    expect(stored(editor)).toBe('<p>protein<sup>1,2</sup> and 10<sup>6,</sup></p>');
     editor.destroy();
   });
 
@@ -397,7 +335,7 @@ describe('punctuation after an exponent (advisor check, 2026-11-30)', () => {
     fireEvent.keyDown(box, { key: 'a', code: 'KeyA', ctrlKey: true });
     fireEvent.mouseDown(screen.getByRole('button', { name: 'Bold' }));
     fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
-    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('**Server text**', { problem: null }), { timeout: 5000 });
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('<p><strong>Server text</strong></p>', { problem: null }), { timeout: 5000 });
   });
 });
 

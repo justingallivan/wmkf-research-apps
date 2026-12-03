@@ -23,12 +23,12 @@ beforeEach(() => { jest.resetAllMocks(); useRouter.mockReturnValue({ events: { o
 test('loading/rendering and typing never auto-save; explicit save patches only edited field', async () => {
   render(<RequestNarrativesCard requestId="a" />);
   const box = await screen.findByLabelText('Executive Summary');
-  fireEvent.change(box, { target: { value: 'Human revision' } });
+  fireEvent.change(box, { target: { value: '<p>Human revision</p>' } });
   expect(requestJson).toHaveBeenCalledTimes(1);
-  requestJson.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ ...record, version: 'W/"2"', lay_abstract: 'Human revision' });
+  requestJson.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ ...record, version: 'W/"2"', lay_abstract: '<p>Human revision</p>' });
   fireEvent.click(screen.getByText('Save request text'));
   await waitFor(() => expect(requestJson).toHaveBeenCalledTimes(3));
-  expect(requestJson.mock.calls[1][1]).toEqual({ method: 'PATCH', body: { requestId: 'a', version: 'W/"1"', changes: { lay_abstract: 'Human revision' } } });
+  expect(requestJson.mock.calls[1][1]).toEqual({ method: 'PATCH', body: { requestId: 'a', version: 'W/"1"', format: 'html-1', changes: { lay_abstract: '<p>Human revision</p>' } } });
   expect(screen.queryByLabelText('Initial Assessment')).not.toBeInTheDocument();
 });
 test('conflict preserves draft and disables another save until deliberate reload', async () => {

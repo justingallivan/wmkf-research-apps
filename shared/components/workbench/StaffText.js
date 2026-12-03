@@ -6,9 +6,9 @@
  */
 
 import { Fragment } from 'react';
-import { MARKS, parseStaffText } from '../../utils/staff-text';
+import { MARKS } from '../../utils/staff-text';
 
-const TAG = { bold: 'strong', italic: 'em', underline: 'u', subscript: 'sub', superscript: 'sup' };
+import { readStaffValue, STAFF_HTML_TAGS as TAG } from '../../utils/staff-html';
 
 function Run({ run }) {
   return MARKS.filter((mark) => run.marks.includes(mark))
@@ -19,7 +19,7 @@ function Run({ run }) {
 }
 
 export default function StaffText({ value, id, className = 'text-sm text-gray-700', empty = null }) {
-  const { paragraphs } = parseStaffText(value);
+  const { paragraphs } = readStaffValue(value);
   if (!paragraphs.length) return empty;
   return (
     <div id={id} className={`space-y-2 ${className}`}>
