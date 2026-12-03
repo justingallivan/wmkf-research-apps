@@ -118,45 +118,63 @@ recommended proposal (number, title, institution), each line a no-login link
 that opens that proposal's staff version. Nothing is sent or recorded as sent
 (decisions 17 and 20 stand).
 
-**Mechanism: one advisor link per advisor and cycle, reusing the list-link
-machinery.** A per-proposal "magic link" is today's document route,
-`/api/external/proposal-list/<token>/document?request=<number>`, which opens a
-proposal's staff version only if it is on the token's list. So each advisor gets
-a list link whose items are exactly their ticked proposals, and the email's
-proposal links are that token's document URLs.
+**Codex adversarial review (Session 709, thread in the session log) rejected
+the first design**, which reused the Board list links (one advisor list link
+per advisor and cycle, with a purpose column on `proposal_list_links`). Its
+findings, checked against the code:
+- A Board refresh (`rebuildProposalList`, by link id) could replace an advisor
+  link's items with the whole scored list, widening an emailed consultant link.
+- The token in every copied line opens the whole list context
+  (`buildProposalListContext`), so forwarding one line shares every proposal
+  on the link, including ones added by a later copy.
+- Unticking changes only the pick (`setAdvisorPick`); stored list membership
+  would keep a removed proposal open until the next copy, and an advisor with
+  no ticks left drops out of the collation, leaving no place to switch it off.
+- The live-link index keys on recipient email, and test lists are addressed to
+  the staff member, so two test advisors rehearsed by one person collide.
+- Create turns any unique-key conflict into "already exists", and a refresh
+  reads before it locks, so concurrent copies could commit a different
+  membership than the clipboard shows.
 
-- **Storage:** `proposal_list_links` gains a purpose column, `board` (today's
-  lists, the default) or `advisor`, part of the one-live-link-per-recipient
-  index, so an advisor who is also a Board member can hold both. One migration
-  (next free number, claimed off `main` at build time). `list_kind`
-  (ordinary/test) keeps its meaning.
-- **Items:** the advisor's ticked proposals in the cycle, at any stage, not only
-  Scored (picks are open at any stage, D83 (11)). The scored-only snapshot is
-  not used for advisor links.
-- **Created when needed:** Copy email creates the advisor's link if there is
-  none, refreshes its items to the current ticks, then copies. A tick removed
-  since the last copy removes the proposal from the link, so it stops opening.
-- **Ends** on the cycle's Board meeting date, like every list link; can be
-  switched off from the tab.
-- **Recipient page:** an advisor link's own page (`/external/proposal-list/<token>`)
-  shows only their proposals, with no sections or highlights.
-- **Test requests:** under "Show test requests" the same flow runs on test
-  requests only and the link is addressed to the signed-in staff member, as
-  test lists are today.
+**Revised mechanism [PROPOSED]: one link per advisor and proposal, separate
+from the Board lists.**
+- **New table** (one migration, next free number claimed off `main` at build
+  time), e.g. `advisor_proposal_links`: cycle, list kind (ordinary/test), the
+  advisor's roster id (the advisor, not the delivery address), the request id
+  and number, token digest and sealed token, expiry, created by/at, revoked
+  by/at. One live row per (cycle, kind, advisor, request), plus the staff
+  actor for test rows. `proposal_list_links` and the Board flow are not
+  touched.
+- **Each line's token opens one proposal's staff version and nothing else**:
+  no list page. Forwarding a line shares that proposal only. A new token
+  audience, so a Board list token cannot be used here or the reverse; a new
+  document route beside today's, with the same refusal pages and rate limits.
+- **Unticking revokes** that advisor's link for that proposal in the same
+  transaction as the pick change, so it stops opening at once. The tab lists
+  live links, including those of advisors with no ticks left or no longer on
+  the roster, so any can be switched off.
+- **Copy email** creates the missing links for the advisor's current ticks
+  (an existing live link is reused, so a resend sends the same URLs), then
+  builds the text from the links the server committed. A unique-key race
+  resolves to the winning row. If the clipboard fails, the page shows the
+  text to copy by hand and says the links are live.
+- **Items** come from the collation's own reads (cycle link and the test
+  predicate), at any stage. The email line shows number, title and
+  institution; the builder reads institution and skips a request with no
+  usable number, saying so.
 
-**Open questions for the review and the owner.**
-1. Does every ticked proposal have a staff version at triage time? The document
-   route answers "not available yet" until SharePoint has one
-   (`resolveProposalListDocument`, `document_not_ready`). If early J27 proposals
-   have none, the email should say so or wait. To probe before building.
-2. Should removing a tick cut off a proposal already emailed? Proposed: yes,
-   because the link mirrors the current recommendation; the alternative keeps
-   items until the link is switched off.
-3. The Board meeting date may be months after the triage meetings. Is that
-   too long for a consultant's access?
-4. Copy email both writes (create or refresh the link) and copies. A separate
-   "Make link" step would be more explicit but adds a step the owner did not
-   ask for.
+**Open questions (revised).**
+1. **Staff versions at triage.** Not verified for early J27 picks; the resolver
+   answers "not available yet" when SharePoint has no valid staff PDF and
+   "unavailable" on a failed check. To probe on real picks before building; the
+   email marks a proposal whose staff version is not ready.
+2. **Untick cuts off access** at once (proposed, revised above). A PDF already
+   downloaded cannot be recalled.
+3. **How long a link lasts.** Codex recommends a consultation deadline capped
+   by the Board meeting date rather than the Board date itself. Owner to set
+   the duration.
+4. **One button** (Copy email creates links, then copies) is viable with the
+   retry-safe rules above.
 
 **Not changed:** Board lists, their scored-only membership, highlights, and
 the document route's checks.
