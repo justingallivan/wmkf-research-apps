@@ -17,7 +17,7 @@
 - Red gates / test trust: ../docs/CI_GATES_REFERENCE.md; feedback-red-gates-are-p0.md; feedback-one-session-runs-gates-per-worktree.md
 - External systems / literals: feedback-verify-external-platform-claims.md; feedback-no-fabricated-placeholder-values.md
 - Delegated work / builds / review cadence / environment / deploy / Vercel / require(esm) / local containers / sandbox rehearsal / Factory ledger / audits and test evidence: ../docs/AGENT_COLLABORATION_PLAN.md; ../docs/agent-wiki/topics/dev-environment.md (Durable Memory); project-agent-worktree-base-is-main.md; project-vercel-workflow-runs-pinned-to-deployment.md
-- Production data access: feedback-never-self-authorize-prod-dataverse-reads.md
+- Production data access: feedback-never-self-authorize-prod-dataverse-reads.md; owner-run metadata changes wait for tolerant code on main: feedback-ship-tolerant-code-before-owner-metadata-change.md
 - Production smoke residue / cleanup scope: project-test-residue-cleanup-is-for-data-mining.md
 
 ## Working Norms
