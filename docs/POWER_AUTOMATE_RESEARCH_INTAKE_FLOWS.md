@@ -236,21 +236,15 @@ from Dynamics audit history). Plan: `docs/plans/ONE_PAGE_SUMMARY_EDITING_PLAN_20
 
 ### Request (`akoya_request`)
 
-**Text format change (pending).** The executive summary, methodology,
-personnel and rationale prompts below write plain text today. The owner decided
-on 2026-11-30 that they will write the staff text format: italics, superscript
-and subscript markers. The instruction block for Connor is in the appendix of
-`docs/plans/STAFF_TEXT_FORMATTING_PLAN_2026-11-30.md`. Plain text stays valid,
-so nothing breaks before he changes the prompts. The app's support for the format
-was merged to `main` on 2026-11-30.
+**HTML narratives (December 3, 2026).** [Verified via Production Admin readback] The current prompts return a single HTML paragraph on success. Executive Summary, Methodology and Personnel return it in the existing JSON narrative property. Rationale returns raw HTML. Connor will verify version selection and Word rendering on the next run.
 
 | Field | Type | Content | Prompt |
 |---|---|---|---|
 | `wmkf_wmkfprojectdescription` | Text (2,000) | Short project title. | `grantee-title.generate` (tested) |
-| `wmkf_layabstract` | Text | Executive summary, plain text, one paragraph of 150–200 words. | `intake.executive-summary` (tested) |
-| `wmkf_ai_methodologysummary` | Text | Methodology, plain text, 2–4 sentences, at most 100 words. | `intake.methodology` (tested) |
-| `wmkf_ai_teaminfo` | Text | Personnel summary, plain text: one entry per person, PI first, separated by blank lines. | `intake.personnel` (tested) |
-| `wmkf_recommendationrationale` | Text | Rationale for recommendation, plain text, 3+ sentences, at most 100 words (impact, innovation, key risks). Staff edit it later. Runs after the executive summary and methodology, and reads their fresh outputs. | `intake.rationale` (tested) |
+| `wmkf_layabstract` | Text | Executive Summary HTML paragraph, at most 200 words. | `intake.executive-summary` (v4) |
+| `wmkf_ai_methodologysummary` | Text | Methodology HTML paragraph, at most 100 words. | `intake.methodology` (v5) |
+| `wmkf_ai_teaminfo` | Text | Personnel HTML paragraph in roster order, with investigator names underlined at first mention. | `intake.personnel` (v6) |
+| `wmkf_recommendationrationale` | Text | Generated rationale HTML paragraph, at most 100 words. Staff can copy it into their separate rationale. | `intake.rationale` (v3) |
 | `wmkf_programareaserved` | Lookup → `wmkf_programlevel3` (keyword table) | The PRIMARY DISCIPLINE. The coordinator may repoint it in step 4. The AI's original pick stays in `wmkf_ai_keywords`. | `intake.keywords` (tested, v4) |
 | `wmkf_ai_keywords` | Text (10,000) | JSON, format `wmkf-keywords/1` (below). | `intake.keywords` |
 | `wmkf_ai_methodologies` | Text (10,000) | JSON, format `wmkf-methods/1` (below). | Not stated by Connor [ASSUMED: `intake.keywords`, since its source block is "same as above"] |

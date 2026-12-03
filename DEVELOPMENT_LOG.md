@@ -10,6 +10,19 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — HTML intake narratives reach production (Session 710)
+
+**Milestone:** Staff can render and edit formatted intake narratives in Workbench.
+**Sessions:** Codex and Justin, December 3, 2026. Connor confirmed HTML storage for his Word pipeline.
+**Ship state:**
+
+- Admin current versions: Executive Summary v4, Methodology v5, Personnel v6, and Rationale v3.
+- Production Workbench rendered italics, subscripts, superscripts and underlining. The smoke test was discarded without saving.
+- Connor owns the comparison with the generated Word document on the next Power Automate run.
+
+**Why it matters:** Scientific notation and investigator-name formatting survive staff edits and are available to the document generator.
+**Pointers:** [HTML release plan](docs/plans/STAFF_NARRATIVE_HTML_PLAN_2026-12-03.md), implementation `dcc164c5e`, deployed revision `c2f654e46`.
+
 ## December 2026 — Advisor links: one no-login link per proposal (Session 709)
 
 **Milestone:** The CSO copies a ready email for each Board member or consultant that staff recommended consulting. It lists their proposals, each with a no-login link that opens only that proposal's staff version, until the Board meeting date (plan decision 21).

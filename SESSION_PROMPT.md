@@ -1,6 +1,12 @@
-# Session 710 Prompt — Advisor links live; Production checks next
+# Session 711 Prompt — Intake HTML live; Connor’s Word check next
 
-## Session 709 Summary (Claude, 2026-12-03)
+## Session 710 summary (Codex, December 3, 2026)
+
+[Verified via Production Workbench and Admin readback] Workbench release `c2f654e46` rendered scientific formatting in an unsaved production edit. Admin published Executive Summary v4, Methodology v5, Personnel v6, and Rationale v3. The three structured tasks keep their JSON contracts; Rationale returns raw HTML on success and retains its 8,192-token budget.
+
+**Follow-up — Connor.** On the next Power Automate run, Connor should confirm the four selected versions and compare the generated Word passage with the saved Workbench text. Check species italics, investigator-name underlining, subscripts and superscripts, paragraph and line breaks, literal ampersands, and the latest saved staff rationale. Report the request number and affected passage if they differ.
+
+## Concurrent handoff from Session 709 (Claude, 2026-12-03)
 
 All work below is merged to `main` and deployed (Vercel status success on
 `c0f0448e0`).
@@ -61,7 +67,7 @@ proposal (Session 709)".
    final-close rules, reasons for proposals 26–50 (triage plan, last section).
 5. Carried from Session 706, not rechecked: consultant-input label after the
    first triage meeting; ask-to-read (D83 (7)); Previous / Next on the
-   recommendation block; Staff text formatting step 5 remainder.
+   recommendation block; Connor’s Word check below.
 
 ### Owner Decision Needed
 
@@ -125,7 +131,7 @@ proposal (Session 709)".
 |---|---|---|
 | J27 triage (D83) | `docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md` | Sliding cards live; slice 2b next |
 | Share Proposals / advisor links | `docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md` | Decision 21 live; Production check pending |
-| Staff text formatting | `docs/plans/STAFF_TEXT_CONNOR_PROMPT_GUIDE_2026-11-30.md` | Formatting unpublished; step 5 remainder |
+| Staff text formatting | `docs/plans/STAFF_NARRATIVE_HTML_PLAN_2026-12-03.md` | HTML prompts live; Connor’s Word check pending |
 | Find contact ownership / J27 pilot (Codex) | branch `codex/pre-j27-find-pdf-readiness` | Owner decision |
 | J27 self-service contact (Codex) | worktree `outputs/j27-staff-release` | Check with Codex first |
 | Discipline editor (Claude) | branch `claude/discipline-editor-on-main` | Connor's privilege |
