@@ -71,6 +71,7 @@ Decisions 6, 11 and 13 above are edited to match.
 | 18 | No roster chair marker; the list-type picker is not remembered. |
 | 19 | `/proposal-lists` stays open to all staff with Request Workbench access; it is not narrowed to the CSO (owner, 2026-11-20). |
 | 20 | (owner, 2026-12-02, Session 708; supersedes the highlight half of decision 16) A tick is a recommendation that the person be consulted. Ticks no longer set highlights: the CSO highlights by hand. `/proposal-lists` shows a view-only collation of the cycle's ticks grouped by Board member or consultant, with each person's email and, per proposal, who ticked it and when, so the CSO can send the emails. Nothing records that an email was sent. |
+| 21 | (owner, 2026-12-03, Session 709, after calling the page "about as bad as you can get from a user's experience": hard to find, too much information, no clear task) `/proposal-lists`, "Share Proposals" in the Tools menu, gets two tabs with one job each: **Board lists** (the list links) and **Advisors to consult** (the collation). Each tab says what to do; test requests sit behind a link; the page remembers the last cycle; the advisor tick panel links to the Advisors tab. Each advisor gets a **Copy email** button whose text lists their recommended proposals, each a no-login link to the staff version. This revises decision 5 for advisor emails only (an advisor gets a few proposals, not a 300-proposal list). The tabs are built; the advisor links are planned below ("Advisor links"). |
 
 ## Advisor picks and scored-only lists [LIVE]
 
@@ -92,7 +93,7 @@ Merged to `main` in PR #654 (merge `8819feb62`) and deployed to Production on 20
   including those that have since moved to a recommendation to Chairs or a Chairs
   outcome (`isScoredRow` in `list-snapshot-service.js`).
 - **Highlights:** **[On `main` 2026-12-02 (Session 708); Production page check pending]** staff highlight by hand. Ticks never pre-highlight a new list or a refresh, ordinary or test (decision 20); existing lists keep the highlights they were given before this change.
-- **Collation for the CSO:** **[On `main` 2026-12-02 (Session 708); Production page check pending]** a card on `/proposal-lists`, "Advisors recommended to consult in <cycle>", reads `GET ?advisorPicks=1&cycle=&kind=` (`getAdvisorPickCollation`): every pick whose request is linked to the chosen cycle, grouped by advisor (Board members, then consultants, then "No longer on the roster"), with the roster email, the request number, title and current Phase I status, and who ticked it and when. The list-type picker scopes it like the lists: Scored proposals shows ordinary requests, Test requests only Factory test requests; ticks on the other kind, or on a request that cannot be classified, are left out and counted. View only; it contacts no one.
+- **Collation for the CSO:** **[On `main` 2026-12-02 (Session 708); moved to its own tab Session 709 (decision 21), on branch `claude/share-proposals-tabs`]** the **Advisors to consult** tab of `/proposal-lists` (open directly with `?tab=advisors`; linked from the advisor tick panel) reads `GET ?advisorPicks=1&cycle=&kind=` (`getAdvisorPickCollation`): every pick whose request is linked to the chosen cycle, grouped by advisor (Board members, then consultants, then "No longer on the roster"), with the roster email, the request number and title, and who recommended it (the service also returns the Phase I status and the tick date; the tab no longer shows them, decision 21). The page's test-request switch scopes it like the lists: by default ordinary requests, under "Show test requests" only Factory test requests; ticks on the other kind, or on a request that cannot be classified, are left out and counted. View only; it contacts no one.
 - **Ticked-for note (staff only):** in the highlight editor on `/proposal-lists`, each
   proposal shows "Ticked for:" and the names of the Board members ticked for it, so
   the CSO can see who is recommended for it (owner, 2026-11-19). The recipient
@@ -102,7 +103,82 @@ Merged to `main` in PR #654 (merge `8819feb62`) and deployed to Production on 20
 - **Rehearsal:** (first release) score a Production test request, tick an advisor on it, create a test
   list, and check the proposal is highlighted at the top. After decision 20: tick an advisor on a
   Production test request, choose Test requests on `/proposal-lists`, and check it appears under that
-  advisor in the collation card, and that a new test list starts with nothing highlighted.
+  advisor in the collation card, and that a new test list starts with nothing highlighted. After decision 21: open Share
+  Proposals from the Tools menu, check the two tabs, follow "See all advisor recommendations" from a
+  proposal's tick panel, and use "Show test requests" to find the tick on 1003542.
+
+## Advisor links [PLANNED] (decision 21)
+
+Not built. To be reviewed before any code.
+
+**What the CSO gets.** In the Advisors to consult tab, each advisor with an
+email on the roster has a **Copy email** button. It copies text ready to paste
+into Outlook: the advisor's address, a short greeting, and one line per
+recommended proposal (number, title, institution), each line a no-login link
+that opens that proposal's staff version. Nothing is sent or recorded as sent
+(decisions 17 and 20 stand).
+
+**Codex adversarial review (Session 709, thread in the session log) rejected
+the first design**, which reused the Board list links (one advisor list link
+per advisor and cycle, with a purpose column on `proposal_list_links`). Its
+findings, checked against the code:
+- A Board refresh (`rebuildProposalList`, by link id) could replace an advisor
+  link's items with the whole scored list, widening an emailed consultant link.
+- The token in every copied line opens the whole list context
+  (`buildProposalListContext`), so forwarding one line shares every proposal
+  on the link, including ones added by a later copy.
+- Unticking changes only the pick (`setAdvisorPick`); stored list membership
+  would keep a removed proposal open until the next copy, and an advisor with
+  no ticks left drops out of the collation, leaving no place to switch it off.
+- The live-link index keys on recipient email, and test lists are addressed to
+  the staff member, so two test advisors rehearsed by one person collide.
+- Create turns any unique-key conflict into "already exists", and a refresh
+  reads before it locks, so concurrent copies could commit a different
+  membership than the clipboard shows.
+
+**Revised mechanism [PLANNED; owner approved one link per proposal,
+2026-12-03 Session 709]: one link per advisor and proposal, separate from the
+Board lists.**
+- **New table** (one migration, next free number claimed off `main` at build
+  time), e.g. `advisor_proposal_links`: cycle, list kind (ordinary/test), the
+  advisor's roster id (the advisor, not the delivery address), the request id
+  and number, token digest and sealed token, expiry, created by/at, revoked
+  by/at. One live row per (cycle, kind, advisor, request), plus the staff
+  actor for test rows. `proposal_list_links` and the Board flow are not
+  touched.
+- **Each line's token opens one proposal's staff version and nothing else**:
+  no list page. Forwarding a line shares that proposal only. A new token
+  audience, so a Board list token cannot be used here or the reverse; a new
+  document route beside today's, with the same refusal pages and rate limits.
+- **Unticking revokes** that advisor's link for that proposal in the same
+  transaction as the pick change, so it stops opening at once. The tab lists
+  live links, including those of advisors with no ticks left or no longer on
+  the roster, so any can be switched off.
+- **Copy email** creates the missing links for the advisor's current ticks
+  (an existing live link is reused, so a resend sends the same URLs), then
+  builds the text from the links the server committed. A unique-key race
+  resolves to the winning row. If the clipboard fails, the page shows the
+  text to copy by hand and says the links are live.
+- **Items** come from the collation's own reads (cycle link and the test
+  predicate), at any stage. The email line shows number, title and
+  institution; the builder reads institution and skips a request with no
+  usable number, saying so.
+
+**Open questions (revised).**
+1. **Staff versions at triage.** Not verified for early J27 picks; the resolver
+   answers "not available yet" when SharePoint has no valid staff PDF and
+   "unavailable" on a failed check. To probe on real picks before building; the
+   email marks a proposal whose staff version is not ready.
+2. **Untick cuts off access** at once (part of the approved design). A PDF already
+   downloaded cannot be recalled.
+3. **How long a link lasts: decided** (owner, 2026-12-03, Session 709): until
+   the cycle's Board meeting date, like the Board lists (Codex had suggested a
+   shorter consultation deadline).
+4. **One button** (Copy email creates links, then copies) is viable with the
+   retry-safe rules above.
+
+**Not changed:** Board lists, their scored-only membership, highlights, and
+the document route's checks.
 
 ## What is built [MERGED, OFF]
 
