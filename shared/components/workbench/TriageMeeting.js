@@ -36,8 +36,14 @@ export function breakdown(rows, key) {
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
-/** Rows grouped by a key, groups in name order. */
+/**
+ * Rows grouped by a key, groups in name order. `requestNumber` gives one
+ * unnamed group in request number order.
+ */
 export function groupRows(rows, key) {
+  if (key === 'requestNumber') {
+    return [['', [...rows].sort((a, b) => String(a.requestNumber || '').localeCompare(String(b.requestNumber || ''), undefined, { numeric: true }))]];
+  }
   const groups = new Map();
   for (const row of rows) {
     const value = row[key] || 'Not set';
@@ -465,6 +471,7 @@ export default function TriageMeeting({ cycleCode }) {
           <select value={groupBy} onChange={(e) => setGroupBy(e.target.value)} className="rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm">
             <option value="primaryField">Primary field</option>
             <option value="leadPd">Lead PD</option>
+            <option value="requestNumber">None (request number order)</option>
           </select>
         </label>
         <label className="flex items-center gap-2 text-sm text-gray-700">
@@ -508,7 +515,7 @@ export default function TriageMeeting({ cycleCode }) {
             )}
             {!collapsed && groupRows(bandRows, groupBy).map(([group, groupRowsList]) => (
               <div key={group} className="mt-3">
-                <h3 className="mb-2 text-sm font-semibold text-gray-700">{group}</h3>
+                {group && <h3 className="mb-2 text-sm font-semibold text-gray-700">{group}</h3>}
                 <CardList droppableId={`${band.key}|${group}`} rows={groupRowsList} isDriver={isDriver} busy={locked}
                   dragFrom={dragFrom} reduced={reduced} renderRow={renderRow} empty={null} />
               </div>
