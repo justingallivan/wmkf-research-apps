@@ -1,10 +1,24 @@
 /** @jest-environment jsdom */
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import TriageMeeting, { breakdown, groupRows } from '../../shared/components/workbench/TriageMeeting';
+import TriageMeeting, { bandOfDroppable, breakdown, dropMove, groupRows } from '../../shared/components/workbench/TriageMeeting';
 import { requestEnvelope } from '../../shared/utils/api-request';
 import { TRIAGE_RECOMMENDATION_REASONS } from '../../shared/config/triageRecommendationReasons';
 
 jest.mock('../../shared/utils/api-request', () => ({ requestEnvelope: jest.fn() }));
+let mockDnd;
+jest.mock('@hello-pangea/dnd', () => ({
+  DragDropContext: ({ children, ...handlers }) => { mockDnd = handlers; return children; },
+  Droppable: ({ children, droppableId }) => children({ innerRef: () => {}, droppableProps: { 'data-droppable-id': droppableId }, placeholder: null }, { isDraggingOver: false }),
+  Draggable: ({ children, draggableId }) => children({ innerRef: () => {}, draggableProps: { 'data-drag-id': draggableId }, dragHandleProps: { tabIndex: 0 } }, { isDragging: false }),
+}));
+/** Slide a card into a droppable (`band|group`), or drop it nowhere (null). */
+async function slide(draggableId, droppableId) {
+  act(() => mockDnd.onDragStart({ draggableId }));
+  await act(async () => mockDnd.onDragEnd({ draggableId, destination: droppableId === null ? null : { droppableId, index: 0 } }));
+}
+const moveTo = (n, band) => act(async () => {
+  fireEvent.change(screen.getByRole('combobox', { name: `Move ${n} to` }), { target: { value: band } });
+});
 
 const API = '/api/workbench/triage-meeting';
 const row = (n, over = {}) => ({
@@ -41,11 +55,12 @@ test('bands show counts; Above the line starts collapsed', async () => {
   expect(requestEnvelope).toHaveBeenCalledWith(`${API}?cycleCode=J27`);
 });
 
-test('a non-driver sees no move buttons and can take over', async () => {
+test('a non-driver sees no move controls and can take over', async () => {
   requestEnvelope.mockImplementation(async (url, init) => (init?.method === 'POST' ? ok({ success: true }) : ok(state({ isDriver: false }))));
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 1');
-  expect(screen.queryByRole('button', { name: /Move 1001/ })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText(/Move 1001/)).not.toBeInTheDocument();
+  expect(document.querySelector('[data-drag-id]')).toBeNull();
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Take over' })); });
   expect(posts()).toEqual([{ cycleCode: 'J27', action: 'take-over' }]);
 });
@@ -53,7 +68,7 @@ test('a non-driver sees no move buttons and can take over', async () => {
 test('moving to Below the line asks for a reason, prefilled from the recommendation when there is one', async () => {
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 1');
-  fireEvent.click(screen.getByRole('button', { name: 'Move 1001 down' }));
+  await moveTo('1001', 'below');
   const save = screen.getByRole('button', { name: 'Move Below the line' });
   expect(save).toBeDisabled();
   fireEvent.change(screen.getByRole('combobox', { name: 'Triage reason' }), { target: { value: '682090004' } });
@@ -64,8 +79,64 @@ test('moving to Below the line asks for a reason, prefilled from the recommendat
 test('moving up needs no reason', async () => {
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Move 1002 up' })); });
+  await moveTo('1002', 'bubble');
   expect(posts()).toEqual([{ cycleCode: 'J27', action: 'move', requestId: 'id-2', from: 'below', to: 'bubble', reason: undefined, notes: undefined }]);
+});
+
+test('helpers read the band from a droppable and refuse drops that are no move', () => {
+  const rows = [row(1, { band: 'bubble' })];
+  expect(bandOfDroppable('below|Chemistry')).toBe('below');
+  expect(bandOfDroppable('nowhere|x')).toBeNull();
+  expect(dropMove({ draggableId: 'id-1', destination: { droppableId: 'above|' } }, 'bubble', rows)).toEqual({ row: rows[0], to: 'above' });
+  expect(dropMove({ draggableId: 'id-1', destination: { droppableId: 'bubble|Chemistry' } }, 'bubble', rows)).toBeNull();
+  expect(dropMove({ draggableId: 'id-1', destination: null }, 'bubble', rows)).toBeNull();
+  // A poll moved the card while it was being dragged.
+  expect(dropMove({ draggableId: 'id-1', destination: { droppableId: 'above|' } }, 'below', rows)).toBeNull();
+});
+
+test('sliding a card into another band moves it, and it shows there while saving', async () => {
+  let release;
+  requestEnvelope.mockImplementation((url, init) => (init?.method === 'POST'
+    ? new Promise((resolve) => { release = () => resolve(ok({ success: true })); })
+    : Promise.resolve(ok(state()))));
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 2');
+  await slide('id-2', 'bubble|Chemistry');
+  expect(posts()).toEqual([{ cycleCode: 'J27', action: 'move', requestId: 'id-2', from: 'below', to: 'bubble', reason: undefined, notes: undefined }]);
+  expect(screen.getByRole('heading', { name: /Bubble \(2\)/ })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Close this meeting' })).toBeDisabled();
+  await act(async () => { release(); });
+});
+
+test('sliding a card into the collapsed Above the line moves it there', async () => {
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 1');
+  expect(screen.getByText('Drop a card here to move it Above the line.')).toBeInTheDocument();
+  await slide('id-1', 'above|');
+  expect(posts()).toEqual([{ cycleCode: 'J27', action: 'move', requestId: 'id-1', from: 'bubble', to: 'above', reason: undefined, notes: undefined }]);
+});
+
+test('sliding a card Below the line asks for a reason first; Cancel leaves it where it was', async () => {
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 1');
+  await slide('id-1', 'below|Chemistry');
+  expect(posts()).toEqual([]);
+  expect(screen.getByRole('button', { name: 'Close this meeting' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('button', { name: 'Move Below the line' })).not.toBeInTheDocument();
+  expect(posts()).toEqual([]);
+  await slide('id-1', 'below|Chemistry');
+  fireEvent.change(screen.getByRole('combobox', { name: 'Triage reason' }), { target: { value: '682090004' } });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Move Below the line' })); });
+  expect(posts()).toEqual([{ cycleCode: 'J27', action: 'move', requestId: 'id-1', from: 'bubble', to: 'below', reason: 682090004, notes: undefined }]);
+});
+
+test('a drop in the same band or outside any band changes nothing', async () => {
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 1');
+  await slide('id-1', 'bubble|Chemistry');
+  await slide('id-1', null);
+  expect(posts()).toEqual([]);
 });
 
 test('the close confirms, then runs batches until none remain', async () => {
@@ -104,7 +175,8 @@ test('a read-only preview shows no controls', async () => {
   requestEnvelope.mockImplementation(async () => ok(state({ readOnly: true })));
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 1');
-  expect(screen.queryByRole('button', { name: /Move 1001/ })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText(/Move 1001/)).not.toBeInTheDocument();
+  expect(document.querySelector('[data-drag-id]')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Take over' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Close this meeting' })).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: '1001' })).toHaveAttribute('href', '/workbench/id-1?tab=overview&n=1001');
@@ -122,7 +194,7 @@ test('the confirmation shows and submits the list frozen when it opened', async 
   await screen.findByText('Proposal 2');
   fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
   // A move while the confirmation is open reloads the state (now with proposal 4 Below the line).
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Move 1001 up' })); });
+  await moveTo('1001', 'above');
   expect(await screen.findByText('Proposal 4')).toBeInTheDocument();
   expect(screen.getByText(/1 proposal Below the line/)).toBeInTheDocument();
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });

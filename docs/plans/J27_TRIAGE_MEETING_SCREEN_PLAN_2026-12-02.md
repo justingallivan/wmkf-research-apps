@@ -40,7 +40,9 @@ facilitator machinery are not reused; D83 (19) asks for simple).
   changed since placed" marker; the number opens the request Overview in a new
   window.
 - Live counts per band, with breakdowns by primary field and by institution.
-- ↑ / ↓ move one band (no dragging). Moving a row to Below the line asks for a
+- Moves: the driver slides a card into another band (revised Session 709 from
+  the first build's ↑ / ↓ buttons; see "Moves: smooth sliding cards" below), or
+  uses the card's "Move to" menu. Moving a row to Below the line asks for a
   reason from the five-reason dropdown (Other opens text), prefilled with the
   lead PD's reason when they recommended Triage; the driver may change it.
 - Driver banner: "Driving: <name> · Take over". Non-drivers see no move
@@ -197,10 +199,22 @@ recommendation yes/no and the integrity-screen fan-out); final-close rules
 (Bubble empty, every proposal recommended); Staff rationale reminders; where
 reasons for proposals 26–50 are stored.
 
-**Moves: smooth sliding cards instead of arrows** [PLANNED] (owner, 2026-12-02,
+**Moves: smooth sliding cards instead of arrows** [BUILT on branch `claude/triage-sliding-cards`, Session 709; not yet on `main`] (owner, 2026-12-02,
 Session 708). Slice 2a moves a proposal between bands with up/down arrow
 buttons. Next time, replace them with the smooth drag-and-slide card mechanism
 the Proposal Ranking app uses (`@hello-pangea/dnd` in
 `shared/components/proposal-ranking/AssessmentWorkflow.js`). The server move
 contract (`moveProposal` with `from`/`to`, the reason prompt when a card lands
 in Below the line, driver-only) stays as it is; only the interaction changes.
+
+As built (`shared/components/workbench/TriageMeeting.js`): every band, and
+every group within it, is a drop target; only the band matters, since order
+within a band is not stored. A drop in the card's own band, or outside any
+band, does nothing. Collapsed Above the line shows a drop zone; an empty band
+accepts drops. A card dropped Below the line stays where it was with the reason
+picker open; Cancel leaves it there. A saved move shows the card in its new band
+at once, while the save runs. Polling pauses during a drag, and a drop is
+ignored if the card's band changed meanwhile. Each card also has a "Move to"
+menu, the keyboard path (Proposal Ranking's equivalent is its "Change
+position" dialog). Close this meeting is disabled while a reason is being
+chosen or a move is saving. Viewers get plain cards with no drag handles.
