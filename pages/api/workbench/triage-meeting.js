@@ -6,8 +6,12 @@
  * GET  ?cycleCode=J27&versionOnly=1  → the polling version only (Postgres only).
  * POST { action: 'take-over', cycleCode }
  * POST { action: 'move', cycleCode, requestId, from, to, reason?, notes? }
- * POST { action: 'close-batch', cycleCode, startedAt } → Below the line → Not Scored,
- *      staff-attributed (impersonation required).
+ * POST { action: 'close-batch', cycleCode, confirmed, runId? } → Below the line → Not Scored,
+ *      staff-attributed (impersonation required). The first batch omits runId; the
+ *      response's runId is sent with every later batch of the same close.
+ *
+ * A read-only Preview (resolvePreviewReadOnly) may read but never POST: Preview can
+ * share Production Postgres, and the Dataverse interlock does not cover these rows.
  *
  * Existing `reviewers` app access is the Workbench gate; anyone with it may drive.
  */
@@ -17,11 +21,12 @@ import { isGuid } from '../../../lib/utils/guid';
 import { withDalContext } from '../../../lib/dataverse/core/context';
 import { ServiceHttpError } from '../../../lib/services/service-http-error';
 import { workbenchPhaseReleaseAdmitted } from '../../../lib/utils/workbench-phase-release';
+import { resolvePreviewReadOnly } from '../../../lib/services/workbench/preview-read-only';
 import {
   closeMeetingBatch, getMeetingState, getMeetingVersion, moveProposal, takeOverMeeting,
 } from '../../../lib/services/workbench/triage-meeting-service';
 
-export const config = { api: { bodyParser: { sizeLimit: '16kb' } } };
+export const config = { api: { bodyParser: { sizeLimit: '256kb' } } };
 
 export default async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') {
@@ -38,9 +43,10 @@ export default async function handler(req, res) {
       if (req.method === 'GET') {
         const cycleCode = req.query.cycleCode;
         if (req.query.versionOnly === '1') return res.status(200).json({ version: await getMeetingVersion(cycleCode) });
-        return res.status(200).json(await getMeetingState({ cycleCode, actor: isGuid(actor) ? actor : null }));
+        return res.status(200).json({ ...await getMeetingState({ cycleCode, actor: isGuid(actor) ? actor : null }), readOnly: resolvePreviewReadOnly() });
       }
       const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+      if (resolvePreviewReadOnly()) return res.status(403).json({ error: 'This preview is read-only.' });
       if (!isGuid(actor)) return res.status(403).json({ error: 'A mapped staff identity is required.' });
       const actorName = typeof access.session?.user?.name === 'string' ? access.session.user.name.slice(0, 200) : null;
       const { action, cycleCode } = body;
@@ -58,7 +64,7 @@ export default async function handler(req, res) {
           return res.status(503).json({ error: 'Staff-attributed saves are unavailable.' });
         }
         return res.status(200).json({ success: true,
-          ...await closeMeetingBatch({ cycleCode, startedAt: body.startedAt, actor, actorName }) });
+          ...await closeMeetingBatch({ cycleCode, runId: body.runId, confirmed: body.confirmed, actor, actorName }) });
       }
       return res.status(400).json({ error: 'Unknown action.' });
     } catch (error) {

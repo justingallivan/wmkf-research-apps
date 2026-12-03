@@ -137,6 +137,18 @@ starts the integrity screen [VERIFIED via `scoring-service.js:81-84`].
    rename window (below) must keep each working.
 6. **No cycle literal** (memory `feedback-mutable-parameters-not-in-code`).
 
+## Codex review of the build (Session 708)
+
+Built in after the branch review: the close is bound to the reasons the driver
+confirmed (a changed disposition is skipped, never applied); before each write
+the server re-reads the driver and the band (a take-over stops the batch; a row
+moved up is skipped), list membership (Research program, readiness, J27 stage)
+and the rollout setting; each attempt is logged before the write and settled
+after it; attempts are grouped by a server-issued run id instead of browser
+time; a read-only Preview may read but never POST; the request link opens
+Overview. Residual: a take-over between one request's fresh driver read and its
+write lets that single write finish.
+
 ## Reason labels
 
 The Dataverse option labels are renamed in this release (D83 (12), (19)):

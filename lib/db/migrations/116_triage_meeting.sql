@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS triage_moves (
   reason INTEGER,
   notes TEXT,
   message TEXT,
+  -- Server-issued id of one close (all its batches), so a retry excludes only this run's attempts.
+  run_id UUID,
   actor_systemuser_id UUID NOT NULL,
   actor_name TEXT,
   at TIMESTAMPTZ NOT NULL DEFAULT NOW()

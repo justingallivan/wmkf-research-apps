@@ -1316,11 +1316,13 @@ driver's system-user id and name and `since`; anyone with Workbench access takes
 value, required only for `below`), `notes` (Other only), `placed_at`, `placed_by`. No row means the band is
 derived from the lead PD recommendation (Triage → below with its reason, otherwise above). `triage_moves`:
 permanent log of `move`, `take-over`, `close-confirmed`, `close-skipped` and `close-failed` with actor, bands,
-reason, notes and message. **Writers:** `lib/services/workbench/triage-meeting-service.js` via
+reason, notes, message and the close's server-issued `run_id` (each close attempt is written as `close-failed`
+"Interrupted…" before its Dataverse write and settled after it). **Writers:** `lib/services/workbench/triage-meeting-service.js` via
 `POST /api/workbench/triage-meeting`: `takeOverMeeting` (driver upsert and its log in one statement);
 `moveProposal` (driver check `FOR SHARE`, from-band check, placement upsert and log in one statement);
-`closeMeetingBatch` (per-request log, placement delete after a confirmed or skipped close, and after the last
-batch a stored placement for every surviving row with none). **Readers:** the same route's GET (meeting state;
+`closeMeetingBatch` (per-request attempt log settled after the write, placement delete after a confirmed close
+or an already-Not-Scored skip, and after the last batch, while the caller still drives, a stored placement for
+every surviving row with none). **Readers:** the same route's GET (meeting state;
 `versionOnly=1` polls the latest move id, driver and latest recommendation time). Dataverse is written only by
 the close (Not Scored with its reason, staff-attributed). Residual: a proposal later set back to Scored in the
 Assessment editor returns with its band derived from the recommendation, not where it was.

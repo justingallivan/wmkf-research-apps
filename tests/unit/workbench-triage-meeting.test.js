@@ -73,7 +73,7 @@ test('the close confirms, then runs batches until none remain', async () => {
   requestEnvelope.mockImplementation(async (url, init) => {
     if (init?.method !== 'POST') return ok(state());
     batches += 1;
-    return ok({ success: true, remaining: batches === 1 ? 1 : 0,
+    return ok({ success: true, runId: 'run-1', remaining: batches === 1 ? 1 : 0,
       results: [{ requestId: batches === 1 ? 'id-2' : 'id-9', result: batches === 1 ? 'confirmed' : 'failed', message: batches === 1 ? null : 'Nope.' }] });
   });
   render(<TriageMeeting cycleCode="J27" />);
@@ -83,8 +83,29 @@ test('the close confirms, then runs batches until none remain', async () => {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
   expect(batches).toBe(2);
   const [first, second] = posts();
-  expect(first.action).toBe('close-batch');
-  expect(second.startedAt).toBe(first.startedAt);
+  expect(first).toEqual({ action: 'close-batch', cycleCode: 'J27', confirmed: [{ requestId: 'id-2', reason: 682090001, notes: '' }] });
+  expect(second).toMatchObject({ runId: 'run-1', confirmed: first.confirmed });
   expect(screen.getByText(/1 marked Not Scored, 0 skipped, 1 failed/)).toBeInTheDocument();
   expect(screen.getByText(/Nope\./)).toBeInTheDocument();
+});
+
+test('a take-over or the batch cap ends in a stopped state, never "Closed."', async () => {
+  requestEnvelope.mockImplementation(async (url, init) => (init?.method !== 'POST' ? ok(state())
+    : ok({ success: true, runId: 'r', remaining: 3, results: [], stopped: 'Someone else took over the meeting. The close stopped.' })));
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 2');
+  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+  expect(screen.getByText(/^Stopped\./)).toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('took over');
+});
+
+test('a read-only preview shows no controls', async () => {
+  requestEnvelope.mockImplementation(async () => ok(state({ readOnly: true })));
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 1');
+  expect(screen.queryByRole('button', { name: /Move 1001/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Take over' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Close this meeting' })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '1001' })).toHaveAttribute('href', '/workbench/id-1?tab=overview&n=1001');
 });

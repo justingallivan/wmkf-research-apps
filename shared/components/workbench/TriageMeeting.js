@@ -45,7 +45,7 @@ export function groupRows(rows, key) {
 }
 
 function requestHref(row) {
-  const params = new URLSearchParams({ tab: 'initial-assessment' });
+  const params = new URLSearchParams({ tab: 'overview' });
   if (row.requestNumber) params.set('n', row.requestNumber);
   return `/workbench/${row.requestId}?${params}`;
 }
@@ -145,23 +145,38 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone }) {
   const below = rows.filter((r) => r.band === 'below');
   const scored = below.filter((r) => r.scored);
 
+  // What the driver confirmed: the server skips any proposal whose disposition changed since.
+  const [confirmed] = useState(() => below.map((r) => ({ requestId: r.requestId, reason: r.reason, notes: r.notes || '' })));
   const run = async () => {
     setPhase('running');
     setError(null);
     setResults([]);
-    const startedAt = new Date().toISOString();
-    for (let i = 0; i < 100; i += 1) {
-      const envelope = await requestEnvelope(API, { method: 'POST', body: { action: 'close-batch', cycleCode, startedAt } })
+    let runId;
+    for (let i = 0; i < 200; i += 1) {
+      const envelope = await requestEnvelope(API, { method: 'POST', body: { action: 'close-batch', cycleCode, confirmed, ...(runId ? { runId } : {}) } })
         .catch(() => ({ ok: false, error: { message: 'The close stopped. Press Close again to resume.' } }));
       if (!envelope.ok) {
         setError(envelope.error?.message || 'The close stopped. Press Close again to resume.');
         setPhase('stopped');
+        onDone();
         return;
       }
+      runId = envelope.data.runId;
       setResults((prev) => [...prev, ...envelope.data.results]);
-      if (envelope.data.remaining === 0) break;
+      if (envelope.data.stopped) {
+        setError(envelope.data.stopped);
+        setPhase('stopped');
+        onDone();
+        return;
+      }
+      if (envelope.data.remaining === 0) {
+        setPhase('done');
+        onDone();
+        return;
+      }
     }
-    setPhase('done');
+    setError('The close did not finish. Press Close again to resume.');
+    setPhase('stopped');
     onDone();
   };
 
@@ -208,7 +223,6 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone }) {
           {failed.length > 0 && phase === 'done' && <p className="mt-2">Failed proposals stay Below the line. Close again to retry them.</p>}
           {phase !== 'running' && (
             <div className="mt-3 flex gap-3">
-              {phase === 'stopped' && <button type="button" className={PRIMARY} onClick={run}>Close again</button>}
               <button type="button" className={SECONDARY} onClick={() => onDone(true)}>Done</button>
             </div>
           )}
@@ -246,13 +260,14 @@ export default function TriageMeeting({ cycleCode }) {
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     let last = Date.now();
+    let cancelled = false;
     const timer = setInterval(async () => {
       if (document.hidden) return;
       if (Date.now() - last > FULL_REFRESH_MS) { last = Date.now(); load(); return; }
       const envelope = await requestEnvelope(`${API}?cycleCode=${encodeURIComponent(cycleCode)}&versionOnly=1`).catch(() => null);
-      if (envelope?.ok && envelope.data.version !== versionRef.current) { last = Date.now(); load(); }
+      if (!cancelled && envelope?.ok && envelope.data.version !== versionRef.current) { last = Date.now(); load(); }
     }, POLL_MS);
-    return () => clearInterval(timer);
+    return () => { cancelled = true; clearInterval(timer); };
   }, [cycleCode, load]);
 
   const post = async (body) => {
@@ -273,7 +288,8 @@ export default function TriageMeeting({ cycleCode }) {
   if (error && !state) return <p className="rounded-xl border border-gray-200 bg-white p-5 text-sm text-gray-800" role="alert">{error}</p>;
   if (!state) return <p className="text-sm text-gray-600" role="status">Loading…</p>;
 
-  const isDriver = state.isDriver;
+  // A read-only Preview shows the meeting without controls (the route refuses its POSTs).
+  const isDriver = state.isDriver && !state.readOnly;
   const move = (row, to, reason, notes) => post({ action: 'move', requestId: row.requestId, from: row.band, to, reason, notes })
     .then((ok) => { if (ok) setPicking(null); });
 
@@ -283,7 +299,8 @@ export default function TriageMeeting({ cycleCode }) {
         <p className="text-sm text-gray-800">
           {state.driver ? <>Driving: <span className="font-semibold">{state.driver.name || 'Unknown'}</span>{isDriver ? ' (you)' : ''}</> : 'No one is driving.'}
         </p>
-        {!isDriver && <button type="button" className={SECONDARY} disabled={busy} onClick={() => post({ action: 'take-over' })}>Take over</button>}
+        {!isDriver && !state.readOnly && <button type="button" className={SECONDARY} disabled={busy} onClick={() => post({ action: 'take-over' })}>Take over</button>}
+        {state.readOnly && <p className="text-sm text-gray-600">Read-only preview.</p>}
         <label className="ml-auto flex items-center gap-2 text-sm text-gray-700">
           Group by
           <select value={groupBy} onChange={(e) => setGroupBy(e.target.value)} className="rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm">
