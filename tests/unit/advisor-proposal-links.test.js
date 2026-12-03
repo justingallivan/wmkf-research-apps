@@ -174,6 +174,15 @@ describe('prepareAdvisorEmail', () => {
     expect(second.proposals[1].url).toBe(first.proposals[1].url);
   });
 
+  test('a concurrent copy’s winning row whose pick is gone is left out, not copied', async () => {
+    const d = deps();
+    const winner = { id: 'w', request_id: REQ_B, token_digest: 'x', token_ciphertext: 'sealed:x', pick_live: false };
+    const insert = d.store.insertAdvisorLinkIfAbsent;
+    d.store.insertAdvisorLinkIfAbsent = jest.fn(async (link) => (link.requestId === REQ_B ? { row: winner, created: false } : insert(link)));
+    const result = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    expect(result.proposals.map((p) => p.requestNumber)).toEqual(['1001']);
+  });
+
   test('a moved Board meeting moves the end date and keeps the URL while the token reaches it', async () => {
     const d = deps();
     const first = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);

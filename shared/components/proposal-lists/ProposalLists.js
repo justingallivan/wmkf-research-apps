@@ -350,6 +350,7 @@ export function AdvisorPickCollation({ cycle, kind = 'ordinary' }) {
   const [error, setError] = useState(null);
   const [counts, setCounts] = useState({});
   const [names, setNames] = useState({});
+  const [countsError, setCountsError] = useState(false);
   const copyLock = useRef(false);
   const [anyCopying, setAnyCopying] = useState(false);
   const startCopy = useCallback(() => {
@@ -370,9 +371,11 @@ export function AdvisorPickCollation({ cycle, kind = 'ordinary' }) {
       if (seq === countsSeq.current) {
         setCounts(data.counts || {});
         setNames(data.names || {});
+        setCountsError(false);
       }
-    } catch {
-      // Counts are a convenience: without them the tab still copies emails.
+    } catch (e) {
+      // Without the counts, Switch off is hidden, so say so and offer a retry.
+      if (e?.name !== 'AbortError' && seq === countsSeq.current) setCountsError(true);
     }
   }, [cycle, kind]);
   useEffect(() => {
@@ -393,6 +396,12 @@ export function AdvisorPickCollation({ cycle, kind = 'ordinary' }) {
         which opens only that proposal, needs no login, and works through the Board meeting. Nothing here sends anything.
       </p>
       {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
+      {countsError && (
+        <p className="mt-3 text-sm text-red-700" role="alert">
+          Could not load which links are open, so Switch off is not shown.{' '}
+          <Button variant="link" onClick={() => loadCounts()}>Try again</Button>
+        </p>
+      )}
       {!error && !collation && <p className="mt-3 text-sm text-gray-500">Loading…</p>}
       {collation && collation.advisors.length === 0 && (
         <p className="mt-3 text-sm text-gray-600">No {kind === 'test' ? 'test requests' : 'proposals'} in {cycle} have an advisor ticked.</p>

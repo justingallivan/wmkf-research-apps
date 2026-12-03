@@ -265,6 +265,24 @@ describe('advisor Copy email', () => {
     expect(writeText).not.toHaveBeenCalled();
   });
 
+  test('a failed link-count read says so and can be retried', async () => {
+    let fail = true;
+    counts = { 42: 1 };
+    global.fetch = jest.fn((url) => {
+      if (String(url).includes('advisorLinks=1')) {
+        if (fail) return Promise.resolve(json({ success: false, error: 'down' }, false));
+        return Promise.resolve(json({ success: true, counts, names: { 42: 'Former Advisor' } }));
+      }
+      return Promise.resolve(json({ success: true, collation }));
+    });
+    render(<AdvisorPickCollation cycle="J27" />);
+    expect(await screen.findByText(/Could not load which links are open/)).toBeInTheDocument();
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Former Advisor')).toBeInTheDocument();
+    expect(screen.queryByText(/Could not load which links are open/)).not.toBeInTheDocument();
+  });
+
   test('links of someone no longer listed can still be switched off', async () => {
     counts = { 42: 3 };
     global.fetch = fetchAll();
