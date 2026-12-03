@@ -10,6 +10,18 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — Advisor links: one no-login link per proposal (Session 709)
+
+**Milestone:** The CSO copies a ready email for each Board member or consultant that staff recommended consulting. It lists their proposals, each with a no-login link that opens only that proposal's staff version, until the Board meeting date (plan decision 21).
+**Sessions:** Claude, 2026-12-03. Plan revised after a Codex adversarial review; build reviewed by Codex in four passes, all findings fixed. The owner applied migration 117 and approved the merge.
+**Ship state:**
+- `c0f0448e0`; Postgres `advisor_proposal_links` (migration 117); external route `/api/external/advisor-proposal/[token]` (audience `advisor-proposal`); Copy email and Switch off on Share Proposals → Advisors to consult.
+- A link stops on untick (same statement as the pick delete), Switch off, or the cycle's current Board date (checked on every open); it opens only while the exact pick it was made for exists.
+- Same session: Share Proposals redesigned into two tabs (`4cf4c3bb9`); triage meeting moves by sliding cards (`16d3a5f25`) with an optional request-number order (`858938ce9`).
+- Production check with a test request not yet run.
+**Why it matters:** Advisors get only the proposals they are asked about, without logins, and forwarding one link shares one proposal.
+**Pointers:** `docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md` "Advisor links"; `docs/atlas/postgres-proposal-list-links.md`; `lib/services/proposal-lists/advisor-link-service.js`.
+
 ## December 2026 — J27 triage meeting screen live (Session 708)
 
 **Milestone:** A driver runs the J27 triage meeting on one shared screen: Above the line / Bubble / Below the line bands, moves with a logged reason, and the early-meeting close that marks Below the line proposals Not Scored with their reason (D83, slice 2a).
