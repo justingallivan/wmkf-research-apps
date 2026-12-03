@@ -169,6 +169,66 @@ test('a refresh that finishes mid-drag is held until the drag ends', async () =>
   }
 });
 
+/** Render, wait for the first load, then let one poll find a new version and load `next`. */
+async function pollTo(next) {
+  let gets = 0;
+  requestEnvelope.mockImplementation(async (url, init) => {
+    if (init?.method === 'POST') return ok({ success: true });
+    if (url.includes('versionOnly')) return ok({ version: '2::' });
+    gets += 1;
+    return ok(gets === 1 ? state() : next);
+  });
+  render(<TriageMeeting cycleCode="J27" />);
+  await act(async () => {});
+  await slide('id-1', 'below|Chemistry');
+  expect(screen.getByRole('button', { name: 'Move Below the line' })).toBeInTheDocument();
+  await act(async () => { jest.advanceTimersByTime(5000); });
+}
+
+test('a waiting card is dropped, with a message, when someone else moves the proposal', async () => {
+  jest.useFakeTimers();
+  try {
+    await pollTo(state({ version: '2::', rows: [row(1, { band: 'above' }), state().rows[1], row(3)] }));
+    expect(screen.queryByRole('button', { name: 'Move Below the line' })).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Someone else moved 1001 while you were choosing a reason. Nothing was saved.');
+    expect(screen.getByRole('heading', { name: /Below the line \(1\)/ })).toBeInTheDocument();
+    expect(posts()).toEqual([]);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a waiting card is dropped when this screen stops driving', async () => {
+  jest.useFakeTimers();
+  try {
+    await pollTo(state({ version: '2::', isDriver: false, driver: { id: 'other', name: 'Other Person' } }));
+    expect(screen.queryByRole('button', { name: 'Move Below the line' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Bubble \(1\)/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Below the line \(1\)/ })).toBeInTheDocument();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a failed reason save keeps the card waiting Below to retry or cancel', async () => {
+  requestEnvelope.mockImplementation(async (url, init) => (init?.method === 'POST'
+    ? { ok: false, status: 500, data: null, error: { message: 'The change could not be saved.' } }
+    : ok(state())));
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 1');
+  await slide('id-1', 'below|Chemistry');
+  fireEvent.change(screen.getByRole('combobox', { name: 'Triage reason' }), { target: { value: '682090007' } });
+  fireEvent.change(screen.getByRole('textbox', { name: 'Explain Other' }), { target: { value: 'keep me' } });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Move Below the line' })); });
+  expect(posts()).toEqual([{ cycleCode: 'J27', action: 'move', requestId: 'id-1', from: 'bubble', to: 'below', reason: 682090007, notes: 'keep me' }]);
+  expect(screen.getByRole('alert')).toHaveTextContent('could not be saved');
+  expect(screen.getByRole('textbox', { name: 'Explain Other' })).toHaveValue('keep me');
+  expect(screen.getByRole('heading', { name: /Below the line \(2\)/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByRole('heading', { name: /Bubble \(1\)/ })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Close this meeting' })).toBeEnabled();
+});
+
 test('a drop in the same band or outside any band changes nothing', async () => {
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 1');

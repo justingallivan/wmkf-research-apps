@@ -213,7 +213,12 @@ within a band is not stored. A drop in the card's own band, or outside any
 band, does nothing. Collapsed Above the line shows a drop zone; an empty band
 accepts drops. A card sent Below the line (by drop or menu) waits there with
 the reason picker open and focused; nothing is saved until the reason is, and
-Cancel sends the card back. A saving move shows the card in its new band at
+Cancel sends the card back. The save names the band the card had on the server
+when it was sent, so the server refuses it if someone else moved the proposal
+meanwhile. A refresh drops the waiting card (nothing saved) if someone else
+moved the proposal (with a message), if this screen stopped driving, or if the
+proposal left the meeting. A failed save keeps the card waiting with its
+entries, to retry or cancel (Codex review, Session 709). A saving move shows the card in its new band at
 once. No poll starts during a drag, and a refresh that finishes mid-drag is held
 and redone when the drag ends; a drop is ignored if the card's band changed
 meanwhile. Each card also has a "Move to" menu, the keyboard path (Proposal

@@ -310,7 +310,11 @@ export default function TriageMeeting({ cycleCode }) {
   const [groupBy, setGroupBy] = useState('primaryField');
   const [bubbleAndBelow, setBubbleAndBelow] = useState(false);
   const [aboveOpen, setAboveOpen] = useState(false);
-  const [picking, setPicking] = useState(null);
+  // A card sent Below the line, waiting for its reason: { requestId, from } (from = its band on the server then).
+  const [draft, setDraft] = useState(null);
+  const picking = draft?.requestId ?? null;
+  // State, not a ref: when a save ends the check below must run again on the state that save loaded.
+  const [savingDraft, setSavingDraft] = useState(null);
   const [closing, setClosing] = useState(false);
   // Display-only band for a card whose move is saving, so it stays where it was dropped.
   const [pending, setPending] = useState({});
@@ -375,13 +379,17 @@ export default function TriageMeeting({ cycleCode }) {
   const rows = useMemo(() => state?.rows || [], [state]);
   const shown = useMemo(() => rows.map((r) => (pending[r.requestId] ? { ...r, band: pending[r.requestId] } : r)), [rows, pending]);
   const byBand = useMemo(() => Object.fromEntries(BANDS.map((b) => [b.key, shown.filter((r) => r.band === b.key)])), [shown]);
-  // A proposal that leaves the meeting while its reason is being chosen must not leave the screen locked.
+  // Each load checks a waiting card against the server: it is dropped if the proposal left the meeting,
+  // this screen stopped driving, or someone else moved the proposal (nothing is saved in any case).
   useEffect(() => {
-    if (picking && state && !rows.some((r) => r.requestId === picking)) {
-      setPicking(null);
-      setPending((p) => { const next = { ...p }; delete next[picking]; return next; });
-    }
-  }, [picking, rows, state]);
+    if (!draft || !state || savingDraft === draft.requestId) return;
+    const row = rows.find((r) => r.requestId === draft.requestId);
+    const driving = state.isDriver && !state.readOnly;
+    if (row && driving && row.band === draft.from) return;
+    setDraft(null);
+    setPending((p) => { const next = { ...p }; delete next[draft.requestId]; return next; });
+    if (row && driving) setActionError(`Someone else moved ${row.requestNumber} while you were choosing a reason. Nothing was saved.`);
+  }, [draft, rows, state, savingDraft]);
 
   if (error && !state) return <p className="rounded-xl border border-gray-200 bg-white p-5 text-sm text-gray-800" role="alert">{error}</p>;
   if (!state) return <p className="text-sm text-gray-600" role="status">Loading…</p>;
@@ -390,19 +398,25 @@ export default function TriageMeeting({ cycleCode }) {
   const isDriver = state.isDriver && !state.readOnly;
   const clearPending = (requestId) => setPending((p) => { const next = { ...p }; delete next[requestId]; return next; });
   const move = async (row, to, reason, notes) => {
-    // `from` is the band the server has, not the one shown while a reason is chosen.
-    const from = rows.find((r) => r.requestId === row.requestId)?.band || row.band;
+    const isDraft = draft?.requestId === row.requestId;
+    // `from` is the band the server had when the move began, never the band shown while a reason is chosen,
+    // so the server refuses the move if someone else moved the proposal meanwhile.
+    const from = isDraft ? draft.from : rows.find((r) => r.requestId === row.requestId)?.band || row.band;
+    if (isDraft) setSavingDraft(row.requestId);
     setPending((p) => ({ ...p, [row.requestId]: to }));
     const ok = await post({ action: 'move', requestId: row.requestId, from, to, reason, notes });
-    clearPending(row.requestId);
-    if (ok) setPicking(null);
+    if (isDraft) setSavingDraft(null);
+    // A failed reason save keeps the card waiting Below with its picker, to retry or cancel.
+    if (ok || !isDraft) clearPending(row.requestId);
+    if (ok && isDraft) setDraft(null);
   };
   // A card headed Below the line waits there, with the reason picker open, until saved or cancelled.
   const pickReason = (row) => {
+    const from = rows.find((r) => r.requestId === row.requestId)?.band || row.band;
     setPending((p) => ({ ...p, [row.requestId]: 'below' }));
-    setPicking(row.requestId);
+    setDraft({ requestId: row.requestId, from });
   };
-  const cancelPick = () => { if (picking) clearPending(picking); setPicking(null); };
+  const cancelPick = () => { if (picking) clearPending(picking); setDraft(null); };
   // No new move while one is saving or a reason is being chosen.
   const locked = busy || picking !== null || Object.keys(pending).length > 0;
   const onDragStart = ({ draggableId }) => {
