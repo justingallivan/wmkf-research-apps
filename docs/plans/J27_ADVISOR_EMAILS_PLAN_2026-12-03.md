@@ -3,7 +3,7 @@ title: J27 advisor emails sent from Share Proposals
 domain: workbench
 kind: plan
 status: active
-summary: "Replace Copy email on the Advisors to consult tab with an in-app, one-advisor-at-a-time review-and-send flow: the CSO checks and edits each advisor's recommended proposals, writes a message from a saved default, previews, and sends through Dynamics from her own mailbox. New proposals sit above earlier ones; the app records each send. One list replaces the test switch. Owner decision 22, Session 711."
+summary: "Replace Copy email on the Advisors to consult tab with an in-app, one-advisor-at-a-time review-and-send flow: the CSO checks and edits each advisor's recommended proposals, writes a message from a saved default, previews, and sends through Dynamics from her own mailbox. New proposals sit above earlier ones; the app records each send. One list replaces the test switch. Owner decision 22, Session 711. Revised after the Codex plan review (REQUIRED CHANGES)."
 canonical: false
 cataloged: 2026-12-03
 last_verified: 2026-12-03
@@ -12,15 +12,16 @@ related:
   - docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md
   - lib/services/proposal-lists/advisor-link-service.js
   - lib/services/proposal-lists/list-link-service.js
-  - lib/services/pre-site-visit/distribution/send.js
+  - lib/services/meeting-tracker/agenda-service.js
   - shared/components/proposal-lists/ProposalLists.js
   - shared/components/workbench/AdvisorPicks.js
 ---
 
 # J27 advisor emails sent from Share Proposals
 
-Status: **[PLANNED]**, owner-confirmed brief (Session 711, 2026-12-03). Not built.
-Author: Claude. Reviewer: Codex (adversarial plan review, before build).
+Status: **[PLANNED]**, owner-confirmed brief (Session 711, 2026-12-03); revised after the Codex
+adversarial plan review the same session (verdict REQUIRED CHANGES; every finding is addressed below,
+see "Codex review"). Not built. Author: Claude.
 Parent plan: `docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md` (decisions 16–21,
 "Advisor links"). This plan records **decision 22**, which supersedes decision 17 and the
 Copy email half of decision 21 for advisor emails only. Board list links are unchanged.
@@ -33,30 +34,34 @@ State labels: `[VERIFIED via X]` was read in this session; `[PLANNED]` is intent
 The owner, testing advisor links on Production (Session 711), could not follow the screens or the
 process. A tick on 1003545 seemed to disappear: the Advisors tab's "Show test requests" view includes
 only Factory test requests (`classifyTestRequestSnapshot(...).kind === 'synthetic'`,
-`lib/services/proposal-lists/list-link-service.js` `getAdvisorPickCollation`) [VERIFIED via source], and
-1003545 is not one [ASSUMED from the tab's "2 ticks not shown: not on test requests"; not read from
-Dataverse], so its ticks were hidden behind that count. Copy and paste also gave the CSO no record of who
-had been emailed. Owner: "This is too confusing... I don't understand the screens and I don't understand
-the workflow."
+`lib/services/proposal-lists/list-link-service.js` `getAdvisorPickCollation`) [VERIFIED via source].
+The tab reported "2 ticks not shown: not on test requests", so 1003545 classified as ordinary **or**
+unclassifiable; which one is not known [ASSUMED: not read from Dataverse]. Copy and paste also gave the
+CSO no record of who had been emailed. Owner: "This is too confusing... I don't understand the screens
+and I don't understand the workflow."
 
 ## Owner decisions (decision 22, 2026-12-03, Session 711)
 
 1. **Roles stay split.** Program directors (any staff with Workbench access) tick advisors on a
-   proposal; the CSO sends. `/proposal-lists` stays open to all Workbench staff (decision 19).
+   proposal; the CSO sends. Whether sending is enforced as CSO-only is open (Open question 1).
 2. **The app sends the email.** No copy and paste. The CSO reviews one advisor at a time, can add or
    remove proposals, writes her message, previews, and sends through Dynamics from her own mailbox.
-   The CSO can send through Dynamics from the app (proven in the D26 review cycle) [VERIFIED via owner
-   statement, Session 711].
+   The CSO has sent through Dynamics from the app before (D26 review cycle) [owner testimony, Session
+   711; not re-probed].
 3. **Removing a proposal in the review removes the tick** (the PD's recommendation) and so stops any
    link already sent for it. Adding one creates a tick by the CSO.
 4. **Institution is included** in each proposal entry (reverses the Session 709 number-and-title-only
    choice). The layout may change later to the CSO's preference.
 5. **Follow-up emails:** proposals not yet sent to that advisor appear in a top section clearly marked
    as new; proposals sent earlier are repeated below, for reference.
-6. **The message starts from a saved default she edits**, saved for next time.
+6. **The message starts from a saved default she edits**, saved for next time. **The CSO writes the
+   shared default** wording.
 7. **The app records each send**, so the tab knows who is up to date.
 8. **One list, no test switch.** Factory test requests carry a TEST label. A send that contains test
    proposals goes only to the signed-in staff member. Real and test proposals never share an email.
+9. **Staff version:** a recommended proposal always has a staff version by this stage. If one is
+   missing, the preview shows a warning naming it; the send is not blocked.
+10. **No Copy email fallback.** Copy email and its action are removed when the new flow ships.
 
 ## The flow [PLANNED]
 
@@ -66,53 +71,59 @@ the workflow."
   1. Program directors tick who should read each proposal.
   2. You review each person's proposals and send them an email from here.
   3. Each link opens one proposal until the Board meeting, and stops early if the proposal is removed.
-- Two groups: **Needs an email** (an advisor with at least one ticked proposal not in a sent email)
-  and **Up to date**. Each row: name, role, count of new proposals, date of the last email, and
-  **Review and send**.
-- The "Show test requests" link, the amber test banner on this tab, and the `picksHidden` line go. Test
-  proposals appear inline with a TEST label. A proposal whose kind cannot be decided (classifier
-  `anomaly`/`unknown`) appears with a note ("Cannot tell whether this is a test request, so it cannot
-  be sent") and is never sendable.
-- **Switch off links** stays per advisor as a secondary action, with today's confirmation.
+- Two groups: **Needs an email** and **Up to date**. Each row: name, role, count of new proposals, the
+  last email date, and **Review and send**. An advisor who cannot be emailed shows why instead of the
+  button (no roster email, no longer on the roster, only unclassifiable proposals).
+- The "Show test requests" link, the amber banner on this tab, and the `picksHidden` line go. Test
+  proposals appear inline with a TEST label. A proposal whose kind cannot be decided shows "Cannot tell
+  whether this is a test request, so it cannot be sent" and is never sendable.
+- **Switch off links** stays per advisor as a secondary action, scoped to ordinary links, or to the
+  actor's own test links.
 - "Links still open for people not listed above" stays.
 - The Board lists tab keeps its own test switch; only the Advisors tab loses it.
 
-### Review and send (one advisor, a panel or page from the row)
+### Review and send (one advisor)
 
-- **Proposals**, two parts: **New** (ticked, not in any sent email to this advisor for the current
-  pick) and **Already sent** (with the send date). Each: number, title, institution, recommended by.
-  Each has **Remove**, confirmed with: "This also removes [PD name]'s recommendation, and the link
-  stops opening." Remove calls the existing untick (`setAdvisorPick(..., false)` → `setPick`, which
-  deletes the pick and revokes that advisor's live links to the proposal in one statement,
-  `lib/services/proposal-lists/list-store.js` `setPick`) [VERIFIED via source].
-- **Add a proposal**: a picker of the cycle's requests; adding creates a tick by the CSO.
-- **Message**: subject and body from her saved default, editable, with **Save as my default**.
-- **Preview**: the exact email (To, From, Subject, body with the proposal block) before sending.
-- **Send** with a confirm step, as on the awardee invitation and Pre-Site distribution.
-- **Test proposals**: if the advisor has only test proposals, the button reads
-  **"Send test email to me"**. If they have both, the test proposals form a separate send with that
-  label; the real send never includes them.
+- **Proposals**, two parts: **New** and **Already sent** (with the send date). Each: number, title,
+  institution (or "Institution not recorded"), recommended by. Each has **Remove**, confirmed with: "This
+  also removes [PD name]'s recommendation, and the link stops opening." Remove uses the existing untick
+  (`setPick` deletes the pick and revokes that advisor's live links to the proposal in one statement,
+  `lib/services/proposal-lists/list-store.js:205`) [VERIFIED via source].
+- **Add a proposal**: a picker of the cycle's requests; adding creates a tick by the CSO. A proposal
+  already ticked keeps its original recommender.
+- **Message**: subject and body from her saved default, editable, with an explicit **Save as my
+  default**.
+- **Preview**: the exact email (From, To, Subject, rendered body with the proposal block and signature),
+  any proposal left out and why, and any missing-staff-version warning.
+- **Send** with a confirm step.
+- **Test proposals**: the button reads **"Send test email to me"**. If the advisor has both kinds, the
+  test proposals form a separate send; the real send never includes them.
+- A late response for a different advisor or an earlier preview never enables Send or shows a
+  confirmation (responses are matched to the advisor and preview they were requested for).
 
 ### Tick panel (`AdvisorPicks.js`)
 
 - Intro: "Tick who should read this proposal. The CSO emails them from Share Proposals; ticking
   contacts no one." Link: "Open in Share Proposals".
-- Beside each ticked name, one status: **Waiting for the CSO** or **Emailed [date]**.
+- Beside each ticked name, one status from the same server projection as the tab: **Waiting for the
+  CSO**, **Emailed [date]**, **Test sent to you [date]** (own rehearsals only), **No recorded send**
+  (ticks emailed by Copy email before this ships), or a blocked reason.
 - Unticking a name whose email has gone out asks first: "Their link to this proposal stops working."
 
 ## Email content [PLANNED]
 
 - Subject and opening message: hers (saved default, edited).
-- Proposal block, appended by the app after her message and before the signature:
-  - "New proposals" heading, each entry: request number, title, institution, link. On a first email,
-    where every proposal is new, a single "Proposals" heading.
+- Proposal block, appended after her message and before the signature:
+  - "New proposals", each entry: request number, title, institution, link. On a first email, where
+    every proposal is new, a single "Proposals" heading.
   - "Proposals sent earlier, for reference", same entry shape, current links.
-  - A proposal with no staff version yet: see Open question 1.
-- Signature: the sender's, from the existing helpers in `lib/services/email-signature.js`
-  (`resolveSignatureForProfile`, `resolveSignatureForRequest`, `appendSignatureBlock`) [VERIFIED via
-  source: exports exist; which resolver fits a multi-proposal email is decided at build].
-- Body rendering: plain text through `renderPlainTextEmailHtml`
-  (`lib/external/plain-text-email-html.js`) [VERIFIED via source: export exists].
+- HTML is built server-side: her message through `renderPlainTextEmailHtml`
+  (`lib/external/plain-text-email-html.js:8`, which escapes text and adds line breaks but makes no links)
+  [VERIFIED via source], and the proposal block with escaped labels and server-built anchors. Preview
+  and dispatch use the same rendered HTML.
+- Signature: the **sender's** profile signature (`resolveSignatureForProfile`,
+  `lib/services/email-signature.js:53`), not `resolveSignatureForRequest`, which picks the request's
+  program director [VERIFIED via source].
 
 ## Data [PLANNED]
 
@@ -122,86 +133,105 @@ Follow `lib/services/pre-site-visit/distribution-personalization.js` [VERIFIED v
 template in Dataverse user preferences (`lib/dataverse/adapters/user-preference.js`, entity set
 `wmkf_appuserpreferences`; a new key in `PREFERENCE_KEYS` from
 `shared/config/reviewerFinderPreferences.js`) over a shared default read with `getSettingStrict` from
-`wmkf_appsystemsettings` (proposed keys `email.advisor_proposals.subject` / `.body`) over a built-in seed.
+`wmkf_appsystemsettings` (proposed keys `email.advisor_proposals.subject` / `.body`, wording by the CSO)
+over a built-in seed. Save is verified by readback, as there.
 
 ### Send record (migration 118)
 
-No migration file numbered 118 or higher exists on any local branch or `origin` remote-tracking branch;
-the highest is `117_advisor_proposal_links.sql` [VERIFIED via `git ls-tree` over every ref under
-`refs/heads` and `refs/remotes/origin`, 2026-12-03]. Unpushed branches on the other Mac are not covered.
-Production's `schema_migrations` also records an unknown `114_reviewer_find_relationship_checks.sql`
-(SESSION_PROMPT, Session 709); it does not collide by filename, but the owner should confirm before apply.
+No migration file numbered 118 or higher exists on any local branch or `origin` remote-tracking branch
+[VERIFIED via `git ls-tree` over every ref under `refs/heads` and `refs/remotes/origin`, 2026-12-03];
+recheck at landing. The unknown `114_reviewer_find_relationship_checks.sql` in Production's
+`schema_migrations` (Session 709 report) is unchecked.
 
 `118_advisor_email_sends.sql`:
 
-- `advisor_email_sends`: `id`, `cycle_code`, `list_kind` (`ordinary`|`test`), `roster_id`,
-  `recipient_email` (roster email, or the staff member's for `test`), `owner_staff` (test only, as in
-  migration 117), `from_email`, `acting_user_system_id`, `subject`, `body_text`, `preview_hash`,
-  `state` (`prepared`|`sending`|`sent`|`failed`|`unconfirmed`), `email_activity_id`, `error_code`,
-  `created_by`, `created_at`, `sent_at`.
-- `advisor_email_send_items`: `send_id`, `request_id`, `picked_at` (the pick's own timestamp, as
-  `advisor_proposal_links.picked_at` in migration 117), `link_id` (the `advisor_proposal_links` row
-  sent), `section` (`new`|`earlier`).
-- "Sent to this advisor" for a proposal = a `sent` send item for the same `roster_id`, `request_id`,
-  kind/owner, **and the current pick's `picked_at`**. A re-tick after an untick is a new pick, so it shows
-  as New again, matching its old link, which no longer opens (migration 117 header) [VERIFIED via source].
-- **…and only while the sent link still works.** A sent item counts only while its `link_id` row is not
-  revoked. Links are revoked by Switch off (`revokeAdvisorLinks`), and replaced by prepare when the sealed
-  token cannot be read or cannot reach a moved Board date (`revokeAdvisorLinkById` in
-  `prepareAdvisorEmail`) [VERIFIED via source]. In each case the advisor holds a dead link, so the
-  proposal returns to **New** and the advisor to **Needs an email**. The row's `expires_at` passing does
-  not reopen it (the Board meeting is over).
-- Test sends are scoped by `owner_staff`, so one staff member's rehearsal never marks a proposal sent
-  for another staff member or for the real advisor.
+- `advisor_email_sends`: `id`, `operation_id` (unique; the Dynamics correlation key is derived from it),
+  `cycle_code`, `list_kind` (`ordinary`|`test`), `roster_id`, `owner_staff` (test only; CHECK as in
+  migration 117), `recipient_email`, `from_email`, `acting_user_system_id`, `subject`, `message_text`
+  (her authored text only), `preview_hash` (over the final rendered HTML, sender, recipient, subject and
+  item set), `state` (`prepared`|`sending`|`sent`|`failed`|`unconfirmed`|`abandoned`),
+  `dynamics_email_id`, `error_code`, `resolved_by`/`resolved_at` (manual resolution, attributed),
+  `created_by`, `created_at`, `sent_at`, lease columns as the agenda send uses.
+- **No composed body and no URL is stored.** Migration 117 stores only a digest and sealed token
+  (`117_advisor_proposal_links.sql` header) [VERIFIED via source]; a plaintext body would be a second
+  store of bearer links. The body is re-rendered from `message_text` and the items' sealed tokens. (The
+  Dynamics activity itself holds the sent body, as any sent email does.)
+- `advisor_email_send_items`: `(send_id, link_id, section)`; `link_id` references
+  `advisor_proposal_links(id)`; unique `(send_id, link_id)`. The pick generation is the link's own
+  `picked_at` (`insertAdvisorLinkIfAbsent` copies it in SQL, `advisor-link-store.js:62`) [VERIFIED via
+  source], so no timestamp round trip through JavaScript.
+- Partial unique index: at most one unresolved (`sending`/`unconfirmed`) send per
+  `(cycle_code, list_kind, roster_id, owner_staff)`.
+- Indexes for the status read by `(cycle_code, roster_id)`; retention: `prepared` rows not sent within
+  a day become `abandoned` (no links are deleted).
 
-Atlas: extend `docs/atlas/postgres-proposal-list-links.md` with both tables; add to
-`lib/db/migrations-manifest.json`; fresh-install shape in `scripts/setup-database.js`.
+### Status rules [PLANNED]
+
+For each ticked proposal and advisor (ordinary, or the actor's own test scope):
+
+- **Already sent** = a `sent` item whose link row has the current pick's `picked_at`, is not revoked,
+  and whose `expires_at` reaches the cycle's current Board date.
+- **New** otherwise: never sent; re-ticked (new pick); link switched off or replaced (unreadable token,
+  `revokeAdvisorLinkById` in `prepareAdvisorEmail`) [VERIFIED via source]; or Board date moved later than
+  the link's expiry (the public verifier enforces the stored expiry,
+  `lib/external/verify-advisor-proposal-token.js:41`) [VERIFIED via source]. On the
+  next prepare an extendable URL keeps its URL (today's rule) and stays in Already sent.
+- **Board meeting passed**: all closed; no send offered.
+- A confirmed send stays in history even if the advisor is later unticked.
+- Test sends never change ordinary status and are visible only to their owner.
 
 ## Server [PLANNED]
 
-All in `lib/services/proposal-lists/`, behind the existing route `pages/api/workbench/proposal-lists.js`
-(`requireAppAccess(req, res, 'reviewers')`) [VERIFIED via source].
+All in `lib/services/proposal-lists/`, behind `pages/api/workbench/proposal-lists.js`
+(`requireAppAccess(req, res, 'reviewers')`, line 67) [VERIFIED via source].
 
-1. **Collation reads every kind at once.** `getAdvisorPickCollation` returns each proposal with
-   `kind` (`ordinary`|`test`|`unclassified`) instead of filtering by `listKind`; adds institution
-   (`requestInstitution` in `shared/utils/institution.js` reads `_akoya_applicantid_value_formatted`)
-   to the `readPickedRequests` select (today it selects `akoya_requestid,akoya_requestnum,akoya_title,
-   wmkf_phaseistatus` plus the isolation fields) [VERIFIED via source]; and joins the send items to mark
-   each proposal `new` or `sent` (with date). `picksHidden` goes.
-2. **Prepare (`advisor-email-prepare`)**: for one advisor and kind, create or reuse links exactly as
-   `prepareAdvisorEmail` does today (same pick-liveness, expiry, Board-date and token rules,
-   `lib/services/proposal-lists/advisor-link-service.js`) [VERIFIED via source], compose the body, store a
-   `prepared` row with a `preview_hash` over recipient, subject, body and the item set, and return the
-   preview. Test kind: recipient is the actor's email.
-3. **Send (`advisor-email-send`)**: modelled on `sendPreSiteDistribution`
-   (`lib/services/pre-site-visit/distribution/send.js`) [VERIFIED via source]: require the
-   `preview_hash` to match and the actor to be the preparer; claim the row (`prepared`→`sending`) so a
-   double click sends once; re-check every item's pick is still the same pick and refuse if not (so what
-   was previewed is what is sent); send with `DynamicsService.createAndSendEmail` (`from` = the session's
-   `azureEmail`, `actingUserSystemId` = `dynamicsSystemuserId`, as the distribution route passes them,
-   `pages/api/workbench/pre-site-visit/distribution/send.js`) [VERIFIED via source]; persist
-   `email_activity_id`. Whether to pass `noFallback: true` (`createAndSendEmail` option) follows what
-   Pre-Site distribution does at build [ASSUMED].
-   - A throw tagged `dispatched: false` (`lib/services/dynamics/email.js` `createAndSendEmail`) → `failed`,
-     nothing marked sent, draft kept.
-   - Any other throw → `unconfirmed`. Recovery follows
-     `lib/services/pre-site-visit/distribution/email-recovery.js` [VERIFIED via source]: a correlation key
-     on the activity (`recoverEmailActivity` looks it up through the email-activity adapter's
-     `findByCorrelation`) finds the activity and its send state. If that is not conclusive, the screen
-     says the email may have gone, to check Sent Items, and offers **Mark as sent** or **Try again**.
-   - Requires `DYNAMICS_IMPERSONATION_ENABLED=true`, as Pre-Site distribution does
-     (`sendPreSiteDistribution`) [VERIFIED via source].
-4. **Test guard.** The email has no single regarding request, and the Dynamics-level guard
-   (`assertSendNotAboutTestRequest`, `lib/services/dynamics/email.js`) returns early when there is no
-   regarding record [VERIFIED via source]. So the service enforces it itself: a `test` send's only
-   recipient is the actor, and every item is of the send's own kind, decided server-side from a fresh
-   classification, never from the client. A Foundation-domain address passes the test-request allowlist
-   (`lib/services/test-requests/email-allowlist.js` header) [VERIFIED via source].
-5. **Remove / add** reuse the existing `pick` action (`setAdvisorPick`).
-6. **Template** read/save/clear actions, as Pre-Site distribution's personalization does.
-7. **Removed after the new flow ships:** the `advisor-email` action (Copy email) and the client's
-   `buildAdvisorEmailText`. The link store, token verification, public route
-   (`pages/api/external/advisor-proposal/[token].js`) and untick revocation stay.
+1. **Display collation vs link issuance.** `getAdvisorPickCollation` today filters by `listKind`, and
+   `prepareAdvisorEmail` trusts that filter, stamping the requested kind on every proposal it is given
+   (`advisor-link-service.js:165`) [VERIFIED via source]. So: a new **display** projection returns every
+   kind with `kind` (`ordinary`|`test`|`unclassified`), institution and status; link issuance keeps a
+   **strictly kind-filtered** input. When test isolation is off, the ordinary predicate accepts every
+   row and the select omits the marker fields (`lib/services/test-requests/isolation.js`
+   `withTestRequestIsolationSelect`, `testRequestCountsAsOrdinary`) [VERIFIED via source]: in that state
+   test sends are refused and nothing is labelled TEST. Missing fields, missing rows, anomalies and
+   unknowns block the affected proposal. Institution: add `_akoya_applicantid_value` to the
+   `readPickedRequests` select so `requestInstitution` (`shared/utils/institution.js:10`) gets the
+   formatted annotation [VERIFIED via source].
+2. **Prepare (`advisor-email-prepare` `{ cycle, kind, rosterId, subject, message }`)**: issue or reuse
+   links with today's rules (pick liveness, expiry, Board date, token replacement); build the items from
+   the **final issued link rows** and compute New/Earlier after any replacement; save the attempt and
+   items atomically; return the rendered preview and any skipped proposal with its reason. Refused on
+   a read-only Preview. Recipient: the roster email (ordinary) or exactly the session's Azure address
+   (test).
+3. **Send (`advisor-email-send` `{ operationId, previewHash }`)**, modelled on the agenda send
+   (`lib/services/meeting-tracker/agenda-service.js`, about lines 640–700) [VERIFIED via source], which
+   is attachment-free:
+   - Serialize per `(cycle, kind, roster_id, owner_staff)` (ordinary sends share one scope across
+     staff). Reconcile any earlier `sending`/`unconfirmed` attempt first; a second transport is refused
+     while one is unresolved.
+   - Under the claim, recompute the exact item set, link ids, pick generations, Board date, roster
+     eligibility, recipient and sender, and compare with the preview; refuse and show what changed if
+     anything differs.
+   - Create the activity with `createEmailActivity(..., correlationKey, noFallback: true)` (the
+     correlation key is written to `subcategory`, `lib/services/dynamics/email.js:175`) [VERIFIED via
+     source]; persist `dynamics_email_id`; record send intent; then `sendEmail` with `noFallback: true`.
+     Not `createAndSendEmail`, which passes no correlation key (`email.js:333`) [VERIFIED via source].
+   - Recovery by correlation key, generalising the helper in
+     `lib/services/pre-site-visit/distribution/email-recovery.js` (its prefix is hard-coded today)
+     [VERIFIED via source]. `sent` means Dynamics accepted the send.
+   - Before dispatch, check the activity's recipients: exactly one To, no CC or BCC; for test, To equals
+     the session's Azure address and passes `testRequestRecipientsAllowed`
+     (`lib/services/test-requests/email-allowlist.js`) [VERIFIED via source]. The Dynamics regarding
+     guard does not cover this email (it acts only on a regarding request), so this check is the guard.
+   - Requires `DYNAMICS_IMPERSONATION_ENABLED=true`, the session's `azureEmail` and its Dynamics
+     system-user id (the proposal-lists actor today falls back to `user.email`; send must not).
+   - Manual resolution of an `unconfirmed` send (**Mark as sent** after checking Sent Items) is recorded
+     with who and when.
+4. **Remove / add** reuse the `pick` action. The tick-panel GET, the collation GET and the pick response
+   all return the same status projection.
+5. **Template** read/save/clear actions, as Pre-Site distribution's personalization does.
+6. **Removed when this ships:** the `advisor-email` action and the client's `buildAdvisorEmailText`. The
+   link store, token verification, public route (`pages/api/external/advisor-proposal/[token].js`) and
+   untick revocation stay.
 
 ## Client [PLANNED]
 
@@ -210,40 +240,63 @@ All in `lib/services/proposal-lists/`, behind the existing route `pages/api/work
 - `shared/components/workbench/AdvisorPicks.js`: intro, per-name status, untick confirmation.
 - Existing Workbench style (`DESIGN.md`); no new visual language.
 
-## States
-
-No ticks in the cycle; advisor without an email on the roster (Send disabled, with the reason);
-proposal without a staff version; advisor no longer on the roster (listed, not sendable; links can be
-switched off); unclassified request; Board date missing or passed (send refused with today's wording);
-empty subject or body; template unreadable (built-in seed, with a note); send failed; send unconfirmed;
-a tick removed by someone else between preview and send (refused, refresh).
-
 ## Tests [PLANNED]
 
-- Service: prepare/send idempotency (double send sends once), preview-hash mismatch, actor mismatch,
-  pick changed since preview, test recipient forced to actor, mixed kinds refused, `dispatched: false`
-  → failed, ambiguous → unconfirmed, new/earlier sectioning with re-tick, institution present.
-- Collation: all kinds in one result, `unclassified` never sendable.
-- UI: Needs an email / Up to date grouping, Remove confirmation wording, test button label,
-  tick-panel statuses.
-- Existing suites stay green: `tests/unit/advisor-proposal-links.test.js`,
-  `tests/unit/proposal-lists-view.test.js`.
+- Send: one dispatch for a double click, for two previews of the same advisor, and for two staff at once;
+  dispatch accepted then Postgres write fails (recovered by correlation); `dispatched: false` → failed;
+  unresolved blocks a new send; preview drift (untick, add, Switch off, token replacement, Board date,
+  roster email change, roster removal) refused with the change shown; manual resolution attributed.
+- Kind isolation: an advisor with ordinary and test ticks; isolation off; unclassified request; test
+  activity To/CC/BCC check; neither legacy nor new path can put a test proposal in an ordinary send.
+- Status: re-tick, Switch off, moved Board date (extendable and not), passed Board date, test vs
+  ordinary owners, pre-rollout "No recorded send".
+- Storage: no URL in `advisor_email_sends`/items; preview hash over the rendered HTML.
+- UI: grouping, blocked reasons, Remove wording, test label, stale-response guard, tick-panel statuses.
+- Existing suites updated and green: `tests/unit/advisor-proposal-links.test.js`,
+  `tests/unit/proposal-lists-view.test.js`, `tests/unit/proposal-list-link-service.test.js`,
+  `tests/unit/proposal-list-routes.test.js`.
 
 ## Delivery
 
-Tier 1 (`docs/CAMPAIGN_RELEASE_AND_DATAVERSE_TEST_STRATEGY.md`): branch `claude/advisor-emails`;
-the owner applies migration 118 to Production before merge (the collation reads the new tables); then
-a Production check with a **Factory** test request that has a staff version. 1003545 would show as a real
-proposal in the single list, so a send for its advisors would go to the real advisors: untick Stolper and
-Economou on 1003545 before checking.
+**Tier 2** (`docs/CAMPAIGN_RELEASE_AND_DATAVERSE_TEST_STRATEGY.md` lists email, migrations and Dataverse
+writes as Tier 2) [VERIFIED via source]: branch `claude/advisor-emails`; integrated rehearsal; recorded
+rollback; explicit owner promotion. The owner applies migration 118 to Production before merge; both
+upgrade (`node scripts/apply-migrations.js`) and fresh replay are checked.
+
+Production check: a **Factory** test request with a staff version, confirmed as Factory-made before
+use; check the exact test recipient on the preview. Leave existing production recommendations (such as
+the ticks on 1003545) alone.
+
+Docs at build: Atlas page `docs/atlas/postgres-proposal-list-links.md` and its row in
+`docs/APPLICATION_STATE_ATLAS.md`; the existing `/api/workbench/proposal-lists` row in
+`docs/API_ROUTE_SECURITY_MATRIX.md` (new actions and fields, sender rule, "Nothing is emailed by this
+route" no longer true); `lib/db/migrations-manifest.json`.
 
 Gates: `check:api-routes`, `check:atlas`, `check:migrations-manifest`, `check:route-service-boundary`,
 `check:trust-boundary-guid`, `check:types`, plus the unit suites above.
 
+## Codex review (Session 711) and how it is addressed
+
+Read-only review of commits `c8ddc797c` and `412eeb94c`; verdict **REQUIRED CHANGES**.
+
+| # | Finding | Addressed in |
+|---|---|---|
+| P1-1 | `createAndSendEmail` carries no correlation key, so a crash after send is unrecoverable | Server 3: agenda-style create → persist → intent → send with correlation |
+| P1-2 | One claim per preview still allows two sends from two previews | Server 3: serialize per advisor scope; one unresolved at a time |
+| P1-3 | All-kinds collation could put test links in an ordinary email | Server 1: display projection vs strictly filtered issuance; isolation-off refusal; recipient check |
+| P1-4 | An unchanged pick does not prove the preview is current | Server 2–3: items from issued link rows; full recompute under the claim |
+| P1-5 | "Not revoked" misses expiry before a moved Board date | Status rules |
+| P1-6 | Any Workbench staff could send as themselves | Open question 1 |
+| P1-7 | A stored composed body would be a plaintext store of links | Data: authored text only, no URLs |
+| P2-8 | Two statuses lose test, pre-rollout and blocked cases | Tick panel and tab statuses |
+| P2-9 | Release is Tier 2; do not delete recommendations to rehearse | Delivery |
+| P2-10 | Migration, Atlas and route-matrix obligations | Data, Delivery |
+| P3-11 | Signature, HTML anchors, institution annotation | Email content, Server 1 |
+
 ## Open questions (builder must not invent)
 
-1. Proposals without a staff version: leave out of the send, or include with a "link works once
-   ready" note (today's Copy email behaviour)?
-2. `regardingobjectid` on the email activity: none, or the advisor's contact?
-3. Whether Copy email stays as a fallback during the first J27 send window.
-4. Shared default wording: who writes it (CSO or owner).
+1. **Who may send?** `/proposal-lists` is open to all Workbench staff (decision 19). Either any of them
+   may send ordinary advisor emails as themselves (procedural: the CSO is expected to), or sending is
+   enforced as CSO-only (and named delegates) on the server while viewing and ticking stay open.
+2. **Regarding record** on the Dynamics email activity: none, or the advisor's contact record (whether
+   the roster row links to a contact is not checked) [ASSUMED].
