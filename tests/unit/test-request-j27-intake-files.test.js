@@ -36,6 +36,7 @@ import {
 import { assertLedgerReceipt } from '../../lib/services/test-requests/run-ledger.js';
 import { listProposalDocuments } from '../../lib/services/workbench-proposal-documents.js';
 import { isReviewerProposalFile } from '../../lib/external/reviewer-materials.js';
+import { findPreSiteProposalNarrativeLocation } from '../../lib/services/test-requests/run-runner.js';
 import { GraphService } from '../../lib/services/graph-service.js';
 import { getRequestSharePointBuckets } from '../../lib/utils/sharepoint-buckets.js';
 
@@ -159,6 +160,24 @@ describe('the export recognises a J27 intake source', () => {
     ]);
     expect(documents.map((document) => document.name)).toEqual([`Biosketches_${SOURCE_NUMBER}.pdf`]);
   });
+
+  // Codex review 2026-12-03: Phase II and Submission-Documents were both
+  // "preferred", so the item id broke the tie. Both listing orders (and so
+  // both item-id orders) must choose the J27 submission.
+  test.each([['Phase II first', false], ['Submission-Documents first', true]])(
+    'the J27 submission narrative and bibliography win over Phase II originals (%s)', async (_label, submissionFirst) => {
+      const phaseTwo = [[SOURCE_ROOT, 'Phase II', 'Project Narrative.pdf'], [SOURCE_ROOT, 'Phase II', 'Bibliography.pdf']];
+      const submission = [
+        [SOURCE_ROOT, 'Submission-Documents', `Project-Narrative_${SOURCE_NUMBER}.pdf`],
+        [SOURCE_ROOT, 'Submission-Documents', `Bibliography_${SOURCE_NUMBER}.pdf`],
+      ];
+      const { documents } = await discover(submissionFirst ? [...submission, ...phaseTwo] : [...phaseTwo, ...submission]);
+      expect(documents.map((document) => [document.kind, document.name]).sort()).toEqual([
+        ['proposalBibliography', `Bibliography_${SOURCE_NUMBER}.pdf`],
+        ['proposalNarrative', `Project-Narrative_${SOURCE_NUMBER}.pdf`],
+      ]);
+    },
+  );
 
   test('a Submission-Documents file in a nested copy is not offered', async () => {
     const { documents } = await discover([[SOURCE_ROOT, 'backup/Submission-Documents', `Other-Support_${SOURCE_NUMBER}.pdf`]]);
@@ -415,5 +434,36 @@ describe('what a manifest promises', () => {
     const d26 = { ...manifest, values: { ...manifest.values, cycleCode: 'D26' } };
     delete d26.values.documentLayout;
     expect(() => manifestBuildsReviewerProposal(d26)).toThrow(/reviewerProposal/);
+  });
+});
+
+// Codex review 2026-12-03: the copy plan can omit documents, so a receipt's
+// index need not be the document's bundle position. The pre-site recipe finds
+// the copied narrative by its source item id instead.
+describe('the pre-site recipe finds the copied narrative when an earlier document was omitted', () => {
+  const bundle = { documents: [
+    { kind: 'staffVersion', graphItemId: 'staff' },
+    { kind: 'proposalNarrative', graphItemId: 'narrative' },
+    { kind: 'proposalBibliography', graphItemId: 'bibliography' },
+  ] };
+  const receipt = (index, sourceGraphItemId, itemId) => ({
+    step: 'copy_file', resourceKind: 'sharepoint_file',
+    readback: { index, sourceGraphItemId, driveId: 'drive', itemId, filename: `${itemId}.pdf`, versionId: '1.0' },
+  });
+  const run = { runId: 'run-1', expectedGraphSiteId: 'site' };
+  const ledgerWith = (rows) => ({ listRunResources: async () => rows });
+
+  test('the narrative copied at receipt index 0 is found, not the bibliography at its bundle index', async () => {
+    const location = await findPreSiteProposalNarrativeLocation({
+      ledger: ledgerWith([receipt(0, 'narrative', 'copied-narrative'), receipt(1, 'bibliography', 'copied-bibliography')]), run, bundle,
+    });
+    expect(location).toMatchObject({ itemId: 'copied-narrative', driveId: 'drive', siteId: 'site' });
+  });
+
+  test('no receipt for the narrative, or two, finds nothing', async () => {
+    expect(await findPreSiteProposalNarrativeLocation({ ledger: ledgerWith([receipt(1, 'bibliography', 'b')]), run, bundle })).toBeNull();
+    expect(await findPreSiteProposalNarrativeLocation({
+      ledger: ledgerWith([receipt(0, 'narrative', 'x'), receipt(2, 'narrative', 'y')]), run, bundle,
+    })).toBeNull();
   });
 });

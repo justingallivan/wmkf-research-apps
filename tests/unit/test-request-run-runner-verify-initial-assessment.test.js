@@ -419,9 +419,11 @@ function snapshotResourceRow(overrides = {}) {
 async function runStep({
   deps = {}, resources, requestRow, manifestOverrides = {}, runOverrides = {}, bundle: bundleForAdvance = null,
 } = {}) {
-  const run0 = baseRun(runOverrides);
-  const { ledger, calls } = createFakeLedger(run0, resources);
   const manifest = baseManifest(manifestOverrides);
+  // Every run under the current copy policy is checked against its reserved
+  // plan digest (2026-12-03), so the run carries the real one unless a test sets it.
+  const run0 = baseRun({ planDigest: computeRunPlanDigest({ manifest, reviewerAddressDigests: [] }), ...runOverrides });
+  const { ledger, calls } = createFakeLedger(run0, resources);
   const result = await bypassDynamicsRestrictions('test:verify-initial-assessment', () => advanceRun({
     runId: RUN_ID, ledger, manifest, bundle: bundleForAdvance,
     deps: { client: fakeClient({ requestRow }), graph: fakeGraph(), sharePointTarget: SHARE_POINT_TARGET, ...deps },

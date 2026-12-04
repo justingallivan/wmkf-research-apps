@@ -454,12 +454,6 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       const preflight = await runPreflight(client, fakeGraph(), () => ({ registered: true, key: 'akoyago-shared', siteUrl: 'https://example.sharepoint.com/sites/akoyago' }));
       body = compileBody(preflight, values, bundle.source.request, bundle.abstract);
     }
-    const run = baseRun({
-      currentStep: step, stepIndex: step === 'fence_source' ? 0 : 1, createBodySha256: sha256(body), bundleSha256: sha256(bundle),
-      copyPolicyDigest: copyPolicyDigest(), sourceRevision: bundle.source.request.revision,
-      destinationEnvironment: 'production', destinationDataverseHost: 'wmkf.crm.dynamics.com',
-    });
-    const { ledger } = createFakeLedger(run, { castMembers });
     const manifest = baseManifest({
       target: PROD, targetEnvironment: 'production', createBody: body, createBodySha256: sha256(body), bundle,
       source: {
@@ -469,6 +463,13 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       copyPolicy: { version: SANDBOX_REHEARSAL_COPY_POLICY.version, digest: copyPolicyDigest() },
       values,
     });
+    const run = baseRun({
+      currentStep: step, stepIndex: step === 'fence_source' ? 0 : 1, createBodySha256: sha256(body), bundleSha256: sha256(bundle),
+      copyPolicyDigest: copyPolicyDigest(), sourceRevision: bundle.source.request.revision,
+      destinationEnvironment: 'production', destinationDataverseHost: 'wmkf.crm.dynamics.com',
+      planDigest: computeRunPlanDigest({ manifest }),
+    });
+    const { ledger } = createFakeLedger(run, { castMembers });
     process.env.DYNAMICS_CLIENT_ID = APP_USER_ID.replace(/./, '0');
     const result = await advanceRun({
       runId: RUN_ID, ledger, manifest, bundle,
@@ -643,6 +644,7 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
         currentStep: step, stepIndex: RECIPE_STEP_ORDER.basic.indexOf(step), bundleSha256: sha256(bundle),
         copyPolicyDigest: copyPolicyDigest(policy), sourceRevision: bundle.source.request.revision,
         destinationEnvironment: 'production', destinationDataverseHost: 'wmkf.crm.dynamics.com',
+        planDigest: computeRunPlanDigest({ manifest }),
       });
       return { client, manifest, run, bundle };
     }
@@ -681,6 +683,7 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       setup.manifest.createBody = body;
       setup.manifest.createBodySha256 = sha256(body);
       setup.run.createBodySha256 = sha256(body);
+      setup.run.planDigest = computeRunPlanDigest({ manifest: setup.manifest });
       const { ledger, getResources, getRun } = createFakeLedger(setup.run);
       const result = await advance(setup, ledger);
       expect(result.errorMessage).toBeUndefined();
@@ -948,6 +951,27 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
         expect(copied.errorMessage).toBeUndefined();
         expect(verified.errorMessage).toBeUndefined();
         expect(verified.outcome).toBe('ready');
+      });
+
+      // Codex review 2026-12-03: the ledger row's copy policy, not the
+      // manifest's keys, decides that the plan digest is checked. A manifest
+      // with documentLayout, narrativeBibliography and reviewerProposal all
+      // absent cannot skip the check.
+      test('a current-policy run whose manifest no longer matches its reserved plan digest is refused before any lease', async () => {
+        process.env.DYNAMICS_CLIENT_ID = APP_USER_ID.replace(/./, '0');
+        const setup = xlsxFixture('copy_file');
+        for (const key of ['documentLayout', 'narrativeBibliography', 'reviewerProposal']) {
+          expect(Object.hasOwn(setup.manifest.values, key)).toBe(false);
+        }
+        // The reservation's digest (e.g. one that bound a J27 layout and a built
+        // reviewer copy) differs from what this stripped manifest recomputes.
+        setup.run.planDigest = 'a'.repeat(64);
+        const { graph } = sharePointGraph(setup.sourceBytes, xlsx.promoted, XLSX_MIME);
+        const { ledger, calls } = createFakeLedger(setup.run);
+        await expect(advanceRun({
+          runId: RUN_ID, ledger, manifest: setup.manifest, bundle: setup.bundle, deps: { client: setup.client, graph, sharePointTarget: SP_TARGET },
+        })).rejects.toThrow(/planDigest/);
+        expect(calls.map((call) => call.op)).not.toContain('claimLease');
       });
 
       test('a run bound to an unknown copy policy is refused before anything is copied', async () => {
