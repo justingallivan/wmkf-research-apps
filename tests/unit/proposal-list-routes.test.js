@@ -21,6 +21,7 @@ jest.mock('../../lib/services/proposal-lists/list-link-service', () => ({
   getAdvisorPicks: jest.fn(),
   getAdvisorPickCollation: jest.fn(),
   getAdvisorEmailOverview: jest.fn(),
+  listAdvisorEmailCandidates: jest.fn(),
   setAdvisorPick: jest.fn(),
   getProposalListDetail: jest.fn(),
   getProposalListOverview: jest.fn(),
@@ -194,7 +195,7 @@ describe('staff route', () => {
     const read = mockRes();
     await staffHandler({ method: 'GET', query: { requestId: ` ${LINK_ID} ` } }, read);
     expect(read.body).toEqual({ success: true, scored: true, advisors: [] });
-    expect(getAdvisorPicks).toHaveBeenCalledWith({ requestId: LINK_ID });
+    expect(getAdvisorPicks).toHaveBeenCalledWith({ requestId: LINK_ID, actor: expect.objectContaining({ systemUserId: ACTOR_ID }) });
     expect(getProposalListOverview).not.toHaveBeenCalled();
 
     setAdvisorPick.mockResolvedValueOnce({ scored: true, advisors: [] });

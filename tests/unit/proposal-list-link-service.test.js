@@ -335,17 +335,49 @@ describe('advisor picks', () => {
   test('reads the offered Board members and consultants with who ticked them and when', async () => {
     const { deps } = makeDeps();
     await setAdvisorPick({ requestId: REQ_A, rosterId: 7, picked: true, actor: ACTOR }, deps);
-    const asked = { pickedBy: 'Staff Person', pickedAt: NOW.toISOString() };
-    const none = { pickedBy: null, pickedAt: null };
+    const asked = { pickedBy: 'Staff Person', pickedAt: NOW.toISOString(), email: null };
+    const none = { pickedBy: null, pickedAt: null, email: null };
     expect(await getAdvisorPicks({ requestId: REQ_A.toUpperCase() }, deps)).toEqual({
       scored: true,
       readOnly: false,
+      emailStatusUnavailable: false,
       advisors: [
         { rosterId: 7, name: 'Board Member', roleType: 'Board', picked: true, ...asked },
         { rosterId: 8, name: 'No Email', roleType: 'Board', picked: false, ...none },
         { rosterId: 9, name: 'A Consultant', roleType: 'Consultant', picked: false, ...none },
       ],
     });
+  });
+
+  test('with a staff identity each ticked name carries its email status from the tab projection', async () => {
+    const { deps } = makeDeps({
+      isolationOn: () => false,
+      getCsoSystemUserId: async () => null,
+      emailState: async () => ({
+        links: [{ id: 'l1', list_kind: 'ordinary', roster_id: 7, request_id: REQ_A, picked_at: NOW, expires_at: computeProposalListExpiry('2027-06-09'),
+          pick_live: true, last_sent_at: new Date('2026-12-07T00:00:00Z'), has_items: true }],
+        unresolved: [],
+        lastSent: [],
+      }),
+      readRequests: async () => [{ akoya_requestid: REQ_A, akoya_requestnum: 1001, akoya_title: 'T', wmkf_GrantCycle: { wmkf_cyclecode: 'J27' } }],
+      now: () => NOW,
+    });
+    await setAdvisorPick({ requestId: REQ_A, rosterId: 7, picked: true, actor: ACTOR }, deps);
+    await setAdvisorPick({ requestId: REQ_A, rosterId: 8, picked: true, actor: ACTOR }, deps);
+    const result = await getAdvisorPicks({ requestId: REQ_A, actor: ACTOR }, deps);
+    const byName = Object.fromEntries(result.advisors.map((a) => [a.name, a.email]));
+    expect(byName['Board Member']).toEqual({ kind: 'ordinary', status: 'sent', sentAt: '2026-12-07T00:00:00.000Z', noEmail: false });
+    expect(byName['No Email']).toEqual({ kind: 'ordinary', status: 'new', sentAt: null, noEmail: true });
+    expect(byName['A Consultant']).toBeNull();
+    expect(result.emailStatusUnavailable).toBe(false);
+  });
+
+  test('when the email status cannot be read the ticks still show, and say so', async () => {
+    const { deps } = makeDeps({ isolationOn: () => false, getCsoSystemUserId: async () => null, emailState: async () => { throw new Error('pg down'); } });
+    await setAdvisorPick({ requestId: REQ_A, rosterId: 7, picked: true, actor: ACTOR }, deps);
+    const result = await getAdvisorPicks({ requestId: REQ_A, actor: ACTOR }, deps);
+    expect(result.advisors.find((a) => a.rosterId === 7)).toMatchObject({ picked: true, email: null });
+    expect(result.emailStatusUnavailable).toBe(true);
   });
 
   test('picks are open at any stage, including a request not yet scored', async () => {

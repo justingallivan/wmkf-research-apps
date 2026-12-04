@@ -17,6 +17,7 @@
  * Advisor emails (docs/plans/J27_ADVISOR_EMAILS_PLAN_2026-12-03.md, decision 22):
  *   GET  ?advisorEmails=1&cycle=   → { success, overview } (every kind, with send status)
  *   GET  ?advisorEmailTemplate=1   → { success, template } (the wording to start from)
+ *   GET  ?advisorEmailProposals=1&cycle=&kind= → { success, proposals } (the Add a proposal picker)
  *   POST { action: 'advisor-email-prepare', cycle, kind, rosterId, subject, message } → preview
  *   POST { action: 'advisor-email-send', operationId, previewHash } → sent (202 while unconfirmed)
  *   POST { action: 'advisor-email-mark-sent', operationId } → manual resolution
@@ -54,7 +55,7 @@ import {
   saveAdvisorEmailTemplate,
   sendAdvisorEmail,
 } from '../../../lib/services/proposal-lists/advisor-email-service';
-import { getAdvisorEmailOverview } from '../../../lib/services/proposal-lists/list-link-service';
+import { getAdvisorEmailOverview, listAdvisorEmailCandidates } from '../../../lib/services/proposal-lists/list-link-service';
 
 // maxDuration: an advisor email send waits for Dynamics, like the agenda send.
 export const config = { api: { bodyParser: { sizeLimit: '128kb' } }, maxDuration: 300 };
@@ -101,12 +102,16 @@ export default async function handler(req, res) {
     return withDalContext('workbench-proposal-lists-read', async () => {
       try {
         if (req.query?.requestId !== undefined) {
-          const picks = await getAdvisorPicks({ requestId: String(req.query.requestId || '').trim() });
+          const picks = await getAdvisorPicks({ requestId: String(req.query.requestId || '').trim(), actor });
           return res.status(200).json({ success: true, ...picks });
         }
         if (req.query?.advisorEmails !== undefined) {
           const overview = await getAdvisorEmailOverview({ cycleCode: String(req.query?.cycle || ''), actor });
           return res.status(200).json({ success: true, overview });
+        }
+        if (req.query?.advisorEmailProposals !== undefined) {
+          const candidates = await listAdvisorEmailCandidates({ cycleCode: String(req.query?.cycle || ''), listKind: String(req.query?.kind || 'ordinary') });
+          return res.status(200).json({ success: true, ...candidates });
         }
         if (req.query?.advisorEmailTemplate !== undefined) {
           const template = await getAdvisorEmailTemplate({ actor });
