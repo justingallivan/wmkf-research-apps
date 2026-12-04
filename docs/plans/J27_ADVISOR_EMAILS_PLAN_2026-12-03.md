@@ -145,6 +145,14 @@ Production's `schema_migrations` also records an unknown `114_reviewer_find_rela
 - "Sent to this advisor" for a proposal = a `sent` send item for the same `roster_id`, `request_id`,
   kind/owner, **and the current pick's `picked_at`**. A re-tick after an untick is a new pick, so it shows
   as New again, matching its old link, which no longer opens (migration 117 header) [VERIFIED via source].
+- **…and only while the sent link still works.** A sent item counts only while its `link_id` row is not
+  revoked. Links are revoked by Switch off (`revokeAdvisorLinks`), and replaced by prepare when the sealed
+  token cannot be read or cannot reach a moved Board date (`revokeAdvisorLinkById` in
+  `prepareAdvisorEmail`) [VERIFIED via source]. In each case the advisor holds a dead link, so the
+  proposal returns to **New** and the advisor to **Needs an email**. The row's `expires_at` passing does
+  not reopen it (the Board meeting is over).
+- Test sends are scoped by `owner_staff`, so one staff member's rehearsal never marks a proposal sent
+  for another staff member or for the real advisor.
 
 Atlas: extend `docs/atlas/postgres-proposal-list-links.md` with both tables; add to
 `lib/db/migrations-manifest.json`; fresh-install shape in `scripts/setup-database.js`.
