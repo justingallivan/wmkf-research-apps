@@ -323,7 +323,7 @@ describe('advanceRun: needs_attention on a thrown step', () => {
   });
 
   test('a bundle containing purpose text never appears in any ledger call argument', async () => {
-    const bundle = { source: { request: { akoya_purpose: 'CONFIDENTIAL GRANT PURPOSE TEXT' } } };
+    const bundle = { source: { request: { akoya_purpose: 'CONFIDENTIAL GRANT PURPOSE TEXT' } }, intakeFields: { wmkf_ai_teaminfo: 'CONFIDENTIAL TEAM TEXT' } };
     const manifest = baseManifest({ source: { requestId: SOURCE_ID, revision: 'rev-1', requestType: 100000000, bundleSha256: sha256(bundle) } });
     const { ledger, calls } = createFakeLedger(baseRun({ bundleSha256: sha256(bundle), planDigest: computeRunPlanDigest({ manifest }) }));
     const client = { get: jest.fn(async () => { throw new Error('boom'); }) };
@@ -333,6 +333,7 @@ describe('advanceRun: needs_attention on a thrown step', () => {
     });
     const serialized = JSON.stringify(calls);
     expect(serialized).not.toContain('CONFIDENTIAL GRANT PURPOSE TEXT');
+    expect(serialized).not.toContain('CONFIDENTIAL TEAM TEXT');
   });
 });
 
@@ -453,8 +454,8 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       if (requestPath.includes("LogicalName eq 'wmkf_excludedreviewers'")) {
         return { ok: true, status: 200, body: { value: [{ LogicalName: 'wmkf_layabstract', AttributeType: 'Memo', IsValidForCreate: true }] } };
       }
-      if (requestPath.includes('MemoAttributeMetadata?$select=LogicalName,MaxLength')) {
-        return { ok: true, status: 200, body: { value: [{ LogicalName: 'wmkf_layabstract', MaxLength: 10000 }] } };
+      if (requestPath.includes("Attributes(LogicalName='wmkf_layabstract')/Microsoft.Dynamics.CRM.MemoAttributeMetadata?$select=MaxLength")) {
+        return { ok: true, status: 200, body: { MaxLength: 10000 } };
       }
       return null;
     };
@@ -542,6 +543,20 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
     expect(result.errorMessage).toMatch(/Foundation account read returned a different row/);
     expect(result.errorMessage).not.toMatch(/reproduce manifest body/);
     expect(postWithOptions).not.toHaveBeenCalled();
+  });
+
+  test('create_request POSTs a body carrying intake fields and the discipline bind through the fence', async () => {
+    const intakeBody = {
+      ...legitBody,
+      'wmkf_ProjectLeader@odata.bind': `/contacts(${PI_ID})`,
+      'akoya_primarycontactid@odata.bind': `/contacts(${LIAISON_ID})`,
+      'wmkf_ResearchLeader@odata.bind': `/contacts(${RESEARCH_LEADER_ID})`,
+      wmkf_layabstract: '<p>Summary</p>', wmkf_ai_injectionflag: false, wmkf_numberofyearsoffunding: 3,
+      'wmkf_ProgramAreaServed@odata.bind': '/wmkf_programlevel3s(7c7c7c7c-7c7c-4c7c-8c7c-7c7c7c7c7c7c)',
+    };
+    const { postWithOptions } = await runProductionCreate({ body: intakeBody });
+    expect(postWithOptions).toHaveBeenCalledTimes(1);
+    expect(postWithOptions.mock.calls[0][1]).toEqual(intakeBody);
   });
 
   describe('cast PI and Liaison (slice B)', () => {

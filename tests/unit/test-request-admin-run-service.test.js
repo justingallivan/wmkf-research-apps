@@ -1931,11 +1931,12 @@ async function reserveIntakeSource(cycleCode, boardDate) {
   } });
   const draft = await h.service.exportSource({ profileId: PROFILE, sourceRequestNumber: '9000001' });
   expect(draft.preparedFixtureBlocker ?? null).toBeNull();
-  const { run } = await h.service.confirmRun(h.confirmArgs(draft.draftId, { cycleCode }));
+  const reply = await h.service.confirmRun(h.confirmArgs(draft.draftId, { cycleCode }));
+  const { run } = reply;
   const manifest = JSON.parse(h.blobs.objects.get(runPathname('production', run.runId, 'manifest')).text);
   const row = [...h.ledger.rows.values()][0];
   expect(preflightCalls).toEqual([{ intake: true }]);
-  return { manifest, row };
+  return { manifest, row, reply };
 }
 
 // A J27 source's intake fields (intake map sections 3 and 5), synthetic values.
@@ -1964,7 +1965,9 @@ const INTAKE_TARGET_METADATA = Object.freeze({
 });
 
 test('a J27 intake source exports and reserves a manifest that clones it as intake left it', async () => {
-  const { manifest, row } = await reserveIntakeSource('J27', '2027-06-03');
+  const { manifest, row, reply } = await reserveIntakeSource('J27', '2027-06-03');
+  // The field the target lacks is named on the reservation reply for the form.
+  expect(reply.intakeFieldsLeftOut).toEqual(['PD expertise scores']);
   // Intake request fields (2026-12-03): copied verbatim in allowlist order,
   // the discipline bound on Production, the column the target lacks left out.
   expect(manifest.bundle.intakeFields).toEqual({ ...INTAKE_SOURCE, wmkf_programareaserved: DISCIPLINE_ID });

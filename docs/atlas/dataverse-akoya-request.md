@@ -356,8 +356,8 @@ Sample row had **364 total fields** (vendor + WMKF + standard Dataverse audit fi
   POST, `production-write-fence.js`) — **[Built 2026-12-03 on
   `claude/factory-j27-fields`; not merged.]** A Test Request Factory clone is
   created carrying the source's intake request fields verbatim (owner,
-  2026-12-03): step 1's `wmkf_excludedreviewers`, `wmkf_numberofyearsoffunding`,
-  `wmkf_request_type`, and step 3's summaries, keywords, PD scores, injection,
+  2026-12-03): step 1's `wmkf_excludedreviewers` and
+  `wmkf_numberofyearsoffunding`, and step 3's summaries, keywords, PD scores, injection,
   compliance and fit fields, plus `wmkf_programareaserved` on Production only.
   Only test requests (`wmkf_istestrequest`), only at create; a column the
   target lacks is left out. It never writes `wmkf_phaseistatus`,

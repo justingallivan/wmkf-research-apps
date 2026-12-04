@@ -4,7 +4,7 @@
  * verbatim, through export, compile, fence and verify (intake-fields.js).
  */
 import {
-  INTAKE_FIELDS, compileIntakeBody, intakeReadbackSelect, projectIntakeFields, readAndVerifyIntakeFields,
+  INTAKE_FIELDS, bundleHasIntakeFields, compileIntakeBody, intakeFieldsLeftOut, intakeReadbackSelect, projectIntakeFields, readAndVerifyIntakeFields,
   readSourceIntakeFields, verifyIntakeReadback,
 } from '../../lib/services/test-requests/intake-fields.js';
 import { buildSourceBundle, readSourceBundle } from '../../lib/services/test-requests/source-bundle.js';
@@ -64,6 +64,15 @@ describe('the export read', () => {
     };
     expect(await readSourceIntakeFields(client, SOURCE_ID)).toEqual({ wmkf_layabstract: 'Summary', wmkf_programareaserved: DISCIPLINE });
     expect(paths[1]).toBe(`/akoya_requests(${SOURCE_ID})?$select=wmkf_layabstract,_wmkf_programareaserved_value`);
+  });
+
+  test('a value of a shape it does not copy is skipped, not fatal to the export', async () => {
+    const client = {
+      get: async (path) => (path.startsWith('/EntityDefinitions')
+        ? ok({ value: [{ LogicalName: 'wmkf_layabstract' }, { LogicalName: 'wmkf_numberofyearsoffunding' }] })
+        : ok({ wmkf_layabstract: 'Summary', wmkf_numberofyearsoffunding: 2.5 })),
+    };
+    expect(await readSourceIntakeFields(client, SOURCE_ID)).toEqual({ wmkf_layabstract: 'Summary' });
   });
 
   test('a source environment with none of the columns reads nothing more', async () => {
@@ -133,17 +142,37 @@ describe('compiling the create body', () => {
     expect(omitted).toHaveLength(1);
   });
 
-  test('a copied value naming the source Request is a blocker (the fence refuses such a body)', () => {
+  test('a value naming the source Request is left out (the fence refuses such a body), not a blocker', () => {
     const { blockers } = compile({ wmkf_layabstract: SOURCE_ID.toUpperCase().slice(0, 20) });
     expect(blockers).toEqual([]); // a partial id is not the id
     const named = compileIntakeBody({ wmkf_layabstract: `see ${SOURCE_ID}` }, { wmkf_layabstract: { createable: true, type: 'Memo', maxLength: 100 } },
       { bindLookups: true, sourceRequestId: SOURCE_ID });
-    expect(named.blockers.map((entry) => entry.code)).toEqual(['INTAKE_NAMES_SOURCE']);
+    expect(named.blockers).toEqual([]);
+    expect(named.body).toEqual({});
+    expect(named.omitted).toEqual([{ field: 'wmkf_layabstract', reason: 'names the source Request' }]);
   });
 
   test('the policy refuses intake values when the target metadata was not read', () => {
     const draft = compileTestRequestDraft({ recipe: 'basic', intake: { fields: { wmkf_layabstract: 'x' }, metadata: undefined, bindLookups: true } });
     expect(draft.blockers.map((entry) => entry.code)).toContain('METADATA_UNKNOWN');
+  });
+});
+
+describe('when target metadata is read, and what the form is told', () => {
+  test('only a v5 bundle with at least one intake value asks for target metadata', () => {
+    expect(bundleHasIntakeFields({ version: 5, intakeFields: { wmkf_layabstract: 'x' } })).toBe(true);
+    expect(bundleHasIntakeFields({ version: 5, intakeFields: {} })).toBe(false);
+    expect(bundleHasIntakeFields({ version: 5 })).toBe(false);
+    expect(bundleHasIntakeFields({ version: 4, intakeFields: { wmkf_layabstract: 'x' } })).toBe(false);
+  });
+
+  test('names the bundle fields the create body does not carry', () => {
+    const manifest = {
+      bundle: { version: 5, intakeFields: { wmkf_layabstract: 'x', wmkf_ai_pdscores: '{}', wmkf_programareaserved: DISCIPLINE } },
+      createBody: { wmkf_layabstract: 'x' },
+    };
+    expect(intakeFieldsLeftOut(manifest)).toEqual(['PD expertise scores', 'Primary discipline']);
+    expect(intakeFieldsLeftOut({ bundle: { version: 5 }, createBody: {} })).toEqual([]);
   });
 });
 

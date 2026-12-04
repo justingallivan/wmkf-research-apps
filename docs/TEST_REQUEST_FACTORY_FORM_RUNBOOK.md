@@ -255,12 +255,15 @@ look as if it went through Connor's intake, for documents:
 `claude/factory-j27`; not merged]** Intake request fields (owner, 2026-12-03:
 copy verbatim, including the excluded-reviewers list and the Personnel
 paragraph, which name the source's people). A clone made through the form is
-created with the source's `wmkf_excludedreviewers`, years of funding, request
-type, and the step-3 outputs (title, summaries, keywords, methodologies, PD
-scores, injection, compliance and fit fields), and on Production its primary
-discipline (`wmkf_programareaserved`). Fields the target lacks are left out;
-a source without them (any pre-J27 request) clones as before, and runs
-reserved earlier are unchanged. The clone's status, submission acceptance and
+created with the source's `wmkf_excludedreviewers`, years of funding, and the
+step-3 outputs (title, summaries, keywords, methodologies, PD scores,
+injection, compliance and fit fields), and on Production its primary
+discipline (`wmkf_programareaserved`). A field the target lacks, a value that
+does not fit, or one naming the source Request is left out rather than
+stopping the clone, and the form names what was left out when the run is
+reserved. A source without them (any pre-J27 request) clones as before, and
+runs reserved earlier are unchanged. `wmkf_request_type` is not copied (the
+platform may default it; only honoraria and the Explorer read it). The clone's status, submission acceptance and
 staff-version flag are never copied, so Connor's intake flows do not run on
 it. Verify reads every copied field back and stops on a mismatch. The CLI
 export and sandbox rehearsal do not read these fields. Personnel rows (one PI
