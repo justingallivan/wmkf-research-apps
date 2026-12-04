@@ -3,7 +3,7 @@ import path from 'node:path';
 import { bootstrapFreshDatabase, readMigrationManifest } from '../../scripts/lib/fresh-database-bootstrap';
 import { stripOuterTxn } from '../../scripts/apply-migrations.js';
 import {
-  LEDGER_RECIPES, LEDGER_REASON_CODES, LEDGER_RECEIPT_KEYS, LEDGER_RESOURCE_KINDS, LEDGER_STEPS,
+  CAST_ROLES, LEDGER_RECIPES, LEDGER_REASON_CODES, LEDGER_RECEIPT_KEYS, LEDGER_RESOURCE_KINDS, LEDGER_STEPS,
 } from '../../lib/services/test-requests/run-ledger.js';
 
 /**
@@ -188,11 +188,17 @@ describe('migration 054 CHECK constraints (pure-JS mirror)', () => {
   });
 });
 
+// Migration 120 (J27 clone people, 2026-12-04) re-adds the step, resource-kind
+// and cast-role CHECKs and the receipt function with the values it adds.
+const CLONE_PEOPLE_MIGRATION = 'lib/db/migrations/120_test_request_clone_people.sql';
+const ADDED_IN_120 = Object.freeze({ steps: ['attach_people'], kinds: ['dataverse_request_person'], receiptKeys: ['requestPersonId'] });
+
 describe('migration 054 real SQL contains the load-bearing predicates the pure-JS mirror assumes', () => {
   const migration = fs.readFileSync(
     path.join(process.cwd(), 'lib/db/migrations/054_test_request_runs.sql'),
     'utf8',
   );
+  const migration120 = fs.readFileSync(path.join(process.cwd(), CLONE_PEOPLE_MIGRATION), 'utf8');
 
   it('defines the status CHECK with all six states', () => {
     for (const status of STATUSES) {
@@ -250,7 +256,7 @@ describe('migration 054 real SQL contains the load-bearing predicates the pure-J
     expect(migration).toContain('planned_identity  JSONB NOT NULL CHECK (test_request_receipt_ok(planned_identity))');
     expect(migration).toContain('source_provenance JSONB NULL CHECK (test_request_receipt_ok(source_provenance))');
     expect(migration).toContain('readback          JSONB NULL CHECK (test_request_receipt_ok(readback))');
-    for (const key of LEDGER_RECEIPT_KEYS) expect(migration).toContain(`'${key}'`);
+    for (const key of LEDGER_RECEIPT_KEYS) expect(ADDED_IN_120.receiptKeys.includes(key) ? migration120 : migration).toContain(`'${key}'`);
     // Credential prefixes are excluded at the run level too, inside the b! wrapper.
     expect(migration).toContain("expected_graph_drive_id !~ '(gh[pousr]_|github_pat_|sk-|xox[abprs]-|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{8}|glpat-|AIza|Bearer_)'");
     // The fresh-install mirror carries the identical function body.
@@ -291,7 +297,14 @@ describe('migration 054 real SQL contains the load-bearing predicates the pure-J
       .replace('|Narrative-Bibliography)_[0-9]{1,10}[.]pdf|', '|Narrative-Bibliography|Biosketches|Other-Support|Collaboration-Letters|TEST_Staff-Version)_[0-9]{1,10}[.]pdf|Graphical-Abstract_[0-9]{1,10}[.](png|jpg|jpeg)|');
     expect(widenedForIntake).not.toBe(fnBody(combinedMigration));
     expect(fnBody(intakeMigration)).toBe(widenedForIntake);
-    expect(fnBody(setupSql)).toBe(fnBody(intakeMigration));
+    // 120 (J27 clone people, 2026-12-04) is now the latest definition: it
+    // differs from 119 only by the requestPersonId GUID key, and the
+    // fresh-install mirror carries that latest body.
+    const withRequestPerson = fnBody(intakeMigration)
+      .replace("'researchLeaderContactId') THEN", "'researchLeaderContactId', 'requestPersonId') THEN");
+    expect(withRequestPerson).not.toBe(fnBody(intakeMigration));
+    expect(fnBody(migration120)).toBe(withRequestPerson);
+    expect(fnBody(setupSql)).toBe(fnBody(migration120));
   });
 
   it('enforces the JS text grammars in PostgreSQL (Codex round eleven): every grammar-bound column has a CHECK', () => {
@@ -307,7 +320,7 @@ describe('migration 054 real SQL contains the load-bearing predicates the pure-J
     expect(migration).toContain("expected_graph_drive_id ~ '^b![A-Za-z0-9_-]{16,120}$'");
     expect(migration).toContain("idempotency_key ~ '^[0-9a-f]{64}$'");
     // The SQL enum lists are generated from the JS exports; both step and reason sets must appear in full.
-    for (const step of LEDGER_STEPS) expect(migration).toContain(`'${step}'`);
+    for (const step of LEDGER_STEPS) expect(ADDED_IN_120.steps.includes(step) ? migration120 : migration).toContain(`'${step}'`);
     for (const code of LEDGER_REASON_CODES) expect(migration).toContain(`'${code}'`);
   });
 });
@@ -467,6 +480,22 @@ describe('P2-a (Opus round 1): each SQL CHECK is verified against its OWN parsed
     return [...list].sort();
   }
 
+  // 054 (and its CREATE TABLE mirror) holds every value except the ones 120
+  // adds; 120 and the ALTERs the mirror appends hold exactly the JS sets.
+  const before120 = (list, added) => list.filter((value) => !added.includes(value));
+  describe('120 migration and its setup-database.js ALTER mirror', () => {
+    const setupSql = fs.readFileSync(path.join(process.cwd(), 'scripts/setup-database.js'), 'utf8');
+    const setupAlters = setupSql.slice(setupSql.indexOf('// Migration 120 (J27 clone people'));
+    for (const [sqlLabel, sql] of [['120', fs.readFileSync(path.join(process.cwd(), CLONE_PEOPLE_MIGRATION), 'utf8')], ['setup ALTERs', setupAlters]]) {
+      it(`${sqlLabel}: both step enums equal LEDGER_STEPS and the resource kinds equal LEDGER_RESOURCE_KINDS`, () => {
+        expect(sorted(extractInLists(sql, 'CONSTRAINT test_request_runs_current_step_enum CHECK (current_step IN ('))).toEqual(sorted(LEDGER_STEPS));
+        expect(sorted(extractInLists(sql, 'CONSTRAINT test_request_run_resources_step_enum CHECK (step IN ('))).toEqual(sorted(LEDGER_STEPS));
+        expect(sorted(extractInLists(sql, 'CONSTRAINT test_request_run_resources_resource_kind_check CHECK (resource_kind IN ('))).toEqual(sorted(LEDGER_RESOURCE_KINDS));
+        expect(sorted(extractInLists(sql, 'CONSTRAINT test_request_cast_members_role_check\n  CHECK (role IN ('))).toEqual(sorted(Object.keys(CAST_ROLES)));
+      });
+    }
+  });
+
   for (const [label, filePath] of [
     ['054 migration', 'lib/db/migrations/054_test_request_runs.sql'],
     ['setup-database.js mirror', 'scripts/setup-database.js'],
@@ -474,14 +503,14 @@ describe('P2-a (Opus round 1): each SQL CHECK is verified against its OWN parsed
     describe(label, () => {
       const sql = fs.readFileSync(path.join(process.cwd(), filePath), 'utf8');
 
-      it('test_request_runs_current_step_enum equals LEDGER_STEPS exactly', () => {
+      it('test_request_runs_current_step_enum equals LEDGER_STEPS before 120 exactly', () => {
         const list = extractInLists(sql, 'CONSTRAINT test_request_runs_current_step_enum CHECK (current_step IN (');
-        expect(sorted(list)).toEqual(sorted(LEDGER_STEPS));
+        expect(sorted(list)).toEqual(sorted(before120(LEDGER_STEPS, ADDED_IN_120.steps)));
       });
 
-      it('test_request_run_resources_step_enum equals LEDGER_STEPS exactly', () => {
+      it('test_request_run_resources_step_enum equals LEDGER_STEPS before 120 exactly', () => {
         const list = extractInLists(sql, 'CONSTRAINT test_request_run_resources_step_enum CHECK (step IN (');
-        expect(sorted(list)).toEqual(sorted(LEDGER_STEPS));
+        expect(sorted(list)).toEqual(sorted(before120(LEDGER_STEPS, ADDED_IN_120.steps)));
       });
 
       it('test_request_runs_recipe_enum equals LEDGER_RECIPES exactly', () => {
@@ -489,9 +518,9 @@ describe('P2-a (Opus round 1): each SQL CHECK is verified against its OWN parsed
         expect(sorted(list)).toEqual(sorted(LEDGER_RECIPES));
       });
 
-      it('the inline resource_kind CHECK equals LEDGER_RESOURCE_KINDS exactly', () => {
+      it('the inline resource_kind CHECK equals LEDGER_RESOURCE_KINDS before 120 exactly', () => {
         const list = extractInlineInList(sql, 'resource_kind IN (');
-        expect(sorted(list)).toEqual(sorted(LEDGER_RESOURCE_KINDS));
+        expect(sorted(list)).toEqual(sorted(before120(LEDGER_RESOURCE_KINDS, ADDED_IN_120.kinds)));
       });
 
       it('test_request_runs_reason_codes (both needs_attention_reason and last_error lists) equal LEDGER_REASON_CODES exactly', () => {

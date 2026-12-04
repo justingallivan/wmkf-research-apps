@@ -5,7 +5,8 @@
     "094_test_request_readiness_finalizations.sql",
     "098_test_request_j27_file_names.sql",
     "099_test_request_narrative_bibliography.sql",
-    "119_test_request_j27_intake_files.sql"
+    "119_test_request_j27_intake_files.sql",
+    "120_test_request_clone_people.sql"
   ],
   "fingerprint": {
     "tables": {
@@ -274,12 +275,12 @@
           {
             "name": "test_request_cast_members_role_check",
             "type": "c",
-            "definition": "CHECK ((role = ANY (ARRAY['pi'::text, 'liaison'::text, 'suggested_reviewer'::text, 'org_leader'::text, 'research_leader'::text])))"
+            "definition": "CHECK ((role = ANY (ARRAY['pi'::text, 'liaison'::text, 'suggested_reviewer'::text, 'suggested_reviewer_2'::text, 'suggested_reviewer_3'::text, 'suggested_reviewer_4'::text, 'suggested_reviewer_5'::text, 'org_leader'::text, 'research_leader'::text])))"
           },
           {
             "name": "test_request_cast_members_role_entity",
             "type": "c",
-            "definition": "CHECK (((role = 'suggested_reviewer'::text) = (entity = 'wmkf_potentialreviewers'::text)))"
+            "definition": "CHECK (((role ~~ 'suggested_reviewer%'::text) = (entity = 'wmkf_potentialreviewers'::text)))"
           },
           {
             "name": "test_request_cast_members_status_check",
@@ -837,7 +838,7 @@
           {
             "name": "test_request_run_resources_resource_kind_check",
             "type": "c",
-            "definition": "CHECK ((resource_kind = ANY (ARRAY['dataverse_request'::text, 'dataverse_request_patch'::text, 'sharepoint_folder'::text, 'dataverse_document_location'::text, 'sharepoint_file'::text, 'workflow_bypass'::text, 'dataverse_request_document'::text, 'foundation_baseline'::text, 'foundation_transition'::text, 'dataverse_potential_reviewer'::text, 'dataverse_reviewer_suggestion'::text, 'dataverse_review_answer_set'::text, 'dataverse_ai_run'::text])))"
+            "definition": "CHECK ((resource_kind = ANY (ARRAY['dataverse_request'::text, 'dataverse_request_patch'::text, 'sharepoint_folder'::text, 'dataverse_document_location'::text, 'sharepoint_file'::text, 'workflow_bypass'::text, 'dataverse_request_document'::text, 'foundation_baseline'::text, 'foundation_transition'::text, 'dataverse_potential_reviewer'::text, 'dataverse_reviewer_suggestion'::text, 'dataverse_review_answer_set'::text, 'dataverse_ai_run'::text, 'dataverse_request_person'::text])))"
           },
           {
             "name": "test_request_run_resources_run_id_fkey",
@@ -857,7 +858,7 @@
           {
             "name": "test_request_run_resources_step_enum",
             "type": "c",
-            "definition": "CHECK ((step = ANY (ARRAY['fence_source'::text, 'create_request'::text, 'correct_meeting_date'::text, 'provision_location'::text, 'copy_file'::text, 'observe'::text, 'verify'::text, 'ready'::text, 'seed_initial_assessment'::text, 'seed_initial_assessment_snapshot'::text, 'verify_initial_assessment'::text, 'seed_reviewers'::text, 'copy_review_file'::text, 'seed_review_answers'::text, 'verify_reviews'::text, 'seed_presite_ai_run'::text, 'seed_presite_draft'::text, 'render_presite'::text, 'verify_presite'::text])))"
+            "definition": "CHECK ((step = ANY (ARRAY['fence_source'::text, 'create_request'::text, 'correct_meeting_date'::text, 'provision_location'::text, 'copy_file'::text, 'observe'::text, 'attach_people'::text, 'verify'::text, 'ready'::text, 'seed_initial_assessment'::text, 'seed_initial_assessment_snapshot'::text, 'verify_initial_assessment'::text, 'seed_reviewers'::text, 'copy_review_file'::text, 'seed_review_answers'::text, 'verify_reviews'::text, 'seed_presite_ai_run'::text, 'seed_presite_draft'::text, 'render_presite'::text, 'verify_presite'::text])))"
           },
           {
             "name": "test_request_run_resources_system_check",
@@ -1290,7 +1291,7 @@
           {
             "name": "test_request_runs_current_step_enum",
             "type": "c",
-            "definition": "CHECK ((current_step = ANY (ARRAY['fence_source'::text, 'create_request'::text, 'correct_meeting_date'::text, 'provision_location'::text, 'copy_file'::text, 'observe'::text, 'verify'::text, 'ready'::text, 'seed_initial_assessment'::text, 'seed_initial_assessment_snapshot'::text, 'verify_initial_assessment'::text, 'seed_reviewers'::text, 'copy_review_file'::text, 'seed_review_answers'::text, 'verify_reviews'::text, 'seed_presite_ai_run'::text, 'seed_presite_draft'::text, 'render_presite'::text, 'verify_presite'::text])))"
+            "definition": "CHECK ((current_step = ANY (ARRAY['fence_source'::text, 'create_request'::text, 'correct_meeting_date'::text, 'provision_location'::text, 'copy_file'::text, 'observe'::text, 'attach_people'::text, 'verify'::text, 'ready'::text, 'seed_initial_assessment'::text, 'seed_initial_assessment_snapshot'::text, 'verify_initial_assessment'::text, 'seed_reviewers'::text, 'copy_review_file'::text, 'seed_review_answers'::text, 'verify_reviews'::text, 'seed_presite_ai_run'::text, 'seed_presite_draft'::text, 'render_presite'::text, 'verify_presite'::text])))"
           },
           {
             "name": "test_request_runs_destination_environment_check",
@@ -1595,7 +1596,7 @@
         "returnType": "boolean",
         "language": "sql",
         "volatile": "i",
-        "bodyHash": "365e8a24ff4900cd4a91d263eafdaebe177cdb70a4cd885bcfe335852d97591d"
+        "bodyHash": "db20372a5caa0aef91425c282d9fde5d5f3e3e07d219fc7646db814b663cab91"
       }
     ]
   }

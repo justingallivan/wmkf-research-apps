@@ -9,8 +9,9 @@
 import crypto from 'node:crypto';
 import { jest } from '@jest/globals';
 import {
-  advanceRun, nextStepFor, recipeIncludesStep, recipeLeaseSeconds, recordFoundationTransitionBaseline, RECIPE_STEP_ORDER,
+  advanceRun, nextStepFor, recipeIncludesStep, recipeLeaseSeconds, recordFoundationTransitionBaseline, recordedStepPositionOk, RECIPE_STEP_ORDER, verifyPeopleRows,
 } from '../../lib/services/test-requests/run-runner.js';
+import { fenceProductionClient } from '../../lib/services/test-requests/production-write-fence.js';
 import {
   bundleSourceOf, compileBody, computeRunPlanDigest, MANIFEST_V4, runPreflight, sha256,
 } from '../../lib/services/test-requests/basic-clone-steps.js';
@@ -1193,9 +1194,9 @@ describe('advanceRun: version threading through a failure', () => {
 });
 
 describe('slice 6a: per-recipe step order (RECIPE_STEP_ORDER / nextStepFor)', () => {
-  test('basic order is unchanged: fence_source through verify, verify is the final step', () => {
+  test('basic order: fence_source through verify with attach_people before verify (2026-12-04); verify is the final step', () => {
     expect(RECIPE_STEP_ORDER.basic).toEqual([
-      'fence_source', 'create_request', 'correct_meeting_date', 'provision_location', 'copy_file', 'observe', 'verify',
+      'fence_source', 'create_request', 'correct_meeting_date', 'provision_location', 'copy_file', 'observe', 'attach_people', 'verify',
     ]);
     const transitions = [
       ['fence_source', 'create_request', 1],
@@ -1203,7 +1204,8 @@ describe('slice 6a: per-recipe step order (RECIPE_STEP_ORDER / nextStepFor)', ()
       ['correct_meeting_date', 'provision_location', 3],
       ['provision_location', 'copy_file', 4],
       ['copy_file', 'observe', 5],
-      ['observe', 'verify', 6],
+      ['observe', 'attach_people', 6],
+      ['attach_people', 'verify', 7],
     ];
     for (const [from, to, index] of transitions) {
       expect(nextStepFor('basic', from)).toEqual({ step: to, index });
@@ -1443,5 +1445,224 @@ describe('P1-b: recipeIncludesStep / recipeLeaseSeconds', () => {
     ['reviews', 900],
   ])('recipeLeaseSeconds(%s) is %i', (recipe, seconds) => {
     expect(recipeLeaseSeconds(recipe)).toBe(seconds);
+  });
+});
+
+// ───────── attach_people (2026-12-04): the cast PI row and cast reviewer suggestions ─────────
+describe('attach_people: a form clone gets the cast PI personnel row and the planned cast reviewer suggestions', () => {
+  const PROD = 'https://wmkf.crm.dynamics.com';
+  const PERSON_ROW = 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1';
+  const REVIEWERS = [
+    { personId: 'b1b1b1b1-b1b1-4b1b-8b1b-b1b1b1b1b1b1', suggestionId: 'c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1' },
+    { personId: 'b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2', suggestionId: 'c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c2c2' },
+  ];
+  const people = { requestPersonId: PERSON_ROW, reviewers: REVIEWERS };
+
+  /** A store-backed production client: POSTs land rows; GET by GUID reads them back (404 when absent). */
+  function peopleClient({ onPost } = {}) {
+    const rows = new Map();
+    const posts = [];
+    const client = {
+      baseUrl: `${PROD}/api/data/v9.2`,
+      rows,
+      posts,
+      async get(path) {
+        const m = /^\/(wmkf_apprequestpersons|wmkf_appreviewersuggestions)\(([0-9a-f-]{36})\)\?\$select=/.exec(path);
+        if (!m) throw new Error(`unexpected path: ${path}`);
+        const row = rows.get(m[2]);
+        return row ? ok({ ...row }) : { ok: false, status: 404, body: null };
+      },
+      async post(path, body) {
+        posts.push({ path, body });
+        const id = body.wmkf_apprequestpersonid || body.wmkf_appreviewersuggestionid;
+        const bound = (key) => /\(([0-9a-f-]{36})\)/.exec(body[key] || '')?.[1];
+        const row = path === '/wmkf_apprequestpersons'
+          ? { wmkf_apprequestpersonid: id, _wmkf_request_value: bound('wmkf_Request@odata.bind'), _wmkf_contact_value: bound('wmkf_Contact@odata.bind'), wmkf_role: body.wmkf_role, wmkf_lineorder: body.wmkf_lineorder, statecode: 0 }
+          : { wmkf_appreviewersuggestionid: id, _wmkf_potentialreviewer_value: bound('wmkf_PotentialReviewer@odata.bind'), _wmkf_request_value: bound('wmkf_Request@odata.bind'), wmkf_applicantdisposition: body.wmkf_applicantdisposition, wmkf_selected: body.wmkf_selected, statecode: 0 };
+        if (onPost) return onPost({ path, body, row, rows });
+        rows.set(id, row);
+        return { ok: true, status: 204 };
+      },
+    };
+    return client;
+  }
+
+  function setup({ planned = people, client = peopleClient(), resources = [] } = {}) {
+    const values = {
+      ...baseManifest().values, piContactId: PI_ID, liaisonContactId: LIAISON_ID, researchLeaderContactId: RESEARCH_LEADER_ID, cycleCode: 'J27',
+      ...(planned ? { people: planned } : {}),
+    };
+    const manifest = baseManifest({ target: PROD, targetEnvironment: 'production', values });
+    const run = baseRun({
+      currentStep: 'attach_people', stepIndex: 6, status: 'creating', destinationRequestNumber: '1004000',
+      destinationEnvironment: 'production', destinationDataverseHost: 'wmkf.crm.dynamics.com',
+      planDigest: computeRunPlanDigest({ manifest }),
+    });
+    const fake = createFakeLedger(run);
+    for (const resource of resources) fake.getResources().push(resource);
+    const advance = () => advanceRun({ runId: RUN_ID, ledger: fake.ledger, manifest, bundle: null, deps: { client, graph: fakeGraph(), sharePointTarget: () => ({}) } });
+    return { ...fake, client, manifest, advance };
+  }
+
+  test('writes the PI row and each suggestion once, through the fence, verified by GUID, then advances to verify', async () => {
+    const h = setup();
+    const result = await h.advance();
+    expect(result.errorMessage ?? null).toBeNull();
+    expect(result.outcome).toBe('advanced');
+    expect(h.getRun()).toMatchObject({ currentStep: 'verify', stepIndex: 7 });
+    expect(h.client.posts.map((p) => p.path)).toEqual(['/wmkf_apprequestpersons', '/wmkf_appreviewersuggestions', '/wmkf_appreviewersuggestions']);
+    expect(h.client.posts[0].body).toEqual({
+      wmkf_apprequestpersonid: PERSON_ROW, wmkf_role: 100000000, wmkf_lineorder: 1,
+      'wmkf_Request@odata.bind': `/akoya_requests(${REQUEST_ID})`, 'wmkf_Contact@odata.bind': `/contacts(${PI_ID})`,
+    });
+    expect(h.client.posts[1].body).toMatchObject({
+      wmkf_appreviewersuggestionid: REVIEWERS[0].suggestionId, wmkf_sources: 'applicant', wmkf_selected: false, wmkf_grantcyclecode: 'J27',
+      'wmkf_PotentialReviewer@odata.bind': `/wmkf_potentialreviewerses(${REVIEWERS[0].personId})`, 'wmkf_Request@odata.bind': `/akoya_requests(${REQUEST_ID})`,
+    });
+    expect(h.getResources().map((r) => [r.step, r.resourceKind, r.outcome])).toEqual([
+      ['attach_people', 'dataverse_request_person', 'verified'],
+      ['attach_people', 'dataverse_reviewer_suggestion', 'verified'],
+      ['attach_people', 'dataverse_reviewer_suggestion', 'verified'],
+    ]);
+    for (const resource of h.getResources()) {
+      assertLedgerReceipt(resource.plannedIdentity, 'plannedIdentity');
+      assertLedgerReceipt(resource.readback, 'readback');
+    }
+    expect(h.getResources()[0].plannedIdentity).toEqual({ requestPersonId: PERSON_ROW, piContactId: PI_ID, requestId: REQUEST_ID });
+  });
+
+  test('a manifest without a people plan (any run reserved before this) writes nothing and advances', async () => {
+    const h = setup({ planned: null });
+    const result = await h.advance();
+    expect(result.outcome).toBe('advanced');
+    expect(h.getRun().currentStep).toBe('verify');
+    expect(h.client.posts).toEqual([]);
+    expect(h.getResources()).toEqual([]);
+  });
+
+  test('a lost POST whose row landed is recovered by GUID readback and never re-sent', async () => {
+    let first = true;
+    const client = peopleClient({
+      onPost: ({ row, rows, body }) => {
+        rows.set(body.wmkf_apprequestpersonid || body.wmkf_appreviewersuggestionid, row);
+        if (first) { first = false; throw new Error('socket hang up'); }
+        return { ok: true, status: 204 };
+      },
+    });
+    const h = setup({ client });
+    expect((await h.advance()).outcome).toBe('advanced');
+    expect(client.posts).toHaveLength(3);
+    expect(h.getResources()[0].outcome).toBe('recovered');
+  });
+
+  test('a POST that left no row stops as ambiguous and the resumed step never re-POSTs', async () => {
+    const client = peopleClient({ onPost: () => { throw new Error('socket hang up'); } });
+    const h = setup({ client });
+    const result = await h.advance();
+    expect(result.outcome).toBe('needs_attention');
+    expect(result.errorMessage).toMatch(/never re-POST/);
+    expect(h.getResources()[0]).toMatchObject({ outcome: 'ambiguous' });
+    expect(client.posts).toHaveLength(1);
+  });
+
+  test('a dispatched row journaled by an interrupted attempt is settled by readback, not re-POSTed', async () => {
+    const client = peopleClient();
+    client.rows.set(PERSON_ROW, { wmkf_apprequestpersonid: PERSON_ROW, _wmkf_request_value: REQUEST_ID, _wmkf_contact_value: PI_ID, wmkf_role: 100000000, wmkf_lineorder: 1, statecode: 0 });
+    const h = setup({
+      client,
+      resources: [{ resourceId: 99, runId: RUN_ID, sequence: 99, step: 'attach_people', resourceKind: 'dataverse_request_person', system: 'dataverse', plannedIdentity: { requestPersonId: PERSON_ROW, piContactId: PI_ID, requestId: REQUEST_ID }, readback: null, outcome: 'dispatched' }],
+    });
+    expect((await h.advance()).outcome).toBe('advanced');
+    expect(client.posts.map((p) => p.path)).toEqual(['/wmkf_appreviewersuggestions', '/wmkf_appreviewersuggestions']);
+    expect(h.getResources().find((r) => r.resourceId === 99).outcome).toBe('recovered');
+  });
+
+  test('a row already at a planned GUID is refused before anything is journaled or sent', async () => {
+    const client = peopleClient();
+    client.rows.set(PERSON_ROW, { wmkf_apprequestpersonid: PERSON_ROW });
+    const h = setup({ client });
+    const result = await h.advance();
+    expect(result.outcome).toBe('needs_attention');
+    expect(result.errorMessage).toMatch(/refusing to adopt/);
+    expect(client.posts).toEqual([]);
+    expect(h.getResources()).toEqual([]);
+  });
+
+  test('a readback that differs (platform rewrote the role) stops the run with a named failure', async () => {
+    const client = peopleClient({ onPost: ({ row, rows, body }) => { rows.set(body.wmkf_apprequestpersonid || body.wmkf_appreviewersuggestionid, { ...row, wmkf_role: 100000001 }); return { ok: true, status: 204 }; } });
+    const h = setup({ client });
+    const result = await h.advance();
+    expect(result.outcome).toBe('needs_attention');
+    expect(result.errorMessage).toMatch(/not the PI row/);
+    expect(h.getResources()[0].outcome).toBe('failed');
+  });
+
+  test('the production fence admits only the planned rows: an unplanned suggestion or another contact is refused', () => {
+    const fence = {
+      destinationRequestId: REQUEST_ID, destinationLocationId: LOCATION_ID, sourceRequestId: SOURCE_ID,
+      people: { ...people, piContactId: PI_ID, label: 'Applicant recommendation (test Request cast)' },
+    };
+    const inner = { baseUrl: `${PROD}/api/data/v9.2`, post: jest.fn(async () => ({ ok: true })) };
+    const fenced = fenceProductionClient(inner, fence);
+    const personBody = {
+      wmkf_apprequestpersonid: PERSON_ROW, wmkf_role: 100000000, wmkf_lineorder: 1,
+      'wmkf_Request@odata.bind': `/akoya_requests(${REQUEST_ID})`, 'wmkf_Contact@odata.bind': `/contacts(${PI_ID})`,
+    };
+    fenced.post('/wmkf_apprequestpersons', personBody);
+    expect(inner.post).toHaveBeenCalledTimes(1);
+    for (const [path, body] of [
+      ['/wmkf_apprequestpersons', { ...personBody, 'wmkf_Contact@odata.bind': `/contacts(${LIAISON_ID})` }],
+      ['/wmkf_apprequestpersons', { ...personBody, wmkf_role: 100000001 }],
+      ['/wmkf_apprequestpersons', { ...personBody, wmkf_projectresponsibilities: 'x' }],
+      ['/wmkf_apprequestpersons', { ...personBody, wmkf_apprequestpersonid: REVIEWERS[0].suggestionId }],
+      ['/wmkf_appreviewersuggestions', { wmkf_appreviewersuggestionid: 'd1d1d1d1-d1d1-4d1d-8d1d-d1d1d1d1d1d1' }],
+      ['/wmkf_appreviewersuggestions', {
+        wmkf_appreviewersuggestionid: REVIEWERS[0].suggestionId, wmkf_suggestionlabel: 'Applicant recommendation (test Request cast)',
+        wmkf_sources: 'applicant', wmkf_selected: false, wmkf_applicantdisposition: 100000000,
+        'wmkf_PotentialReviewer@odata.bind': `/wmkf_potentialreviewerses(${REVIEWERS[1].personId})`, 'wmkf_Request@odata.bind': `/akoya_requests(${REQUEST_ID})`,
+      }],
+    ]) {
+      expect(() => fenced.post(path, body)).toThrow(expect.objectContaining({ code: 'create_rejected' }));
+    }
+    // Without a people plan the fence admits neither table.
+    const plain = fenceProductionClient(inner, { ...fence, people: undefined });
+    expect(() => plain.post('/wmkf_apprequestpersons', personBody)).toThrow(expect.objectContaining({ code: 'create_rejected' }));
+    expect(inner.post).toHaveBeenCalledTimes(1);
+  });
+
+  test('a manifest whose people plan was edited after reservation is refused before any lease', async () => {
+    const h = setup();
+    h.manifest.values.people = { ...people, reviewers: [REVIEWERS[0]] };
+    await expect(h.advance()).rejects.toThrow(/planDigest/);
+    expect(h.client.posts).toEqual([]);
+  });
+
+  test('verify re-reads every planned row: all present passes (a promoted reviewer too); a missing or changed row is named', async () => {
+    const h = setup();
+    await h.advance();
+    const run = h.getRun();
+    expect(await verifyPeopleRows(h.client, h.manifest, run)).toEqual([]);
+    // Staff promoting a test reviewer to Candidates is what the suggestion exists to test.
+    h.client.rows.get(REVIEWERS[0].suggestionId).wmkf_selected = true;
+    expect(await verifyPeopleRows(h.client, h.manifest, run)).toEqual([]);
+    h.client.rows.delete(REVIEWERS[1].suggestionId);
+    h.client.rows.get(PERSON_ROW)._wmkf_contact_value = LIAISON_ID;
+    expect(await verifyPeopleRows(h.client, h.manifest, run)).toEqual([
+      'people: the personnel row does not name the cast PI',
+      'people: a cast reviewer suggestion is missing',
+    ]);
+    // A manifest without a people plan checks nothing.
+    const { people: _planned, ...valuesWithout } = h.manifest.values;
+    expect(await verifyPeopleRows(h.client, { ...h.manifest, values: valuesWithout }, run)).toEqual([]);
+  });
+
+  test('older Basic runs: a run stopped at verify with its earlier index is still a recognized position', () => {
+    expect(recordedStepPositionOk('basic', 'verify', 6)).toBe(true);
+    expect(recordedStepPositionOk('basic', 'verify', 7)).toBe(true);
+    expect(recordedStepPositionOk('basic', 'attach_people', 6)).toBe(true);
+    expect(recordedStepPositionOk('basic', 'attach_people', 5)).toBe(false);
+    expect(recordedStepPositionOk('basic', 'observe', 6)).toBe(false);
+    expect(recordedStepPositionOk('initial_assessment', 'verify', 7)).toBe(false);
+    expect(RECIPE_STEP_ORDER.initial_assessment).not.toContain('attach_people');
   });
 });

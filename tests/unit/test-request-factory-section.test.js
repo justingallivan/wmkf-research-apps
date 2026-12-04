@@ -374,8 +374,8 @@ describe('advance loop', () => {
     const gate = deferred();
     server.on('POST', advancePath(),
       reply('advanced', { currentStep: 'create_request', stepIndex: 1 }),
-      async () => { await gate.promise; return reply('ready', { status: 'ready', currentStep: 'verify', stepIndex: 6, destinationRequestNumber: '1004000' }); });
-    server.on('GET', `${BASE}/${RUN_A}`, runBody(makeRun({ status: 'ready', currentStep: 'verify', stepIndex: 6, destinationRequestNumber: '1004000' })));
+      async () => { await gate.promise; return reply('ready', { status: 'ready', currentStep: 'verify', stepIndex: 7, destinationRequestNumber: '1004000' }); });
+    server.on('GET', `${BASE}/${RUN_A}`, runBody(makeRun({ status: 'ready', currentStep: 'verify', stepIndex: 7, destinationRequestNumber: '1004000' })));
     start();
     await waitFor(() => expect(server.count('POST', advancePath())).toBe(2));
     // Mid-loop: step 1 is done (from stepIndex), step 2 is in progress.
@@ -386,7 +386,7 @@ describe('advance loop', () => {
     await act(async () => { gate.resolve(); });
     await screen.findByText('The test Request is ready.');
     expect(screen.getByText('Request 1004000')).toBeTruthy();
-    expect(steps().getAllByText('Done')).toHaveLength(7);
+    expect(steps().getAllByText('Done')).toHaveLength(8);
     expect(screen.queryByRole('button', { name: /^(Start|Resume)$/ })).toBeNull();
     // The run is refreshed after the loop stops.
     expect(server.count('GET', `${BASE}/${RUN_A}`)).toBeGreaterThanOrEqual(2);
@@ -406,8 +406,8 @@ describe('advance loop', () => {
   test('finishing the run here starts Prepare for review on its own', async () => {
     const server = await setup();
     // The last step answers `advanced` with status ready; `ready` alone means it was already finished.
-    server.on('POST', advancePath(), reply('advanced', { status: 'ready', currentStep: 'verify', stepIndex: 6, destinationRequestNumber: '1004000' }));
-    server.on('GET', `${BASE}/${RUN_A}`, runBody(makeRun({ status: 'ready', currentStep: 'verify', stepIndex: 6, destinationRequestNumber: '1004000' })));
+    server.on('POST', advancePath(), reply('advanced', { status: 'ready', currentStep: 'verify', stepIndex: 7, destinationRequestNumber: '1004000' }));
+    server.on('GET', `${BASE}/${RUN_A}`, runBody(makeRun({ status: 'ready', currentStep: 'verify', stepIndex: 7, destinationRequestNumber: '1004000' })));
     server.on('GET', statusPath, prepareStatus);
     server.on('POST', statusPath, { status: 202, body: { outcome: 'in_progress', message: 'Still waiting for background jobs.' } });
     start();
@@ -419,8 +419,8 @@ describe('advance loop', () => {
   test('Stop pressed during the last step withholds automatic preparation (Codex)', async () => {
     const server = await setup();
     const gate = deferred();
-    server.on('POST', advancePath(), async () => { await gate.promise; return reply('advanced', { status: 'ready', currentStep: 'verify', stepIndex: 6, destinationRequestNumber: '1004000' }); });
-    server.on('GET', `${BASE}/${RUN_A}`, runBody(makeRun({ status: 'ready', currentStep: 'verify', stepIndex: 6, destinationRequestNumber: '1004000' })));
+    server.on('POST', advancePath(), async () => { await gate.promise; return reply('advanced', { status: 'ready', currentStep: 'verify', stepIndex: 7, destinationRequestNumber: '1004000' }); });
+    server.on('GET', `${BASE}/${RUN_A}`, runBody(makeRun({ status: 'ready', currentStep: 'verify', stepIndex: 7, destinationRequestNumber: '1004000' })));
     server.on('GET', statusPath, prepareStatus);
     start();
     fireEvent.click(await screen.findByRole('button', { name: 'Stop after this step' }));
@@ -430,7 +430,7 @@ describe('advance loop', () => {
   });
 
   test('opening a run that is already created does not start Prepare for review', async () => {
-    const run = makeRun({ status: 'ready', currentStep: 'verify', stepIndex: 6, destinationRequestNumber: '1004000' });
+    const run = makeRun({ status: 'ready', currentStep: 'verify', stepIndex: 7, destinationRequestNumber: '1004000' });
     const server = makeServer();
     server.on('GET', `${BASE}/${RUN_A}`, runBody(run));
     server.on('GET', statusPath, prepareStatus);
@@ -676,7 +676,7 @@ describe('write reasons and reserved values', () => {
 
 describe('inspect, recheck and files', () => {
   test('selecting a run loads its resources; a production run offers the Foundation recheck with the advisory time; a sandbox run does not', async () => {
-    const prod = makeRun({ status: 'ready', currentStep: 'verify', stepIndex: 6, destinationRequestNumber: '1004000' });
+    const prod = makeRun({ status: 'ready', currentStep: 'verify', stepIndex: 7, destinationRequestNumber: '1004000' });
     const sandbox = makeRun({ runId: RUN_B, testLabel: 'Sandbox run', destinationEnvironment: 'sandbox', status: 'retired' });
     const server = makeServer();
     server.on('GET', `${BASE}/${RUN_A}`, runBody(prod, {
@@ -779,14 +779,14 @@ describe('write target and consequence', () => {
   });
 
   test('a created production run puts the status control first, collapses the finished clone steps and drops the empty next-step box', async () => {
-    const prod = makeRun({ status: 'ready', currentStep: 'verify', stepIndex: 6, destinationRequestNumber: '1004000' });
+    const prod = makeRun({ status: 'ready', currentStep: 'verify', stepIndex: 7, destinationRequestNumber: '1004000' });
     const server = makeServer();
     server.on('GET', `${BASE}/${RUN_A}`, runBody(prod, { diagnosis: { nextAction: 'none', message: 'This run has no continuation action.' } }));
     server.on('GET', `${BASE}/${RUN_A}/status`, { status: 200, body: { runId: RUN_A, runStatus: 'ready', options: { phase1: [], phase2: [] }, current: { phase1: null, phase2: null }, changes: [] } });
     await renderSection(server, [prod]);
     await selectRun('Run A');
     const statusHeading = await screen.findByRole('heading', { name: 'Phase I and Phase II status' });
-    const cloneSummary = screen.getByText('Test Request created · 7 steps done');
+    const cloneSummary = screen.getByText('Test Request created · 8 steps done');
     expect(cloneSummary.closest('details').open).toBe(false);
     const FOLLOWING = Node.DOCUMENT_POSITION_FOLLOWING;
     expect(cloneSummary.compareDocumentPosition(statusHeading) & FOLLOWING).toBeTruthy();

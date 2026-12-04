@@ -16,6 +16,7 @@ export const BASIC_STEPS = Object.freeze([
   { key: 'provision_location', label: 'Create the document folder' },
   { key: 'copy_file', label: 'Copy the documents (one per step)' },
   { key: 'observe', label: 'Wait for background jobs (about a minute)' },
+  { key: 'attach_people', label: 'Add the test PI and test reviewers' },
   { key: 'verify', label: 'Verify the new Request' },
 ].map(Object.freeze));
 

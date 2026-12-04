@@ -38,10 +38,10 @@ if (/neon\.tech/i.test(TEST_URL) || (process.env.POSTGRES_URL && TEST_URL === pr
 const describeIf = TEST_URL ? describe : describe.skip;
 
 const MIGRATION_PATH = path.join(process.cwd(), 'lib/db/migrations/054_test_request_runs.sql');
-// 119 is the latest test_request_receipt_ok (098's J27 destinations plus the
-// combined Narrative-Bibliography name); it is a CREATE OR REPLACE, so it is
-// applied on every run (idempotent).
-const RECEIPT_MIGRATION_PATH = path.join(process.cwd(), 'lib/db/migrations/119_test_request_j27_intake_files.sql');
+// 120 is the latest test_request_receipt_ok (the requestPersonId key) and
+// re-adds the step, resource-kind and cast-role CHECKs (attach_people); every
+// statement is idempotent, so it is applied on every run.
+const RECEIPT_MIGRATION_PATH = path.join(process.cwd(), 'lib/db/migrations/120_test_request_clone_people.sql');
 
 /** Fail loudly when the throwaway ledger schema predates the migration file (constraints are created only with the tables). */
 async function assertLedgerSchemaCurrent(db, migrationSql, receiptSql = migrationSql) {
@@ -531,7 +531,7 @@ describeIf('slice 5b runner against the live run ledger', () => {
     expect(results.at(-1)).toMatchObject({ outcome: 'ready' });
     expect(summary).toEqual([
       'fence_source:advanced', 'create_request:advanced', 'correct_meeting_date:advanced', 'provision_location:advanced',
-      'copy_file:advanced', 'copy_file:advanced', 'observe:advanced', 'verify:ready',
+      'copy_file:advanced', 'copy_file:advanced', 'observe:advanced', 'attach_people:advanced', 'verify:ready',
     ]);
     expect(world.state.counts).toMatchObject({ requestPost: 1, locationPost: 1, requestPatch: 1, workflowPatch: 2, upload: 2 });
     expect(world.state.workflow.statecode).toBe(1);

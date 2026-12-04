@@ -111,7 +111,7 @@ import { advanceRun, recipeLeaseSeconds, RECIPE_STEP_ORDER } from '../lib/servic
 import { recheckFoundationTransition } from '../lib/services/test-requests/foundation-transition.js';
 import { requireLedgerUrl, ledgerSchemaCheck } from '../lib/db/ledger-guard.js';
 import { fieldFor, recheckStatusChange, runStatusChange } from '../lib/services/test-requests/status-change-runner.js';
-import { CAST_DEFAULT_NAMES, CAST_ROLE_ORDER, planCastAddresses, readCast, runCastCreate } from '../lib/services/test-requests/cast-runner.js';
+import { CAST_CLONE_CONTACT_ROLES, CAST_DEFAULT_NAMES, CAST_ROLE_ORDER, planCastAddresses, readCast, runCastCreate } from '../lib/services/test-requests/cast-runner.js';
 import { runCastBinding } from '../lib/services/test-requests/cast-binding-runner.js';
 import { inspectCastSlotBinding, runConfirmedCastSlotBinding } from '../lib/services/test-requests/cast-slot-binding-runner.js';
 import { TEST_REQUEST_EMAIL_ALLOWLIST_KEY, parseAllowlistValue } from '../lib/services/test-requests/email-allowlist.js';
@@ -236,6 +236,10 @@ export function parseArgs(argv) {
     castPi: null,
     castLiaison: null,
     castReviewer: null,
+    castReviewer2: null,
+    castReviewer3: null,
+    castReviewer4: null,
+    castReviewer5: null,
     castOrgLeader: null,
     castResearchLeader: null,
     confirm: false,
@@ -284,6 +288,7 @@ export function parseArgs(argv) {
     else if (arg.startsWith('--cast-pi=')) parsed.castPi = arg.slice('--cast-pi='.length);
     else if (arg.startsWith('--cast-liaison=')) parsed.castLiaison = arg.slice('--cast-liaison='.length);
     else if (arg.startsWith('--cast-reviewer=')) parsed.castReviewer = arg.slice('--cast-reviewer='.length);
+    else if (/^--cast-reviewer-[2-5]=/.test(arg)) parsed[`castReviewer${arg[16]}`] = arg.slice('--cast-reviewer-N='.length);
     else if (arg.startsWith('--cast-org-leader=')) parsed.castOrgLeader = arg.slice('--cast-org-leader='.length);
     else if (arg.startsWith('--cast-research-leader=')) parsed.castResearchLeader = arg.slice('--cast-research-leader='.length);
     else if (arg === '--confirm') parsed.confirm = true;
@@ -303,10 +308,11 @@ export function parseArgs(argv) {
   if (parsed.confirmSlotRequest && (!parsed.bindReviewerSlot || !RUN_ID.test(parsed.confirmSlotRequest))) {
     throw new Error('--confirm-slot-request requires --bind-reviewer-slot and an exact Request GUID.');
   }
-  if (parsed.createCast && !(parsed.castPi && parsed.castLiaison && parsed.castReviewer && parsed.castOrgLeader && parsed.castResearchLeader)) {
-    throw new Error('--create-cast requires --cast-pi=, --cast-liaison=, --cast-reviewer=, --cast-org-leader= and --cast-research-leader= (allowlisted addresses).');
+  const castReviewers = [parsed.castReviewer, parsed.castReviewer2, parsed.castReviewer3, parsed.castReviewer4, parsed.castReviewer5];
+  if (parsed.createCast && !(parsed.castPi && parsed.castLiaison && castReviewers.every(Boolean) && parsed.castOrgLeader && parsed.castResearchLeader)) {
+    throw new Error('--create-cast requires --cast-pi=, --cast-liaison=, --cast-reviewer=, --cast-reviewer-2= through --cast-reviewer-5=, --cast-org-leader= and --cast-research-leader= (allowlisted addresses; the members already created must repeat their addresses).');
   }
-  if (!parsed.createCast && (parsed.castPi || parsed.castLiaison || parsed.castReviewer || parsed.castOrgLeader || parsed.castResearchLeader)) {
+  if (!parsed.createCast && (parsed.castPi || parsed.castLiaison || castReviewers.some(Boolean) || parsed.castOrgLeader || parsed.castResearchLeader)) {
     throw new Error('--cast-* addresses are valid only with --create-cast.');
   }
   if (parsed.confirm && !parsed.createCast && !parsed.statusAbandon && !parsed.finalizeReadiness) {
@@ -481,7 +487,7 @@ function printHelp() {
   console.log('Close a status change stuck dispatched, after establishing that no sender is still running (owner-run; writes the ledger only, never Dataverse; needs DATAVERSE_ALLOW_PROD_READS=yes for the Request read; prints the checklist and the proposed transition and stops unless --confirm): ... --target=production --status-abandon=<runId> --change-id=<changeId> [--confirm]');
   console.log('Recheck a status change for late effects (read-only): DATAVERSE_ALLOW_PROD_READS=yes ... --target=production --status-recheck=<runId>');
   console.log('Recheck a production run\'s Foundation account against its pre-create baseline (read-only; plan P5\'s later check): DATAVERSE_ALLOW_PROD_READS=yes ... --target=production --run-recheck=<runId>');
-  console.log('Create the reused synthetic cast (owner-run once; addresses must be on the Admin allowlist; prints the plan and stops unless --confirm; every run needs DATAVERSE_ALLOW_PROD_READS=yes, and --confirm also DATAVERSE_PROD_WRITE_ACK): ... --target=production --create-cast --cast-pi=<address> --cast-liaison=<address> --cast-reviewer=<address> --cast-org-leader=<address> --cast-research-leader=<address> [--confirm]');
+  console.log('Create the reused synthetic cast (owner-run once; addresses must be on the Admin allowlist; prints the plan and stops unless --confirm; every run needs DATAVERSE_ALLOW_PROD_READS=yes, and --confirm also DATAVERSE_PROD_WRITE_ACK): ... --target=production --create-cast --cast-pi=<address> --cast-liaison=<address> --cast-reviewer=<address> --cast-reviewer-2=<address> ... --cast-reviewer-5=<address> --cast-org-leader=<address> --cast-research-leader=<address> [--confirm]');
   console.log('Bind the cast suggested reviewer to a ready production test Request (owner-run; needs DATAVERSE_ALLOW_PROD_READS=yes and DATAVERSE_PROD_WRITE_ACK): ... --target=production --bind-reviewer=<runId>');
   console.log('Preview the separate Potential Reviewer 1 slot operation (read-only): ... --target=production --bind-reviewer-slot=<runId>');
   console.log('After reviewing that preview, confirm its exact Request GUID to permit one fenced slot PATCH (owner-run; needs DATAVERSE_PROD_WRITE_ACK): ... --target=production --bind-reviewer-slot=<runId> --confirm-slot-request=<requestGuid>');
@@ -972,7 +978,7 @@ export async function runReserve(client, args, ledgerUrl) {
   if (target === 'production') {
     const castDb = pgLedgerDb(ledgerUrl);
     try {
-      const members = await readCast({ client, ledger: createRunLedger(castDb), environment: 'production', parentAccountId: preflight.foundation.accountid });
+      const members = await readCast({ client, ledger: createRunLedger(castDb), environment: 'production', parentAccountId: preflight.foundation.accountid, roles: CAST_CLONE_CONTACT_ROLES });
       cast = { piContactId: members.pi.memberId, liaisonContactId: members.liaison.memberId, researchLeaderContactId: members.research_leader.memberId };
     } finally {
       await castDb.end();
@@ -1356,6 +1362,8 @@ export async function runCastMode(client, args, ledgerUrl) {
     const addresses = {
       pi: args.castPi, liaison: args.castLiaison, suggested_reviewer: args.castReviewer,
       org_leader: args.castOrgLeader, research_leader: args.castResearchLeader,
+      suggested_reviewer_2: args.castReviewer2, suggested_reviewer_3: args.castReviewer3,
+      suggested_reviewer_4: args.castReviewer4, suggested_reviewer_5: args.castReviewer5,
     };
     const allowlist = await readTargetAllowlist(client);
     planCastAddresses({ addresses, allowlist });

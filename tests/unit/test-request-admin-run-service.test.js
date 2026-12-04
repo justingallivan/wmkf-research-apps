@@ -34,6 +34,8 @@ const PROGRAM_ID = '77777777-7777-4777-8777-777777777777';
 const PI_ID = '88888888-8888-4888-8888-888888888888';
 const LIAISON_ID = '99999999-9999-4999-8999-999999999999';
 const RL_ID = '15151515-1515-4151-8151-151515151515';
+const REVIEWER_1 = '41414141-4141-4414-8414-414141414141';
+const REVIEWER_2 = '42424242-4242-4424-8424-424242424242';
 const GRANT_CYCLE_ID = '16161616-1616-4161-8161-161616161616';
 // The destination calendar the fake cycle reads serve: D26 has a Board date, D27 does not.
 const DESTINATION_CYCLES = [{ cycleCode: 'D26', boardDate: '2026-12-01' }, { cycleCode: 'D27', boardDate: null }];
@@ -200,6 +202,11 @@ function harness({ deployment = 'preview', env = {}, preflightTarget = null, dep
     readCast: jest.fn(async () => ({
       pi: { memberId: PI_ID }, liaison: { memberId: LIAISON_ID }, research_leader: { memberId: RL_ID },
     })),
+    // Two of the five cast reviewers set up (2026-12-04), so a reservation names three missing.
+    readCastReviewers: jest.fn(async () => ({
+      reviewers: [{ role: 'suggested_reviewer', memberId: REVIEWER_1 }, { role: 'suggested_reviewer_2', memberId: REVIEWER_2 }],
+      missing: ['suggested_reviewer_3', 'suggested_reviewer_4', 'suggested_reviewer_5'],
+    })),
     schemaCheck: jest.fn(async () => {}),
     advanceRun: jest.fn(async () => ({
       step: 'create_request', outcome: 'advanced', run: { status: 'creating', destinationRequestNumber: null }, errorMessage: null,
@@ -241,6 +248,7 @@ function harness({ deployment = 'preview', env = {}, preflightTarget = null, dep
     listGrantCycles: spies.listGrantCycles,
     resolveGrantCycle: spies.resolveGrantCycle,
     readCast: spies.readCast,
+    readCastReviewers: spies.readCastReviewers,
     resolveProgramDirector: spies.resolveProgramDirector,
     advanceRun: spies.advanceRun,
     runStatusChange: spies.runStatusChange,
@@ -391,6 +399,45 @@ describe('Confirm: sandbox and production reservations', () => {
     expect(manifest.values).not.toHaveProperty('documentLayout');
     expect(manifest.plannedFiles.every((file) => file.destination.folder !== 'Submission-Documents')).toBe(true);
     expect(h.createClientCalls.map((c) => c.resourceUrl)).toEqual([PRODUCTION_URL, PRODUCTION_URL]);
+  });
+
+  test('a production reservation plans the cast PI row and the cast reviewers that exist, binds them into the plan digest, and names the missing ones (2026-12-04)', async () => {
+    const h = harness({ deployment: 'production' });
+    const reply = await h.confirm();
+    const { runId } = ids(h.actorId);
+    expect(h.spies.readCast).toHaveBeenCalledWith(expect.objectContaining({ roles: ['pi', 'liaison', 'research_leader'] }));
+    expect(h.spies.readCastReviewers).toHaveBeenCalledWith(expect.objectContaining({ environment: 'production' }));
+    const manifest = JSON.parse(h.blobs.objects.get(runPathname('production', runId, 'manifest')).text);
+    const { people } = manifest.values;
+    expect(people.reviewers.map((r) => r.personId)).toEqual([REVIEWER_1, REVIEWER_2]);
+    const guids = [people.requestPersonId, ...people.reviewers.map((r) => r.suggestionId)];
+    expect(guids.every((id) => /^[0-9a-f-]{36}$/.test(id))).toBe(true);
+    expect(new Set(guids).size).toBe(3);
+    // The people are not part of the create body; they are bound by the plan digest.
+    expect(JSON.stringify(manifest.createBody)).not.toContain(people.requestPersonId);
+    const row = h.ledger.rows.get(runId);
+    const planDigest = row.planDigest ?? row.plan_digest;
+    expect(computeRunPlanDigest({ manifest })).toBe(planDigest);
+    const withoutPeople = { ...manifest, values: { ...manifest.values } };
+    delete withoutPeople.values.people;
+    expect(computeRunPlanDigest({ manifest: withoutPeople })).not.toBe(planDigest);
+    expect(reply.castReviewersMissing).toBe(3);
+    // A same-key retry says the same, from the run's own manifest.
+    const retry = await h.confirm();
+    expect(retry).toMatchObject({ created: false, castReviewersMissing: 3 });
+  });
+
+  test('a production reservation with all five cast reviewers names none missing; a sandbox reservation plans no people', async () => {
+    const five = Array.from({ length: 5 }, (_, i) => ({ role: i ? `suggested_reviewer_${i + 1}` : 'suggested_reviewer', memberId: `5${i}5${i}5${i}5${i}-0000-4000-8000-00000000000${i}` }));
+    const h = harness({ deployment: 'production', deps: { readCastReviewers: async () => ({ reviewers: five, missing: [] }) } });
+    const reply = await h.confirm();
+    expect(reply).not.toHaveProperty('castReviewersMissing');
+    const sandbox = harness({ deployment: 'preview' });
+    const sandboxReply = await sandbox.confirm();
+    expect(sandboxReply).not.toHaveProperty('castReviewersMissing');
+    const manifest = JSON.parse(sandbox.blobs.objects.get(runPathname('sandbox', ids(sandbox.actorId).runId, 'manifest')).text);
+    expect(manifest.values).not.toHaveProperty('people');
+    expect(sandbox.spies.readCastReviewers).not.toHaveBeenCalled();
   });
 
   test.each([2, 3, 4])('new Confirm refuses a v%d draft before writing run artifacts', async (version) => {

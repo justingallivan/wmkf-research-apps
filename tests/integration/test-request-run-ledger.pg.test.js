@@ -31,9 +31,11 @@ const describeIf = TEST_URL ? describe : describe.skip;
 
 const MIGRATION_PATH = path.join(process.cwd(), 'lib/db/migrations/054_test_request_runs.sql');
 const SLOT_MIGRATION_PATH = path.join(process.cwd(), 'lib/db/migrations/058_test_request_cast_slot_bindings.sql');
-// 119 is the latest test_request_receipt_ok definition (J27 intake names; 099 added the
-// combined Narrative-Bibliography name; 098 added the J27 destinations).
-const RECEIPT_MIGRATION_PATH = path.join(process.cwd(), 'lib/db/migrations/119_test_request_j27_intake_files.sql');
+// 120 is the latest test_request_receipt_ok definition (the requestPersonId key) and
+// re-adds the step, resource-kind and cast-role CHECKs; every statement is
+// idempotent (CREATE OR REPLACE, DROP IF EXISTS then ADD). 119 added the J27
+// intake names, 099 the combined Narrative-Bibliography name, 098 the J27 destinations.
+const RECEIPT_MIGRATION_PATH = path.join(process.cwd(), 'lib/db/migrations/120_test_request_clone_people.sql');
 
 /** Fail loudly when the throwaway ledger schema predates the migration file (constraints are created only with the tables). */
 async function assertLedgerSchemaCurrent(db, migrationSql, receiptSql = migrationSql) {
@@ -453,6 +455,60 @@ describeIf('test_request_runs ledger (live Postgres proof)', () => {
     expect(stopped).toMatchObject({ status: 'needs_attention', error: 'readback mismatch' });
     expect(await ledger.getCastBinding({ runId: run.runId, memberId: member.memberId })).toMatchObject({ bindingId: binding.bindingId });
     await expect(ledger.markCastMemberVerified({ memberId: member.memberId, readback: { requestStatus: 'x' } })).rejects.toThrow(/receipt/i);
+  });
+
+  it('migration 120: an attach_people run journals a PI personnel row with its receipt; a fifth reviewer role is a person, never a contact', async () => {
+    const plan = basePlan();
+    createdRunIds.push(plan.runId);
+    const { run } = await ledger.reserveRun({ actorId: cliActorId(`actor-${crypto.randomUUID()}`), idempotencyKey: 'key-attach-people', plan });
+    const claim = await ledger.claimLease({ runId: run.runId, expectedVersion: run.version });
+    const at = await ledger.advanceStep({
+      runId: run.runId, leaseToken: claim.leaseToken, leaseGeneration: claim.leaseGeneration,
+      expectedVersion: claim.version, nextStep: 'attach_people', nextStepIndex: 6, status: 'creating',
+    });
+    expect(at).toMatchObject({ currentStep: 'attach_people', stepIndex: 6 });
+    const requestPersonId = crypto.randomUUID();
+    const planned = await ledger.journalPlannedResource({
+      runId: run.runId, leaseToken: claim.leaseToken, leaseGeneration: claim.leaseGeneration,
+      step: 'attach_people', resourceKind: 'dataverse_request_person', system: 'dataverse',
+      plannedIdentity: { requestPersonId, piContactId: crypto.randomUUID(), requestId: plan.destinationRequestId },
+    });
+    const dispatched = await ledger.recordResourceReadback({
+      resourceId: planned.resourceId, runId: run.runId, leaseToken: claim.leaseToken, leaseGeneration: claim.leaseGeneration,
+      readback: { createAttemptedAt: new Date().toISOString() }, outcome: 'dispatched',
+    });
+    expect(dispatched.outcome).toBe('dispatched');
+    const verified = await ledger.recordResourceReadback({
+      resourceId: planned.resourceId, runId: run.runId, leaseToken: claim.leaseToken, leaseGeneration: claim.leaseGeneration,
+      readback: { requestPersonId, matched: true }, outcome: 'verified',
+    });
+    expect(verified.readback).toMatchObject({ requestPersonId, matched: true });
+    // The database refuses what the JS grammar refuses: a non-GUID requestPersonId.
+    await expect(db.query(
+      `UPDATE test_request_run_resources SET readback = $2::jsonb WHERE resource_id = $1::bigint`,
+      [planned.resourceId, JSON.stringify({ requestPersonId: 'not-a-guid' })],
+    )).rejects.toThrow(/check constraint/i);
+
+    const memberId = crypto.randomUUID();
+    createdMemberIds.push(memberId);
+    const { rows: taken } = await db.query(`SELECT 1 FROM test_request_cast_members WHERE environment = 'sandbox' AND role = 'suggested_reviewer_5'`);
+    if (!taken.length) {
+      const member = await ledger.planCastMember({
+        memberId, environment: 'sandbox', role: 'suggested_reviewer_5', firstName: 'TEST · Factory', lastName: 'Reviewer 5',
+        addressSha256: reviewerAddressSha256('cast-reviewer5@example.test').addressSha256,
+      });
+      expect(member).toMatchObject({ role: 'suggested_reviewer_5', entity: 'wmkf_potentialreviewers' });
+    }
+    await expect(db.query(
+      `INSERT INTO test_request_cast_members (member_id, environment, role, entity, first_name, last_name, address_sha256)
+       VALUES ($1::uuid, 'production', 'suggested_reviewer_4', 'contact', 'A', 'B', $2)`,
+      [crypto.randomUUID(), 'c'.repeat(64)],
+    )).rejects.toThrow(/test_request_cast_members_role_entity/);
+    await expect(db.query(
+      `INSERT INTO test_request_cast_members (member_id, environment, role, entity, first_name, last_name, address_sha256)
+       VALUES ($1::uuid, 'production', 'suggested_reviewer_6', 'wmkf_potentialreviewers', 'A', 'B', $2)`,
+      [crypto.randomUUID(), 'd'.repeat(64)],
+    )).rejects.toThrow(/test_request_cast_members_role_check/);
   });
 
   it('slot journal requires a ready run and verified suggestion, then fences dispatch and exact readback', async () => {

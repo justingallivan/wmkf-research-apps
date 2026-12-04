@@ -228,7 +228,8 @@ export default function TestRequestFactoryIntake({
         && (reply.run.testLabel !== label || day(reply.run.meetingDate) !== chosenCycle.boardDate);
       const selected = onReserved ? onReserved(reply.run, token) : true;
       const leftOut = Array.isArray(reply.intakeFieldsLeftOut) ? reply.intakeFieldsLeftOut.filter((name) => typeof name === 'string') : [];
-      setReserved({ run: reply.run, differs, selected: selected !== false, leftOut });
+      const reviewersMissing = Number.isInteger(reply.castReviewersMissing) && reply.castReviewersMissing > 0 ? reply.castReviewersMissing : 0;
+      setReserved({ run: reply.run, differs, selected: selected !== false, leftOut, reviewersMissing });
     } catch (error) {
       if (mountedRef.current && error?.name !== 'AbortError') setConfirmError(messageFor(error));
     } finally {
@@ -269,6 +270,9 @@ export default function TestRequestFactoryIntake({
           ) : null}
           {reserved.leftOut?.length ? (
             <p className="mt-1">{`The clone will not carry these fields from the source, because this environment cannot take them: ${reserved.leftOut.join(', ')}.`}</p>
+          ) : null}
+          {reserved.reviewersMissing ? (
+            <p className="mt-1">{`The clone will suggest ${5 - reserved.reviewersMissing} of the 5 test reviewers. The other ${reserved.reviewersMissing === 1 ? 'one has' : `${reserved.reviewersMissing} have`} not been set up yet.`}</p>
           ) : null}
           <div className="mt-3 flex flex-wrap gap-3">
             <button type="button" {...buttonProps(false)} onClick={createAnother}>Create another</button>
