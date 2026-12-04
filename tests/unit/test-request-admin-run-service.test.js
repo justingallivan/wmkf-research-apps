@@ -12,7 +12,7 @@ import { createAdminRunService, diagnoseFactoryRun } from '../../lib/services/te
 import { runStatusChange as realRunStatusChange } from '../../lib/services/test-requests/status-change-runner.js';
 import { deriveActorId, deriveRunIds } from '../../lib/services/test-requests/admin-run-identity.js';
 import { artifactDigest, draftPathname, runPathname } from '../../lib/services/test-requests/factory-artifact-store.js';
-import { SANDBOX_URL, PRODUCTION_URL, sha256 } from '../../lib/services/test-requests/basic-clone-steps.js';
+import { SANDBOX_URL, PRODUCTION_URL, sha256, computeRunPlanDigest, validateCloneManifest } from '../../lib/services/test-requests/basic-clone-steps.js';
 import { buildSourceBundle, PRE_SITE_SECTION_FIELDS } from '../../lib/services/test-requests/source-bundle.js';
 import { PROPOSAL_CORE_KEYS } from '../../shared/config/prompts/pre-site-visit-proposal-core.js';
 import { PRODUCTION_HOSTS } from '../../lib/dataverse/core/target-registry.js';
@@ -1847,6 +1847,91 @@ test('a J27 production reservation binds the single-submission layout and plans 
     ['proposalNarrative', 'Submission-Documents', 'Project-Narrative_{new-request-number}.pdf'],
     ['reviewerProposal', 'Reviewer Materials', 'Proposal_{new-request-number}.pdf'],
   ]);
+});
+
+// 2026-12-03 (owner): a J27 intake source, as Connor's portal leaves it
+// (1003546's listing), runs through the real export (discovery, hydration,
+// bundle) and a J27 confirm. The manifest plans the staff version at the root,
+// the Submission-Documents files, a built reviewer copy and the combined file,
+// validates, and its plan digest is the one the ledger row binds.
+test('a J27 intake source exports and reserves a manifest that clones it as intake left it', async () => {
+  const ROOT = '9000001_872C1CD5DF2D40BEBE447E7668F0B44F';
+  const LOC_ID = '5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a';
+  const PARENT_ID = '6b6b6b6b-6b6b-4b6b-8b6b-6b6b6b6b6b6b';
+  const sourceRow = {
+    akoya_requestid: SOURCE_ID, akoya_requestnum: '9000001', akoya_requesttype: 100000000, akoya_purpose: 'Synthetic purpose',
+    akoya_request: 5000, akoya_fiscalyear: 'December 2026', wmkf_meetingdate: '2026-12-01', wmkf_abstract: 'Source abstract', versionnumber: 7,
+  };
+  const ok = (body) => ({ ok: true, status: 200, body });
+  const createClient = ({ resourceUrl }) => ({
+    baseUrl: `${resourceUrl}/api/data/v9.2`,
+    async get(path) {
+      if (path.startsWith('/akoya_requests?')) return ok({ value: [sourceRow] });
+      if (path.startsWith(`/akoya_requests(${SOURCE_ID})`)) return ok({ akoya_requestid: SOURCE_ID, versionnumber: 7 });
+      if (path.startsWith('/sharepointdocumentlocations?')) return ok({ value: [{ sharepointdocumentlocationid: LOC_ID, relativeurl: ROOT, _parentsiteorlocation_value: PARENT_ID }] });
+      if (path.startsWith(`/sharepointdocumentlocations(${PARENT_ID})`)) return ok({ sharepointdocumentlocationid: PARENT_ID, relativeurl: 'akoya_request' });
+      throw new Error(`unexpected Dataverse read ${path}`);
+    },
+  });
+  const pdf = Buffer.from(MINIMAL_PDF);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 1]);
+  const docx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  const listing = [
+    ['', 'Test 1_Biochemistry_Staff-Version_9000001.pdf', pdf, 'application/pdf'],
+    ['AI Materials', 'Narrative-Bibliography_9000001.pdf', pdf, 'application/pdf'],
+    ['Submission-Documents', 'Project-Narrative_9000001.pdf', pdf, 'application/pdf'],
+    ['Submission-Documents', 'Bibliography_9000001.pdf', pdf, 'application/pdf'],
+    ['Submission-Documents', 'Biosketches_9000001.pdf', pdf, 'application/pdf'],
+    ['Submission-Documents', 'Other-Support_9000001.pdf', pdf, 'application/pdf'],
+    ['Submission-Documents', 'Graphical-Abstract_9000001.png', png, 'image/png'],
+    ['Submission-Documents', 'Front-Matter_9000001.pdf', pdf, 'application/pdf'],
+    ['Submission-Documents', 'Summary_9000001.docx', Buffer.from('PK'), docx],
+    ['Submission-Documents', 'Research Proposal_2026-11-21T01-01-24Z.pdf', pdf, 'application/pdf'],
+  ].map(([folder, name, buffer, mimeType], index) => ({
+    id: `01${String.fromCharCode(65 + index).repeat(32)}`, folder: folder ? `${ROOT}/${folder}` : ROOT, name, buffer, mimeType,
+  }));
+  const byId = new Map(listing.map((file) => [file.id, file]));
+  const metadata = (file) => ({ id: file.id, name: file.name, size: file.buffer.length, mimeType: file.mimeType, eTag: `"${file.id}"`, versionId: '1.0' });
+  const sourceDependencies = {
+    getSharePointTargetInfo: () => ({ key: 'akoyago-shared', scope: 'shared', registered: true, hostname: 'appriver3651007194.sharepoint.com', pathname: '/sites/akoyago' }),
+    listFiles: async (library) => {
+      if (library !== 'akoya_request') throw Object.assign(new Error('folder not found'), { code: 'graph_folder_not_found', status: 404 });
+      return listing.map((file) => ({ id: file.id, name: file.name, folder: file.folder, size: file.buffer.length, mimeType: file.mimeType, lastModified: '2026-11-21T10:00:00Z' }));
+    },
+    getDriveId: async () => 'drive-1',
+    clearGraphCaches: () => {},
+    getFileMetadataById: async (_drive, itemId) => metadata(byId.get(itemId)),
+    downloadFile: async (_drive, itemId) => {
+      const file = byId.get(itemId);
+      return { buffer: file.buffer, filename: file.name, mimeType: file.mimeType, size: file.buffer.length };
+    },
+  };
+  const h = harness({ deployment: 'production', deps: {
+    resolveGrantCycle: async () => cloneCycleFromCalendarRow({ grantCycleId: GRANT_CYCLE_ID, cycleCode: 'J27', boardDate: '2027-06-03' }),
+    exportBundle: null, createClient, sourceDependencies,
+  } });
+  const draft = await h.service.exportSource({ profileId: PROFILE, sourceRequestNumber: '9000001' });
+  expect(draft.preparedFixtureBlocker ?? null).toBeNull();
+  const { run } = await h.service.confirmRun(h.confirmArgs(draft.draftId, { cycleCode: 'J27' }));
+  const manifest = JSON.parse(h.blobs.objects.get(runPathname('production', run.runId, 'manifest')).text);
+  expect(manifest.values).toMatchObject({ documentLayout: 'single-submission', reviewerProposal: 'built', narrativeBibliography: 'built' });
+  const planned = manifest.plannedFiles.map((file) => [file.kind, file.destination.folder, file.destination.filenameTemplate]);
+  expect(planned.slice(0, -2).sort()).toEqual([
+    ['biosketches', 'Submission-Documents', 'Biosketches_{new-request-number}.pdf'],
+    ['graphicalAbstract', 'Submission-Documents', 'Graphical-Abstract_{new-request-number}.png'],
+    ['otherSupport', 'Submission-Documents', 'Other-Support_{new-request-number}.pdf'],
+    ['proposalBibliography', 'Submission-Documents', 'Bibliography_{new-request-number}.pdf'],
+    ['proposalNarrative', 'Submission-Documents', 'Project-Narrative_{new-request-number}.pdf'],
+    ['staffVersion', '', 'TEST_Staff-Version_{new-request-number}.pdf'],
+  ]);
+  expect(planned.slice(-2)).toEqual([
+    ['builtReviewerProposal', 'Reviewer Materials', 'Proposal_{new-request-number}.pdf'],
+    ['narrativeBibliography', 'AI Materials', 'Narrative-Bibliography_{new-request-number}.pdf'],
+  ]);
+  expect(manifest.invariants.expectedSharePointFiles).toBe(8);
+  expect(() => validateCloneManifest(manifest, { allowExpired: true })).not.toThrow();
+  const row = [...h.ledger.rows.values()][0];
+  expect(row.planDigest ?? row.plan_digest).toBe(computeRunPlanDigest({ manifest }));
 });
 
 test('prepared-package refusal is a preview blocker and typed 409, with no run reserved', async () => {

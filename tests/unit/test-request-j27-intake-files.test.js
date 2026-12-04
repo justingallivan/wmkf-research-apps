@@ -35,6 +35,7 @@ import {
 } from '../../lib/services/test-requests/basic-clone-steps.js';
 import { assertLedgerReceipt } from '../../lib/services/test-requests/run-ledger.js';
 import { listProposalDocuments } from '../../lib/services/workbench-proposal-documents.js';
+import { isReviewerProposalFile } from '../../lib/external/reviewer-materials.js';
 import { GraphService } from '../../lib/services/graph-service.js';
 import { getRequestSharePointBuckets } from '../../lib/utils/sharepoint-buckets.js';
 
@@ -182,6 +183,9 @@ describe('planning a clone of a J27 intake source (current policy, J27 layout)',
       [NARRATIVE_BIBLIOGRAPHY_KIND, 'AI Materials', `Narrative-Bibliography_${DEST_NUMBER}.pdf`],
     ]);
     expect(plan.at(-2).derivedFrom).toMatchObject({ narrative: { graphItemId: 'n' }, bibliography: { graphItemId: 'b' } });
+    // The reviewer portal serves the built copy: its own check accepts it.
+    const built = plan.at(-2).destination;
+    expect(isReviewerProposalFile(`${DEST_ROOT}/${built.folder}`, built.filename, DEST_NUMBER)).toBe(true);
   });
 
   test('a source with its own reviewer copy gets it copied, not built', () => {

@@ -18,7 +18,7 @@ import { captureFoundationBaseline } from '../../lib/services/test-requests/foun
 import { assertLedgerReceipt, reviewerAddressSha256 } from '../../lib/services/test-requests/run-ledger.js';
 import { reviewFileCopyPolicyDigest } from '../../lib/services/test-requests/review-file-copy.js';
 import { buildSourceBundle } from '../../lib/services/test-requests/source-bundle.js';
-import { SANDBOX_REHEARSAL_COPY_POLICY, copyPolicyDigest } from '../../lib/services/test-requests/bundle-file-copy.js';
+import { COPY_POLICY_2026_09_23, SANDBOX_REHEARSAL_COPY_POLICY, copyPolicyDigest } from '../../lib/services/test-requests/bundle-file-copy.js';
 import { XLSX_MIME, buildXlsxCopyFixtures } from '../helpers/minimal-xlsx-package.js';
 
 const RUN_ID = '11111111-1111-4111-8111-111111111111';
@@ -595,7 +595,7 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       wmkf_programdirector: 'Lookup', wmkf_grantprogram: 'Lookup', wmkf_projectleader: 'Lookup', akoya_primarycontactid: 'Lookup', wmkf_researchleader: 'Lookup',
     };
 
-    function fixture({ step, account, requestRow = null, documents = [], expectedFiles = 0 }) {
+    function fixture({ step, account, requestRow = null, documents = [], expectedFiles = 0, policy = SANDBOX_REHEARSAL_COPY_POLICY }) {
       const bundle = buildSourceBundle({
         sourceRow: {
           akoya_requestid: SOURCE_ID, akoya_requestnum: '1003222', akoya_requesttype: 100000000, akoya_purpose: 'Synthetic purpose',
@@ -632,7 +632,7 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
           requestId: SOURCE_ID, revision: bundle.source.request.revision, requestType: 100000000, bundleSha256: sha256(bundle),
           dataverseHost: bundle.source.dataverseHost, exportedAt: bundle.exportedAt, requestNumber: '1003222',
         },
-        copyPolicy: { version: SANDBOX_REHEARSAL_COPY_POLICY.version, digest: copyPolicyDigest() },
+        copyPolicy: { version: policy.version, digest: copyPolicyDigest(policy) },
         values: {
           ...baseManifest().values, programDirectorId: PD_ID, grantProgramId: PROGRAM_ID, testLabel: 'TEST fixture', fiscalYear: 'December 2026',
           piContactId: PI_ID, liaisonContactId: LIAISON_ID, researchLeaderContactId: RESEARCH_LEADER_ID,
@@ -641,7 +641,7 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       });
       const run = baseRun({
         currentStep: step, stepIndex: RECIPE_STEP_ORDER.basic.indexOf(step), bundleSha256: sha256(bundle),
-        copyPolicyDigest: copyPolicyDigest(), sourceRevision: bundle.source.request.revision,
+        copyPolicyDigest: copyPolicyDigest(policy), sourceRevision: bundle.source.request.revision,
         destinationEnvironment: 'production', destinationDataverseHost: 'wmkf.crm.dynamics.com',
       });
       return { client, manifest, run, bundle };
@@ -853,17 +853,17 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       // A PDF stands in as the Project Budget PDF: since 2026-12-03 a document's
       // MIME type must match its kind (file-plan.js KIND_MIME_TYPES).
       const nameFor = (mimeType) => (mimeType === 'application/pdf' ? 'ProjectBudget.pdf' : SHEET_NAME);
-      function xlsxFixture(step, mimeType = XLSX_MIME, sourceBytes = xlsx.source) {
+      function xlsxFixture(step, mimeType = XLSX_MIME, sourceBytes = xlsx.source, policy = SANDBOX_REHEARSAL_COPY_POLICY) {
         const document = {
           id: 'inv-xlsx', kind: mimeType === 'application/pdf' ? 'projectBudget' : 'projectBudgetSpreadsheet', library: 'akoya_request', folder: '1003222_E43AE6EA/Phase I', name: nameFor(mimeType),
           driveId: SNAPSHOT_DRIVE, graphItemId: SOURCE_ITEM, sharePointSite: SITE, size: sourceBytes.length, mimeType,
           eTag: '"src"', versionId: '1.0', contentHash: sha(sourceBytes),
         };
-        const options = { documents: [document], expectedFiles: 1 };
+        const options = { documents: [document], expectedFiles: 1, policy };
         const setup = step === 'verify'
           ? verifyFixture(foundationAfter(), {}, options)
           : fixture({
-            step, account: () => foundation(), documents: options.documents, expectedFiles: 1,
+            step, account: () => foundation(), documents: options.documents, expectedFiles: 1, policy,
             requestRow: { akoya_requestid: REQUEST_ID, akoya_requestnum: REQUEST_NUMBER, wmkf_meetingdate: '2026-12-01', _akoya_applicantid_value: ORG_ID },
           });
         setup.run.expectedGraphDriveId = DRIVE;
@@ -900,9 +900,9 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
         return { graph, destination };
       }
 
-      async function copyThenVerify({ uploadedBytes = xlsx.promoted, mimeType = XLSX_MIME, sourceBytes = xlsx.source } = {}) {
+      async function copyThenVerify({ uploadedBytes = xlsx.promoted, mimeType = XLSX_MIME, sourceBytes = xlsx.source, policy } = {}) {
         process.env.DYNAMICS_CLIENT_ID = APP_USER_ID.replace(/./, '0');
-        const copySetup = xlsxFixture('copy_file', mimeType, sourceBytes);
+        const copySetup = xlsxFixture('copy_file', mimeType, sourceBytes, policy);
         const { graph } = sharePointGraph(sourceBytes, uploadedBytes, mimeType);
         const { ledger, getResources } = createFakeLedger(copySetup.run);
         const copied = await advanceRun({
@@ -912,7 +912,7 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
         // trip, receipt-validated), so the verify step inflates from rows alone.
         const rows = JSON.parse(JSON.stringify(getResources()));
         for (const row of rows) if (row.readback) assertLedgerReceipt(row.readback);
-        const verifySetup = xlsxFixture('verify', mimeType, sourceBytes);
+        const verifySetup = xlsxFixture('verify', mimeType, sourceBytes, policy);
         const resumed = createFakeLedger(verifySetup.run);
         for (const row of rows) resumed.getResources().push(row);
         await resumed.ledger.journalPlannedResource({ step: 'fence_source', resourceKind: 'foundation_transition', system: 'dataverse', plannedIdentity: baselineFor(foundation()) });
@@ -938,6 +938,22 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
         const { copied } = await copyThenVerify({ uploadedBytes: xlsx.tampered });
         expect(copied.outcome).toBe('needs_attention');
         expect(copied.errorMessage).toMatch(/Package \(DOCX\/XLSX\) differs from the source/);
+      });
+
+      // 2026-12-03: a run reserved under the earlier copy policy still copies
+      // and verifies after the policy change (copyPolicyForManifest), so runs
+      // in flight at the deploy are not stranded.
+      test('a run bound to the earlier copy policy still copies and verifies to ready', async () => {
+        const { copied, verified } = await copyThenVerify({ policy: COPY_POLICY_2026_09_23 });
+        expect(copied.errorMessage).toBeUndefined();
+        expect(verified.errorMessage).toBeUndefined();
+        expect(verified.outcome).toBe('ready');
+      });
+
+      test('a run bound to an unknown copy policy is refused before anything is copied', async () => {
+        const { copied } = await copyThenVerify({ policy: { ...COPY_POLICY_2026_09_23, maxFiles: 8 } });
+        expect(copied.outcome).toBe('needs_attention');
+        expect(copied.errorMessage).toMatch(/known copy policy/);
       });
 
       test('a PDF file keeps its receipt: no mimeType, no attestedDigest, the bundle snapshot drive id, and the exact-hash verify passes', async () => {
