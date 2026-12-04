@@ -147,10 +147,11 @@ contact checks and surface proposal relationship evidence in Preview"), which cr
 (`codex/fable-find-evidence`, `codex/find-publication-role-filter`, `codex/j27-recruiting-replay`,
 `codex/preview-find-google`), none pushed to `origin` and each 185 commits behind `main`
 [VERIFIED via `git log --all` on the path and `git ls-tree` over every local and `origin` ref,
-Session 712]. Codex applied it on 2026-11-27 (about 17:25 Pacific) from the worktree
-`/private/tmp/wmkf-fable-implementation`, after asking the owner, because the signed-in Preview it was
-testing shares Production Postgres [VERIFIED via the Codex session log, `~/.codex/sessions/2026/11/23/`,
-owner question "May I apply migration 114 after its checks pass?"]. The work was then stopped on
+Session 712]. Codex applied it at 2026-11-28 01:28 UTC (17:28 Pacific on 2026-11-27) from the
+worktree `/private/tmp/wmkf-fable-implementation`, because the signed-in Preview it was testing shares
+Production Postgres. It asked "May I apply migration 114 after its checks pass?", the owner answered
+"Apply after checks pass", and the script printed `[apply ok]  114_reviewer_find_relationship_checks.sql`
+[VERIFIED via the Codex session log, `~/.codex/sessions/2026/11/23/`]. The work was then stopped on
 2026-11-29: after Fable and Antigravity reviews, the owner and Codex judged the contact-hold and
 relationship-check line a series of patches that lowered the number of reviewers a PD could add to
 Invite (10 of 45 to 7 of 45), and turned to LLM-plus-Google discovery instead [VERIFIED via the same
