@@ -2,8 +2,8 @@
 title: J27 advisor emails sent from Share Proposals
 domain: workbench
 kind: plan
-status: active
-summary: "Replace Copy email on the Advisors to consult tab with an in-app, one-advisor-at-a-time review-and-send flow: the CSO checks and edits each advisor's recommended proposals, writes a message from a saved default, previews, and sends through Dynamics from her own mailbox. New proposals sit above earlier ones; the app records each send. One list replaces the test switch. Owner decision 22, Session 711. Revised after the Codex plan review (REQUIRED CHANGES)."
+status: shipped
+summary: "Replace Copy email on the Advisors to consult tab with an in-app, one-advisor-at-a-time review-and-send flow: the CSO checks and edits each advisor's recommended proposals, writes a message from a saved default, previews, and sends through Dynamics from her own mailbox. New proposals sit above earlier ones; the app records each send. One list replaces the test switch. Owner decision 22, Session 711. Revised after the Codex plan review (REQUIRED CHANGES). Shipped to Production 2026-12-03 (merge 867af8791) and rehearsed by the owner."
 canonical: false
 cataloged: 2026-12-03
 last_verified: 2026-12-03
@@ -21,8 +21,9 @@ related:
 
 Status: owner-confirmed brief (Session 711, 2026-12-03); revised after the Codex
 adversarial plan review the same session (verdict REQUIRED CHANGES; every finding is addressed below,
-see "Codex review"). **[BRANCH-BUILT 2026-12-03, Session 712]** on `claude/advisor-emails`
-(see "Build status"); not merged; migration 118 applied to Production 2026-12-03. Author: Claude.
+see "Codex review"). **[LIVE in Production 2026-12-03, Session 712]**: built on
+`claude/advisor-emails`, merged as `867af8791` after migration 118 was applied, and rehearsed by the
+owner (see "Build status"). Author: Claude.
 Parent plan: `docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md` (decisions 16–21,
 "Advisor links"). This plan records **decision 22**, which supersedes decision 17 and the
 Copy email half of decision 21 for advisor emails only. Board list links are unchanged.
@@ -297,11 +298,17 @@ Gates: `check:api-routes`, `check:atlas`, `check:migrations-manifest`, `check:ro
 
 ## Build status (Session 712)
 
-**[BRANCH-BUILT]** on `claude/advisor-emails`, not on `main`. Unit suites for the store model,
+**[LIVE in Production since 2026-12-03]** (merge `867af8791`). Unit suites for the store model,
 service, route, link service, tab and tick panel pass, and so does the Postgres integration test of
 the 118 store (local isolated Postgres) [VERIFIED via jest, Session 712]. Codex adversarial review: three
-rounds, findings addressed (below). Migration 118 applied to Production by the owner 2026-12-03 [VERIFIED via `node scripts/apply-migrations.js` output: 118 applied, 114 skipped; the read-only filename probe beforehand showed 118 as the only unapplied file]. Not yet done: a rehearsal on a Factory test request with a staff version (test send to
-yourself); then promotion.
+rounds, findings addressed (below). Migration 118 applied to Production by the owner 2026-12-03 [VERIFIED via `node scripts/apply-migrations.js` output: 118 applied, 114 skipped; the read-only filename probe beforehand showed 118 as the only unapplied file]. Owner rehearsal on Production 2026-12-03 passed [VERIFIED by the owner, Session 712]: on test
+request 1003528 a test send to the owner went through Dynamics and arrived; the link opened the
+staff version once one existed; after an untick (confirmation shown) the same link answered "no
+longer active". Factory clones have no staff version (Connor's intake step 5 writes it; the Factory
+file plan has none), so `scripts/copy-staff-version-to-test-requests.mjs` copied 1003546's to
+1003456, 1003517 and 1003528. Open: the Factory could place a staff version itself; 1003542 and
+1003545 show "Cannot tell whether this is a test request" (marked test, inconsistent test fields
+[ASSUMED cause; fields not read]).
 
 Where the build differs from this plan:
 - Send states follow migration 041 (`prepared`, `activity_created`, `send_requested`, `sent`,
