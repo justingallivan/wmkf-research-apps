@@ -147,8 +147,14 @@ contact checks and surface proposal relationship evidence in Preview"), which cr
 (`codex/fable-find-evidence`, `codex/find-publication-role-filter`, `codex/j27-recruiting-replay`,
 `codex/preview-find-google`), none pushed to `origin` and each 185 commits behind `main`
 [VERIFIED via `git log --all` on the path and `git ls-tree` over every local and `origin` ref,
-Session 712]. Who applied it to Production, and from which worktree, is [ASSUMED: a Codex worktree
-of one of those branches; not read from `schema_migrations.applied_by`]. It does not block 118:
+Session 712]. Codex applied it on 2026-11-27 (about 17:25 Pacific) from the worktree
+`/private/tmp/wmkf-fable-implementation`, after asking the owner, because the signed-in Preview it was
+testing shares Production Postgres [VERIFIED via the Codex session log, `~/.codex/sessions/2026/11/23/`,
+owner question "May I apply migration 114 after its checks pass?"]. The work was then stopped on
+2026-11-29: after Fable and Antigravity reviews, the owner and Codex judged the contact-hold and
+relationship-check line a series of patches that lowered the number of reviewers a PD could add to
+Invite (10 of 45 to 7 of 45), and turned to LLM-plus-Google discovery instead [VERIFIED via the same
+log]. No code on `main` reads the table. It does not block 118:
 `scripts/apply-migrations.js` tracks applied migrations by filename, so it and `main`'s
 `114_triage_recommendations.sql` are separate rows [VERIFIED via source, `applyOne`]. The hazard is
 for that Codex work: if it lands, its migration needs a new number, and the renamed file would
