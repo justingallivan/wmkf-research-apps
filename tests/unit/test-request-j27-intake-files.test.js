@@ -182,6 +182,30 @@ describe('the export recognises a J27 intake source', () => {
     },
   );
 
+  // Codex review 2026-12-03 (round 2): only what the app would read unambiguously.
+  test('with two active request folders, neither root offers a staff version', async () => {
+    const other = '1003546_BBBBBBBBBBBB4BBB8BBBBBBBBBBBBBBB';
+    const { documents } = await discover([
+      [other, '', `X_Staff-Version_${SOURCE_NUMBER}.pdf`],
+      [SOURCE_ROOT, 'Submission-Documents', `Other-Support_${SOURCE_NUMBER}.pdf`],
+    ], [
+      { library: 'akoya_request', folder: SOURCE_ROOT, source: 'dynamics' },
+      { library: 'akoya_request', folder: other, source: 'dynamics' },
+    ]);
+    expect(documents.map((document) => document.kind)).toEqual(['otherSupport']);
+  });
+
+  test('a PNG and a JPEG graphical abstract together offer neither; two staff versions offer neither', async () => {
+    const { documents } = await discover([
+      [SOURCE_ROOT, 'Submission-Documents', `Graphical-Abstract_${SOURCE_NUMBER}.png`, 'image/png'],
+      [SOURCE_ROOT, 'Submission-Documents', `Graphical-Abstract_${SOURCE_NUMBER}.jpg`, 'image/jpeg'],
+      [SOURCE_ROOT, '', `A_Staff-Version_${SOURCE_NUMBER}.pdf`],
+      [SOURCE_ROOT, '', `B_Staff-Version_${SOURCE_NUMBER}.pdf`],
+      [SOURCE_ROOT, 'Submission-Documents', `Other-Support_${SOURCE_NUMBER}.pdf`],
+    ]);
+    expect(documents.map((document) => document.kind)).toEqual(['otherSupport']);
+  });
+
   test('a Submission-Documents file in a nested copy is not offered', async () => {
     const { documents } = await discover([[SOURCE_ROOT, 'backup/Submission-Documents', `Other-Support_${SOURCE_NUMBER}.pdf`]]);
     expect(documents).toEqual([]);

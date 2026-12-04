@@ -218,7 +218,10 @@ look as if it went through Connor's intake, for documents:
   and `Graphical-Abstract_<n>.(png|jpg|jpeg)`. These are preferred over an
   older-layout copy of the same kind: for the narrative and bibliography the
   Submission-Documents file comes first, then the `Phase II` original, then the
-  `AI Materials` copy. The source's own Narrative-Bibliography,
+  `AI Materials` copy. A staff version is taken only when the source has exactly
+  one active request folder and one staff version in it, and a graphical
+  abstract only when there is exactly one, as the app reads them; otherwise
+  the clone gets none. The source's own Narrative-Bibliography,
   Front-Matter, `.docx` working files and timestamped `Research Proposal_*.pdf`
   are not copied (no app reader; the Narrative-Bibliography is rebuilt).
 - **Destinations.** The staff version goes to the destination root as
