@@ -157,7 +157,7 @@ The recheck's `ok` means this pass found no newly unrecorded effects and no open
 | `--set-status`, `--status-recheck`, `--status-abandon` | The status setter, its recheck, and closing a change stuck `dispatched`. |
 | `--finalize-readiness=<runId> --manifest=<file>` | Deployed owner-only prepared J27+ readiness preview; add `--confirm` for the single journaled true stamp after all checks. Requires migration 094 on the operational ledger. The admin form's **Prepare for review** calls the same finalizer with the stored manifest [DEPLOYED 2bdf62b5d]. |
 | `--recover-readiness=<runId> --manifest=<file>` | Read-only recovery preview; exact-destination confirmation can abandon only an unready attempt after all senders stop (procedure below). |
-| `--create-cast --cast-pi= --cast-liaison= --cast-reviewer= --cast-reviewer-2= … --cast-reviewer-5= --cast-org-leader= --cast-research-leader=` | Owner-run, once per environment: creates (or reuses) the test people. Prints the plan; writes only with `--confirm`. [`--cast-reviewer-2` to `-5` built 2026-12-04 on `claude/factory-j27-people`; not merged.] |
+| `--create-cast --cast-pi= --cast-liaison= --cast-reviewer= --cast-reviewer-2= … --cast-reviewer-5= --cast-org-leader= --cast-research-leader=` | Owner-run, once per environment: creates (or reuses) the test people. Prints the plan; writes only with `--confirm`. [`--cast-reviewer-2` to `-5` merged 2026-12-04; the four new reviewers not yet created.] |
 | `--bind-reviewer=<runId>`, `--bind-reviewer-slot=<runId>` | Owner cast suggestion binding and separate read-only slot preview; only exact Request confirmation enables the slot operation. |
 | `--ledger-check` | Ledger schema against the tracked fingerprint. |
 
@@ -206,8 +206,8 @@ only the files its manifest promised. An input that
 is not a readable PDF stops the run with `file_rejected` before anything is
 uploaded for the combined file.
 
-**[Built 2026-12-03 on `claude/factory-j27`; not merged; ledger migration 119
-not yet applied]** Clones of J27 intake requests (owner, 2026-12-03). Copy policy
+**[Built 2026-12-03 on `claude/factory-j27`; merged 2026-12-04 (`7edeaca0b`), deployed; not yet proven live; ledger migration 119
+applied by the owner to both ledgers and the Production app database]** Clones of J27 intake requests (owner, 2026-12-03). Copy policy
 `factory-j27-intake-2026-12-03` (`bundle-file-copy.js`
 `SANDBOX_REHEARSAL_COPY_POLICY`, `intakeLayout: true`) makes a J27-or-later clone
 look as if it went through Connor's intake, for documents:
@@ -252,8 +252,7 @@ look as if it went through Connor's intake, for documents:
 - **Not included.** Request fields that intake writes and personnel rows are
   not cloned on this branch; see the next section for request fields.
 
-**[Built 2026-12-03 on `claude/factory-j27-fields`, stacked on
-`claude/factory-j27`; not merged]** Intake request fields (owner, 2026-12-03:
+**[Built 2026-12-03 on `claude/factory-j27-fields`; merged 2026-12-04 (`7edeaca0b`), deployed; not yet proven live]** Intake request fields (owner, 2026-12-03:
 copy verbatim, including the excluded-reviewers list and the Personnel
 paragraph, which name the source's people). A clone made through the form is
 created with the source's `wmkf_excludedreviewers`, years of funding, and the
@@ -276,8 +275,8 @@ Release: the owner applies migration 119 with `npm run ledger:apply --
 and `node scripts/apply-migrations.js` on the Production app database, then the
 branch merges. Between the two the Factory form pauses on the ledger guard.
 
-**[Built 2026-12-04 on `claude/factory-j27-people`, stacked on
-`claude/factory-j27-fields`; not merged]** Clone people (owner, 2026-12-03/04:
+**[Built 2026-12-04 on `claude/factory-j27-people`; merged 2026-12-04 (`7edeaca0b`), deployed; not yet proven live; migration 120
+applied by the owner to both ledgers and the Production app database]** Clone people (owner, 2026-12-03/04:
 test people only; five test reviewers, created once). A production clone made
 through the form gets, in a new step **Add the test PI and test reviewers**
 (`attach_people`, before Verify):

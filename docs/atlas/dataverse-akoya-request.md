@@ -353,8 +353,8 @@ Sample row had **364 total fields** (vendor + WMKF + standard Dataverse audit fi
   `wmkf_datewithdrawalreceived`. Paid, authorized, unexpected, unreadable, or
   non-versioned honoraria fail closed before the writer runs.
 - `lib/services/test-requests/intake-fields.js` (through the Factory's create
-  POST, `production-write-fence.js`) — **[Built 2026-12-03 on
-  `claude/factory-j27-fields`; not merged.]** A Test Request Factory clone is
+  POST, `production-write-fence.js`) — **[Built 2026-12-03;
+  merged 2026-12-04 (`7edeaca0b`), deployed; not yet proven live.]** A Test Request Factory clone is
   created carrying the source's intake request fields verbatim (owner,
   2026-12-03): step 1's `wmkf_excludedreviewers` and
   `wmkf_numberofyearsoffunding`, and step 3's summaries, keywords, PD scores, injection,

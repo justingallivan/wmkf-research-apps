@@ -10,7 +10,7 @@ metadata:
 Read before planning or building Factory cloning of J27 request fields,
 personnel, reviewers or documents.
 
-Owner, 2026-12-03 (branch `claude/factory-j27`):
+Owner, 2026-12-03 (built to these decisions and merged 2026-12-04, `7edeaca0b`):
 - **Personnel:** clones use test people only, never the source's personnel rows.
 - **Limits:** 10 files, 25 MB each, 100 MB total is fine ("size is ok"). The
   owner was told the two built PDFs are not counted toward the total and did

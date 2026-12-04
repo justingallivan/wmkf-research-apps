@@ -71,7 +71,7 @@ Production app database, then the merge. Until the merge, `main` and other
 checkouts' `check:factory-ledger` is red, and the deployed Factory form pauses on
 the ledger guard.
 
-**[BUILT 2026-12-03 on branch `claude/factory-j27`; not applied, not merged]**
+**[BUILT 2026-12-03; applied to both ledgers and the Production app database and merged 2026-12-04 (`7edeaca0b`), deployed; not yet proven live]**
 Migration 119 (`119_test_request_j27_intake_files.sql`) replaces
 `test_request_receipt_ok` again, adding only the J27 intake names a clone of a
 J27 intake request writes (runbook "Prepared J27 reviewer fixtures", 2026-12-03):
@@ -86,7 +86,7 @@ database, 2026-12-03; the pg ledger, runner and fingerprint suites pass on 119].
 Release order: owner-run `ledger:apply` on both managed ledgers and
 `apply-migrations.js` on the Production app database, then the merge.
 
-**[BUILT 2026-12-04 on branch `claude/factory-j27-people`; not applied, not merged]**
+**[BUILT 2026-12-04; applied to both ledgers and the Production app database and merged 2026-12-04 (`7edeaca0b`), deployed; not yet proven live]**
 Migration 120 (`120_test_request_clone_people.sql`) supports the people a form
 clone of a J27 request gets (owner, 2026-12-04; runbook "Clone people"). It
 replaces `test_request_receipt_ok` with 119's body plus one GUID key,
@@ -408,7 +408,7 @@ A fourth table, added in place to migration 054 (and its `scripts/setup-database
 Two tables added in place to migration 054 (and the V55 mirror) for the cast plan's slices A + B (`docs/plans/TEST_REQUEST_FACTORY_CAST_AND_STATUS_PLAN_2026-09-28.md`).
 
 - **`test_request_cast_members`:** the reused synthetic PI and Liaison contacts and suggested-reviewer person, one per `(environment, role)`. `member_id` is the preallocated Dataverse GUID (`contactid` or `wmkf_potentialreviewersid`), journaled before the create POST names it; `role` (`pi`, `liaison`, `suggested_reviewer`, `org_leader`, `research_leader`) fixes `entity` (`wmkf_potentialreviewers` for the suggested reviewer, `contact` otherwise, a CHECK); `first_name`/`last_name` (the Factory's synthetic defaults), `address_sha256` (digest only, never the address), `status` (`planned` → `dispatched` → `verified`, or `needs_attention`), `readback` (receipt), `error` (sanitized), timestamps.
-- **Migration 120 (2026-12-04, built, not applied):** four more roles, `suggested_reviewer_2` to `suggested_reviewer_5`, each a `wmkf_potentialreviewers` person (the entity CHECK is now `role LIKE 'suggested_reviewer%'`). The owner creates them once with `--create-cast`, which now takes all nine addresses; a form clone plans, at reservation, every verified, live-matching reviewer (`readCastReviewers`; each is checked again before its first write, and one that no longer matches stops the step) and writes those suggestions through its own `attach_people` step into `test_request_run_resources` (kind `dataverse_reviewer_suggestion`), not this table. The PI's personnel row is kind `dataverse_request_person`.
+- **Migration 120 (2026-12-04, applied and merged 2026-12-04):** four more roles, `suggested_reviewer_2` to `suggested_reviewer_5`, each a `wmkf_potentialreviewers` person (the entity CHECK is now `role LIKE 'suggested_reviewer%'`). The owner creates them once with `--create-cast`, which now takes all nine addresses; a form clone plans, at reservation, every verified, live-matching reviewer (`readCastReviewers`; each is checked again before its first write, and one that no longer matches stops the step) and writes those suggestions through its own `attach_people` step into `test_request_run_resources` (kind `dataverse_reviewer_suggestion`), not this table. The PI's personnel row is kind `dataverse_request_person`.
 - **`test_request_cast_bindings`:** one suggested-reviewer suggestion per `(run_id, member_id)`; `binding_id` is the preallocated `wmkf_appreviewersuggestionid`; same status set, readback and error.
 - **Writer:** `createRunLedger(db)` `planCastMember`, `markCastMemberDispatched`, `markCastMemberVerified`, `markCastMemberNeedsAttention`, `planCastBinding`, `markCastBindingDispatched`, `markCastBindingVerified`, `markCastBindingNeedsAttention`. Owner-run CLI, no lease; the unique constraints refuse a second plan.
 - **Reader:** `listCastMembers({ environment })`, `getCastBinding({ runId, memberId })`.
