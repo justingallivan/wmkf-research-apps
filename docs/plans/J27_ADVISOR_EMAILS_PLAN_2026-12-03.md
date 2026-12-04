@@ -22,7 +22,7 @@ related:
 Status: owner-confirmed brief (Session 711, 2026-12-03); revised after the Codex
 adversarial plan review the same session (verdict REQUIRED CHANGES; every finding is addressed below,
 see "Codex review"). **[BRANCH-BUILT 2026-12-03, Session 712]** on `claude/advisor-emails`
-(see "Build status"); not merged, migration 118 not applied. Author: Claude.
+(see "Build status"); not merged; migration 118 applied to Production 2026-12-03. Author: Claude.
 Parent plan: `docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md` (decisions 16–21,
 "Advisor links"). This plan records **decision 22**, which supersedes decision 17 and the
 Copy email half of decision 21 for advisor emails only. Board list links are unchanged.
@@ -299,9 +299,8 @@ Gates: `check:api-routes`, `check:atlas`, `check:migrations-manifest`, `check:ro
 
 **[BRANCH-BUILT]** on `claude/advisor-emails`, not on `main`. Unit suites for the store model,
 service, route, link service, tab and tick panel pass, and so does the Postgres integration test of
-the 118 store (local isolated Postgres) [VERIFIED via jest, Session 712]. Not yet done: a Codex
-adversarial review; the owner applying migration 118 to Production (probe `schema_migrations` by
-filename first); a rehearsal on a Factory test request with a staff version (test send to
+the 118 store (local isolated Postgres) [VERIFIED via jest, Session 712]. Codex adversarial review: three
+rounds, findings addressed (below). Migration 118 applied to Production by the owner 2026-12-03 [VERIFIED via `node scripts/apply-migrations.js` output: 118 applied, 114 skipped; the read-only filename probe beforehand showed 118 as the only unapplied file]. Not yet done: a rehearsal on a Factory test request with a staff version (test send to
 yourself); then promotion.
 
 Where the build differs from this plan:
