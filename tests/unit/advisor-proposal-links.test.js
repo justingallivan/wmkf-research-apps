@@ -18,7 +18,9 @@ import { mintScopedToken, hashToken } from '../../lib/services/external-token';
 import { verifyAdvisorProposalToken } from '../../lib/external/verify-advisor-proposal-token';
 import {
   ADVISOR_PROPOSAL_AUDIENCE,
-  prepareAdvisorEmail,
+  buildAdvisorProposalUrl,
+  issueAdvisorLinks,
+  readAdvisorLinkExpiry,
   revokeAdvisorLinksFor,
   listAdvisorLinkCounts,
   assertAdvisorLinkWithinBoardDate,
@@ -121,13 +123,29 @@ function deps(over = {}) {
   };
 }
 
-describe('prepareAdvisorEmail', () => {
-  test('makes one link per ticked proposal, each its own token, and reports staff-version readiness', async () => {
+/**
+ * Issue links for one advisor the way the advisor email prepare does
+ * (advisor-email-service.js): the kind-filtered collation's group, the roster
+ * or staff address, the Board date expiry, then issueAdvisorLinks.
+ */
+async function issue({ cycleCode = 'J27', listKind = 'ordinary', rosterId = 7, actor = ACTOR }, d) {
+  const code = cycleCode.toUpperCase();
+  const group = (await d.collation({ cycleCode: code, listKind })).advisors.find((g) => g.onRoster && g.rosterId === rosterId);
+  const { expiresAt } = await readAdvisorLinkExpiry(code, d);
+  const recipientEmail = String(listKind === 'test' ? actor.email : group.email).toLowerCase();
+  const result = await issueAdvisorLinks({ code, listKind, group, recipientEmail, expiresAt, actor }, d);
+  return {
+    expiresAt: expiresAt.toISOString(),
+    proposals: result.links.map((link) => ({ requestNumber: link.requestNumber, url: buildAdvisorProposalUrl(link.jwt) })),
+    skipped: result.skipped,
+  };
+}
+
+describe('issueAdvisorLinks', () => {
+  test('makes one link per ticked proposal, each its own token, addressed to the roster email', async () => {
     const d = deps();
-    const result = await prepareAdvisorEmail({ cycleCode: 'j27', listKind: 'ordinary', rosterId: 7, actor: ACTOR }, d);
-    expect(result.advisor).toEqual({ rosterId: 7, name: 'Board Person', roleType: 'Board', email: 'board@example.org' });
-    expect(result.meetingDate).toBe(BOARD_DAY);
-    expect(result.proposals.map((p) => [p.requestNumber, p.staffVersionReady])).toEqual([['1001', true], ['1002', false]]);
+    const result = await issue({ cycleCode: 'j27', listKind: 'ordinary', rosterId: 7, actor: ACTOR }, d);
+    expect(result.proposals.map((p) => p.requestNumber)).toEqual(['1001', '1002']);
     const [a, b] = result.proposals.map((p) => p.url);
     expect(a).toMatch(/\/api\/external\/advisor-proposal\//);
     expect(a).not.toBe(b);
@@ -136,17 +154,17 @@ describe('prepareAdvisorEmail', () => {
 
   test('a resend reuses the live links, so the same URLs go out', async () => {
     const d = deps();
-    const first = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
-    const second = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    const first = await issue({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    const second = await issue({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
     expect(second.proposals.map((p) => p.url)).toEqual(first.proposals.map((p) => p.url));
     expect(d.store.rows).toHaveLength(2);
   });
 
   test('a live link whose token can no longer be read is revoked and replaced', async () => {
     const d = deps();
-    await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    await issue({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
     d.store.rows[0].token_ciphertext = 'sealed:garbage';
-    const again = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    const again = await issue({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
     expect(d.store.revokeAdvisorLinkById).toHaveBeenCalledWith(d.store.rows[0].id, ACTOR.systemUserId);
     expect(d.store.rows.filter((r) => !r.revoked_at)).toHaveLength(2);
     expect(again.proposals[0].url).toMatch(/advisor-proposal/);
@@ -155,20 +173,20 @@ describe('prepareAdvisorEmail', () => {
   test('a proposal unticked while the email is prepared gets no link and is left out', async () => {
     const d = deps();
     d.store.unticked.add(`${REQ_B}|7`);
-    const result = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    const result = await issue({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
     expect(result.proposals.map((p) => p.requestNumber)).toEqual(['1001']);
     expect(d.store.rows.map((r) => r.request_number)).toEqual(['1001']);
     d.store.unticked.add(`${REQ_A}|7`);
     d.store.rows.length = 0;
-    await expect(prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d)).rejects.toMatchObject({ code: 'advisor_link_nothing_usable' });
+    expect((await issue({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d)).proposals).toEqual([]);
   });
 
   test('a live row whose own pick was replaced (raced an untick, then re-ticked) is revoked, never reused', async () => {
     const d = deps();
-    const first = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    const first = await issue({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
     const escaped = d.store.rows[0];
     escaped.pick_live = false;
-    const second = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    const second = await issue({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
     expect(escaped.revoked_at).toBeTruthy();
     expect(second.proposals[0].url).not.toBe(first.proposals[0].url);
     expect(second.proposals[1].url).toBe(first.proposals[1].url);
@@ -179,16 +197,16 @@ describe('prepareAdvisorEmail', () => {
     const winner = { id: 'w', request_id: REQ_B, token_digest: 'x', token_ciphertext: 'sealed:x', pick_live: false };
     const insert = d.store.insertAdvisorLinkIfAbsent;
     d.store.insertAdvisorLinkIfAbsent = jest.fn(async (link) => (link.requestId === REQ_B ? { row: winner, created: false } : insert(link)));
-    const result = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    const result = await issue({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
     expect(result.proposals.map((p) => p.requestNumber)).toEqual(['1001']);
   });
 
   test('a moved Board meeting moves the end date and keeps the URL while the token reaches it', async () => {
     const d = deps();
-    const first = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    const first = await issue({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
     const later = new Date(FUTURE.getTime() + 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     d.getBoardDates = async () => ({ wmkf_meetingdate: later });
-    const second = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    const second = await issue({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
     expect(second.proposals.map((p) => p.url)).toEqual(first.proposals.map((p) => p.url));
     expect(d.store.rows).toHaveLength(2);
     expect(d.store.rows.every((r) => new Date(r.expires_at).toISOString() === second.expiresAt)).toBe(true);
@@ -196,10 +214,10 @@ describe('prepareAdvisorEmail', () => {
 
   test('a Board meeting moved past the token ceiling replaces the links', async () => {
     const d = deps();
-    const first = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    const first = await issue({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
     const muchLater = new Date(FUTURE.getTime() + 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     d.getBoardDates = async () => ({ wmkf_meetingdate: muchLater });
-    const second = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    const second = await issue({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
     expect(second.proposals[0].url).not.toBe(first.proposals[0].url);
     expect(d.store.rows.filter((r) => r.revoked_at)).toHaveLength(2);
     expect(d.store.rows.filter((r) => !r.revoked_at).every((r) => new Date(r.expires_at).toISOString() === second.expiresAt)).toBe(true);
@@ -207,10 +225,10 @@ describe('prepareAdvisorEmail', () => {
 
   test('test links go to the staff member and are keyed to them, so two staff never share one', async () => {
     const d = deps();
-    const mine = await prepareAdvisorEmail({ cycleCode: 'J27', listKind: 'test', rosterId: 7, actor: ACTOR }, d);
-    expect(mine.advisor.email).toBe('staff@example.org');
+    const mine = await issue({ cycleCode: 'J27', listKind: 'test', rosterId: 7, actor: ACTOR }, d);
+    expect(d.store.rows.every((r) => r.recipient_email === 'staff@example.org')).toBe(true);
     const other = { systemUserId: '44444444-4444-4444-8444-444444444444', email: 'other@example.org' };
-    const theirs = await prepareAdvisorEmail({ cycleCode: 'J27', listKind: 'test', rosterId: 7, actor: other }, d);
+    const theirs = await issue({ cycleCode: 'J27', listKind: 'test', rosterId: 7, actor: other }, d);
     expect(theirs.proposals[0].url).not.toBe(mine.proposals[0].url);
     expect(new Set(d.store.rows.map((r) => r.owner_staff))).toEqual(new Set([ACTOR.systemUserId, other.systemUserId]));
   });
@@ -220,43 +238,32 @@ describe('prepareAdvisorEmail', () => {
       board([proposal(REQ_A, '1001')]),
       board([proposal(REQ_A, '1001')], { key: 'roster:9', rosterId: 9, name: 'Consultant Person', roleType: 'Consultant' }),
     ]) });
-    const seven = await prepareAdvisorEmail({ cycleCode: 'J27', listKind: 'test', rosterId: 7, actor: ACTOR }, d);
-    const nine = await prepareAdvisorEmail({ cycleCode: 'J27', listKind: 'test', rosterId: 9, actor: ACTOR }, d);
+    const seven = await issue({ cycleCode: 'J27', listKind: 'test', rosterId: 7, actor: ACTOR }, d);
+    const nine = await issue({ cycleCode: 'J27', listKind: 'test', rosterId: 9, actor: ACTOR }, d);
     expect(seven.proposals[0].url).not.toBe(nine.proposals[0].url);
     expect(d.store.rows.map((r) => r.roster_id)).toEqual([7, 9]);
   });
 
-  test('only the proposals the collation lists for that advisor in that cycle and kind', async () => {
+  test('issues only for the proposals the collation lists for that advisor in that cycle and kind', async () => {
     const d = deps();
-    await prepareAdvisorEmail({ cycleCode: 'J27', listKind: 'test', rosterId: 7, actor: ACTOR }, d);
+    await issue({ cycleCode: 'J27', listKind: 'test', rosterId: 7, actor: ACTOR }, d);
     expect(d.collation).toHaveBeenCalledWith({ cycleCode: 'J27', listKind: 'test' });
-  });
-
-  test('refusals: preview, no ticks, no roster email, no Board date, Board date passed, bad advisor', async () => {
-    const run = (over, args = {}) => prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR, ...args }, deps(over));
-    await expect(run({ previewReadOnly: () => true })).rejects.toMatchObject({ code: 'advisor_link_preview_read_only' });
-    await expect(run({ collation: collationWith([]) })).rejects.toMatchObject({ code: 'advisor_link_nothing_ticked' });
-    await expect(run({ collation: collationWith([board([proposal(REQ_A, '1001')], { email: null })]) })).rejects.toMatchObject({ code: 'advisor_link_no_email' });
-    await expect(run({ getBoardDates: async () => ({}) })).rejects.toMatchObject({ code: 'advisor_link_meeting_date_missing' });
-    await expect(run({ getBoardDates: async () => ({ wmkf_meetingdate: '2020-01-01' }) })).rejects.toMatchObject({ code: 'advisor_link_meeting_date_passed' });
-    await expect(run({}, { rosterId: 'x' })).rejects.toMatchObject({ code: 'advisor_link_advisor_invalid' });
-    await expect(run({ collation: collationWith([board([proposal(REQ_A, '1001')], { onRoster: false })]) })).rejects.toMatchObject({ code: 'advisor_link_nothing_ticked' });
   });
 
   test('a proposal without a usable number is left out and named', async () => {
     const d = deps({ collation: collationWith([board([proposal(REQ_A, '1001'), proposal(REQ_B, '', 'No number')])]) });
-    const result = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    const result = await issue({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
     expect(result.proposals.map((p) => p.requestNumber)).toEqual(['1001']);
     expect(result.skipped).toEqual(['No number']);
   });
 
-  test('a missing base-URL setting fails the copy without revoking a live link', async () => {
+  test('a missing base-URL setting fails without revoking a live link', async () => {
     const d = deps();
-    await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    await issue({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
     const saved = process.env.NEXTAUTH_URL;
     delete process.env.NEXTAUTH_URL;
     try {
-      await expect(prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d)).rejects.toThrow(/base URL/);
+      await expect(issue({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d)).rejects.toThrow(/base URL/);
     } finally {
       process.env.NEXTAUTH_URL = saved;
     }
@@ -264,11 +271,6 @@ describe('prepareAdvisorEmail', () => {
     expect(d.store.rows.every((r) => !r.revoked_at)).toBe(true);
   });
 
-  test('a failed staff-version check is reported as unknown, not as ready', async () => {
-    const d = deps({ staffVersionReady: jest.fn(async () => { throw new Error('graph down'); }) });
-    const result = await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
-    expect(result.proposals.every((p) => p.staffVersionReady === null)).toBe(true);
-  });
 });
 
 describe('Board date checked on every open', () => {
@@ -292,8 +294,8 @@ describe('counts and switch-off', () => {
       board([proposal(REQ_A, '1001')]),
       board([proposal(REQ_A, '1001')], { key: 'roster:9', rosterId: 9, name: 'Other' }),
     ]) });
-    await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
-    await prepareAdvisorEmail({ cycleCode: 'J27', rosterId: 9, actor: ACTOR }, d);
+    await issue({ cycleCode: 'J27', rosterId: 7, actor: ACTOR }, d);
+    await issue({ cycleCode: 'J27', rosterId: 9, actor: ACTOR }, d);
     const before = await listAdvisorLinkCounts({ cycleCode: 'J27', listKind: 'ordinary', actor: ACTOR }, d);
     expect(before.counts).toEqual({ 7: 1, 9: 1 });
     expect(Object.keys(before.names).sort()).toEqual(['7', '9']);

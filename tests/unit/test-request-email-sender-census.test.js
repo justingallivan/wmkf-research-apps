@@ -41,6 +41,11 @@ const RECORDED_SENDERS = {
   'lib/services/final-writeup/leadership-digest-service.js': { audience: 'staff', early: [] },
   'lib/services/meeting-tracker/agenda-service.js': { audience: 'staff', early: [] },
   'lib/services/notification-service.js': { audience: 'staff', early: [] },
+  // Advisor emails (not regarding a request): an ordinary send lists only
+  // ordinary requests (the snapshot classifies each); a test send needs
+  // TEST_REQUEST_ISOLATION on, goes only to the sender, and passes
+  // the test-request recipient allowlist at prepare and again before dispatch.
+  'lib/services/proposal-lists/advisor-email-service.js': { audience: 'advisor', early: [] },
   'lib/services/pre-site-visit/distribution/dependencies.js': { audience: 'request-distribution', early: [] },
   'lib/services/pre-site-visit/distribution/send.js': { audience: 'request-distribution', early: [] },
   'lib/services/review-manager/send-emails-service.js': { audience: 'reviewer', early: [] },

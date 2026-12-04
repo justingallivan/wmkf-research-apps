@@ -10,7 +10,10 @@ const endpoint = '/api/workbench/proposal-lists';
  * consulted on this proposal (a recommendation, not a record that anyone was
  * asked), which records who ticked and when. Ticks are collated per advisor
  * on /proposal-lists (Advisors to consult tab, linked from here) for the CSO, who sends the emails; they do not highlight
- * proposal lists (owner, 2026-12-02). Each tick saves on its own.
+ * proposal lists (owner, 2026-12-02). Each tick saves on its own. Beside a
+ * ticked name, its email status comes from the same server projection as
+ * that tab (docs/plans/J27_ADVISOR_EMAILS_PLAN_2026-12-03.md); unticking a
+ * name whose link has gone out asks first, since the link stops working.
  * The section is hidden where proposal lists are off (503). A read-only
  * Preview deployment shows the ticks disabled (the server refuses them too).
  * Mounted keyed by request ID, so a request change remounts it.
@@ -20,6 +23,7 @@ export default function AdvisorPicks({ requestId }) {
   const [hidden, setHidden] = useState(false);
   const [saving, setSaving] = useState(null);
   const [error, setError] = useState('');
+  const [confirmUntick, setConfirmUntick] = useState(null);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -36,7 +40,7 @@ export default function AdvisorPicks({ requestId }) {
 
   async function toggle(rosterId, picked) {
     if (saving !== null) return;
-    setSaving(rosterId); setError('');
+    setSaving(rosterId); setError(''); setConfirmUntick(null);
     try {
       const result = await requestJson(endpoint, {
         method: 'POST',
@@ -59,8 +63,8 @@ export default function AdvisorPicks({ requestId }) {
   ] : [];
   return <section aria-label="Advisors recommended to consult" className="mt-4 border-t pt-4">
     <h3 className="text-lg font-semibold">Advisors recommended to consult</h3>
-    <p className="text-sm text-gray-600">Tick a Board member or consultant you recommend consulting on this proposal. Ticking does not contact them. The CSO sees every tick under Share Proposals and sends the proposals by email.{' '}
-      <Link href="/proposal-lists?tab=advisors" className="text-blue-700 underline">See all advisor recommendations</Link></p>
+    <p className="text-sm text-gray-600">Tick who should read this proposal. The CSO emails them from Share Proposals; ticking contacts no one.{' '}
+      <Link href="/proposal-lists?tab=advisors" className="text-blue-700 underline">Open in Share Proposals</Link></p>
     {!state && !error && <p role="status" className="mt-2 text-sm">Loading advisors…</p>}
     {state && !advisorList.length && <p className="mt-2 text-sm text-gray-600">No Board members or consultants are offered.</p>}
     {groups.filter(([, advisors]) => advisors.length).map(([label, advisors]) => (
@@ -71,19 +75,48 @@ export default function AdvisorPicks({ requestId }) {
             <li key={advisor.rosterId} className="flex flex-wrap items-center gap-2 text-sm">
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={advisor.picked} disabled={saving !== null || state.readOnly}
-                  onChange={event => toggle(advisor.rosterId, event.target.checked)} />
+                  onChange={event => {
+                    if (!event.target.checked && linkWentOut(advisor.email)) setConfirmUntick(advisor.rosterId);
+                    else toggle(advisor.rosterId, event.target.checked);
+                  }} />
                 {advisor.name}
               </label>
               {advisor.picked && (advisor.pickedBy || advisor.pickedAt) && <span className="text-xs text-gray-500">
                 Asked{advisor.pickedBy ? ` by ${advisor.pickedBy}` : ''}{advisor.pickedAt ? ` on ${formatDate(advisor.pickedAt)}` : ''}
               </span>}
+              {advisor.picked && <EmailStatus email={advisor.email} />}
+              {confirmUntick === advisor.rosterId && (
+                <span className="flex w-full flex-wrap items-center gap-2 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-amber-900">
+                  Their link to this proposal stops working.
+                  <button type="button" className="font-medium underline" disabled={saving !== null} onClick={() => toggle(advisor.rosterId, false)}>Untick</button>
+                  <button type="button" className="underline" onClick={() => setConfirmUntick(null)}>Keep</button>
+                </span>
+              )}
             </li>
           ))}
         </ul>
       </div>
     ))}
+    {state?.emailStatusUnavailable && <p className="mt-2 text-xs text-gray-600">Email statuses could not be loaded.</p>}
     {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
   </section>;
+}
+
+/** A link for this tick has gone out (sent, or copied by the old Copy email). */
+function linkWentOut(email) {
+  return email?.status === 'sent' || email?.status === 'no_record';
+}
+
+/** One status per ticked name, from the server's email projection. */
+function EmailStatus({ email }) {
+  if (!email) return null;
+  let text = null;
+  if (email.noEmail) text = 'No email on the roster';
+  else if (email.status === 'sent') text = `${email.kind === 'test' ? 'Test sent to you' : 'Emailed'} ${formatDate(email.sentAt)}`.trim();
+  else if (email.status === 'no_record') text = 'No recorded send';
+  else if (email.status === 'unclassified') text = 'Cannot tell whether this is a test request, so it cannot be sent';
+  else if (email.status === 'new') text = 'Waiting for the CSO';
+  return text ? <span className="text-xs text-gray-700">· {text}</span> : null;
 }
 
 function formatDate(iso) {

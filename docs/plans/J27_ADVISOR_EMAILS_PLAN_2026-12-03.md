@@ -19,9 +19,10 @@ related:
 
 # J27 advisor emails sent from Share Proposals
 
-Status: **[PLANNED]**, owner-confirmed brief (Session 711, 2026-12-03); revised after the Codex
+Status: owner-confirmed brief (Session 711, 2026-12-03); revised after the Codex
 adversarial plan review the same session (verdict REQUIRED CHANGES; every finding is addressed below,
-see "Codex review"). Not built. Author: Claude.
+see "Codex review"). **[BRANCH-BUILT 2026-12-03, Session 712]** on `claude/advisor-emails`
+(see "Build status"); not merged; migration 118 applied to Production 2026-12-03. Author: Claude.
 Parent plan: `docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md` (decisions 16–21,
 "Advisor links"). This plan records **decision 22**, which supersedes decision 17 and the
 Copy email half of decision 21 for advisor emails only. Board list links are unchanged.
@@ -63,9 +64,9 @@ and I don't understand the workflow."
    missing, the preview shows a warning naming it; the send is not blocked.
 10. **No Copy email fallback.** Copy email and its action are removed when the new flow ships.
 
-## The flow [PLANNED]
+## The flow [BRANCH-BUILT; see Build status]
 
-### Advisors to consult tab (`ProposalLists.js`, `AdvisorPickCollation`)
+### Advisors to consult tab (`AdvisorEmails.js`, replacing `AdvisorPickCollation`)
 
 - A three-step strip at the top states the process:
   1. Program directors tick who should read each proposal.
@@ -110,7 +111,7 @@ and I don't understand the workflow."
   (ticks emailed by Copy email before this ships), or a blocked reason.
 - Unticking a name whose email has gone out asks first: "Their link to this proposal stops working."
 
-## Email content [PLANNED]
+## Email content [BRANCH-BUILT; see Build status]
 
 - Subject and opening message: hers (saved default, edited).
 - Proposal block, appended after her message and before the signature:
@@ -125,7 +126,7 @@ and I don't understand the workflow."
   `lib/services/email-signature.js:53`), not `resolveSignatureForRequest`, which picks the request's
   program director [VERIFIED via source].
 
-## Data [PLANNED]
+## Data [BRANCH-BUILT; see Build status]
 
 ### Saved default message (no migration)
 
@@ -184,7 +185,7 @@ that or the tracker row is renamed.
 - Indexes for the status read by `(cycle_code, roster_id)`; retention: `prepared` rows not sent within
   a day become `abandoned` (no links are deleted).
 
-### Status rules [PLANNED]
+### Status rules [BRANCH-BUILT; see Build status]
 
 For each ticked proposal and advisor (ordinary, or the actor's own test scope):
 
@@ -199,7 +200,7 @@ For each ticked proposal and advisor (ordinary, or the actor's own test scope):
 - A confirmed send stays in history even if the advisor is later unticked.
 - Test sends never change ordinary status and are visible only to their owner.
 
-## Server [PLANNED]
+## Server [BRANCH-BUILT; see Build status]
 
 All in `lib/services/proposal-lists/`, behind `pages/api/workbench/proposal-lists.js`
 (`requireAppAccess(req, res, 'reviewers')`, line 67) [VERIFIED via source].
@@ -252,14 +253,14 @@ All in `lib/services/proposal-lists/`, behind `pages/api/workbench/proposal-list
    link store, token verification, public route (`pages/api/external/advisor-proposal/[token].js`) and
    untick revocation stay.
 
-## Client [PLANNED]
+## Client [BRANCH-BUILT; see Build status]
 
 - `shared/components/proposal-lists/ProposalLists.js`: Advisors tab rebuilt as above; `AdvisorActions`
   (Copy email) replaced by Review and send; the tab's test switch removed. Board lists tab untouched.
 - `shared/components/workbench/AdvisorPicks.js`: intro, per-name status, untick confirmation.
 - Existing Workbench style (`DESIGN.md`); no new visual language.
 
-## Tests [PLANNED]
+## Tests [BRANCH-BUILT; see Build status]
 
 - Send: one dispatch for a double click, for two previews of the same advisor, and for two staff at once;
   dispatch accepted then Postgres write fails (recovered by correlation); `dispatched: false` → failed;
@@ -293,6 +294,53 @@ route" no longer true); `lib/db/migrations-manifest.json`.
 
 Gates: `check:api-routes`, `check:atlas`, `check:migrations-manifest`, `check:route-service-boundary`,
 `check:trust-boundary-guid`, `check:types`, plus the unit suites above.
+
+## Build status (Session 712)
+
+**[BRANCH-BUILT]** on `claude/advisor-emails`, not on `main`. Unit suites for the store model,
+service, route, link service, tab and tick panel pass, and so does the Postgres integration test of
+the 118 store (local isolated Postgres) [VERIFIED via jest, Session 712]. Codex adversarial review: three
+rounds, findings addressed (below). Migration 118 applied to Production by the owner 2026-12-03 [VERIFIED via `node scripts/apply-migrations.js` output: 118 applied, 114 skipped; the read-only filename probe beforehand showed 118 as the only unapplied file]. Not yet done: a rehearsal on a Factory test request with a staff version (test send to
+yourself); then promotion.
+
+Where the build differs from this plan:
+- Send states follow migration 041 (`prepared`, `activity_created`, `send_requested`, `sent`,
+  `failed`). There is no `abandoned` state: a prepared row that is never sent simply stays inert.
+- The message allows one placeholder, `{{name}}`, for the advisor's name (the seed opens
+  "Dear {{name}},").
+- The shared default is read from the settings `email.advisor_proposals.subject` and `.body`;
+  there is no screen to edit them yet. The personal default is the user preference
+  `advisor_email_template`.
+- "Add a proposal" offers the cycle's proposals from the same snapshot as the Board lists, minus
+  those already ticked for that advisor; adding one writes an ordinary tick.
+- An unconfirmed send exposes its `previewHash` to the tab so "Check again" can re-run the same
+  send (the hash is not secret).
+- A test send checks the test-request recipient allowlist at prepare and again before dispatch.
+- The tick panel asks before unticking a name whose link was emailed or copied (`No recorded
+  send`), not only an emailed one.
+- `GET ?advisorPicks=1` stays in the route but no page calls it any more.
+- Advisors to consult is one list, with "Needs an email" and "Up to date" as headings inside it, so
+  an advisor who moves between them after a send keeps the open review and its confirmation.
+- An unconfirmed test send shows on the advisor's row with Check again and Mark as sent.
+- Preview email stays available when every proposal was already sent (a resend of the same list).
+- After the Codex code review (Session 712): recording the send intent takes a per-advisor lock
+  and re-checks for an unresolved or newer send, so two previews cannot both go out; the Dynamics
+  draft is checked again (recipients, subject, body, correlation key) just before dispatch, and a
+  changed draft is closed as failed; an advisor with an unconfirmed send stays on the tab after
+  their last tick is removed. Declined: hashing the link end date into the preview, because the
+  email states no date and the link already follows the current Board date (decision 21).
+- After the second Codex review (Session 712): a preview that lists as new a proposal another
+  confirmed email already contained is refused (closes a send confirmed while the preview was being
+  prepared); the draft check counts every party row, with or without an address, and checks the
+  one sender party by address (the shared transport binds it by address, so a user-ID check could
+  refuse legitimate sends); a draft deleted before dispatch closes the send as failed, and any
+  other failure before the SendEmail POST (including the transport's own pre-send read, marked
+  `dispatched: false`) resets it so the same preview can be retried — none leaves the advisor
+  blocked (third Codex review). Remaining risk, accepted: an edit to the Dynamics draft between the
+  last read and Dynamics' SendEmail action cannot be refused by the app (Dynamics has no
+  conditional send); only someone with write access to the CSO's draft could make one.
+- The tick panel reads statuses for its one request (the Board date and that request's live
+  links), not the whole cycle; a test checks it gives the same status as the tab.
 
 ## Codex review (Session 711) and how it is addressed
 

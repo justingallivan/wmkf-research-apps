@@ -65,3 +65,55 @@ it('disables the ticks on a read-only preview', async () => {
   render(<AdvisorPicks requestId="request" />);
   expect(await screen.findByRole('checkbox', { name: 'Edward Stolper' })).toBeDisabled();
 });
+
+describe('email status beside each tick', () => {
+  const ticked = (rosterId, name, email) => ({ rosterId, name, roleType: 'Board', picked: true, pickedBy: 'Pat Director', pickedAt: '2026-12-01T18:00:00.000Z', email });
+  it('shows one status per ticked name from the server projection', async () => {
+    requestJson.mockResolvedValueOnce(picks({ advisors: [
+      ticked(1, 'Waiting Person', { kind: 'ordinary', status: 'new', sentAt: null, noEmail: false }),
+      ticked(2, 'Emailed Person', { kind: 'ordinary', status: 'sent', sentAt: '2026-12-02T18:00:00.000Z', noEmail: false }),
+      ticked(3, 'Test Person', { kind: 'test', status: 'sent', sentAt: '2026-12-02T18:00:00.000Z', noEmail: false }),
+      ticked(4, 'Copied Person', { kind: 'ordinary', status: 'no_record', sentAt: null, noEmail: false }),
+      ticked(5, 'Nomail Person', { kind: 'ordinary', status: 'new', sentAt: null, noEmail: true }),
+      ticked(6, 'Unknown Person', { kind: 'ordinary', status: 'unclassified', sentAt: null, noEmail: false }),
+    ] }));
+    render(<AdvisorPicks requestId="request" />);
+    expect(await screen.findByText('· Waiting for the CSO')).toBeInTheDocument();
+    expect(screen.getByText('· Emailed Dec 2, 2026')).toBeInTheDocument();
+    expect(screen.getByText('· Test sent to you Dec 2, 2026')).toBeInTheDocument();
+    expect(screen.getByText('· No recorded send')).toBeInTheDocument();
+    expect(screen.getByText('· No email on the roster')).toBeInTheDocument();
+    expect(screen.getByText(/Cannot tell whether this is a test request/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open in Share Proposals' })).toHaveAttribute('href', '/proposal-lists?tab=advisors');
+  });
+
+  it('asks before unticking a name whose link went out; a waiting tick unticks at once', async () => {
+    requestJson.mockResolvedValueOnce(picks({ advisors: [
+      ticked(1, 'Waiting Person', { kind: 'ordinary', status: 'new', sentAt: null, noEmail: false }),
+      ticked(2, 'Emailed Person', { kind: 'ordinary', status: 'sent', sentAt: '2026-12-02T18:00:00.000Z', noEmail: false }),
+    ] }));
+    render(<AdvisorPicks requestId="request" />);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Emailed Person' }));
+    expect(screen.getByText('Their link to this proposal stops working.')).toBeInTheDocument();
+    expect(requestJson).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByText('Their link to this proposal stops working.')).not.toBeInTheDocument();
+    expect(requestJson).toHaveBeenCalledTimes(1);
+
+    requestJson.mockResolvedValueOnce(picks({ advisors: [] }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Emailed Person' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Untick' }));
+    await waitFor(() => expect(requestJson).toHaveBeenLastCalledWith('/api/workbench/proposal-lists', expect.objectContaining({
+      body: { action: 'pick', requestId: 'request', rosterId: 2, picked: false },
+    })));
+  });
+
+  it('unticks a waiting name without asking', async () => {
+    requestJson.mockResolvedValueOnce(picks({ advisors: [ticked(1, 'Waiting Person', { kind: 'ordinary', status: 'new', sentAt: null, noEmail: false })] }));
+    requestJson.mockResolvedValueOnce(picks({ advisors: [] }));
+    render(<AdvisorPicks requestId="request" />);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Waiting Person' }));
+    await waitFor(() => expect(requestJson).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText('Their link to this proposal stops working.')).not.toBeInTheDocument();
+  });
+});
