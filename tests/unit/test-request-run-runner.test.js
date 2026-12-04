@@ -1531,6 +1531,17 @@ describe('attach_people: a form clone gets the cast PI personnel row and the pla
     expect(h.getResources()).toEqual([]);
   });
 
+  test('a failed reviewer re-read stops as a retryable network stop with nothing sent', async () => {
+    const client = peopleClient();
+    const get = client.get;
+    client.get = async (path) => (path.startsWith('/wmkf_potentialreviewerses(') ? { ok: false, status: 503, body: null } : get(path));
+    const h = setup({ client });
+    const result = await h.advance();
+    expect(result.outcome).toBe('needs_attention');
+    expect(h.getRun().needsAttentionReason.code).toBe('network');
+    expect(client.posts).toEqual([]);
+  });
+
   test('a reviewer drift does not block reading back a suggestion already dispatched for it', async () => {
     const client = peopleClient({ reviewerDrift: { [REVIEWERS[0].personId]: { wmkf_issyntheticreviewer: false } } });
     for (const [id, row] of [
@@ -1690,6 +1701,17 @@ describe('attach_people: a form clone gets the cast PI personnel row and the pla
     const h = setup();
     h.manifest.values.people = { ...people, reviewers: [REVIEWERS[0]] };
     await expect(h.advance()).rejects.toThrow(/planDigest/);
+    expect(h.client.posts).toEqual([]);
+  });
+
+  test.each([
+    ['PI contact', { piContactId: LIAISON_ID }],
+    ['cycle code', { cycleCode: 'J28' }],
+  ])('a manifest whose %s was edited after reservation is refused before any lease or POST', async (_label, patch) => {
+    const h = setup();
+    Object.assign(h.manifest.values, patch);
+    await expect(h.advance()).rejects.toThrow(/planDigest/);
+    expect(h.calls.filter((call) => call.op === 'claimLease')).toHaveLength(0);
     expect(h.client.posts).toEqual([]);
   });
 

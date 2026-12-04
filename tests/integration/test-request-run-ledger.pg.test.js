@@ -483,6 +483,21 @@ describeIf('test_request_runs ledger (live Postgres proof)', () => {
       readback: { requestPersonId, matched: true }, outcome: 'verified',
     });
     expect(verified.readback).toMatchObject({ requestPersonId, matched: true });
+    // A cast reviewer suggestion under the same step, with the runner's exact receipt shapes.
+    const suggestionId = crypto.randomUUID();
+    const suggestion = await ledger.journalPlannedResource({
+      runId: run.runId, leaseToken: claim.leaseToken, leaseGeneration: claim.leaseGeneration,
+      step: 'attach_people', resourceKind: 'dataverse_reviewer_suggestion', system: 'dataverse',
+      plannedIdentity: { suggestionId, destinationPersonId: crypto.randomUUID(), requestId: plan.destinationRequestId },
+    });
+    expect((await ledger.recordResourceReadback({
+      resourceId: suggestion.resourceId, runId: run.runId, leaseToken: claim.leaseToken, leaseGeneration: claim.leaseGeneration,
+      readback: { createAttemptedAt: new Date().toISOString() }, outcome: 'dispatched',
+    })).outcome).toBe('dispatched');
+    expect((await ledger.recordResourceReadback({
+      resourceId: suggestion.resourceId, runId: run.runId, leaseToken: claim.leaseToken, leaseGeneration: claim.leaseGeneration,
+      readback: { suggestionId, matched: true }, outcome: 'recovered',
+    })).outcome).toBe('recovered');
     // The database refuses what the JS grammar refuses: a non-GUID requestPersonId.
     await expect(db.query(
       `UPDATE test_request_run_resources SET readback = $2::jsonb WHERE resource_id = $1::bigint`,
