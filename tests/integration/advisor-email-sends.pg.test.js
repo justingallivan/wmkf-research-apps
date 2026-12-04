@@ -155,6 +155,22 @@ const HASH = 'a'.repeat(64);
     expect((await store.getSend(second.operation_id)).state).toBe('activity_created');
   });
 
+  test('a preview prepared while another email went out is refused when it lists that email\'s proposals as new', async () => {
+    const rosterId = 97;
+    const link = await pickAndLink({ rosterId });
+    const first = await toSendRequested(sendInput({ rosterId, items: [{ linkId: link.linkId, section: 'new', position: 0 }] }));
+    await store.recordSent(first, { statecode: 1, statuscode: 3 });
+    // Its history was read before the first was confirmed, so it still calls the link new; it is stored afterwards.
+    const stale = await toActivity(sendInput({ rosterId, items: [{ linkId: link.linkId, section: 'new', position: 0 }] }));
+    const scope = { cycleCode: 'J27', listKind: 'ordinary', rosterId, ownerStaff: null };
+    expect((await store.getSentSince({ ...scope, operationId: stale.operation_id })).operation_id).toBe(first.operation_id);
+    expect(await store.recordSendRequested(stale)).toMatchObject({ row: null, conflict: 'sent_since', other: { operation_id: first.operation_id } });
+    // A follow-up that lists the same link as sent earlier is fine.
+    const followUp = await toActivity(sendInput({ rosterId, items: [{ linkId: link.linkId, section: 'earlier', position: 0 }] }));
+    expect(await store.getSentSince({ ...scope, operationId: followUp.operation_id })).toBeNull();
+    expect((await store.recordSendRequested(followUp)).row.state).toBe('send_requested');
+  });
+
   test('recordSent closes the lease; manual Mark as sent needs an expired lease and records who', async () => {
     const rosterId = 52;
     const sent = await store.recordSent(await toSendRequested(sendInput({ rosterId })), { statecode: 1, statuscode: 3 });

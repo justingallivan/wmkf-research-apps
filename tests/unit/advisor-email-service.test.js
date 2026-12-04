@@ -86,6 +86,9 @@ function emailLedger(world) {
   let tick = 0;
   const stamp = () => new Date(Date.UTC(2026, 11, 2, 0, 0, ++tick));
   const scopeOf = (r) => `${r.cycle_code}|${r.list_kind}|${r.roster_id}|${r.owner_staff || ''}`;
+  // A link this send lists as new was already in the other, confirmed send.
+  const newAlreadySent = (self, other) => (items.get(self.operation_id) || [])
+    .some((mine) => mine.section === 'new' && (items.get(other.operation_id) || []).some((theirs) => theirs.linkId === mine.linkId));
   const update = (attempt, guard, patch) => {
     const row = sends.get(attempt.operation_id);
     if (!row || row.lease_token !== attempt.lease_token || !guard(row)) return null;
@@ -127,7 +130,7 @@ function emailLedger(world) {
       const scope = `${cycleCode}|${listKind}|${rosterId}|${ownerStaff || ''}`;
       const self = sends.get(operationId);
       const row = [...sends.values()].find((r) => scopeOf(r) === scope && r.state === 'sent'
-        && r.operation_id !== operationId && r.sent_at > self.created_at);
+        && r.operation_id !== operationId && (r.sent_at > self.created_at || newAlreadySent(self, r)));
       return row ? { operation_id: row.operation_id, sent_at: row.sent_at } : null;
     }),
     listCycleSendState: jest.fn(async ({ cycleCode, ownerStaff }) => ({
@@ -155,7 +158,7 @@ function emailLedger(world) {
       const others = [...sends.values()].filter((r) => r !== row && scopeOf(r) === scopeOf(row));
       const pending = others.find((r) => r.state === 'send_requested');
       if (pending) return { row: null, conflict: 'unresolved', other: { ...pending } };
-      const later = others.find((r) => r.state === 'sent' && r.sent_at > row.created_at);
+      const later = others.find((r) => r.state === 'sent' && (r.sent_at > row.created_at || newAlreadySent(row, r)));
       if (later) return { row: null, conflict: 'sent_since', other: { ...later } };
       const updated = update(attempt, (r) => Boolean(r.dynamics_email_id), (r) => ({ state: 'send_requested', send_requested_at: r.send_requested_at || stamp() }));
       return { row: updated, conflict: null, other: null };
@@ -185,11 +188,12 @@ function dynamics() {
   const d = {
     emails,
     sendBehaviour: 'accept', // 'accept' | 'throw-unconfirmed' | 'throw-accepted'
-    createEmailActivity: jest.fn(async ({ subject, body, from, to, correlationKey }) => {
+    createEmailActivity: jest.fn(async ({ subject, body, from, to, correlationKey, actingUserSystemId }) => {
       const id = `eeeeeeee-eeee-4eee-8eee-${String(++n).padStart(12, '0')}`;
       emails.set(id, {
         activityid: id, subject, description: body, subcategory: correlationKey, statuscode: 1,
-        email_activity_parties: [{ participationtypemask: 1, addressused: from }, ...to.map((a) => ({ participationtypemask: 2, addressused: a }))],
+        email_activity_parties: [{ participationtypemask: 1, addressused: from, _partyid_value: actingUserSystemId },
+          ...to.map((a) => ({ participationtypemask: 2, addressused: a, _partyid_value: 'ffffffff-ffff-4fff-8fff-ffffffffffff' }))],
       });
       return id;
     }),
@@ -379,7 +383,12 @@ describe('send', () => {
     expect(dyn.sendEmail).toHaveBeenCalledTimes(1);
   });
 
-  test('a draft changed in Dynamics after the checks is never dispatched', async () => {
+  test.each([
+    ['a second To', (parties) => [...parties, { participationtypemask: 2, addressused: 'someone@else.org' }]],
+    ['a CC bound only by its lookup', (parties) => [...parties, { participationtypemask: 3, addressused: null, _partyid_value: 'abababab-abab-4bab-8bab-abababababab' }]],
+    ['a BCC with an empty address', (parties) => [...parties, { participationtypemask: 4, addressused: '' }]],
+    ['a sender bound to another user', (parties) => parties.map((p) => (p.participationtypemask === 1 ? { ...p, _partyid_value: 'abababab-abab-4bab-8bab-abababababab' } : p))],
+  ])('a draft changed in Dynamics after the checks (%s) is never dispatched', async (_label, change) => {
     const { world, ledger, dyn, deps } = setup();
     world.pick(REQ_A, 7);
     const preview = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
@@ -389,7 +398,7 @@ describe('send', () => {
       const renewed = await renew(attempt);
       dyn.getEmailActivity.mockImplementationOnce(async (id) => {
         const email = await read(id);
-        return { ...email, email_activity_parties: [...email.email_activity_parties, { participationtypemask: 2, addressused: 'someone@else.org' }] };
+        return { ...email, email_activity_parties: change(email.email_activity_parties) };
       });
       return renewed;
     });
@@ -401,6 +410,56 @@ describe('send', () => {
     const again = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
     await sendAdvisorEmail({ operationId: again.operationId, previewHash: again.previewHash, actor: CSO }, deps);
     expect(dyn.sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  function failFinalRead(ledger, dyn, error) {
+    const renew = ledger.renewSendLease.getMockImplementation();
+    ledger.renewSendLease.mockImplementationOnce(async (attempt) => {
+      const renewed = await renew(attempt);
+      dyn.getEmailActivity.mockImplementationOnce(async () => { throw error; });
+      return renewed;
+    });
+  }
+  const notFound = () => Object.assign(new Error('Not found'), { serviceName: 'dataverse', status: 404, dataverseCode: '0x80040217' });
+
+  test('a draft deleted before dispatch closes the send, so a new preview can go', async () => {
+    const { world, ledger, dyn, deps } = setup();
+    world.pick(REQ_A, 7);
+    const preview = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
+    failFinalRead(ledger, dyn, notFound());
+    await expect(sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps))
+      .rejects.toMatchObject({ code: 'advisor_email_draft_missing' });
+    expect(ledger.sends.get(preview.operationId).state).toBe('failed');
+    expect(dyn.sendEmail).not.toHaveBeenCalled();
+    const again = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
+    await sendAdvisorEmail({ operationId: again.operationId, previewHash: again.previewHash, actor: CSO }, deps);
+    expect(dyn.sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  test('a Dynamics read error before dispatch sends nothing and leaves the same preview sendable', async () => {
+    const { world, ledger, dyn, deps } = setup();
+    world.pick(REQ_A, 7);
+    const preview = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
+    failFinalRead(ledger, dyn, new Error('socket hang up'));
+    await expect(sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps))
+      .rejects.toMatchObject({ code: 'advisor_email_dynamics_unavailable', httpStatus: 503 });
+    expect(ledger.sends.get(preview.operationId).state).toBe('activity_created');
+    expect(dyn.sendEmail).not.toHaveBeenCalled();
+    const retry = await sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps);
+    expect(retry.send.state).toBe('sent');
+    expect(dyn.sendEmail).toHaveBeenCalledTimes(1);
+    expect(dyn.createEmailActivity).toHaveBeenCalledTimes(1);
+  });
+
+  test('a close that cannot be recorded is reported, not swallowed', async () => {
+    const { world, ledger, dyn, deps } = setup();
+    world.pick(REQ_A, 7);
+    const preview = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
+    failFinalRead(ledger, dyn, notFound());
+    ledger.recordTerminalFailure.mockResolvedValueOnce(null);
+    await expect(sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps))
+      .rejects.toMatchObject({ code: 'advisor_email_persist_failed' });
+    expect(dyn.sendEmail).not.toHaveBeenCalled();
   });
 
   test('only the preview reviewed, by the staff member who prepared it, may be sent', async () => {
