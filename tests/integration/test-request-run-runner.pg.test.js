@@ -38,10 +38,10 @@ if (/neon\.tech/i.test(TEST_URL) || (process.env.POSTGRES_URL && TEST_URL === pr
 const describeIf = TEST_URL ? describe : describe.skip;
 
 const MIGRATION_PATH = path.join(process.cwd(), 'lib/db/migrations/054_test_request_runs.sql');
-// 099 is the latest test_request_receipt_ok (098's J27 destinations plus the
+// 119 is the latest test_request_receipt_ok (098's J27 destinations plus the
 // combined Narrative-Bibliography name); it is a CREATE OR REPLACE, so it is
 // applied on every run (idempotent).
-const RECEIPT_MIGRATION_PATH = path.join(process.cwd(), 'lib/db/migrations/099_test_request_narrative_bibliography.sql');
+const RECEIPT_MIGRATION_PATH = path.join(process.cwd(), 'lib/db/migrations/119_test_request_j27_intake_files.sql');
 
 /** Fail loudly when the throwaway ledger schema predates the migration file (constraints are created only with the tables). */
 async function assertLedgerSchemaCurrent(db, migrationSql, receiptSql = migrationSql) {

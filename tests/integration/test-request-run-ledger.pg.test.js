@@ -31,8 +31,9 @@ const describeIf = TEST_URL ? describe : describe.skip;
 
 const MIGRATION_PATH = path.join(process.cwd(), 'lib/db/migrations/054_test_request_runs.sql');
 const SLOT_MIGRATION_PATH = path.join(process.cwd(), 'lib/db/migrations/058_test_request_cast_slot_bindings.sql');
-// 099 is the latest test_request_receipt_ok definition (combined Narrative-Bibliography name; 098 added the J27 destinations).
-const RECEIPT_MIGRATION_PATH = path.join(process.cwd(), 'lib/db/migrations/099_test_request_narrative_bibliography.sql');
+// 119 is the latest test_request_receipt_ok definition (J27 intake names; 099 added the
+// combined Narrative-Bibliography name; 098 added the J27 destinations).
+const RECEIPT_MIGRATION_PATH = path.join(process.cwd(), 'lib/db/migrations/119_test_request_j27_intake_files.sql');
 
 /** Fail loudly when the throwaway ledger schema predates the migration file (constraints are created only with the tables). */
 async function assertLedgerSchemaCurrent(db, migrationSql, receiptSql = migrationSql) {
@@ -813,6 +814,41 @@ describeIf('test_request_runs ledger (live Postgres proof)', () => {
       { filename: 'narrative-bibliography_1000400.pdf' },
       { filename: 'Narrative-Bibliography-Extra_1000400.pdf' },
       { filename: 'Narrative_Bibliography_1000400.pdf' },
+    ];
+    for (const receipt of rejected) {
+      expect(() => assertLedgerReceipt(receipt, 'fixture')).toThrow();
+      const { rows } = await db.query(`SELECT test_request_receipt_ok($1::jsonb) AS ok`, [JSON.stringify(receipt)]);
+      expect(rows[0].ok).toBe(false);
+    }
+  });
+
+  it('119: the J27 intake names are accepted, and look-alikes rejected, identically by JS and SQL', async () => {
+    const root = '1000400_5D54ABC57F744D23B4BE39599147E674';
+    const accepted = [
+      { filename: 'TEST_Staff-Version_1000400.pdf', folder: root },
+      { name: 'Biosketches_1000400.pdf', folder: `${root}/Submission-Documents` },
+      { filename: 'Other-Support_1000400.pdf' },
+      { filename: 'Collaboration-Letters_1000400.pdf' },
+      { filename: 'Graphical-Abstract_1000400.png' },
+      { filename: 'Graphical-Abstract_1000400.jpg' },
+      { filename: 'Graphical-Abstract_1000400.jpeg' },
+      { filename: 'Proposal_1000400.pdf', folder: `${root}/Reviewer Materials` },
+    ];
+    for (const receipt of accepted) {
+      expect(assertLedgerReceipt(receipt, 'fixture')).toBe(receipt);
+      const { rows } = await db.query(`SELECT test_request_receipt_ok($1::jsonb) AS ok`, [JSON.stringify(receipt)]);
+      expect(rows[0].ok).toBe(true);
+    }
+    const rejected = [
+      { filename: 'Staff-Version_1000400.pdf' },
+      { filename: 'Test 1_Biochemistry_Staff-Version_1000400.pdf' },
+      { filename: 'TEST_Staff-Version_1000400.docx' },
+      { filename: 'Graphical-Abstract_1000400.gif' },
+      { filename: 'Graphical-Abstract_1000400.PNG' },
+      { filename: 'Graphical-Abstract_1000400.pdf' },
+      { filename: 'Other-Support_1000400.docx' },
+      { filename: 'Front-Matter_1000400.pdf' },
+      { filename: 'Biosketches_.pdf' },
     ];
     for (const receipt of rejected) {
       expect(() => assertLedgerReceipt(receipt, 'fixture')).toThrow();
