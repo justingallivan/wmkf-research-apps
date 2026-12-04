@@ -22,6 +22,7 @@ import {
   createProposalList,
   getAdvisorPicks,
   getAdvisorPickCollation,
+  getAdvisorEmailOverview,
   getProposalListDetail,
   readPickedRequests,
   getProposalListOverview,
@@ -583,6 +584,99 @@ describe('advisor pick collation', () => {
   });
 });
 
+describe('advisor email overview (all kinds, display only)', () => {
+  const REQ_TEST = '55555555-5555-4555-8555-555555555555';
+  const REQ_ODD = '77777777-7777-4777-8777-777777777777';
+  const RUN = '66666666-6666-4666-8666-666666666666';
+  const CSO = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const request = (id, number, extra = {}) => ({
+    akoya_requestid: id, akoya_requestnum: number, akoya_title: `Title ${number}`,
+    _akoya_applicantid_value_formatted: `Inst ${number}`, wmkf_GrantCycle: { wmkf_cyclecode: 'J27' },
+    wmkf_istestrequest: false, wmkf_testcreationrunid: null, ...extra,
+  });
+  const link = (kind, rosterId, requestId, extra = {}) => ({
+    id: `${kind}-${rosterId}-${requestId}`, list_kind: kind, roster_id: rosterId, request_id: requestId, picked_at: NOW,
+    expires_at: computeProposalListExpiry('2027-06-09'), pick_live: true, last_sent_at: null, has_items: true, ...extra,
+  });
+  const ENV = process.env.TEST_REQUEST_ISOLATION;
+  beforeEach(() => { process.env.TEST_REQUEST_ISOLATION = 'on'; });
+  afterEach(() => { if (ENV === undefined) delete process.env.TEST_REQUEST_ISOLATION; else process.env.TEST_REQUEST_ISOLATION = ENV; });
+
+  function overviewDeps({ isolationOn = true, cso = CSO, sendState } = {}) {
+    const made = makeDeps({
+      readRequests: jest.fn(async () => [
+        request(REQ_A, 1001),
+        request(REQ_TEST, 1099, { wmkf_istestrequest: true, wmkf_testcreationrunid: RUN }),
+        (() => { const { wmkf_istestrequest, ...rest } = request(REQ_ODD, 1050); return rest; })(),
+      ]),
+      isolationOn: () => isolationOn,
+      getCsoSystemUserId: jest.fn(async () => cso),
+      emailState: jest.fn(async () => sendState || { links: [], unresolved: [], lastSent: [] }),
+      now: () => NOW,
+    });
+    return made;
+  }
+
+  test('one list with every kind labelled, institution shown, and per-kind counts', async () => {
+    const sendState = {
+      links: [link('ordinary', 7, REQ_A, { last_sent_at: new Date('2026-12-05T00:00:00Z') })],
+      unresolved: [],
+      lastSent: [{ roster_id: 7, list_kind: 'ordinary', sent_at: new Date('2026-12-05T00:00:00Z') }],
+    };
+    const { deps } = overviewDeps({ sendState });
+    for (const id of [REQ_A, REQ_TEST, REQ_ODD]) await deps.store.setPick(id, 7, true);
+    const result = await getAdvisorEmailOverview({ cycleCode: 'J27', actor: ACTOR }, deps);
+    const [advisor] = result.advisors;
+    expect(advisor.proposals.map((p) => [p.requestNumber, p.kind, p.institution, p.status])).toEqual([
+      ['1001', 'ordinary', 'Inst 1001', 'sent'],
+      ['1050', 'unclassified', 'Inst 1050', 'unclassified'],
+      ['1099', 'test', 'Inst 1099', 'new'],
+    ]);
+    expect(advisor.ordinary).toMatchObject({ total: 1, newCount: 0, lastSentAt: '2026-12-05T00:00:00.000Z' });
+    expect(advisor.test).toMatchObject({ total: 1, newCount: 1, lastSentAt: null });
+    expect(deps.emailState).toHaveBeenCalledWith({ cycleCode: 'J27', ownerStaff: ACTOR.systemUserId });
+    expect(result).toMatchObject({ csoAssigned: true, actorIsCso: false, isolationOn: true, boardPassed: false });
+  });
+
+  test('with isolation off nothing is labelled test', async () => {
+    const { deps } = overviewDeps({ isolationOn: false });
+    for (const id of [REQ_A, REQ_TEST, REQ_ODD]) await deps.store.setPick(id, 7, true);
+    const result = await getAdvisorEmailOverview({ cycleCode: 'J27', actor: ACTOR }, deps);
+    expect(result.advisors[0].proposals.every((p) => p.kind === 'ordinary')).toBe(true);
+  });
+
+  test('the CSO is recognised case-insensitively; an unreadable setting means nobody may send', async () => {
+    const { deps } = overviewDeps({ cso: ACTOR.systemUserId.toUpperCase() });
+    expect((await getAdvisorEmailOverview({ cycleCode: 'J27', actor: ACTOR }, deps)).actorIsCso).toBe(true);
+    deps.getCsoSystemUserId.mockRejectedValue(new Error('board_settings_corrupt'));
+    const failed = await getAdvisorEmailOverview({ cycleCode: 'J27', actor: ACTOR }, deps);
+    expect(failed).toMatchObject({ actorIsCso: false, csoAssigned: false, csoUnavailable: true });
+  });
+
+  test('a passed Board meeting closes every proposal', async () => {
+    const { deps } = overviewDeps();
+    deps.now = () => new Date('2027-07-01T00:00:00Z');
+    await deps.store.setPick(REQ_A, 7, true);
+    const result = await getAdvisorEmailOverview({ cycleCode: 'J27', actor: ACTOR }, deps);
+    expect(result.boardPassed).toBe(true);
+    expect(result.advisors[0].proposals[0].status).toBe('closed');
+  });
+
+  test('an unresolved send is reported per advisor and kind', async () => {
+    const op = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const { deps } = overviewDeps({ sendState: { links: [], lastSent: [], unresolved: [{ operation_id: op, list_kind: 'ordinary', roster_id: 7, send_requested_at: NOW }] } });
+    await deps.store.setPick(REQ_A, 7, true);
+    const result = await getAdvisorEmailOverview({ cycleCode: 'J27', actor: ACTOR }, deps);
+    expect(result.advisors[0].ordinary.unresolved).toEqual({ operationId: op, sendRequestedAt: NOW.toISOString() });
+    expect(result.advisors[0].test.unresolved).toBeNull();
+  });
+
+  test('needs a staff identity', async () => {
+    const { deps } = overviewDeps();
+    await expect(getAdvisorEmailOverview({ cycleCode: 'J27', actor: {} }, deps)).rejects.toMatchObject({ httpStatus: 403 });
+  });
+});
+
 describe('readPickedRequests', () => {
   test('reads in chunks of 50 with the cycle expanded, and refuses a short read', async () => {
     const ids = Array.from({ length: 51 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
@@ -592,6 +686,7 @@ describe('readPickedRequests', () => {
     const [, options] = mockFindByIds.mock.calls[0];
     expect(options.select).toContain('akoya_requestnum');
     expect(options.select).toContain('wmkf_phaseistatus');
+    expect(options.select).toContain('_akoya_applicantid_value');
     expect(options.expand).toBeTruthy();
     mockFindByIds.mockResolvedValueOnce({ records: [], hasMore: true });
     await expect(readPickedRequests(ids.slice(0, 1))).rejects.toMatchObject({ httpStatus: 502 });
