@@ -524,7 +524,7 @@ describe('advisor pick collation', () => {
     }
     const result = await getAdvisorPickCollation({ cycleCode: 'j27' }, deps);
     const ticked = { pickedBy: 'Staff Person', pickedAt: NOW.toISOString() };
-    const a = { requestId: REQ_A, requestNumber: '1001', title: 'Title 1001', phaseIStatus: 'Scored', ...ticked };
+    const a = { requestId: REQ_A, requestNumber: '1001', title: 'Title 1001', institution: null, phaseIStatus: 'Scored', ...ticked };
     expect(result.cycleCode).toBe('J27');
     expect(result.picksHidden).toBe(1);
     expect(result.advisors.map((g) => [g.name, g.roleType, g.email, g.proposals.map((p) => p.requestNumber)])).toEqual([
