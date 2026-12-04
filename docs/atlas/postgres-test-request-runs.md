@@ -237,6 +237,19 @@ the B4 plan forbids pointing that runner at them (cast plan, *Order* 6, §6).
   The baseline is never changed and neither URL enters the ledger. All other
   account, contact, result and rollup checks remain mandatory. The admin form
   supplies no such evidence, so its recheck may still refuse these replacements.
+  **[Built 2026-12-04 on `claude/factory-verify-fixes`; not merged]** Baseline
+  version 2: every new run journals the same resource with `kind`
+  `foundation_transition_v2` (no schema change; the receipt grammar accepts it).
+  Its projection digest reads the GoVerify PDF link as empty, "a generated
+  GoVerify link" (either the `GOverifyUpdate_<timestamp>.pdf` shape or the
+  vendor's newer `GOverify_<hex>.pdf` shape, seen 2026-12-04 on run
+  `2d72cf2c-c1ea-5e82-999b-cbdab63003ba`, Request 1003680) or its raw value. So
+  a vendor refresh that swaps one generated link for another passes with no
+  prior-link evidence; a first generated link needs the trigger to move inside
+  the run window; any other change, including a cleared link or one on another
+  host or path, still fails. What it gives up: a generated-to-generated swap
+  passes without proof that the trigger fired. Version 1 runs keep the rule
+  above, and a repeated `fence_source` re-captures in the recorded version.
 
 ## Second writer: the deployed admin form (2026-10-02)
 
