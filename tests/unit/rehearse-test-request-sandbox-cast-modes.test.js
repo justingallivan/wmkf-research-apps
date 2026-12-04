@@ -17,13 +17,16 @@ const argv = (...args) => ['node', 'rehearse-test-request-sandbox.mjs', ...args]
 const castArgs = [
   '--create-cast', '--cast-pi=pi@example.test', '--cast-liaison=liaison@example.test', '--cast-reviewer=reviewer@example.test',
   '--cast-org-leader=orgleader@example.test', '--cast-research-leader=researchleader@example.test',
+  // Four more test reviewers (2026-12-04): every create names all nine members.
+  ...[2, 3, 4, 5].map((n) => `--cast-reviewer-${n}=reviewer${n}@example.test`),
 ];
 
 describe('cast mode parsing', () => {
-  test('accepts --create-cast with five addresses on production, and --bind-reviewer with a run ID', () => {
+  test('accepts --create-cast with nine addresses on production, and --bind-reviewer with a run ID', () => {
     expect(parseArgs(argv('--target=production', ...castArgs, '--confirm'))).toMatchObject({
       createCast: true, castPi: 'pi@example.test', castLiaison: 'liaison@example.test', castReviewer: 'reviewer@example.test',
       castOrgLeader: 'orgleader@example.test', castResearchLeader: 'researchleader@example.test', confirm: true,
+      castReviewer2: 'reviewer2@example.test', castReviewer3: 'reviewer3@example.test', castReviewer4: 'reviewer4@example.test', castReviewer5: 'reviewer5@example.test',
     });
     expect(parseArgs(argv('--target=production', `--bind-reviewer=${RUN}`)).bindReviewer).toBe(RUN);
     expect(parseArgs(argv('--target=production', `--bind-reviewer-slot=${RUN}`))).toMatchObject({
@@ -37,6 +40,8 @@ describe('cast mode parsing', () => {
     ['a sandbox target', [...castArgs]],
     ['a missing address', ['--target=production', '--create-cast', '--cast-pi=pi@example.test', '--cast-liaison=liaison@example.test']],
     ['a missing Research Leader address', ['--target=production', ...castArgs.filter((a) => !a.startsWith('--cast-research-leader='))]],
+    ['a missing fifth reviewer address', ['--target=production', ...castArgs.filter((a) => !a.startsWith('--cast-reviewer-5='))]],
+    ['a reviewer address without --create-cast', ['--target=production', '--cast-reviewer-3=reviewer3@example.test']],
     ['--confirm without --create-cast', ['--target=production', `--bind-reviewer=${RUN}`, '--confirm']],
     ['a cast address without --create-cast', ['--target=production', '--cast-pi=pi@example.test']],
     ['a non-GUID run', ['--target=production', '--bind-reviewer=1003302']],
@@ -59,6 +64,7 @@ describe('--create-cast plan-only', () => {
   const args = {
     createCast: true, castPi: 'pi@example.test', castLiaison: 'liaison@example.test', castReviewer: 'reviewer@example.test',
     castOrgLeader: 'orgleader@example.test', castResearchLeader: 'researchleader@example.test', confirm: false,
+    castReviewer2: 'reviewer2@example.test', castReviewer3: 'reviewer3@example.test', castReviewer4: 'reviewer4@example.test', castReviewer5: 'reviewer5@example.test',
   };
   const ledgerUrl = 'postgres://nobody@127.0.0.1:1/unused';
 
@@ -66,13 +72,13 @@ describe('--create-cast plan-only', () => {
 
   test('reads the allowlist from the target org, prints the plan, and writes nothing', async () => {
     const log = jest.spyOn(console, 'log').mockImplementation(() => {});
-    const client = clientWith(JSON.stringify({ addresses: ['pi@example.test', 'liaison@example.test', 'reviewer@example.test', 'orgleader@example.test', 'researchleader@example.test'] }));
+    const client = clientWith(JSON.stringify({ addresses: ['pi@example.test', 'liaison@example.test', 'reviewer@example.test', 'orgleader@example.test', 'researchleader@example.test', ...[2, 3, 4, 5].map((n) => `reviewer${n}@example.test`)] }));
     await runCastMode(client, args, ledgerUrl);
     expect(client.get.mock.calls[0][0]).toMatch(/^\/wmkf_appsystemsettings\?/);
     expect(client.post).not.toHaveBeenCalled();
     const out = JSON.parse(log.mock.calls[0][0]);
     expect(out.mode).toBe('CAST_PLAN_ONLY');
-    expect(out.members.map((m) => m.role)).toEqual(['pi', 'liaison', 'suggested_reviewer', 'org_leader', 'research_leader']);
+    expect(out.members.map((m) => m.role)).toEqual(['pi', 'liaison', 'suggested_reviewer', 'org_leader', 'research_leader', 'suggested_reviewer_2', 'suggested_reviewer_3', 'suggested_reviewer_4', 'suggested_reviewer_5']);
     expect(JSON.stringify(out)).not.toMatch(/example\.test/);
   });
 

@@ -9,8 +9,9 @@
 import crypto from 'node:crypto';
 import { jest } from '@jest/globals';
 import {
-  advanceRun, nextStepFor, recipeIncludesStep, recipeLeaseSeconds, recordFoundationTransitionBaseline, RECIPE_STEP_ORDER,
+  advanceRun, nextStepFor, recipeIncludesStep, recipeLeaseSeconds, recordFoundationTransitionBaseline, recordedStepPositionOk, RECIPE_STEP_ORDER, verifyPeopleRows,
 } from '../../lib/services/test-requests/run-runner.js';
+import { fenceProductionClient } from '../../lib/services/test-requests/production-write-fence.js';
 import {
   bundleSourceOf, compileBody, computeRunPlanDigest, MANIFEST_V4, runPreflight, sha256,
 } from '../../lib/services/test-requests/basic-clone-steps.js';
@@ -18,7 +19,7 @@ import { captureFoundationBaseline } from '../../lib/services/test-requests/foun
 import { assertLedgerReceipt, reviewerAddressSha256 } from '../../lib/services/test-requests/run-ledger.js';
 import { reviewFileCopyPolicyDigest } from '../../lib/services/test-requests/review-file-copy.js';
 import { buildSourceBundle } from '../../lib/services/test-requests/source-bundle.js';
-import { SANDBOX_REHEARSAL_COPY_POLICY, copyPolicyDigest } from '../../lib/services/test-requests/bundle-file-copy.js';
+import { COPY_POLICY_2026_09_23, SANDBOX_REHEARSAL_COPY_POLICY, copyPolicyDigest } from '../../lib/services/test-requests/bundle-file-copy.js';
 import { XLSX_MIME, buildXlsxCopyFixtures } from '../helpers/minimal-xlsx-package.js';
 
 const RUN_ID = '11111111-1111-4111-8111-111111111111';
@@ -185,6 +186,9 @@ const FIXTURE_BODY_HASH = sha256(FIXTURE_CREATE_BODY);
 
 function baseRun(overrides = {}) {
   return {
+    // The runner checks the reserved plan digest of every run not under the
+    // 2026-09-23 copy policy (2026-12-03).
+    planDigest: computeRunPlanDigest({ manifest: baseManifest() }),
     runId: RUN_ID,
     recipe: 'basic',
     status: 'prepared',
@@ -320,9 +324,9 @@ describe('advanceRun: needs_attention on a thrown step', () => {
   });
 
   test('a bundle containing purpose text never appears in any ledger call argument', async () => {
-    const bundle = { source: { request: { akoya_purpose: 'CONFIDENTIAL GRANT PURPOSE TEXT' } } };
-    const { ledger, calls } = createFakeLedger(baseRun({ bundleSha256: sha256(bundle) }));
+    const bundle = { source: { request: { akoya_purpose: 'CONFIDENTIAL GRANT PURPOSE TEXT' } }, intakeFields: { wmkf_ai_teaminfo: 'CONFIDENTIAL TEAM TEXT' } };
     const manifest = baseManifest({ source: { requestId: SOURCE_ID, revision: 'rev-1', requestType: 100000000, bundleSha256: sha256(bundle) } });
+    const { ledger, calls } = createFakeLedger(baseRun({ bundleSha256: sha256(bundle), planDigest: computeRunPlanDigest({ manifest }) }));
     const client = { get: jest.fn(async () => { throw new Error('boom'); }) };
     await advanceRun({
       runId: RUN_ID, ledger, manifest, bundle,
@@ -330,6 +334,7 @@ describe('advanceRun: needs_attention on a thrown step', () => {
     });
     const serialized = JSON.stringify(calls);
     expect(serialized).not.toContain('CONFIDENTIAL GRANT PURPOSE TEXT');
+    expect(serialized).not.toContain('CONFIDENTIAL TEAM TEXT');
   });
 });
 
@@ -350,14 +355,15 @@ describe('advanceRun: create_request dispatch-time checks (MVP slice 1, Codex)',
   });
 
   test('a program director disabled after fence_source stops the production create before any other call', async () => {
-    const run = baseRun({
-      currentStep: 'create_request', stepIndex: 1, destinationEnvironment: 'production', destinationDataverseHost: 'wmkf.crm.dynamics.com',
-    });
-    const { ledger } = createFakeLedger(run);
     const manifest = baseManifest({
       target: PROD, targetEnvironment: 'production',
       values: { ...baseManifest().values, programDirectorId: PD_ID, grantProgramId: ORG_ID },
     });
+    const run = baseRun({
+      currentStep: 'create_request', stepIndex: 1, destinationEnvironment: 'production', destinationDataverseHost: 'wmkf.crm.dynamics.com',
+      planDigest: computeRunPlanDigest({ manifest }),
+    });
+    const { ledger } = createFakeLedger(run);
     const get = jest.fn(async (requestPath) => {
       if (requestPath.startsWith(`/systemusers(${PD_ID})`)) {
         return ok({ systemuserid: PD_ID, fullname: 'Staff', isdisabled: true, accessmode: 0, internalemailaddress: 'pd@wmkeck.org' });
@@ -431,7 +437,7 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
     };
   }
 
-  async function runProductionCreate({ body, liveSourceVersion = 42, castMembers = VERIFIED_CAST, castContactState = 0, castDrift = {}, applicantAbstract, step = 'create_request' }) {
+  async function runProductionCreate({ body, liveSourceVersion = 42, castMembers = VERIFIED_CAST, castContactState = 0, castDrift = {}, applicantAbstract, intakeFields, step = 'create_request' }) {
     const sourceRow = {
       akoya_requestid: SOURCE_ID, akoya_requestnum: '1003222', akoya_requesttype: 100000000, akoya_purpose: 'Synthetic purpose',
       akoya_request: 5000, akoya_fiscalyear: 'December 2026', wmkf_meetingdate: '2026-12-01', versionnumber: 42,
@@ -441,9 +447,20 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       sourceRow,
       documents: [], dataverseHost: 'wmkf.crm.dynamics.com', exportedAt: new Date(), reviewers: [],
       ...(applicantAbstract === undefined ? {} : { applicantAbstract }),
+      ...(intakeFields === undefined ? {} : { intakeFields }),
     });
     const postWithOptions = jest.fn();
-    const client = productionClient(postWithOptions, liveSourceVersion, null, castContactState, castDrift);
+    // The target's intake metadata (2026-12-03): one Memo column, wmkf_layabstract.
+    const intakeRoutes = intakeFields === undefined ? null : (requestPath) => {
+      if (requestPath.includes("LogicalName eq 'wmkf_excludedreviewers'")) {
+        return { ok: true, status: 200, body: { value: [{ LogicalName: 'wmkf_layabstract', AttributeType: 'Memo', IsValidForCreate: true }] } };
+      }
+      if (requestPath.includes("Attributes(LogicalName='wmkf_layabstract')/Microsoft.Dynamics.CRM.MemoAttributeMetadata?$select=MaxLength")) {
+        return { ok: true, status: 200, body: { MaxLength: 10000 } };
+      }
+      return null;
+    };
+    const client = productionClient(postWithOptions, liveSourceVersion, intakeRoutes, castContactState, castDrift);
     process.env.DYNAMICS_CLIENT_ID = APP_USER_ID.replace(/./, '0');
     const values = {
       ...baseManifest().values, testLabel: 'TEST: fence fixture', fiscalYear: 'December 2026',
@@ -451,15 +468,10 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       piContactId: PI_ID, liaisonContactId: LIAISON_ID, researchLeaderContactId: RESEARCH_LEADER_ID,
     };
     if (applicantAbstract !== undefined && body === undefined) {
-      const preflight = await runPreflight(client, fakeGraph(), () => ({ registered: true, key: 'akoyago-shared', siteUrl: 'https://example.sharepoint.com/sites/akoyago' }));
-      body = compileBody(preflight, values, bundle.source.request, bundle.abstract);
+      const preflight = await runPreflight(client, fakeGraph(), () => ({ registered: true, key: 'akoyago-shared', siteUrl: 'https://example.sharepoint.com/sites/akoyago' }),
+        { intake: intakeFields === undefined ? [] : Object.keys(bundle.intakeFields) });
+      body = compileBody(preflight, values, bundle.source.request, bundle.abstract, bundle.intakeFields);
     }
-    const run = baseRun({
-      currentStep: step, stepIndex: step === 'fence_source' ? 0 : 1, createBodySha256: sha256(body), bundleSha256: sha256(bundle),
-      copyPolicyDigest: copyPolicyDigest(), sourceRevision: bundle.source.request.revision,
-      destinationEnvironment: 'production', destinationDataverseHost: 'wmkf.crm.dynamics.com',
-    });
-    const { ledger } = createFakeLedger(run, { castMembers });
     const manifest = baseManifest({
       target: PROD, targetEnvironment: 'production', createBody: body, createBodySha256: sha256(body), bundle,
       source: {
@@ -469,6 +481,13 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       copyPolicy: { version: SANDBOX_REHEARSAL_COPY_POLICY.version, digest: copyPolicyDigest() },
       values,
     });
+    const run = baseRun({
+      currentStep: step, stepIndex: step === 'fence_source' ? 0 : 1, createBodySha256: sha256(body), bundleSha256: sha256(bundle),
+      copyPolicyDigest: copyPolicyDigest(), sourceRevision: bundle.source.request.revision,
+      destinationEnvironment: 'production', destinationDataverseHost: 'wmkf.crm.dynamics.com',
+      planDigest: computeRunPlanDigest({ manifest }),
+    });
+    const { ledger } = createFakeLedger(run, { castMembers });
     process.env.DYNAMICS_CLIENT_ID = APP_USER_ID.replace(/./, '0');
     const result = await advanceRun({
       runId: RUN_ID, ledger, manifest, bundle,
@@ -512,6 +531,33 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
     expect(result.errorMessage).toMatch(/Foundation account read returned a different row/);
     expect(result.outcome).toBe('needs_attention');
     expect(postWithOptions).not.toHaveBeenCalled();
+  });
+
+  // 2026-12-03: a bundle with intake fields compiles them into the body, and
+  // fence_source's fresh rebuild (with the target's intake metadata) matches.
+  test('v5 fence_source recompiles the copied intake fields into the create body before advancing', async () => {
+    const { result, postWithOptions, body } = await runProductionCreate({
+      applicantAbstract: 'Applicant source abstract', intakeFields: { wmkf_layabstract: 'Executive summary', wmkf_ai_pdscores: '{}' }, step: 'fence_source',
+    });
+    expect(body.wmkf_layabstract).toBe('Executive summary');
+    expect(body).not.toHaveProperty('wmkf_ai_pdscores'); // the target lacks the column
+    expect(result.errorMessage).toMatch(/Foundation account read returned a different row/);
+    expect(result.errorMessage).not.toMatch(/reproduce manifest body/);
+    expect(postWithOptions).not.toHaveBeenCalled();
+  });
+
+  test('create_request POSTs a body carrying intake fields and the discipline bind through the fence', async () => {
+    const intakeBody = {
+      ...legitBody,
+      'wmkf_ProjectLeader@odata.bind': `/contacts(${PI_ID})`,
+      'akoya_primarycontactid@odata.bind': `/contacts(${LIAISON_ID})`,
+      'wmkf_ResearchLeader@odata.bind': `/contacts(${RESEARCH_LEADER_ID})`,
+      wmkf_layabstract: '<p>Summary</p>', wmkf_ai_injectionflag: false, wmkf_numberofyearsoffunding: 3,
+      'wmkf_ProgramAreaServed@odata.bind': '/wmkf_programlevel3s(7c7c7c7c-7c7c-4c7c-8c7c-7c7c7c7c7c7c)',
+    };
+    const { postWithOptions } = await runProductionCreate({ body: intakeBody });
+    expect(postWithOptions).toHaveBeenCalledTimes(1);
+    expect(postWithOptions.mock.calls[0][1]).toEqual(intakeBody);
   });
 
   describe('cast PI and Liaison (slice B)', () => {
@@ -595,7 +641,7 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       wmkf_programdirector: 'Lookup', wmkf_grantprogram: 'Lookup', wmkf_projectleader: 'Lookup', akoya_primarycontactid: 'Lookup', wmkf_researchleader: 'Lookup',
     };
 
-    function fixture({ step, account, requestRow = null, documents = [], expectedFiles = 0 }) {
+    function fixture({ step, account, requestRow = null, documents = [], expectedFiles = 0, policy = SANDBOX_REHEARSAL_COPY_POLICY }) {
       const bundle = buildSourceBundle({
         sourceRow: {
           akoya_requestid: SOURCE_ID, akoya_requestnum: '1003222', akoya_requesttype: 100000000, akoya_purpose: 'Synthetic purpose',
@@ -632,7 +678,7 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
           requestId: SOURCE_ID, revision: bundle.source.request.revision, requestType: 100000000, bundleSha256: sha256(bundle),
           dataverseHost: bundle.source.dataverseHost, exportedAt: bundle.exportedAt, requestNumber: '1003222',
         },
-        copyPolicy: { version: SANDBOX_REHEARSAL_COPY_POLICY.version, digest: copyPolicyDigest() },
+        copyPolicy: { version: policy.version, digest: copyPolicyDigest(policy) },
         values: {
           ...baseManifest().values, programDirectorId: PD_ID, grantProgramId: PROGRAM_ID, testLabel: 'TEST fixture', fiscalYear: 'December 2026',
           piContactId: PI_ID, liaisonContactId: LIAISON_ID, researchLeaderContactId: RESEARCH_LEADER_ID,
@@ -641,8 +687,9 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       });
       const run = baseRun({
         currentStep: step, stepIndex: RECIPE_STEP_ORDER.basic.indexOf(step), bundleSha256: sha256(bundle),
-        copyPolicyDigest: copyPolicyDigest(), sourceRevision: bundle.source.request.revision,
+        copyPolicyDigest: copyPolicyDigest(policy), sourceRevision: bundle.source.request.revision,
         destinationEnvironment: 'production', destinationDataverseHost: 'wmkf.crm.dynamics.com',
+        planDigest: computeRunPlanDigest({ manifest }),
       });
       return { client, manifest, run, bundle };
     }
@@ -681,6 +728,7 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       setup.manifest.createBody = body;
       setup.manifest.createBodySha256 = sha256(body);
       setup.run.createBodySha256 = sha256(body);
+      setup.run.planDigest = computeRunPlanDigest({ manifest: setup.manifest });
       const { ledger, getResources, getRun } = createFakeLedger(setup.run);
       const result = await advance(setup, ledger);
       expect(result.errorMessage).toBeUndefined();
@@ -775,6 +823,27 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       expect(() => assertLedgerReceipt(outcomeRow.readback)).not.toThrow();
     });
 
+    // 2026-12-03: verify reads the copied intake fields back and compares them exactly.
+    test.each([
+      ['passes when the copied intake field reads back as sent', 'Executive summary', null],
+      ['fails naming the intake field that did not read back as sent', 'Edited summary', /intake field wmkf_layabstract mismatch/],
+    ])('verify %s', async (_label, readBack, failure) => {
+      process.env.DYNAMICS_CLIENT_ID = APP_USER_ID.replace(/./, '0');
+      const after = foundation({ versionnumber: 140, akoya_goverifytrigger: nowIso(-30_000), akoya_dexempt: nowIso().slice(0, 10), akoya_countofrequests: 11 });
+      const setup = verifyFixture(after, { wmkf_layabstract: readBack });
+      setup.manifest.createBody = { ...setup.manifest.createBody, wmkf_layabstract: 'Executive summary' };
+      const { ledger } = createFakeLedger(setup.run);
+      await ledger.journalPlannedResource({ step: 'fence_source', resourceKind: 'foundation_transition', system: 'dataverse', plannedIdentity: baselineFor(foundation()) });
+      const result = await advance(setup, ledger);
+      if (failure) {
+        expect(result.outcome).toBe('needs_attention');
+        expect(result.errorMessage).toMatch(failure);
+      } else {
+        expect(result.errorMessage).toBeUndefined();
+        expect(result.outcome).toBe('ready');
+      }
+    });
+
     test('verify propagates exact prior-PDF evidence and retains its baseline', async () => {
       process.env.DYNAMICS_CLIENT_ID = APP_USER_ID.replace(/./, '0');
       const prior = 'https://appriver3651007194.sharepoint.com/sites/akoyaGO/akoya_goverify/GOverify_847325CFE3C0F111AAAF000D3A361C1F/GOverifyUpdate_20260927180115945.pdf';
@@ -850,17 +919,20 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
 
       beforeAll(async () => { xlsx = await buildXlsxCopyFixtures(); });
 
-      function xlsxFixture(step, mimeType = XLSX_MIME, sourceBytes = xlsx.source) {
+      // A PDF stands in as the Project Budget PDF: since 2026-12-03 a document's
+      // MIME type must match its kind (file-plan.js KIND_MIME_TYPES).
+      const nameFor = (mimeType) => (mimeType === 'application/pdf' ? 'ProjectBudget.pdf' : SHEET_NAME);
+      function xlsxFixture(step, mimeType = XLSX_MIME, sourceBytes = xlsx.source, policy = SANDBOX_REHEARSAL_COPY_POLICY) {
         const document = {
-          id: 'inv-xlsx', kind: 'projectBudgetSpreadsheet', library: 'akoya_request', folder: '1003222_E43AE6EA/Phase I', name: SHEET_NAME,
+          id: 'inv-xlsx', kind: mimeType === 'application/pdf' ? 'projectBudget' : 'projectBudgetSpreadsheet', library: 'akoya_request', folder: '1003222_E43AE6EA/Phase I', name: nameFor(mimeType),
           driveId: SNAPSHOT_DRIVE, graphItemId: SOURCE_ITEM, sharePointSite: SITE, size: sourceBytes.length, mimeType,
           eTag: '"src"', versionId: '1.0', contentHash: sha(sourceBytes),
         };
-        const options = { documents: [document], expectedFiles: 1 };
+        const options = { documents: [document], expectedFiles: 1, policy };
         const setup = step === 'verify'
           ? verifyFixture(foundationAfter(), {}, options)
           : fixture({
-            step, account: () => foundation(), documents: options.documents, expectedFiles: 1,
+            step, account: () => foundation(), documents: options.documents, expectedFiles: 1, policy,
             requestRow: { akoya_requestid: REQUEST_ID, akoya_requestnum: REQUEST_NUMBER, wmkf_meetingdate: '2026-12-01', _akoya_applicantid_value: ORG_ID },
           });
         setup.run.expectedGraphDriveId = DRIVE;
@@ -878,7 +950,7 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
           getDriveId: async () => DRIVE,
           configuredSharePointTarget: () => ({ ...SITE, registered: true }),
           getFileMetadataById: async (driveId, itemId) => (itemId === SOURCE_ITEM
-            ? { id: SOURCE_ITEM, name: SHEET_NAME, size: sourceBytes.length, mimeType, eTag: '"src"', versionId: '1.0' }
+            ? { id: SOURCE_ITEM, name: nameFor(mimeType), size: sourceBytes.length, mimeType, eTag: '"src"', versionId: '1.0' }
             : itemById(itemId)),
           downloadFile: async (driveId, itemId) => {
             if (itemId !== SOURCE_ITEM) return { buffer: itemById(itemId).buffer };
@@ -897,9 +969,9 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
         return { graph, destination };
       }
 
-      async function copyThenVerify({ uploadedBytes = xlsx.promoted, mimeType = XLSX_MIME, sourceBytes = xlsx.source } = {}) {
+      async function copyThenVerify({ uploadedBytes = xlsx.promoted, mimeType = XLSX_MIME, sourceBytes = xlsx.source, policy } = {}) {
         process.env.DYNAMICS_CLIENT_ID = APP_USER_ID.replace(/./, '0');
-        const copySetup = xlsxFixture('copy_file', mimeType, sourceBytes);
+        const copySetup = xlsxFixture('copy_file', mimeType, sourceBytes, policy);
         const { graph } = sharePointGraph(sourceBytes, uploadedBytes, mimeType);
         const { ledger, getResources } = createFakeLedger(copySetup.run);
         const copied = await advanceRun({
@@ -909,7 +981,7 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
         // trip, receipt-validated), so the verify step inflates from rows alone.
         const rows = JSON.parse(JSON.stringify(getResources()));
         for (const row of rows) if (row.readback) assertLedgerReceipt(row.readback);
-        const verifySetup = xlsxFixture('verify', mimeType, sourceBytes);
+        const verifySetup = xlsxFixture('verify', mimeType, sourceBytes, policy);
         const resumed = createFakeLedger(verifySetup.run);
         for (const row of rows) resumed.getResources().push(row);
         await resumed.ledger.journalPlannedResource({ step: 'fence_source', resourceKind: 'foundation_transition', system: 'dataverse', plannedIdentity: baselineFor(foundation()) });
@@ -935,6 +1007,43 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
         const { copied } = await copyThenVerify({ uploadedBytes: xlsx.tampered });
         expect(copied.outcome).toBe('needs_attention');
         expect(copied.errorMessage).toMatch(/Package \(DOCX\/XLSX\) differs from the source/);
+      });
+
+      // 2026-12-03: a run reserved under the earlier copy policy still copies
+      // and verifies after the policy change (copyPolicyForManifest), so runs
+      // in flight at the deploy are not stranded.
+      test('a run bound to the earlier copy policy still copies and verifies to ready', async () => {
+        const { copied, verified } = await copyThenVerify({ policy: COPY_POLICY_2026_09_23 });
+        expect(copied.errorMessage).toBeUndefined();
+        expect(verified.errorMessage).toBeUndefined();
+        expect(verified.outcome).toBe('ready');
+      });
+
+      // Codex review 2026-12-03: the ledger row's copy policy, not the
+      // manifest's keys, decides that the plan digest is checked. A manifest
+      // with documentLayout, narrativeBibliography and reviewerProposal all
+      // absent cannot skip the check.
+      test('a current-policy run whose manifest no longer matches its reserved plan digest is refused before any lease', async () => {
+        process.env.DYNAMICS_CLIENT_ID = APP_USER_ID.replace(/./, '0');
+        const setup = xlsxFixture('copy_file');
+        for (const key of ['documentLayout', 'narrativeBibliography', 'reviewerProposal']) {
+          expect(Object.hasOwn(setup.manifest.values, key)).toBe(false);
+        }
+        // The reservation's digest (e.g. one that bound a J27 layout and a built
+        // reviewer copy) differs from what this stripped manifest recomputes.
+        setup.run.planDigest = 'a'.repeat(64);
+        const { graph } = sharePointGraph(setup.sourceBytes, xlsx.promoted, XLSX_MIME);
+        const { ledger, calls } = createFakeLedger(setup.run);
+        await expect(advanceRun({
+          runId: RUN_ID, ledger, manifest: setup.manifest, bundle: setup.bundle, deps: { client: setup.client, graph, sharePointTarget: SP_TARGET },
+        })).rejects.toThrow(/planDigest/);
+        expect(calls.map((call) => call.op)).not.toContain('claimLease');
+      });
+
+      test('a run bound to an unknown copy policy is refused before anything is copied', async () => {
+        const { copied } = await copyThenVerify({ policy: { ...COPY_POLICY_2026_09_23, maxFiles: 8 } });
+        expect(copied.outcome).toBe('needs_attention');
+        expect(copied.errorMessage).toMatch(/known copy policy/);
       });
 
       test('a PDF file keeps its receipt: no mimeType, no attestedDigest, the bundle snapshot drive id, and the exact-hash verify passes', async () => {
@@ -1085,9 +1194,9 @@ describe('advanceRun: version threading through a failure', () => {
 });
 
 describe('slice 6a: per-recipe step order (RECIPE_STEP_ORDER / nextStepFor)', () => {
-  test('basic order is unchanged: fence_source through verify, verify is the final step', () => {
+  test('basic order: fence_source through verify with attach_people before verify (2026-12-04); verify is the final step', () => {
     expect(RECIPE_STEP_ORDER.basic).toEqual([
-      'fence_source', 'create_request', 'correct_meeting_date', 'provision_location', 'copy_file', 'observe', 'verify',
+      'fence_source', 'create_request', 'correct_meeting_date', 'provision_location', 'copy_file', 'observe', 'attach_people', 'verify',
     ]);
     const transitions = [
       ['fence_source', 'create_request', 1],
@@ -1095,7 +1204,8 @@ describe('slice 6a: per-recipe step order (RECIPE_STEP_ORDER / nextStepFor)', ()
       ['correct_meeting_date', 'provision_location', 3],
       ['provision_location', 'copy_file', 4],
       ['copy_file', 'observe', 5],
-      ['observe', 'verify', 6],
+      ['observe', 'attach_people', 6],
+      ['attach_people', 'verify', 7],
     ];
     for (const [from, to, index] of transitions) {
       expect(nextStepFor('basic', from)).toEqual({ step: to, index });
@@ -1156,8 +1266,8 @@ describe('slice 6a: manifest/run recipe binding', () => {
   });
 
   test('a same-recipe manifest and run advance normally (recipe compare passes)', async () => {
-    const { ledger, calls } = createFakeLedger(baseRun({ recipe: 'initial_assessment' }));
     const manifest = baseManifest({ recipe: 'initial_assessment' });
+    const { ledger, calls } = createFakeLedger(baseRun({ recipe: 'initial_assessment', planDigest: computeRunPlanDigest({ manifest }) }));
     await expect(advanceRun({
       runId: RUN_ID, ledger, manifest, bundle: null,
       deps: { client: { get: jest.fn(async () => { throw new Error('boom'); }) }, graph: {}, sharePointTarget: () => ({}) },
@@ -1335,5 +1445,302 @@ describe('P1-b: recipeIncludesStep / recipeLeaseSeconds', () => {
     ['reviews', 900],
   ])('recipeLeaseSeconds(%s) is %i', (recipe, seconds) => {
     expect(recipeLeaseSeconds(recipe)).toBe(seconds);
+  });
+});
+
+// ───────── attach_people (2026-12-04): the cast PI row and cast reviewer suggestions ─────────
+describe('attach_people: a form clone gets the cast PI personnel row and the planned cast reviewer suggestions', () => {
+  const PROD = 'https://wmkf.crm.dynamics.com';
+  const PERSON_ROW = 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1';
+  const REVIEWERS = [
+    { personId: 'b1b1b1b1-b1b1-4b1b-8b1b-b1b1b1b1b1b1', suggestionId: 'c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1' },
+    { personId: 'b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2', suggestionId: 'c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c2c2' },
+  ];
+  const people = { requestPersonId: PERSON_ROW, reviewers: REVIEWERS };
+  const reviewerRole = (index) => (index === 0 ? 'suggested_reviewer' : `suggested_reviewer_${index + 1}`);
+  const reviewerAddress = (index) => `factory+reviewer${index + 1}@example.org`;
+  /** The two planned reviewers, journaled verified in the cast. */
+  const REVIEWER_CAST = REVIEWERS.map((reviewer, index) => castMember(reviewerRole(index), reviewer.personId, {
+    entity: 'wmkf_potentialreviewers', firstName: 'TEST · Factory', lastName: `Reviewer ${index + 1}`,
+    addressSha256: reviewerAddressSha256(reviewerAddress(index)).addressSha256,
+  }));
+
+  /** A store-backed production client: POSTs land rows; GET by GUID reads them back (404 when absent). */
+  function peopleClient({ onPost, reviewerDrift = {} } = {}) {
+    const rows = new Map();
+    const posts = [];
+    const client = {
+      baseUrl: `${PROD}/api/data/v9.2`,
+      rows,
+      posts,
+      async get(path) {
+        const person = /^\/wmkf_potentialreviewerses\(([0-9a-f-]{36})\)\?\$select=/.exec(path);
+        if (person) {
+          const index = REVIEWERS.findIndex((reviewer) => reviewer.personId === person[1]);
+          if (index < 0) return { ok: false, status: 404, body: null };
+          return ok({
+            wmkf_potentialreviewersid: person[1], wmkf_firstname: 'TEST · Factory', wmkf_lastname: `Reviewer ${index + 1}`,
+            wmkf_emailaddress: reviewerAddress(index), wmkf_issyntheticreviewer: true, statecode: 0,
+            wmkf_name: `TEST · Factory Reviewer ${index + 1}`, _wmkf_contact_value: null, ...(reviewerDrift[person[1]] || {}),
+          });
+        }
+        const m = /^\/(wmkf_apprequestpersons|wmkf_appreviewersuggestions)\(([0-9a-f-]{36})\)\?\$select=/.exec(path);
+        if (!m) throw new Error(`unexpected path: ${path}`);
+        const row = rows.get(m[2]);
+        return row ? ok({ ...row }) : { ok: false, status: 404, body: null };
+      },
+      async post(path, body) {
+        posts.push({ path, body });
+        const id = body.wmkf_apprequestpersonid || body.wmkf_appreviewersuggestionid;
+        const bound = (key) => /\(([0-9a-f-]{36})\)/.exec(body[key] || '')?.[1];
+        const row = path === '/wmkf_apprequestpersons'
+          ? { wmkf_apprequestpersonid: id, _wmkf_request_value: bound('wmkf_Request@odata.bind'), _wmkf_contact_value: bound('wmkf_Contact@odata.bind'), wmkf_role: body.wmkf_role, wmkf_lineorder: body.wmkf_lineorder, statecode: 0 }
+          : { wmkf_appreviewersuggestionid: id, _wmkf_potentialreviewer_value: bound('wmkf_PotentialReviewer@odata.bind'), _wmkf_request_value: bound('wmkf_Request@odata.bind'), wmkf_applicantdisposition: body.wmkf_applicantdisposition, wmkf_selected: body.wmkf_selected, statecode: 0 };
+        if (onPost) return onPost({ path, body, row, rows });
+        rows.set(id, row);
+        return { ok: true, status: 204 };
+      },
+    };
+    return client;
+  }
+
+  function setup({ planned = people, client = peopleClient(), resources = [] } = {}) {
+    const values = {
+      ...baseManifest().values, piContactId: PI_ID, liaisonContactId: LIAISON_ID, researchLeaderContactId: RESEARCH_LEADER_ID, cycleCode: 'J27',
+      ...(planned ? { people: planned } : {}),
+    };
+    const manifest = baseManifest({ target: PROD, targetEnvironment: 'production', values });
+    const run = baseRun({
+      currentStep: 'attach_people', stepIndex: 6, status: 'creating', destinationRequestNumber: '1004000',
+      destinationEnvironment: 'production', destinationDataverseHost: 'wmkf.crm.dynamics.com',
+      planDigest: computeRunPlanDigest({ manifest }),
+    });
+    const fake = createFakeLedger(run, { castMembers: [...VERIFIED_CAST, ...REVIEWER_CAST] });
+    for (const resource of resources) fake.getResources().push(resource);
+    const advance = () => advanceRun({ runId: RUN_ID, ledger: fake.ledger, manifest, bundle: null, deps: { client, graph: fakeGraph(), sharePointTarget: () => ({}) } });
+    return { ...fake, client, manifest, advance };
+  }
+
+  test('a reviewer that stopped being a test reviewer after reservation stops the step before any POST', async () => {
+    const client = peopleClient({ reviewerDrift: { [REVIEWERS[1].personId]: { _wmkf_contact_value: PI_ID } } });
+    const h = setup({ client });
+    const result = await h.advance();
+    expect(result.outcome).toBe('needs_attention');
+    expect(result.errorMessage).toMatch(/no longer a verified test reviewer/);
+    expect(client.posts).toEqual([]);
+    expect(h.getResources()).toEqual([]);
+  });
+
+  test('a failed reviewer re-read stops as a retryable network stop with nothing sent', async () => {
+    const client = peopleClient();
+    const get = client.get;
+    client.get = async (path) => (path.startsWith('/wmkf_potentialreviewerses(') ? { ok: false, status: 503, body: null } : get(path));
+    const h = setup({ client });
+    const result = await h.advance();
+    expect(result.outcome).toBe('needs_attention');
+    expect(h.getRun().needsAttentionReason.code).toBe('network');
+    expect(client.posts).toEqual([]);
+  });
+
+  test('a reviewer drift does not block reading back a suggestion already dispatched for it', async () => {
+    const client = peopleClient({ reviewerDrift: { [REVIEWERS[0].personId]: { wmkf_issyntheticreviewer: false } } });
+    for (const [id, row] of [
+      [PERSON_ROW, { wmkf_apprequestpersonid: PERSON_ROW, _wmkf_request_value: REQUEST_ID, _wmkf_contact_value: PI_ID, wmkf_role: 100000000, wmkf_lineorder: 1, statecode: 0 }],
+      [REVIEWERS[0].suggestionId, { wmkf_appreviewersuggestionid: REVIEWERS[0].suggestionId, _wmkf_potentialreviewer_value: REVIEWERS[0].personId, _wmkf_request_value: REQUEST_ID, wmkf_applicantdisposition: 100000000, wmkf_selected: false, statecode: 0 }],
+    ]) client.rows.set(id, row);
+    const h = setup({
+      client,
+      planned: { requestPersonId: PERSON_ROW, reviewers: [REVIEWERS[0]] },
+      resources: [
+        { resourceId: 'res-p', runId: RUN_ID, step: 'attach_people', resourceKind: 'dataverse_request_person', outcome: 'verified', plannedIdentity: { requestPersonId: PERSON_ROW } },
+        { resourceId: 'res-s', runId: RUN_ID, step: 'attach_people', resourceKind: 'dataverse_reviewer_suggestion', outcome: 'dispatched', plannedIdentity: { suggestionId: REVIEWERS[0].suggestionId } },
+      ],
+    });
+    const result = await h.advance();
+    expect(result.errorMessage ?? null).toBeNull();
+    expect(result.outcome).toBe('advanced');
+    expect(client.posts).toEqual([]);
+  });
+
+  test('the plan digest binds the PI contact and cycle code the people rows are written with', () => {
+    const values = { ...baseManifest().values, piContactId: PI_ID, liaisonContactId: LIAISON_ID, researchLeaderContactId: RESEARCH_LEADER_ID, cycleCode: 'J27', people };
+    const manifest = baseManifest({ target: PROD, targetEnvironment: 'production', values });
+    const digest = computeRunPlanDigest({ manifest });
+    const edited = (patch) => computeRunPlanDigest({ manifest: { ...manifest, values: { ...values, ...patch } } });
+    expect(edited({ piContactId: LIAISON_ID })).not.toBe(digest);
+    expect(edited({ cycleCode: 'J28' })).not.toBe(digest);
+  });
+
+  test('writes the PI row and each suggestion once, through the fence, verified by GUID, then advances to verify', async () => {
+    const h = setup();
+    const result = await h.advance();
+    expect(result.errorMessage ?? null).toBeNull();
+    expect(result.outcome).toBe('advanced');
+    expect(h.getRun()).toMatchObject({ currentStep: 'verify', stepIndex: 7 });
+    expect(h.client.posts.map((p) => p.path)).toEqual(['/wmkf_apprequestpersons', '/wmkf_appreviewersuggestions', '/wmkf_appreviewersuggestions']);
+    expect(h.client.posts[0].body).toEqual({
+      wmkf_apprequestpersonid: PERSON_ROW, wmkf_role: 100000000, wmkf_lineorder: 1,
+      'wmkf_Request@odata.bind': `/akoya_requests(${REQUEST_ID})`, 'wmkf_Contact@odata.bind': `/contacts(${PI_ID})`,
+    });
+    expect(h.client.posts[1].body).toMatchObject({
+      wmkf_appreviewersuggestionid: REVIEWERS[0].suggestionId, wmkf_sources: 'applicant', wmkf_selected: false, wmkf_grantcyclecode: 'J27',
+      'wmkf_PotentialReviewer@odata.bind': `/wmkf_potentialreviewerses(${REVIEWERS[0].personId})`, 'wmkf_Request@odata.bind': `/akoya_requests(${REQUEST_ID})`,
+    });
+    expect(h.getResources().map((r) => [r.step, r.resourceKind, r.outcome])).toEqual([
+      ['attach_people', 'dataverse_request_person', 'verified'],
+      ['attach_people', 'dataverse_reviewer_suggestion', 'verified'],
+      ['attach_people', 'dataverse_reviewer_suggestion', 'verified'],
+    ]);
+    for (const resource of h.getResources()) {
+      assertLedgerReceipt(resource.plannedIdentity, 'plannedIdentity');
+      assertLedgerReceipt(resource.readback, 'readback');
+    }
+    expect(h.getResources()[0].plannedIdentity).toEqual({ requestPersonId: PERSON_ROW, piContactId: PI_ID, requestId: REQUEST_ID });
+  });
+
+  test('a manifest without a people plan (any run reserved before this) writes nothing and advances', async () => {
+    const h = setup({ planned: null });
+    const result = await h.advance();
+    expect(result.outcome).toBe('advanced');
+    expect(h.getRun().currentStep).toBe('verify');
+    expect(h.client.posts).toEqual([]);
+    expect(h.getResources()).toEqual([]);
+  });
+
+  test('a lost POST whose row landed is recovered by GUID readback and never re-sent', async () => {
+    let first = true;
+    const client = peopleClient({
+      onPost: ({ row, rows, body }) => {
+        rows.set(body.wmkf_apprequestpersonid || body.wmkf_appreviewersuggestionid, row);
+        if (first) { first = false; throw new Error('socket hang up'); }
+        return { ok: true, status: 204 };
+      },
+    });
+    const h = setup({ client });
+    expect((await h.advance()).outcome).toBe('advanced');
+    expect(client.posts).toHaveLength(3);
+    expect(h.getResources()[0].outcome).toBe('recovered');
+  });
+
+  test('a POST that left no row stops as ambiguous and the resumed step never re-POSTs', async () => {
+    const client = peopleClient({ onPost: () => { throw new Error('socket hang up'); } });
+    const h = setup({ client });
+    const result = await h.advance();
+    expect(result.outcome).toBe('needs_attention');
+    expect(result.errorMessage).toMatch(/never re-POST/);
+    expect(h.getResources()[0]).toMatchObject({ outcome: 'ambiguous' });
+    expect(client.posts).toHaveLength(1);
+  });
+
+  test('a dispatched row journaled by an interrupted attempt is settled by readback, not re-POSTed', async () => {
+    const client = peopleClient();
+    client.rows.set(PERSON_ROW, { wmkf_apprequestpersonid: PERSON_ROW, _wmkf_request_value: REQUEST_ID, _wmkf_contact_value: PI_ID, wmkf_role: 100000000, wmkf_lineorder: 1, statecode: 0 });
+    const h = setup({
+      client,
+      resources: [{ resourceId: 99, runId: RUN_ID, sequence: 99, step: 'attach_people', resourceKind: 'dataverse_request_person', system: 'dataverse', plannedIdentity: { requestPersonId: PERSON_ROW, piContactId: PI_ID, requestId: REQUEST_ID }, readback: null, outcome: 'dispatched' }],
+    });
+    expect((await h.advance()).outcome).toBe('advanced');
+    expect(client.posts.map((p) => p.path)).toEqual(['/wmkf_appreviewersuggestions', '/wmkf_appreviewersuggestions']);
+    expect(h.getResources().find((r) => r.resourceId === 99).outcome).toBe('recovered');
+  });
+
+  test('a row already at a planned GUID is refused before anything is journaled or sent', async () => {
+    const client = peopleClient();
+    client.rows.set(PERSON_ROW, { wmkf_apprequestpersonid: PERSON_ROW });
+    const h = setup({ client });
+    const result = await h.advance();
+    expect(result.outcome).toBe('needs_attention');
+    expect(result.errorMessage).toMatch(/refusing to adopt/);
+    expect(client.posts).toEqual([]);
+    expect(h.getResources()).toEqual([]);
+  });
+
+  test('a readback that differs (platform rewrote the role) stops the run with a named failure', async () => {
+    const client = peopleClient({ onPost: ({ row, rows, body }) => { rows.set(body.wmkf_apprequestpersonid || body.wmkf_appreviewersuggestionid, { ...row, wmkf_role: 100000001 }); return { ok: true, status: 204 }; } });
+    const h = setup({ client });
+    const result = await h.advance();
+    expect(result.outcome).toBe('needs_attention');
+    expect(result.errorMessage).toMatch(/not the PI row/);
+    expect(h.getResources()[0].outcome).toBe('failed');
+  });
+
+  test('the production fence admits only the planned rows: an unplanned suggestion or another contact is refused', () => {
+    const fence = {
+      destinationRequestId: REQUEST_ID, destinationLocationId: LOCATION_ID, sourceRequestId: SOURCE_ID,
+      people: { ...people, piContactId: PI_ID, label: 'Applicant recommendation (test Request cast)' },
+    };
+    const inner = { baseUrl: `${PROD}/api/data/v9.2`, post: jest.fn(async () => ({ ok: true })) };
+    const fenced = fenceProductionClient(inner, fence);
+    const personBody = {
+      wmkf_apprequestpersonid: PERSON_ROW, wmkf_role: 100000000, wmkf_lineorder: 1,
+      'wmkf_Request@odata.bind': `/akoya_requests(${REQUEST_ID})`, 'wmkf_Contact@odata.bind': `/contacts(${PI_ID})`,
+    };
+    fenced.post('/wmkf_apprequestpersons', personBody);
+    expect(inner.post).toHaveBeenCalledTimes(1);
+    for (const [path, body] of [
+      ['/wmkf_apprequestpersons', { ...personBody, 'wmkf_Contact@odata.bind': `/contacts(${LIAISON_ID})` }],
+      ['/wmkf_apprequestpersons', { ...personBody, wmkf_role: 100000001 }],
+      ['/wmkf_apprequestpersons', { ...personBody, wmkf_projectresponsibilities: 'x' }],
+      ['/wmkf_apprequestpersons', { ...personBody, wmkf_apprequestpersonid: REVIEWERS[0].suggestionId }],
+      ['/wmkf_appreviewersuggestions', { wmkf_appreviewersuggestionid: 'd1d1d1d1-d1d1-4d1d-8d1d-d1d1d1d1d1d1' }],
+      ['/wmkf_appreviewersuggestions', {
+        wmkf_appreviewersuggestionid: REVIEWERS[0].suggestionId, wmkf_suggestionlabel: 'Applicant recommendation (test Request cast)',
+        wmkf_sources: 'applicant', wmkf_selected: false, wmkf_applicantdisposition: 100000000,
+        'wmkf_PotentialReviewer@odata.bind': `/wmkf_potentialreviewerses(${REVIEWERS[1].personId})`, 'wmkf_Request@odata.bind': `/akoya_requests(${REQUEST_ID})`,
+      }],
+    ]) {
+      expect(() => fenced.post(path, body)).toThrow(expect.objectContaining({ code: 'create_rejected' }));
+    }
+    // Without a people plan the fence admits neither table.
+    const plain = fenceProductionClient(inner, { ...fence, people: undefined });
+    expect(() => plain.post('/wmkf_apprequestpersons', personBody)).toThrow(expect.objectContaining({ code: 'create_rejected' }));
+    expect(inner.post).toHaveBeenCalledTimes(1);
+  });
+
+  test('a manifest whose people plan was edited after reservation is refused before any lease', async () => {
+    const h = setup();
+    h.manifest.values.people = { ...people, reviewers: [REVIEWERS[0]] };
+    await expect(h.advance()).rejects.toThrow(/planDigest/);
+    expect(h.client.posts).toEqual([]);
+  });
+
+  test.each([
+    ['PI contact', { piContactId: LIAISON_ID }],
+    ['cycle code', { cycleCode: 'J28' }],
+  ])('a manifest whose %s was edited after reservation is refused before any lease or POST', async (_label, patch) => {
+    const h = setup();
+    Object.assign(h.manifest.values, patch);
+    await expect(h.advance()).rejects.toThrow(/planDigest/);
+    expect(h.calls.filter((call) => call.op === 'claimLease')).toHaveLength(0);
+    expect(h.client.posts).toEqual([]);
+  });
+
+  test('verify re-reads every planned row: all present passes (a promoted reviewer too); a missing or changed row is named', async () => {
+    const h = setup();
+    await h.advance();
+    const run = h.getRun();
+    expect(await verifyPeopleRows(h.client, h.manifest, run)).toEqual([]);
+    // Staff promoting a test reviewer to Candidates is what the suggestion exists to test.
+    h.client.rows.get(REVIEWERS[0].suggestionId).wmkf_selected = true;
+    expect(await verifyPeopleRows(h.client, h.manifest, run)).toEqual([]);
+    h.client.rows.delete(REVIEWERS[1].suggestionId);
+    h.client.rows.get(PERSON_ROW)._wmkf_contact_value = LIAISON_ID;
+    expect(await verifyPeopleRows(h.client, h.manifest, run)).toEqual([
+      'people: the personnel row does not name the cast PI',
+      'people: a cast reviewer suggestion is missing',
+    ]);
+    // A manifest without a people plan checks nothing.
+    const { people: _planned, ...valuesWithout } = h.manifest.values;
+    expect(await verifyPeopleRows(h.client, { ...h.manifest, values: valuesWithout }, run)).toEqual([]);
+  });
+
+  test('older Basic runs: a run stopped at verify with its earlier index is still a recognized position', () => {
+    expect(recordedStepPositionOk('basic', 'verify', 6)).toBe(true);
+    expect(recordedStepPositionOk('basic', 'verify', 7)).toBe(true);
+    expect(recordedStepPositionOk('basic', 'attach_people', 6)).toBe(true);
+    expect(recordedStepPositionOk('basic', 'attach_people', 5)).toBe(false);
+    expect(recordedStepPositionOk('basic', 'observe', 6)).toBe(false);
+    expect(recordedStepPositionOk('initial_assessment', 'verify', 7)).toBe(false);
+    expect(RECIPE_STEP_ORDER.initial_assessment).not.toContain('attach_people');
   });
 });

@@ -137,13 +137,14 @@ describe('the read budget with rewritten Office files', () => {
   test('the preview rechecks the total against the verified sizes', async () => {
     const { assertTestRequestSourceReadLimits } = await import('../../lib/services/test-requests/admin-preview-service.js');
     const { TEST_REQUEST_PREVIEW_READ_LIMITS } = await import('../../lib/services/test-requests/admin-preview-service.js');
-    // Three files each within the per-file limit whose verified total is one byte over the total limit.
-    const third = Math.floor(TEST_REQUEST_PREVIEW_READ_LIMITS.maxTotalBytes / 3);
+    // Files each within the per-file limit whose verified total is one byte over the total limit.
+    const { maxTotalBytes, maxFileBytes } = TEST_REQUEST_PREVIEW_READ_LIMITS;
+    const full = Math.floor(maxTotalBytes / maxFileBytes);
     const docs = [
-      { name: 'a.pdf', size: third, mimeType: 'application/pdf' },
-      { name: 'b.pdf', size: third, mimeType: 'application/pdf' },
-      { name: 'c.xlsx', size: TEST_REQUEST_PREVIEW_READ_LIMITS.maxTotalBytes - 2 * third + 1, mimeType: XLSX },
+      ...Array.from({ length: full }, (_, i) => ({ name: `${i}.pdf`, size: maxFileBytes, mimeType: 'application/pdf' })),
+      { name: 'c.xlsx', size: maxTotalBytes - full * maxFileBytes + 1, mimeType: XLSX },
     ];
+    expect(docs.length).toBeLessThanOrEqual(TEST_REQUEST_PREVIEW_READ_LIMITS.maxFiles);
     expect(docs.every((doc) => doc.size <= TEST_REQUEST_PREVIEW_READ_LIMITS.maxFileBytes)).toBe(true);
     expect(() => assertTestRequestSourceReadLimits(docs)).toThrow(expect.objectContaining({ code: 'test_request_preview_total_size_exceeded' }));
   });

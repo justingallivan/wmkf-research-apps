@@ -16,6 +16,7 @@ export const BASIC_STEPS = Object.freeze([
   { key: 'provision_location', label: 'Create the document folder' },
   { key: 'copy_file', label: 'Copy the documents (one per step)' },
   { key: 'observe', label: 'Wait for background jobs (about a minute)' },
+  { key: 'attach_people', label: 'Add the test PI and test reviewers' },
   { key: 'verify', label: 'Verify the new Request' },
 ].map(Object.freeze));
 
@@ -37,7 +38,7 @@ export const ADVANCE_LABELS = Object.freeze({
 });
 
 /** The size limits the clone enforces, in the units the copy uses. */
-export const SIZE_LIMITS = Object.freeze({ maxFiles: 7, maxFileMb: 25, maxTotalMb: 50 });
+export const SIZE_LIMITS = Object.freeze({ maxFiles: 10, maxFileMb: 25, maxTotalMb: 100 });
 
 export const STATUS_FIELDS = Object.freeze([
   Object.freeze({ key: 'phase1', column: 'wmkf_phaseistatus', label: 'Phase I status' }),
@@ -67,6 +68,10 @@ export const DOCUMENT_KIND_LABELS = Object.freeze({
   reviewerProposal: 'Reviewer proposal',
   proposalNarrative: 'Proposal narrative',
   proposalBibliography: 'Proposal bibliography',
+  otherSupport: 'Other support',
+  collaborationLetters: 'Collaboration letters',
+  graphicalAbstract: 'Graphical abstract',
+  staffVersion: 'Staff version',
 });
 
 /** The resource kinds and outcomes the run ledger can journal (run-ledger.js LEDGER_RESOURCE_KINDS / RESOURCE_OUTCOMES), in words. */

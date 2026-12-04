@@ -26,7 +26,8 @@
  *   - 'retryOnAmbiguousFileUpload: false', 'expectedSharePointFiles: plannedFiles.length'
  *     (buildCloneManifest), 'verifyCopiedFiles(fileCopies, files)' (verifyClone),
  *     'request.akoya_requestnum !== manifest.source.requestNumber',
- *     'manifest.copyPolicy?.digest !== copyPolicyDigest()',
+ *     'copyPolicyForManifest(manifest)' (bundleSourceOf; was the current-policy
+ *     digest comparison until 2026-12-03, now the known-policy lookup),
  *     'if (!allowStale) assertBundleFresh(bundle);' (bundleSourceOf),
  *     'bundleSourceOf(manifest, { allowStale: allowExpired })' (validateCloneManifest)
  */
@@ -120,7 +121,7 @@ describe('module source pins', () => {
     expect(source).toContain('retryOnAmbiguousFileUpload: false');
     expect(source).toContain('expectedSharePointFiles: plannedFiles.length');
     expect(source).toContain('request.akoya_requestnum !== manifest.source.requestNumber');
-    expect(source).toContain('manifest.copyPolicy?.digest !== copyPolicyDigest()');
+    expect(source).toContain('const copyPolicy = copyPolicyForManifest(manifest);');
     expect(source).toContain('if (!allowStale) assertBundleFresh(bundle);');
   });
 

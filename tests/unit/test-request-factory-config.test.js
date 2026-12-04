@@ -100,6 +100,12 @@ describe('labels for the run record and the source summary', () => {
     const source = readFileSync(new URL('../../lib/services/test-requests/admin-preview-service.js', import.meta.url), 'utf8');
     const block = source.slice(source.indexOf('const DOCUMENT_SPECS'), source.indexOf('function previewError'));
     const found = Object.fromEntries([...block.matchAll(/^\s{2}(\w+): Object\.freeze\(\{\s*\n\s*label: '([^']+)'/gm)].map((m) => [m[1], m[2]]));
+    // J27 intake kinds (2026-12-03): the Submission-Documents specs that add a
+    // new kind, the graphical abstract, and the root staff version.
+    const intake = source.slice(source.indexOf('const SUBMISSION_SOURCE_SPECS'), source.indexOf('function isStaffVersionName'));
+    for (const [, kind, label] of intake.matchAll(/\['(\w+)', '([^']+)', '[\w-]+'\]/g)) if (!found[kind]) found[kind] = label;
+    found.graphicalAbstract = /\['graphicalAbstract', Object\.freeze\(\{\s*\n\s*label: '([^']+)'/.exec(intake)[1];
+    found.staffVersion = /STAFF_VERSION_SPEC = Object\.freeze\(\{ label: '([^']+)'/.exec(intake)[1];
     expect(found).toEqual({ ...DOCUMENT_KIND_LABELS });
   });
 

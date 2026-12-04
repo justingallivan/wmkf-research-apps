@@ -4,7 +4,7 @@
  * a fake Dataverse client. No live Dataverse.
  */
 import {
-  CAST_DEFAULT_NAMES, buildCastBody, planCastAddresses, readCast, runCastCreate,
+  CAST_DEFAULT_NAMES, CAST_ROLE_ORDER, buildCastBody, planCastAddresses, readCast, readCastReviewers, runCastCreate,
 } from '../../lib/services/test-requests/cast-runner.js';
 import * as fenceModule from '../../lib/services/test-requests/production-write-fence.js';
 import { assertLedgerReceipt, reviewerAddressSha256 } from '../../lib/services/test-requests/run-ledger.js';
@@ -28,7 +28,11 @@ const SANDBOX_URL = 'https://orgd9e66399.crm.dynamics.com/api/data/v9.2';
 const ADDRESSES = {
   pi: 'Owner+PI@Example.org', liaison: 'owner+liaison@example.org', suggested_reviewer: 'owner+reviewer@example.org',
   org_leader: 'owner+orgleader@example.org', research_leader: 'owner+researchleader@example.org',
+  suggested_reviewer_2: 'owner+reviewer2@example.org', suggested_reviewer_3: 'owner+reviewer3@example.org',
+  suggested_reviewer_4: 'owner+reviewer4@example.org', suggested_reviewer_5: 'owner+reviewer5@example.org',
 };
+// The four reviewers added 2026-12-04 (migration 120), created after the original five.
+const NEW_REVIEWERS = [2, 3, 4, 5].map((n) => ({ role: `suggested_reviewer_${n}`, lastName: `Reviewer ${n}`, address: `owner+reviewer${n}@example.org` }));
 const ALLOWLIST = new Set(['owner@example.org']);
 const ENV = 'sandbox';
 const FOUNDATION = 'f0f0f0f0-f0f0-4f0f-8f0f-f0f0f0f0f0f0';
@@ -45,7 +49,7 @@ function memoryLedger(initial = []) {
     Object.assign(row, { status: to }, extra);
     return { ...row };
   };
-  const entityOf = { pi: 'contact', liaison: 'contact', suggested_reviewer: 'wmkf_potentialreviewers', org_leader: 'contact', research_leader: 'contact' };
+  const entityOf = { pi: 'contact', liaison: 'contact', suggested_reviewer: 'wmkf_potentialreviewers', org_leader: 'contact', research_leader: 'contact', suggested_reviewer_2: 'wmkf_potentialreviewers', suggested_reviewer_3: 'wmkf_potentialreviewers', suggested_reviewer_4: 'wmkf_potentialreviewers', suggested_reviewer_5: 'wmkf_potentialreviewers' };
   return {
     rows,
     calls,
@@ -145,7 +149,8 @@ describe('planCastAddresses', () => {
   test('normalizes, digests, and accepts plus-tags of a listed address', () => {
     const out = planCastAddresses({ addresses: ADDRESSES, allowlist: ALLOWLIST });
     expect(out.pi).toEqual({ address: 'owner+pi@example.org', addressSha256: digest('owner+pi@example.org') });
-    expect(Object.keys(out)).toEqual(['pi', 'liaison', 'suggested_reviewer', 'org_leader', 'research_leader']);
+    expect(Object.keys(out)).toEqual([...CAST_ROLE_ORDER]);
+    expect(CAST_ROLE_ORDER).toEqual(['pi', 'liaison', 'suggested_reviewer', 'org_leader', 'research_leader', ...NEW_REVIEWERS.map((r) => r.role)]);
   });
 
   test.each([
@@ -164,12 +169,12 @@ describe('planCastAddresses', () => {
 });
 
 describe('runCastCreate', () => {
-  test('happy path: five creates with exact closed bodies, each fenced, verified by GUID readback', async () => {
+  test('happy path: nine creates with exact closed bodies, each fenced, verified by GUID readback', async () => {
     const client = fakeClient();
     const ledger = memoryLedger();
     const result = await run(client, ledger);
 
-    expect(client.posts.map((p) => p.path)).toEqual(['/contacts', '/contacts', '/wmkf_potentialreviewerses', '/contacts', '/contacts']);
+    expect(client.posts.map((p) => p.path)).toEqual(['/contacts', '/contacts', '/wmkf_potentialreviewerses', '/contacts', '/contacts', ...Array(4).fill('/wmkf_potentialreviewerses')]);
     const [pi, liaison, reviewer, orgLeader, researchLeader] = ledger.rows;
     expect(client.posts[0].body).toEqual({
       contactid: pi.memberId, firstname: 'TEST · Factory', lastname: 'PI', emailaddress1: 'owner+pi@example.org', [PARENT_BIND]: `/accounts(${FOUNDATION})`,
@@ -187,17 +192,25 @@ describe('runCastCreate', () => {
     expect(client.posts[4].body).toEqual({
       contactid: researchLeader.memberId, firstname: 'WMKF', lastname: 'RESEARCH LEADER', emailaddress1: 'owner+researchleader@example.org', [PARENT_BIND]: `/accounts(${FOUNDATION})`,
     });
+    NEW_REVIEWERS.forEach((reviewer, i) => {
+      expect(client.posts[5 + i].body).toEqual({
+        wmkf_potentialreviewersid: ledger.rows[5 + i].memberId, wmkf_firstname: 'TEST · Factory', wmkf_lastname: reviewer.lastName,
+        wmkf_emailaddress: reviewer.address, wmkf_issyntheticreviewer: true,
+      });
+    });
     expect(ledger.rows.map((r) => [r.role, r.status, r.addressSha256])).toEqual([
       ['pi', 'verified', digest('owner+pi@example.org')],
       ['liaison', 'verified', digest('owner+liaison@example.org')],
       ['suggested_reviewer', 'verified', digest('owner+reviewer@example.org')],
       ['org_leader', 'verified', digest('owner+orgleader@example.org')],
       ['research_leader', 'verified', digest('owner+researchleader@example.org')],
+      ...NEW_REVIEWERS.map((r) => [r.role, 'verified', digest(r.address)]),
     ]);
     expect(ledger.rows[0].readback).toEqual(expect.objectContaining({ exists: true, matched: true, recovered: false }));
     expect(result.members.map((m) => [m.role, m.status, m.outcome])).toEqual([
       ['pi', 'verified', 'created'], ['liaison', 'verified', 'created'], ['suggested_reviewer', 'verified', 'created'],
       ['org_leader', 'verified', 'created'], ['research_leader', 'verified', 'created'],
+      ...NEW_REVIEWERS.map((r) => [r.role, 'verified', 'created']),
     ]);
     expect(JSON.stringify(result)).not.toMatch(/example\.org/);
     expect(fenceModule.fenceCastCreateClient.mock.calls.map(([, f]) => f)).toEqual([
@@ -206,6 +219,7 @@ describe('runCastCreate', () => {
       { parentAccountId: FOUNDATION, members: [{ memberId: reviewer.memberId, entity: 'wmkf_potentialreviewers', firstName: 'TEST · Factory', lastName: 'Reviewer', address: 'owner+reviewer@example.org' }] },
       { parentAccountId: FOUNDATION, members: [{ memberId: orgLeader.memberId, entity: 'contact', firstName: 'WMKF', lastName: 'ORG LEADER', address: 'owner+orgleader@example.org' }] },
       { parentAccountId: FOUNDATION, members: [{ memberId: researchLeader.memberId, entity: 'contact', firstName: 'WMKF', lastName: 'RESEARCH LEADER', address: 'owner+researchleader@example.org' }] },
+      ...NEW_REVIEWERS.map((r, i) => ({ parentAccountId: FOUNDATION, members: [{ memberId: ledger.rows[5 + i].memberId, entity: 'wmkf_potentialreviewers', firstName: 'TEST · Factory', lastName: r.lastName, address: r.address }] })),
     ]);
   });
 
@@ -215,9 +229,9 @@ describe('runCastCreate', () => {
     await run(client, ledger);
     ledger.planCastMember.mockClear();
     const result = await run(client, ledger);
-    expect(client.posts).toHaveLength(5);
+    expect(client.posts).toHaveLength(9);
     expect(ledger.planCastMember).not.toHaveBeenCalled();
-    expect(result.members.map((m) => m.outcome)).toEqual(['reused', 'reused', 'reused', 'reused', 'reused']);
+    expect(result.members.map((m) => m.outcome)).toEqual(Array(9).fill('reused'));
   });
 
   test('rerun refuses a verified member that drifted, and one supplied with a different address', async () => {
@@ -228,7 +242,7 @@ describe('runCastCreate', () => {
       .rejects.toMatchObject({ code: 'cast_address_changed', role: 'pi' });
     client.store.find((r) => r.lastname === 'Liaison').statecode = 1;
     await expect(run(client, ledger)).rejects.toMatchObject({ code: 'cast_member_drifted', role: 'liaison' });
-    expect(client.posts).toHaveLength(5);
+    expect(client.posts).toHaveLength(9);
   });
 
   test('collision by address (any case, any state) refuses before any plan or POST', async () => {
@@ -258,7 +272,7 @@ describe('runCastCreate', () => {
     const client = fakeClient({ onPost: ({ path, row, store }) => { store.push(row); if (path === '/contacts' && row.lastname === 'PI') throw new Error('socket hang up'); return { ok: true, status: 204 }; } });
     const ledger = memoryLedger();
     const result = await run(client, ledger);
-    expect(client.posts).toHaveLength(5);
+    expect(client.posts).toHaveLength(9);
     expect(result.members[0]).toMatchObject({ role: 'pi', status: 'verified', outcome: 'recovered' });
     expect(ledger.rows[0].readback).toMatchObject({ recovered: true, matched: true });
   });
@@ -294,7 +308,7 @@ describe('runCastCreate', () => {
     expect(ledger.rows[0].status).toBe('dispatched');
     const result = await run(client, ledger);
     expect(result.members[0]).toMatchObject({ role: 'pi', outcome: 'recovered' });
-    expect(client.posts).toHaveLength(5);
+    expect(client.posts).toHaveLength(9);
   });
 
   test('dispatched on entry with the row present: recovered without POSTing it', async () => {
@@ -302,7 +316,7 @@ describe('runCastCreate', () => {
     const ledger = memoryLedger([{ memberId, environment: ENV, role: 'pi', entity: 'contact', firstName: 'TEST · Factory', lastName: 'PI', addressSha256: digest('owner+pi@example.org'), status: 'dispatched' }]);
     const client = fakeClient({ rows: [{ entity: 'contact', contactid: memberId, firstname: 'TEST · Factory', lastname: 'PI', emailaddress1: 'owner+pi@example.org', statecode: 0, _parentcustomerid_value: FOUNDATION }] });
     const result = await run(client, ledger);
-    expect(client.posts.map((p) => p.path)).toEqual(['/contacts', '/wmkf_potentialreviewerses', '/contacts', '/contacts']);
+    expect(client.posts.map((p) => p.path)).toEqual(['/contacts', '/wmkf_potentialreviewerses', '/contacts', '/contacts', ...Array(4).fill('/wmkf_potentialreviewerses')]);
     expect(client.posts.some((p) => p.body.contactid === memberId)).toBe(false);
     expect(result.members[0]).toMatchObject({ memberId, outcome: 'recovered', status: 'verified' });
   });
@@ -367,7 +381,7 @@ test('a contact role without the synthetic prefix is accepted (owner-chosen name
   const client = fakeClient();
   const ledger = memoryLedger();
   const result = await run(client, ledger, { names: { ...CAST_DEFAULT_NAMES, pi: { firstName: 'Factory', lastName: 'PI' } } });
-  expect(result.members.map((m) => m.status)).toEqual(Array(5).fill('verified'));
+  expect(result.members.map((m) => m.status)).toEqual(Array(9).fill('verified'));
   expect(client.posts[0].body).toMatchObject({ firstname: 'Factory', lastname: 'PI' });
 });
 
@@ -426,12 +440,12 @@ describe('the Foundation parent (owner, S548)', () => {
 });
 
 describe('readCast', () => {
-  test('returns the three verified members confirmed live, with no addresses', async () => {
+  test('returns every verified member confirmed live, with no addresses', async () => {
     const client = fakeClient();
     const ledger = memoryLedger();
     await run(client, ledger);
     const cast = await readCast({ client, ledger, environment: ENV, parentAccountId: FOUNDATION });
-    expect(Object.keys(cast)).toEqual(['pi', 'liaison', 'suggested_reviewer', 'org_leader', 'research_leader']);
+    expect(Object.keys(cast)).toEqual([...CAST_ROLE_ORDER]);
     expect(cast.pi).toEqual({ memberId: ledger.rows[0].memberId, entity: 'contact', firstName: 'TEST · Factory', lastName: 'PI' });
     expect(JSON.stringify(cast)).not.toMatch(/example\.org/);
   });
@@ -445,5 +459,45 @@ describe('readCast', () => {
     await expect(readCast({ client, ledger, environment: ENV, parentAccountId: FOUNDATION })).rejects.toMatchObject({ code: 'cast_member_drifted', role: 'suggested_reviewer' });
     ledger.rows[1].status = 'dispatched';
     await expect(readCast({ client, ledger, environment: ENV, parentAccountId: FOUNDATION })).rejects.toMatchObject({ code: 'cast_member_unverified', role: 'liaison' });
+  });
+});
+
+describe('readCastReviewers (owner, 2026-12-04)', () => {
+  test('returns every verified, live-matching reviewer in role order', async () => {
+    const client = fakeClient();
+    const ledger = memoryLedger();
+    await run(client, ledger);
+    const { reviewers, missing } = await readCastReviewers({ client, ledger, environment: ENV });
+    expect(reviewers.map((r) => r.role)).toEqual(['suggested_reviewer', ...NEW_REVIEWERS.map((r) => r.role)]);
+    expect(reviewers[0].memberId).toBe(ledger.rows[2].memberId.toLowerCase());
+    expect(missing).toEqual([]);
+    expect(JSON.stringify(reviewers)).not.toMatch(/example\.org/);
+  });
+
+  test('names a reviewer not set up, unverified or drifted as missing instead of refusing', async () => {
+    const client = fakeClient();
+    const ledger = memoryLedger();
+    await run(client, ledger);
+    ledger.rows.splice(ledger.rows.findIndex((r) => r.role === 'suggested_reviewer_5'), 1);
+    ledger.rows.find((r) => r.role === 'suggested_reviewer_3').status = 'needs_attention';
+    client.store.find((r) => r.wmkf_lastname === 'Reviewer 2').wmkf_issyntheticreviewer = false;
+    const { reviewers, missing } = await readCastReviewers({ client, ledger, environment: ENV });
+    expect(reviewers.map((r) => r.role)).toEqual(['suggested_reviewer', 'suggested_reviewer_4']);
+    expect(missing).toEqual(['suggested_reviewer_2', 'suggested_reviewer_3', 'suggested_reviewer_5']);
+  });
+
+  test('with only the original cast, a clone still gets the one reviewer; a failed read throws', async () => {
+    const client = fakeClient();
+    const ledger = memoryLedger();
+    await run(client, ledger);
+    for (const r of NEW_REVIEWERS) ledger.rows.splice(ledger.rows.findIndex((row) => row.role === r.role), 1);
+    await expect(readCastReviewers({ client, ledger, environment: ENV })).resolves.toEqual({
+      reviewers: [{ role: 'suggested_reviewer', memberId: ledger.rows[2].memberId.toLowerCase() }],
+      missing: NEW_REVIEWERS.map((r) => r.role),
+    });
+    // The clone's contacts need only their own roles, so the missing reviewers never block a reservation.
+    await expect(readCast({ client, ledger, environment: ENV, parentAccountId: FOUNDATION, roles: ['pi', 'liaison', 'research_leader'] })).resolves.toBeTruthy();
+    client.get = async () => ({ ok: false, status: 503 });
+    await expect(readCastReviewers({ client, ledger, environment: ENV })).rejects.toMatchObject({ code: 'cast_read_failed' });
   });
 });

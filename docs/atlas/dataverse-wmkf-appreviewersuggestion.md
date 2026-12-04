@@ -443,6 +443,8 @@ Write (verified 2026-05-07; +Phase 3 ingestion S210):
   exclusion, and zero blockers.
 - `scripts/backfill-postgres-to-dataverse.js` — `suggestionAdapter.upsert` and `updateLifecycle` for Wave 2 backfill, preserving outreach/reminder timestamps
 
+- **Test Request Factory (test Requests only).** Two writers create applicant-recommended rows (`wmkf_sources` = `applicant`, unselected, disposition Recommended, label "Applicant recommendation (test Request cast)", bound to a synthetic cast reviewer and a marked test Request), each through a write fence that admits only that row: the owner-run `--bind-reviewer` CLI (`lib/services/test-requests/cast-binding-runner.js`, one per run, journaled in `test_request_cast_bindings`), and **[BUILT 2026-12-04 on `claude/factory-j27-people`; not merged]** the form clone's `attach_people` step (`run-runner.js`), which writes one row per verified cast reviewer, up to five, with preallocated GUIDs fixed at reservation, journaled in `test_request_run_resources` and re-read by verify. Neither fills the Request's `wmkf_potentialreviewer1`–`5` slots (as intake step 1 does not).
+
 ## Cross-system
 
 Postgres `reviewer_suggestions` had 337 rows at the historical S136 parity

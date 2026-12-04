@@ -157,6 +157,7 @@ The recheck's `ok` means this pass found no newly unrecorded effects and no open
 | `--set-status`, `--status-recheck`, `--status-abandon` | The status setter, its recheck, and closing a change stuck `dispatched`. |
 | `--finalize-readiness=<runId> --manifest=<file>` | Deployed owner-only prepared J27+ readiness preview; add `--confirm` for the single journaled true stamp after all checks. Requires migration 094 on the operational ledger. The admin form's **Prepare for review** calls the same finalizer with the stored manifest [DEPLOYED 2bdf62b5d]. |
 | `--recover-readiness=<runId> --manifest=<file>` | Read-only recovery preview; exact-destination confirmation can abandon only an unready attempt after all senders stop (procedure below). |
+| `--create-cast --cast-pi= --cast-liaison= --cast-reviewer= --cast-reviewer-2= … --cast-reviewer-5= --cast-org-leader= --cast-research-leader=` | Owner-run, once per environment: creates (or reuses) the test people. Prints the plan; writes only with `--confirm`. [`--cast-reviewer-2` to `-5` built 2026-12-04 on `claude/factory-j27-people`; not merged.] |
 | `--bind-reviewer=<runId>`, `--bind-reviewer-slot=<runId>` | Owner cast suggestion binding and separate read-only slot preview; only exact Request confirmation enables the slot operation. |
 | `--ledger-check` | Ledger schema against the tracked fingerprint. |
 
@@ -167,7 +168,8 @@ To get a form run's manifest and bundle: the run panel's artifacts download, or 
 The Basic recipe remains unchanged. Newly reserved Production J27+ manifests
 explicitly select `j27-reviewer-fixture/v1`, start with readiness false, and omit
 a direct Request Status write. A source must supply its applicant abstract and
-canonical reviewer proposal; other recognized Basic
+either a reviewer proposal or exactly one narrative and one bibliography to
+build one from (J27 intake sources, below); other recognized Basic
 files are copied normally. This is a prepared reviewer package, not proof that
 intake assembly or AI processing ran. Production does not seed later recipes.
 
@@ -179,10 +181,9 @@ managed ledgers and the Production app database; no J27 Factory run yet]** File 
 writes the narrative and bibliography to
 `Submission-Documents/Project-Narrative_<n>.pdf` and
 `Submission-Documents/Bibliography_<n>.pdf`, where the request page and the
-governed readers look for a single-submission cycle. The source still supplies
-the D26 names from `AI Materials`. The other four J27 files (Biosketches, Other
-Support, Collaboration Letters, Graphical Abstract) are not copied and show as
-missing on the request page: an accepted limit for test requests. The layout is
+governed readers look for a single-submission cycle. Under the 2026-09-23 copy
+policy the source supplies the D26 names from `AI Materials` and the other four
+J27 files are not copied; the current policy (next paragraphs) copies them. The layout is
 never inferred on resume, so a run reserved before this change, and every D26
 run, keeps the `AI Materials` destinations.
 
@@ -204,6 +205,120 @@ any write. A run reserved before this change carries no such record and copies
 only the files its manifest promised. An input that
 is not a readable PDF stops the run with `file_rejected` before anything is
 uploaded for the combined file.
+
+**[Built 2026-12-03 on `claude/factory-j27`; not merged; ledger migration 119
+not yet applied]** Clones of J27 intake requests (owner, 2026-12-03). Copy policy
+`factory-j27-intake-2026-12-03` (`bundle-file-copy.js`
+`SANDBOX_REHEARSAL_COPY_POLICY`, `intakeLayout: true`) makes a J27-or-later clone
+look as if it went through Connor's intake, for documents:
+
+- **Sources.** The export also recognises a J27 source's files: the staff
+  version at the root of the active request folder (`<prefix>_Staff-Version_<n>.pdf`,
+  matched as the app matches it, exactly one), and
+  `Submission-Documents/{Project-Narrative,Bibliography,Biosketches,Other-Support,Collaboration-Letters}_<n>.pdf`
+  and `Graphical-Abstract_<n>.(png|jpg|jpeg)`. These are preferred over an
+  older-layout copy of the same kind: for the narrative and bibliography the
+  Submission-Documents file comes first, then the `Phase II` original, then the
+  `AI Materials` copy. A staff version is taken only when the source has exactly
+  one active request folder and one staff version in it, and a graphical
+  abstract only when there is exactly one, as the app reads them; otherwise
+  the clone gets none. The source's own Narrative-Bibliography,
+  Front-Matter, `.docx` working files and timestamped `Research Proposal_*.pdf`
+  are not copied (no app reader; the Narrative-Bibliography is rebuilt).
+- **Destinations.** The staff version goes to the destination root as
+  `TEST_Staff-Version_<n>.pdf`; the Submission-Documents files keep their J27
+  names under the new number. Older-layout sources: `Phase I/Biosketches.pdf`
+  moves to `Submission-Documents/Biosketches_<n>.pdf`, and the `Phase I`
+  description, budget PDF and budget spreadsheet are not copied (listed as
+  omitted by the planner). A source with no staff version gets none.
+- **Reviewer copy.** The external reviewer portal and invitations serve only
+  `Reviewer Materials/Proposal_<n>.pdf`, which real J27 requests get only when
+  Connor's flow builds it at Recommended. A source without one gets one built
+  from the narrative and bibliography (same bytes as Narrative-Bibliography),
+  planned just before that file and recorded as `values.reviewerProposal`,
+  bound into the plan digest. A source with its own copies it.
+- **Limits.** 10 files, 25 MB each, 100 MB in total; PNG and JPEG only for the
+  graphical abstract, and every kind is bound to its MIME type.
+- **Earlier runs.** A run reserved under `sandbox-rehearsal-2026-09-23` keeps
+  planning exactly as before (`copyPolicyForManifest`; the old digest is pinned
+  by test), so its resume, verify and Prepare for review are unchanged. A run
+  reserved but not yet copied when the change deploys is still copied under its
+  own policy.
+- **Plan digest.** Before any lease, the runner now recomputes the plan digest
+  of every run not reserved under `sandbox-rehearsal-2026-09-23` and refuses a
+  mismatch, whatever keys the manifest carries (named by the ledger row's
+  copy policy). The pre-site recipe finds the copied narrative by its source
+  item id, since omitted documents shift copy positions.
+- **Not included.** Request fields that intake writes and personnel rows are
+  not cloned on this branch; see the next section for request fields.
+
+**[Built 2026-12-03 on `claude/factory-j27-fields`, stacked on
+`claude/factory-j27`; not merged]** Intake request fields (owner, 2026-12-03:
+copy verbatim, including the excluded-reviewers list and the Personnel
+paragraph, which name the source's people). A clone made through the form is
+created with the source's `wmkf_excludedreviewers`, years of funding, and the
+step-3 outputs (title, summaries, keywords, methodologies, PD scores,
+injection, compliance check, issues and summary, and fit fields), and on
+Production its primary discipline (`wmkf_programareaserved`). A field the
+target lacks, a value that does not fit (including a choice the target does
+not have), one whose target details cannot be read, or one naming the source
+Request is left out rather than stopping the clone, and the form names what
+was left out when the run is reserved (also on a retry). A source without them (any pre-J27 request) clones as before, and
+runs reserved earlier are unchanged. `wmkf_request_type` is not copied (the
+platform may default it; only honoraria and the Explorer read it). The clone's status, submission acceptance and
+staff-version flag are never copied, so Connor's intake flows do not run on
+it. Verify reads every copied field back and stops on a mismatch. The CLI
+export and sandbox rehearsal do not read these fields. The clone's people
+(one PI row and up to five test reviewers) are in "Clone people" below.
+
+Release: the owner applies migration 119 with `npm run ledger:apply --
+--url-env=TEST_REQUEST_LEDGER_URL` and `--url-env=TEST_REQUEST_SANDBOX_LEDGER_URL`,
+and `node scripts/apply-migrations.js` on the Production app database, then the
+branch merges. Between the two the Factory form pauses on the ledger guard.
+
+**[Built 2026-12-04 on `claude/factory-j27-people`, stacked on
+`claude/factory-j27-fields`; not merged]** Clone people (owner, 2026-12-03/04:
+test people only; five test reviewers, created once). A production clone made
+through the form gets, in a new step **Add the test PI and test reviewers**
+(`attach_people`, before Verify):
+- one personnel row (`wmkf_apprequestperson`) naming the Factory's test PI (the
+  same contact as the clone's project leader), as PI, line 1;
+- one applicant-recommended suggestion for each test reviewer that is set up,
+  up to five, in the shape the existing `--bind-reviewer` writes. The Request's
+  old reviewer slots stay empty, as intake leaves them.
+
+The rows are planned at reservation, so a retry writes the same ones. Each is
+recorded in the ledger before it is sent and read back afterward, and an
+uncertain write is never re-sent. Verify reads every row again; a missing or
+changed row stops the run. Staff promoting a test reviewer afterwards is
+expected and does not fail a later check. Runs reserved before this change and
+sandbox or CLI runs attach nothing. A Basic run that had stopped at Verify
+before this change still resumes.
+
+The test reviewers: the Factory had one (`suggested_reviewer`). The owner
+creates the other four once, per environment, with `--create-cast`, which now
+takes nine addresses: the five already created (they must repeat their
+addresses; those members are reused, not re-created) plus
+`--cast-reviewer-2=` through `--cast-reviewer-5=`. Each must be on the Test
+Requests email allowlist (a plus-tag of a listed address works), so mail sent to
+them is delivered to the inbox they name. Until all five exist, a clone suggests
+the ones that do, and the form says how many are missing when the run is
+reserved. A test reviewer whose record no longer matches the ledger is also
+left out, not a stop. Each reviewer is checked again just before its
+suggestion is first sent; one that stopped matching after reservation stops the
+step with nothing sent for it (start a new run). The PI and Grant Cycle the
+rows name are fixed in the plan, so an edited plan is refused. If the step
+stops part way (a timeout, or the form's time ran out), the form offers to
+continue: rows already confirmed are kept, and a row already sent is only read
+back.
+
+Release: migration 120 (`120_test_request_clone_people.sql`), after 119 and
+in the same way: `npm run ledger:apply -- --url-env=TEST_REQUEST_LEDGER_URL`
+and `--url-env=TEST_REQUEST_SANDBOX_LEDGER_URL`, `node scripts/apply-migrations.js`
+on the Production app database (check its tracker first), then the merge, then
+`--create-cast` for the four new reviewers. Between the migration and the merge
+the Factory form pauses on the ledger guard. Not yet proven live: the first
+Production clone after the release proves the rows and their readback.
 
 Download the manifest and bundle **before the final clone step**, since the daily
 sweep may delete them once the run is internally ready. [DEPLOYED 2bdf62b5d] A prepared

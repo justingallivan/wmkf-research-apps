@@ -2,9 +2,10 @@
 /**
  * Owner-run, one-off: give J27 test requests that lack a staff version a copy
  * of one test request's staff version, so advisor links and the Workbench can
- * be rehearsed on them (owner, 2026-12-03, Session 712). Test Request Factory
- * clones never pass through Connor's intake step 5, which is what writes the
- * staff version for real requests, so they have none.
+ * be rehearsed on them (owner, 2026-12-03, Session 712). Connor's intake step 5
+ * writes the staff version for real requests; Factory clones made before the
+ * `factory-j27-intake-2026-12-03` copy policy never got one. Since that policy
+ * the Factory copies the source's staff version when the source has one.
  *
  * Source: the staff version of --source (a test request), found exactly as the
  * app finds it (`listProposalDocuments` → `staffVersion`). Targets: every

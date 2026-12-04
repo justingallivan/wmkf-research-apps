@@ -1260,14 +1260,14 @@ LANGUAGE sql IMMUTABLE AS $receipt$
            AND s.v !~ '(://|[[:cntrl:]])'
            AND s.v !~ '(gh[pousr]_|github_pat_|sk-|xox[abprs]-|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{8}|glpat-|AIza|Bearer_)'
            AND CASE
-             WHEN e.key IN ('requestId', 'runId', 'locationId', 'parentLocationId', 'workflowId', 'ownerId', 'createdById', 'expectedAppUserId', 'applicantId', 'organizationId', 'requestDocumentId', 'sourcePersonId', 'destinationPersonId', 'suggestionId', 'promptId', 'confirmedRunId', 'primaryContactId', 'liaisonContactId', 'piContactId', 'researchLeaderContactId') THEN s.v ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+             WHEN e.key IN ('requestId', 'runId', 'locationId', 'parentLocationId', 'workflowId', 'ownerId', 'createdById', 'expectedAppUserId', 'applicantId', 'organizationId', 'requestDocumentId', 'sourcePersonId', 'destinationPersonId', 'suggestionId', 'promptId', 'confirmedRunId', 'primaryContactId', 'liaisonContactId', 'piContactId', 'researchLeaderContactId', 'requestPersonId') THEN s.v ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
              WHEN e.key = 'requestNumber' THEN s.v ~ '^[0-9]{1,10}$'
              WHEN e.key IN ('itemId', 'folderItemId', 'graphItemId', 'sourceGraphItemId') THEN s.v ~ '^01[A-Z2-7]{32}$'
              WHEN e.key IN ('driveId', 'sourceDriveId') THEN s.v ~ '^b![A-Za-z0-9_-]{16,120}$'
              WHEN e.key = 'siteId' THEN s.v ~* '^[a-z0-9.-]+[.]sharepoint[.]com,[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12},[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
              WHEN e.key = 'library' THEN s.v ~ '^[a-z][a-z0-9_]{1,60}$'
              WHEN e.key IN ('folder', 'relativeUrl') THEN s.v ~ '^([0-9]{1,10}_[0-9A-F]{32}(/(Phase I|AI Materials|Submission-Documents|Reviewer Materials|Artifacts/Initial Assessment(/Board Milestones)?|Reviewer_Uploads/([A-Za-z0-9]{1,30}_)?[0-9a-f]{8}/attempt_[0-9a-f]{32}))?|(Phase I|AI Materials|Submission-Documents|Reviewer Materials|Artifacts/Initial Assessment(/Board Milestones)?|Reviewer_Uploads/([A-Za-z0-9]{1,30}_)?[0-9a-f]{8}/attempt_[0-9a-f]{32}))$'
-             WHEN e.key IN ('filename', 'name') THEN s.v ~ '^((Proposal|ProposalNarrative|ProposalBibliography|Project-Narrative|Bibliography|Narrative-Bibliography)_[0-9]{1,10}[.]pdf|(ProjectDescription|Biosketches|ProjectBudget)[.]pdf|Project Budget spreadsheet[.]xlsx|[0-9]{1,10} Initial Assessment [0-9a-f]{8}-[0-9a-f]{8}[.]docx|[0-9]{1,10} Initial Assessment Board v[0-9A-Za-z._-]{1,40} [0-9a-f]{8}[.]docx|Review_[1-5][.](pdf|docx|doc))$'
+             WHEN e.key IN ('filename', 'name') THEN s.v ~ '^((Proposal|ProposalNarrative|ProposalBibliography|Project-Narrative|Bibliography|Narrative-Bibliography|Biosketches|Other-Support|Collaboration-Letters|TEST_Staff-Version)_[0-9]{1,10}[.]pdf|Graphical-Abstract_[0-9]{1,10}[.](png|jpg|jpeg)|(ProjectDescription|Biosketches|ProjectBudget)[.]pdf|Project Budget spreadsheet[.]xlsx|[0-9]{1,10} Initial Assessment [0-9a-f]{8}-[0-9a-f]{8}[.]docx|[0-9]{1,10} Initial Assessment Board v[0-9A-Za-z._-]{1,40} [0-9a-f]{8}[.]docx|Review_[1-5][.](pdf|docx|doc))$'
              WHEN e.key = 'mimeType' THEN s.v ~ '^[a-z]+/[a-z0-9.+-]{1,80}$'
              WHEN e.key IN ('eTag', 'eTagBefore', 'eTagAfter') THEN s.v ~ '^(W/)?"[{]?[0-9A-Za-z-]{1,40}[}]?(,[0-9]{1,9})?"$'
              WHEN e.key IN ('versionId', 'sourceVersionId') THEN s.v ~ '^([0-9]{1,6}[.][0-9]{1,6}|[0-9]{1,12}|[0-9A-Za-z]{1,40})$'
@@ -1537,6 +1537,39 @@ $receipt$`,
   verified_at    TIMESTAMPTZ NULL,
   CONSTRAINT test_request_cast_bindings_one_per_run UNIQUE (run_id, member_id)
 )`,
+  // Migration 120 (J27 clone people, 2026-12-04): four more suggested-reviewer
+  // cast roles, the attach_people step and the dataverse_request_person kind.
+  `ALTER TABLE test_request_cast_members DROP CONSTRAINT IF EXISTS test_request_cast_members_role_check`,
+  `ALTER TABLE test_request_cast_members ADD CONSTRAINT test_request_cast_members_role_check
+  CHECK (role IN ('pi','liaison','suggested_reviewer','suggested_reviewer_2','suggested_reviewer_3','suggested_reviewer_4','suggested_reviewer_5','org_leader','research_leader'))`,
+  `ALTER TABLE test_request_cast_members DROP CONSTRAINT IF EXISTS test_request_cast_members_role_entity`,
+  `ALTER TABLE test_request_cast_members ADD CONSTRAINT test_request_cast_members_role_entity
+  CHECK ((role LIKE 'suggested_reviewer%') = (entity = 'wmkf_potentialreviewers'))`,
+  `ALTER TABLE test_request_runs DROP CONSTRAINT IF EXISTS test_request_runs_current_step_enum`,
+  `ALTER TABLE test_request_runs ADD CONSTRAINT test_request_runs_current_step_enum CHECK (current_step IN (
+    'fence_source', 'create_request', 'correct_meeting_date', 'provision_location',
+    'copy_file', 'observe', 'attach_people', 'verify', 'ready',
+    'seed_initial_assessment', 'seed_initial_assessment_snapshot', 'verify_initial_assessment',
+    'seed_reviewers', 'copy_review_file', 'seed_review_answers', 'verify_reviews',
+    'seed_presite_ai_run', 'seed_presite_draft', 'render_presite', 'verify_presite'
+))`,
+  `ALTER TABLE test_request_run_resources DROP CONSTRAINT IF EXISTS test_request_run_resources_step_enum`,
+  `ALTER TABLE test_request_run_resources ADD CONSTRAINT test_request_run_resources_step_enum CHECK (step IN (
+    'fence_source', 'create_request', 'correct_meeting_date', 'provision_location',
+    'copy_file', 'observe', 'attach_people', 'verify', 'ready',
+    'seed_initial_assessment', 'seed_initial_assessment_snapshot', 'verify_initial_assessment',
+    'seed_reviewers', 'copy_review_file', 'seed_review_answers', 'verify_reviews',
+    'seed_presite_ai_run', 'seed_presite_draft', 'render_presite', 'verify_presite'
+))`,
+  `ALTER TABLE test_request_run_resources DROP CONSTRAINT IF EXISTS test_request_run_resources_resource_kind_check`,
+  `ALTER TABLE test_request_run_resources ADD CONSTRAINT test_request_run_resources_resource_kind_check CHECK (resource_kind IN (
+    'dataverse_request', 'dataverse_request_patch',
+    'sharepoint_folder', 'dataverse_document_location',
+    'sharepoint_file', 'workflow_bypass', 'dataverse_request_document',
+    'foundation_baseline', 'foundation_transition',
+    'dataverse_potential_reviewer', 'dataverse_reviewer_suggestion', 'dataverse_review_answer_set',
+    'dataverse_ai_run', 'dataverse_request_person'
+))`,
 ];
 
 // V54: review bundle PDF retention (plan §11, Step C1). Ten nullable

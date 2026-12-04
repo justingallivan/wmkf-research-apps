@@ -12,13 +12,15 @@ import { createAdminRunService, diagnoseFactoryRun } from '../../lib/services/te
 import { runStatusChange as realRunStatusChange } from '../../lib/services/test-requests/status-change-runner.js';
 import { deriveActorId, deriveRunIds } from '../../lib/services/test-requests/admin-run-identity.js';
 import { artifactDigest, draftPathname, runPathname } from '../../lib/services/test-requests/factory-artifact-store.js';
-import { SANDBOX_URL, PRODUCTION_URL, sha256 } from '../../lib/services/test-requests/basic-clone-steps.js';
+import { SANDBOX_URL, PRODUCTION_URL, sha256, computeRunPlanDigest, validateCloneManifest } from '../../lib/services/test-requests/basic-clone-steps.js';
 import { buildSourceBundle, PRE_SITE_SECTION_FIELDS } from '../../lib/services/test-requests/source-bundle.js';
 import { PROPOSAL_CORE_KEYS } from '../../shared/config/prompts/pre-site-visit-proposal-core.js';
 import { PRODUCTION_HOSTS } from '../../lib/dataverse/core/target-registry.js';
 import { MANAGED_LEDGER_HOSTS } from '../../lib/db/ledger-registry.js';
 import { TEST_REQUEST_FIXED_FIELDS } from '../../lib/services/test-requests/policy.js';
 import { cloneCycleFromCalendarRow } from '../../lib/services/test-requests/sandbox-clone.js';
+import { fenceProductionClient } from '../../lib/services/test-requests/production-write-fence.js';
+import { COPY_POLICY_2026_09_23, SANDBOX_REHEARSAL_COPY_POLICY, copyPolicyDigest } from '../../lib/services/test-requests/bundle-file-copy.js';
 
 // A one-page PDF the lookup's PDF check accepts (narrative and bibliography must open).
 const MINIMAL_PDF = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 10 10]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n';
@@ -32,6 +34,8 @@ const PROGRAM_ID = '77777777-7777-4777-8777-777777777777';
 const PI_ID = '88888888-8888-4888-8888-888888888888';
 const LIAISON_ID = '99999999-9999-4999-8999-999999999999';
 const RL_ID = '15151515-1515-4151-8151-151515151515';
+const REVIEWER_1 = '41414141-4141-4414-8414-414141414141';
+const REVIEWER_2 = '42424242-4242-4424-8424-424242424242';
 const GRANT_CYCLE_ID = '16161616-1616-4161-8161-161616161616';
 // The destination calendar the fake cycle reads serve: D26 has a Board date, D27 does not.
 const DESTINATION_CYCLES = [{ cycleCode: 'D26', boardDate: '2026-12-01' }, { cycleCode: 'D27', boardDate: null }];
@@ -198,6 +202,11 @@ function harness({ deployment = 'preview', env = {}, preflightTarget = null, dep
     readCast: jest.fn(async () => ({
       pi: { memberId: PI_ID }, liaison: { memberId: LIAISON_ID }, research_leader: { memberId: RL_ID },
     })),
+    // Two of the five cast reviewers set up (2026-12-04), so a reservation names three missing.
+    readCastReviewers: jest.fn(async () => ({
+      reviewers: [{ role: 'suggested_reviewer', memberId: REVIEWER_1 }, { role: 'suggested_reviewer_2', memberId: REVIEWER_2 }],
+      missing: ['suggested_reviewer_3', 'suggested_reviewer_4', 'suggested_reviewer_5'],
+    })),
     schemaCheck: jest.fn(async () => {}),
     advanceRun: jest.fn(async () => ({
       step: 'create_request', outcome: 'advanced', run: { status: 'creating', destinationRequestNumber: null }, errorMessage: null,
@@ -239,6 +248,7 @@ function harness({ deployment = 'preview', env = {}, preflightTarget = null, dep
     listGrantCycles: spies.listGrantCycles,
     resolveGrantCycle: spies.resolveGrantCycle,
     readCast: spies.readCast,
+    readCastReviewers: spies.readCastReviewers,
     resolveProgramDirector: spies.resolveProgramDirector,
     advanceRun: spies.advanceRun,
     runStatusChange: spies.runStatusChange,
@@ -391,6 +401,45 @@ describe('Confirm: sandbox and production reservations', () => {
     expect(h.createClientCalls.map((c) => c.resourceUrl)).toEqual([PRODUCTION_URL, PRODUCTION_URL]);
   });
 
+  test('a production reservation plans the cast PI row and the cast reviewers that exist, binds them into the plan digest, and names the missing ones (2026-12-04)', async () => {
+    const h = harness({ deployment: 'production' });
+    const reply = await h.confirm();
+    const { runId } = ids(h.actorId);
+    expect(h.spies.readCast).toHaveBeenCalledWith(expect.objectContaining({ roles: ['pi', 'liaison', 'research_leader'] }));
+    expect(h.spies.readCastReviewers).toHaveBeenCalledWith(expect.objectContaining({ environment: 'production' }));
+    const manifest = JSON.parse(h.blobs.objects.get(runPathname('production', runId, 'manifest')).text);
+    const { people } = manifest.values;
+    expect(people.reviewers.map((r) => r.personId)).toEqual([REVIEWER_1, REVIEWER_2]);
+    const guids = [people.requestPersonId, ...people.reviewers.map((r) => r.suggestionId)];
+    expect(guids.every((id) => /^[0-9a-f-]{36}$/.test(id))).toBe(true);
+    expect(new Set(guids).size).toBe(3);
+    // The people are not part of the create body; they are bound by the plan digest.
+    expect(JSON.stringify(manifest.createBody)).not.toContain(people.requestPersonId);
+    const row = h.ledger.rows.get(runId);
+    const planDigest = row.planDigest ?? row.plan_digest;
+    expect(computeRunPlanDigest({ manifest })).toBe(planDigest);
+    const withoutPeople = { ...manifest, values: { ...manifest.values } };
+    delete withoutPeople.values.people;
+    expect(computeRunPlanDigest({ manifest: withoutPeople })).not.toBe(planDigest);
+    expect(reply.castReviewersMissing).toBe(3);
+    // A same-key retry says the same, from the run's own manifest.
+    const retry = await h.confirm();
+    expect(retry).toMatchObject({ created: false, castReviewersMissing: 3 });
+  });
+
+  test('a production reservation with all five cast reviewers names none missing; a sandbox reservation plans no people', async () => {
+    const five = Array.from({ length: 5 }, (_, i) => ({ role: i ? `suggested_reviewer_${i + 1}` : 'suggested_reviewer', memberId: `5${i}5${i}5${i}5${i}-0000-4000-8000-00000000000${i}` }));
+    const h = harness({ deployment: 'production', deps: { readCastReviewers: async () => ({ reviewers: five, missing: [] }) } });
+    const reply = await h.confirm();
+    expect(reply).not.toHaveProperty('castReviewersMissing');
+    const sandbox = harness({ deployment: 'preview' });
+    const sandboxReply = await sandbox.confirm();
+    expect(sandboxReply).not.toHaveProperty('castReviewersMissing');
+    const manifest = JSON.parse(sandbox.blobs.objects.get(runPathname('sandbox', ids(sandbox.actorId).runId, 'manifest')).text);
+    expect(manifest.values).not.toHaveProperty('people');
+    expect(sandbox.spies.readCastReviewers).not.toHaveBeenCalled();
+  });
+
   test.each([2, 3, 4])('new Confirm refuses a v%d draft before writing run artifacts', async (version) => {
     const h = harness({
       deployment: 'preview',
@@ -431,7 +480,8 @@ describe('Confirm: sandbox and production reservations', () => {
     const result = await h.service.confirmRun(h.confirmArgs('11111111-1111-4111-8111-111111111111'));
     expect(result.created).toBe(false);
     expect(result.run.runId).toBe(runId);
-    expect(h.blobs.calls.get).toHaveLength(0);
+    // No draft or bundle read; only the run's own manifest (for its left-out intake fields).
+    expect(h.blobs.calls.get.filter((pathname) => !String(pathname).endsWith('/manifest.json'))).toHaveLength(0);
   });
 
   test('production refuses a missing or invalid actor email and writes nothing', async () => {
@@ -475,7 +525,8 @@ describe('Confirm: sandbox and production reservations', () => {
     h.blobs.calls.get.length = 0;
     const again = await h.service.confirmRun(h.confirmArgs(draftId));
     expect(again.created).toBe(false);
-    expect(h.blobs.calls.get).toHaveLength(0);
+    // No draft or bundle read; only the run's own manifest (for its left-out intake fields).
+    expect(h.blobs.calls.get.filter((pathname) => !String(pathname).endsWith('/manifest.json'))).toHaveLength(0);
     const staleKey = h.service.confirmRun({ ...h.confirmArgs(draftId), idempotencyKey: 'fresh-key-2' });
     expect(await code(staleKey)).toBe('factory_draft_stale');
     expect(h.ledger.rows.size).toBe(1);
@@ -730,6 +781,8 @@ describe('exportSource / readArtifacts / recheck', () => {
         if (path.startsWith('/wmkf_grantcycles?')) {
           return ok({ value: [{ wmkf_grantcycleid: GRANT_CYCLE_ID, wmkf_cyclecode: 'D99', wmkf_meetingdate: '2099-12-03T00:00:00Z' }] });
         }
+        // A source environment without the intake columns: the export carries an empty intake section.
+        if (path.startsWith("/EntityDefinitions(LogicalName='akoya_request')/Attributes?")) return ok({ value: [] });
         throw new Error(`unexpected Dataverse read ${path}`);
       },
     });
@@ -841,6 +894,8 @@ describe('cooperative deadlines (slice 2)', () => {
         if (path.startsWith('/wmkf_grantcycles?')) {
           return ok({ value: [{ wmkf_grantcycleid: GRANT_CYCLE_ID, wmkf_cyclecode: 'D99', wmkf_meetingdate: '2099-12-03T00:00:00Z' }] });
         }
+        // A source environment without the intake columns: the export carries an empty intake section.
+        if (path.startsWith("/EntityDefinitions(LogicalName='akoya_request')/Attributes?")) return ok({ value: [] });
         throw new Error(`unexpected Dataverse read ${path}`);
       },
     });
@@ -1681,6 +1736,27 @@ describe('diagnoseFactoryRun fail-closed inputs', () => {
     expect(result.message).toMatch(message);
   });
 
+  describe('a people step stopped part way', () => {
+    const at = Date.parse('2026-10-03T12:02:00.000Z');
+    const people = (outcome, readback) => [
+      { step: 'attach_people', resourceKind: 'dataverse_request_person', outcome: 'verified', readback: { requestPersonId: 'x', matched: true } },
+      { step: 'attach_people', resourceKind: 'dataverse_reviewer_suggestion', outcome, readback },
+    ];
+    test.each([
+      ['expired lease, verified PI, dispatched suggestion', { status: 'creating' }, people('dispatched', { createAttemptedAt: '2026-10-03T12:01:00.000Z' })],
+      ['network stop, verified PI, dispatched suggestion', { status: 'needs_attention', needsAttentionReason: 'network' }, people('dispatched', { createAttemptedAt: '2026-10-03T12:01:00.000Z' })],
+      ['expired lease, verified PI, undispatched plan', { status: 'creating' }, people('planned', null)],
+    ])('%s may continue (readback first, never a second POST)', (_label, changes, resources) => {
+      const result = diagnoseFactoryRun(run({ currentStep: 'attach_people', stepIndex: 6, ...changes }), resources, at);
+      expect(result.nextAction).toBe('retry');
+    });
+    test.each(['conflict', 'ambiguous', 'rejected', 'failed'])('a %s people row needs the owner', (outcome) => {
+      const result = diagnoseFactoryRun(run({ status: 'needs_attention', needsAttentionReason: 'ambiguous_create_outcome', currentStep: 'attach_people', stepIndex: 6 }),
+        people(outcome, { createAttemptedAt: '2026-10-03T12:01:00.000Z' }), at);
+      expect(result.nextAction).toBe('operator_review');
+    });
+  });
+
   test('Basic verification failure may re-enter its read-only checks before ready', () => {
     const at = Date.parse('2026-10-03T12:02:00.000Z');
     const result = diagnoseFactoryRun(run({
@@ -1849,10 +1925,183 @@ test('a J27 production reservation binds the single-submission layout and plans 
   ]);
 });
 
+// 2026-12-03 (owner): a J27 intake source, as Connor's portal leaves it
+// (1003546's listing), runs through the real export (discovery, hydration,
+// bundle) and a J27 confirm. The manifest plans the staff version at the root,
+// the Submission-Documents files, a built reviewer copy and the combined file,
+// validates, and its plan digest is the one the ledger row binds.
+// Exports a 1003546-shaped intake source and reserves it into `cycleCode`.
+async function reserveIntakeSource(cycleCode, boardDate) {
+  const ROOT = '9000001_872C1CD5DF2D40BEBE447E7668F0B44F';
+  const LOC_ID = '5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a';
+  const PARENT_ID = '6b6b6b6b-6b6b-4b6b-8b6b-6b6b6b6b6b6b';
+  const sourceRow = {
+    akoya_requestid: SOURCE_ID, akoya_requestnum: '9000001', akoya_requesttype: 100000000, akoya_purpose: 'Synthetic purpose',
+    akoya_request: 5000, akoya_fiscalyear: 'December 2026', wmkf_meetingdate: '2026-12-01', wmkf_abstract: 'Source abstract', versionnumber: 7,
+  };
+  const ok = (body) => ({ ok: true, status: 200, body });
+  const createClient = ({ resourceUrl }) => ({
+    baseUrl: `${resourceUrl}/api/data/v9.2`,
+    async get(path) {
+      if (path.startsWith("/EntityDefinitions(LogicalName='akoya_request')/Attributes?")) {
+        return ok({ value: Object.keys(INTAKE_SOURCE).map((field) => ({ LogicalName: field, AttributeType: 'Memo', IsValidForCreate: true })) });
+      }
+      if (path.startsWith(`/akoya_requests(${SOURCE_ID})?$select=wmkf_`)) {
+        const { wmkf_programareaserved: discipline, ...values } = INTAKE_SOURCE;
+        return ok({ ...values, _wmkf_programareaserved_value: discipline });
+      }
+      if (path.startsWith('/akoya_requests?')) return ok({ value: [sourceRow] });
+      if (path.startsWith(`/akoya_requests(${SOURCE_ID})`)) return ok({ akoya_requestid: SOURCE_ID, versionnumber: 7 });
+      if (path.startsWith('/sharepointdocumentlocations?')) return ok({ value: [{ sharepointdocumentlocationid: LOC_ID, relativeurl: ROOT, _parentsiteorlocation_value: PARENT_ID }] });
+      if (path.startsWith(`/sharepointdocumentlocations(${PARENT_ID})`)) return ok({ sharepointdocumentlocationid: PARENT_ID, relativeurl: 'akoya_request' });
+      throw new Error(`unexpected Dataverse read ${path}`);
+    },
+  });
+  const pdf = Buffer.from(MINIMAL_PDF);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 1]);
+  const docx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  const listing = [
+    ['', 'Test 1_Biochemistry_Staff-Version_9000001.pdf', pdf, 'application/pdf'],
+    ['AI Materials', 'Narrative-Bibliography_9000001.pdf', pdf, 'application/pdf'],
+    ['Submission-Documents', 'Project-Narrative_9000001.pdf', pdf, 'application/pdf'],
+    ['Submission-Documents', 'Bibliography_9000001.pdf', pdf, 'application/pdf'],
+    ['Submission-Documents', 'Biosketches_9000001.pdf', pdf, 'application/pdf'],
+    ['Submission-Documents', 'Other-Support_9000001.pdf', pdf, 'application/pdf'],
+    ['Submission-Documents', 'Graphical-Abstract_9000001.png', png, 'image/png'],
+    ['Submission-Documents', 'Front-Matter_9000001.pdf', pdf, 'application/pdf'],
+    ['Submission-Documents', 'Summary_9000001.docx', Buffer.from('PK'), docx],
+    ['Submission-Documents', 'Research Proposal_2026-11-21T01-01-24Z.pdf', pdf, 'application/pdf'],
+  ].map(([folder, name, buffer, mimeType], index) => ({
+    id: `01${String.fromCharCode(65 + index).repeat(32)}`, folder: folder ? `${ROOT}/${folder}` : ROOT, name, buffer, mimeType,
+  }));
+  const byId = new Map(listing.map((file) => [file.id, file]));
+  const metadata = (file) => ({ id: file.id, name: file.name, size: file.buffer.length, mimeType: file.mimeType, eTag: `"${file.id}"`, versionId: '1.0' });
+  const sourceDependencies = {
+    getSharePointTargetInfo: () => ({ key: 'akoyago-shared', scope: 'shared', registered: true, hostname: 'appriver3651007194.sharepoint.com', pathname: '/sites/akoyago' }),
+    listFiles: async (library) => {
+      if (library !== 'akoya_request') throw Object.assign(new Error('folder not found'), { code: 'graph_folder_not_found', status: 404 });
+      return listing.map((file) => ({ id: file.id, name: file.name, folder: file.folder, size: file.buffer.length, mimeType: file.mimeType, lastModified: '2026-11-21T10:00:00Z' }));
+    },
+    getDriveId: async () => 'drive-1',
+    clearGraphCaches: () => {},
+    getFileMetadataById: async (_drive, itemId) => metadata(byId.get(itemId)),
+    downloadFile: async (_drive, itemId) => {
+      const file = byId.get(itemId);
+      return { buffer: file.buffer, filename: file.name, mimeType: file.mimeType, size: file.buffer.length };
+    },
+  };
+  const preflightCalls = [];
+  const h = harness({ deployment: 'production', deps: {
+    resolveGrantCycle: async () => cloneCycleFromCalendarRow({ grantCycleId: GRANT_CYCLE_ID, cycleCode, boardDate }),
+    exportBundle: null, createClient, sourceDependencies,
+    runPreflight: async (_client, _graph, _target, options) => {
+      preflightCalls.push(options);
+      return { ...preflightFor('production'), ...(options?.intake ? { intakeMetadata: INTAKE_TARGET_METADATA } : {}) };
+    },
+  } });
+  const draft = await h.service.exportSource({ profileId: PROFILE, sourceRequestNumber: '9000001' });
+  expect(draft.preparedFixtureBlocker ?? null).toBeNull();
+  const reply = await h.service.confirmRun(h.confirmArgs(draft.draftId, { cycleCode }));
+  const retry = await h.service.confirmRun(h.confirmArgs(draft.draftId, { cycleCode }));
+  const { run } = reply;
+  const manifest = JSON.parse(h.blobs.objects.get(runPathname('production', run.runId, 'manifest')).text);
+  const row = [...h.ledger.rows.values()][0];
+  // Target metadata for exactly the fields the bundle carries.
+  expect(preflightCalls).toEqual([{ intake: Object.keys(INTAKE_SOURCE) }]);
+  return { manifest, row, reply, retry };
+}
+
+// A J27 source's intake fields (intake map sections 3 and 5), synthetic values.
+const DISCIPLINE_ID = '7c7c7c7c-7c7c-4c7c-8c7c-7c7c7c7c7c7c';
+const INTAKE_SOURCE = Object.freeze({
+  wmkf_excludedreviewers: '{"schema":"wmkf-excludedreviewers/1","source":"applicant","reviewers":[{"firstName":"Pat","lastName":"Example","info":"","reason":"Competitor"}]}',
+  wmkf_layabstract: '<p>An executive summary.</p>',
+  wmkf_ai_teaminfo: '<p><u>Ada Example</u> leads the work.</p>',
+  wmkf_ai_keywords: '{"format":"wmkf-keywords/1","keywords":[]}',
+  wmkf_ai_pdscores: '{"scores":[]}',
+  wmkf_ai_injectionflag: false,
+  wmkf_ai_compliancecheck: 682090000,
+  wmkf_numberofyearsoffunding: 3,
+  wmkf_programareaserved: DISCIPLINE_ID,
+});
+// The target has every column but wmkf_ai_pdscores.
+const INTAKE_TARGET_METADATA = Object.freeze({
+  wmkf_excludedreviewers: { createable: true, type: 'Memo', maxLength: 100000 },
+  wmkf_layabstract: { createable: true, type: 'Memo', maxLength: 10000 },
+  wmkf_ai_teaminfo: { createable: true, type: 'Memo', maxLength: 10000 },
+  wmkf_ai_keywords: { createable: true, type: 'Memo', maxLength: 10000 },
+  wmkf_ai_injectionflag: { createable: true, type: 'Boolean' },
+  wmkf_ai_compliancecheck: { createable: true, type: 'Picklist', optionValues: [682090000, 682090001, 682090002, 682090003] },
+  wmkf_numberofyearsoffunding: { createable: true, type: 'Integer', minValue: 0, maxValue: 10 },
+  wmkf_programareaserved: { createable: true, type: 'Lookup', lookupEntity: 'wmkf_programlevel3', navigationProperty: 'wmkf_ProgramAreaServed' },
+});
+
+test('a J27 intake source exports and reserves a manifest that clones it as intake left it', async () => {
+  const { manifest, row, reply, retry } = await reserveIntakeSource('J27', '2027-06-03');
+  // The field the target lacks is named on the reservation reply for the form,
+  // and again on a retry with the same key after a lost reply.
+  expect(reply.intakeFieldsLeftOut).toEqual(['PD expertise scores']);
+  expect(retry.created).toBe(false);
+  expect(retry.intakeFieldsLeftOut).toEqual(['PD expertise scores']);
+  // Intake request fields (2026-12-03): copied verbatim in allowlist order,
+  // the discipline bound on Production, the column the target lacks left out.
+  expect(manifest.bundle.intakeFields).toEqual({ ...INTAKE_SOURCE, wmkf_programareaserved: DISCIPLINE_ID });
+  const intakeKeys = Object.keys(manifest.createBody).filter((key) => key.startsWith('wmkf_ai_') || key === 'wmkf_ProgramAreaServed@odata.bind'
+    || ['wmkf_excludedreviewers', 'wmkf_layabstract', 'wmkf_numberofyearsoffunding'].includes(key));
+  expect(intakeKeys).toEqual([
+    'wmkf_excludedreviewers', 'wmkf_layabstract', 'wmkf_ai_teaminfo', 'wmkf_ai_keywords', 'wmkf_ai_injectionflag',
+    'wmkf_ai_compliancecheck', 'wmkf_numberofyearsoffunding', 'wmkf_ProgramAreaServed@odata.bind',
+  ]);
+  const { wmkf_programareaserved: _discipline, wmkf_ai_pdscores: _absentOnTarget, ...copied } = INTAKE_SOURCE;
+  expect(manifest.createBody).toMatchObject({ ...copied, 'wmkf_ProgramAreaServed@odata.bind': `/wmkf_programlevel3s(${DISCIPLINE_ID})` });
+  expect(manifest.createBody).not.toHaveProperty('wmkf_ai_pdscores');
+  // The production write fence admits the create body as reserved.
+  const posted = [];
+  const fenced = fenceProductionClient({ baseUrl: 'x', postWithOptions: async (path, body) => { posted.push(path); return { ok: true }; } }, {
+    sourceRequestId: SOURCE_ID, destinationRequestId: manifest.values.requestId, destinationLocationId: manifest.values.locationId,
+    castBinds: { wmkf_projectleader: manifest.values.piContactId, akoya_primarycontactid: manifest.values.liaisonContactId, wmkf_researchleader: manifest.values.researchLeaderContactId },
+  });
+  await fenced.postWithOptions('/akoya_requests', manifest.createBody);
+  expect(posted).toEqual(['/akoya_requests']);
+  expect(manifest.values).toMatchObject({ documentLayout: 'single-submission', reviewerProposal: 'built', narrativeBibliography: 'built' });
+  const planned = manifest.plannedFiles.map((file) => [file.kind, file.destination.folder, file.destination.filenameTemplate]);
+  expect(planned.slice(0, -2).sort()).toEqual([
+    ['biosketches', 'Submission-Documents', 'Biosketches_{new-request-number}.pdf'],
+    ['graphicalAbstract', 'Submission-Documents', 'Graphical-Abstract_{new-request-number}.png'],
+    ['otherSupport', 'Submission-Documents', 'Other-Support_{new-request-number}.pdf'],
+    ['proposalBibliography', 'Submission-Documents', 'Bibliography_{new-request-number}.pdf'],
+    ['proposalNarrative', 'Submission-Documents', 'Project-Narrative_{new-request-number}.pdf'],
+    ['staffVersion', '', 'TEST_Staff-Version_{new-request-number}.pdf'],
+  ]);
+  expect(planned.slice(-2)).toEqual([
+    ['builtReviewerProposal', 'Reviewer Materials', 'Proposal_{new-request-number}.pdf'],
+    ['narrativeBibliography', 'AI Materials', 'Narrative-Bibliography_{new-request-number}.pdf'],
+  ]);
+  expect(manifest.invariants.expectedSharePointFiles).toBe(8);
+  expect(() => validateCloneManifest(manifest, { allowExpired: true })).not.toThrow();
+  expect(row.planDigest ?? row.plan_digest).toBe(computeRunPlanDigest({ manifest }));
+});
+
+// The runner checks the reserved plan digest of every run not under the
+// 2026-09-23 copy policy, whatever the manifest's keys (2026-12-03). An
+// older-cycle reservation carries none of the three keys; its ledger digest
+// must still equal what the runner recomputes from the stored manifest.
+test('an older-cycle reservation of the same source carries none of the J27 keys and a digest the runner accepts', async () => {
+  const { manifest, row } = await reserveIntakeSource('D26', '2026-12-10');
+  for (const key of ['documentLayout', 'narrativeBibliography', 'reviewerProposal']) {
+    expect(Object.hasOwn(manifest.values, key)).toBe(false);
+  }
+  expect(manifest.copyPolicy.digest).toBe(copyPolicyDigest(SANDBOX_REHEARSAL_COPY_POLICY));
+  expect(manifest.copyPolicy.digest).not.toBe(copyPolicyDigest(COPY_POLICY_2026_09_23));
+  expect(manifest.plannedFiles.map((file) => file.kind).sort()).toEqual(['biosketches', 'proposalBibliography', 'proposalNarrative']);
+  expect(() => validateCloneManifest(manifest, { allowExpired: true })).not.toThrow();
+  expect(row.planDigest ?? row.plan_digest).toBe(computeRunPlanDigest({ manifest }));
+});
+
 test('prepared-package refusal is a preview blocker and typed 409, with no run reserved', async () => {
   const h=harness({deployment:'production',deps:{resolveGrantCycle:async()=>cloneCycleFromCalendarRow({grantCycleId:GRANT_CYCLE_ID,cycleCode:'J27',boardDate:'2027-06-03'})}});
   const draft=await h.service.exportSource({profileId:PROFILE,sourceRequestNumber:'9000001'});
-  expect(draft.preparedFixtureBlocker).toMatch(/canonical reviewer proposal/);
+  expect(draft.preparedFixtureBlocker).toMatch(/reviewer proposal, or a narrative and bibliography/);
   await expect(h.service.confirmRun(h.confirmArgs(draft.draftId,{cycleCode:'J27'}))).rejects.toMatchObject({httpStatus:409,code:'factory_prepared_package_incomplete'});
   expect(h.ledger.rows.size).toBe(0);
 });
