@@ -4,17 +4,23 @@
  * 2026-11-15): planned last for the J27 layout only, built from the verified
  * source bytes (narrative pages, then bibliography pages), uploaded create-only
  * to AI Materials, and journaled with the hash of the bytes uploaded.
+ *
+ * These cases pin the planning of the copy policy runs were reserved under
+ * before 2026-12-03 (COPY_POLICY_2026_09_23), which those runs keep. The
+ * current policy's J27 intake planning (built reviewer copy, staff version,
+ * Submission-Documents files) is pinned in test-request-j27-intake-files.test.js.
  */
 import crypto from 'node:crypto';
 import { jest } from '@jest/globals';
 import { PDFDocument } from 'pdf-lib';
 import {
+  COPY_POLICY_2026_09_23,
   NARRATIVE_BIBLIOGRAPHY_KIND,
   bundleManifestFileCountOk,
   copyBundleFiles,
   filesPromisedByManifest,
-  planBundleFileCopies,
-  plannedBundleFileCount,
+  planBundleFileCopies as planWithPolicy,
+  plannedBundleFileCount as countWithPolicy,
   reverifyCopiedItems,
   verifyCopiedFiles,
 } from '../../lib/services/test-requests/bundle-file-copy.js';
@@ -37,6 +43,9 @@ const SITE_ID = 'site-1';
 const REQUEST_DRIVE = 'drive-request';
 const REQUEST_FOLDER = '1000400_AAAAAAAAAAAA4AAA8AAAAAAAAAAAAAAA';
 const J27 = 'single-submission';
+// The pre-2026-12-03 policy these cases pin.
+const planBundleFileCopies = (bundle, options = {}) => planWithPolicy(bundle, { ...options, policy: COPY_POLICY_2026_09_23 });
+const plannedBundleFileCount = (bundle, layout = null) => countWithPolicy(bundle, layout, COPY_POLICY_2026_09_23);
 const hash = (buffer) => crypto.createHash('sha256').update(buffer).digest('hex');
 
 async function pdfWithPages(sizes) {

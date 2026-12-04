@@ -114,6 +114,7 @@
     "115_triage_recommendations_target.sql",
     "116_triage_meeting.sql",
     "117_advisor_proposal_links.sql",
-    "118_advisor_email_sends.sql"
+    "118_advisor_email_sends.sql",
+    "119_test_request_j27_intake_files.sql"
   ]
 }

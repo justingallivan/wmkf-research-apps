@@ -850,9 +850,12 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
 
       beforeAll(async () => { xlsx = await buildXlsxCopyFixtures(); });
 
+      // A PDF stands in as the Project Budget PDF: since 2026-12-03 a document's
+      // MIME type must match its kind (file-plan.js KIND_MIME_TYPES).
+      const nameFor = (mimeType) => (mimeType === 'application/pdf' ? 'ProjectBudget.pdf' : SHEET_NAME);
       function xlsxFixture(step, mimeType = XLSX_MIME, sourceBytes = xlsx.source) {
         const document = {
-          id: 'inv-xlsx', kind: 'projectBudgetSpreadsheet', library: 'akoya_request', folder: '1003222_E43AE6EA/Phase I', name: SHEET_NAME,
+          id: 'inv-xlsx', kind: mimeType === 'application/pdf' ? 'projectBudget' : 'projectBudgetSpreadsheet', library: 'akoya_request', folder: '1003222_E43AE6EA/Phase I', name: nameFor(mimeType),
           driveId: SNAPSHOT_DRIVE, graphItemId: SOURCE_ITEM, sharePointSite: SITE, size: sourceBytes.length, mimeType,
           eTag: '"src"', versionId: '1.0', contentHash: sha(sourceBytes),
         };
@@ -878,7 +881,7 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
           getDriveId: async () => DRIVE,
           configuredSharePointTarget: () => ({ ...SITE, registered: true }),
           getFileMetadataById: async (driveId, itemId) => (itemId === SOURCE_ITEM
-            ? { id: SOURCE_ITEM, name: SHEET_NAME, size: sourceBytes.length, mimeType, eTag: '"src"', versionId: '1.0' }
+            ? { id: SOURCE_ITEM, name: nameFor(mimeType), size: sourceBytes.length, mimeType, eTag: '"src"', versionId: '1.0' }
             : itemById(itemId)),
           downloadFile: async (driveId, itemId) => {
             if (itemId !== SOURCE_ITEM) return { buffer: itemById(itemId).buffer };

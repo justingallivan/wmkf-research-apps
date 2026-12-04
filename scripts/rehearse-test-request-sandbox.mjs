@@ -557,12 +557,13 @@ export async function buildGraphContext() {
 }
 
 async function copyBundleDocuments(manifest, request, requestFolder, preflight, receipt, receiptPath) {
-  const { bundle } = bundleSourceOf(manifest);
+  const { bundle, copyPolicy } = bundleSourceOf(manifest);
   if (!request.akoya_requestnum) throw new Error('Destination request number is missing; cannot resolve file destinations.');
   // Numbered destinations resolve only now that the server assigned the number.
   const plannedFiles = filesPromisedByManifest(planBundleFileCopies(bundle, {
     destinationRequestNumber: request.akoya_requestnum,
     destinationLayout: manifestDocumentLayout(manifest),
+    policy: copyPolicy,
   }), manifest.invariants?.expectedSharePointFiles);
   const { GraphService } = await import('../lib/services/graph-service.js');
   const { configuredSharePointTargetInfo } = await import('../lib/services/sharepoint-target-registry.js');

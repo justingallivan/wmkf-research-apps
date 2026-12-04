@@ -13,6 +13,8 @@ import {
   reconcileJournaledCopies,
   reverifyCopiedItems,
   verifyCopiedFiles,
+  COPY_POLICY_2026_09_23,
+  copyPolicyForManifest,
 } from '../../lib/services/test-requests/bundle-file-copy.js';
 import { TEST_REQUEST_PREVIEW_READ_LIMITS } from '../../lib/services/test-requests/admin-preview-service.js';
 import { assertLedgerReceipt } from '../../lib/services/test-requests/run-ledger.js';
@@ -143,15 +145,33 @@ describe('planBundleFileCopies', () => {
 describe('sandbox rehearsal copy policy and bundle freshness', () => {
   test('is a named executor policy, not the preview read ceilings object, with a stable digest', () => {
     expect(SANDBOX_REHEARSAL_COPY_POLICY).not.toBe(TEST_REQUEST_PREVIEW_READ_LIMITS);
-    expect(SANDBOX_REHEARSAL_COPY_POLICY.version).toBe('sandbox-rehearsal-2026-09-23');
+    expect(SANDBOX_REHEARSAL_COPY_POLICY.version).toBe('factory-j27-intake-2026-12-03');
     expect(Object.isFrozen(SANDBOX_REHEARSAL_COPY_POLICY)).toBe(true);
     expect(copyPolicyDigest()).toMatch(/^[0-9a-f]{64}$/);
     expect(copyPolicyDigest({ ...SANDBOX_REHEARSAL_COPY_POLICY, maxFiles: 8 })).not.toBe(copyPolicyDigest());
   });
 
+  // Runs reserved before 2026-12-03 are bound to this exact digest (main at
+  // 52e0fa72c); if it moved, those runs could never resume or be finalized.
+  test('the earlier policy keeps its exact digest and is still accepted for its manifests', () => {
+    expect(COPY_POLICY_2026_09_23.version).toBe('sandbox-rehearsal-2026-09-23');
+    expect(copyPolicyDigest(COPY_POLICY_2026_09_23)).toBe('f6cb55edd1be76c1a91e98e17f7af2310f7e832127e15cc3987e00ca7f5fa0eb');
+    const legacy = { copyPolicy: { version: COPY_POLICY_2026_09_23.version, digest: copyPolicyDigest(COPY_POLICY_2026_09_23) } };
+    const current = { copyPolicy: { version: SANDBOX_REHEARSAL_COPY_POLICY.version, digest: copyPolicyDigest() } };
+    expect(copyPolicyForManifest(legacy)).toBe(COPY_POLICY_2026_09_23);
+    expect(copyPolicyForManifest(current)).toBe(SANDBOX_REHEARSAL_COPY_POLICY);
+    for (const bad of [
+      { copyPolicy: { version: COPY_POLICY_2026_09_23.version, digest: copyPolicyDigest() } },
+      { copyPolicy: { version: 'sandbox-rehearsal-2026-09-24', digest: copyPolicyDigest(COPY_POLICY_2026_09_23) } },
+      {},
+    ]) expect(() => copyPolicyForManifest(bad)).toThrow(/known copy policy/);
+  });
+
   test('rejects a document the policy does not admit', () => {
     expect(() => planBundleFileCopies(bundle([doc({ size: SANDBOX_REHEARSAL_COPY_POLICY.maxFileBytes + 1 })]))).toThrow(/FILE_SIZE_EXCEEDED/);
+    // An image is allowed only as a graphical abstract (file-plan.js KIND_MIME_TYPES).
     expect(() => planBundleFileCopies(bundle([doc({ mimeType: 'image/png' })]))).toThrow(/FILE_TYPE_UNSUPPORTED/);
+    expect(() => planBundleFileCopies(bundle([doc({ mimeType: 'image/png' })]), { policy: COPY_POLICY_2026_09_23 })).toThrow(/FILE_TYPE_UNSUPPORTED/);
   });
 
   // Codex adversarial round 1: a `proposalNarrative` document carrying a

@@ -275,15 +275,23 @@ describe('migration 054 real SQL contains the load-bearing predicates the pure-J
       .replace('(Proposal|ProposalNarrative|ProposalBibliography)_', '(Proposal|ProposalNarrative|ProposalBibliography|Project-Narrative|Bibliography)_');
     expect(widened).not.toBe(fnBody(migration));
     expect(fnBody(j27Migration)).toBe(widened);
-    // 099 (combined narrative and bibliography) is now the latest definition:
-    // it differs from 098 only by the Narrative-Bibliography filename, and the
-    // fresh-install mirror carries that latest body.
+    // 099 (combined narrative and bibliography) differs from 098 only by the
+    // Narrative-Bibliography filename.
     const combinedMigration = fs.readFileSync(path.join(process.cwd(), 'lib/db/migrations/099_test_request_narrative_bibliography.sql'), 'utf8');
     const widenedAgain = fnBody(j27Migration)
       .replace('(Proposal|ProposalNarrative|ProposalBibliography|Project-Narrative|Bibliography)_', '(Proposal|ProposalNarrative|ProposalBibliography|Project-Narrative|Bibliography|Narrative-Bibliography)_');
     expect(widenedAgain).not.toBe(fnBody(j27Migration));
     expect(fnBody(combinedMigration)).toBe(widenedAgain);
-    expect(fnBody(setupSql)).toBe(fnBody(combinedMigration));
+    // 119 (J27 intake files, 2026-12-03) is now the latest definition: it
+    // differs from 099 only by the staff version, Biosketches, Other-Support,
+    // Collaboration-Letters and Graphical-Abstract names, and the fresh-install
+    // mirror carries that latest body.
+    const intakeMigration = fs.readFileSync(path.join(process.cwd(), 'lib/db/migrations/119_test_request_j27_intake_files.sql'), 'utf8');
+    const widenedForIntake = fnBody(combinedMigration)
+      .replace('|Narrative-Bibliography)_[0-9]{1,10}[.]pdf|', '|Narrative-Bibliography|Biosketches|Other-Support|Collaboration-Letters|TEST_Staff-Version)_[0-9]{1,10}[.]pdf|Graphical-Abstract_[0-9]{1,10}[.](png|jpg|jpeg)|');
+    expect(widenedForIntake).not.toBe(fnBody(combinedMigration));
+    expect(fnBody(intakeMigration)).toBe(widenedForIntake);
+    expect(fnBody(setupSql)).toBe(fnBody(intakeMigration));
   });
 
   it('enforces the JS text grammars in PostgreSQL (Codex round eleven): every grammar-bound column has a CHECK', () => {

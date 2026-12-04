@@ -186,9 +186,9 @@ describe('source lookup', () => {
   test.each([
     ['factory_source_not_found', 404, 'No Request has that number. Check the number and try again.'],
     ['factory_source_ambiguous', 409, /More than one Request has that number/],
-    ['test_request_preview_file_too_large', 413, "This Request's documents are too large to clone here (limit 25 MB per file, 50 MB in total, 7 files). Choose a smaller source Request. Nothing was created."],
-    ['test_request_preview_total_size_exceeded', 413, /limit 25 MB per file, 50 MB in total, 7 files/],
-    ['test_request_preview_file_count_exceeded', 413, /limit 25 MB per file, 50 MB in total, 7 files/],
+    ['test_request_preview_file_too_large', 413, "This Request's documents are too large to clone here (limit 25 MB per file, 100 MB in total, 10 files). Choose a smaller source Request. Nothing was created."],
+    ['test_request_preview_total_size_exceeded', 413, /limit 25 MB per file, 100 MB in total, 10 files/],
+    ['test_request_preview_file_count_exceeded', 413, /limit 25 MB per file, 100 MB in total, 10 files/],
     ['factory_deadline_exceeded', 504, "There wasn't enough time left to start that safely, so nothing was started. Try again."],
     ['factory_form_disabled', 503, /switched off on this deployment/i],
   ])('%s renders its copy, not the code', async (code, status, expected) => {
