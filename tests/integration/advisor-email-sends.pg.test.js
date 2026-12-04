@@ -1,0 +1,168 @@
+/** @jest-environment node */
+// Migration 118 and the advisor email ledger against a real, isolated, loopback Postgres.
+// Runs only with TEST_REQUEST_LEDGER_TEST_URL set (see project-local-docker-is-colima).
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import pg from 'pg';
+
+let mockPool = null;
+jest.mock('@vercel/postgres', () => ({
+  sql: async (parts, ...values) => {
+    const text = parts.reduce((s, p, i) => s + p + (i < values.length ? `$${i + 1}` : ''), '');
+    return mockPool.query(text, values);
+  },
+}));
+const store = require('../../lib/services/proposal-lists/advisor-email-store');
+
+const url = process.env.TEST_REQUEST_LEDGER_TEST_URL || '';
+if (url && (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname) || url === process.env.POSTGRES_URL)) {
+  throw new Error('Only isolated loopback PostgreSQL permitted');
+}
+const uuid = () => crypto.randomUUID();
+const migration = (name) => fs.readFileSync(path.join(process.cwd(), 'lib/db/migrations', name), 'utf8');
+const HASH = 'a'.repeat(64);
+
+(url ? describe : describe.skip)('advisor email ledger (migration 118) on real Postgres', () => {
+  let admin;
+  let schema;
+  beforeAll(async () => {
+    admin = new pg.Client({ connectionString: url });
+    await admin.connect();
+    schema = `advisor_email_${uuid().replaceAll('-', '')}`;
+    await admin.query(`CREATE SCHEMA "${schema}"`);
+    mockPool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema}` });
+    for (const name of ['105_proposal_list_advisor_picks.sql', '117_advisor_proposal_links.sql', '118_advisor_email_sends.sql']) {
+      await mockPool.query(migration(name));
+    }
+    // Replay: the migration is safe to run twice.
+    await mockPool.query(migration('118_advisor_email_sends.sql'));
+  });
+  afterAll(async () => {
+    if (mockPool) await mockPool.end();
+    if (admin) {
+      if (schema) await admin.query(`DROP SCHEMA "${schema}" CASCADE`);
+      await admin.end();
+    }
+  });
+
+  async function pickAndLink({ rosterId = 7, requestId = uuid(), kind = 'ordinary', owner = null } = {}) {
+    await mockPool.query('INSERT INTO proposal_list_advisor_picks (request_id, roster_id, picked_by) VALUES ($1, $2, $3)', [requestId, rosterId, uuid()]);
+    const id = uuid();
+    await mockPool.query(`
+      INSERT INTO advisor_proposal_links (id, cycle_code, list_kind, roster_id, recipient_name, recipient_email, owner_staff,
+        request_id, request_number, picked_at, jti, token_digest, token_ciphertext, expires_at, created_by)
+      SELECT $1, 'J27', $2, $3, 'Ada', 'ada@example.org', $4, $5, '1003001', p.picked_at, $6, $7, 'sealed', NOW() + INTERVAL '30 days', $8
+        FROM proposal_list_advisor_picks p WHERE p.request_id = $5 AND p.roster_id = $3`,
+    [id, kind, rosterId, owner, requestId, uuid(), crypto.randomBytes(32).toString('hex'), uuid()]);
+    return { linkId: id, requestId, rosterId };
+  }
+
+  function sendInput(overrides = {}) {
+    return {
+      operationId: uuid(), cycleCode: 'J27', listKind: 'ordinary', rosterId: 7, ownerStaff: null,
+      recipientName: 'Ada', recipientEmail: 'ada@example.org', fromEmail: 'cso@wmkeck.org',
+      actingUserSystemId: uuid(), subject: 'Proposals', messageText: 'Dear Ada', bodySha256: HASH, previewHash: HASH,
+      items: [], ...overrides,
+    };
+  }
+
+  test('a send and its items are written together, in order, with section', async () => {
+    const a = await pickAndLink();
+    const b = await pickAndLink();
+    const row = await store.createSendWithItems(sendInput({
+      items: [{ linkId: a.linkId, section: 'new', position: 0 }, { linkId: b.linkId, section: 'earlier', position: 1 }],
+    }));
+    expect(row.item_count).toBe(2);
+    expect(row.state).toBe('prepared');
+    const items = await store.listSendItems(row.operation_id);
+    expect(items.map((item) => [item.link_id, item.section, item.pick_live])).toEqual([[a.linkId, 'new', true], [b.linkId, 'earlier', true]]);
+  });
+
+  test('a bad item rolls back the send row too', async () => {
+    const input = sendInput({ items: [{ linkId: uuid(), section: 'new', position: 0 }] });
+    await expect(store.createSendWithItems(input)).rejects.toThrow();
+    expect(await store.getSend(input.operationId)).toBeNull();
+  });
+
+  test('stored rows refuse a mixed-case address, a test send without an owner, and a resolution on an unsent row', async () => {
+    await expect(store.createSendWithItems(sendInput({ recipientEmail: 'Ada@example.org' }))).rejects.toThrow();
+    await expect(store.createSendWithItems(sendInput({ listKind: 'test' }))).rejects.toThrow();
+    const row = await store.createSendWithItems(sendInput());
+    await expect(mockPool.query('UPDATE advisor_email_sends SET resolved_by = $1, resolved_at = NOW() WHERE operation_id = $2', [uuid(), row.operation_id])).rejects.toThrow();
+  });
+
+  test('two claims of one send have one winner; a lost lease cannot advance it', async () => {
+    const row = await store.createSendWithItems(sendInput());
+    const claims = await Promise.all([store.claimSend(row.operation_id), store.claimSend(row.operation_id)]);
+    expect(claims.filter(Boolean)).toHaveLength(1);
+    const stale = { ...claims.find(Boolean), lease_token: uuid() };
+    expect(await store.recordEmailActivity(stale, uuid())).toBeNull();
+  });
+
+  async function toSendRequested(input) {
+    const row = await store.createSendWithItems(input);
+    const claimed = await store.claimSend(row.operation_id);
+    const withActivity = await store.recordEmailActivity(claimed, uuid());
+    return store.recordSendRequested(withActivity);
+  }
+
+  test('only one unresolved ordinary send per advisor, across staff; test scopes are per staff member', async () => {
+    const rosterId = 41;
+    const first = await toSendRequested(sendInput({ rosterId }));
+    expect(first.state).toBe('send_requested');
+    await expect(toSendRequested(sendInput({ rosterId, actingUserSystemId: uuid() }))).rejects.toThrow(/uq_advisor_email_sends_one_unresolved/);
+    const ownerA = uuid();
+    const ownerB = uuid();
+    expect((await toSendRequested(sendInput({ rosterId, listKind: 'test', ownerStaff: ownerA }))).state).toBe('send_requested');
+    expect((await toSendRequested(sendInput({ rosterId, listKind: 'test', ownerStaff: ownerB }))).state).toBe('send_requested');
+    await expect(toSendRequested(sendInput({ rosterId, listKind: 'test', ownerStaff: ownerA }))).rejects.toThrow();
+    const unresolved = await store.getUnresolvedSend({ cycleCode: 'J27', listKind: 'ordinary', rosterId, ownerStaff: null });
+    expect(unresolved.operation_id).toBe(first.operation_id);
+  });
+
+  test('recordSent closes the lease; manual Mark as sent needs an expired lease and records who', async () => {
+    const rosterId = 52;
+    const sent = await store.recordSent(await toSendRequested(sendInput({ rosterId })), { statecode: 1, statuscode: 3 });
+    expect(sent.state).toBe('sent');
+    expect(sent.lease_token).toBeNull();
+
+    const pending = await toSendRequested(sendInput({ rosterId }));
+    const who = uuid();
+    expect(await store.markSentManually(pending.operation_id, who)).toBeNull(); // still leased
+    await mockPool.query("UPDATE advisor_email_sends SET locked_until = NOW() - INTERVAL '1 second' WHERE operation_id = $1", [pending.operation_id]);
+    const resolved = await store.markSentManually(pending.operation_id, who);
+    expect(resolved.state).toBe('sent');
+    expect(resolved.resolved_by).toBe(who);
+    expect(await store.markSentManually(pending.operation_id, who)).toBeNull(); // only once
+  });
+
+  test('cycle send state shows ordinary sends and only the owner\'s own test sends', async () => {
+    const owner = uuid();
+    const other = uuid();
+    const link = await pickAndLink({ rosterId: 63 });
+    const testLink = await pickAndLink({ rosterId: 63, kind: 'test', owner });
+    const otherLink = await pickAndLink({ rosterId: 63, kind: 'test', owner: other });
+    for (const [linkId, listKind, ownerStaff] of [[link.linkId, 'ordinary', null], [testLink.linkId, 'test', owner], [otherLink.linkId, 'test', other]]) {
+      const requested = await toSendRequested(sendInput({ rosterId: 63, listKind, ownerStaff, items: [{ linkId, section: 'new', position: 0 }] }));
+      await store.recordSent(requested);
+    }
+    const state = await store.listCycleSendState({ cycleCode: 'J27', ownerStaff: owner });
+    const links = state.sent.filter((row) => row.roster_id === 63).map((row) => row.link_id).sort();
+    expect(links).toEqual([link.linkId, testLink.linkId].sort());
+  });
+
+  test('getSentSince finds a later send of the same scope only', async () => {
+    const rosterId = 74;
+    const earlier = await store.createSendWithItems(sendInput({ rosterId }));
+    const later = await store.recordSent(await toSendRequested(sendInput({ rosterId })));
+    const scope = { cycleCode: 'J27', listKind: 'ordinary', rosterId, ownerStaff: null };
+    const found = await store.getSentSince({ ...scope, operationId: earlier.operation_id });
+    expect(found.operation_id).toBe(later.operation_id);
+    // A preview made after that send sees nothing newer.
+    const after = await store.createSendWithItems(sendInput({ rosterId }));
+    expect(await store.getSentSince({ ...scope, operationId: after.operation_id })).toBeNull();
+    // Another scope's send never counts.
+    expect(await store.getSentSince({ ...scope, rosterId: rosterId + 1, operationId: earlier.operation_id })).toBeNull();
+  });
+});
