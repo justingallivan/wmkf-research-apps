@@ -21,7 +21,13 @@ Owner, 2026-12-03 (branch `claude/factory-j27`):
 - **Personnel rows:** one PI row for the Factory's test PI; no co-PIs until test
   co-PI contacts exist.
 - **Applicant-suggested reviewers:** seed five rows pointing at test reviewer
-  personas, not the source's reviewers.
+  personas, not the source's reviewers. Owner, 2026-12-04: extend the existing
+  synthetic cast (one `suggested_reviewer` today; `cast-runner.js`) to five
+  reviewers, created once per environment with owner-supplied allowlisted
+  addresses (they do receive mail); every new clone attaches the reviewers that
+  exist automatically and the form names any shortfall.
+- **PI personnel row:** each new clone gets one `wmkf_apprequestperson` PI row
+  naming the cast PI.
 - Clones of pre-J27 sources may leave J27-only facets blank; most future clones
   will come from real J27 requests, Connor's portal test requests until then.
 
