@@ -349,17 +349,15 @@ describe('advisor picks', () => {
     });
   });
 
-  test('with a staff identity each ticked name carries its email status from the tab projection', async () => {
+  test('with a staff identity each ticked name carries its email status, read for this request only', async () => {
+    const sentLink = { id: 'l1', list_kind: 'ordinary', roster_id: 7, request_id: REQ_A, picked_at: NOW, expires_at: computeProposalListExpiry('2027-06-09'),
+      pick_live: true, last_sent_at: new Date('2026-12-07T00:00:00Z'), has_items: true };
     const { deps } = makeDeps({
       isolationOn: () => false,
-      getCsoSystemUserId: async () => null,
-      emailState: async () => ({
-        links: [{ id: 'l1', list_kind: 'ordinary', roster_id: 7, request_id: REQ_A, picked_at: NOW, expires_at: computeProposalListExpiry('2027-06-09'),
-          pick_live: true, last_sent_at: new Date('2026-12-07T00:00:00Z'), has_items: true }],
-        unresolved: [],
-        lastSent: [],
-      }),
-      readRequests: async () => [{ akoya_requestid: REQ_A, akoya_requestnum: 1001, akoya_title: 'T', wmkf_GrantCycle: { wmkf_cyclecode: 'J27' } }],
+      getCsoSystemUserId: jest.fn(async () => null),
+      emailState: jest.fn(),
+      readRequests: jest.fn(),
+      requestLinkState: jest.fn(async () => [sentLink]),
       now: () => NOW,
     });
     await setAdvisorPick({ requestId: REQ_A, rosterId: 7, picked: true, actor: ACTOR }, deps);
@@ -370,10 +368,22 @@ describe('advisor picks', () => {
     expect(byName['No Email']).toEqual({ kind: 'ordinary', status: 'new', sentAt: null, noEmail: true });
     expect(byName['A Consultant']).toBeNull();
     expect(result.emailStatusUnavailable).toBe(false);
+    // No whole-cycle read: not every tick, not every ticked request, not the CSO setting.
+    expect(deps.requestLinkState).toHaveBeenLastCalledWith({ cycleCode: 'J27', ownerStaff: ACTOR.systemUserId.toLowerCase(), requestId: REQ_A });
+    expect(deps.emailState).not.toHaveBeenCalled();
+    expect(deps.readRequests).not.toHaveBeenCalled();
+    expect(deps.getCsoSystemUserId).not.toHaveBeenCalled();
+  });
+
+  test('a request with no ticks reads no email state at all', async () => {
+    const { deps } = makeDeps({ requestLinkState: jest.fn(), now: () => NOW });
+    const result = await getAdvisorPicks({ requestId: REQ_A, actor: ACTOR }, deps);
+    expect(result.emailStatusUnavailable).toBe(false);
+    expect(deps.requestLinkState).not.toHaveBeenCalled();
   });
 
   test('when the email status cannot be read the ticks still show, and say so', async () => {
-    const { deps } = makeDeps({ isolationOn: () => false, getCsoSystemUserId: async () => null, emailState: async () => { throw new Error('pg down'); } });
+    const { deps } = makeDeps({ isolationOn: () => false, now: () => NOW, requestLinkState: async () => { throw new Error('pg down'); } });
     await setAdvisorPick({ requestId: REQ_A, rosterId: 7, picked: true, actor: ACTOR }, deps);
     const result = await getAdvisorPicks({ requestId: REQ_A, actor: ACTOR }, deps);
     expect(result.advisors.find((a) => a.rosterId === 7)).toMatchObject({ picked: true, email: null });
@@ -692,6 +702,40 @@ describe('advisor email overview (all kinds, display only)', () => {
     const result = await getAdvisorEmailOverview({ cycleCode: 'J27', actor: ACTOR }, deps);
     expect(result.boardPassed).toBe(true);
     expect(result.advisors[0].proposals[0].status).toBe('closed');
+  });
+
+  test.each([
+    ['before the Board meeting', NOW],
+    ['after the Board meeting', new Date('2027-07-01T00:00:00Z')],
+  ])('the tick panel and the tab give the same status for every kind (%s)', async (_label, now) => {
+    const links = [
+      link('ordinary', 7, REQ_A, { last_sent_at: new Date('2026-12-05T00:00:00Z') }),
+      link('test', 7, REQ_TEST, { has_items: false }),
+    ];
+    const { deps } = overviewDeps({ sendState: { links, unresolved: [], lastSent: [] } });
+    deps.now = () => now;
+    const rows = await deps.readRequests();
+    deps.readRequest = async (id) => rows.find((row) => row.akoya_requestid === id) || null;
+    deps.requestLinkState = async ({ requestId }) => links.filter((l) => l.request_id === requestId);
+    for (const id of [REQ_A, REQ_TEST, REQ_ODD]) await deps.store.setPick(id, 7, true);
+    const tab = (await getAdvisorEmailOverview({ cycleCode: 'J27', actor: ACTOR }, deps)).advisors[0].proposals;
+    for (const proposal of tab) {
+      const panel = (await getAdvisorPicks({ requestId: proposal.requestId, actor: ACTOR }, deps)).advisors.find((a) => a.rosterId === 7).email;
+      expect([proposal.requestId, panel.kind, panel.status, panel.sentAt]).toEqual([proposal.requestId, proposal.kind, proposal.status, proposal.sentAt]);
+    }
+    expect(new Set(tab.map((p) => p.status)).size).toBeGreaterThan(1);
+  });
+
+  test('an advisor whose last tick was removed stays listed while a send is unconfirmed', async () => {
+    const op = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const { deps } = overviewDeps({ sendState: { links: [], lastSent: [], unresolved: [{ operation_id: op, list_kind: 'ordinary', roster_id: 7, send_requested_at: NOW, preview_hash: 'a'.repeat(64) }] } });
+    const result = await getAdvisorEmailOverview({ cycleCode: 'J27', actor: ACTOR }, deps);
+    expect(result.advisors).toHaveLength(1);
+    expect(result.advisors[0]).toMatchObject({ rosterId: 7, proposals: [], ordinary: { total: 0, unresolved: { operationId: op } } });
+    expect(deps.readRequests).not.toHaveBeenCalled();
+    // With nothing ticked and nothing unconfirmed, nobody is listed.
+    deps.emailState.mockResolvedValue({ links: [], unresolved: [], lastSent: [] });
+    expect((await getAdvisorEmailOverview({ cycleCode: 'J27', actor: ACTOR }, deps)).advisors).toEqual([]);
   });
 
   test('an unresolved send is reported per advisor and kind', async () => {

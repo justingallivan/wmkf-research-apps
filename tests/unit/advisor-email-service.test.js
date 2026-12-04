@@ -149,12 +149,16 @@ function emailLedger(world) {
     }),
     recordEmailActivity: jest.fn(async (attempt, emailId) => update(attempt, (r) => !r.dynamics_email_id || r.dynamics_email_id === emailId,
       (r) => ({ dynamics_email_id: emailId, state: r.state === 'prepared' ? 'activity_created' : r.state }))),
+    // Mirrors the store: under the scope lock, refuse an unresolved send or one sent since this was prepared.
     recordSendRequested: jest.fn(async (attempt) => {
       const row = sends.get(attempt.operation_id);
-      if ([...sends.values()].some((r) => r !== row && r.state === 'send_requested' && scopeOf(r) === scopeOf(row))) {
-        throw new Error('duplicate key value violates unique constraint "uq_advisor_email_sends_one_unresolved"');
-      }
-      return update(attempt, (r) => Boolean(r.dynamics_email_id), (r) => ({ state: 'send_requested', send_requested_at: r.send_requested_at || stamp() }));
+      const others = [...sends.values()].filter((r) => r !== row && scopeOf(r) === scopeOf(row));
+      const pending = others.find((r) => r.state === 'send_requested');
+      if (pending) return { row: null, conflict: 'unresolved', other: { ...pending } };
+      const later = others.find((r) => r.state === 'sent' && r.sent_at > row.created_at);
+      if (later) return { row: null, conflict: 'sent_since', other: { ...later } };
+      const updated = update(attempt, (r) => Boolean(r.dynamics_email_id), (r) => ({ state: 'send_requested', send_requested_at: r.send_requested_at || stamp() }));
+      return { row: updated, conflict: null, other: null };
     }),
     recordDraftReconciled: jest.fn(async (attempt) => update(attempt, (r) => r.state === 'send_requested', () => ({ state: 'activity_created', send_requested_at: null }))),
     recordTerminalFailure: jest.fn(async (attempt) => update(attempt, (r) => r.state === 'send_requested', () => ({ state: 'failed', lease_token: null, locked_until: null }))),
@@ -358,6 +362,44 @@ describe('send', () => {
     await sendAdvisorEmail({ operationId: first.operationId, previewHash: first.previewHash, actor: CSO }, deps);
     await expect(sendAdvisorEmail({ operationId: second.operationId, previewHash: second.previewHash, actor: CSO }, deps))
       .rejects.toMatchObject({ code: 'advisor_email_stale' });
+    expect(dyn.sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  test('a second preview whose freshness check ran before the first went out is still refused at send intent', async () => {
+    const { world, ledger, dyn, deps } = setup();
+    world.pick(REQ_A, 7);
+    const first = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
+    const second = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
+    await sendAdvisorEmail({ operationId: first.operationId, previewHash: first.previewHash, actor: CSO }, deps);
+    // The second send's freshness check saw nothing: it ran before the first was recorded as sent.
+    ledger.getSentSince.mockResolvedValue(null);
+    await expect(sendAdvisorEmail({ operationId: second.operationId, previewHash: second.previewHash, actor: CSO }, deps))
+      .rejects.toMatchObject({ code: 'advisor_email_stale' });
+    expect(ledger.recordSendRequested).toHaveBeenCalledTimes(2);
+    expect(dyn.sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  test('a draft changed in Dynamics after the checks is never dispatched', async () => {
+    const { world, ledger, dyn, deps } = setup();
+    world.pick(REQ_A, 7);
+    const preview = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
+    const renew = ledger.renewSendLease.getMockImplementation();
+    const read = dyn.getEmailActivity.getMockImplementation();
+    ledger.renewSendLease.mockImplementationOnce(async (attempt) => {
+      const renewed = await renew(attempt);
+      dyn.getEmailActivity.mockImplementationOnce(async (id) => {
+        const email = await read(id);
+        return { ...email, email_activity_parties: [...email.email_activity_parties, { participationtypemask: 2, addressused: 'someone@else.org' }] };
+      });
+      return renewed;
+    });
+    await expect(sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps))
+      .rejects.toMatchObject({ code: 'advisor_email_mismatch' });
+    expect(dyn.sendEmail).not.toHaveBeenCalled();
+    expect(ledger.sends.get(preview.operationId).state).toBe('failed');
+    // The failed row blocks nothing: a fresh preview can be sent.
+    const again = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
+    await sendAdvisorEmail({ operationId: again.operationId, previewHash: again.previewHash, actor: CSO }, deps);
     expect(dyn.sendEmail).toHaveBeenCalledTimes(1);
   });
 

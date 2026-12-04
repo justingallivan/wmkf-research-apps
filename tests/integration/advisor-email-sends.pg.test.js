@@ -8,6 +8,7 @@ import pg from 'pg';
 
 let mockPool = null;
 jest.mock('@vercel/postgres', () => ({
+  db: { connect: () => mockPool.connect() },
   sql: async (parts, ...values) => {
     const text = parts.reduce((s, p, i) => s + p + (i < values.length ? `$${i + 1}` : ''), '');
     return mockPool.query(text, values);
@@ -104,14 +105,27 @@ const HASH = 'a'.repeat(64);
     const row = await store.createSendWithItems(input);
     const claimed = await store.claimSend(row.operation_id);
     const withActivity = await store.recordEmailActivity(claimed, uuid());
-    return store.recordSendRequested(withActivity);
+    const outcome = await store.recordSendRequested(withActivity);
+    if (outcome.conflict) throw new Error(`conflict:${outcome.conflict}`);
+    return outcome.row;
+  }
+
+  async function toActivity(input) {
+    const row = await store.createSendWithItems(input);
+    const claimed = await store.claimSend(row.operation_id);
+    return store.recordEmailActivity(claimed, uuid());
   }
 
   test('only one unresolved ordinary send per advisor, across staff; test scopes are per staff member', async () => {
     const rosterId = 41;
     const first = await toSendRequested(sendInput({ rosterId }));
     expect(first.state).toBe('send_requested');
-    await expect(toSendRequested(sendInput({ rosterId, actingUserSystemId: uuid() }))).rejects.toThrow(/uq_advisor_email_sends_one_unresolved/);
+    const blocked = await toActivity(sendInput({ rosterId, actingUserSystemId: uuid() }));
+    const refused = await store.recordSendRequested(blocked);
+    expect(refused).toMatchObject({ row: null, conflict: 'unresolved', other: { operation_id: first.operation_id } });
+    // The partial unique index stays as the backstop under the lock.
+    await expect(mockPool.query("UPDATE advisor_email_sends SET state = 'send_requested' WHERE operation_id = $1", [blocked.operation_id]))
+      .rejects.toThrow(/uq_advisor_email_sends_one_unresolved/);
     const ownerA = uuid();
     const ownerB = uuid();
     expect((await toSendRequested(sendInput({ rosterId, listKind: 'test', ownerStaff: ownerA }))).state).toBe('send_requested');
@@ -119,6 +133,26 @@ const HASH = 'a'.repeat(64);
     await expect(toSendRequested(sendInput({ rosterId, listKind: 'test', ownerStaff: ownerA }))).rejects.toThrow();
     const unresolved = await store.getUnresolvedSend({ cycleCode: 'J27', listKind: 'ordinary', rosterId, ownerStaff: null });
     expect(unresolved.operation_id).toBe(first.operation_id);
+  });
+
+  test('send intent waits for the advisor lock and then sees a send that went out meanwhile', async () => {
+    const rosterId = 96;
+    const first = await toSendRequested(sendInput({ rosterId }));
+    const second = await toActivity(sendInput({ rosterId }));
+    // Another connection holds the advisor lock, as the first send would while recording its intent.
+    const holder = await mockPool.connect();
+    await holder.query('BEGIN');
+    await holder.query('SELECT pg_advisory_xact_lock(hashtext($1), 118)', [`advisor-email:J27|ordinary|${rosterId}|`]);
+    let settled = false;
+    const pending = store.recordSendRequested(second).then((value) => { settled = true; return value; });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(settled).toBe(false);
+    // While the lock is held the first email is confirmed, leaving the unique index.
+    await store.recordSent(first, { statecode: 1, statuscode: 3 });
+    await holder.query('COMMIT');
+    holder.release();
+    expect(await pending).toMatchObject({ row: null, conflict: 'sent_since', other: { operation_id: first.operation_id } });
+    expect((await store.getSend(second.operation_id)).state).toBe('activity_created');
   });
 
   test('recordSent closes the lease; manual Mark as sent needs an expired lease and records who', async () => {
@@ -177,6 +211,18 @@ const HASH = 'a'.repeat(64);
     const after = await store.listCycleSendState({ cycleCode: 'J27', ownerStaff: null });
     expect(after.links.find((row) => row.id === link.linkId).last_sent_at).not.toBeNull();
     expect(after.unresolved.some((row) => row.operation_id === pending.operation_id)).toBe(false);
+  });
+
+  test('listSendLinks narrows to one request and keeps another staff member\'s test links out', async () => {
+    const owner = uuid();
+    const mine = await pickAndLink({ rosterId: 88 });
+    await pickAndLink({ rosterId: 88 });
+    const otherTest = await pickAndLink({ rosterId: 89, requestId: mine.requestId, kind: 'test', owner: uuid() });
+    const rows = await store.listSendLinks({ cycleCode: 'J27', ownerStaff: owner, requestId: mine.requestId });
+    expect(rows.map((row) => row.id)).toEqual([mine.linkId]);
+    expect(rows.some((row) => row.id === otherTest.linkId)).toBe(false);
+    const cycle = await store.listSendLinks({ cycleCode: 'J27', ownerStaff: owner });
+    expect(cycle.filter((row) => row.roster_id === 88)).toHaveLength(2);
   });
 
   test('getSentSince finds a later send of the same scope only', async () => {

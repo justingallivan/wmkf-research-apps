@@ -324,6 +324,14 @@ Where the build differs from this plan:
   an advisor who moves between them after a send keeps the open review and its confirmation.
 - An unconfirmed test send shows on the advisor's row with Check again and Mark as sent.
 - Preview email stays available when every proposal was already sent (a resend of the same list).
+- After the Codex code review (Session 712): recording the send intent takes a per-advisor lock
+  and re-checks for an unresolved or newer send, so two previews cannot both go out; the Dynamics
+  draft is checked again (recipients, subject, body, correlation key) just before dispatch, and a
+  changed draft is closed as failed; an advisor with an unconfirmed send stays on the tab after
+  their last tick is removed. Declined: hashing the link end date into the preview, because the
+  email states no date and the link already follows the current Board date (decision 21).
+- The tick panel reads statuses for its one request (the Board date and that request's live
+  links), not the whole cycle; a test checks it gives the same status as the tab.
 
 ## Codex review (Session 711) and how it is addressed
 
