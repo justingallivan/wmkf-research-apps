@@ -86,6 +86,22 @@ database, 2026-12-03; the pg ledger, runner and fingerprint suites pass on 119].
 Release order: owner-run `ledger:apply` on both managed ledgers and
 `apply-migrations.js` on the Production app database, then the merge.
 
+**[BUILT 2026-12-04 on branch `claude/factory-j27-people`; not applied, not merged]**
+Migration 120 (`120_test_request_clone_people.sql`) supports the people a form
+clone of a J27 request gets (owner, 2026-12-04; runbook "Clone people"). It
+replaces `test_request_receipt_ok` with 119's body plus one GUID key,
+`requestPersonId`; adds four cast roles `suggested_reviewer_2` to
+`suggested_reviewer_5` (still one member per role per environment, and every
+`suggested_reviewer%` role is a `wmkf_potentialreviewers` person, every other
+role a contact); adds the `attach_people` step to both step enums; and adds the
+`dataverse_request_person` resource kind. Every statement is idempotent (DROP
+IF EXISTS, then ADD). `scripts/setup-database.js` V55 carries the new function
+body and appends the same ALTERs; 054's CREATE TABLE text is unchanged. The
+tracked fingerprint changes in those four constraints and the function body
+hash, now `db20372a` [VERIFIED via the local `wmkf-ledger-pg` scratch database,
+2026-12-04; the pg ledger, runner and fingerprint suites pass on 120]. Same
+guard pause as 119; release order as 119, after it.
+
 **Where the ledger lives (2026-09-30, S553; `docs/plans/TEST_REQUEST_LEDGER_PORTABILITY_PLAN_2026-09-30.md`).** The operational ledger for production test Requests has lived only in `ledger_prod` inside the `wmkf-ledger-pg` Docker container on the owner's home Mac (sandbox counterpart `ledger`), hand-built and never dumped [VERIFIED S553: the office Mac holds no `ledger_prod`]. Owner decision D1 moved it to Neon project `wmkf-factory-ledger` (Vercel Marketplace, connected to no Vercel project, us-east-1), databases `ledger_prod` and `ledger`, with 054 + 058 applied and the local tracker `ledger_schema_migrations` recording 054; the home-Mac operational data was loaded into both on 2026-09-30 and the managed ledger is now the current copy [VERIFIED via `docs/plans/evidence/test-request-factory/ledger-snapshot-2026-09-30.md`]. Merged in PR #374: `lib/db/ledger-registry.js` is the tracked host allowlist the CLI's `requireLedgerUrl(target)` enforces (managed host requires `ledger_prod` for `--target=production`, `ledger` otherwise; the app's `POSTGRES_URL` is always refused), `lib/db/ledger-schema.js` + `lib/db/ledger-schema-fingerprint.json` are the structural schema check every ledger-driven CLI mode runs first (`check:factory-ledger` gate, `--ledger-check`), and `scripts/apply-ledger-migrations.js` is the ledger's own migration runner. Connection strings are `.env.local` variables for the CLI; since 2026-10-02 the production URL is also a hand-set Vercel Production variable for the admin form (`docs/CREDENTIALS_RUNBOOK.md`; see *Second writer: the deployed admin form*).
 
 **[VERIFIED via source, 2026-09-29]** Migration 054 and its fresh-install
@@ -392,6 +408,7 @@ A fourth table, added in place to migration 054 (and its `scripts/setup-database
 Two tables added in place to migration 054 (and the V55 mirror) for the cast plan's slices A + B (`docs/plans/TEST_REQUEST_FACTORY_CAST_AND_STATUS_PLAN_2026-09-28.md`).
 
 - **`test_request_cast_members`:** the reused synthetic PI and Liaison contacts and suggested-reviewer person, one per `(environment, role)`. `member_id` is the preallocated Dataverse GUID (`contactid` or `wmkf_potentialreviewersid`), journaled before the create POST names it; `role` (`pi`, `liaison`, `suggested_reviewer`, `org_leader`, `research_leader`) fixes `entity` (`wmkf_potentialreviewers` for the suggested reviewer, `contact` otherwise, a CHECK); `first_name`/`last_name` (the Factory's synthetic defaults), `address_sha256` (digest only, never the address), `status` (`planned` → `dispatched` → `verified`, or `needs_attention`), `readback` (receipt), `error` (sanitized), timestamps.
+- **Migration 120 (2026-12-04, built, not applied):** four more roles, `suggested_reviewer_2` to `suggested_reviewer_5`, each a `wmkf_potentialreviewers` person (the entity CHECK is now `role LIKE 'suggested_reviewer%'`). The owner creates them once with `--create-cast`, which now takes all nine addresses; a form clone suggests every verified, live-matching reviewer (`readCastReviewers`) and writes those suggestions through its own `attach_people` step into `test_request_run_resources` (kind `dataverse_reviewer_suggestion`), not this table. The PI's personnel row is kind `dataverse_request_person`.
 - **`test_request_cast_bindings`:** one suggested-reviewer suggestion per `(run_id, member_id)`; `binding_id` is the preallocated `wmkf_appreviewersuggestionid`; same status set, readback and error.
 - **Writer:** `createRunLedger(db)` `planCastMember`, `markCastMemberDispatched`, `markCastMemberVerified`, `markCastMemberNeedsAttention`, `planCastBinding`, `markCastBindingDispatched`, `markCastBindingVerified`, `markCastBindingNeedsAttention`. Owner-run CLI, no lease; the unique constraints refuse a second plan.
 - **Reader:** `listCastMembers({ environment })`, `getCastBinding({ runId, memberId })`.

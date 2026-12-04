@@ -157,6 +157,7 @@ The recheck's `ok` means this pass found no newly unrecorded effects and no open
 | `--set-status`, `--status-recheck`, `--status-abandon` | The status setter, its recheck, and closing a change stuck `dispatched`. |
 | `--finalize-readiness=<runId> --manifest=<file>` | Deployed owner-only prepared J27+ readiness preview; add `--confirm` for the single journaled true stamp after all checks. Requires migration 094 on the operational ledger. The admin form's **Prepare for review** calls the same finalizer with the stored manifest [DEPLOYED 2bdf62b5d]. |
 | `--recover-readiness=<runId> --manifest=<file>` | Read-only recovery preview; exact-destination confirmation can abandon only an unready attempt after all senders stop (procedure below). |
+| `--create-cast --cast-pi= --cast-liaison= --cast-reviewer= --cast-reviewer-2= … --cast-reviewer-5= --cast-org-leader= --cast-research-leader=` | Owner-run, once per environment: creates (or reuses) the test people. Prints the plan; writes only with `--confirm`. [`--cast-reviewer-2` to `-5` built 2026-12-04 on `claude/factory-j27-people`; not merged.] |
 | `--bind-reviewer=<runId>`, `--bind-reviewer-slot=<runId>` | Owner cast suggestion binding and separate read-only slot preview; only exact Request confirmation enables the slot operation. |
 | `--ledger-check` | Ledger schema against the tracked fingerprint. |
 
@@ -267,13 +268,51 @@ runs reserved earlier are unchanged. `wmkf_request_type` is not copied (the
 platform may default it; only honoraria and the Explorer read it). The clone's status, submission acceptance and
 staff-version flag are never copied, so Connor's intake flows do not run on
 it. Verify reads every copied field back and stops on a mismatch. The CLI
-export and sandbox rehearsal do not read these fields. Personnel rows (one PI
-row for the test PI) and five test suggested reviewers are next and not built.
+export and sandbox rehearsal do not read these fields. The clone's people
+(one PI row and up to five test reviewers) are in "Clone people" below.
 
 Release: the owner applies migration 119 with `npm run ledger:apply --
 --url-env=TEST_REQUEST_LEDGER_URL` and `--url-env=TEST_REQUEST_SANDBOX_LEDGER_URL`,
 and `node scripts/apply-migrations.js` on the Production app database, then the
 branch merges. Between the two the Factory form pauses on the ledger guard.
+
+**[Built 2026-12-04 on `claude/factory-j27-people`, stacked on
+`claude/factory-j27-fields`; not merged]** Clone people (owner, 2026-12-03/04:
+test people only; five test reviewers, created once). A production clone made
+through the form gets, in a new step **Add the test PI and test reviewers**
+(`attach_people`, before Verify):
+- one personnel row (`wmkf_apprequestperson`) naming the Factory's test PI (the
+  same contact as the clone's project leader), as PI, line 1;
+- one applicant-recommended suggestion for each test reviewer that is set up,
+  up to five, in the shape the existing `--bind-reviewer` writes. The Request's
+  old reviewer slots stay empty, as intake leaves them.
+
+The rows are planned at reservation, so a retry writes the same ones. Each is
+recorded in the ledger before it is sent and read back afterward, and an
+uncertain write is never re-sent. Verify reads every row again; a missing or
+changed row stops the run. Staff promoting a test reviewer afterwards is
+expected and does not fail a later check. Runs reserved before this change and
+sandbox or CLI runs attach nothing. A Basic run that had stopped at Verify
+before this change still resumes.
+
+The test reviewers: the Factory had one (`suggested_reviewer`). The owner
+creates the other four once, per environment, with `--create-cast`, which now
+takes nine addresses: the five already created (they must repeat their
+addresses; those members are reused, not re-created) plus
+`--cast-reviewer-2=` through `--cast-reviewer-5=`. Each must be on the Test
+Requests email allowlist (a plus-tag of a listed address works), so mail sent to
+them is delivered to the inbox they name. Until all five exist, a clone suggests
+the ones that do, and the form says how many are missing when the run is
+reserved. A test reviewer whose record no longer matches the ledger is also
+left out, not a stop.
+
+Release: migration 120 (`120_test_request_clone_people.sql`), after 119 and
+in the same way: `npm run ledger:apply -- --url-env=TEST_REQUEST_LEDGER_URL`
+and `--url-env=TEST_REQUEST_SANDBOX_LEDGER_URL`, `node scripts/apply-migrations.js`
+on the Production app database (check its tracker first), then the merge, then
+`--create-cast` for the four new reviewers. Between the migration and the merge
+the Factory form pauses on the ledger guard. Not yet proven live: the first
+Production clone after the release proves the rows and their readback.
 
 Download the manifest and bundle **before the final clone step**, since the daily
 sweep may delete them once the run is internally ready. [DEPLOYED 2bdf62b5d] A prepared
