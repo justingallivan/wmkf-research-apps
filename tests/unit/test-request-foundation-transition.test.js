@@ -463,8 +463,10 @@ describe('recheckFoundationTransition', () => {
 });
 
 describe('baseline version 2: a generated GoVerify link may be replaced (2026-12-04)', () => {
-  // The vendor's newer generated name, seen on the Production Foundation 2026-12-04.
-  const NEW_SHAPE_PDF = 'https://appriver3651007194.sharepoint.com/sites/akoyaGO/akoya_goverify/GOverify_847325CFE3C0F111AAAF000D3A361C1F/GOverify_baf11fae36f0f11184e7000d3a361c1f.pdf';
+  // The GOverify_<hex>.pdf shape, in a new folder per refresh (Production, 2026-11-14 and 2026-12-04); made-up IDs.
+  const hexLink = (id) => `https://appriver3651007194.sharepoint.com/sites/akoyaGO/akoya_goverify/GOverify_${id.toUpperCase()}/GOverify_${id}.pdf`;
+  const OLD_HEX_PDF = hexLink('1111aaaa2222bbbb3333cccc4444dddd');
+  const NEW_SHAPE_PDF = hexLink('5555eeee6666ffff7777aaaa8888bbbb');
   const v2 = (before = account()) => captureFoundationBaseline(before, CONTACTS, CAPTURED, { kind: FOUNDATION_BASELINE_V2_KIND });
   const evaluateV2 = (before, after) => evaluateFoundationTransition(v2(before), after, CONTACTS, { verifiedAt: VERIFIED });
 
@@ -474,9 +476,11 @@ describe('baseline version 2: a generated GoVerify link may be replaced (2026-12
     expect(() => captureFoundationBaseline(account(), CONTACTS, CAPTURED, { kind: 'foundation_transition_v9' })).toThrow(/version/);
   });
 
-  test("today's refresh passes: an old-shape generated link replaced by a new-shape one, with the trigger moved", () => {
-    const result = evaluateV2(account({ akoya_goverifypdfurl: GOVERIFY_PDF }), refreshed({ akoya_goverifypdfurl: NEW_SHAPE_PDF }));
+  test("today's refresh passes: a generated link in one folder replaced by one in a new folder, with the trigger moved", () => {
+    const result = evaluateV2(account({ akoya_goverifypdfurl: OLD_HEX_PDF }), refreshed({ akoya_goverifypdfurl: NEW_SHAPE_PDF }));
     expect(result).toEqual({ failures: [], outcome: 'refreshed' });
+    // A dated link replaced by a hex one passes too.
+    expect(evaluateV2(account({ akoya_goverifypdfurl: GOVERIFY_PDF }), refreshed({ akoya_goverifypdfurl: NEW_SHAPE_PDF })).failures).toEqual([]);
     // The same change against a version 1 baseline still fails, as it did on the live run.
     expect(evaluateFoundationTransition(captureFoundationBaseline(account({ akoya_goverifypdfurl: GOVERIFY_PDF }), CONTACTS, CAPTURED),
       refreshed({ akoya_goverifypdfurl: NEW_SHAPE_PDF }), CONTACTS, { verifiedAt: VERIFIED }).failures)
@@ -501,14 +505,12 @@ describe('baseline version 2: a generated GoVerify link may be replaced (2026-12
       .toContain('Foundation account protected columns changed during the run');
   });
 
-  test('a link to another GoVerify folder, or the literal internal marker, fails; the same folder passes', () => {
-    const before = account({ akoya_goverifypdfurl: GOVERIFY_PDF });
-    const otherFolder = NEW_SHAPE_PDF.replace('GOverify_847325CFE3C0F111AAAF000D3A361C1F', 'GOverify_000000000000000000000000000000AA');
-    expect(evaluateV2(before, refreshed({ akoya_goverifypdfurl: otherFolder })).failures).toContain('Foundation account protected columns changed during the run');
-    for (const literal of ['generated', 'goverify-generated-link', JSON.stringify(['generated', 'GOverify_847325CFE3C0F111AAAF000D3A361C1F'])]) {
+  test('a generated link in any folder passes; a typed value that imitates the internal token fails', () => {
+    const before = account({ akoya_goverifypdfurl: OLD_HEX_PDF });
+    expect(evaluateV2(before, refreshed({ akoya_goverifypdfurl: hexLink('0000000000000000000000000000aaaa') })).failures).toEqual([]);
+    for (const literal of ['generated', JSON.stringify(['generated']), '["generated"]']) {
       expect(evaluateV2(before, refreshed({ akoya_goverifypdfurl: literal })).failures).toContain('Foundation account protected columns changed during the run');
     }
-    expect(evaluateV2(before, refreshed({ akoya_goverifypdfurl: NEW_SHAPE_PDF })).failures).toEqual([]);
   });
 
   test('a first timestamped link must date inside the run window; a stale or impossible date fails', () => {

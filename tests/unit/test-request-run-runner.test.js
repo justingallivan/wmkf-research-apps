@@ -777,7 +777,7 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       const first = await recordBaseline(() => foundation());
       const recorded = first.getResources()[0];
       expect(recorded.plannedIdentity.kind).toBe('foundation_transition_v2');
-      // A run reserved before version 2 shipped (with no generated link the two digests agree).
+      // A run reserved before version 2 shipped (this fixture has no PDF link column, so the two digests agree).
       recorded.plannedIdentity = { ...recorded.plannedIdentity, kind: 'foundation_transition' };
       const reused = await recordBaseline(() => foundation(), first.ledgerFixture);
       expect(reused.error).toBeUndefined();
