@@ -297,6 +297,19 @@ describe('prepare', () => {
     expect(world.rows).toHaveLength(2);
   });
 
+  test('refuses no ticks, no Board date, an invalid advisor, and someone off the roster', async () => {
+    const { world, deps, state, groupOverrides } = setup();
+    await expect(prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps)).rejects.toMatchObject({ httpStatus: 404, code: 'advisor_email_nothing_ticked' });
+    world.pick(REQ_A, 7);
+    await expect(prepareAdvisorEmailSend({ ...PREPARE, rosterId: 'x', actor: CSO }, deps)).rejects.toMatchObject({ code: 'advisor_email_advisor_invalid' });
+    state.boardDay = null;
+    await expect(prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps)).rejects.toMatchObject({ code: 'advisor_email_meeting_date_missing' });
+    state.boardDay = BOARD_DAY;
+    groupOverrides.onRoster = false;
+    await expect(prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps)).rejects.toMatchObject({ code: 'advisor_email_nothing_ticked' });
+    expect(world.rows).toHaveLength(0);
+  });
+
   test('refuses an invalid template, a missing roster email, a passed Board date', async () => {
     const { world, deps, state, groupOverrides } = setup();
     world.pick(REQ_A, 7);

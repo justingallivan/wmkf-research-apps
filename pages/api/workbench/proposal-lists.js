@@ -12,7 +12,6 @@
  *   POST { action: 'marks', linkId, highlightedRequestIds, ownInstitutionRequestIds }
  *   POST { action: 'pick', requestId, rosterId, picked }
  *   GET  ?advisorLinks=1&cycle=&kind= → { success, counts } (live advisor links per advisor)
- *   POST { action: 'advisor-email', cycle, kind, rosterId } → links for each ticked proposal, created or reused
  *   POST { action: 'advisor-revoke', cycle, kind, rosterId } → switch off that advisor's links
  * Advisor emails (docs/plans/J27_ADVISOR_EMAILS_PLAN_2026-12-03.md, decision 22):
  *   GET  ?advisorEmails=1&cycle=   → { success, overview } (every kind, with send status)
@@ -26,8 +25,8 @@
  *   address and Dynamics identity, never a fallback.
  * The actor comes only from the authenticated session; a `test` list always
  * goes to that signed-in staff member. The raw token leaves the server only
- * inside `link.url` (and, for advisor links, each proposal's `url`) for the
- * signed-in staff caller.
+ * inside `link.url` for the signed-in staff caller; advisor links leave the
+ * server only inside the sent email (and its HTML preview to the sender).
  */
 import { requireAppAccess } from '../../../lib/utils/auth';
 import { withDalContext } from '../../../lib/dataverse/core/context';
@@ -45,7 +44,6 @@ import {
 } from '../../../lib/services/proposal-lists/list-link-service';
 import {
   listAdvisorLinkCounts,
-  prepareAdvisorEmail,
   revokeAdvisorLinksFor,
 } from '../../../lib/services/proposal-lists/advisor-link-service';
 import {
@@ -66,7 +64,6 @@ const FIELDS = {
   revoke: new Set(['action', 'linkId']),
   marks: new Set(['action', 'linkId', 'highlightedRequestIds', 'ownInstitutionRequestIds']),
   pick: new Set(['action', 'requestId', 'rosterId', 'picked']),
-  'advisor-email': new Set(['action', 'cycle', 'kind', 'rosterId']),
   'advisor-revoke': new Set(['action', 'cycle', 'kind', 'rosterId']),
   'advisor-email-prepare': new Set(['action', 'cycle', 'kind', 'rosterId', 'subject', 'message']),
   'advisor-email-send': new Set(['action', 'operationId', 'previewHash']),
@@ -171,9 +168,8 @@ export default async function handler(req, res) {
         result = await rebuildProposalList({ linkId, actor });
       } else if (body.action === 'revoke') {
         result = await revokeProposalList({ linkId, actor });
-      } else if (body.action === 'advisor-email' || body.action === 'advisor-revoke') {
-        const args = { cycleCode: String(body.cycle || ''), listKind: String(body.kind || ''), rosterId: body.rosterId, actor };
-        result = body.action === 'advisor-email' ? await prepareAdvisorEmail(args) : await revokeAdvisorLinksFor(args);
+      } else if (body.action === 'advisor-revoke') {
+        result = await revokeAdvisorLinksFor({ cycleCode: String(body.cycle || ''), listKind: String(body.kind || ''), rosterId: body.rosterId, actor });
       } else if (body.action === 'advisor-email-prepare') {
         result = await prepareAdvisorEmailSend({
           cycleCode: String(body.cycle || ''),

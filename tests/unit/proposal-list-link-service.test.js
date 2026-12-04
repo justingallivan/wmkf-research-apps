@@ -696,10 +696,10 @@ describe('advisor email overview (all kinds, display only)', () => {
 
   test('an unresolved send is reported per advisor and kind', async () => {
     const op = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-    const { deps } = overviewDeps({ sendState: { links: [], lastSent: [], unresolved: [{ operation_id: op, list_kind: 'ordinary', roster_id: 7, send_requested_at: NOW }] } });
+    const { deps } = overviewDeps({ sendState: { links: [], lastSent: [], unresolved: [{ operation_id: op, list_kind: 'ordinary', roster_id: 7, send_requested_at: NOW, preview_hash: 'a'.repeat(64) }] } });
     await deps.store.setPick(REQ_A, 7, true);
     const result = await getAdvisorEmailOverview({ cycleCode: 'J27', actor: ACTOR }, deps);
-    expect(result.advisors[0].ordinary.unresolved).toEqual({ operationId: op, sendRequestedAt: NOW.toISOString() });
+    expect(result.advisors[0].ordinary.unresolved).toEqual({ operationId: op, previewHash: 'a'.repeat(64), sendRequestedAt: NOW.toISOString() });
     expect(result.advisors[0].test.unresolved).toBeNull();
   });
 
