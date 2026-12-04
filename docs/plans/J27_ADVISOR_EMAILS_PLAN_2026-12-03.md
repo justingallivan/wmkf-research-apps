@@ -21,7 +21,8 @@ related:
 
 Status: **[PLANNED]**, owner-confirmed brief (Session 711, 2026-12-03); revised after the Codex
 adversarial plan review the same session (verdict REQUIRED CHANGES; every finding is addressed below,
-see "Codex review"). Not built. Author: Claude.
+see "Codex review"). **[BRANCH-BUILT 2026-12-03, Session 712]** on `claude/advisor-emails`
+(see "Build status"); not merged, migration 118 not applied. Author: Claude.
 Parent plan: `docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md` (decisions 16–21,
 "Advisor links"). This plan records **decision 22**, which supersedes decision 17 and the
 Copy email half of decision 21 for advisor emails only. Board list links are unchanged.
@@ -293,6 +294,32 @@ route" no longer true); `lib/db/migrations-manifest.json`.
 
 Gates: `check:api-routes`, `check:atlas`, `check:migrations-manifest`, `check:route-service-boundary`,
 `check:trust-boundary-guid`, `check:types`, plus the unit suites above.
+
+## Build status (Session 712)
+
+**[BRANCH-BUILT]** on `claude/advisor-emails`, not on `main`. Unit suites for the store model,
+service, route, link service, tab and tick panel pass, and so does the Postgres integration test of
+the 118 store (local isolated Postgres) [VERIFIED via jest, Session 712]. Not yet done: an
+adversarial review; the owner applying migration 118 to Production (probe `schema_migrations` by
+filename first); a rehearsal on a Factory test request with a staff version (test send to
+yourself); then promotion.
+
+Where the build differs from this plan:
+- Send states follow migration 041 (`prepared`, `activity_created`, `send_requested`, `sent`,
+  `failed`). There is no `abandoned` state: a prepared row that is never sent simply stays inert.
+- The message allows one placeholder, `{{name}}`, for the advisor's name (the seed opens
+  "Dear {{name}},").
+- The shared default is read from the settings `email.advisor_proposals.subject` and `.body`;
+  there is no screen to edit them yet. The personal default is the user preference
+  `advisor_email_template`.
+- "Add a proposal" offers the cycle's proposals from the same snapshot as the Board lists, minus
+  those already ticked for that advisor; adding one writes an ordinary tick.
+- An unconfirmed send exposes its `previewHash` to the tab so "Check again" can re-run the same
+  send (the hash is not secret).
+- A test send checks the test-request recipient allowlist at prepare and again before dispatch.
+- The tick panel asks before unticking a name whose link was emailed or copied (`No recorded
+  send`), not only an emailed one.
+- `GET ?advisorPicks=1` stays in the route but no page calls it any more.
 
 ## Codex review (Session 711) and how it is addressed
 
