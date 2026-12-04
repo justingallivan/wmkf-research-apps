@@ -1457,9 +1457,16 @@ describe('attach_people: a form clone gets the cast PI personnel row and the pla
     { personId: 'b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2', suggestionId: 'c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c2c2' },
   ];
   const people = { requestPersonId: PERSON_ROW, reviewers: REVIEWERS };
+  const reviewerRole = (index) => (index === 0 ? 'suggested_reviewer' : `suggested_reviewer_${index + 1}`);
+  const reviewerAddress = (index) => `factory+reviewer${index + 1}@example.org`;
+  /** The two planned reviewers, journaled verified in the cast. */
+  const REVIEWER_CAST = REVIEWERS.map((reviewer, index) => castMember(reviewerRole(index), reviewer.personId, {
+    entity: 'wmkf_potentialreviewers', firstName: 'TEST · Factory', lastName: `Reviewer ${index + 1}`,
+    addressSha256: reviewerAddressSha256(reviewerAddress(index)).addressSha256,
+  }));
 
   /** A store-backed production client: POSTs land rows; GET by GUID reads them back (404 when absent). */
-  function peopleClient({ onPost } = {}) {
+  function peopleClient({ onPost, reviewerDrift = {} } = {}) {
     const rows = new Map();
     const posts = [];
     const client = {
@@ -1467,6 +1474,16 @@ describe('attach_people: a form clone gets the cast PI personnel row and the pla
       rows,
       posts,
       async get(path) {
+        const person = /^\/wmkf_potentialreviewerses\(([0-9a-f-]{36})\)\?\$select=/.exec(path);
+        if (person) {
+          const index = REVIEWERS.findIndex((reviewer) => reviewer.personId === person[1]);
+          if (index < 0) return { ok: false, status: 404, body: null };
+          return ok({
+            wmkf_potentialreviewersid: person[1], wmkf_firstname: 'TEST · Factory', wmkf_lastname: `Reviewer ${index + 1}`,
+            wmkf_emailaddress: reviewerAddress(index), wmkf_issyntheticreviewer: true, statecode: 0,
+            wmkf_name: `TEST · Factory Reviewer ${index + 1}`, _wmkf_contact_value: null, ...(reviewerDrift[person[1]] || {}),
+          });
+        }
         const m = /^\/(wmkf_apprequestpersons|wmkf_appreviewersuggestions)\(([0-9a-f-]{36})\)\?\$select=/.exec(path);
         if (!m) throw new Error(`unexpected path: ${path}`);
         const row = rows.get(m[2]);
@@ -1498,11 +1515,50 @@ describe('attach_people: a form clone gets the cast PI personnel row and the pla
       destinationEnvironment: 'production', destinationDataverseHost: 'wmkf.crm.dynamics.com',
       planDigest: computeRunPlanDigest({ manifest }),
     });
-    const fake = createFakeLedger(run);
+    const fake = createFakeLedger(run, { castMembers: [...VERIFIED_CAST, ...REVIEWER_CAST] });
     for (const resource of resources) fake.getResources().push(resource);
     const advance = () => advanceRun({ runId: RUN_ID, ledger: fake.ledger, manifest, bundle: null, deps: { client, graph: fakeGraph(), sharePointTarget: () => ({}) } });
     return { ...fake, client, manifest, advance };
   }
+
+  test('a reviewer that stopped being a test reviewer after reservation stops the step before any POST', async () => {
+    const client = peopleClient({ reviewerDrift: { [REVIEWERS[1].personId]: { _wmkf_contact_value: PI_ID } } });
+    const h = setup({ client });
+    const result = await h.advance();
+    expect(result.outcome).toBe('needs_attention');
+    expect(result.errorMessage).toMatch(/no longer a verified test reviewer/);
+    expect(client.posts).toEqual([]);
+    expect(h.getResources()).toEqual([]);
+  });
+
+  test('a reviewer drift does not block reading back a suggestion already dispatched for it', async () => {
+    const client = peopleClient({ reviewerDrift: { [REVIEWERS[0].personId]: { wmkf_issyntheticreviewer: false } } });
+    for (const [id, row] of [
+      [PERSON_ROW, { wmkf_apprequestpersonid: PERSON_ROW, _wmkf_request_value: REQUEST_ID, _wmkf_contact_value: PI_ID, wmkf_role: 100000000, wmkf_lineorder: 1, statecode: 0 }],
+      [REVIEWERS[0].suggestionId, { wmkf_appreviewersuggestionid: REVIEWERS[0].suggestionId, _wmkf_potentialreviewer_value: REVIEWERS[0].personId, _wmkf_request_value: REQUEST_ID, wmkf_applicantdisposition: 100000000, wmkf_selected: false, statecode: 0 }],
+    ]) client.rows.set(id, row);
+    const h = setup({
+      client,
+      planned: { requestPersonId: PERSON_ROW, reviewers: [REVIEWERS[0]] },
+      resources: [
+        { resourceId: 'res-p', runId: RUN_ID, step: 'attach_people', resourceKind: 'dataverse_request_person', outcome: 'verified', plannedIdentity: { requestPersonId: PERSON_ROW } },
+        { resourceId: 'res-s', runId: RUN_ID, step: 'attach_people', resourceKind: 'dataverse_reviewer_suggestion', outcome: 'dispatched', plannedIdentity: { suggestionId: REVIEWERS[0].suggestionId } },
+      ],
+    });
+    const result = await h.advance();
+    expect(result.errorMessage ?? null).toBeNull();
+    expect(result.outcome).toBe('advanced');
+    expect(client.posts).toEqual([]);
+  });
+
+  test('the plan digest binds the PI contact and cycle code the people rows are written with', () => {
+    const values = { ...baseManifest().values, piContactId: PI_ID, liaisonContactId: LIAISON_ID, researchLeaderContactId: RESEARCH_LEADER_ID, cycleCode: 'J27', people };
+    const manifest = baseManifest({ target: PROD, targetEnvironment: 'production', values });
+    const digest = computeRunPlanDigest({ manifest });
+    const edited = (patch) => computeRunPlanDigest({ manifest: { ...manifest, values: { ...values, ...patch } } });
+    expect(edited({ piContactId: LIAISON_ID })).not.toBe(digest);
+    expect(edited({ cycleCode: 'J28' })).not.toBe(digest);
+  });
 
   test('writes the PI row and each suggestion once, through the fence, verified by GUID, then advances to verify', async () => {
     const h = setup();

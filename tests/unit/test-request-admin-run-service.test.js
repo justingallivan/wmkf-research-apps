@@ -1736,6 +1736,27 @@ describe('diagnoseFactoryRun fail-closed inputs', () => {
     expect(result.message).toMatch(message);
   });
 
+  describe('a people step stopped part way', () => {
+    const at = Date.parse('2026-10-03T12:02:00.000Z');
+    const people = (outcome, readback) => [
+      { step: 'attach_people', resourceKind: 'dataverse_request_person', outcome: 'verified', readback: { requestPersonId: 'x', matched: true } },
+      { step: 'attach_people', resourceKind: 'dataverse_reviewer_suggestion', outcome, readback },
+    ];
+    test.each([
+      ['expired lease, verified PI, dispatched suggestion', { status: 'creating' }, people('dispatched', { createAttemptedAt: '2026-10-03T12:01:00.000Z' })],
+      ['network stop, verified PI, dispatched suggestion', { status: 'needs_attention', needsAttentionReason: 'network' }, people('dispatched', { createAttemptedAt: '2026-10-03T12:01:00.000Z' })],
+      ['expired lease, verified PI, undispatched plan', { status: 'creating' }, people('planned', null)],
+    ])('%s may continue (readback first, never a second POST)', (_label, changes, resources) => {
+      const result = diagnoseFactoryRun(run({ currentStep: 'attach_people', stepIndex: 6, ...changes }), resources, at);
+      expect(result.nextAction).toBe('retry');
+    });
+    test.each(['conflict', 'ambiguous', 'rejected', 'failed'])('a %s people row needs the owner', (outcome) => {
+      const result = diagnoseFactoryRun(run({ status: 'needs_attention', needsAttentionReason: 'ambiguous_create_outcome', currentStep: 'attach_people', stepIndex: 6 }),
+        people(outcome, { createAttemptedAt: '2026-10-03T12:01:00.000Z' }), at);
+      expect(result.nextAction).toBe('operator_review');
+    });
+  });
+
   test('Basic verification failure may re-enter its read-only checks before ready', () => {
     const at = Date.parse('2026-10-03T12:02:00.000Z');
     const result = diagnoseFactoryRun(run({

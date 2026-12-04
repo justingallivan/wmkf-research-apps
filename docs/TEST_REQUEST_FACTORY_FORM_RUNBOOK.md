@@ -304,7 +304,13 @@ Requests email allowlist (a plus-tag of a listed address works), so mail sent to
 them is delivered to the inbox they name. Until all five exist, a clone suggests
 the ones that do, and the form says how many are missing when the run is
 reserved. A test reviewer whose record no longer matches the ledger is also
-left out, not a stop.
+left out, not a stop. Each reviewer is checked again just before its
+suggestion is first sent; one that stopped matching after reservation stops the
+step with nothing sent for it (start a new run). The PI and Grant Cycle the
+rows name are fixed in the plan, so an edited plan is refused. If the step
+stops part way (a timeout, or the form's time ran out), the form offers to
+continue: rows already confirmed are kept, and a row already sent is only read
+back.
 
 Release: migration 120 (`120_test_request_clone_people.sql`), after 119 and
 in the same way: `npm run ledger:apply -- --url-env=TEST_REQUEST_LEDGER_URL`
