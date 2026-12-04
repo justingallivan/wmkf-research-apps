@@ -36,7 +36,7 @@ import {
 import { assertLedgerReceipt } from '../../lib/services/test-requests/run-ledger.js';
 import { listProposalDocuments } from '../../lib/services/workbench-proposal-documents.js';
 import { isReviewerProposalFile } from '../../lib/external/reviewer-materials.js';
-import { findPreSiteProposalNarrativeLocation } from '../../lib/services/test-requests/run-runner.js';
+import { findPreSiteProposalNarrativeLocation, flattenFileCopyEntry } from '../../lib/services/test-requests/run-runner.js';
 import { GraphService } from '../../lib/services/graph-service.js';
 import { getRequestSharePointBuckets } from '../../lib/utils/sharepoint-buckets.js';
 
@@ -66,9 +66,12 @@ beforeAll(async () => {
   BIBLIOGRAPHY = await make(1);
 });
 
+// A Graph item id of the real shape (the ledger receipt grammar checks it)
+// from a short fixture name.
+const graphId = (short) => `01${short.toUpperCase().padEnd(32, 'Q')}`;
 function bundleDoc(kind, itemId, folder, name, buffer, mimeType = PDF) {
   return {
-    id: `inv-${itemId}`, kind, library: 'akoya_request', folder, name, driveId: 'snapshot-drive', graphItemId: itemId,
+    id: `inv-${itemId}`, kind, library: 'akoya_request', folder, name, driveId: 'snapshot-drive', graphItemId: graphId(itemId),
     sharePointSite: SITE, size: buffer.length, mimeType, eTag: `"etag-${itemId}"`, versionId: '1.0', contentHash: hash(buffer),
   };
 }
@@ -201,7 +204,7 @@ describe('planning a clone of a J27 intake source (current policy, J27 layout)',
       [BUILT_REVIEWER_PROPOSAL_KIND, 'Reviewer Materials', `Proposal_${DEST_NUMBER}.pdf`],
       [NARRATIVE_BIBLIOGRAPHY_KIND, 'AI Materials', `Narrative-Bibliography_${DEST_NUMBER}.pdf`],
     ]);
-    expect(plan.at(-2).derivedFrom).toMatchObject({ narrative: { graphItemId: 'n' }, bibliography: { graphItemId: 'b' } });
+    expect(plan.at(-2).derivedFrom).toMatchObject({ narrative: { graphItemId: graphId('n') }, bibliography: { graphItemId: graphId('b') } });
     // The reviewer portal serves the built copy: its own check accepts it.
     const built = plan.at(-2).destination;
     expect(isReviewerProposalFile(`${DEST_ROOT}/${built.folder}`, built.filename, DEST_NUMBER)).toBe(true);
@@ -287,7 +290,8 @@ describe('file types are bound to their kind', () => {
 
 describe('copying a J27 intake clone', () => {
   function fakeGraph() {
-    const contents = { staff: STAFF, n: NARRATIVE, b: BIBLIOGRAPHY, bio: Buffer.alloc(2), os: Buffer.alloc(3), ga: PNG };
+    const contents = Object.fromEntries(Object.entries({ staff: STAFF, n: NARRATIVE, b: BIBLIOGRAPHY, bio: Buffer.alloc(2), os: Buffer.alloc(3), ga: PNG })
+      .map(([short, buffer]) => [graphId(short), buffer]));
     const sourceNames = {};
     for (const document of intakeBundle().documents) sourceNames[document.graphItemId] = document;
     const destination = new Map();
@@ -321,7 +325,8 @@ describe('copying a J27 intake clone', () => {
 
   function realBundle() {
     const bundle = intakeBundle();
-    const bytes = { staff: STAFF, n: NARRATIVE, b: BIBLIOGRAPHY, bio: Buffer.alloc(2), os: Buffer.alloc(3), ga: PNG };
+    const bytes = Object.fromEntries(Object.entries({ staff: STAFF, n: NARRATIVE, b: BIBLIOGRAPHY, bio: Buffer.alloc(2), os: Buffer.alloc(3), ga: PNG })
+      .map(([short, buffer]) => [graphId(short), buffer]));
     for (const document of bundle.documents) {
       document.size = bytes[document.graphItemId].length;
       document.contentHash = hash(bytes[document.graphItemId]);
@@ -348,6 +353,23 @@ describe('copying a J27 intake clone', () => {
     }
     const listing = [...destination.values()].map((item) => ({ id: item.id, name: item.name, folder: item.folder, size: item.size }));
     expect(verifyCopiedFiles(copies, listing)).toEqual([]);
+
+    // The pre-site recipe finds the copied narrative from these receipts as
+    // the runner journals them (flattened, ledger-validated): the source item
+    // id survives the receipt grammar and equals the bundle's.
+    const rows = copies.map((copy, index) => ({
+      step: 'copy_file', resourceKind: 'sharepoint_file', readback: flattenFileCopyEntry(copy, index),
+    }));
+    // (The fixture's drive and destination ids are not of the real shape, so
+    // only the key the lookup relies on is put through the receipt grammar.)
+    for (const row of rows.filter((r) => r.readback.sourceGraphItemId)) {
+      expect(() => assertLedgerReceipt({ sourceGraphItemId: row.readback.sourceGraphItemId }, 'readback')).not.toThrow();
+    }
+    const bundle = realBundle();
+    const location = await findPreSiteProposalNarrativeLocation({
+      ledger: { listRunResources: async () => rows }, run: { runId: 'run-1', expectedGraphSiteId: 'site-1' }, bundle,
+    });
+    expect(location.itemId).toBe(`new-Project-Narrative_${DEST_NUMBER}.pdf`);
 
     // The app's own reader finds the staff version and the J27 files on the clone.
     getRequestSharePointBuckets.mockResolvedValue([{ library: 'akoya_request', folder: DEST_ROOT, source: 'dynamics' }]);

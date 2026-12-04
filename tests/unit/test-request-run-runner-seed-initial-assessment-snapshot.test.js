@@ -29,7 +29,7 @@ import { jest } from '@jest/globals';
 import nodeCrypto from 'node:crypto';
 import { advanceRun } from '../../lib/services/test-requests/run-runner.js';
 import { assertLedgerReceipt, ledgerReasonOrThrow } from '../../lib/services/test-requests/run-ledger.js';
-import { MANIFEST_V4 } from '../../lib/services/test-requests/basic-clone-steps.js';
+import { MANIFEST_V4, computeRunPlanDigest } from '../../lib/services/test-requests/basic-clone-steps.js';
 import { SANDBOX_HOSTS, PRODUCTION_HOSTS } from '../../lib/dataverse/core/target-registry.js';
 import { _resetInterlockStateForTests } from '../../lib/dataverse/core/interlock.js';
 import { bypassDynamicsRestrictions } from '../../lib/services/dynamics-context.js';
@@ -235,6 +235,9 @@ function createFakeLedger(initialRun, initialResources = []) {
 
 function baseRun(overrides = {}) {
   return {
+    // The runner checks the reserved plan digest of every run not under the
+    // 2026-09-23 copy policy (2026-12-03).
+    planDigest: computeRunPlanDigest({ manifest: baseManifest(), reviewerAddressDigests: [] }),
     runId: RUN_ID, recipe: 'initial_assessment', status: 'creating',
     currentStep: 'seed_initial_assessment_snapshot', stepIndex: 8, version: 1,
     leaseToken: null, leaseGeneration: 0, lockedUntil: null,

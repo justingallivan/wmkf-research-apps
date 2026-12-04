@@ -185,6 +185,9 @@ const FIXTURE_BODY_HASH = sha256(FIXTURE_CREATE_BODY);
 
 function baseRun(overrides = {}) {
   return {
+    // The runner checks the reserved plan digest of every run not under the
+    // 2026-09-23 copy policy (2026-12-03).
+    planDigest: computeRunPlanDigest({ manifest: baseManifest() }),
     runId: RUN_ID,
     recipe: 'basic',
     status: 'prepared',
@@ -321,8 +324,8 @@ describe('advanceRun: needs_attention on a thrown step', () => {
 
   test('a bundle containing purpose text never appears in any ledger call argument', async () => {
     const bundle = { source: { request: { akoya_purpose: 'CONFIDENTIAL GRANT PURPOSE TEXT' } } };
-    const { ledger, calls } = createFakeLedger(baseRun({ bundleSha256: sha256(bundle) }));
     const manifest = baseManifest({ source: { requestId: SOURCE_ID, revision: 'rev-1', requestType: 100000000, bundleSha256: sha256(bundle) } });
+    const { ledger, calls } = createFakeLedger(baseRun({ bundleSha256: sha256(bundle), planDigest: computeRunPlanDigest({ manifest }) }));
     const client = { get: jest.fn(async () => { throw new Error('boom'); }) };
     await advanceRun({
       runId: RUN_ID, ledger, manifest, bundle,
@@ -350,14 +353,15 @@ describe('advanceRun: create_request dispatch-time checks (MVP slice 1, Codex)',
   });
 
   test('a program director disabled after fence_source stops the production create before any other call', async () => {
-    const run = baseRun({
-      currentStep: 'create_request', stepIndex: 1, destinationEnvironment: 'production', destinationDataverseHost: 'wmkf.crm.dynamics.com',
-    });
-    const { ledger } = createFakeLedger(run);
     const manifest = baseManifest({
       target: PROD, targetEnvironment: 'production',
       values: { ...baseManifest().values, programDirectorId: PD_ID, grantProgramId: ORG_ID },
     });
+    const run = baseRun({
+      currentStep: 'create_request', stepIndex: 1, destinationEnvironment: 'production', destinationDataverseHost: 'wmkf.crm.dynamics.com',
+      planDigest: computeRunPlanDigest({ manifest }),
+    });
+    const { ledger } = createFakeLedger(run);
     const get = jest.fn(async (requestPath) => {
       if (requestPath.startsWith(`/systemusers(${PD_ID})`)) {
         return ok({ systemuserid: PD_ID, fullname: 'Staff', isdisabled: true, accessmode: 0, internalemailaddress: 'pd@wmkeck.org' });
@@ -1199,8 +1203,8 @@ describe('slice 6a: manifest/run recipe binding', () => {
   });
 
   test('a same-recipe manifest and run advance normally (recipe compare passes)', async () => {
-    const { ledger, calls } = createFakeLedger(baseRun({ recipe: 'initial_assessment' }));
     const manifest = baseManifest({ recipe: 'initial_assessment' });
+    const { ledger, calls } = createFakeLedger(baseRun({ recipe: 'initial_assessment', planDigest: computeRunPlanDigest({ manifest }) }));
     await expect(advanceRun({
       runId: RUN_ID, ledger, manifest, bundle: null,
       deps: { client: { get: jest.fn(async () => { throw new Error('boom'); }) }, graph: {}, sharePointTarget: () => ({}) },

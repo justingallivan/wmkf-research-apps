@@ -216,7 +216,9 @@ look as if it went through Connor's intake, for documents:
   matched as the app matches it, exactly one), and
   `Submission-Documents/{Project-Narrative,Bibliography,Biosketches,Other-Support,Collaboration-Letters}_<n>.pdf`
   and `Graphical-Abstract_<n>.(png|jpg|jpeg)`. These are preferred over an
-  older-layout copy of the same kind. The source's own Narrative-Bibliography,
+  older-layout copy of the same kind: for the narrative and bibliography the
+  Submission-Documents file comes first, then the `Phase II` original, then the
+  `AI Materials` copy. The source's own Narrative-Bibliography,
   Front-Matter, `.docx` working files and timestamped `Research Proposal_*.pdf`
   are not copied (no app reader; the Narrative-Bibliography is rebuilt).
 - **Destinations.** The staff version goes to the destination root as
@@ -238,6 +240,11 @@ look as if it went through Connor's intake, for documents:
   by test), so its resume, verify and Prepare for review are unchanged. A run
   reserved but not yet copied when the change deploys is still copied under its
   own policy.
+- **Plan digest.** Before any lease, the runner now recomputes the plan digest
+  of every run not reserved under `sandbox-rehearsal-2026-09-23` and refuses a
+  mismatch, whatever keys the manifest carries (named by the ledger row's
+  copy policy). The pre-site recipe finds the copied narrative by its source
+  item id, since omitted documents shift copy positions.
 - **Not included.** Request fields that intake writes (summaries, AI outputs,
   years of funding, excluded reviewers) and personnel rows are not cloned yet.
 

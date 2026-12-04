@@ -19,6 +19,7 @@ import { PRODUCTION_HOSTS } from '../../lib/dataverse/core/target-registry.js';
 import { MANAGED_LEDGER_HOSTS } from '../../lib/db/ledger-registry.js';
 import { TEST_REQUEST_FIXED_FIELDS } from '../../lib/services/test-requests/policy.js';
 import { cloneCycleFromCalendarRow } from '../../lib/services/test-requests/sandbox-clone.js';
+import { COPY_POLICY_2026_09_23, SANDBOX_REHEARSAL_COPY_POLICY, copyPolicyDigest } from '../../lib/services/test-requests/bundle-file-copy.js';
 
 // A one-page PDF the lookup's PDF check accepts (narrative and bibliography must open).
 const MINIMAL_PDF = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 10 10]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n';
@@ -1854,7 +1855,8 @@ test('a J27 production reservation binds the single-submission layout and plans 
 // bundle) and a J27 confirm. The manifest plans the staff version at the root,
 // the Submission-Documents files, a built reviewer copy and the combined file,
 // validates, and its plan digest is the one the ledger row binds.
-test('a J27 intake source exports and reserves a manifest that clones it as intake left it', async () => {
+// Exports a 1003546-shaped intake source and reserves it into `cycleCode`.
+async function reserveIntakeSource(cycleCode, boardDate) {
   const ROOT = '9000001_872C1CD5DF2D40BEBE447E7668F0B44F';
   const LOC_ID = '5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a';
   const PARENT_ID = '6b6b6b6b-6b6b-4b6b-8b6b-6b6b6b6b6b6b';
@@ -1907,13 +1909,19 @@ test('a J27 intake source exports and reserves a manifest that clones it as inta
     },
   };
   const h = harness({ deployment: 'production', deps: {
-    resolveGrantCycle: async () => cloneCycleFromCalendarRow({ grantCycleId: GRANT_CYCLE_ID, cycleCode: 'J27', boardDate: '2027-06-03' }),
+    resolveGrantCycle: async () => cloneCycleFromCalendarRow({ grantCycleId: GRANT_CYCLE_ID, cycleCode, boardDate }),
     exportBundle: null, createClient, sourceDependencies,
   } });
   const draft = await h.service.exportSource({ profileId: PROFILE, sourceRequestNumber: '9000001' });
   expect(draft.preparedFixtureBlocker ?? null).toBeNull();
-  const { run } = await h.service.confirmRun(h.confirmArgs(draft.draftId, { cycleCode: 'J27' }));
+  const { run } = await h.service.confirmRun(h.confirmArgs(draft.draftId, { cycleCode }));
   const manifest = JSON.parse(h.blobs.objects.get(runPathname('production', run.runId, 'manifest')).text);
+  const row = [...h.ledger.rows.values()][0];
+  return { manifest, row };
+}
+
+test('a J27 intake source exports and reserves a manifest that clones it as intake left it', async () => {
+  const { manifest, row } = await reserveIntakeSource('J27', '2027-06-03');
   expect(manifest.values).toMatchObject({ documentLayout: 'single-submission', reviewerProposal: 'built', narrativeBibliography: 'built' });
   const planned = manifest.plannedFiles.map((file) => [file.kind, file.destination.folder, file.destination.filenameTemplate]);
   expect(planned.slice(0, -2).sort()).toEqual([
@@ -1930,7 +1938,22 @@ test('a J27 intake source exports and reserves a manifest that clones it as inta
   ]);
   expect(manifest.invariants.expectedSharePointFiles).toBe(8);
   expect(() => validateCloneManifest(manifest, { allowExpired: true })).not.toThrow();
-  const row = [...h.ledger.rows.values()][0];
+  expect(row.planDigest ?? row.plan_digest).toBe(computeRunPlanDigest({ manifest }));
+});
+
+// The runner checks the reserved plan digest of every run not under the
+// 2026-09-23 copy policy, whatever the manifest's keys (2026-12-03). An
+// older-cycle reservation carries none of the three keys; its ledger digest
+// must still equal what the runner recomputes from the stored manifest.
+test('an older-cycle reservation of the same source carries none of the J27 keys and a digest the runner accepts', async () => {
+  const { manifest, row } = await reserveIntakeSource('D26', '2026-12-10');
+  for (const key of ['documentLayout', 'narrativeBibliography', 'reviewerProposal']) {
+    expect(Object.hasOwn(manifest.values, key)).toBe(false);
+  }
+  expect(manifest.copyPolicy.digest).toBe(copyPolicyDigest(SANDBOX_REHEARSAL_COPY_POLICY));
+  expect(manifest.copyPolicy.digest).not.toBe(copyPolicyDigest(COPY_POLICY_2026_09_23));
+  expect(manifest.plannedFiles.map((file) => file.kind).sort()).toEqual(['biosketches', 'proposalBibliography', 'proposalNarrative']);
+  expect(() => validateCloneManifest(manifest, { allowExpired: true })).not.toThrow();
   expect(row.planDigest ?? row.plan_digest).toBe(computeRunPlanDigest({ manifest }));
 });
 
