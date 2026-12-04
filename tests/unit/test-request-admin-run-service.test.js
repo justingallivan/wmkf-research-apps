@@ -19,6 +19,7 @@ import { PRODUCTION_HOSTS } from '../../lib/dataverse/core/target-registry.js';
 import { MANAGED_LEDGER_HOSTS } from '../../lib/db/ledger-registry.js';
 import { TEST_REQUEST_FIXED_FIELDS } from '../../lib/services/test-requests/policy.js';
 import { cloneCycleFromCalendarRow } from '../../lib/services/test-requests/sandbox-clone.js';
+import { fenceProductionClient } from '../../lib/services/test-requests/production-write-fence.js';
 import { COPY_POLICY_2026_09_23, SANDBOX_REHEARSAL_COPY_POLICY, copyPolicyDigest } from '../../lib/services/test-requests/bundle-file-copy.js';
 
 // A one-page PDF the lookup's PDF check accepts (narrative and bibliography must open).
@@ -731,6 +732,8 @@ describe('exportSource / readArtifacts / recheck', () => {
         if (path.startsWith('/wmkf_grantcycles?')) {
           return ok({ value: [{ wmkf_grantcycleid: GRANT_CYCLE_ID, wmkf_cyclecode: 'D99', wmkf_meetingdate: '2099-12-03T00:00:00Z' }] });
         }
+        // A source environment without the intake columns: the export carries an empty intake section.
+        if (path.startsWith("/EntityDefinitions(LogicalName='akoya_request')/Attributes?")) return ok({ value: [] });
         throw new Error(`unexpected Dataverse read ${path}`);
       },
     });
@@ -842,6 +845,8 @@ describe('cooperative deadlines (slice 2)', () => {
         if (path.startsWith('/wmkf_grantcycles?')) {
           return ok({ value: [{ wmkf_grantcycleid: GRANT_CYCLE_ID, wmkf_cyclecode: 'D99', wmkf_meetingdate: '2099-12-03T00:00:00Z' }] });
         }
+        // A source environment without the intake columns: the export carries an empty intake section.
+        if (path.startsWith("/EntityDefinitions(LogicalName='akoya_request')/Attributes?")) return ok({ value: [] });
         throw new Error(`unexpected Dataverse read ${path}`);
       },
     });
@@ -1868,6 +1873,13 @@ async function reserveIntakeSource(cycleCode, boardDate) {
   const createClient = ({ resourceUrl }) => ({
     baseUrl: `${resourceUrl}/api/data/v9.2`,
     async get(path) {
+      if (path.startsWith("/EntityDefinitions(LogicalName='akoya_request')/Attributes?")) {
+        return ok({ value: Object.keys(INTAKE_SOURCE).map((field) => ({ LogicalName: field, AttributeType: 'Memo', IsValidForCreate: true })) });
+      }
+      if (path.startsWith(`/akoya_requests(${SOURCE_ID})?$select=wmkf_`)) {
+        const { wmkf_programareaserved: discipline, ...values } = INTAKE_SOURCE;
+        return ok({ ...values, _wmkf_programareaserved_value: discipline });
+      }
       if (path.startsWith('/akoya_requests?')) return ok({ value: [sourceRow] });
       if (path.startsWith(`/akoya_requests(${SOURCE_ID})`)) return ok({ akoya_requestid: SOURCE_ID, versionnumber: 7 });
       if (path.startsWith('/sharepointdocumentlocations?')) return ok({ value: [{ sharepointdocumentlocationid: LOC_ID, relativeurl: ROOT, _parentsiteorlocation_value: PARENT_ID }] });
@@ -1908,20 +1920,71 @@ async function reserveIntakeSource(cycleCode, boardDate) {
       return { buffer: file.buffer, filename: file.name, mimeType: file.mimeType, size: file.buffer.length };
     },
   };
+  const preflightCalls = [];
   const h = harness({ deployment: 'production', deps: {
     resolveGrantCycle: async () => cloneCycleFromCalendarRow({ grantCycleId: GRANT_CYCLE_ID, cycleCode, boardDate }),
     exportBundle: null, createClient, sourceDependencies,
+    runPreflight: async (_client, _graph, _target, options) => {
+      preflightCalls.push(options);
+      return { ...preflightFor('production'), ...(options?.intake ? { intakeMetadata: INTAKE_TARGET_METADATA } : {}) };
+    },
   } });
   const draft = await h.service.exportSource({ profileId: PROFILE, sourceRequestNumber: '9000001' });
   expect(draft.preparedFixtureBlocker ?? null).toBeNull();
   const { run } = await h.service.confirmRun(h.confirmArgs(draft.draftId, { cycleCode }));
   const manifest = JSON.parse(h.blobs.objects.get(runPathname('production', run.runId, 'manifest')).text);
   const row = [...h.ledger.rows.values()][0];
+  expect(preflightCalls).toEqual([{ intake: true }]);
   return { manifest, row };
 }
 
+// A J27 source's intake fields (intake map sections 3 and 5), synthetic values.
+const DISCIPLINE_ID = '7c7c7c7c-7c7c-4c7c-8c7c-7c7c7c7c7c7c';
+const INTAKE_SOURCE = Object.freeze({
+  wmkf_excludedreviewers: '{"schema":"wmkf-excludedreviewers/1","source":"applicant","reviewers":[{"firstName":"Pat","lastName":"Example","info":"","reason":"Competitor"}]}',
+  wmkf_layabstract: '<p>An executive summary.</p>',
+  wmkf_ai_teaminfo: '<p><u>Ada Example</u> leads the work.</p>',
+  wmkf_ai_keywords: '{"format":"wmkf-keywords/1","keywords":[]}',
+  wmkf_ai_pdscores: '{"scores":[]}',
+  wmkf_ai_injectionflag: false,
+  wmkf_ai_compliancecheck: 682090000,
+  wmkf_numberofyearsoffunding: 3,
+  wmkf_programareaserved: DISCIPLINE_ID,
+});
+// The target has every column but wmkf_ai_pdscores.
+const INTAKE_TARGET_METADATA = Object.freeze({
+  wmkf_excludedreviewers: { createable: true, type: 'Memo', maxLength: 100000 },
+  wmkf_layabstract: { createable: true, type: 'Memo', maxLength: 10000 },
+  wmkf_ai_teaminfo: { createable: true, type: 'Memo', maxLength: 10000 },
+  wmkf_ai_keywords: { createable: true, type: 'Memo', maxLength: 10000 },
+  wmkf_ai_injectionflag: { createable: true, type: 'Boolean' },
+  wmkf_ai_compliancecheck: { createable: true, type: 'Picklist' },
+  wmkf_numberofyearsoffunding: { createable: true, type: 'Integer', minValue: 0, maxValue: 10 },
+  wmkf_programareaserved: { createable: true, type: 'Lookup', lookupEntity: 'wmkf_programlevel3', navigationProperty: 'wmkf_ProgramAreaServed' },
+});
+
 test('a J27 intake source exports and reserves a manifest that clones it as intake left it', async () => {
   const { manifest, row } = await reserveIntakeSource('J27', '2027-06-03');
+  // Intake request fields (2026-12-03): copied verbatim in allowlist order,
+  // the discipline bound on Production, the column the target lacks left out.
+  expect(manifest.bundle.intakeFields).toEqual({ ...INTAKE_SOURCE, wmkf_programareaserved: DISCIPLINE_ID });
+  const intakeKeys = Object.keys(manifest.createBody).filter((key) => key.startsWith('wmkf_ai_') || key === 'wmkf_ProgramAreaServed@odata.bind'
+    || ['wmkf_excludedreviewers', 'wmkf_layabstract', 'wmkf_numberofyearsoffunding'].includes(key));
+  expect(intakeKeys).toEqual([
+    'wmkf_excludedreviewers', 'wmkf_layabstract', 'wmkf_ai_teaminfo', 'wmkf_ai_keywords', 'wmkf_ai_injectionflag',
+    'wmkf_ai_compliancecheck', 'wmkf_numberofyearsoffunding', 'wmkf_ProgramAreaServed@odata.bind',
+  ]);
+  const { wmkf_programareaserved: _discipline, wmkf_ai_pdscores: _absentOnTarget, ...copied } = INTAKE_SOURCE;
+  expect(manifest.createBody).toMatchObject({ ...copied, 'wmkf_ProgramAreaServed@odata.bind': `/wmkf_programlevel3s(${DISCIPLINE_ID})` });
+  expect(manifest.createBody).not.toHaveProperty('wmkf_ai_pdscores');
+  // The production write fence admits the create body as reserved.
+  const posted = [];
+  const fenced = fenceProductionClient({ baseUrl: 'x', postWithOptions: async (path, body) => { posted.push(path); return { ok: true }; } }, {
+    sourceRequestId: SOURCE_ID, destinationRequestId: manifest.values.requestId, destinationLocationId: manifest.values.locationId,
+    castBinds: { wmkf_projectleader: manifest.values.piContactId, akoya_primarycontactid: manifest.values.liaisonContactId, wmkf_researchleader: manifest.values.researchLeaderContactId },
+  });
+  await fenced.postWithOptions('/akoya_requests', manifest.createBody);
+  expect(posted).toEqual(['/akoya_requests']);
   expect(manifest.values).toMatchObject({ documentLayout: 'single-submission', reviewerProposal: 'built', narrativeBibliography: 'built' });
   const planned = manifest.plannedFiles.map((file) => [file.kind, file.destination.folder, file.destination.filenameTemplate]);
   expect(planned.slice(0, -2).sort()).toEqual([

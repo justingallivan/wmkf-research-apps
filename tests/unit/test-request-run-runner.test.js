@@ -435,7 +435,7 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
     };
   }
 
-  async function runProductionCreate({ body, liveSourceVersion = 42, castMembers = VERIFIED_CAST, castContactState = 0, castDrift = {}, applicantAbstract, step = 'create_request' }) {
+  async function runProductionCreate({ body, liveSourceVersion = 42, castMembers = VERIFIED_CAST, castContactState = 0, castDrift = {}, applicantAbstract, intakeFields, step = 'create_request' }) {
     const sourceRow = {
       akoya_requestid: SOURCE_ID, akoya_requestnum: '1003222', akoya_requesttype: 100000000, akoya_purpose: 'Synthetic purpose',
       akoya_request: 5000, akoya_fiscalyear: 'December 2026', wmkf_meetingdate: '2026-12-01', versionnumber: 42,
@@ -445,9 +445,20 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       sourceRow,
       documents: [], dataverseHost: 'wmkf.crm.dynamics.com', exportedAt: new Date(), reviewers: [],
       ...(applicantAbstract === undefined ? {} : { applicantAbstract }),
+      ...(intakeFields === undefined ? {} : { intakeFields }),
     });
     const postWithOptions = jest.fn();
-    const client = productionClient(postWithOptions, liveSourceVersion, null, castContactState, castDrift);
+    // The target's intake metadata (2026-12-03): one Memo column, wmkf_layabstract.
+    const intakeRoutes = intakeFields === undefined ? null : (requestPath) => {
+      if (requestPath.includes("LogicalName eq 'wmkf_excludedreviewers'")) {
+        return { ok: true, status: 200, body: { value: [{ LogicalName: 'wmkf_layabstract', AttributeType: 'Memo', IsValidForCreate: true }] } };
+      }
+      if (requestPath.includes('MemoAttributeMetadata?$select=LogicalName,MaxLength')) {
+        return { ok: true, status: 200, body: { value: [{ LogicalName: 'wmkf_layabstract', MaxLength: 10000 }] } };
+      }
+      return null;
+    };
+    const client = productionClient(postWithOptions, liveSourceVersion, intakeRoutes, castContactState, castDrift);
     process.env.DYNAMICS_CLIENT_ID = APP_USER_ID.replace(/./, '0');
     const values = {
       ...baseManifest().values, testLabel: 'TEST: fence fixture', fiscalYear: 'December 2026',
@@ -455,8 +466,9 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       piContactId: PI_ID, liaisonContactId: LIAISON_ID, researchLeaderContactId: RESEARCH_LEADER_ID,
     };
     if (applicantAbstract !== undefined && body === undefined) {
-      const preflight = await runPreflight(client, fakeGraph(), () => ({ registered: true, key: 'akoyago-shared', siteUrl: 'https://example.sharepoint.com/sites/akoyago' }));
-      body = compileBody(preflight, values, bundle.source.request, bundle.abstract);
+      const preflight = await runPreflight(client, fakeGraph(), () => ({ registered: true, key: 'akoyago-shared', siteUrl: 'https://example.sharepoint.com/sites/akoyago' }),
+        { intake: intakeFields !== undefined });
+      body = compileBody(preflight, values, bundle.source.request, bundle.abstract, bundle.intakeFields);
     }
     const manifest = baseManifest({
       target: PROD, targetEnvironment: 'production', createBody: body, createBodySha256: sha256(body), bundle,
@@ -516,6 +528,19 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
     // intentionally stops later because it does not seed the full transition baseline.
     expect(result.errorMessage).toMatch(/Foundation account read returned a different row/);
     expect(result.outcome).toBe('needs_attention');
+    expect(postWithOptions).not.toHaveBeenCalled();
+  });
+
+  // 2026-12-03: a bundle with intake fields compiles them into the body, and
+  // fence_source's fresh rebuild (with the target's intake metadata) matches.
+  test('v5 fence_source recompiles the copied intake fields into the create body before advancing', async () => {
+    const { result, postWithOptions, body } = await runProductionCreate({
+      applicantAbstract: 'Applicant source abstract', intakeFields: { wmkf_layabstract: 'Executive summary', wmkf_ai_pdscores: '{}' }, step: 'fence_source',
+    });
+    expect(body.wmkf_layabstract).toBe('Executive summary');
+    expect(body).not.toHaveProperty('wmkf_ai_pdscores'); // the target lacks the column
+    expect(result.errorMessage).toMatch(/Foundation account read returned a different row/);
+    expect(result.errorMessage).not.toMatch(/reproduce manifest body/);
     expect(postWithOptions).not.toHaveBeenCalled();
   });
 
@@ -780,6 +805,27 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       const outcomeRow = resources.find((row) => row.step === 'verify' && row.resourceKind === 'foundation_transition');
       expect(outcomeRow.readback).toEqual({ kind: 'foundation_transition', outcome: 'refreshed' });
       expect(() => assertLedgerReceipt(outcomeRow.readback)).not.toThrow();
+    });
+
+    // 2026-12-03: verify reads the copied intake fields back and compares them exactly.
+    test.each([
+      ['passes when the copied intake field reads back as sent', 'Executive summary', null],
+      ['fails naming the intake field that did not read back as sent', 'Edited summary', /intake field wmkf_layabstract mismatch/],
+    ])('verify %s', async (_label, readBack, failure) => {
+      process.env.DYNAMICS_CLIENT_ID = APP_USER_ID.replace(/./, '0');
+      const after = foundation({ versionnumber: 140, akoya_goverifytrigger: nowIso(-30_000), akoya_dexempt: nowIso().slice(0, 10), akoya_countofrequests: 11 });
+      const setup = verifyFixture(after, { wmkf_layabstract: readBack });
+      setup.manifest.createBody = { ...setup.manifest.createBody, wmkf_layabstract: 'Executive summary' };
+      const { ledger } = createFakeLedger(setup.run);
+      await ledger.journalPlannedResource({ step: 'fence_source', resourceKind: 'foundation_transition', system: 'dataverse', plannedIdentity: baselineFor(foundation()) });
+      const result = await advance(setup, ledger);
+      if (failure) {
+        expect(result.outcome).toBe('needs_attention');
+        expect(result.errorMessage).toMatch(failure);
+      } else {
+        expect(result.errorMessage).toBeUndefined();
+        expect(result.outcome).toBe('ready');
+      }
     });
 
     test('verify propagates exact prior-PDF evidence and retains its baseline', async () => {

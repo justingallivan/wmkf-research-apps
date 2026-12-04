@@ -352,6 +352,17 @@ Sample row had **364 total fields** (vendor + WMKF + standard Dataverse audit fi
   `akoya_requeststatus` from `Pending` to `Withdrawn`, and stamp
   `wmkf_datewithdrawalreceived`. Paid, authorized, unexpected, unreadable, or
   non-versioned honoraria fail closed before the writer runs.
+- `lib/services/test-requests/intake-fields.js` (through the Factory's create
+  POST, `production-write-fence.js`) — **[Built 2026-12-03 on
+  `claude/factory-j27-fields`; not merged.]** A Test Request Factory clone is
+  created carrying the source's intake request fields verbatim (owner,
+  2026-12-03): step 1's `wmkf_excludedreviewers`, `wmkf_numberofyearsoffunding`,
+  `wmkf_request_type`, and step 3's summaries, keywords, PD scores, injection,
+  compliance and fit fields, plus `wmkf_programareaserved` on Production only.
+  Only test requests (`wmkf_istestrequest`), only at create; a column the
+  target lacks is left out. It never writes `wmkf_phaseistatus`,
+  `akoya_submissionaccepted`, `wmkf_phistaffversioncompleteflag` or the
+  tracking row's `wmkf_ingeststage`, so Connor's flows are not started.
 
 > **Codex R7 corrections (2026-05-07):**
 > - At the dated correction, `pages/api/grant-reporting/extract.js` returned extracted fields and goals assessment to the caller (now an authenticated HTTP 410 stub in source); `lib/services/grant-reporting/extract-service.js` writes the model output to `wmkf_ai_run` as best-effort audit logging. The Grant Reporting path does not write the Field Set B fields on `akoya_request`; they are provisioned schema without a current save-to-request implementation. See the service's `tryLogAiRun` comment and the active Grant Reporting owner-direction memory before planning any writeback or destination.
