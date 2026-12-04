@@ -301,6 +301,11 @@ search limits: `docs/audits/product-backlog-reconciliation-2026-10-31.md`.
   not the sandbox; gaps 2 and 3 below are sandbox-only and are **parked** with
   Codex's branch unmerged. Gap 1 is narrowed to the narrative and bibliography:
   the other four J27 files stay missing on Factory requests as an accepted limit.
+  **[Superseded for documents 2026-12-03, owner: built on `claude/factory-j27`, not
+  merged; ledger migration 119 to be applied first]** Clones now take J27 intake
+  requests as sources and copy the staff version, the four other J27 files and a
+  built reviewer copy (runbook "Prepared J27 reviewer fixtures"). Still open:
+  intake request fields and personnel rows (owner decision on personnel pending).
   **[GAP 1 MERGED 2026-11-14, Session 677, `3e382029a`]** Ledger migration 098
   applied by the owner to both Factory ledgers and the Production app database
   first (runbook "Prepared J27 reviewer fixtures"; Atlas

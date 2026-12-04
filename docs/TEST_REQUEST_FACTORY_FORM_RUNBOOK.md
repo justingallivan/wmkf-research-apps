@@ -167,7 +167,8 @@ To get a form run's manifest and bundle: the run panel's artifacts download, or 
 The Basic recipe remains unchanged. Newly reserved Production J27+ manifests
 explicitly select `j27-reviewer-fixture/v1`, start with readiness false, and omit
 a direct Request Status write. A source must supply its applicant abstract and
-canonical reviewer proposal; other recognized Basic
+either a reviewer proposal or exactly one narrative and one bibliography to
+build one from (J27 intake sources, below); other recognized Basic
 files are copied normally. This is a prepared reviewer package, not proof that
 intake assembly or AI processing ran. Production does not seed later recipes.
 
@@ -179,10 +180,9 @@ managed ledgers and the Production app database; no J27 Factory run yet]** File 
 writes the narrative and bibliography to
 `Submission-Documents/Project-Narrative_<n>.pdf` and
 `Submission-Documents/Bibliography_<n>.pdf`, where the request page and the
-governed readers look for a single-submission cycle. The source still supplies
-the D26 names from `AI Materials`. The other four J27 files (Biosketches, Other
-Support, Collaboration Letters, Graphical Abstract) are not copied and show as
-missing on the request page: an accepted limit for test requests. The layout is
+governed readers look for a single-submission cycle. Under the 2026-09-23 copy
+policy the source supplies the D26 names from `AI Materials` and the other four
+J27 files are not copied; the current policy (next paragraphs) copies them. The layout is
 never inferred on resume, so a run reserved before this change, and every D26
 run, keeps the `AI Materials` destinations.
 
@@ -204,6 +204,47 @@ any write. A run reserved before this change carries no such record and copies
 only the files its manifest promised. An input that
 is not a readable PDF stops the run with `file_rejected` before anything is
 uploaded for the combined file.
+
+**[Built 2026-12-03 on `claude/factory-j27`; not merged; ledger migration 119
+not yet applied]** Clones of J27 intake requests (owner, 2026-12-03). Copy policy
+`factory-j27-intake-2026-12-03` (`bundle-file-copy.js`
+`SANDBOX_REHEARSAL_COPY_POLICY`, `intakeLayout: true`) makes a J27-or-later clone
+look as if it went through Connor's intake, for documents:
+
+- **Sources.** The export also recognises a J27 source's files: the staff
+  version at the root of the active request folder (`<prefix>_Staff-Version_<n>.pdf`,
+  matched as the app matches it, exactly one), and
+  `Submission-Documents/{Project-Narrative,Bibliography,Biosketches,Other-Support,Collaboration-Letters}_<n>.pdf`
+  and `Graphical-Abstract_<n>.(png|jpg|jpeg)`. These are preferred over an
+  older-layout copy of the same kind. The source's own Narrative-Bibliography,
+  Front-Matter, `.docx` working files and timestamped `Research Proposal_*.pdf`
+  are not copied (no app reader; the Narrative-Bibliography is rebuilt).
+- **Destinations.** The staff version goes to the destination root as
+  `TEST_Staff-Version_<n>.pdf`; the Submission-Documents files keep their J27
+  names under the new number. Older-layout sources: `Phase I/Biosketches.pdf`
+  moves to `Submission-Documents/Biosketches_<n>.pdf`, and the `Phase I`
+  description, budget PDF and budget spreadsheet are not copied (listed as
+  omitted by the planner). A source with no staff version gets none.
+- **Reviewer copy.** The external reviewer portal and invitations serve only
+  `Reviewer Materials/Proposal_<n>.pdf`, which real J27 requests get only when
+  Connor's flow builds it at Recommended. A source without one gets one built
+  from the narrative and bibliography (same bytes as Narrative-Bibliography),
+  planned just before that file and recorded as `values.reviewerProposal`,
+  bound into the plan digest. A source with its own copies it.
+- **Limits.** 10 files, 25 MB each, 100 MB in total; PNG and JPEG only for the
+  graphical abstract, and every kind is bound to its MIME type.
+- **Earlier runs.** A run reserved under `sandbox-rehearsal-2026-09-23` keeps
+  planning exactly as before (`copyPolicyForManifest`; the old digest is pinned
+  by test), so its resume, verify and Prepare for review are unchanged. A run
+  reserved but not yet copied when the change deploys is still copied under its
+  own policy.
+- **Not included.** Request fields that intake writes (summaries, AI outputs,
+  years of funding, excluded reviewers) and personnel rows are not cloned yet.
+
+Release: the owner applies migration 119 with `npm run ledger:apply --
+--url-env=TEST_REQUEST_LEDGER_URL` and `--url-env=TEST_REQUEST_SANDBOX_LEDGER_URL`,
+and `node scripts/apply-migrations.js` on the Production app database, then the
+branch merges. Between the two the Factory form pauses on the ledger guard.
 
 Download the manifest and bundle **before the final clone step**, since the daily
 sweep may delete them once the run is internally ready. [DEPLOYED 2bdf62b5d] A prepared

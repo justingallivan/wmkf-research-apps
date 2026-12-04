@@ -57,7 +57,7 @@ the pre-098 hash `f2d697a6`]. Release order used: owner-run `ledger:apply` on
 both managed ledgers and `apply-migrations.js` on the Production app database,
 then the merge.
 
-**[APPLIED 2026-11-15, owner-run; code on branch `claude/factory-narrative-bibliography`, not yet merged]** [VERIFIED via owner-run `ledger:apply` output (`[apply ok] 099`, `1 applied`) on `ledger_prod` and `ledger`, owner-run `apply-migrations.js` on the Production app database (`1 applied, 96 skipped, 97 total`), then `check:factory-ledger` on the branch: both ledgers match the 054+058+094+098+099 fingerprint] Migration 099
+**[APPLIED 2026-11-15, owner-run; code merged to `main` (`c7ebedc1f`, `6a3c2f20c`; verified 2026-11-20)]** [VERIFIED via owner-run `ledger:apply` output (`[apply ok] 099`, `1 applied`) on `ledger_prod` and `ledger`, owner-run `apply-migrations.js` on the Production app database (`1 applied, 96 skipped, 97 total`), then `check:factory-ledger` on the branch: both ledgers match the 054+058+094+098+099 fingerprint] Migration 099
 (`099_test_request_narrative_bibliography.sql`) replaces `test_request_receipt_ok`
 again, adding only the `Narrative-Bibliography_<n>.pdf` name (the `AI Materials`
 folder was already accepted): a J27 Factory run also builds the combined
@@ -70,6 +70,21 @@ pg ledger and runner suites pass on 099]. Release order: owner-run
 Production app database, then the merge. Until the merge, `main` and other
 checkouts' `check:factory-ledger` is red, and the deployed Factory form pauses on
 the ledger guard.
+
+**[BUILT 2026-12-03 on branch `claude/factory-j27`; not applied, not merged]**
+Migration 119 (`119_test_request_j27_intake_files.sql`) replaces
+`test_request_receipt_ok` again, adding only the J27 intake names a clone of a
+J27 intake request writes (runbook "Prepared J27 reviewer fixtures", 2026-12-03):
+`TEST_Staff-Version_<n>.pdf` (at the bare request folder, already accepted),
+`Biosketches_<n>.pdf`, `Other-Support_<n>.pdf`, `Collaboration-Letters_<n>.pdf`
+and `Graphical-Abstract_<n>.(png|jpg|jpeg)`. A built reviewer copy uses the
+already-accepted `Proposal_<n>.pdf`. It only widens the validator. Same mirrors
+(`run-ledger.js` `FILENAME`, `scripts/setup-database.js`) and the same guard
+pause as 098 and 099. The tracked fingerprint changes only in that function's
+body hash, now `365e8a24` [VERIFIED via the local `wmkf-ledger-pg` scratch
+database, 2026-12-03; the pg ledger, runner and fingerprint suites pass on 119].
+Release order: owner-run `ledger:apply` on both managed ledgers and
+`apply-migrations.js` on the Production app database, then the merge.
 
 **Where the ledger lives (2026-09-30, S553; `docs/plans/TEST_REQUEST_LEDGER_PORTABILITY_PLAN_2026-09-30.md`).** The operational ledger for production test Requests has lived only in `ledger_prod` inside the `wmkf-ledger-pg` Docker container on the owner's home Mac (sandbox counterpart `ledger`), hand-built and never dumped [VERIFIED S553: the office Mac holds no `ledger_prod`]. Owner decision D1 moved it to Neon project `wmkf-factory-ledger` (Vercel Marketplace, connected to no Vercel project, us-east-1), databases `ledger_prod` and `ledger`, with 054 + 058 applied and the local tracker `ledger_schema_migrations` recording 054; the home-Mac operational data was loaded into both on 2026-09-30 and the managed ledger is now the current copy [VERIFIED via `docs/plans/evidence/test-request-factory/ledger-snapshot-2026-09-30.md`]. Merged in PR #374: `lib/db/ledger-registry.js` is the tracked host allowlist the CLI's `requireLedgerUrl(target)` enforces (managed host requires `ledger_prod` for `--target=production`, `ledger` otherwise; the app's `POSTGRES_URL` is always refused), `lib/db/ledger-schema.js` + `lib/db/ledger-schema-fingerprint.json` are the structural schema check every ledger-driven CLI mode runs first (`check:factory-ledger` gate, `--ledger-check`), and `scripts/apply-ledger-migrations.js` is the ledger's own migration runner. Connection strings are `.env.local` variables for the CLI; since 2026-10-02 the production URL is also a hand-set Vercel Production variable for the admin form (`docs/CREDENTIALS_RUNBOOK.md`; see *Second writer: the deployed admin form*).
 
