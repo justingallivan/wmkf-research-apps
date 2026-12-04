@@ -157,7 +157,7 @@ The recheck's `ok` means this pass found no newly unrecorded effects and no open
 | `--set-status`, `--status-recheck`, `--status-abandon` | The status setter, its recheck, and closing a change stuck `dispatched`. |
 | `--finalize-readiness=<runId> --manifest=<file>` | Deployed owner-only prepared J27+ readiness preview; add `--confirm` for the single journaled true stamp after all checks. Requires migration 094 on the operational ledger. The admin form's **Prepare for review** calls the same finalizer with the stored manifest [DEPLOYED 2bdf62b5d]. |
 | `--recover-readiness=<runId> --manifest=<file>` | Read-only recovery preview; exact-destination confirmation can abandon only an unready attempt after all senders stop (procedure below). |
-| `--create-cast --cast-pi= --cast-liaison= --cast-reviewer= --cast-reviewer-2= … --cast-reviewer-5= --cast-org-leader= --cast-research-leader=` | Owner-run, once per environment: creates (or reuses) the test people. Prints the plan; writes only with `--confirm`. [`--cast-reviewer-2` to `-5` merged 2026-12-04; the four new reviewers not yet created.] |
+| `--create-cast --cast-pi= --cast-liaison= --cast-reviewer= --cast-reviewer-2= … --cast-reviewer-5= --cast-org-leader= --cast-research-leader=` | Owner-run, once per environment: creates (or reuses) the test people. Prints the plan; writes only with `--confirm`. [`--cast-reviewer-2` to `-5` merged 2026-12-04; the owner created the four new Production reviewers 2026-12-04, all five verified.] |
 | `--bind-reviewer=<runId>`, `--bind-reviewer-slot=<runId>` | Owner cast suggestion binding and separate read-only slot preview; only exact Request confirmation enables the slot operation. |
 | `--ledger-check` | Ledger schema against the tracked fingerprint. |
 

@@ -306,8 +306,8 @@ search limits: `docs/audits/product-backlog-reconciliation-2026-10-31.md`.
   requests as sources and copy the staff version, the four other J27 files and a
   built reviewer copy (runbook "Prepared J27 reviewer fixtures"), copy intake's
   request fields verbatim, and attach a test PI row and up to five test reviewer
-  suggestions. Next: the owner creates the four new test reviewers (`--create-cast`),
-  then a first live clone proves it.
+  suggestions. The owner created the four new Production test reviewers 2026-12-04 (all
+  five verified). Next: a first live clone proves it.
   **[GAP 1 MERGED 2026-11-14, Session 677, `3e382029a`]** Ledger migration 098
   applied by the owner to both Factory ledgers and the Production app database
   first (runbook "Prepared J27 reviewer fixtures"; Atlas
