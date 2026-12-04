@@ -204,6 +204,9 @@ test('a byte-exact copy may carry a moved eTag (SharePoint image processing); a 
   expect(await verifyPreparedCopyBytes(f.graph,[{status:'verified',...copy}])).toEqual([]);
   copy.source.mimeType='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';copy.attestedDigest=copy.source.contentHash;
   expect(await verifyPreparedCopyBytes(f.graph,[{status:'verified',...copy}])).toHaveLength(1);
-  copy.source.mimeType='image/png';f.graph.getFileMetadataById=jest.fn(async()=>({...served,eTag:'"bumped"',versionId:'2.0'}));
+  copy.source.mimeType='image/png';delete copy.attestedDigest;let reads=0;
+  f.graph.getFileMetadataById=jest.fn(async()=>({...served,eTag:reads++===0?'"bumped"':'"bumped-again"'}));
+  expect(await verifyPreparedCopyBytes(f.graph,[{status:'verified',...copy}])).toHaveLength(1);
+  f.graph.getFileMetadataById=jest.fn(async()=>({...served,eTag:'"bumped"',versionId:'2.0'}));
   expect(await verifyPreparedCopyBytes(f.graph,[{status:'verified',...copy}])).toHaveLength(1);
 });

@@ -501,6 +501,23 @@ describe('baseline version 2: a generated GoVerify link may be replaced (2026-12
       .toContain('Foundation account protected columns changed during the run');
   });
 
+  test('a link to another GoVerify folder, or the literal internal marker, fails; the same folder passes', () => {
+    const before = account({ akoya_goverifypdfurl: GOVERIFY_PDF });
+    const otherFolder = NEW_SHAPE_PDF.replace('GOverify_847325CFE3C0F111AAAF000D3A361C1F', 'GOverify_000000000000000000000000000000AA');
+    expect(evaluateV2(before, refreshed({ akoya_goverifypdfurl: otherFolder })).failures).toContain('Foundation account protected columns changed during the run');
+    for (const literal of ['generated', 'goverify-generated-link', JSON.stringify(['generated', 'GOverify_847325CFE3C0F111AAAF000D3A361C1F'])]) {
+      expect(evaluateV2(before, refreshed({ akoya_goverifypdfurl: literal })).failures).toContain('Foundation account protected columns changed during the run');
+    }
+    expect(evaluateV2(before, refreshed({ akoya_goverifypdfurl: NEW_SHAPE_PDF })).failures).toEqual([]);
+  });
+
+  test('a first timestamped link must date inside the run window; a stale or impossible date fails', () => {
+    const dated = (stamp) => `https://appriver3651007194.sharepoint.com/sites/akoyaGO/akoya_goverify/GOverify_847325CFE3C0F111AAAF000D3A361C1F/GOverifyUpdate_${stamp}.pdf`;
+    expect(evaluateV2(account(), refreshed({ akoya_goverifypdfurl: dated('20260928180115945') })).failures).toEqual([]);
+    expect(evaluateV2(account(), refreshed({ akoya_goverifypdfurl: dated('20250928180115945') })).failures).toContain('Foundation account protected columns changed during the run');
+    expect(evaluateV2(account(), refreshed({ akoya_goverifypdfurl: dated('20261399180115945') })).failures).toContain('Foundation account protected columns changed during the run');
+  });
+
   test('any other protected column changing still fails, refresh or not', () => {
     expect(evaluateV2(account({ akoya_goverifypdfurl: GOVERIFY_PDF }), refreshed({ akoya_goverifypdfurl: NEW_SHAPE_PDF, telephone1: '555-0199' })).failures)
       .toContain('Foundation account protected columns changed during the run');
