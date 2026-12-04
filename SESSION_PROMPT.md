@@ -60,11 +60,12 @@ in-app sending.
 
 ### Owner Decision Needed
 
-1. Unchanged: whether to alert the CSO or the advisor when a PD ticks someone (decision 22 does not
-   alert). Session 705 carryovers: J27 Find enablement, tracking summary approvals, offramped proposals
-   in Proposal Ranking, stage 9 review, keyword suggestions, Sonnet Find promotion.
-2. **Unknown migration 114 in Production** (`114_reviewer_find_relationship_checks.sql` in
-   `schema_migrations`, on no branch here). Ask Codex or check the other Mac before applying 118.
+1. Session 705 carryovers: J27 Find enablement, tracking summary approvals, offramped proposals in
+   Proposal Ranking, stage 9 review, keyword suggestions, Sonnet Find promotion.
+
+Resolved in Session 712: **no alert** when a PD ticks someone (plan, Resolved question 3). **Migration
+114 in Production** is Codex's `721bc8edd` (`reviewer_find_relationship_checks`, four unmerged local
+`codex/*` Find branches); it does not block 118 (tracker keys by filename). See the plan's "Send record".
 
 ### Blocked
 

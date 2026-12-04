@@ -140,8 +140,20 @@ over a built-in seed. Save is verified by readback, as there.
 
 No migration file numbered 118 or higher exists on any local branch or `origin` remote-tracking branch
 [VERIFIED via `git ls-tree` over every ref under `refs/heads` and `refs/remotes/origin`, 2026-12-03];
-recheck at landing. The unknown `114_reviewer_find_relationship_checks.sql` in Production's
-`schema_migrations` (Session 709 report) is unchecked.
+recheck at landing. The `114_reviewer_find_relationship_checks.sql` in Production's `schema_migrations`
+(Session 709 report) comes from Codex commit `721bc8edd` (2026-11-27, "Recover interrupted Find
+contact checks and surface proposal relationship evidence in Preview"), which creates the table
+`reviewer_find_relationship_checks`. It sits on four unmerged local Codex branches
+(`codex/fable-find-evidence`, `codex/find-publication-role-filter`, `codex/j27-recruiting-replay`,
+`codex/preview-find-google`), none pushed to `origin` and each 185 commits behind `main`
+[VERIFIED via `git log --all` on the path and `git ls-tree` over every local and `origin` ref,
+Session 712]. Who applied it to Production, and from which worktree, is [ASSUMED: a Codex worktree
+of one of those branches; not read from `schema_migrations.applied_by`]. It does not block 118:
+`scripts/apply-migrations.js` tracks applied migrations by filename, so it and `main`'s
+`114_triage_recommendations.sql` are separate rows [VERIFIED via source, `applyOne`]. The hazard is
+for that Codex work: if it lands, its migration needs a new number, and the renamed file would
+re-run its `CREATE TABLE` against a table that already exists unless the file is written to tolerate
+that or the tracker row is renamed.
 
 `118_advisor_email_sends.sql`:
 
@@ -293,7 +305,7 @@ Read-only review of commits `c8ddc797c` and `412eeb94c`; verdict **REQUIRED CHAN
 | P2-10 | Migration, Atlas and route-matrix obligations | Data, Delivery |
 | P3-11 | Signature, HTML anchors, institution annotation | Email content, Server 1 |
 
-## Resolved questions (owner, Session 711)
+## Resolved questions (owner, Sessions 711–712)
 
 1. **Who may send: the CSO role.** An ordinary advisor email may be sent (and an unresolved one marked
    as sent) only when the session's Dynamics system-user id equals the CSO assignment, read with
@@ -306,3 +318,5 @@ Read-only review of commits `c8ddc797c` and `412eeb94c`; verdict **REQUIRED CHAN
    **Review and send** replaced by "Only the CSO sends these emails."
 2. **Regarding: none.** The email activity is not linked to any record (it is in Dynamics and the
    CSO's Sent Items, but on no record's timeline).
+3. **No alert on a tick (Session 712).** Ticking an advisor alerts neither the CSO nor the advisor; the
+   CSO sees new ticks on the Advisors to consult tab, and the advisor hears only through her email.
