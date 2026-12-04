@@ -20,6 +20,7 @@ jest.mock('../../lib/services/proposal-lists/list-link-service', () => ({
   createProposalList: jest.fn(),
   getAdvisorPicks: jest.fn(),
   getAdvisorPickCollation: jest.fn(),
+  getAdvisorEmailOverview: jest.fn(),
   setAdvisorPick: jest.fn(),
   getProposalListDetail: jest.fn(),
   getProposalListOverview: jest.fn(),
@@ -28,7 +29,18 @@ jest.mock('../../lib/services/proposal-lists/list-link-service', () => ({
   setProposalListMarks: jest.fn(),
 }));
 
+jest.mock('../../lib/services/proposal-lists/advisor-email-service', () => ({
+  getAdvisorEmailTemplate: jest.fn(),
+  markAdvisorEmailSent: jest.fn(),
+  prepareAdvisorEmailSend: jest.fn(),
+  saveAdvisorEmailTemplate: jest.fn(),
+  sendAdvisorEmail: jest.fn(),
+}));
+
 import { requireAppAccess } from '../../lib/utils/auth';
+import {
+  getAdvisorEmailTemplate, markAdvisorEmailSent, prepareAdvisorEmailSend, saveAdvisorEmailTemplate, sendAdvisorEmail,
+} from '../../lib/services/proposal-lists/advisor-email-service';
 import { checkRateLimit, recordTokenOutcome } from '../../lib/external/rate-limit';
 import { verifyProposalListToken } from '../../lib/external/verify-proposal-list-token';
 import { buildProposalListContext, resolveProposalListDocument } from '../../lib/services/proposal-lists/list-page-service';
@@ -39,6 +51,7 @@ import {
   setProposalListMarks,
   getAdvisorPicks,
   getAdvisorPickCollation,
+  getAdvisorEmailOverview,
   setAdvisorPick,
 } from '../../lib/services/proposal-lists/list-link-service';
 import { ServiceHttpError } from '../../lib/services/service-http-error';
@@ -82,7 +95,7 @@ describe('staff route', () => {
     expect(res.statusCode).toBe(200);
     expect(createProposalList).toHaveBeenCalledWith({
       cycleCode: 'J27', listKind: 'ordinary', rosterId: 7,
-      actor: { systemUserId: ACTOR_ID, name: 'Staff', email: 'staff@example.org' },
+      actor: { systemUserId: ACTOR_ID, name: 'Staff', email: 'staff@example.org', azureEmail: 'staff@example.org' },
     });
   });
 
@@ -112,6 +125,60 @@ describe('staff route', () => {
     expect(res.body.code).toBe('proposal_list_marks_not_on_list');
   });
 
+  test('advisor emails: overview and wording by GET; actor from the session only', async () => {
+    getAdvisorEmailOverview.mockResolvedValueOnce({ cycleCode: 'J27', advisors: [] });
+    const read = mockRes();
+    await staffHandler({ method: 'GET', query: { advisorEmails: '1', cycle: 'J27' } }, read);
+    expect(read.body).toEqual({ success: true, overview: { cycleCode: 'J27', advisors: [] } });
+    expect(getAdvisorEmailOverview).toHaveBeenCalledWith({ cycleCode: 'J27', actor: expect.objectContaining({ systemUserId: ACTOR_ID, azureEmail: 'staff@example.org' }) });
+    getAdvisorEmailTemplate.mockResolvedValueOnce({ subject: 'S', message: 'M', source: 'built_in' });
+    const template = mockRes();
+    await staffHandler({ method: 'GET', query: { advisorEmailTemplate: '1' } }, template);
+    expect(template.body.template.source).toBe('built_in');
+  });
+
+  test('advisor email actions pass exact fields and the session actor; no fallback sending address', async () => {
+    requireAppAccess.mockResolvedValue({ session: { user: { dynamicsSystemuserId: ACTOR_ID, name: 'Staff', email: 'legacy@example.org' } } });
+    prepareAdvisorEmailSend.mockResolvedValueOnce({ operationId: 'op' });
+    const prepare = mockRes();
+    await staffHandler({ method: 'POST', body: { action: 'advisor-email-prepare', cycle: 'J27', kind: 'ordinary', rosterId: 7, subject: 'S', message: 'M' } }, prepare);
+    expect(prepare.statusCode).toBe(200);
+    expect(prepareAdvisorEmailSend).toHaveBeenCalledWith({
+      cycleCode: 'J27', listKind: 'ordinary', rosterId: 7, subject: 'S', message: 'M',
+      actor: { systemUserId: ACTOR_ID, name: 'Staff', email: 'legacy@example.org', azureEmail: null },
+    });
+    sendAdvisorEmail.mockResolvedValueOnce({ send: { state: 'sent' } });
+    await staffHandler({ method: 'POST', body: { action: 'advisor-email-send', operationId: 'op', previewHash: 'h' } }, mockRes());
+    expect(sendAdvisorEmail).toHaveBeenCalledWith(expect.objectContaining({ operationId: 'op', previewHash: 'h' }));
+    markAdvisorEmailSent.mockResolvedValueOnce({ send: { state: 'sent' } });
+    await staffHandler({ method: 'POST', body: { action: 'advisor-email-mark-sent', operationId: 'op' } }, mockRes());
+    expect(markAdvisorEmailSent).toHaveBeenCalledWith(expect.objectContaining({ operationId: 'op' }));
+    saveAdvisorEmailTemplate.mockResolvedValueOnce({ saved: true });
+    await staffHandler({ method: 'POST', body: { action: 'advisor-email-template-save', subject: 'S', message: 'M' } }, mockRes());
+    expect(saveAdvisorEmailTemplate).toHaveBeenCalledWith(expect.objectContaining({ subject: 'S', message: 'M' }));
+  });
+
+  test('an unconfirmed send answers 202 with its body', async () => {
+    sendAdvisorEmail.mockRejectedValueOnce(new ServiceHttpError('wait', { httpStatus: 202, code: 'advisor_email_unconfirmed', body: { error: 'wait', code: 'advisor_email_unconfirmed', pendingSend: { operationId: 'op' } } }));
+    const res = mockRes();
+    await staffHandler({ method: 'POST', body: { action: 'advisor-email-send', operationId: 'op', previewHash: 'h' } }, res);
+    expect(res.statusCode).toBe(202);
+    expect(res.body.code).toBe('advisor_email_unconfirmed');
+  });
+
+  test.each([
+    [{ action: 'advisor-email-prepare', cycle: 'J27', kind: 'ordinary', rosterId: 7, subject: 'S', message: 'M', to: 'x@example.org' }],
+    [{ action: 'advisor-email-send', operationId: 'op', previewHash: 'h', actor: { systemUserId: 'x' } }],
+    [{ action: 'advisor-email-mark-sent', operationId: 'op', resolvedBy: 'x' }],
+    [{ action: 'advisor-email-template-save', subject: 'S', message: 'M', ownerId: 'x' }],
+  ])('advisor email actions refuse extra fields %j', async (body) => {
+    const res = mockRes();
+    await staffHandler({ method: 'POST', body }, res);
+    expect(res.statusCode).toBe(400);
+    expect(prepareAdvisorEmailSend).not.toHaveBeenCalled();
+    expect(sendAdvisorEmail).not.toHaveBeenCalled();
+  });
+
   test('advisor pick collation: GET by cycle, view only', async () => {
     getAdvisorPickCollation.mockResolvedValueOnce({ cycleCode: 'J27', listKind: 'test', advisors: [], picksHidden: 0 });
     const read = mockRes();
@@ -136,7 +203,7 @@ describe('staff route', () => {
     expect(write.statusCode).toBe(200);
     expect(setAdvisorPick).toHaveBeenCalledWith({
       requestId: LINK_ID, rosterId: 7, picked: false,
-      actor: { systemUserId: ACTOR_ID, name: 'Staff', email: 'staff@example.org' },
+      actor: { systemUserId: ACTOR_ID, name: 'Staff', email: 'staff@example.org', azureEmail: 'staff@example.org' },
     });
     expect(setProposalListMarks).not.toHaveBeenCalled();
   });
