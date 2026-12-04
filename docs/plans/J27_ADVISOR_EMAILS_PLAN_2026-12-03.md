@@ -43,7 +43,7 @@ and I don't understand the workflow."
 ## Owner decisions (decision 22, 2026-12-03, Session 711)
 
 1. **Roles stay split.** Program directors (any staff with Workbench access) tick advisors on a
-   proposal; the CSO sends. Whether sending is enforced as CSO-only is open (Open question 1).
+   proposal; only the person in the CSO role sends (Resolved question 1).
 2. **The app sends the email.** No copy and paste. The CSO reviews one advisor at a time, can add or
    remove proposals, writes her message, previews, and sends through Dynamics from her own mailbox.
    The CSO has sent through Dynamics from the app before (D26 review cycle) [owner testimony, Session
@@ -286,17 +286,23 @@ Read-only review of commits `c8ddc797c` and `412eeb94c`; verdict **REQUIRED CHAN
 | P1-3 | All-kinds collation could put test links in an ordinary email | Server 1: display projection vs strictly filtered issuance; isolation-off refusal; recipient check |
 | P1-4 | An unchanged pick does not prove the preview is current | Server 2–3: items from issued link rows; full recompute under the claim |
 | P1-5 | "Not revoked" misses expiry before a moved Board date | Status rules |
-| P1-6 | Any Workbench staff could send as themselves | Open question 1 |
+| P1-6 | Any Workbench staff could send as themselves | Resolved question 1: CSO role enforced |
 | P1-7 | A stored composed body would be a plaintext store of links | Data: authored text only, no URLs |
 | P2-8 | Two statuses lose test, pre-rollout and blocked cases | Tick panel and tab statuses |
 | P2-9 | Release is Tier 2; do not delete recommendations to rehearse | Delivery |
 | P2-10 | Migration, Atlas and route-matrix obligations | Data, Delivery |
 | P3-11 | Signature, HTML anchors, institution annotation | Email content, Server 1 |
 
-## Open questions (builder must not invent)
+## Resolved questions (owner, Session 711)
 
-1. **Who may send?** `/proposal-lists` is open to all Workbench staff (decision 19). Either any of them
-   may send ordinary advisor emails as themselves (procedural: the CSO is expected to), or sending is
-   enforced as CSO-only (and named delegates) on the server while viewing and ticking stay open.
-2. **Regarding record** on the Dynamics email activity: none, or the advisor's contact record (whether
-   the roster row links to a contact is not checked) [ASSUMED].
+1. **Who may send: the CSO role.** An ordinary advisor email may be sent (and an unresolved one marked
+   as sent) only when the session's Dynamics system-user id equals the CSO assignment, read with
+   `getRole('cso')` (`lib/services/board-writeups/config.js:26`; setting `board_writeups.cso`,
+   `lib/services/board-writeups/model.js:7`), which a superuser sets in Admin → People → Staffing
+   (`shared/components/staffing/StaffingPanel.js`) [VERIFIED via source]. Enforced on the server for
+   prepare and send; viewing and ticking stay open to all Workbench staff (decision 19). With no CSO
+   assigned, nobody can send ordinary emails and the tab says "Assign the CSO in Staffing". Test sends
+   (to oneself only) stay open to any Workbench staff member, for rehearsal. Other staff see
+   **Review and send** replaced by "Only the CSO sends these emails."
+2. **Regarding: none.** The email activity is not linked to any record (it is in Dynamics and the
+   CSO's Sent Items, but on no record's timeline).
