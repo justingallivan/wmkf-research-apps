@@ -79,6 +79,49 @@ describe('AdvisorEmails list', () => {
   });
 });
 
+describe('send from the tab', () => {
+  test('the confirmation stays after the advisor moves to Up to date', async () => {
+    const preview = { operationId: 'op-1', previewHash: 'h'.repeat(64), from: 'cso@wmkeck.org', to: 'ada@example.org', recipientName: 'Ada Advisor',
+      subject: 'Hello', html: '<p>x</p>', proposals: [], skipped: [], missingStaffVersion: [] };
+    let sent = false;
+    const other = advisor({ key: 'roster:8', rosterId: 8, name: 'Bo Done', proposals: [proposal('c', { status: 'sent', sentAt: '2026-12-02T00:00:00Z' })], ordinary: kindState({ total: 1 }) });
+    global.fetch = jest.fn((url, init = {}) => {
+      const u = String(url);
+      if (init.method === 'POST') {
+        const body = JSON.parse(init.body);
+        if (body.action === 'advisor-email-prepare') return Promise.resolve(json({ success: true, ...preview }));
+        sent = true;
+        return Promise.resolve(json({ success: true, send: { state: 'sent' } }));
+      }
+      if (u.includes('advisorEmails=1')) {
+        const ada = sent
+          ? advisor({ proposals: [proposal('a', { status: 'sent', sentAt: '2026-12-03T00:00:00Z' })], ordinary: kindState({ total: 1, lastSentAt: '2026-12-03T00:00:00Z' }) })
+          : advisor();
+        return Promise.resolve(json({ success: true, overview: overview({ advisors: [ada, other] }) }));
+      }
+      if (u.includes('advisorLinks=1')) return Promise.resolve(json({ success: true, counts: {}, names: {} }));
+      if (u.includes('advisorEmailTemplate=1')) return Promise.resolve(json({ success: true, template: { subject: 'Hello', message: 'Hi' } }));
+      return Promise.resolve(json({ success: true, proposals: [] }));
+    });
+    render(<AdvisorEmails cycle="J27" />);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Review and send' }))[0]);
+    await waitFor(() => expect(screen.getByLabelText('Subject')).toHaveValue('Hello'));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview email' }));
+    await screen.findByTitle('Email preview');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send to Ada Advisor' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Needs an email' })).not.toBeInTheDocument());
+    expect(screen.getByText('Email sent to Ada Advisor.')).toBeInTheDocument();
+  });
+
+  test('an unconfirmed test send shows on the row', async () => {
+    routeFetch(overview({ advisors: [advisor({ proposals: [proposal('t', { kind: 'test' })], ordinary: kindState(),
+      test: kindState({ total: 1, newCount: 1, unresolved: { operationId: 'op-t', previewHash: 'h'.repeat(64), sendRequestedAt: '2026-12-03T00:00:00Z' } }) })] }));
+    render(<AdvisorEmails cycle="J27" />);
+    expect(await screen.findByRole('button', { name: 'Mark as sent' })).toBeInTheDocument();
+  });
+});
+
 describe('AdvisorReview', () => {
   const preview = { operationId: 'op-1', previewHash: 'h'.repeat(64), from: 'cso@wmkeck.org', to: 'ada@example.org', recipientName: 'Ada Advisor',
     subject: 'Hello', html: '<p>Dear Ada Advisor,</p>', proposals: [], skipped: [], missingStaffVersion: [] };

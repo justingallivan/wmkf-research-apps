@@ -19,7 +19,7 @@ related:
 
 # J27 advisor emails sent from Share Proposals
 
-Status: **[PLANNED]**, owner-confirmed brief (Session 711, 2026-12-03); revised after the Codex
+Status: owner-confirmed brief (Session 711, 2026-12-03); revised after the Codex
 adversarial plan review the same session (verdict REQUIRED CHANGES; every finding is addressed below,
 see "Codex review"). **[BRANCH-BUILT 2026-12-03, Session 712]** on `claude/advisor-emails`
 (see "Build status"); not merged, migration 118 not applied. Author: Claude.
@@ -64,9 +64,9 @@ and I don't understand the workflow."
    missing, the preview shows a warning naming it; the send is not blocked.
 10. **No Copy email fallback.** Copy email and its action are removed when the new flow ships.
 
-## The flow [PLANNED]
+## The flow [BRANCH-BUILT; see Build status]
 
-### Advisors to consult tab (`ProposalLists.js`, `AdvisorPickCollation`)
+### Advisors to consult tab (`AdvisorEmails.js`, replacing `AdvisorPickCollation`)
 
 - A three-step strip at the top states the process:
   1. Program directors tick who should read each proposal.
@@ -111,7 +111,7 @@ and I don't understand the workflow."
   (ticks emailed by Copy email before this ships), or a blocked reason.
 - Unticking a name whose email has gone out asks first: "Their link to this proposal stops working."
 
-## Email content [PLANNED]
+## Email content [BRANCH-BUILT; see Build status]
 
 - Subject and opening message: hers (saved default, edited).
 - Proposal block, appended after her message and before the signature:
@@ -126,7 +126,7 @@ and I don't understand the workflow."
   `lib/services/email-signature.js:53`), not `resolveSignatureForRequest`, which picks the request's
   program director [VERIFIED via source].
 
-## Data [PLANNED]
+## Data [BRANCH-BUILT; see Build status]
 
 ### Saved default message (no migration)
 
@@ -185,7 +185,7 @@ that or the tracker row is renamed.
 - Indexes for the status read by `(cycle_code, roster_id)`; retention: `prepared` rows not sent within
   a day become `abandoned` (no links are deleted).
 
-### Status rules [PLANNED]
+### Status rules [BRANCH-BUILT; see Build status]
 
 For each ticked proposal and advisor (ordinary, or the actor's own test scope):
 
@@ -200,7 +200,7 @@ For each ticked proposal and advisor (ordinary, or the actor's own test scope):
 - A confirmed send stays in history even if the advisor is later unticked.
 - Test sends never change ordinary status and are visible only to their owner.
 
-## Server [PLANNED]
+## Server [BRANCH-BUILT; see Build status]
 
 All in `lib/services/proposal-lists/`, behind `pages/api/workbench/proposal-lists.js`
 (`requireAppAccess(req, res, 'reviewers')`, line 67) [VERIFIED via source].
@@ -253,14 +253,14 @@ All in `lib/services/proposal-lists/`, behind `pages/api/workbench/proposal-list
    link store, token verification, public route (`pages/api/external/advisor-proposal/[token].js`) and
    untick revocation stay.
 
-## Client [PLANNED]
+## Client [BRANCH-BUILT; see Build status]
 
 - `shared/components/proposal-lists/ProposalLists.js`: Advisors tab rebuilt as above; `AdvisorActions`
   (Copy email) replaced by Review and send; the tab's test switch removed. Board lists tab untouched.
 - `shared/components/workbench/AdvisorPicks.js`: intro, per-name status, untick confirmation.
 - Existing Workbench style (`DESIGN.md`); no new visual language.
 
-## Tests [PLANNED]
+## Tests [BRANCH-BUILT; see Build status]
 
 - Send: one dispatch for a double click, for two previews of the same advisor, and for two staff at once;
   dispatch accepted then Postgres write fails (recovered by correlation); `dispatched: false` → failed;
@@ -299,7 +299,7 @@ Gates: `check:api-routes`, `check:atlas`, `check:migrations-manifest`, `check:ro
 
 **[BRANCH-BUILT]** on `claude/advisor-emails`, not on `main`. Unit suites for the store model,
 service, route, link service, tab and tick panel pass, and so does the Postgres integration test of
-the 118 store (local isolated Postgres) [VERIFIED via jest, Session 712]. Not yet done: an
+the 118 store (local isolated Postgres) [VERIFIED via jest, Session 712]. Not yet done: a Codex
 adversarial review; the owner applying migration 118 to Production (probe `schema_migrations` by
 filename first); a rehearsal on a Factory test request with a staff version (test send to
 yourself); then promotion.
@@ -320,6 +320,10 @@ Where the build differs from this plan:
 - The tick panel asks before unticking a name whose link was emailed or copied (`No recorded
   send`), not only an emailed one.
 - `GET ?advisorPicks=1` stays in the route but no page calls it any more.
+- Advisors to consult is one list, with "Needs an email" and "Up to date" as headings inside it, so
+  an advisor who moves between them after a send keeps the open review and its confirmation.
+- An unconfirmed test send shows on the advisor's row with Check again and Mark as sent.
+- Preview email stays available when every proposal was already sent (a resend of the same list).
 
 ## Codex review (Session 711) and how it is addressed
 

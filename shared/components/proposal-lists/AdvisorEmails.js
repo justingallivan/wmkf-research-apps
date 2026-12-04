@@ -408,6 +408,7 @@ function AdvisorRow({ advisor, overview, open, onOpen, onClose, onChanged, cycle
         </div>
       </div>
       {ordinary.unresolved && open !== 'ordinary' && overview.actorIsCso && <PendingSend pending={ordinary.unresolved} onChanged={onChanged} />}
+      {test.unresolved && open !== 'test' && <PendingSend pending={test.unresolved} onChanged={onChanged} />}
       <ul className="mt-2 space-y-1">
         {advisor.proposals.map((p) => (
           <li key={p.requestId} className="text-sm text-gray-800">
@@ -496,19 +497,18 @@ export default function AdvisorEmails({ cycle }) {
             </p>
           )}
           {advisors.length === 0 && <p className="mt-3 text-sm text-gray-600">No proposals in {cycle} have an advisor ticked.</p>}
-          {groups.filter(([, rows]) => rows.length).map(([label, rows]) => (
-            <div key={label} className="mt-4">
-              <h3 className="text-sm font-semibold text-gray-900">{label}</h3>
-              <ul className="divide-y divide-gray-100">
-                {rows.map((advisor) => (
-                  <AdvisorRow key={advisor.key} advisor={advisor} overview={overview} cycle={cycle} counts={counts}
-                    open={open?.rosterId === advisor.rosterId ? open.kind : null}
-                    onOpen={(kind) => setOpen({ rosterId: advisor.rosterId, kind })}
-                    onClose={() => setOpen(null)} onChanged={reload} />
-                ))}
-              </ul>
-            </div>
-          ))}
+          {/* One list, so an advisor moving between groups after a send keeps its open review and notice. */}
+          <ul className="mt-2 divide-y divide-gray-100">
+            {groups.filter(([, rows]) => rows.length).flatMap(([label, rows]) => [
+              <li key={`group:${label}`} className="pt-4"><h3 className="text-sm font-semibold text-gray-900">{label}</h3></li>,
+              ...rows.map((advisor) => (
+                <AdvisorRow key={advisor.key} advisor={advisor} overview={overview} cycle={cycle} counts={counts}
+                  open={open?.rosterId === advisor.rosterId ? open.kind : null}
+                  onOpen={(kind) => setOpen({ rosterId: advisor.rosterId, kind })}
+                  onClose={() => setOpen(null)} onChanged={reload} />
+              )),
+            ])}
+          </ul>
           {unlisted.length > 0 && (
             <div className="mt-4 border-t border-gray-100 pt-3">
               <h3 className="text-sm font-semibold text-gray-900">Links still open for people not listed above</h3>

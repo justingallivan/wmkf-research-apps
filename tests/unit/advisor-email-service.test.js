@@ -457,6 +457,20 @@ describe('test sends', () => {
     expect(dyn.createEmailActivity.mock.calls[0][0].to).toEqual(['pd@wmkeck.org']);
   });
 
+  test('only the staff member who sent a test email may mark it as sent', async () => {
+    const { world, dyn, deps } = setup();
+    deps.collation.mockImplementation(async ({ listKind }) => ({
+      advisors: listKind === 'test' ? [{ ...advisorGroup(world, 7), proposals: [{ requestId: REQ_B, requestNumber: '1002', title: 'Test 1002', institution: null }] }] : [],
+    }));
+    world.pick(REQ_B, 7);
+    const preview = await prepareAdvisorEmailSend({ ...PREPARE, listKind: 'test', actor: STAFF }, deps);
+    dyn.sendBehaviour = 'throw-unconfirmed';
+    await expect(sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: STAFF }, deps))
+      .rejects.toMatchObject({ httpStatus: 202 });
+    await expect(markAdvisorEmailSent({ operationId: preview.operationId, actor: CSO }, deps)).rejects.toMatchObject({ code: 'advisor_email_not_found' });
+    expect(await markAdvisorEmailSent({ operationId: preview.operationId, actor: STAFF }, deps)).toMatchObject({ send: { state: 'sent' } });
+  });
+
   test('refused when the staff address is not allowed for test request email', async () => {
     const { world, deps } = setup();
     deps.collation.mockImplementation(async ({ listKind }) => ({ advisors: listKind === 'test' ? [advisorGroup(world, 7)] : [] }));

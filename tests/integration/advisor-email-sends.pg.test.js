@@ -166,6 +166,19 @@ const HASH = 'a'.repeat(64);
     expect(after.lastSent.some((row) => row.roster_id === 63 && row.list_kind === 'ordinary')).toBe(true);
   });
 
+  test('an email marked as sent counts as sent for its proposals', async () => {
+    const link = await pickAndLink({ rosterId: 85 });
+    const pending = await toSendRequested(sendInput({ rosterId: 85, items: [{ linkId: link.linkId, section: 'new', position: 0 }] }));
+    const before = await store.listCycleSendState({ cycleCode: 'J27', ownerStaff: null });
+    expect(before.links.find((row) => row.id === link.linkId).last_sent_at).toBeNull();
+    expect(before.unresolved.some((row) => row.operation_id === pending.operation_id)).toBe(true);
+    await mockPool.query("UPDATE advisor_email_sends SET locked_until = NOW() - INTERVAL '1 second' WHERE operation_id = $1", [pending.operation_id]);
+    await store.markSentManually(pending.operation_id, uuid());
+    const after = await store.listCycleSendState({ cycleCode: 'J27', ownerStaff: null });
+    expect(after.links.find((row) => row.id === link.linkId).last_sent_at).not.toBeNull();
+    expect(after.unresolved.some((row) => row.operation_id === pending.operation_id)).toBe(false);
+  });
+
   test('getSentSince finds a later send of the same scope only', async () => {
     const rosterId = 74;
     const earlier = await store.createSendWithItems(sendInput({ rosterId }));
