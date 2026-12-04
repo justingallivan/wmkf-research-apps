@@ -387,7 +387,7 @@ describe('send', () => {
     ['a second To', (parties) => [...parties, { participationtypemask: 2, addressused: 'someone@else.org' }]],
     ['a CC bound only by its lookup', (parties) => [...parties, { participationtypemask: 3, addressused: null, _partyid_value: 'abababab-abab-4bab-8bab-abababababab' }]],
     ['a BCC with an empty address', (parties) => [...parties, { participationtypemask: 4, addressused: '' }]],
-    ['a sender bound to another user', (parties) => parties.map((p) => (p.participationtypemask === 1 ? { ...p, _partyid_value: 'abababab-abab-4bab-8bab-abababababab' } : p))],
+    ['a second sender', (parties) => [...parties, { participationtypemask: 1, addressused: null }]],
   ])('a draft changed in Dynamics after the checks (%s) is never dispatched', async (_label, change) => {
     const { world, ledger, dyn, deps } = setup();
     world.pick(REQ_A, 7);
@@ -449,6 +449,20 @@ describe('send', () => {
     expect(retry.send.state).toBe('sent');
     expect(dyn.sendEmail).toHaveBeenCalledTimes(1);
     expect(dyn.createEmailActivity).toHaveBeenCalledTimes(1);
+  });
+
+  test('a send the transport refused before its POST is reset, not left unconfirmed', async () => {
+    const { world, ledger, dyn, deps } = setup();
+    world.pick(REQ_A, 7);
+    const preview = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
+    dyn.sendEmail.mockImplementationOnce(async () => { throw Object.assign(new Error('could not be read'), { dispatched: false }); });
+    await expect(sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps))
+      .rejects.toMatchObject({ code: 'advisor_email_not_dispatched', httpStatus: 503 });
+    expect(ledger.sends.get(preview.operationId).state).toBe('activity_created');
+    // Another preview is not blocked, and the same preview can be retried.
+    await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
+    const retry = await sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps);
+    expect(retry.send.state).toBe('sent');
   });
 
   test('a close that cannot be recorded is reported, not swallowed', async () => {

@@ -332,10 +332,12 @@ Where the build differs from this plan:
   email states no date and the link already follows the current Board date (decision 21).
 - After the second Codex review (Session 712): a preview that lists as new a proposal another
   confirmed email already contained is refused (closes a send confirmed while the preview was being
-  prepared); the draft check counts every party row, with or without an address, and requires the
-  sender party to be the acting user; a draft deleted before dispatch closes the send as failed,
-  and any other read error before dispatch resets it so the same preview can be retried — neither
-  leaves the advisor blocked. Remaining risk, accepted: an edit to the Dynamics draft between the
+  prepared); the draft check counts every party row, with or without an address, and checks the
+  one sender party by address (the shared transport binds it by address, so a user-ID check could
+  refuse legitimate sends); a draft deleted before dispatch closes the send as failed, and any
+  other failure before the SendEmail POST (including the transport's own pre-send read, marked
+  `dispatched: false`) resets it so the same preview can be retried — none leaves the advisor
+  blocked (third Codex review). Remaining risk, accepted: an edit to the Dynamics draft between the
   last read and Dynamics' SendEmail action cannot be refused by the app (Dynamics has no
   conditional send); only someone with write access to the CSO's draft could make one.
 - The tick panel reads statuses for its one request (the Board date and that request's live
