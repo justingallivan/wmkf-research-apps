@@ -137,19 +137,33 @@ const HASH = 'a'.repeat(64);
     expect(await store.markSentManually(pending.operation_id, who)).toBeNull(); // only once
   });
 
-  test('cycle send state shows ordinary sends and only the owner\'s own test sends', async () => {
+  test('cycle send state: live links with last confirmed email, ordinary and own test only', async () => {
     const owner = uuid();
     const other = uuid();
     const link = await pickAndLink({ rosterId: 63 });
     const testLink = await pickAndLink({ rosterId: 63, kind: 'test', owner });
     const otherLink = await pickAndLink({ rosterId: 63, kind: 'test', owner: other });
+    const copyEmailLink = await pickAndLink({ rosterId: 63 });
+    const preparedOnly = await pickAndLink({ rosterId: 63 });
     for (const [linkId, listKind, ownerStaff] of [[link.linkId, 'ordinary', null], [testLink.linkId, 'test', owner], [otherLink.linkId, 'test', other]]) {
       const requested = await toSendRequested(sendInput({ rosterId: 63, listKind, ownerStaff, items: [{ linkId, section: 'new', position: 0 }] }));
       await store.recordSent(requested);
     }
+    await store.createSendWithItems(sendInput({ rosterId: 63, items: [{ linkId: preparedOnly.linkId, section: 'new', position: 0 }] }));
     const state = await store.listCycleSendState({ cycleCode: 'J27', ownerStaff: owner });
-    const links = state.sent.filter((row) => row.roster_id === 63).map((row) => row.link_id).sort();
-    expect(links).toEqual([link.linkId, testLink.linkId].sort());
+    const byId = new Map(state.links.filter((row) => row.roster_id === 63).map((row) => [row.id, row]));
+    expect([...byId.keys()].sort()).toEqual([link.linkId, testLink.linkId, copyEmailLink.linkId, preparedOnly.linkId].sort());
+    expect(byId.get(link.linkId).last_sent_at).not.toBeNull();
+    expect(byId.get(link.linkId).pick_live).toBe(true);
+    expect(byId.get(copyEmailLink.linkId)).toMatchObject({ last_sent_at: null, has_items: false });
+    expect(byId.get(preparedOnly.linkId)).toMatchObject({ last_sent_at: null, has_items: true });
+    expect(state.lastSent.filter((row) => row.roster_id === 63).map((row) => row.list_kind).sort()).toEqual(['ordinary', 'test']);
+    // An untick revokes the link; the advisor's last email date stays.
+    await mockPool.query('DELETE FROM proposal_list_advisor_picks WHERE request_id = $1', [link.requestId]);
+    await mockPool.query('UPDATE advisor_proposal_links SET revoked_at = NOW() WHERE id = $1', [link.linkId]);
+    const after = await store.listCycleSendState({ cycleCode: 'J27', ownerStaff: owner });
+    expect(after.links.some((row) => row.id === link.linkId)).toBe(false);
+    expect(after.lastSent.some((row) => row.roster_id === 63 && row.list_kind === 'ordinary')).toBe(true);
   });
 
   test('getSentSince finds a later send of the same scope only', async () => {
