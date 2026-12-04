@@ -433,7 +433,8 @@ describe('Confirm: sandbox and production reservations', () => {
     const result = await h.service.confirmRun(h.confirmArgs('11111111-1111-4111-8111-111111111111'));
     expect(result.created).toBe(false);
     expect(result.run.runId).toBe(runId);
-    expect(h.blobs.calls.get).toHaveLength(0);
+    // No draft or bundle read; only the run's own manifest (for its left-out intake fields).
+    expect(h.blobs.calls.get.filter((pathname) => !String(pathname).endsWith('/manifest.json'))).toHaveLength(0);
   });
 
   test('production refuses a missing or invalid actor email and writes nothing', async () => {
@@ -477,7 +478,8 @@ describe('Confirm: sandbox and production reservations', () => {
     h.blobs.calls.get.length = 0;
     const again = await h.service.confirmRun(h.confirmArgs(draftId));
     expect(again.created).toBe(false);
-    expect(h.blobs.calls.get).toHaveLength(0);
+    // No draft or bundle read; only the run's own manifest (for its left-out intake fields).
+    expect(h.blobs.calls.get.filter((pathname) => !String(pathname).endsWith('/manifest.json'))).toHaveLength(0);
     const staleKey = h.service.confirmRun({ ...h.confirmArgs(draftId), idempotencyKey: 'fresh-key-2' });
     expect(await code(staleKey)).toBe('factory_draft_stale');
     expect(h.ledger.rows.size).toBe(1);
@@ -1932,11 +1934,13 @@ async function reserveIntakeSource(cycleCode, boardDate) {
   const draft = await h.service.exportSource({ profileId: PROFILE, sourceRequestNumber: '9000001' });
   expect(draft.preparedFixtureBlocker ?? null).toBeNull();
   const reply = await h.service.confirmRun(h.confirmArgs(draft.draftId, { cycleCode }));
+  const retry = await h.service.confirmRun(h.confirmArgs(draft.draftId, { cycleCode }));
   const { run } = reply;
   const manifest = JSON.parse(h.blobs.objects.get(runPathname('production', run.runId, 'manifest')).text);
   const row = [...h.ledger.rows.values()][0];
-  expect(preflightCalls).toEqual([{ intake: true }]);
-  return { manifest, row, reply };
+  // Target metadata for exactly the fields the bundle carries.
+  expect(preflightCalls).toEqual([{ intake: Object.keys(INTAKE_SOURCE) }]);
+  return { manifest, row, reply, retry };
 }
 
 // A J27 source's intake fields (intake map sections 3 and 5), synthetic values.
@@ -1959,15 +1963,18 @@ const INTAKE_TARGET_METADATA = Object.freeze({
   wmkf_ai_teaminfo: { createable: true, type: 'Memo', maxLength: 10000 },
   wmkf_ai_keywords: { createable: true, type: 'Memo', maxLength: 10000 },
   wmkf_ai_injectionflag: { createable: true, type: 'Boolean' },
-  wmkf_ai_compliancecheck: { createable: true, type: 'Picklist' },
+  wmkf_ai_compliancecheck: { createable: true, type: 'Picklist', optionValues: [682090000, 682090001, 682090002, 682090003] },
   wmkf_numberofyearsoffunding: { createable: true, type: 'Integer', minValue: 0, maxValue: 10 },
   wmkf_programareaserved: { createable: true, type: 'Lookup', lookupEntity: 'wmkf_programlevel3', navigationProperty: 'wmkf_ProgramAreaServed' },
 });
 
 test('a J27 intake source exports and reserves a manifest that clones it as intake left it', async () => {
-  const { manifest, row, reply } = await reserveIntakeSource('J27', '2027-06-03');
-  // The field the target lacks is named on the reservation reply for the form.
+  const { manifest, row, reply, retry } = await reserveIntakeSource('J27', '2027-06-03');
+  // The field the target lacks is named on the reservation reply for the form,
+  // and again on a retry with the same key after a lost reply.
   expect(reply.intakeFieldsLeftOut).toEqual(['PD expertise scores']);
+  expect(retry.created).toBe(false);
+  expect(retry.intakeFieldsLeftOut).toEqual(['PD expertise scores']);
   // Intake request fields (2026-12-03): copied verbatim in allowlist order,
   // the discipline bound on Production, the column the target lacks left out.
   expect(manifest.bundle.intakeFields).toEqual({ ...INTAKE_SOURCE, wmkf_programareaserved: DISCIPLINE_ID });

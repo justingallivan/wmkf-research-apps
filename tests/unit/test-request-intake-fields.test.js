@@ -4,7 +4,7 @@
  * verbatim, through export, compile, fence and verify (intake-fields.js).
  */
 import {
-  INTAKE_FIELDS, bundleHasIntakeFields, compileIntakeBody, intakeFieldsLeftOut, intakeReadbackSelect, projectIntakeFields, readAndVerifyIntakeFields,
+  INTAKE_FIELDS, buildIntakeMetadata, bundleHasIntakeFields, compileIntakeBody, intakeFieldsLeftOut, intakeReadbackSelect, projectIntakeFields, readAndVerifyIntakeFields,
   readSourceIntakeFields, verifyIntakeReadback,
 } from '../../lib/services/test-requests/intake-fields.js';
 import { buildSourceBundle, readSourceBundle } from '../../lib/services/test-requests/source-bundle.js';
@@ -18,7 +18,7 @@ const ok = (body) => ({ ok: true, status: 200, body });
 const TARGET = Object.freeze({
   wmkf_layabstract: { createable: true, type: 'Memo', maxLength: 20 },
   wmkf_ai_injectionflag: { createable: true, type: 'Boolean' },
-  wmkf_ai_compliancecheck: { createable: true, type: 'Picklist' },
+  wmkf_ai_compliancecheck: { createable: true, type: 'Picklist', optionValues: [682090000, 682090001, 682090002] },
   wmkf_numberofyearsoffunding: { createable: true, type: 'Integer', minValue: 0, maxValue: 5 },
   wmkf_ai_teaminfo: { createable: false, type: 'Memo', maxLength: 100 },
   wmkf_programareaserved: { createable: true, type: 'Lookup', lookupEntity: 'wmkf_programlevel3', navigationProperty: 'wmkf_ProgramAreaServed' },
@@ -82,6 +82,39 @@ describe('the export read', () => {
   });
 });
 
+describe('reading the target metadata', () => {
+  test('reads details only for the carried fields, and a failed detail read leaves that field out rather than failing', async () => {
+    const paths = [];
+    const client = {
+      get: async (path) => {
+        paths.push(path);
+        if (path.includes('/Attributes?')) {
+          return ok({ value: [
+            { LogicalName: 'wmkf_layabstract', AttributeType: 'Memo', IsValidForCreate: true },
+            { LogicalName: 'wmkf_ai_teaminfo', AttributeType: 'Memo', IsValidForCreate: true },
+            { LogicalName: 'wmkf_ai_compliancecheck', AttributeType: 'Picklist', IsValidForCreate: true },
+          ] });
+        }
+        if (path.includes("LogicalName='wmkf_layabstract'")) return { ok: false, status: 503 };
+        if (path.includes("LogicalName='wmkf_ai_compliancecheck'")) return ok({ OptionSet: { Options: [{ Value: 682090000 }, { Value: 682090001 }] } });
+        throw new Error(`unexpected read ${path}`);
+      },
+    };
+    const metadata = await buildIntakeMetadata(client, ['wmkf_layabstract', 'wmkf_ai_compliancecheck']);
+    expect(Object.keys(metadata)).toEqual(['wmkf_layabstract', 'wmkf_ai_compliancecheck']);
+    expect(paths.some((path) => path.includes("'wmkf_ai_teaminfo')"))).toBe(false);
+    expect(metadata.wmkf_ai_compliancecheck.optionValues).toEqual([682090000, 682090001]);
+    const { body, omitted } = compileIntakeBody({ wmkf_layabstract: 'x', wmkf_ai_compliancecheck: 682090001 }, metadata, { bindLookups: true, sourceRequestId: SOURCE_ID });
+    expect(body).toEqual({ wmkf_ai_compliancecheck: 682090001 });
+    expect(omitted).toEqual([{ field: 'wmkf_layabstract', reason: 'target details could not be read' }]);
+  });
+
+  test('the compliance summary is carried (written when a submission does not follow the instructions)', () => {
+    expect(INTAKE_FIELDS).toContain('wmkf_ai_compliancesummary');
+    expect(projectIntakeFields({ wmkf_ai_compliancesummary: 'Over the page limit.' })).toEqual({ wmkf_ai_compliancesummary: 'Over the page limit.' });
+  });
+});
+
 describe('the bundle', () => {
   const base = {
     sourceRow: {
@@ -124,6 +157,16 @@ describe('compiling the create body', () => {
       'wmkf_ProgramAreaServed@odata.bind': `/wmkf_programlevel3s(${DISCIPLINE})`,
     });
     expect(omitted.map((entry) => entry.field)).toEqual(['wmkf_ai_teaminfo', 'wmkf_ai_pdscores']);
+  });
+
+  test.each([
+    ['a choice the target does not have', { wmkf_ai_compliancecheck: 682090003 }, TARGET],
+    ['a choice when the target choices are unknown', { wmkf_ai_compliancecheck: 682090000 }, { wmkf_ai_compliancecheck: { createable: true, type: 'Picklist' } }],
+    ['a field whose target details could not be read', { wmkf_layabstract: 'x' }, { wmkf_layabstract: { createable: true, type: 'Memo', detailsUnavailable: true } }],
+  ])('%s is left out', (_label, fields, metadata) => {
+    const { body, omitted } = compile(fields, { metadata });
+    expect(body).toEqual({});
+    expect(omitted).toHaveLength(1);
   });
 
   test('outside Production the discipline is left out', () => {

@@ -257,11 +257,12 @@ copy verbatim, including the excluded-reviewers list and the Personnel
 paragraph, which name the source's people). A clone made through the form is
 created with the source's `wmkf_excludedreviewers`, years of funding, and the
 step-3 outputs (title, summaries, keywords, methodologies, PD scores,
-injection, compliance and fit fields), and on Production its primary
-discipline (`wmkf_programareaserved`). A field the target lacks, a value that
-does not fit, or one naming the source Request is left out rather than
-stopping the clone, and the form names what was left out when the run is
-reserved. A source without them (any pre-J27 request) clones as before, and
+injection, compliance check, issues and summary, and fit fields), and on
+Production its primary discipline (`wmkf_programareaserved`). A field the
+target lacks, a value that does not fit (including a choice the target does
+not have), one whose target details cannot be read, or one naming the source
+Request is left out rather than stopping the clone, and the form names what
+was left out when the run is reserved (also on a retry). A source without them (any pre-J27 request) clones as before, and
 runs reserved earlier are unchanged. `wmkf_request_type` is not copied (the
 platform may default it; only honoraria and the Explorer read it). The clone's status, submission acceptance and
 staff-version flag are never copied, so Connor's intake flows do not run on

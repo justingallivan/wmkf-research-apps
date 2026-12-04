@@ -468,7 +468,7 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
     };
     if (applicantAbstract !== undefined && body === undefined) {
       const preflight = await runPreflight(client, fakeGraph(), () => ({ registered: true, key: 'akoyago-shared', siteUrl: 'https://example.sharepoint.com/sites/akoyago' }),
-        { intake: intakeFields !== undefined });
+        { intake: intakeFields === undefined ? [] : Object.keys(bundle.intakeFields) });
       body = compileBody(preflight, values, bundle.source.request, bundle.abstract, bundle.intakeFields);
     }
     const manifest = baseManifest({
