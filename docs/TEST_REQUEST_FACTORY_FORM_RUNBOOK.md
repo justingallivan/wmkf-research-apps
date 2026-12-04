@@ -365,15 +365,18 @@ still refuse a replaced-PDF run. All other isolation checks remain unchanged.
 **[Built 2026-12-04 on `claude/factory-verify-fixes`; not merged]** Runs
 reserved after this change record a version 2 Foundation baseline, which
 accepts the vendor's GoVerify refresh replacing one generated PDF link with
-another (including the newer `GOverify_<hex>.pdf` name) without prior-link
-evidence, so the form no longer stops on it. The prior-PDF file above remains
+another in the same GoVerify folder (including the newer `GOverify_<hex>.pdf`
+name) without prior-link evidence, so the form no longer stops on it. A first
+link needs the GoVerify trigger to move during the run, and a dated name a date
+inside the run; another folder, host or a typed value still fails. The prior-PDF file above remains
 for older runs. Run 1003680 (2026-12-04) stopped on this and is not rescued: its
 baseline is version 1 and its prior link is not recoverable by the app (audit
 history read is refused). In the same change, Verify and readiness accept a
 copied file whose SharePoint eTag moved after upload, when its name, size and
 version are unchanged and its bytes still hash to the bundle (SharePoint
-processes images; seen on a PNG in the same run). A package-verified Word or
-Excel copy keeps its eTag pinned.
+processes images; seen on a PNG in the same run). The eTag must still not move
+during the check itself. A package-verified Word or Excel copy keeps its eTag
+pinned.
 
 Use the finalization preview to inspect readiness journal status; ordinary
 `--run-inspect` still shows the existing run/resource history, not readiness
