@@ -1339,10 +1339,11 @@ describe('stepVerifyReviews', () => {
       suggestion: suggestionRowFor(bundleReviewer, { pointers, overrides: { wmkf_reviewuploadedbystaff: false } }),
       answers: [],
     });
-    // Journal a review file receipt whose eTag disagrees with what the fake
+    // Journal a review file receipt whose version disagrees with what the fake
     // Graph actually serves for that item -- reverifyCopiedItems' exact-hash
-    // re-verification must catch this drift.
-    const tamperedFileResource = { ...reviewFileResource(), readback: { ...reviewFileResource().readback, eTag: '"tampered-etag"' } };
+    // re-verification must catch this drift. (An eTag-only bump with the same
+    // bytes is tolerated since 2026-12-04: SharePoint processes images.)
+    const tamperedFileResource = { ...reviewFileResource(), readback: { ...reviewFileResource().readback, versionId: '9.0' } };
     const { result } = await runStep({
       bundle,
       resources: [

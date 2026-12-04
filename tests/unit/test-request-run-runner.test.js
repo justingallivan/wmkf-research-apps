@@ -755,7 +755,7 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       const rows = getResources().filter((row) => row.resourceKind === 'foundation_transition');
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ step: 'fence_source', outcome: 'verified' });
-      expect(rows[0].plannedIdentity).toMatchObject({ kind: 'foundation_transition', count: 10, organizationId: ORG_ID });
+      expect(rows[0].plannedIdentity).toMatchObject({ kind: 'foundation_transition_v2', count: 10, organizationId: ORG_ID });
       expect(() => assertLedgerReceipt(rows[0].plannedIdentity)).not.toThrow();
       expect(JSON.stringify(rows[0].plannedIdentity)).not.toMatch(/555-0100|Undetermined/);
     });
@@ -771,6 +771,17 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       const refused = await recordBaseline(() => foundation({ telephone1: phone }), first.ledgerFixture);
       expect(refused.error.message).toMatch(/changed since this run recorded its pre-create baseline/);
       expect(first.getResources()).toHaveLength(1);
+    });
+
+    test('a repeated fence_source on a run that recorded a version 1 baseline re-captures in version 1, not 2', async () => {
+      const first = await recordBaseline(() => foundation());
+      const recorded = first.getResources()[0];
+      expect(recorded.plannedIdentity.kind).toBe('foundation_transition_v2');
+      // A run reserved before version 2 shipped (with no generated link the two digests agree).
+      recorded.plannedIdentity = { ...recorded.plannedIdentity, kind: 'foundation_transition' };
+      const reused = await recordBaseline(() => foundation(), first.ledgerFixture);
+      expect(reused.error).toBeUndefined();
+      expect(reused.resources).toEqual([]);
     });
 
     test('a contract column missing from the read stops the step', async () => {
