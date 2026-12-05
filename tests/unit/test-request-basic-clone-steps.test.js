@@ -686,6 +686,14 @@ describe('listProgramDirectors (owner, 2026-12-04)', () => {
     expect(client.get.mock.calls.filter(([url]) => url.startsWith('/systemusers?'))).toHaveLength(2);
   });
 
+  test('an aborted signal starts no read', async () => {
+    const client = clientFor([{ _wmkf_programdirector_value: ANN }]);
+    const controller = new AbortController();
+    controller.abort();
+    await expect(listProgramDirectors(client, { grantProgramId: PROGRAM, signal: controller.signal })).rejects.toThrow();
+    expect(client.get).not.toHaveBeenCalled();
+  });
+
   test('a paged distinct read is refused rather than shown short', async () => {
     const client = { get: jest.fn(async () => ok({ value: [], '@Microsoft.Dynamics.CRM.morerecords': true })) };
     await expect(listProgramDirectors(client, { grantProgramId: PROGRAM })).rejects.toThrow('more than one page');

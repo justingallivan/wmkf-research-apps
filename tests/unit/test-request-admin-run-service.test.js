@@ -2138,7 +2138,7 @@ describe('Program Director picker (owner, 2026-12-04)', () => {
     const deps = pdDeps();
     const h = harness({ deployment: 'production', deps });
     await h.confirm({ programDirectorId: ANN.toUpperCase() });
-    expect(deps.listProgramDirectors).toHaveBeenLastCalledWith(expect.anything(), { grantProgramId: PROGRAM_ID, systemUserId: ANN });
+    expect(deps.listProgramDirectors).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ grantProgramId: PROGRAM_ID, systemUserId: ANN }));
     expect(deps.listProgramDirectors).toHaveBeenCalledTimes(2); // the lookup's list, then Confirm's one-person check; nothing else
     expect(h.spies.resolveProgramDirector).not.toHaveBeenCalled();
     const manifest = JSON.parse(h.blobs.objects.get(runPathname('production', ids(h.actorId).runId, 'manifest')).text);
@@ -2244,6 +2244,27 @@ describe('Program Director picker (owner, 2026-12-04)', () => {
       const draft = await pending;
       expect(draft.draftId).toBeTruthy();
       expect(draft.programDirectors).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a lookup released after its timeout starts no director read', async () => {
+    let releaseProgram;
+    const listProgramDirectors = jest.fn(async (_client, { signal }) => { signal?.throwIfAborted(); return []; });
+    const h = harness({ deployment: 'production', deps: pdDeps({
+      getActiveGrantProgram: jest.fn(() => new Promise((resolve) => { releaseProgram = () => resolve({ grantprogramid: PROGRAM_ID }); })),
+      listProgramDirectors,
+    }) });
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+    try {
+      const pending = h.service.exportSource({ profileId: PROFILE, sourceRequestNumber: '9000001' });
+      await jest.advanceTimersByTimeAsync(25_000);
+      expect((await pending).programDirectors).toBeNull();
+      releaseProgram();
+      await jest.advanceTimersByTimeAsync(0);
+      expect(listProgramDirectors).toHaveBeenCalledTimes(1);
+      expect(listProgramDirectors.mock.calls[0][1].signal.aborted).toBe(true);
     } finally {
       jest.useRealTimers();
     }
