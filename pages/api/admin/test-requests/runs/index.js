@@ -39,7 +39,10 @@ export default async function handler(req, res) {
   }
 
   const body = req.body;
-  if (!hasOnlyKeys(body, REQUIRED_POST_KEYS)
+  // programDirectorId is optional (owner, 2026-12-04): absent means the signed-in user;
+  // the service accepts only a Program Director it re-derives for the cycle.
+  if (!hasOnlyKeys(body, REQUIRED_POST_KEYS, ['programDirectorId'])
+      || (Object.hasOwn(body, 'programDirectorId') && !isExactGuid(body.programDirectorId))
       || !isExactGuid(body.draftId)
       || !isIdempotencyKey(body.idempotencyKey)
       || !isRequestNumber(body.confirmSourceRequestNumber)
@@ -59,6 +62,7 @@ export default async function handler(req, res) {
         confirmSourceRequestNumber: body.confirmSourceRequestNumber,
         testLabel: body.testLabel,
         cycleCode: body.cycleCode,
+        programDirectorId: body.programDirectorId ?? null,
       });
       return res.status(result.created ? 201 : 200).json(result);
     } catch (error) {

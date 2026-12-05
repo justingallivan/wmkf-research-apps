@@ -2105,3 +2105,78 @@ test('prepared-package refusal is a preview blocker and typed 409, with no run r
   await expect(h.service.confirmRun(h.confirmArgs(draft.draftId,{cycleCode:'J27'}))).rejects.toMatchObject({httpStatus:409,code:'factory_prepared_package_incomplete'});
   expect(h.ledger.rows.size).toBe(0);
 });
+
+describe('Program Director picker (owner, 2026-12-04)', () => {
+  const ANN = 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1';
+  const OTHER = 'b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2';
+  const pdDeps = (extra = {}) => ({
+    getActiveGrantProgram: jest.fn(async () => ({ grantprogramid: PROGRAM_ID })),
+    listCycleProgramDirectors: jest.fn(async (_client, { grantCycleId }) => (grantCycleId
+      ? { D26: [{ systemuserid: ANN, fullname: 'Ann Director' }] }
+      : { D26: [{ systemuserid: ANN, fullname: 'Ann Director' }], J27: [{ systemuserid: OTHER, fullname: 'Other' }] })),
+    assertProgramDirectorEnabled: jest.fn(async (_client, id) => ({ systemuserid: id, fullname: 'Ann Director' })),
+    ...extra,
+  });
+
+  test('a production draft offers the directors per cycle as names and ids', async () => {
+    const h = harness({ deployment: 'production', deps: pdDeps() });
+    const draft = await h.service.exportSource({ profileId: PROFILE, sourceRequestNumber: '9000001' });
+    expect(draft.programDirectors).toEqual({ D26: [{ id: ANN, name: 'Ann Director' }], J27: [{ id: OTHER, name: 'Other' }] });
+  });
+
+  test('a failed list read leaves the draft usable with no list', async () => {
+    const h = harness({ deployment: 'production', deps: pdDeps({ listCycleProgramDirectors: jest.fn(async () => { throw new Error('down'); }) }) });
+    const draft = await h.service.exportSource({ profileId: PROFILE, sourceRequestNumber: '9000001' });
+    expect(draft).toHaveProperty('programDirectors', null);
+    expect(draft.draftId).toBeTruthy();
+  });
+
+  test('a sandbox draft has no director list', async () => {
+    const h = harness({ deployment: 'preview', deps: pdDeps() });
+    const draft = await h.service.exportSource({ profileId: PROFILE, sourceRequestNumber: '9000001' });
+    expect(draft).not.toHaveProperty('programDirectors');
+  });
+
+  test('a chosen director on the cycle list is re-derived for that cycle and written to the manifest', async () => {
+    const deps = pdDeps();
+    const h = harness({ deployment: 'production', deps });
+    await h.confirm({ programDirectorId: ANN.toUpperCase() });
+    expect(deps.listCycleProgramDirectors).toHaveBeenLastCalledWith(expect.anything(), { grantProgramId: PROGRAM_ID, grantCycleId: GRANT_CYCLE_ID });
+    expect(deps.assertProgramDirectorEnabled).toHaveBeenCalledWith(expect.anything(), ANN);
+    expect(h.spies.resolveProgramDirector).not.toHaveBeenCalled();
+    const manifest = JSON.parse(h.blobs.objects.get(runPathname('production', ids(h.actorId).runId, 'manifest')).text);
+    expect(manifest.values.programDirectorId).toBe(ANN);
+  });
+
+  test('a director not on the chosen cycle list is refused before anything is written', async () => {
+    const deps = pdDeps();
+    const h = harness({ deployment: 'production', deps });
+    const error = await h.confirm({ programDirectorId: OTHER }).catch((e) => e);
+    expect(error.code).toBe('factory_invalid_input');
+    expect(error.message).toContain('not a Program Director on D26');
+    expect(deps.assertProgramDirectorEnabled).not.toHaveBeenCalled();
+    expect(h.blobs.objects.has(runPathname('production', ids(h.actorId).runId, 'manifest'))).toBe(false);
+    expect(h.ledger.rows.size).toBe(0);
+  });
+
+  test('a disabled director is refused', async () => {
+    const h = harness({ deployment: 'production', deps: pdDeps({ assertProgramDirectorEnabled: jest.fn(async () => { throw new Error('not enabled'); }) }) });
+    await expect(h.confirm({ programDirectorId: ANN })).rejects.toThrow('not enabled');
+    expect(h.ledger.rows.size).toBe(0);
+  });
+
+  test('a director choice is refused in the sandbox and when it is not a GUID', async () => {
+    const sandbox = harness({ deployment: 'preview', deps: pdDeps() });
+    expect(await code(sandbox.confirm({ programDirectorId: ANN }))).toBe('factory_invalid_input');
+    const prod = harness({ deployment: 'production', deps: pdDeps() });
+    expect(await code(prod.confirm({ programDirectorId: 'nope' }))).toBe('factory_invalid_input');
+  });
+
+  test('no choice keeps the signed-in user', async () => {
+    const deps = pdDeps();
+    const h = harness({ deployment: 'production', deps });
+    await h.confirm();
+    expect(h.spies.resolveProgramDirector).toHaveBeenCalledWith(expect.anything(), 'pd@wmkeck.org');
+    expect(deps.assertProgramDirectorEnabled).not.toHaveBeenCalled();
+  });
+});

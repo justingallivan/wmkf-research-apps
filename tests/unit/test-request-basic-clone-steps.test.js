@@ -44,6 +44,7 @@ import {
   correctMeetingDate,
   createRequestWithGoverifyBypass,
   fenceSource,
+  listCycleProgramDirectors,
   provisionSharePointLocation,
   sha256,
   validateCloneManifest,
@@ -640,5 +641,61 @@ describe('F2: computeRunPlanDigest -- I2 (byte-identical for non-reviews) / I3 (
     };
     const asReviews = { ...manifest, recipe: 'reviews', reviewFilePolicy: { version: REVIEW_FILE_COPY_POLICY.version, digest: reviewFileCopyPolicyDigest() } };
     expect(computeRunPlanDigest({ manifest })).not.toBe(computeRunPlanDigest({ manifest: asReviews, reviewerAddressDigests: [] }));
+  });
+});
+
+describe('listCycleProgramDirectors (owner, 2026-12-04)', () => {
+  const PROGRAM = '77777777-7777-4777-8777-777777777777';
+  const D26 = '16161616-1616-4161-8161-161616161616';
+  const J27 = '17171717-1717-4171-8171-171717171717';
+  const ANN = 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1';
+  const BOB = 'b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2';
+  const GONE = 'c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3';
+  const user = (id, fullname, extra = {}) => ({
+    systemuserid: id.toUpperCase(), fullname, isdisabled: false, accessmode: 0, internalemailaddress: `${fullname}@x.org`, ...extra,
+  });
+  function clientFor(groups) {
+    return { get: jest.fn(async (requestPath) => {
+      if (requestPath.startsWith('/akoya_requests?')) return ok({ value: groups });
+      if (requestPath.startsWith('/systemusers?')) return ok({ value: [user(BOB, 'Bob'), user(ANN, 'Ann'), user(GONE, 'Gone', { isdisabled: true })] });
+      if (requestPath.startsWith('/wmkf_grantcycles?')) return ok({ value: [{ wmkf_grantcycleid: D26, wmkf_cyclecode: 'D26' }, { wmkf_grantcycleid: J27, wmkf_cyclecode: 'J27' }] });
+      throw new Error(`unexpected ${requestPath}`);
+    }) };
+  }
+
+  test('groups enabled directors of real Research requests by cycle, sorted by name, disabled users left out', async () => {
+    const client = clientFor([
+      { _wmkf_grantcycle_value: D26, _wmkf_programdirector_value: BOB },
+      { _wmkf_grantcycle_value: D26, _wmkf_programdirector_value: ANN },
+      { _wmkf_grantcycle_value: J27, _wmkf_programdirector_value: BOB },
+      { _wmkf_grantcycle_value: J27, _wmkf_programdirector_value: GONE },
+    ]);
+    const out = await listCycleProgramDirectors(client, { grantProgramId: PROGRAM });
+    expect(out).toEqual({
+      D26: [{ systemuserid: ANN, fullname: 'Ann' }, { systemuserid: BOB, fullname: 'Bob' }],
+      J27: [{ systemuserid: BOB, fullname: 'Bob' }],
+    });
+    const aggregate = decodeURIComponent(client.get.mock.calls[0][0]);
+    expect(aggregate).toContain(`_wmkf_grantprogram_value eq ${PROGRAM}`);
+    expect(aggregate).toContain('(wmkf_istestrequest eq false or wmkf_istestrequest eq null)');
+    expect(aggregate).toContain('_wmkf_programdirector_value ne null');
+    expect(aggregate).not.toContain('_wmkf_grantcycle_value eq');
+  });
+
+  test('a cycle-scoped read filters on that cycle', async () => {
+    const client = clientFor([{ _wmkf_grantcycle_value: J27, _wmkf_programdirector_value: ANN }]);
+    expect(await listCycleProgramDirectors(client, { grantProgramId: PROGRAM, grantCycleId: J27 }))
+      .toEqual({ J27: [{ systemuserid: ANN, fullname: 'Ann' }] });
+    expect(decodeURIComponent(client.get.mock.calls[0][0])).toContain(`_wmkf_grantcycle_value eq ${J27}`);
+  });
+
+  test('no groups reads nothing more; a failed read or a bad id throws', async () => {
+    const empty = clientFor([]);
+    expect(await listCycleProgramDirectors(empty, { grantProgramId: PROGRAM })).toEqual({});
+    expect(empty.get).toHaveBeenCalledTimes(1);
+    const failing = { get: jest.fn(async () => ({ ok: false, status: 500 })) };
+    await expect(listCycleProgramDirectors(failing, { grantProgramId: PROGRAM })).rejects.toThrow();
+    await expect(listCycleProgramDirectors(empty, { grantProgramId: 'x' })).rejects.toThrow('not a GUID');
+    await expect(listCycleProgramDirectors(empty, { grantProgramId: PROGRAM, grantCycleId: "x' or 1" })).rejects.toThrow('not a GUID');
   });
 });

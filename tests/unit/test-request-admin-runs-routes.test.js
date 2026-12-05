@@ -298,6 +298,10 @@ describe('runs POST (Confirm)', () => {
     ['a meetingDate key', { ...CONFIRM_BODY, meetingDate: '2026-12-01' }],
     ['array body', [CONFIRM_BODY]],
     ['absent body', undefined],
+    ['programDirectorId not a GUID', { ...CONFIRM_BODY, programDirectorId: 'pd@wmkeck.org' }],
+    ['programDirectorId empty', { ...CONFIRM_BODY, programDirectorId: '' }],
+    ['programDirectorId null', { ...CONFIRM_BODY, programDirectorId: null }],
+    ['programDirectorId padded', { ...CONFIRM_BODY, programDirectorId: ` ${DRAFT_ID}` }],
   ])('%s is 400 and the service is not called', async (_label, body) => {
     const res = await run(body);
     expect(res.statusCode).toBe(400);
@@ -312,7 +316,14 @@ describe('runs POST (Confirm)', () => {
       profileId: PROFILE,
       actorEmail: 'staff@wmkeck.org',
       ...CONFIRM_BODY,
+      programDirectorId: null,
     });
+  });
+
+  test('a chosen Program Director GUID is passed through for the service to check (owner, 2026-12-04)', async () => {
+    const res = await run({ ...CONFIRM_BODY, programDirectorId: DRAFT_ID });
+    expect(res.statusCode).toBe(201);
+    expect(service.confirmRun.mock.calls[0][0].programDirectorId).toBe(DRAFT_ID);
   });
 
   test('no session email passes null so the service decides', async () => {
