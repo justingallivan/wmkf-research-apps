@@ -675,18 +675,19 @@ describe('listCycleProgramDirectors (owner, 2026-12-04)', () => {
       D26: [{ systemuserid: ANN, fullname: 'Ann' }, { systemuserid: BOB, fullname: 'Bob' }],
       J27: [{ systemuserid: BOB, fullname: 'Bob' }],
     });
-    const aggregate = decodeURIComponent(client.get.mock.calls[0][0]);
-    expect(aggregate).toContain(`_wmkf_grantprogram_value eq ${PROGRAM}`);
-    expect(aggregate).toContain('(wmkf_istestrequest eq false or wmkf_istestrequest eq null)');
-    expect(aggregate).toContain('_wmkf_programdirector_value ne null');
-    expect(aggregate).not.toContain('_wmkf_grantcycle_value eq');
+    const fetchXml = decodeURIComponent(client.get.mock.calls[0][0]);
+    expect(fetchXml).toContain('<fetch distinct="true">');
+    expect(fetchXml).toContain(`<condition attribute="wmkf_grantprogram" operator="eq" value="${PROGRAM}"/>`);
+    expect(fetchXml).toContain('<filter type="or"><condition attribute="wmkf_istestrequest" operator="eq" value="0"/><condition attribute="wmkf_istestrequest" operator="null"/></filter>');
+    expect(fetchXml).toContain('<condition attribute="wmkf_programdirector" operator="not-null"/>');
+    expect(fetchXml).not.toContain('attribute="wmkf_grantcycle" operator="eq"');
   });
 
   test('a cycle-scoped read filters on that cycle', async () => {
     const client = clientFor([{ _wmkf_grantcycle_value: J27, _wmkf_programdirector_value: ANN }]);
     expect(await listCycleProgramDirectors(client, { grantProgramId: PROGRAM, grantCycleId: J27 }))
       .toEqual({ J27: [{ systemuserid: ANN, fullname: 'Ann' }] });
-    expect(decodeURIComponent(client.get.mock.calls[0][0])).toContain(`_wmkf_grantcycle_value eq ${J27}`);
+    expect(decodeURIComponent(client.get.mock.calls[0][0])).toContain(`<condition attribute="wmkf_grantcycle" operator="eq" value="${J27}"/>`);
   });
 
   test('more than 50 directors in the program are read in batches, and an eligible one still shows', async () => {
@@ -702,6 +703,11 @@ describe('listCycleProgramDirectors (owner, 2026-12-04)', () => {
     }) };
     expect(await listCycleProgramDirectors(client, { grantProgramId: PROGRAM })).toEqual({ D26: [{ systemuserid: ANN, fullname: 'Ann' }] });
     expect(client.get.mock.calls.filter(([url]) => url.startsWith('/systemusers?'))).toHaveLength(2);
+  });
+
+  test('a paged distinct read is refused rather than shown short', async () => {
+    const client = { get: jest.fn(async () => ok({ value: [], '@Microsoft.Dynamics.CRM.morerecords': true })) };
+    await expect(listCycleProgramDirectors(client, { grantProgramId: PROGRAM })).rejects.toThrow('more than one page');
   });
 
   test('no groups reads nothing more; a failed read or a bad id throws', async () => {
