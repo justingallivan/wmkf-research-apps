@@ -71,7 +71,7 @@ Production app database, then the merge. Until the merge, `main` and other
 checkouts' `check:factory-ledger` is red, and the deployed Factory form pauses on
 the ledger guard.
 
-**[BUILT 2026-12-03; applied to both ledgers and the Production app database and merged 2026-12-04 (`7edeaca0b`), deployed; not yet proven live]**
+**[BUILT 2026-12-03; applied to both ledgers and the Production app database and merged 2026-12-04 (`7edeaca0b`), deployed; proven live 2026-12-05 by Request 1003700, managed-ledger/ledger_prod]**
 Migration 119 (`119_test_request_j27_intake_files.sql`) replaces
 `test_request_receipt_ok` again, adding only the J27 intake names a clone of a
 J27 intake request writes (runbook "Prepared J27 reviewer fixtures", 2026-12-03):
@@ -86,7 +86,7 @@ database, 2026-12-03; the pg ledger, runner and fingerprint suites pass on 119].
 Release order: owner-run `ledger:apply` on both managed ledgers and
 `apply-migrations.js` on the Production app database, then the merge.
 
-**[BUILT 2026-12-04; applied to both ledgers and the Production app database and merged 2026-12-04 (`7edeaca0b`), deployed; not yet proven live]**
+**[BUILT 2026-12-04; applied to both ledgers and the Production app database and merged 2026-12-04 (`7edeaca0b`), deployed; proven live 2026-12-05 by Request 1003700, managed-ledger/ledger_prod]**
 Migration 120 (`120_test_request_clone_people.sql`) supports the people a form
 clone of a J27 request gets (owner, 2026-12-04; runbook "Clone people"). It
 replaces `test_request_receipt_ok` with 119's body plus one GUID key,
@@ -237,7 +237,7 @@ the B4 plan forbids pointing that runner at them (cast plan, *Order* 6, §6).
   The baseline is never changed and neither URL enters the ledger. All other
   account, contact, result and rollup checks remain mandatory. The admin form
   supplies no such evidence, so its recheck may still refuse these replacements.
-  **[Built 2026-12-04; merged 2026-12-04 (`c658521ae`), deployed; not yet proven live]** Baseline
+  **[Built 2026-12-04; merged 2026-12-04 (`c658521ae`), deployed; first later run, Request 1003700, passed verify]** Baseline
   version 2: every new run journals the same resource with `kind`
   `foundation_transition_v2` (no schema change; the receipt grammar accepts it).
   Its projection digest reads the GoVerify PDF link as "generated" (any link in

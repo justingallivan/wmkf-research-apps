@@ -38,7 +38,7 @@ A variable change takes effect only in a new deployment. Details and rotation: `
 
 1. **Look up** the source Request number. The form reads the Request and its documents from production and saves a bundle. Limits (`TEST_REQUEST_PREVIEW_READ_LIMITS`, `admin-preview-service.js`): at most 7 documents, 25 MB each, 50 MB in total; PDF and XLSX only.
 2. **Confirm and reserve run.** Writes the bundle and manifest to the Blob store and one row to the ledger. Nothing exists in Dynamics yet.
-   **Program Director** (production, owner 2026-12-04): the form offers "You" (the signed-in user, the default) or any enabled staff user who is Program Director on a real Research request in any cycle (`listProgramDirectors`, `basic-clone-steps.js`; one list for every cycle, so a new cycle with no directors assigned yet still offers them). Confirm reads the list again and refuses a person not on it; the create step re-checks that the person is still enabled. If the list cannot be read at lookup (or takes over 20 seconds), only "You" is offered. A same-key retry keeps the director the run was reserved with, and the form says so if a different one was chosen. The list is one FetchXML `distinct` read: Production refuses OData `$apply` groupby on lookup columns (probed 2026-12-04). **[SOURCE; list read probed in Production 2026-12-04]**
+   **Program Director** (production, owner 2026-12-04): the form offers "You" (the signed-in user, the default) or any enabled staff user who is Program Director on a real Research request in any cycle (`listProgramDirectors`, `basic-clone-steps.js`; one list for every cycle, so a new cycle with no directors assigned yet still offers them). Confirm reads the list again and refuses a person not on it; the create step re-checks that the person is still enabled. If the list cannot be read at lookup (or takes over 20 seconds), only "You" is offered. A same-key retry keeps the director the run was reserved with, and the form says so if a different one was chosen. The list is one FetchXML `distinct` read: Production refuses OData `$apply` groupby on lookup columns (probed 2026-12-04). **[SOURCE; list read probed in Production 2026-12-04; the "You" default seen on Request 1003700 2026-12-05; choosing another director not yet run]**
 3. **Start production run.** One request per step; the form keeps going until the run is ready or a step stops. `copy_file` runs once per document. `observe` waits about a minute.
 4. **Status:** available once the run is `ready` (clone provisioning complete). The form labels this state **Created**, not "Ready", because it does not mean ready for review. [Page layout 2026-11-15: for a created run the clone steps collapse to one line and the status control comes next, above Recorded steps and Run tools.]
    For prepared J27+ reviewer fixtures, Phase I Invited followed by Phase II
@@ -207,7 +207,7 @@ only the files its manifest promised. An input that
 is not a readable PDF stops the run with `file_rejected` before anything is
 uploaded for the combined file.
 
-**[Built 2026-12-03 on `claude/factory-j27`; merged 2026-12-04 (`7edeaca0b`), deployed; not yet proven live; ledger migration 119
+**[Built 2026-12-03 on `claude/factory-j27`; merged 2026-12-04 (`7edeaca0b`), deployed; proven live 2026-12-05 by Request 1003700 (run `e9df1ee3-44ba-5304-b45e-74d11fdc2ef0`, managed-ledger/ledger_prod); ledger migration 119
 applied by the owner to both ledgers and the Production app database]** Clones of J27 intake requests (owner, 2026-12-03). Copy policy
 `factory-j27-intake-2026-12-03` (`bundle-file-copy.js`
 `SANDBOX_REHEARSAL_COPY_POLICY`, `intakeLayout: true`) makes a J27-or-later clone
@@ -253,7 +253,7 @@ look as if it went through Connor's intake, for documents:
 - **Not included.** Request fields that intake writes and personnel rows are
   not cloned on this branch; see the next section for request fields.
 
-**[Built 2026-12-03 on `claude/factory-j27-fields`; merged 2026-12-04 (`7edeaca0b`), deployed; not yet proven live]** Intake request fields (owner, 2026-12-03:
+**[Built 2026-12-03 on `claude/factory-j27-fields`; merged 2026-12-04 (`7edeaca0b`), deployed; proven live 2026-12-05 by Request 1003700 (run `e9df1ee3-44ba-5304-b45e-74d11fdc2ef0`, managed-ledger/ledger_prod)]** Intake request fields (owner, 2026-12-03:
 copy verbatim, including the excluded-reviewers list and the Personnel
 paragraph, which name the source's people). A clone made through the form is
 created with the source's `wmkf_excludedreviewers`, years of funding, and the
@@ -276,7 +276,7 @@ Release: the owner applies migration 119 with `npm run ledger:apply --
 and `node scripts/apply-migrations.js` on the Production app database, then the
 branch merges. Between the two the Factory form pauses on the ledger guard.
 
-**[Built 2026-12-04 on `claude/factory-j27-people`; merged 2026-12-04 (`7edeaca0b`), deployed; not yet proven live; migration 120
+**[Built 2026-12-04 on `claude/factory-j27-people`; merged 2026-12-04 (`7edeaca0b`), deployed; proven live 2026-12-05 by Request 1003700 (run `e9df1ee3-44ba-5304-b45e-74d11fdc2ef0`, managed-ledger/ledger_prod); migration 120
 applied by the owner to both ledgers and the Production app database]** Clone people (owner, 2026-12-03/04:
 test people only; five test reviewers, created once). A production clone made
 through the form gets, in a new step **Add the test PI and test reviewers**
@@ -317,8 +317,7 @@ in the same way: `npm run ledger:apply -- --url-env=TEST_REQUEST_LEDGER_URL`
 and `--url-env=TEST_REQUEST_SANDBOX_LEDGER_URL`, `node scripts/apply-migrations.js`
 on the Production app database (check its tracker first), then the merge, then
 `--create-cast` for the four new reviewers. Between the migration and the merge
-the Factory form pauses on the ledger guard. Not yet proven live: the first
-Production clone after the release proves the rows and their readback.
+the Factory form pauses on the ledger guard. Proven live 2026-12-05: Request 1003700 got one PI row ("TEST · Factory PI", line 1) and five active applicant-recommended suggestions, one per test reviewer, all read back by the run and by a direct Production read.
 
 Download the manifest and bundle **before the final clone step**, since the daily
 sweep may delete them once the run is internally ready. [DEPLOYED 2bdf62b5d] A prepared
@@ -363,7 +362,7 @@ ledger schema change or form bypass is added. Use the same private evidence for
 later CLI rechecks/finalization/recovery. The form supplies no evidence and may
 still refuse a replaced-PDF run. All other isolation checks remain unchanged.
 
-**[Built 2026-12-04; merged 2026-12-04 (`c658521ae`), deployed; not yet proven live]** Runs
+**[Built 2026-12-04; merged 2026-12-04 (`c658521ae`), deployed; the first run after it (Request 1003700, 2026-12-05) passed verify with eight copied files; neither tolerated change is known to have occurred in that run]** Runs
 reserved after this change record a version 2 Foundation baseline, which
 accepts the vendor's GoVerify refresh replacing one generated PDF link with
 another without prior-link evidence (each refresh writes a new

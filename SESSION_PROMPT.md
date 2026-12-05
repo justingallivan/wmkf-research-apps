@@ -1,71 +1,54 @@
-# Session 712 Prompt — Build advisor emails (plan ready, owner-confirmed)
+# Session 713 Prompt — Factory J27 clones proven live; pick the next J27 item
 
-## Session 711 summary (Claude, 2026-12-03)
-
-The owner began the Production check of advisor links and found the process confusing: a tick on
-1003545 "disappeared" from the Advisors tab because "Show test requests" includes only Factory test
-requests, and 1003545 is not one (its two ticks were hidden behind "2 ticks not shown"). The owner asked
-for a redesign through the impeccable skill (`/impeccable shape`) and then replaced copy and paste with
-in-app sending.
+## Session 712 summary (Claude, 2026-12-03 to 2026-12-05)
 
 ### What Was Completed
 
-1. **Advisor emails plan, owner-confirmed and Codex-reviewed** —
-   `docs/plans/J27_ADVISOR_EMAILS_PLAN_2026-12-03.md` (decision 22, also added to the parent plan
-   `docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md`).
-   - The CSO reviews one advisor at a time on Share Proposals → Advisors to consult, adds or removes
-     proposals (remove also removes the tick), writes from a saved default, previews, and sends through
-     Dynamics from her own mailbox. New proposals on top, earlier ones below for reference; institution
-     included. The app records each send (migration 118). One list, no test switch; test sends go only
-     to the signed-in staff member.
-   - Codex adversarial plan review: REQUIRED CHANGES (7 P1, 4 smaller); every finding is addressed in
-     the plan's "Codex review" table (agenda-style correlated send, per-advisor serialization, display
-     vs link-issuance kind split, no stored URLs, Tier 2 delivery).
-   - Owner answers: staff version missing → warning only; no Copy email fallback; the CSO writes the
-     shared default; **only the CSO role** (Admin → People → Staffing, `getRole('cso')`) sends ordinary
-     emails, test sends stay open to staff; no regarding record on the email.
-2. **Impeccable skill enabled** in the owner's `~/.claude/settings.json` (`skillOverrides.impeccable`
-   `"off"` → `"on"`, per-machine, not in git). The owner also ran `npx impeccable update` (v4.13.2,
-   hooks added to that settings file). On the home Mac, check the same setting.
+1. **Advisor emails** built, merged (`867af8791`) and live in Production; the owner's rehearsal
+   passed (`52e0fa72c`). Migration 118 applied. Migration 114 in Production traced to Codex Find work
+   (`9f83e3302`, `78e9a00f0`). Plan status: shipped.
+2. **Staff-version copy script** `scripts/copy-staff-version-to-test-requests.mjs` (`1cb334ea7`), run
+   2026-12-03 for 1003456, 1003517 and 1003528 from 1003546.
+3. **Factory J27 clones** merged (`7edeaca0b`): J27 intake sources, the staff version and other J27
+   files, intake request fields copied verbatim, one test PI row and up to five test reviewer
+   suggestions. Ledger migrations 119 and 120 applied by the owner (both ledgers and the Production app
+   database). The owner created the four new Production test reviewers (all five verified).
+4. **Factory verify fixes** merged (`c658521ae`): verify tolerates SharePoint image eTag bumps and the
+   vendor's GoVerify PDF refresh (Foundation baseline version 2).
+5. **Program Director picker** on the Factory form merged (`c599f8cdd`): "You" or any enabled staff
+   user who is PD on a real Research request (one list for every cycle). Five Codex review rounds.
+6. **Live proof, Request 1003700** (cloned from 1003543; run `e9df1ee3-44ba-5304-b45e-74d11fdc2ef0`,
+   managed-ledger/ledger_prod, ready 2026-12-05): eight files copied and verified, one PI row
+   ("TEST · Factory PI", line 1), five active applicant-recommended unselected suggestions, PD = the
+   owner (the "You" default), all confirmed by a direct Production read. Docs updated to "proven live".
 
 ### Commits
-- `c8ddc797c` Plan: advisor emails sent from Share Proposals (decision 22)
-- `412eeb94c` Plan: a sent proposal counts only while its link still works
-- `a9df4520c` Plan: advisor emails revised after Codex review; owner answers recorded
-- `dddf50dc4` Plan: advisor emails sent only by the CSO role; no regarding record
+- `867af8791` Merge claude/advisor-emails; `52e0fa72c` docs: advisor emails live
+- `1cb334ea7` Script: copy a test request's staff version
+- `7edeaca0b` Merge claude/factory-j27-people (Factory J27 clones); `3b42e7db1`, `6e7457b54` docs
+- `c658521ae` Merge claude/factory-verify-fixes; `030f26291` docs
+- `c599f8cdd` Merge claude/factory-pd-picker
+- This commit: 1003700 recorded as the live proof; Session 713 prompt
 
 ## Next Items
 
 ### Verified Open
 
-1. **Build advisor emails** (owner plans to start tonight at home).
-   Evidence: `docs/plans/J27_ADVISOR_EMAILS_PLAN_2026-12-03.md` (status PLANNED; no open questions).
-   - Tier 2: branch `claude/advisor-emails` from `main`; recheck migration 118 is still free at landing.
-   - Read the plan's "Server" and "Status rules" first; the send follows
-     `lib/services/meeting-tracker/agenda-service.js` (about lines 640–700), not
-     `createAndSendEmail` (no correlation key).
-   - The owner applies migration 118 to Production before merge; rehearse with a confirmed Factory
-     test request that has a staff version. Leave the 1003545 ticks alone.
-   - Use `/contract-reconcile` (migration, new actions, durable state, email).
-2. **Advisor links Production check** is superseded by item 1 for the email part; the link itself
-   (open, then untick stops it) can still be checked on 1003528's Stolper tick, but 1003528 has no staff
-   version. Evidence: Session 709 probe in the parent plan.
-3. **Triage sliding cards and Share Proposals tabs**: not yet checked by the owner (Session 709).
-4. **Slice 2a rehearsal remainder** (run the meeting close again, nothing changes) and **slice 2b**
-   before the about-50 meeting. Evidence: `docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md`.
-5. **Connor's Word check** of the HTML intake prompts on the next Power Automate run (Session 710).
-   Evidence: `docs/plans/STAFF_NARRATIVE_HTML_PLAN_2026-12-03.md`.
-6. Carried from Session 706, not rechecked: consultant-input label after the first triage meeting;
+1. **PD picker, other director**: only the "You" default has run live. A clone that picks another
+   director proves the choice. That person can get internal app email about the test Request (the
+   allowlist admits Foundation addresses). Evidence: runbook "Program Director" entry.
+2. **Triage sliding cards and Share Proposals tabs**: not yet checked by the owner (Session 709).
+3. **Slice 2a rehearsal remainder** and **slice 2b** before the about-50 meeting. Evidence:
+   `docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md`.
+4. **Connor's Word check** of the HTML intake prompts on the next Power Automate run. Evidence:
+   `docs/plans/STAFF_NARRATIVE_HTML_PLAN_2026-12-03.md`.
+5. Carried from Session 706, not rechecked: consultant-input label after the first triage meeting;
    ask-to-read (D83 (7)); Previous / Next on the recommendation block.
 
 ### Owner Decision Needed
 
 1. Session 705 carryovers: J27 Find enablement, tracking summary approvals, offramped proposals in
    Proposal Ranking, stage 9 review, keyword suggestions, Sonnet Find promotion.
-
-Resolved in Session 712: **no alert** when a PD ticks someone (plan, Resolved question 3). **Migration
-114 in Production** is Codex's `721bc8edd` (`reviewer_find_relationship_checks`, four unmerged local
-`codex/*` Find branches); it does not block 118 (tracker keys by filename). See the plan's "Send record".
 
 ### Blocked
 
@@ -74,24 +57,25 @@ Resolved in Session 712: **no alert** when a PD ticks someone (plan, Resolved qu
 
 ### Verify Before Acting
 
-1. **Dependabot**: 3 open alerts (1 critical, 1 high, 1 moderate). Not looked at.
-2. **Worktree and branch cleanup** (preservation preflight first): `/Users/gallivan/Code/WMKF_Apps-triage-meeting`
-   (`claude/j27-triage-meeting`, merged); merged local branches `claude/triage-sliding-cards`,
-   `claude/triage-order-by-number`, `claude/share-proposals-tabs`, `claude/advisor-links`. Keep
-   `outputs/j27-staff-release`.
-3. Advisor links residuals from Session 709 (two-connection race tested in memory only; very large staff
-   version; missing Board date) are unchanged; the new plan handles a moved or missing Board date in send.
-4. Impeccable doctor reports `DESIGN.md` is 17.5 KB; `impeccable design-compact` previews a map. Not
-   needed for the build; do not `--write` without the owner.
+1. **Dependabot**: 4 open alerts on `main` (1 critical, 1 high, 2 moderate), reported at push. Not
+   looked at.
+2. **Worktree cleanup** (preservation preflight first): merged Claude worktrees
+   `WMKF_Apps-pd-picker`, `-verify-fixes`, `-factory-people`, `-factory-fields`, `-factory-j27`,
+   `-advisor-emails`, `-triage-meeting`; many `/private/tmp/wmkf-*` Codex worktrees show as prunable.
+   Keep `outputs/j27-staff-release`.
+3. Known limit, not on any branch: the Factory Confirm route has no overall deadline, so a timeout
+   elsewhere can leave the source half-saved.
+4. Factory clone people: `wmkf_assignmentkey` is left unset on the PI row (accepted by the API in the
+   1003700 run); reviewer display names carry a space at each end (Dataverse's name field, cosmetic).
 
 ## Gotchas
 
 - `scripts/apply-migrations.js` reads migrations from its own directory and applies every untracked
-  file to the shared Production Postgres (no dry run). Run it from the checkout holding 118.
+  file to the shared Production Postgres (no dry run). Run it from a checkout of current `main`.
 - Interlock env for owner-run Production scripts: `DATAVERSE_ALLOW_PROD_READS=yes`; writes also need
   `DATAVERSE_PROD_WRITE_ACK="<purpose> <UTC date>"`.
-- Codex plugin path is **1.0.4**:
-  `node ~/.claude/plugins/cache/openai-codex/codex/1.0.4/scripts/codex-companion.mjs task --fresh --effort high "<read-only review prompt>"`
+- Codex plugin path is **1.0.6**:
+  `node ~/.claude/plugins/cache/openai-codex/codex/1.0.6/scripts/codex-companion.mjs task --fresh --effort high "<read-only review prompt>"`
   (plan review) or `adversarial-review --wait --base main --scope branch "<focus>"` (branch review).
 - Any `npm install` drops workflow's nested chokidar 5 / readdirp 5 from the lockfile (memory
   `project-ci-npm10-lockfile-parity`).
@@ -101,33 +85,11 @@ Resolved in Session 712: **no alert** when a PD ticks someone (plan, Resolved qu
 
 | Stream | Owning reference | Resume boundary |
 |---|---|---|
-| Advisor emails (Claude) | `docs/plans/J27_ADVISOR_EMAILS_PLAN_2026-12-03.md` | Plan confirmed; build next |
+| Test Request Factory J27 clones (Claude) | `docs/TEST_REQUEST_FACTORY_FORM_RUNBOOK.md` | Proven live (1003700); other-director pick untried |
+| Advisor emails (Claude) | `docs/plans/J27_ADVISOR_EMAILS_PLAN_2026-12-03.md` | Shipped and live |
 | J27 triage (D83) | `docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md` | Sliding cards live; slice 2b next |
-| Share Proposals / advisor links | `docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md` | Decision 21 live; decision 22 replaces Copy email |
 | Staff text formatting (Codex) | `docs/plans/STAFF_NARRATIVE_HTML_PLAN_2026-12-03.md` | HTML prompts live; Connor's Word check pending |
 | Find contact ownership / J27 pilot (Codex) | branch `codex/pre-j27-find-pdf-readiness` | Owner decision |
 | J27 self-service contact (Codex) | worktree `outputs/j27-staff-release` | Check with Codex first |
-| Discipline editor (Claude) | branch `claude/discipline-editor-on-main` | Connor's privilege |
-| PA intake flows (Connor) | `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md` | Steps 1, 2, 3, 5 live |
 
-Earlier handoffs are kept in Git: Session 711 prompt (Sessions 709 and 710) at
-`git show 43f80cb8f:SESSION_PROMPT.md`; Session 708 at `git show 9aaae4320:SESSION_PROMPT.md`.
-
-## Key Files Reference
-
-| File | Purpose |
-|------|---------|
-| `docs/plans/J27_ADVISOR_EMAILS_PLAN_2026-12-03.md` | The plan to build |
-| `shared/components/proposal-lists/ProposalLists.js` | Advisors to consult tab (to rebuild) |
-| `shared/components/workbench/AdvisorPicks.js` | Tick panel on the request page |
-| `lib/services/proposal-lists/advisor-link-service.js` | Link issuance (`prepareAdvisorEmail`) |
-| `lib/services/proposal-lists/list-link-service.js` | Collation, picks |
-| `lib/services/meeting-tracker/agenda-service.js` | Send pattern to follow |
-| `lib/services/pre-site-visit/distribution-personalization.js` | Saved default message pattern |
-| `lib/services/board-writeups/config.js` | `getRole('cso')` |
-
-## Testing
-
-```bash
-npx jest tests/unit/advisor-proposal-links.test.js tests/unit/proposal-lists-view.test.js tests/unit/proposal-list-link-service.test.js tests/unit/proposal-list-routes.test.js
-```
+Previous handoff: `git show 5e93cabf2:SESSION_PROMPT.md`.

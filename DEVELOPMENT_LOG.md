@@ -10,6 +10,32 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — Factory clones of J27 requests, proven live (Session 712)
+
+**Milestone:** The Test Request Factory form makes J27-shaped test Requests in Production.
+**Sessions:** Claude and Justin, December 3–5, 2026.
+**Ship state:**
+
+- Clones take J27 intake sources: the staff version and other J27 files, intake fields copied verbatim, one test PI row and five test reviewer suggestions (ledger migrations 119 and 120).
+- Verify tolerates SharePoint image eTag bumps and the vendor's GoVerify PDF refresh; the form can name the test Request's Program Director.
+- Request 1003700 (run `e9df1ee3`, managed-ledger/ledger_prod) proved the whole flow on 2026-12-05.
+
+**Why it matters:** J27 reviewer and PD workflows can be rehearsed on realistic test Requests without touching applicants' people.
+**Pointers:** [Factory form runbook](docs/TEST_REQUEST_FACTORY_FORM_RUNBOOK.md), merges `7edeaca0b`, `c658521ae`, `c599f8cdd`.
+
+## December 2026 — Advisor emails sent from Share Proposals (Session 712)
+
+**Milestone:** The CSO sends advisor emails from her own mailbox inside the app.
+**Sessions:** Claude and Justin, December 3–4, 2026.
+**Ship state:**
+
+- One advisor at a time: proposals chosen, default text, preview, then a Dynamics send; each send recorded (migration 118).
+- Only the CSO role sends ordinary emails; test sends go only to the signed-in staff member.
+- Owner rehearsal in Production passed.
+
+**Why it matters:** Replaces copy and paste with a recorded send whose links track per proposal.
+**Pointers:** [Advisor emails plan](docs/plans/J27_ADVISOR_EMAILS_PLAN_2026-12-03.md), merge `867af8791`, docs `52e0fa72c`.
+
 ## December 2026 — HTML intake narratives reach production (Session 710)
 
 **Milestone:** Staff can render and edit formatted intake narratives in Workbench.
