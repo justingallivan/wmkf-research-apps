@@ -339,6 +339,46 @@ describe('confirm', () => {
     expect(server.bodies('POST', BASE)[0]).toMatchObject({ cycleCode: 'J27' });
   });
 
+  test('Program Director (owner, 2026-12-04): names for the chosen cycle, "You" by default, a choice is sent and drops on a cycle change', async () => {
+    const ANN = 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1';
+    const server = makeServer();
+    server.on('GET', `${BASE}/${RUN_A}`, runBody(makeRun({ testLabel: 'My test' })));
+    await renderSection(server, []);
+    await lookup(server, '1001000', { status: 200, body: {
+      draftId: DRAFT_ID, summary: SUMMARY, source: { cycleCode: 'D26' }, cycles: CYCLES, defaults: { cycleCode: 'D26' },
+      preparedFixtureBlocker: null, programDirectors: { D26: [{ id: ANN, name: 'Ann Director' }] },
+    } });
+    await screen.findByLabelText('Test label');
+    const picker = () => screen.getByLabelText('Program Director');
+    expect([...picker().options].map((o) => o.textContent)).toEqual(['You', 'Ann Director']);
+    expect(picker().value).toBe('');
+    fireEvent.change(picker(), { target: { value: ANN } });
+    fireEvent.change(screen.getByLabelText('Grant Cycle'), { target: { value: 'J27' } });
+    expect(picker().value).toBe('');
+    expect([...picker().options].map((o) => o.textContent)).toEqual(['You']);
+    fireEvent.change(screen.getByLabelText('Grant Cycle'), { target: { value: 'D26' } });
+    fireEvent.change(picker(), { target: { value: ANN } });
+    fillConfirm();
+    server.on('POST', BASE, reserved());
+    fireEvent.click(confirmButton());
+    await screen.findByRole('heading', { name: 'My test' });
+    expect(server.bodies('POST', BASE)[0]).toMatchObject({ cycleCode: 'D26', programDirectorId: ANN });
+  });
+
+  test('no Program Director list (sandbox) shows no picker and sends no director', async () => {
+    const server = makeServer();
+    server.on('GET', `${BASE}/${RUN_A}`, runBody(makeRun({ testLabel: 'My test' })));
+    await renderSection(server, []);
+    await lookup(server);
+    await screen.findByLabelText('Test label');
+    expect(screen.queryByLabelText('Program Director')).toBeNull();
+    fillConfirm();
+    server.on('POST', BASE, reserved());
+    fireEvent.click(confirmButton());
+    await screen.findByRole('heading', { name: 'My test' });
+    expect(server.bodies('POST', BASE)[0]).not.toHaveProperty('programDirectorId');
+  });
+
   test('a destination calendar with no cycle that has a Board date keeps Confirm disabled and says why', async () => {
     const server = makeServer();
     await renderSection(server, []);
