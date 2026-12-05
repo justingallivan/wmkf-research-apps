@@ -362,6 +362,24 @@ ledger schema change or form bypass is added. Use the same private evidence for
 later CLI rechecks/finalization/recovery. The form supplies no evidence and may
 still refuse a replaced-PDF run. All other isolation checks remain unchanged.
 
+**[Built 2026-12-04 on `claude/factory-verify-fixes`; not merged]** Runs
+reserved after this change record a version 2 Foundation baseline, which
+accepts the vendor's GoVerify refresh replacing one generated PDF link with
+another without prior-link evidence (each refresh writes a new
+`GOverify_<id>` folder, so the folder is not pinned), so the form no longer
+stops on it. A first link needs the GoVerify trigger to move during the run,
+and a dated name a date inside the run; another host or path, or a typed value,
+still fails. The prior-PDF file above only ever worked for dated
+`GOverifyUpdate_<timestamp>.pdf` names. The prior-PDF file above remains
+for older runs. Run 1003680 (2026-12-04) stopped on this and is not rescued: its
+baseline is version 1 and its prior link is not recoverable by the app (audit
+history read is refused). In the same change, Verify and readiness accept a
+copied file whose SharePoint eTag moved after upload, when its name, size and
+version are unchanged and its bytes still hash to the bundle (SharePoint
+processes images; seen on a PNG in the same run). The eTag must still not move
+during the check itself. A package-verified Word or Excel copy keeps its eTag
+pinned.
+
 Use the finalization preview to inspect readiness journal status; ordinary
 `--run-inspect` still shows the existing run/resource history, not readiness
 attempts. A Phase status change closed by `--status-abandon` remains unknown

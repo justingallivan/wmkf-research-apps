@@ -237,6 +237,24 @@ the B4 plan forbids pointing that runner at them (cast plan, *Order* 6, §6).
   The baseline is never changed and neither URL enters the ledger. All other
   account, contact, result and rollup checks remain mandatory. The admin form
   supplies no such evidence, so its recheck may still refuse these replacements.
+  **[Built 2026-12-04 on `claude/factory-verify-fixes`; not merged]** Baseline
+  version 2: every new run journals the same resource with `kind`
+  `foundation_transition_v2` (no schema change; the receipt grammar accepts it).
+  Its projection digest reads the GoVerify PDF link as "generated" (any link in
+  a tracked generated shape on the vendor's GoVerify library:
+  `GOverify_<32 hex>/GOverifyUpdate_<timestamp>.pdf` or
+  `GOverify_<32 hex>/GOverify_<32 hex>.pdf`) or as "raw" with the value. Each
+  refresh writes a new folder (Production: `GOverify_5F4B…` on 2026-11-14,
+  `GOverify_BAF1…` on 2026-12-04, run `2d72cf2c-c1ea-5e82-999b-cbdab63003ba`,
+  Request 1003680), so the folder is not pinned. A vendor refresh that swaps
+  one generated link for another passes with no prior-link evidence; a first
+  generated link needs the trigger to move inside the run window and, for a
+  dated name, a date inside it; any other change (a cleared link, another host
+  or path, a query, or a typed value) still fails. What it gives up: a swap of
+  one generated link for another, in any folder, passes without proof that the
+  trigger fired. Detecting that would need a new receipt key (a migration).
+  The prior-PDF CLI evidence above only ever worked for dated names. Version 1 runs keep the rule
+  above, and a repeated `fence_source` re-captures in the recorded version.
 
 ## Second writer: the deployed admin form (2026-10-02)
 

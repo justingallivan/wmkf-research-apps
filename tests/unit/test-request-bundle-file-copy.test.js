@@ -477,12 +477,27 @@ describe('reverifyCopiedItems', () => {
     expect(deps.getFileMetadataById).toHaveBeenCalledTimes(2);
   });
 
-  test('fails on same-size different bytes, on eTag drift, on disappearance, and on unverified entries', async () => {
+  test('an eTag bump with the same name, size, version and bytes passes (SharePoint image processing, 2026-12-04)', async () => {
+    const deps = { getFileMetadataById: async () => metadata({ eTag: '"v2"', cTag: '"c:v2"' }), downloadFile: async () => ({ buffer: NARRATIVE }) };
+    expect(await reverifyCopiedItems([entry()], deps)).toEqual([]);
+    // An eTag that moves during the final read fails, even with a null version.
+    let reads = 0;
+    const moving = { getFileMetadataById: async () => metadata({ versionId: null, eTag: reads++ === 0 ? '"v2"' : '"v3"' }), downloadFile: async () => ({ buffer: NARRATIVE }) };
+    expect(await reverifyCopiedItems([entry({ item: { id: 'new-1', eTag: '"v1"', versionId: null } })], moving))
+      .toEqual(['ProposalNarrative_1000400.pdf changed during final verification']);
+    // The same eTag bump with different bytes still fails on the hash.
+    expect(await reverifyCopiedItems([entry()], { ...deps, downloadFile: async () => ({ buffer: Buffer.from('narrative bytez') }) }))
+      .toEqual(['ProposalNarrative_1000400.pdf bytes no longer match the bundle SHA-256']);
+  });
+
+  test('fails on same-size different bytes, on version, name or size drift, on disappearance, and on unverified entries', async () => {
     const sameSize = Buffer.from('narrative bytez');
     expect(await reverifyCopiedItems([entry()], { getFileMetadataById: async () => metadata(), downloadFile: async () => ({ buffer: sameSize }) }))
       .toEqual(['ProposalNarrative_1000400.pdf bytes no longer match the bundle SHA-256']);
-    expect(await reverifyCopiedItems([entry()], { getFileMetadataById: async () => metadata({ eTag: '"v2"' }), downloadFile: async () => ({ buffer: NARRATIVE }) }))
-      .toEqual(['ProposalNarrative_1000400.pdf metadata changed after verification']);
+    for (const drift of [{ versionId: '2.0' }, { name: 'Other.pdf' }, { size: NARRATIVE.length + 1 }]) {
+      expect(await reverifyCopiedItems([entry()], { getFileMetadataById: async () => metadata(drift), downloadFile: async () => ({ buffer: NARRATIVE }) }))
+        .toEqual(['ProposalNarrative_1000400.pdf metadata changed after verification']);
+    }
     let reads = 0;
     expect(await reverifyCopiedItems([entry()], { getFileMetadataById: async () => (reads++ === 0 ? metadata() : metadata({ versionId: '2.0' })), downloadFile: async () => ({ buffer: NARRATIVE }) }))
       .toEqual(['ProposalNarrative_1000400.pdf changed during final verification']);

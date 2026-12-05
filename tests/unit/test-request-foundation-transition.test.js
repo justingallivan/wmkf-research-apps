@@ -3,7 +3,7 @@
  * open questions 4 and 7): lib/services/test-requests/foundation-transition.js.
  */
 import {
-  PROJECTION_EXCLUSIONS, captureFoundationBaseline, evaluateFoundationTransition, readFoundationAccount, recheckFoundationTransition,
+  FOUNDATION_BASELINE_V2_KIND, PROJECTION_EXCLUSIONS, captureFoundationBaseline, evaluateFoundationTransition, readFoundationAccount, recheckFoundationTransition,
   sameFoundationBaseline,
 } from '../../lib/services/test-requests/foundation-transition.js';
 import { assertLedgerReceipt } from '../../lib/services/test-requests/run-ledger.js';
@@ -459,5 +459,74 @@ describe('recheckFoundationTransition', () => {
     const two = [...resources(baseline()), { step: 'fence_source', resourceKind: 'foundation_transition', plannedIdentity: baseline() }];
     const doubled = await recheckFoundationTransition({ client: client(account()), organizationId: ORG_ID, resources: two, verifiedAt: VERIFIED });
     expect(doubled.outcome).toBeNull();
+  });
+});
+
+describe('baseline version 2: a generated GoVerify link may be replaced (2026-12-04)', () => {
+  // The GOverify_<hex>.pdf shape, in a new folder per refresh (Production, 2026-11-14 and 2026-12-04); made-up IDs.
+  const hexLink = (id) => `https://appriver3651007194.sharepoint.com/sites/akoyaGO/akoya_goverify/GOverify_${id.toUpperCase()}/GOverify_${id}.pdf`;
+  const OLD_HEX_PDF = hexLink('1111aaaa2222bbbb3333cccc4444dddd');
+  const NEW_SHAPE_PDF = hexLink('5555eeee6666ffff7777aaaa8888bbbb');
+  const v2 = (before = account()) => captureFoundationBaseline(before, CONTACTS, CAPTURED, { kind: FOUNDATION_BASELINE_V2_KIND });
+  const evaluateV2 = (before, after) => evaluateFoundationTransition(v2(before), after, CONTACTS, { verifiedAt: VERIFIED });
+
+  test('the receipt records version 2 and the ledger accepts it', () => {
+    expect(v2()).toMatchObject({ kind: 'foundation_transition_v2' });
+    expect(() => assertLedgerReceipt(v2())).not.toThrow();
+    expect(() => captureFoundationBaseline(account(), CONTACTS, CAPTURED, { kind: 'foundation_transition_v9' })).toThrow(/version/);
+  });
+
+  test("today's refresh passes: a generated link in one folder replaced by one in a new folder, with the trigger moved", () => {
+    const result = evaluateV2(account({ akoya_goverifypdfurl: OLD_HEX_PDF }), refreshed({ akoya_goverifypdfurl: NEW_SHAPE_PDF }));
+    expect(result).toEqual({ failures: [], outcome: 'refreshed' });
+    // A dated link replaced by a hex one passes too.
+    expect(evaluateV2(account({ akoya_goverifypdfurl: GOVERIFY_PDF }), refreshed({ akoya_goverifypdfurl: NEW_SHAPE_PDF })).failures).toEqual([]);
+    // The same change against a version 1 baseline still fails, as it did on the live run.
+    expect(evaluateFoundationTransition(captureFoundationBaseline(account({ akoya_goverifypdfurl: GOVERIFY_PDF }), CONTACTS, CAPTURED),
+      refreshed({ akoya_goverifypdfurl: NEW_SHAPE_PDF }), CONTACTS, { verifiedAt: VERIFIED }).failures)
+      .toContain('Foundation account protected columns changed during the run');
+  });
+
+  test('a first generated link passes only when the trigger moved in the run window', () => {
+    expect(evaluateV2(account(), refreshed({ akoya_goverifypdfurl: NEW_SHAPE_PDF })).failures).toEqual([]);
+    expect(evaluateV2(account(), account({ akoya_goverifypdfurl: NEW_SHAPE_PDF })).failures)
+      .toContain('Foundation account protected columns changed during the run');
+  });
+
+  test.each([
+    ['cleared', null],
+    ['another host', NEW_SHAPE_PDF.replace('appriver3651007194', 'elsewhere')],
+    ['a different path', NEW_SHAPE_PDF.replace('/akoya_goverify/', '/other/')],
+    ['a query string', `${NEW_SHAPE_PDF}?x=1`],
+    ['a fragment', `${NEW_SHAPE_PDF}#p1`],
+    ['plain http', NEW_SHAPE_PDF.replace('https:', 'http:')],
+  ])('a generated link changed to %s fails', (_label, value) => {
+    expect(evaluateV2(account({ akoya_goverifypdfurl: GOVERIFY_PDF }), refreshed({ akoya_goverifypdfurl: value })).failures)
+      .toContain('Foundation account protected columns changed during the run');
+  });
+
+  test('a generated link in any folder passes; a typed value that imitates the internal token fails', () => {
+    const before = account({ akoya_goverifypdfurl: OLD_HEX_PDF });
+    expect(evaluateV2(before, refreshed({ akoya_goverifypdfurl: hexLink('0000000000000000000000000000aaaa') })).failures).toEqual([]);
+    for (const literal of ['generated', JSON.stringify(['generated']), '["generated"]']) {
+      expect(evaluateV2(before, refreshed({ akoya_goverifypdfurl: literal })).failures).toContain('Foundation account protected columns changed during the run');
+    }
+  });
+
+  test('a first timestamped link must date inside the run window; a stale or impossible date fails', () => {
+    const dated = (stamp) => `https://appriver3651007194.sharepoint.com/sites/akoyaGO/akoya_goverify/GOverify_847325CFE3C0F111AAAF000D3A361C1F/GOverifyUpdate_${stamp}.pdf`;
+    expect(evaluateV2(account(), refreshed({ akoya_goverifypdfurl: dated('20260928180115945') })).failures).toEqual([]);
+    expect(evaluateV2(account(), refreshed({ akoya_goverifypdfurl: dated('20250928180115945') })).failures).toContain('Foundation account protected columns changed during the run');
+    expect(evaluateV2(account(), refreshed({ akoya_goverifypdfurl: dated('20261399180115945') })).failures).toContain('Foundation account protected columns changed during the run');
+  });
+
+  test('any other protected column changing still fails, refresh or not', () => {
+    expect(evaluateV2(account({ akoya_goverifypdfurl: GOVERIFY_PDF }), refreshed({ akoya_goverifypdfurl: NEW_SHAPE_PDF, telephone1: '555-0199' })).failures)
+      .toContain('Foundation account protected columns changed during the run');
+  });
+
+  test('a repeated capture reproduces a version 2 baseline, and a version 1 baseline never equals a version 2 one', () => {
+    expect(sameFoundationBaseline(v2(), captureFoundationBaseline(account(), CONTACTS, VERIFIED, { kind: FOUNDATION_BASELINE_V2_KIND }))).toBe(true);
+    expect(sameFoundationBaseline(baseline(), v2())).toBe(false);
   });
 });

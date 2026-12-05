@@ -196,3 +196,17 @@ test('failures carry codes: unknown outcome and pending readback are check-again
   f.journal.dispatch.mockResolvedValue(null);
   await expect(finalizeReadiness({ ...f, confirm: true })).rejects.toMatchObject({ code: 'readiness_refused' });
 });
+test('a byte-exact copy may carry a moved eTag (SharePoint image processing); a package copy may not', async () => {
+  const f=fixture();const copy=f.resources[0].copy;
+  const served=await f.graph.getFileMetadataById(copy.destinationDriveId,copy.item.id);
+  f.graph.getFileMetadataById=jest.fn(async()=>({...served,eTag:'"bumped"'}));
+  copy.source.mimeType='image/png';
+  expect(await verifyPreparedCopyBytes(f.graph,[{status:'verified',...copy}])).toEqual([]);
+  copy.source.mimeType='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';copy.attestedDigest=copy.source.contentHash;
+  expect(await verifyPreparedCopyBytes(f.graph,[{status:'verified',...copy}])).toHaveLength(1);
+  copy.source.mimeType='image/png';delete copy.attestedDigest;let reads=0;
+  f.graph.getFileMetadataById=jest.fn(async()=>({...served,eTag:reads++===0?'"bumped"':'"bumped-again"'}));
+  expect(await verifyPreparedCopyBytes(f.graph,[{status:'verified',...copy}])).toHaveLength(1);
+  f.graph.getFileMetadataById=jest.fn(async()=>({...served,eTag:'"bumped"',versionId:'2.0'}));
+  expect(await verifyPreparedCopyBytes(f.graph,[{status:'verified',...copy}])).toHaveLength(1);
+});

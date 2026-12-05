@@ -584,6 +584,9 @@ describeIf('test_request_runs ledger (live Postgres proof)', () => {
     expect(await ok({ kind: 'foundation_transition', primaryContactId: null, liaisonContactId: guid })).toBe(true);
     expect(await ok({ kind: 'foundation_transition', primaryContactId: guid, liaisonContactId: guid })).toBe(true);
     expect(await ok({ kind: 'foundation_transition', primaryContactId: null, liaisonContactId: guid, piContactId: crypto.randomUUID() })).toBe(true);
+    // Baseline version 2 (2026-12-04) is a new kind value under the same grammar.
+    expect(await ok({ kind: 'foundation_transition_v2', primaryContactId: null, liaisonContactId: guid, piContactId: crypto.randomUUID(),
+      foundationProjectionSha256: 'a'.repeat(64), count: 30, capturedAt: new Date().toISOString() })).toBe(true);
     expect(await ok({ piContactId: 'x' })).toBe(false);
     expect(await ok({ primaryContactId: 'not-a-guid' })).toBe(false);
     expect(await ok({ liaisonContactId: null })).toBe(false);
