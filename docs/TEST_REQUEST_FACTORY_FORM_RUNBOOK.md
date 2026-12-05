@@ -362,7 +362,7 @@ ledger schema change or form bypass is added. Use the same private evidence for
 later CLI rechecks/finalization/recovery. The form supplies no evidence and may
 still refuse a replaced-PDF run. All other isolation checks remain unchanged.
 
-**[Built 2026-12-04 on `claude/factory-verify-fixes`; not merged]** Runs
+**[Built 2026-12-04; merged 2026-12-04 (`c658521ae`), deployed; not yet proven live]** Runs
 reserved after this change record a version 2 Foundation baseline, which
 accepts the vendor's GoVerify refresh replacing one generated PDF link with
 another without prior-link evidence (each refresh writes a new

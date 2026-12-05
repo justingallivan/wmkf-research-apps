@@ -237,7 +237,7 @@ the B4 plan forbids pointing that runner at them (cast plan, *Order* 6, §6).
   The baseline is never changed and neither URL enters the ledger. All other
   account, contact, result and rollup checks remain mandatory. The admin form
   supplies no such evidence, so its recheck may still refuse these replacements.
-  **[Built 2026-12-04 on `claude/factory-verify-fixes`; not merged]** Baseline
+  **[Built 2026-12-04; merged 2026-12-04 (`c658521ae`), deployed; not yet proven live]** Baseline
   version 2: every new run journals the same resource with `kind`
   `foundation_transition_v2` (no schema change; the receipt grammar accepts it).
   Its projection digest reads the GoVerify PDF link as "generated" (any link in
