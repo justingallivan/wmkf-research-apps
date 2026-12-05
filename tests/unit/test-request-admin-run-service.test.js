@@ -2139,7 +2139,7 @@ describe('Program Director picker (owner, 2026-12-04)', () => {
     const deps = pdDeps();
     const h = harness({ deployment: 'production', deps });
     await h.confirm({ programDirectorId: ANN.toUpperCase() });
-    expect(deps.listProgramDirectors).toHaveBeenLastCalledWith(expect.anything(), { grantProgramId: PROGRAM_ID });
+    expect(deps.listProgramDirectors).toHaveBeenLastCalledWith(expect.anything(), { grantProgramId: PROGRAM_ID, systemUserId: ANN });
     expect(deps.assertProgramDirectorEnabled).toHaveBeenCalledWith(expect.anything(), ANN);
     expect(h.spies.resolveProgramDirector).not.toHaveBeenCalled();
     const manifest = JSON.parse(h.blobs.objects.get(runPathname('production', ids(h.actorId).runId, 'manifest')).text);
@@ -2155,6 +2155,23 @@ describe('Program Director picker (owner, 2026-12-04)', () => {
     expect(deps.assertProgramDirectorEnabled).not.toHaveBeenCalled();
     expect(h.blobs.objects.has(runPathname('production', ids(h.actorId).runId, 'manifest'))).toBe(false);
     expect(h.ledger.rows.size).toBe(0);
+  });
+
+  test('a stalled director check refuses before anything is written', async () => {
+    const stallConfirm = jest.fn(async (_client, { systemUserId }) => (systemUserId ? new Promise(() => {}) : []));
+    const h = harness({ deployment: 'production', deps: pdDeps({ listProgramDirectors: stallConfirm }) });
+    const draftId = await h.exportDraft();
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+    try {
+      const pending = h.service.confirmRun(h.confirmArgs(draftId, { programDirectorId: ANN })).catch((e) => e);
+      await jest.advanceTimersByTimeAsync(11_000);
+      const error = await pending;
+      expect(error.code).toBe('factory_director_unavailable');
+      expect(h.blobs.objects.has(runPathname('production', ids(h.actorId).runId, 'bundle'))).toBe(false);
+      expect(h.ledger.rows.size).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test('a disabled director is refused', async () => {

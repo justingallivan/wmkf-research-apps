@@ -672,6 +672,13 @@ describe('listProgramDirectors (owner, 2026-12-04)', () => {
     expect(fetchXml).toContain('<condition attribute="wmkf_programdirector" operator="not-null"/>');
   });
 
+  test('a one-person check adds that person to the read', async () => {
+    const client = clientFor([{ _wmkf_programdirector_value: ANN }]);
+    expect(await listProgramDirectors(client, { grantProgramId: PROGRAM, systemUserId: ANN })).toEqual([{ systemuserid: ANN, fullname: 'Ann' }]);
+    expect(decodeURIComponent(client.get.mock.calls[0][0])).toContain(`<condition attribute="wmkf_programdirector" operator="eq" value="${ANN}"/>`);
+    await expect(listProgramDirectors(client, { grantProgramId: PROGRAM, systemUserId: "x' or 1" })).rejects.toThrow('not a GUID');
+  });
+
   test('more than 50 directors are named in batches', async () => {
     const many = Array.from({ length: 51 }, (_, i) => `d0000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
     const client = clientFor([...many, ANN].map((id) => ({ _wmkf_programdirector_value: id })), [user(ANN, 'Ann')]);

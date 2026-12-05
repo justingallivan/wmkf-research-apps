@@ -362,6 +362,25 @@ describe('confirm', () => {
     expect(server.bodies('POST', BASE)[0]).toMatchObject({ cycleCode: 'J27', programDirectorId: ANN });
   });
 
+  test('the Program Director picker is locked while Confirm is in flight', async () => {
+    const ANN = 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1';
+    const server = makeServer();
+    server.on('GET', `${BASE}/${RUN_A}`, runBody(makeRun({ testLabel: 'My test' })));
+    await renderSection(server, []);
+    await lookup(server, '1001000', { status: 200, body: {
+      draftId: DRAFT_ID, summary: SUMMARY, source: { cycleCode: 'D26' }, cycles: CYCLES, defaults: { cycleCode: 'D26' },
+      preparedFixtureBlocker: null, programDirectors: [{ id: ANN, name: 'Ann Director' }],
+    } });
+    await screen.findByLabelText('Test label');
+    fillConfirm();
+    let release;
+    server.on('POST', BASE, () => new Promise((resolve) => { release = () => resolve(reserved()); }));
+    fireEvent.click(confirmButton());
+    await waitFor(() => expect(screen.getByLabelText('Program Director').disabled).toBe(true));
+    release();
+    await screen.findByRole('heading', { name: 'My test' });
+  });
+
   test('a retry the server says kept a different Program Director is named', async () => {
     const server = makeServer();
     server.on('GET', `${BASE}/${RUN_A}`, runBody(makeRun({ testLabel: 'My test' })));

@@ -393,7 +393,7 @@ export default function TestRequestFactoryIntake({
                 <div className="lg:col-span-2">
                   <label className="block text-sm font-semibold text-gray-800">
                     Program Director
-                    <select value={chosenDirectorId} onChange={(event) => update('programDirectorId', event.target.value)} aria-describedby="factory-director-hint" className={INPUT}>
+                    <select value={chosenDirectorId} onChange={(event) => update('programDirectorId', event.target.value)} disabled={confirming} aria-describedby="factory-director-hint" className={INPUT}>
                       <option value="">You</option>
                       {directorOptions.map((director) => (
                         <option key={director.id} value={director.id}>{director.name}</option>
