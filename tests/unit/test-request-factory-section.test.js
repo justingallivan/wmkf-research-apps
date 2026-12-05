@@ -374,6 +374,19 @@ describe('confirm', () => {
     expect(await screen.findByText(/reserved by an earlier attempt with a different Program Director/)).toBeTruthy();
   });
 
+  test('a retry whose director could not be checked says so without sending the admin to Create another', async () => {
+    const server = makeServer();
+    server.on('GET', `${BASE}/${RUN_A}`, runBody(makeRun({ testLabel: 'My test' })));
+    await renderSection(server, []);
+    await lookup(server);
+    await screen.findByLabelText('Test label');
+    fillConfirm();
+    server.on('POST', BASE, { status: 200, body: { ...reserved().body, created: false, directorUnverified: true } });
+    fireEvent.click(confirmButton());
+    expect(await screen.findByText(/Its Program Director could not be checked just now/)).toBeTruthy();
+    expect(screen.queryByText(/with a different Program Director/)).toBeNull();
+  });
+
   test('no Program Director list (sandbox) shows no picker and sends no director', async () => {
     const server = makeServer();
     server.on('GET', `${BASE}/${RUN_A}`, runBody(makeRun({ testLabel: 'My test' })));

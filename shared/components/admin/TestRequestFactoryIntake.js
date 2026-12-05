@@ -239,7 +239,8 @@ export default function TestRequestFactoryIntake({
       const leftOut = Array.isArray(reply.intakeFieldsLeftOut) ? reply.intakeFieldsLeftOut.filter((name) => typeof name === 'string') : [];
       const reviewersMissing = Number.isInteger(reply.castReviewersMissing) && reply.castReviewersMissing > 0 ? reply.castReviewersMissing : 0;
       const directorDiffers = reply.created === false && reply.directorDiffers === true;
-      setReserved({ run: reply.run, differs, directorDiffers, selected: selected !== false, leftOut, reviewersMissing });
+      const directorUnverified = reply.created === false && !directorDiffers && reply.directorUnverified === true;
+      setReserved({ run: reply.run, differs, directorDiffers, directorUnverified, selected: selected !== false, leftOut, reviewersMissing });
     } catch (error) {
       if (mountedRef.current && error?.name !== 'AbortError') setConfirmError(messageFor(error));
     } finally {
@@ -280,6 +281,9 @@ export default function TestRequestFactoryIntake({
           ) : null}
           {reserved.directorDiffers ? (
             <p className="mt-1 font-semibold">This run was already reserved by an earlier attempt with a different Program Director, and it keeps that one. To use the Program Director you chose, choose Create another.</p>
+          ) : null}
+          {reserved.directorUnverified ? (
+            <p className="mt-1">This run was already reserved by an earlier attempt. Its Program Director could not be checked just now; the run panel will show it once the test Request is created.</p>
           ) : null}
           {reserved.leftOut?.length ? (
             <p className="mt-1">{`The clone will not carry these fields from the source, because this environment cannot take them: ${reserved.leftOut.join(', ')}.`}</p>

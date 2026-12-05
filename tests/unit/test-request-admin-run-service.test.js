@@ -2189,6 +2189,20 @@ describe('Program Director picker (owner, 2026-12-04)', () => {
     expect(replay).not.toHaveProperty('directorDiffers');
   });
 
+  test('a same-key retry whose director cannot be compared is recovered as unverified, never as different', async () => {
+    const h = harness({ deployment: 'production', deps: pdDeps() });
+    await h.confirm();
+    h.spies.resolveProgramDirector.mockRejectedValueOnce(new Error('dataverse down'));
+    const failedLookup = await h.confirm();
+    expect(failedLookup.created).toBe(false);
+    expect(failedLookup).toMatchObject({ directorUnverified: true });
+    expect(failedLookup).not.toHaveProperty('directorDiffers');
+    h.blobs.objects.delete(runPathname('production', ids(h.actorId).runId, 'manifest'));
+    const unreadable = await h.confirm();
+    expect(unreadable).toMatchObject({ created: false, directorUnverified: true });
+    expect(unreadable).not.toHaveProperty('directorDiffers');
+  });
+
   test('a slow director list read gives up and still returns the saved draft', async () => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
     try {
