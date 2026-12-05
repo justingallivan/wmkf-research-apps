@@ -2172,6 +2172,47 @@ describe('Program Director picker (owner, 2026-12-04)', () => {
     expect(await code(prod.confirm({ programDirectorId: 'nope' }))).toBe('factory_invalid_input');
   });
 
+  test('a same-key retry naming a different director keeps the stored one and says so', async () => {
+    const h = harness({ deployment: 'production', deps: pdDeps() });
+    await h.confirm({ programDirectorId: ANN });
+    const replay = await h.confirm({ programDirectorId: OTHER });
+    expect(replay.created).toBe(false);
+    expect(replay.directorDiffers).toBe(true);
+    // Back to "You": the signed-in user (PD_ID) is not the stored director either.
+    expect((await h.confirm()).directorDiffers).toBe(true);
+    expect((await h.confirm({ programDirectorId: ANN })).directorDiffers).toBeUndefined();
+  });
+
+  test('a same-key retry with the same signed-in director has no note', async () => {
+    const h = harness({ deployment: 'production', deps: pdDeps() });
+    await h.confirm();
+    const replay = await h.confirm();
+    expect(replay.created).toBe(false);
+    expect(replay).not.toHaveProperty('directorDiffers');
+  });
+
+  test('a slow director list read gives up and still returns the saved draft', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+    try {
+      const h = harness({ deployment: 'production', deps: pdDeps({ listCycleProgramDirectors: jest.fn(() => new Promise(() => {})) }) });
+      const pending = h.service.exportSource({ profileId: PROFILE, sourceRequestNumber: '9000001' });
+      await jest.advanceTimersByTimeAsync(25_000);
+      const draft = await pending;
+      expect(draft.draftId).toBeTruthy();
+      expect(draft.programDirectors).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('with too little route time left the director list is skipped', async () => {
+    const deps = pdDeps();
+    const h = harness({ deployment: 'production', deps });
+    const draft = await h.service.exportSource({ profileId: PROFILE, sourceRequestNumber: '9000001', deadlineAt: h.clock.t + 5_000 });
+    expect(draft.programDirectors).toBeNull();
+    expect(deps.listCycleProgramDirectors).not.toHaveBeenCalled();
+  });
+
   test('no choice keeps the signed-in user', async () => {
     const deps = pdDeps();
     const h = harness({ deployment: 'production', deps });

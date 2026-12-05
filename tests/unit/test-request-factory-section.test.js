@@ -365,6 +365,18 @@ describe('confirm', () => {
     expect(server.bodies('POST', BASE)[0]).toMatchObject({ cycleCode: 'D26', programDirectorId: ANN });
   });
 
+  test('a retry the server says kept a different Program Director is named', async () => {
+    const server = makeServer();
+    server.on('GET', `${BASE}/${RUN_A}`, runBody(makeRun({ testLabel: 'My test' })));
+    await renderSection(server, []);
+    await lookup(server);
+    await screen.findByLabelText('Test label');
+    fillConfirm();
+    server.on('POST', BASE, { status: 200, body: { ...reserved().body, created: false, directorDiffers: true } });
+    fireEvent.click(confirmButton());
+    expect(await screen.findByText(/reserved by an earlier attempt with a different Program Director/)).toBeTruthy();
+  });
+
   test('no Program Director list (sandbox) shows no picker and sends no director', async () => {
     const server = makeServer();
     server.on('GET', `${BASE}/${RUN_A}`, runBody(makeRun({ testLabel: 'My test' })));

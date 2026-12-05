@@ -689,6 +689,21 @@ describe('listCycleProgramDirectors (owner, 2026-12-04)', () => {
     expect(decodeURIComponent(client.get.mock.calls[0][0])).toContain(`_wmkf_grantcycle_value eq ${J27}`);
   });
 
+  test('more than 50 directors in the program are read in batches, and an eligible one still shows', async () => {
+    const many = Array.from({ length: 51 }, (_, i) => `d0000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    const groups = [...many.map((id) => ({ _wmkf_grantcycle_value: J27, _wmkf_programdirector_value: id })),
+      { _wmkf_grantcycle_value: D26, _wmkf_programdirector_value: ANN }];
+    const client = { get: jest.fn(async (requestPath) => {
+      if (requestPath.startsWith('/akoya_requests?')) return ok({ value: groups });
+      if (requestPath.startsWith('/systemusers?')) {
+        return ok({ value: decodeURIComponent(requestPath).includes(ANN) ? [user(ANN, 'Ann')] : [] });
+      }
+      return ok({ value: [{ wmkf_grantcycleid: D26, wmkf_cyclecode: 'D26' }, { wmkf_grantcycleid: J27, wmkf_cyclecode: 'J27' }] });
+    }) };
+    expect(await listCycleProgramDirectors(client, { grantProgramId: PROGRAM })).toEqual({ D26: [{ systemuserid: ANN, fullname: 'Ann' }] });
+    expect(client.get.mock.calls.filter(([url]) => url.startsWith('/systemusers?'))).toHaveLength(2);
+  });
+
   test('no groups reads nothing more; a failed read or a bad id throws', async () => {
     const empty = clientFor([]);
     expect(await listCycleProgramDirectors(empty, { grantProgramId: PROGRAM })).toEqual({});

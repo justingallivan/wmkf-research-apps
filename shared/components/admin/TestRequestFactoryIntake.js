@@ -239,7 +239,8 @@ export default function TestRequestFactoryIntake({
       const selected = onReserved ? onReserved(reply.run, token) : true;
       const leftOut = Array.isArray(reply.intakeFieldsLeftOut) ? reply.intakeFieldsLeftOut.filter((name) => typeof name === 'string') : [];
       const reviewersMissing = Number.isInteger(reply.castReviewersMissing) && reply.castReviewersMissing > 0 ? reply.castReviewersMissing : 0;
-      setReserved({ run: reply.run, differs, selected: selected !== false, leftOut, reviewersMissing });
+      const directorDiffers = reply.created === false && reply.directorDiffers === true;
+      setReserved({ run: reply.run, differs, directorDiffers, selected: selected !== false, leftOut, reviewersMissing });
     } catch (error) {
       if (mountedRef.current && error?.name !== 'AbortError') setConfirmError(messageFor(error));
     } finally {
@@ -277,6 +278,9 @@ export default function TestRequestFactoryIntake({
           {!reserved.selected ? <p className="mt-1">Select it in the run list to start it.</p> : null}
           {mismatch ? (
             <p className="mt-1 font-semibold">This run was already reserved by an earlier attempt, with the values shown here, not the ones you just entered. To use different values, choose Create another.</p>
+          ) : null}
+          {reserved.directorDiffers ? (
+            <p className="mt-1 font-semibold">This run was already reserved by an earlier attempt with a different Program Director, and it keeps that one. To use the Program Director you chose, choose Create another.</p>
           ) : null}
           {reserved.leftOut?.length ? (
             <p className="mt-1">{`The clone will not carry these fields from the source, because this environment cannot take them: ${reserved.leftOut.join(', ')}.`}</p>
