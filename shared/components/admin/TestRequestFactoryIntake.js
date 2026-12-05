@@ -188,12 +188,11 @@ export default function TestRequestFactoryIntake({
   // Cycles the server can resolve: a row with no Board date is refused at Confirm, so it is not offered.
   const cycleOptions = Array.isArray(draft?.cycles) ? draft.cycles.filter((cycle) => cycle.boardDate) : [];
   const chosenCycle = cycleOptions.find((cycle) => cycle.cycleCode === form.cycleCode) || null;
-  // Production only (owner, 2026-12-04): the Program Directors on the chosen
-  // cycle's real Research requests; '' is the signed-in user. A choice not on
-  // the newly chosen cycle's list falls back to the signed-in user.
+  // Production only (owner, 2026-12-04): the Program Directors on real
+  // Research requests, one list for every cycle; '' is the signed-in user.
   const offersDirector = Boolean(draft) && Object.hasOwn(draft, 'programDirectors');
-  const directorOptions = offersDirector && chosenCycle && Array.isArray(draft.programDirectors?.[chosenCycle.cycleCode])
-    ? draft.programDirectors[chosenCycle.cycleCode].filter((d) => typeof d?.id === 'string' && typeof d?.name === 'string')
+  const directorOptions = offersDirector && Array.isArray(draft.programDirectors)
+    ? draft.programDirectors.filter((d) => typeof d?.id === 'string' && typeof d?.name === 'string')
     : [];
   const chosenDirectorId = directorOptions.some((d) => d.id === form.programDirectorId) ? form.programDirectorId : '';
   const lookupPrimary = !draft && !hasSelection;
@@ -400,9 +399,7 @@ export default function TestRequestFactoryIntake({
                   <p id="factory-director-hint" className="mt-1 text-sm text-gray-600">
                     {draft.programDirectors === null
                       ? 'The Program Director list could not be read, so the test Request names you. Look up the source again to retry.'
-                      : chosenCycle && !directorOptions.length
-                        ? `No Research request in ${chosenCycle.cycleCode} names a Program Director yet, so the test Request names you.`
-                        : "Program Directors on this cycle's Research requests."}
+                      : 'Program Directors on Research requests. The test Request names the one you choose.'}
                   </p>
                 </div>
               ) : null}
