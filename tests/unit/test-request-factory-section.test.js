@@ -402,7 +402,7 @@ describe('confirm', () => {
     fillConfirm();
     server.on('POST', BASE, { status: 200, body: { ...reserved().body, created: false, directorUnverified: true } });
     fireEvent.click(confirmButton());
-    expect(await screen.findByText(/Its Program Director could not be checked just now/)).toBeTruthy();
+    expect(await screen.findByText(/could not be checked just now. Once the test Request is created, open it in the Workbench/)).toBeTruthy();
     expect(screen.queryByText(/with a different Program Director/)).toBeNull();
   });
 

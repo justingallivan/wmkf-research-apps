@@ -283,7 +283,7 @@ export default function TestRequestFactoryIntake({
             <p className="mt-1 font-semibold">This run was already reserved by an earlier attempt with a different Program Director, and it keeps that one. To use the Program Director you chose, choose Create another.</p>
           ) : null}
           {reserved.directorUnverified ? (
-            <p className="mt-1">This run was already reserved by an earlier attempt. Its Program Director could not be checked just now; the run panel will show it once the test Request is created.</p>
+            <p className="mt-1">This run was already reserved by an earlier attempt. Its Program Director could not be checked just now. Once the test Request is created, open it in the Workbench to see which Program Director it names.</p>
           ) : null}
           {reserved.leftOut?.length ? (
             <p className="mt-1">{`The clone will not carry these fields from the source, because this environment cannot take them: ${reserved.leftOut.join(', ')}.`}</p>

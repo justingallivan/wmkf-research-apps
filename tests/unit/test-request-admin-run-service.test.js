@@ -2112,7 +2112,6 @@ describe('Program Director picker (owner, 2026-12-04)', () => {
   const pdDeps = (extra = {}) => ({
     getActiveGrantProgram: jest.fn(async () => ({ grantprogramid: PROGRAM_ID })),
     listProgramDirectors: jest.fn(async () => [{ systemuserid: ANN, fullname: 'Ann Director' }]),
-    assertProgramDirectorEnabled: jest.fn(async (_client, id) => ({ systemuserid: id, fullname: 'Ann Director' })),
     ...extra,
   });
 
@@ -2140,7 +2139,7 @@ describe('Program Director picker (owner, 2026-12-04)', () => {
     const h = harness({ deployment: 'production', deps });
     await h.confirm({ programDirectorId: ANN.toUpperCase() });
     expect(deps.listProgramDirectors).toHaveBeenLastCalledWith(expect.anything(), { grantProgramId: PROGRAM_ID, systemUserId: ANN });
-    expect(deps.assertProgramDirectorEnabled).toHaveBeenCalledWith(expect.anything(), ANN);
+    expect(deps.listProgramDirectors).toHaveBeenCalledTimes(2); // the lookup's list, then Confirm's one-person check; nothing else
     expect(h.spies.resolveProgramDirector).not.toHaveBeenCalled();
     const manifest = JSON.parse(h.blobs.objects.get(runPathname('production', ids(h.actorId).runId, 'manifest')).text);
     expect(manifest.values.programDirectorId).toBe(ANN);
@@ -2152,7 +2151,6 @@ describe('Program Director picker (owner, 2026-12-04)', () => {
     const error = await h.confirm({ programDirectorId: OTHER }).catch((e) => e);
     expect(error.code).toBe('factory_invalid_input');
     expect(error.message).toContain('not a Program Director on a Research request');
-    expect(deps.assertProgramDirectorEnabled).not.toHaveBeenCalled();
     expect(h.blobs.objects.has(runPathname('production', ids(h.actorId).runId, 'manifest'))).toBe(false);
     expect(h.ledger.rows.size).toBe(0);
   });
@@ -2174,9 +2172,9 @@ describe('Program Director picker (owner, 2026-12-04)', () => {
     }
   });
 
-  test('a disabled director is refused', async () => {
-    const h = harness({ deployment: 'production', deps: pdDeps({ assertProgramDirectorEnabled: jest.fn(async () => { throw new Error('not enabled'); }) }) });
-    await expect(h.confirm({ programDirectorId: ANN })).rejects.toThrow('not enabled');
+  test('a director the one-person check does not return (disabled, or no real Research request) is refused', async () => {
+    const h = harness({ deployment: 'production', deps: pdDeps({ listProgramDirectors: jest.fn(async () => []) }) });
+    expect(await code(h.confirm({ programDirectorId: ANN }))).toBe('factory_invalid_input');
     expect(h.ledger.rows.size).toBe(0);
   });
 
@@ -2264,6 +2262,6 @@ describe('Program Director picker (owner, 2026-12-04)', () => {
     const h = harness({ deployment: 'production', deps });
     await h.confirm();
     expect(h.spies.resolveProgramDirector).toHaveBeenCalledWith(expect.anything(), 'pd@wmkeck.org');
-    expect(deps.assertProgramDirectorEnabled).not.toHaveBeenCalled();
+    expect(deps.listProgramDirectors).toHaveBeenCalledTimes(1); // the lookup's list only
   });
 });
