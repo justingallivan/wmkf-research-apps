@@ -2105,3 +2105,184 @@ test('prepared-package refusal is a preview blocker and typed 409, with no run r
   await expect(h.service.confirmRun(h.confirmArgs(draft.draftId,{cycleCode:'J27'}))).rejects.toMatchObject({httpStatus:409,code:'factory_prepared_package_incomplete'});
   expect(h.ledger.rows.size).toBe(0);
 });
+
+describe('Program Director picker (owner, 2026-12-04)', () => {
+  const ANN = 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1';
+  const OTHER = 'b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2';
+  const pdDeps = (extra = {}) => ({
+    getActiveGrantProgram: jest.fn(async () => ({ grantprogramid: PROGRAM_ID })),
+    listProgramDirectors: jest.fn(async () => [{ systemuserid: ANN, fullname: 'Ann Director' }]),
+    ...extra,
+  });
+
+  test('a production draft offers the directors as names and ids', async () => {
+    const h = harness({ deployment: 'production', deps: pdDeps() });
+    const draft = await h.service.exportSource({ profileId: PROFILE, sourceRequestNumber: '9000001' });
+    expect(draft.programDirectors).toEqual([{ id: ANN, name: 'Ann Director' }]);
+  });
+
+  test('a failed list read leaves the draft usable with no list', async () => {
+    const h = harness({ deployment: 'production', deps: pdDeps({ listProgramDirectors: jest.fn(async () => { throw new Error('down'); }) }) });
+    const draft = await h.service.exportSource({ profileId: PROFILE, sourceRequestNumber: '9000001' });
+    expect(draft).toHaveProperty('programDirectors', null);
+    expect(draft.draftId).toBeTruthy();
+  });
+
+  test('a sandbox draft has no director list', async () => {
+    const h = harness({ deployment: 'preview', deps: pdDeps() });
+    const draft = await h.service.exportSource({ profileId: PROFILE, sourceRequestNumber: '9000001' });
+    expect(draft).not.toHaveProperty('programDirectors');
+  });
+
+  test('a chosen director on the list is re-read at Confirm and written to the manifest', async () => {
+    const deps = pdDeps();
+    const h = harness({ deployment: 'production', deps });
+    await h.confirm({ programDirectorId: ANN.toUpperCase() });
+    expect(deps.listProgramDirectors).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ grantProgramId: PROGRAM_ID, systemUserId: ANN }));
+    expect(deps.listProgramDirectors).toHaveBeenCalledTimes(2); // the lookup's list, then Confirm's one-person check; nothing else
+    expect(h.spies.resolveProgramDirector).not.toHaveBeenCalled();
+    const manifest = JSON.parse(h.blobs.objects.get(runPathname('production', ids(h.actorId).runId, 'manifest')).text);
+    expect(manifest.values.programDirectorId).toBe(ANN);
+  });
+
+  test('a director not on the list is refused before anything is written', async () => {
+    const deps = pdDeps();
+    const h = harness({ deployment: 'production', deps });
+    const error = await h.confirm({ programDirectorId: OTHER }).catch((e) => e);
+    expect(error.code).toBe('factory_invalid_input');
+    expect(error.message).toContain('not a Program Director on a Research request');
+    expect(h.blobs.objects.has(runPathname('production', ids(h.actorId).runId, 'manifest'))).toBe(false);
+    expect(h.ledger.rows.size).toBe(0);
+  });
+
+  test('a stalled director check refuses before anything is written', async () => {
+    const stallConfirm = jest.fn(async (_client, { systemUserId }) => (systemUserId ? new Promise(() => {}) : []));
+    const h = harness({ deployment: 'production', deps: pdDeps({ listProgramDirectors: stallConfirm }) });
+    const draftId = await h.exportDraft();
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+    try {
+      const pending = h.service.confirmRun(h.confirmArgs(draftId, { programDirectorId: ANN })).catch((e) => e);
+      await jest.advanceTimersByTimeAsync(11_000);
+      const error = await pending;
+      expect(error.code).toBe('factory_director_unavailable');
+      expect(h.blobs.objects.has(runPathname('production', ids(h.actorId).runId, 'bundle'))).toBe(false);
+      expect(h.ledger.rows.size).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a director the one-person check does not return (disabled, or no real Research request) is refused', async () => {
+    const h = harness({ deployment: 'production', deps: pdDeps({ listProgramDirectors: jest.fn(async () => []) }) });
+    expect(await code(h.confirm({ programDirectorId: ANN }))).toBe('factory_invalid_input');
+    expect(h.ledger.rows.size).toBe(0);
+  });
+
+  test('a director choice is refused in the sandbox and when it is not a GUID', async () => {
+    const sandbox = harness({ deployment: 'preview', deps: pdDeps() });
+    expect(await code(sandbox.confirm({ programDirectorId: ANN }))).toBe('factory_invalid_input');
+    const prod = harness({ deployment: 'production', deps: pdDeps() });
+    expect(await code(prod.confirm({ programDirectorId: 'nope' }))).toBe('factory_invalid_input');
+  });
+
+  test('a same-key retry naming a different director keeps the stored one and says so', async () => {
+    const h = harness({ deployment: 'production', deps: pdDeps() });
+    await h.confirm({ programDirectorId: ANN });
+    const replay = await h.confirm({ programDirectorId: OTHER });
+    expect(replay.created).toBe(false);
+    expect(replay.directorDiffers).toBe(true);
+    // Back to "You": the signed-in user (PD_ID) is not the stored director either.
+    expect((await h.confirm()).directorDiffers).toBe(true);
+    expect((await h.confirm({ programDirectorId: ANN })).directorDiffers).toBeUndefined();
+  });
+
+  test('a same-key retry with the same signed-in director has no note', async () => {
+    const h = harness({ deployment: 'production', deps: pdDeps() });
+    await h.confirm();
+    const replay = await h.confirm();
+    expect(replay.created).toBe(false);
+    expect(replay).not.toHaveProperty('directorDiffers');
+  });
+
+  test('a same-key retry whose director cannot be compared is recovered as unverified, never as different', async () => {
+    const h = harness({ deployment: 'production', deps: pdDeps() });
+    await h.confirm();
+    h.spies.resolveProgramDirector.mockRejectedValueOnce(new Error('dataverse down'));
+    const failedLookup = await h.confirm();
+    expect(failedLookup.created).toBe(false);
+    expect(failedLookup).toMatchObject({ directorUnverified: true });
+    expect(failedLookup).not.toHaveProperty('directorDiffers');
+    h.blobs.objects.delete(runPathname('production', ids(h.actorId).runId, 'manifest'));
+    const unreadable = await h.confirm();
+    expect(unreadable).toMatchObject({ created: false, directorUnverified: true });
+    expect(unreadable).not.toHaveProperty('directorDiffers');
+  });
+
+  test('a same-key retry whose director lookup stalls still returns the reserved run, unverified', async () => {
+    const h = harness({ deployment: 'production', deps: pdDeps() });
+    const first = await h.confirm();
+    const draftId = await h.exportDraft();
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+    try {
+      h.spies.resolveProgramDirector.mockImplementationOnce(() => new Promise(() => {}));
+      const pending = h.service.confirmRun(h.confirmArgs(draftId));
+      await jest.advanceTimersByTimeAsync(11_000);
+      const replay = await pending;
+      expect(replay).toMatchObject({ created: false, directorUnverified: true });
+      expect(replay.run.runId).toBe(first.run.runId);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a slow director list read gives up and still returns the saved draft', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+    try {
+      const h = harness({ deployment: 'production', deps: pdDeps({ listProgramDirectors: jest.fn(() => new Promise(() => {})) }) });
+      const pending = h.service.exportSource({ profileId: PROFILE, sourceRequestNumber: '9000001' });
+      await jest.advanceTimersByTimeAsync(25_000);
+      const draft = await pending;
+      expect(draft.draftId).toBeTruthy();
+      expect(draft.programDirectors).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a lookup released after its timeout starts no director read', async () => {
+    let releaseProgram;
+    const listProgramDirectors = jest.fn(async (_client, { signal }) => { signal?.throwIfAborted(); return []; });
+    const h = harness({ deployment: 'production', deps: pdDeps({
+      getActiveGrantProgram: jest.fn(() => new Promise((resolve) => { releaseProgram = () => resolve({ grantprogramid: PROGRAM_ID }); })),
+      listProgramDirectors,
+    }) });
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+    try {
+      const pending = h.service.exportSource({ profileId: PROFILE, sourceRequestNumber: '9000001' });
+      await jest.advanceTimersByTimeAsync(25_000);
+      expect((await pending).programDirectors).toBeNull();
+      releaseProgram();
+      await jest.advanceTimersByTimeAsync(0);
+      expect(listProgramDirectors).toHaveBeenCalledTimes(1);
+      expect(listProgramDirectors.mock.calls[0][1].signal.aborted).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('with too little route time left the director list is skipped', async () => {
+    const deps = pdDeps();
+    const h = harness({ deployment: 'production', deps });
+    const draft = await h.service.exportSource({ profileId: PROFILE, sourceRequestNumber: '9000001', deadlineAt: h.clock.t + 5_000 });
+    expect(draft.programDirectors).toBeNull();
+    expect(deps.listProgramDirectors).not.toHaveBeenCalled();
+  });
+
+  test('no choice keeps the signed-in user', async () => {
+    const deps = pdDeps();
+    const h = harness({ deployment: 'production', deps });
+    await h.confirm();
+    expect(h.spies.resolveProgramDirector).toHaveBeenCalledWith(expect.anything(), 'pd@wmkeck.org');
+    expect(deps.listProgramDirectors).toHaveBeenCalledTimes(1); // the lookup's list only
+  });
+});

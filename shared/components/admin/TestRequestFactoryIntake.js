@@ -54,7 +54,7 @@ export default function TestRequestFactoryIntake({
   const [looking, setLooking] = useState(false);
   const [lookupError, setLookupError] = useState('');
   const [draft, setDraft] = useState(null);
-  const [form, setForm] = useState({ label: '', cycleCode: '', typed: '' });
+  const [form, setForm] = useState({ label: '', cycleCode: '', typed: '', programDirectorId: '' });
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState('');
   const [reserved, setReserved] = useState(null);
@@ -128,7 +128,7 @@ export default function TestRequestFactoryIntake({
     setKeyMissing(false);
     setConfirmError('');
     setLookupError('');
-    setForm({ label: '', cycleCode: '', typed: '' });
+    setForm({ label: '', cycleCode: '', typed: '', programDirectorId: '' });
     setElapsed(0);
     setStoppedNotice('');
     setLooking(true);
@@ -151,6 +151,7 @@ export default function TestRequestFactoryIntake({
         label: `Test clone of Request ${body.summary?.requestNumber ?? trimmedNumber}`,
         cycleCode: body.defaults?.cycleCode ?? '',
         typed: '',
+        programDirectorId: '',
       });
     } catch (error) {
       if (controller.signal.aborted || seq !== lookupSeqRef.current || !mountedRef.current || error?.name === 'AbortError') return;
@@ -180,13 +181,20 @@ export default function TestRequestFactoryIntake({
     setConfirmError('');
     setLookupError('');
     setStoppedNotice('');
-    setForm({ label: '', cycleCode: '', typed: '' });
+    setForm({ label: '', cycleCode: '', typed: '', programDirectorId: '' });
   }
 
   const summary = draft?.summary || null;
   // Cycles the server can resolve: a row with no Board date is refused at Confirm, so it is not offered.
   const cycleOptions = Array.isArray(draft?.cycles) ? draft.cycles.filter((cycle) => cycle.boardDate) : [];
   const chosenCycle = cycleOptions.find((cycle) => cycle.cycleCode === form.cycleCode) || null;
+  // Production only (owner, 2026-12-04): the Program Directors on real
+  // Research requests, one list for every cycle; '' is the signed-in user.
+  const offersDirector = Boolean(draft) && Object.hasOwn(draft, 'programDirectors');
+  const directorOptions = offersDirector && Array.isArray(draft.programDirectors)
+    ? draft.programDirectors.filter((d) => typeof d?.id === 'string' && typeof d?.name === 'string')
+    : [];
+  const chosenDirectorId = directorOptions.some((d) => d.id === form.programDirectorId) ? form.programDirectorId : '';
   const lookupPrimary = !draft && !hasSelection;
   const label = form.label.trim();
   const confirmReason = (() => {
@@ -218,6 +226,7 @@ export default function TestRequestFactoryIntake({
           confirmSourceRequestNumber: form.typed,
           testLabel: label,
           cycleCode: chosenCycle.cycleCode,
+          ...(chosenDirectorId ? { programDirectorId: chosenDirectorId } : {}),
         },
         fallbackMessage: 'The run could not be reserved.',
       });
@@ -229,7 +238,9 @@ export default function TestRequestFactoryIntake({
       const selected = onReserved ? onReserved(reply.run, token) : true;
       const leftOut = Array.isArray(reply.intakeFieldsLeftOut) ? reply.intakeFieldsLeftOut.filter((name) => typeof name === 'string') : [];
       const reviewersMissing = Number.isInteger(reply.castReviewersMissing) && reply.castReviewersMissing > 0 ? reply.castReviewersMissing : 0;
-      setReserved({ run: reply.run, differs, selected: selected !== false, leftOut, reviewersMissing });
+      const directorDiffers = reply.created === false && reply.directorDiffers === true;
+      const directorUnverified = reply.created === false && !directorDiffers && reply.directorUnverified === true;
+      setReserved({ run: reply.run, differs, directorDiffers, directorUnverified, selected: selected !== false, leftOut, reviewersMissing });
     } catch (error) {
       if (mountedRef.current && error?.name !== 'AbortError') setConfirmError(messageFor(error));
     } finally {
@@ -267,6 +278,12 @@ export default function TestRequestFactoryIntake({
           {!reserved.selected ? <p className="mt-1">Select it in the run list to start it.</p> : null}
           {mismatch ? (
             <p className="mt-1 font-semibold">This run was already reserved by an earlier attempt, with the values shown here, not the ones you just entered. To use different values, choose Create another.</p>
+          ) : null}
+          {reserved.directorDiffers ? (
+            <p className="mt-1 font-semibold">This run was already reserved by an earlier attempt with a different Program Director, and it keeps that one. To use the Program Director you chose, choose Create another.</p>
+          ) : null}
+          {reserved.directorUnverified ? (
+            <p className="mt-1">This run was already reserved by an earlier attempt. Its Program Director could not be checked just now. Once the test Request is created, open it in the Workbench to see which Program Director it names.</p>
           ) : null}
           {reserved.leftOut?.length ? (
             <p className="mt-1">{`The clone will not carry these fields from the source, because this environment cannot take them: ${reserved.leftOut.join(', ')}.`}</p>
@@ -372,6 +389,24 @@ export default function TestRequestFactoryIntake({
                     : "The test Request joins the cycle you choose and takes that cycle's Board meeting date and fiscal year."}
                 </p>
               </div>
+              {offersDirector ? (
+                <div className="lg:col-span-2">
+                  <label className="block text-sm font-semibold text-gray-800">
+                    Program Director
+                    <select value={chosenDirectorId} onChange={(event) => update('programDirectorId', event.target.value)} disabled={confirming} aria-describedby="factory-director-hint" className={INPUT}>
+                      <option value="">You</option>
+                      {directorOptions.map((director) => (
+                        <option key={director.id} value={director.id}>{director.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <p id="factory-director-hint" className="mt-1 text-sm text-gray-600">
+                    {draft.programDirectors === null
+                      ? 'The Program Director list could not be read, so the test Request names you. Look up the source again to retry.'
+                      : 'Program Directors on Research requests. The test Request names the one you choose.'}
+                  </p>
+                </div>
+              ) : null}
             </div>
             <label className="block max-w-md text-sm font-semibold text-gray-800">
               {`Type Request number ${summary.requestNumber} to confirm`}
