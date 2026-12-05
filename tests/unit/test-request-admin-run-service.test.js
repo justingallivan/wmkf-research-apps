@@ -2203,6 +2203,23 @@ describe('Program Director picker (owner, 2026-12-04)', () => {
     expect(unreadable).not.toHaveProperty('directorDiffers');
   });
 
+  test('a same-key retry whose director lookup stalls still returns the reserved run, unverified', async () => {
+    const h = harness({ deployment: 'production', deps: pdDeps() });
+    const first = await h.confirm();
+    const draftId = await h.exportDraft();
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+    try {
+      h.spies.resolveProgramDirector.mockImplementationOnce(() => new Promise(() => {}));
+      const pending = h.service.confirmRun(h.confirmArgs(draftId));
+      await jest.advanceTimersByTimeAsync(11_000);
+      const replay = await pending;
+      expect(replay).toMatchObject({ created: false, directorUnverified: true });
+      expect(replay.run.runId).toBe(first.run.runId);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test('a slow director list read gives up and still returns the saved draft', async () => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
     try {
