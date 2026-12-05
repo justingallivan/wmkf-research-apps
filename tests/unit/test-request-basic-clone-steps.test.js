@@ -668,6 +668,7 @@ describe('listProgramDirectors (owner, 2026-12-04)', () => {
     expect(fetchXml).toContain('<fetch distinct="true">');
     expect(fetchXml).toContain(`<condition attribute="wmkf_grantprogram" operator="eq" value="${PROGRAM}"/>`);
     expect(fetchXml).toContain('<filter type="or"><condition attribute="wmkf_istestrequest" operator="eq" value="0"/><condition attribute="wmkf_istestrequest" operator="null"/></filter>');
+    expect(fetchXml).toContain('<condition attribute="wmkf_testcreationrunid" operator="null"/>');
     expect(fetchXml).toContain('<condition attribute="wmkf_programdirector" operator="not-null"/>');
   });
 
