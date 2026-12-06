@@ -1107,13 +1107,13 @@ describe('ensureApplicantRecommended (Phase 3 ingestion)', () => {
         wmkf_appreviewersuggestionid: SUGGESTION_ID,
         wmkf_applicantdisposition: null,
         wmkf_sources: 'claude',
-        wmkf_selected: false,
+        wmkf_selected: true,
       }] });
     DynamicsService.createRecord.mockRejectedValue(error);
 
     const result = await ensureApplicantRecommended({ potentialReviewerId: PR_ID, requestId: REQUEST_ID });
 
-    expect(result).toMatchObject({ id: SUGGESTION_ID, created: false, selected: false });
+    expect(result).toMatchObject({ id: SUGGESTION_ID, created: false, selected: true });
     expect(DynamicsService.queryRecords).toHaveBeenCalledTimes(2);
     expect(DynamicsService.updateRecord).toHaveBeenCalledTimes(1);
     expect(DynamicsService.updateRecord.mock.calls[0][2]).toMatchObject({
@@ -1121,6 +1121,46 @@ describe('ensureApplicantRecommended (Phase 3 ingestion)', () => {
       wmkf_applicantdisposition: APPLICANT_DISPOSITION_MAP.recommended,
     });
     expect(DynamicsService.updateRecord.mock.calls[0][2]).not.toHaveProperty('wmkf_selected');
+  });
+
+  test('a staff-removed row that won the create race is left untouched (skippedStaffRemoved)', async () => {
+    DynamicsService.queryRecords
+      .mockResolvedValueOnce({ records: [] })
+      .mockResolvedValueOnce({ records: [{
+        wmkf_appreviewersuggestionid: SUGGESTION_ID, wmkf_applicantdisposition: null,
+        wmkf_sources: 'claude', wmkf_selected: false, wmkf_declined: false,
+      }] });
+    DynamicsService.createRecord.mockRejectedValue(CREATE_CONFLICT_ERRORS[0][1]);
+    const result = await ensureApplicantRecommended({ potentialReviewerId: PR_ID, requestId: REQUEST_ID });
+    expect(result).toEqual({ id: SUGGESTION_ID, created: false, selected: false, skippedStaffRemoved: true });
+    expect(DynamicsService.updateRecord).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['without a source', { wmkf_sources: null }],
+    ['found by Find', { wmkf_sources: 'literature_retrieved' }],
+  ])('a staff-removed existing row %s is left untouched, so it stays on the Removed list', async (_label, over) => {
+    DynamicsService.queryRecords.mockResolvedValue({ records: [{
+      wmkf_appreviewersuggestionid: SUGGESTION_ID, wmkf_applicantdisposition: null,
+      wmkf_selected: false, wmkf_declined: false, _etag: 'W/"1"', ...over,
+    }] });
+    for (let i = 0; i < 2; i += 1) {
+      const result = await ensureApplicantRecommended({ potentialReviewerId: PR_ID, requestId: REQUEST_ID, matchReason: 'Recommended by applicant.' });
+      expect(result).toMatchObject({ id: SUGGESTION_ID, created: false, selected: false, skippedStaffRemoved: true });
+    }
+    expect(DynamicsService.updateRecord).not.toHaveBeenCalled();
+    expect(DynamicsService.createRecord).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['a selected candidate', { wmkf_selected: true, wmkf_applicantdisposition: null }],
+    ['a declined reviewer', { wmkf_selected: false, wmkf_applicantdisposition: null, wmkf_declined: true }],
+  ])('%s is still tagged recommended', async (_label, over) => {
+    DynamicsService.queryRecords.mockResolvedValue({ records: [{
+      wmkf_appreviewersuggestionid: SUGGESTION_ID, wmkf_sources: 'claude', _etag: 'W/"1"', ...over,
+    }] });
+    await ensureApplicantRecommended({ potentialReviewerId: PR_ID, requestId: REQUEST_ID });
+    expect(DynamicsService.updateRecord.mock.calls[0][2]).toMatchObject({ wmkf_applicantdisposition: APPLICANT_DISPOSITION_MAP.recommended });
   });
 
   test.each(NON_CONFLICT_CREATE_ERRORS)('non-conflict create error %s preserves the original error and does not recover', async (_label, error) => {

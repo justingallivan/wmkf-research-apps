@@ -33,6 +33,7 @@
  *   - excludedRaw           : the applicant's original free-text exclusion field (shown as a disclosure under the box)
  *   - recommended           : applicant-recommended candidate rows (rendered + verifiable in the bottom card)
  *   - recommendedFailed      : applicant-recommended rows that failed to ingest (warning in the bottom card)
+ *   - staffRemoved           : applicant-named people staff removed (note pointing to Removed)
  *   - knownLookupFailed      : materialized rows whose exact linked person could not be safely hydrated
  *   - slotsPopulated        : how many wmkf_potentialreviewer slots the applicant filled (null = unknown)
  *   - applicantRowsReadFailed : the existing applicant-recommended rows could not be read (show retry, not empty)
@@ -67,6 +68,7 @@ export default function ReviewerSearchSection({
   excludedRaw = null,
   recommended = [],
   recommendedFailed = [],
+  staffRemoved = [],
   knownLookupFailed = [],
   slotsPopulated = null,
   applicantRowsReadFailed = false,
@@ -321,6 +323,7 @@ export default function ReviewerSearchSection({
         onRetryIngestion={onRetryIngestion}
         recommended={recommended}
         recommendedFailed={recommendedFailed}
+        staffRemoved={staffRemoved}
         slotsPopulated={slotsPopulated}
         applicantRowsReadFailed={applicantRowsReadFailed}
         knownLookupFailed={knownLookupFailed}

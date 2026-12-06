@@ -19,6 +19,7 @@ export default function ApplicantReviewerStatus({
   onRetryIngestion,
   recommended,
   recommendedFailed,
+  staffRemoved = [],
   slotsPopulated,
   applicantRowsReadFailed = false,
   knownLookupFailed = [],
@@ -56,6 +57,12 @@ export default function ApplicantReviewerStatus({
         </div>
       ) : (
         <div className="space-y-3">
+          {staffRemoved.length > 0 && (
+            <p className="text-sm text-gray-600">
+              The applicant named {staffRemoved.map((r) => r.name || 'a reviewer').join(', ')}, whom staff removed.
+              {' '}{staffRemoved.length === 1 ? 'That reviewer is' : 'They are'} under Removed in Invite Reviewers.
+            </p>
+          )}
           {recommendedFailed.length > 0 && (
             <div className="p-3 bg-amber-50 text-amber-700 rounded-lg text-sm">
               {recommendedFailed.length} of {slotsPopulated ?? (recommended.length + recommendedFailed.length)}{' '}

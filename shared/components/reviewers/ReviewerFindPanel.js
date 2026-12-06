@@ -460,6 +460,7 @@ export default function ReviewerFindPanel({
   const data = ingest.data;
   const recommended = data?.recommended || [];
   const recommendedFailed = data?.recommendedFailed || [];
+  const staffRemoved = data?.staffRemoved || [];
   const knownLookupFailed = data?.knownLookupFailed || [];
   // How many slots the applicant actually populated. `null` when the field is
   // absent (older response / fetch error). Lets us tell a genuine "applicant
@@ -801,6 +802,7 @@ export default function ReviewerFindPanel({
         excludedRaw={excludedRaw}
         recommended={recommended}
         recommendedFailed={recommendedFailed}
+        staffRemoved={staffRemoved}
         knownLookupFailed={knownLookupFailed}
         slotsPopulated={slotsPopulated}
         applicantRowsReadFailed={applicantRowsReadFailed}

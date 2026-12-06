@@ -49,3 +49,15 @@ test('rows with a missing linked person show the lookup warning, not the empty s
   expect(screen.queryByText(EMPTY)).toBeNull();
   expect(screen.getByText(/could not be safely hydrated/)).toBeTruthy();
 });
+
+test('every applicant-named person staff removed: points to Removed, never the empty state or a retry', () => {
+  render(<ApplicantReviewerStatus
+    {...base}
+    slotsPopulated={1}
+    staffRemoved={[{ slot: 1, potentialReviewerId: 'p1', name: 'Dr. One', suggestionId: 's1' }]}
+  />);
+  expect(screen.queryByText(EMPTY)).toBeNull();
+  expect(screen.getByText(/The applicant named Dr\. One, whom staff removed\./)).toBeTruthy();
+  expect(screen.getByText(/under Removed in Invite Reviewers/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /retry/i })).toBeNull();
+});

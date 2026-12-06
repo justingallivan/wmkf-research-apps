@@ -121,6 +121,34 @@ test('dedupes the same person across slots (single response entry, slotsPopulate
   expect(body.knownLookupComplete).toBe(true);
 });
 
+test('a staff-removed applicant-named person is reported as staffRemoved, not as a recommendation', async () => {
+  getById.mockResolvedValue(baseRequest({
+    _wmkf_potentialreviewer1_value: P1,
+    _wmkf_potentialreviewer1_value_formatted: 'Dr. One',
+    _wmkf_potentialreviewer2_value: P2,
+    _wmkf_potentialreviewer2_value_formatted: 'Dr. Two',
+  }));
+  ensureApplicantRecommended
+    .mockResolvedValueOnce({ id: 'sug-1', created: false, selected: false, skippedStaffRemoved: true })
+    .mockResolvedValueOnce({ id: 'sug-2', created: true, skippedExcluded: false });
+  const body = await ingestApplicantReviewers(args);
+  expect(body.recommended.map((r) => r.potentialReviewerId)).toEqual([P2]);
+  expect(body.staffRemoved).toEqual([{ slot: 1, potentialReviewerId: P1, name: 'Dr. One', suggestionId: 'sug-1' }]);
+  expect(body.slotsPopulated).toBe(2);
+  expect(body.recommendedComplete).toBe(true);
+  expect(body.recommendedFailed).toBeUndefined();
+});
+
+test('every slot staff-removed: no recommendations, complete, and staffRemoved lists them', async () => {
+  getById.mockResolvedValue(baseRequest({ _wmkf_potentialreviewer1_value: P1, _wmkf_potentialreviewer1_value_formatted: 'Dr. One' }));
+  ensureApplicantRecommended.mockResolvedValueOnce({ id: 'sug-1', created: false, selected: false, skippedStaffRemoved: true });
+  const body = await ingestApplicantReviewers(args);
+  expect(body.recommended).toEqual([]);
+  expect(body.staffRemoved).toHaveLength(1);
+  expect(body.recommendedComplete).toBe(true);
+  expect(body.errors || []).toHaveLength(0);
+});
+
 test('per-slot failure is partial: failed slot lands in recommendedFailed/errors, others still materialize', async () => {
   getById.mockResolvedValue(baseRequest({
     _wmkf_potentialreviewer1_value: P1,
