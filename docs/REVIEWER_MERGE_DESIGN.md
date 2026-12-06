@@ -146,7 +146,10 @@ Resolve ALL chosen literal values BEFORE any clear/mutate (O6), then:
    `loser_collision_staff_work` before any write, and staff Swap to keep that
    record. The same reason blocks an applicant loser whose provenance would be
    copied onto a keeper row that is a staff removal (the copy would take it off
-   the Removed list). Only an untouched applicant duplicate is deleted. Known
+   the Removed list; a declined keeper row is not a removal, as it stays on the
+   Removed list either way). The copy is bound to the keeper row version the plan
+   read (`expectedEtag`), so a removal made after planning is a 412 and the merge
+   re-plans. Only an untouched applicant duplicate is deleted. Known
    limit: two untouched J27 intake rows (reviewer name and email written at
    intake) are already blocked by the engagement predicate in both directions. Non-colliding rows
    still repoint under their own id.

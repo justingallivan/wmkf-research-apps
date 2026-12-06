@@ -548,7 +548,7 @@ describe('executeMerge — collision-row applicant-provenance union', () => {
     const summary = await executeMerge({ keeperId: KEEPER, loserId: LOSER, actingUserSystemId: 'sys' }, deps);
     expect(deps.suggestions.ensureApplicantRecommended).toHaveBeenCalledWith(
       { potentialReviewerId: KEEPER, requestId: REQ1 },
-      { actingUserSystemId: 'sys', requireEtag: true },
+      { actingUserSystemId: 'sys', requireEtag: true, expectedEtag: 'W/"keeper-suggestion-0"' },
     );
     expect(order).toEqual(['union', 'delete']);
     expect(summary).toMatchObject({ provenanceTransferred: 1, deleted: 1 });
@@ -997,6 +997,31 @@ describe('planMerge / executeMerge — a collision never deletes staff work (own
     await expect(executeMerge({ keeperId: KEEPER, loserId: LOSER }, deps)).rejects.toMatchObject({ code: 'merge_blocked' });
     expect(deps.suggestions.ensureApplicantRecommended).not.toHaveBeenCalled();
     expect(deps.suggestions.hardDeleteById).not.toHaveBeenCalled();
+  });
+
+  test('a keeper row changed after planning (412 from the provenance copy) re-plans and deletes nothing', async () => {
+    const deps = makeDeps({
+      keeperRow: bareKeeper, loserRow: bareLoser,
+      loserSug: [{ wmkf_appreviewersuggestionid: SUG_L, _wmkf_request_value: REQ1, wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false, _etag: 'W/"5"' }],
+      keeperSug: [{ wmkf_appreviewersuggestionid: KEEPER_SUG, _wmkf_request_value: REQ1, wmkf_selected: true }],
+    });
+    deps.suggestions.ensureApplicantRecommended = jest.fn(async () => {
+      throw Object.assign(new Error('changed'), { status: 412, code: 'suggestion_changed_since_plan' });
+    });
+    await expect(executeMerge({ keeperId: KEEPER, loserId: LOSER }, deps)).rejects.toMatchObject({ code: 'merge_retryable_replan' });
+    expect(deps.suggestions.ensureApplicantRecommended).toHaveBeenCalledWith(
+      expect.anything(), expect.objectContaining({ expectedEtag: expect.any(String) }),
+    );
+    expect(deps.suggestions.hardDeleteById).not.toHaveBeenCalled();
+  });
+
+  test('an untouched applicant loser still merges into a declined keeper (main allowed it)', async () => {
+    const deps = makeDeps({
+      keeperRow: bareKeeper, loserRow: bareLoser,
+      loserSug: [{ wmkf_appreviewersuggestionid: SUG_L, _wmkf_request_value: REQ1, wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false, _etag: 'W/"5"' }],
+      keeperSug: [{ wmkf_appreviewersuggestionid: KEEPER_SUG, _wmkf_request_value: REQ1, wmkf_selected: false, wmkf_declined: true }],
+    });
+    expect((await planMerge({ keeperId: KEEPER, loserId: LOSER }, deps)).blocked).toBe(false);
   });
 
   test('swapping direction: staff work only on the keeper side does not block', async () => {
