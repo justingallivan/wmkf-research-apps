@@ -1,80 +1,124 @@
 /** @jest-environment node */
-const { classifyRetaggedRemoval, RECOMMENDED } = require('../../scripts/lib/applicant-retagged-removal-classifier.cjs');
+const {
+  classifyRetaggedRemoval,
+  RECOMMENDED,
+  FIX_CUTOFF,
+} = require('../../scripts/lib/applicant-retagged-removal-classifier.cjs');
 
-const CURRENT = { wmkf_selected: false, wmkf_applicantdisposition: RECOMMENDED, wmkf_declined: false };
+const EXCLUDED = 100000001;
+const CURRENT = { wmkf_selected: false, wmkf_applicantdisposition: RECOMMENDED, wmkf_declined: false, wmkf_sources: 'claude,applicant' };
 const candidateOnly = () => true;
-const created = (newValue = {}) => ({ auditId: 'a0', createdOn: '2026-10-01T00:00:00Z', operation: 'Create', actor: 'Staff', newValue });
-const update = (auditId, createdOn, oldValue, newValue, actor = 'Staff') => ({ auditId, createdOn, operation: 'Update', actor, oldValue, newValue });
+let seq = 0;
+const ev = (operation, createdOn, oldValue, newValue, extra = {}) => ({
+  auditId: `a${(seq += 1)}`, createdOn, operation, transactionId: `tx${seq}`, actor: 'Staff', oldValue, newValue, untrackedFields: [], ...extra,
+});
+const created = (newValue = {}) => ev('Create', '2026-10-01T00:00:00Z', {}, newValue);
+const select = (at = '2026-10-02T00:00:00Z') => ev('Update', at, { wmkf_selected: false }, { wmkf_selected: true });
+const remove = (at = '2026-10-03T00:00:00Z', extraOld = {}) => ev('Update', at, { wmkf_selected: true, ...extraOld }, { wmkf_selected: false, wmkf_externaltokenrevoked: true });
+const retag = (at = '2026-10-04T00:00:00Z', over = {}) => ev('Update', at,
+  { wmkf_applicantdisposition: null, wmkf_sources: 'claude' },
+  { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant', wmkf_matchreason: 'Recommended by applicant.' },
+  over);
 
 function classify(events, { row = CURRENT, complete = true, guard = candidateOnly } = {}) {
   return classifyRetaggedRemoval({ row, events, historyComplete: complete, isCandidateOnlyRow: guard });
 }
 
-const SELECT = update('a1', '2026-10-02T00:00:00Z', { wmkf_selected: false }, { wmkf_selected: true });
-const REMOVE = update('a2', '2026-10-03T00:00:00Z', { wmkf_selected: true }, { wmkf_selected: false, wmkf_externaltokenrevoked: true });
-const RETAG = update('a3', '2026-10-04T00:00:00Z', { wmkf_applicantdisposition: null, wmkf_sources: 'claude' }, { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant', wmkf_matchreason: 'Recommended by applicant.' }, 'Program Director');
-
-test('a staff removal followed by a null -> Recommended re-tag is proven, with the ingestion field shape', () => {
-  const out = classify([created({ wmkf_selected: false }), SELECT, REMOVE, RETAG]);
-  expect(out).toMatchObject({ decision: 'proven', reason: 'staff_removal_then_retag', writerShape: 'applicant_ingestion_fields_only' });
-  expect(out.removal.auditId).toBe('a2');
-  expect(out.retag.auditId).toBe('a3');
+test('a staff removal then a later ingestion-shaped re-tag is proven, with the evidence', () => {
+  const r = remove();
+  const t = retag();
+  const out = classify([created({ wmkf_selected: false }), select(), r, t]);
+  expect(out).toMatchObject({ decision: 'proven', reason: 'staff_removal_then_retag' });
+  expect(out.removal.auditId).toBe(r.auditId);
+  expect(out.retag.auditId).toBe(t.auditId);
+  expect(out.assumptions).toEqual(expect.arrayContaining(['create_default_disposition']));
 });
 
 test('history order is by timestamp, not response order', () => {
-  expect(classify([RETAG, REMOVE, created(), SELECT]).decision).toBe('proven');
+  const events = [created(), select(), remove(), retag()];
+  expect(classify([events[3], events[2], events[0], events[1]]).decision).toBe('proven');
 });
 
-test('born Recommended and never selected is legitimate', () => {
-  expect(classify([created({ wmkf_applicantdisposition: RECOMMENDED })])).toMatchObject({
+test('an omitted old disposition on the re-tag reads as null (this org omits null old values), and says so', () => {
+  const t = ev('Update', '2026-10-04T00:00:00Z', {}, { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant' });
+  const out = classify([created(), select(), remove(), t]);
+  expect(out.decision).toBe('proven');
+  expect(out.assumptions).toContain('omitted_old_disposition_read_as_null');
+});
+
+test('born Recommended, or Recommended before a removal (promoted then removed), is legitimate', () => {
+  expect(classify([created({ wmkf_applicantdisposition: RECOMMENDED })]).decision).toBe('legitimate');
+  expect(classify([created({ wmkf_applicantdisposition: RECOMMENDED }), select(), remove()])).toMatchObject({
     decision: 'legitimate', reason: 'recommended_before_any_staff_removal',
   });
 });
 
-test('a promoted applicant later removed in Invite (Recommended before removal) is legitimate', () => {
-  const promote = update('p1', '2026-10-02T00:00:00Z', { wmkf_selected: false }, { wmkf_selected: true });
-  const remove = update('p2', '2026-10-03T00:00:00Z', { wmkf_selected: true }, { wmkf_selected: false });
-  expect(classify([created({ wmkf_applicantdisposition: RECOMMENDED }), promote, remove]).decision).toBe('legitimate');
+test('a re-tag of a never-selected row (an intake correction) is legitimate', () => {
+  expect(classify([created(), retag()]).decision).toBe('legitimate');
 });
 
-test('a re-tag of a never-selected row (a legitimate intake correction) is not proven', () => {
-  expect(classify([created(), RETAG])).toMatchObject({ decision: 'legitimate', reason: 'recommended_before_any_staff_removal' });
+test('selection between removal and re-tag is not proven; a later removal resets it', () => {
+  const reselect = select('2026-10-03T12:00:00Z');
+  expect(classify([created(), select(), remove(), reselect, retag('2026-10-03T12:30:00Z')])).toMatchObject({
+    decision: 'insufficient_evidence', reason: 'selected_between_removal_and_retag',
+  });
+  expect(classify([created(), select(), remove(), reselect, remove('2026-10-03T13:00:00Z'), retag()]).decision).toBe('proven');
 });
 
-test('selection again between the removal and the re-tag is not proven', () => {
-  const reselect = update('r1', '2026-10-03T12:00:00Z', { wmkf_selected: false }, { wmkf_selected: true });
-  const reremove = update('r2', '2026-10-03T13:00:00Z', { wmkf_selected: true }, { wmkf_selected: false });
-  // The second removal is the latest R; the re-tag follows it, so still proven.
-  expect(classify([created(), SELECT, REMOVE, reselect, reremove, RETAG]).decision).toBe('proven');
-  // Selected at the re-tag: not proven.
-  const retagWhileSelected = update('a3', '2026-10-03T12:30:00Z', { wmkf_applicantdisposition: null }, { wmkf_applicantdisposition: RECOMMENDED });
-  expect(classify([created(), SELECT, REMOVE, reselect, retagWhileSelected]).decision).not.toBe('proven');
+test('any audited change after the re-tag disqualifies it, even one leaving selection and disposition alone', () => {
+  const laterSources = ev('Update', '2026-10-05T00:00:00Z', { wmkf_sources: 'claude,applicant' }, { wmkf_sources: 'applicant' });
+  const out = classify([created(), select(), remove(), retag(), laterSources]);
+  expect(out).toMatchObject({ decision: 'insufficient_evidence', reason: 'changed_after_retag' });
+  expect(out.afterRetag.auditId).toBe(laterSources.auditId);
 });
 
-test('a selection after the re-tag supersedes it', () => {
-  const later = update('a4', '2026-10-05T00:00:00Z', { wmkf_selected: false }, { wmkf_selected: true });
-  expect(classify([created(), SELECT, REMOVE, RETAG, later])).toMatchObject({ decision: 'legitimate', reason: 'changed_after_retag' });
+test('a removal and re-tag sharing a timestamp or transaction are not ordered, in either response order', () => {
+  const r = remove('2026-10-03T00:00:00Z');
+  const t = retag('2026-10-03T00:00:00Z');
+  for (const events of [[created(), select(), r, t], [created(), select(), t, r]]) {
+    expect(classify(events).decision).toBe('insufficient_evidence');
+  }
+  const r2 = remove();
+  const t2 = retag(undefined, { transactionId: r2.transactionId });
+  expect(classify([created(), select(), r2, t2]).reason).toBe('removal_and_retag_not_ordered');
 });
 
-test('incomplete history, missing history, or history starting after create is insufficient', () => {
-  expect(classify([created(), SELECT, REMOVE, RETAG], { complete: false }).reason).toBe('history_incomplete');
+test('a re-tag at or after the #698 fix is not this bug', () => {
+  expect(classify([created(), select(), remove(), retag(FIX_CUTOFF)]).reason).toBe('retag_after_fix');
+});
+
+test('a re-tag that is not ingestion-shaped, or on a row without the applicant token, is not proven', () => {
+  const wide = ev('Update', '2026-10-04T00:00:00Z', { wmkf_applicantdisposition: null }, { wmkf_applicantdisposition: RECOMMENDED, wmkf_invited: false });
+  expect(classify([created(), select(), remove(), wide]).reason).toBe('retag_writer_unclear');
+  expect(classify([created(), select(), remove(), retag(undefined, { untrackedFields: ['wmkf_notes'] })]).reason).toBe('retag_writer_unclear');
+  expect(classify([created(), select(), remove(), retag()], { row: { ...CURRENT, wmkf_sources: 'claude' } }).reason).toBe('retag_writer_unclear');
+});
+
+test('a contradictory or unsupported old value makes the row inconclusive', () => {
+  const excludedToRecommended = ev('Update', '2026-10-04T00:00:00Z', { wmkf_applicantdisposition: EXCLUDED }, { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant' });
+  expect(classify([created(), select(), remove(), excludedToRecommended]).decision).toBe('insufficient_evidence');
+  const stringBool = ev('Update', '2026-10-03T00:00:00Z', { wmkf_selected: 'True' }, { wmkf_selected: 'False' });
+  expect(classify([created(), select(), stringBool, retag()]).decision).toBe('insufficient_evidence');
+});
+
+test('missing audit records, incomplete history, or unknown state is insufficient', () => {
+  expect(classify([created(), select(), remove(), { ...retag(), auditId: null }]).reason).toBe('audit_record_missing');
+  expect(classify([created(), select(), remove(), retag()], { complete: false }).reason).toBe('history_incomplete');
   expect(classify([]).reason).toBe('no_history');
-  // No Create and no old value for disposition: its state at the removal is unknown.
-  expect(classify([REMOVE, update('a3', '2026-10-04T00:00:00Z', {}, { wmkf_applicantdisposition: RECOMMENDED })]).decision).toBe('insufficient_evidence');
-});
-
-test('without a Create, explicit old values establish the state', () => {
-  const removeWithState = update('a2', '2026-10-03T00:00:00Z', { wmkf_selected: true, wmkf_applicantdisposition: null }, { wmkf_selected: false });
-  // The removal delta names a null disposition only if Dataverse recorded it; an explicit old value suffices.
-  expect(classify([removeWithState, RETAG]).decision).toBe('proven');
+  // No Create: the disposition at the removal is unknown.
+  expect(classify([remove(), retag()])).toMatchObject({ decision: 'insufficient_evidence', reason: 'disposition_unknown_at_removal' });
+  // Disposition established by an explicit old value, but decline never established.
+  expect(classify([remove(undefined, { wmkf_applicantdisposition: null }), retag()])).toMatchObject({
+    decision: 'insufficient_evidence', reason: 'selection_or_decline_unknown_at_retag',
+  });
+  // Both established by the removal's own delta (it also cleared a decline): proven without a Create.
+  const removeClearingDecline = ev('Update', '2026-10-03T00:00:00Z',
+    { wmkf_selected: true, wmkf_applicantdisposition: null, wmkf_declined: true },
+    { wmkf_selected: false, wmkf_declined: false });
+  expect(classify([removeClearingDecline, retag()]).decision).toBe('proven');
 });
 
 test('engagement on the current row is protected; rows outside the population are left alone', () => {
-  expect(classify([created(), SELECT, REMOVE, RETAG], { guard: () => false }).decision).toBe('protected');
+  expect(classify([created(), select(), remove(), retag()], { guard: () => false }).decision).toBe('protected');
   expect(classify([], { row: { ...CURRENT, wmkf_declined: true } }).reason).toBe('not_in_candidate_population');
-});
-
-test('a re-tag that also changes other fields is flagged for the owner', () => {
-  const wide = update('a3', '2026-10-04T00:00:00Z', { wmkf_applicantdisposition: null }, { wmkf_applicantdisposition: RECOMMENDED, wmkf_invited: false });
-  expect(classify([created(), SELECT, REMOVE, wide])).toMatchObject({ decision: 'proven', writerShape: 'other_fields_changed' });
 });

@@ -20,7 +20,7 @@
  *   DATAVERSE_ALLOW_PROD_READS=yes \
  *     node scripts/report-applicant-retagged-removals.mjs \
  *     [--request=<request GUID>] \
- *     [--output=outputs/applicant-retag-repair/report-YYYY-MM-DD.json]
+ *     [--output=<file name>.json]   (written to outputs/applicant-retag-repair/)
  *
  * The report holds reviewer names and audit actors: it is written mode 0600
  * under outputs/ (gitignored) and must not be committed.
@@ -69,14 +69,24 @@ function formatted(row, key) {
   return row?.[`${key}@OData.Community.Display.V1.FormattedValue`] ?? null;
 }
 
+// System bookkeeping an update can carry; never evidence of another writer.
+const BOOKKEEPING_FIELDS = new Set(['modifiedon', '_modifiedby_value', '_modifiedonbehalfby_value', 'versionnumber']);
+
+function attributeKeys(value) {
+  if (!value || typeof value !== 'object') return [];
+  return Object.keys(value).filter((key) => !key.startsWith('@') && !key.includes('@OData.'));
+}
+
 function plainDelta(value) {
-  if (!value || typeof value !== 'object') return {};
   const out = {};
-  for (const [key, entry] of Object.entries(value)) {
-    if (key.startsWith('@') || key.includes('@OData.')) continue;
-    if (TRACKED_FIELDS.has(key)) out[key] = entry;
-  }
+  for (const key of attributeKeys(value)) if (TRACKED_FIELDS.has(key)) out[key] = value[key];
   return out;
+}
+
+// Names only (no values) of other attributes an audit detail changed.
+function untrackedFields(detail) {
+  const keys = new Set([...attributeKeys(detail.OldValue), ...attributeKeys(detail.NewValue)]);
+  return [...keys].filter((key) => !TRACKED_FIELDS.has(key) && !BOOKKEEPING_FIELDS.has(key)).sort();
 }
 
 function operationName(record) {
@@ -84,6 +94,23 @@ function operationName(record) {
   if (label) return /create/i.test(label) ? 'Create' : /update/i.test(label) ? 'Update' : String(label);
   // Dataverse audit operation codes: 1 Create, 2 Update, 3 Delete.
   return record?.operation === 1 ? 'Create' : record?.operation === 2 ? 'Update' : String(record?.operation ?? 'unknown');
+}
+
+const OUTPUT_DIR = path.join(ROOT, 'outputs', 'applicant-retag-repair');
+
+/**
+ * The report holds reviewer names and audit actors, so it stays in the
+ * gitignored private directory: a bare file name only, no other path.
+ */
+function resolveOutput(requested) {
+  const name = requested || `report-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+  invariant(/^[A-Za-z0-9._-]+\.json$/.test(name) && !name.startsWith('.'), '--output must be a bare .json file name');
+  fs.mkdirSync(OUTPUT_DIR, { recursive: true, mode: 0o700 });
+  const realDir = fs.realpathSync(OUTPUT_DIR);
+  invariant(realDir === path.join(fs.realpathSync(ROOT), 'outputs', 'applicant-retag-repair'), 'output directory must not be a symlink');
+  const output = path.join(realDir, name);
+  invariant(!fs.existsSync(output), `${name} already exists; choose a new name`);
+  return output;
 }
 
 async function readHistory(client, suggestionId) {
@@ -104,14 +131,18 @@ async function readHistory(client, suggestionId) {
     if (!Array.isArray(collection?.AuditDetails)) return { complete: false, status: response.status, events };
     for (const detail of collection.AuditDetails) {
       const record = detail.AuditRecord || {};
+      // A detail without its AuditRecord keeps null id/time/operation, which
+      // the classifier treats as insufficient evidence.
       events.push({
         auditId: record.auditid ?? null,
         createdOn: record.createdon ?? null,
-        operation: operationName(record),
+        operation: record.auditid ? operationName(record) : null,
+        transactionId: record.transactionid ?? null,
         actor: formatted(record, '_userid_value') ?? record._userid_value ?? null,
         callingActor: formatted(record, '_callinguserid_value') ?? record._callinguserid_value ?? null,
         oldValue: plainDelta(detail.OldValue),
         newValue: plainDelta(detail.NewValue),
+        untrackedFields: untrackedFields(detail),
       });
     }
     if (collection.MoreRecords !== true) return { complete: true, status: response.status, events };
@@ -125,8 +156,12 @@ async function readHistory(client, suggestionId) {
 
 async function main() {
   loadEnvLocal();
+  const requestGiven = process.argv.some((value) => value === '--request' || value.startsWith('--request='));
   const requestFilter = arg('request');
-  invariant(!requestFilter || GUID.test(requestFilter), '--request must be a GUID');
+  // An empty or malformed value (an unset shell variable) must not widen a
+  // scoped review to every request.
+  invariant(!requestGiven || GUID.test(requestFilter || ''), '--request must be a GUID (use --request=<GUID>)');
+  const output = resolveOutput(arg('output'));
   invariant(process.env.DATAVERSE_ALLOW_PROD_READS === 'yes', 'DATAVERSE_ALLOW_PROD_READS must equal "yes"');
   invariant(process.env.DATAVERSE_TARGET_INTERLOCK === 'on', 'DATAVERSE_TARGET_INTERLOCK must equal "on"');
   const resource = process.env.DYNAMICS_URL;
@@ -163,7 +198,9 @@ async function main() {
     ...(requestFilter ? [`_wmkf_request_value eq ${requestFilter}`] : []),
   ].join(' and ');
   const rows = [];
-  let next = `/${ENTITY_SET}?$select=${select}&$filter=${encodeURIComponent(filter)}&$orderby=createdon asc`;
+  // A unique tiebreaker keeps pages stable across equal creation times.
+  let next = `/${ENTITY_SET}?$select=${select}&$filter=${encodeURIComponent(filter)}`
+    + `&$orderby=${encodeURIComponent('createdon asc,wmkf_appreviewersuggestionid asc')}`;
   let populationComplete = false;
   for (let page = 0; page < MAX_POPULATION_PAGES && next; page += 1) {
     const body = bodyOrThrow('candidate population', await client.get(next, {
@@ -173,9 +210,20 @@ async function main() {
     next = body['@odata.nextLink'] || null;
     if (!next) populationComplete = true;
   }
+  const seen = new Set();
+  const duplicateIds = [];
+  for (const row of rows) {
+    const id = String(row.wmkf_appreviewersuggestionid).toLowerCase();
+    if (seen.has(id)) duplicateIds.push(id);
+    seen.add(id);
+  }
+  if (duplicateIds.length > 0) populationComplete = false;
 
   const results = [];
-  for (const row of rows) {
+  const unique = rows.filter((row, index) => rows.findIndex((r) => (
+    String(r.wmkf_appreviewersuggestionid).toLowerCase() === String(row.wmkf_appreviewersuggestionid).toLowerCase()
+  )) === index);
+  for (const row of unique) {
     const id = row.wmkf_appreviewersuggestionid;
     const history = await readHistory(client, id);
     const classification = classifyRetaggedRemoval({
@@ -209,16 +257,17 @@ async function main() {
     mode: 'GET-only (OAuth token POST only); no Dataverse writes',
     auditCoverageNow: { entity: entityAudit?.IsAuditEnabled?.Value ?? null, attributes: attributeAudit },
     populationComplete,
-    population: rows.length,
+    pagingAnomalies: { duplicateIds },
+    population: unique.length,
     counts,
     approvalRule: 'Only `proven` rows may enter a repair manifest, after owner review. A repair sets wmkf_applicantdisposition to null with the reviewed ETag and changes nothing else.',
     rows: results,
   };
 
-  const output = path.resolve(ROOT, arg('output') || `outputs/applicant-retag-repair/report-${report.observedAt.slice(0, 10)}.json`);
-  fs.mkdirSync(path.dirname(output), { recursive: true });
-  fs.writeFileSync(output, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });
-  console.log(JSON.stringify({ output: path.relative(ROOT, output), populationComplete, population: rows.length, counts, auditCoverageNow: report.auditCoverageNow }, null, 2));
+  // Exclusive create: never truncate (or inherit the permissions of) a file
+  // that already exists.
+  fs.writeFileSync(output, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
+  console.log(JSON.stringify({ output: path.relative(ROOT, output), populationComplete, population: unique.length, counts, auditCoverageNow: report.auditCoverageNow }, null, 2));
 }
 
 main().catch((error) => {

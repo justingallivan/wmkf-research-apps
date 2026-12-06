@@ -5,20 +5,35 @@
  * Before #698, applicant ingestion could set Recommended on a row staff had
  * removed (unselected, no disposition, not declined), taking it off Removed in
  * Invite Reviewers. A current row in the candidate population (unselected,
- * Recommended, not declined) is `proven` only when its own audit history shows,
- * in order:
+ * Recommended, not declined) is `proven` only when its own audit history
+ * shows, with every decisive state established rather than assumed:
  *   R  a removal: wmkf_selected true -> false while the disposition was null;
- *   T  a later re-tag: disposition null -> Recommended while still unselected
- *      and not declined, with no selection in between;
- * and nothing after T selected the row again. Every other shape is
- * `legitimate`, `protected`, or `insufficient_evidence`, with a reason.
+ *   T  a strictly later re-tag (distinct time and transaction): disposition
+ *      null -> Recommended while unselected and not declined, with no
+ *      selection between R and T;
+ *   no audited change of any kind after T;
+ *   T before the #698 fix (FIX_CUTOFF), changing only fields the applicant
+ *      ingestion wrote, on a row whose sources carry the applicant token.
+ * Anything else is `legitimate`, `protected`, or `insufficient_evidence`, with
+ * a reason. `proven` is still a proposal: the owner approves each repair.
  *
- * Input events are normalized audit details: { auditId, createdOn, operation
- * ('Create' | 'Update' | other), actor, oldValue, newValue }, where the value
- * objects hold only attributes the audit recorded.
+ * Audit semantics relied on, from this org's own responses
+ * (docs/audits/audit-history-shape-2026-10-28-evidence.json): each detail
+ * carries AuditRecord (auditid, createdon, operation, transactionid, userid);
+ * an update usually omits OldValue for an attribute that was null before.
+ * So an omitted OldValue for a changed disposition reads as null, unless the
+ * replayed state says otherwise, which makes the row inconclusive. On Create,
+ * an omitted attribute is its default (false / null); results say when that
+ * default was relied on.
+ *
+ * Input events: { auditId, createdOn, operation ('Create' | 'Update' | ...),
+ * transactionId, actor, oldValue, newValue, untrackedFields }.
  */
 
 const RECOMMENDED = 100000000;
+// #698 (merge 1e888e225) stopped ingestion re-tagging staff removals. A re-tag
+// after this instant is not the bug this repair targets.
+const FIX_CUTOFF = '2026-12-06T15:27:02.000Z';
 const INGESTION_FIELDS = new Set([
   'wmkf_applicantdisposition',
   'wmkf_sources',
@@ -27,10 +42,25 @@ const INGESTION_FIELDS = new Set([
   'wmkf_programarea',
   'wmkf_matchreason',
 ]);
+const FIELDS = {
+  selected: { name: 'wmkf_selected', kind: 'boolean', createDefault: false },
+  disposition: { name: 'wmkf_applicantdisposition', kind: 'optionset', createDefault: null },
+  declined: { name: 'wmkf_declined', kind: 'boolean', createDefault: false },
+};
 const UNKNOWN = Symbol('unknown');
+const INVALID = Symbol('invalid');
 
 function has(obj, key) {
   return !!obj && Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+function normalize(kind, value) {
+  if (kind === 'boolean') {
+    if (value === true || value === false) return value;
+    return value == null ? UNKNOWN : INVALID;
+  }
+  if (value == null) return null;
+  return Number.isInteger(value) ? value : INVALID;
 }
 
 function summarize(event) {
@@ -38,10 +68,16 @@ function summarize(event) {
     auditId: event.auditId ?? null,
     createdOn: event.createdOn ?? null,
     operation: event.operation ?? null,
+    transactionId: event.transactionId ?? null,
     actor: event.actor ?? null,
     oldValue: event.oldValue || {},
     newValue: event.newValue || {},
+    untrackedFields: event.untrackedFields || [],
   };
+}
+
+function hasApplicantToken(sources) {
+  return String(sources || '').split(',').map((s) => s.trim()).includes('applicant');
 }
 
 /**
@@ -64,107 +100,143 @@ function classifyRetaggedRemoval({ row, events, historyComplete, isCandidateOnly
   if (!Array.isArray(events) || events.length === 0) {
     return result('insufficient_evidence', 'no_history');
   }
+  if (events.some((e) => !e?.auditId || !e?.createdOn || !e?.operation || Number.isNaN(Date.parse(e.createdOn)))) {
+    return result('insufficient_evidence', 'audit_record_missing');
+  }
 
   const ordered = events
     .map((event, index) => ({ event, index }))
-    .sort((a, b) => {
-      const t = String(a.event.createdOn || '').localeCompare(String(b.event.createdOn || ''));
-      return t !== 0 ? t : a.index - b.index;
-    })
+    .sort((a, b) => (Date.parse(a.event.createdOn) - Date.parse(b.event.createdOn)) || (a.index - b.index))
     .map(({ event }) => event);
 
   const state = { selected: UNKNOWN, disposition: UNKNOWN, declined: UNKNOWN };
-  const fieldFor = { selected: 'wmkf_selected', disposition: 'wmkf_applicantdisposition', declined: 'wmkf_declined' };
+  const assumptions = new Set();
+  const touches = (event, field) => has(event.oldValue, field) || has(event.newValue, field)
+    || (event.operation === 'Create');
+  // Events at the same instant have no order: if one touches selection and
+  // another the disposition, which came first can't be read from the audit.
+  const byInstant = new Map();
+  for (const event of ordered) {
+    const key = Date.parse(event.createdOn);
+    byInstant.set(key, [...(byInstant.get(key) || []), event]);
+  }
+  const tiedDecisive = [...byInstant.values()].some((group) => group.length > 1
+    && group.some((e) => touches(e, FIELDS.selected.name))
+    && group.some((e) => touches(e, FIELDS.disposition.name)));
   let sawCreate = false;
   let recommendedBeforeRemoval = false;
   let removal = null;
   let retag = null;
   let selectedSinceRemoval = false;
   let afterRetag = null;
-  // A removal or re-tag whose disposition state is unknown can't be placed.
-  let ambiguous = false;
+  let inconclusive = null;
+  const flag = (reason) => { inconclusive = inconclusive || reason; };
+  if (tiedDecisive) flag('tied_selection_and_disposition_events');
 
   for (const event of ordered) {
     const oldValue = event.oldValue || {};
     const newValue = event.newValue || {};
+
+    if (retag) {
+      // Nothing may follow the re-tag the repair would undo.
+      afterRetag = afterRetag || summarize(event);
+      continue;
+    }
+
     const before = { ...state };
 
     if (event.operation === 'Create') {
       sawCreate = true;
-      // On create, an attribute the audit omits took its default.
-      state.selected = has(newValue, fieldFor.selected) ? newValue.wmkf_selected === true : false;
-      state.disposition = has(newValue, fieldFor.disposition) ? (newValue.wmkf_applicantdisposition ?? null) : null;
-      state.declined = has(newValue, fieldFor.declined) ? newValue.wmkf_declined === true : false;
+      for (const [key, field] of Object.entries(FIELDS)) {
+        if (has(newValue, field.name)) {
+          const value = normalize(field.kind, newValue[field.name]);
+          if (value === INVALID || value === UNKNOWN) flag(`unsupported_${key}_value`);
+          state[key] = value === INVALID || value === UNKNOWN ? UNKNOWN : value;
+        } else {
+          state[key] = field.createDefault;
+          assumptions.add(`create_default_${key}`);
+        }
+      }
       if (state.disposition === RECOMMENDED) recommendedBeforeRemoval = true;
       continue;
     }
 
-    for (const [key, field] of Object.entries(fieldFor)) {
-      if (has(oldValue, field) && before[key] === UNKNOWN) {
-        before[key] = key === 'disposition' ? (oldValue[field] ?? null) : oldValue[field] === true;
+    for (const [key, field] of Object.entries(FIELDS)) {
+      const inOld = has(oldValue, field.name);
+      const inNew = has(newValue, field.name);
+      if (!inOld && !inNew) continue;
+      let old;
+      if (inOld) {
+        old = normalize(field.kind, oldValue[field.name]);
+      } else if (field.kind === 'optionset') {
+        // This org omits a null old value from an update's OldValue.
+        old = null;
+        assumptions.add(`omitted_old_${key}_read_as_null`);
+      } else {
+        old = UNKNOWN;
       }
-      if (has(newValue, field) || has(oldValue, field)) {
-        const value = has(newValue, field) ? newValue[field] : null;
-        state[key] = key === 'disposition' ? (value ?? null) : value === true;
-      } else if (state[key] === UNKNOWN && before[key] !== UNKNOWN) {
-        state[key] = before[key];
+      if (old === INVALID) { flag(`unsupported_${key}_value`); old = UNKNOWN; }
+      if (old !== UNKNOWN) {
+        if (before[key] === UNKNOWN) before[key] = old;
+        else if (before[key] !== old) flag(`contradictory_${key}_history`);
       }
+      let next = inNew ? normalize(field.kind, newValue[field.name]) : (field.kind === 'optionset' ? null : UNKNOWN);
+      if (next === INVALID) { flag(`unsupported_${key}_value`); next = UNKNOWN; }
+      state[key] = next;
     }
 
-    const selectionChanged = before.selected !== state.selected;
-    const dispositionChanged = has(newValue, fieldFor.disposition) || has(oldValue, fieldFor.disposition);
+    if (removal && state.selected !== false) selectedSinceRemoval = true;
 
-    if (retag) {
-      if (state.selected === true || dispositionChanged) afterRetag = afterRetag || summarize(event);
-      continue;
-    }
-
-    if (removal && state.selected === true) selectedSinceRemoval = true;
-
-    if (selectionChanged && before.selected === true && state.selected === false) {
-      if (before.disposition === RECOMMENDED || state.disposition === RECOMMENDED) {
-        recommendedBeforeRemoval = true;
-      } else if (before.disposition === null) {
+    if (before.selected === true && state.selected === false) {
+      if (before.disposition === null) {
         removal = summarize(event);
         selectedSinceRemoval = false;
+      } else if (before.disposition === RECOMMENDED) {
+        recommendedBeforeRemoval = true;
       } else {
-        ambiguous = true;
+        flag('disposition_unknown_at_removal');
       }
     }
 
-    if (dispositionChanged && state.disposition === RECOMMENDED) {
-      const wasNull = before.disposition === null
-        || (has(oldValue, fieldFor.disposition) && oldValue.wmkf_applicantdisposition == null);
-      if (removal && !selectedSinceRemoval && wasNull
-        && state.selected === false && state.declined !== true) {
+    const dispositionTouched = has(newValue, FIELDS.disposition.name) || has(oldValue, FIELDS.disposition.name);
+    if (dispositionTouched && state.disposition === RECOMMENDED && before.disposition !== RECOMMENDED) {
+      if (before.disposition !== null) {
+        flag('disposition_unknown_at_retag');
+      } else if (!removal) {
+        recommendedBeforeRemoval = true;
+      } else if (selectedSinceRemoval) {
+        flag('selected_between_removal_and_retag');
+      } else if (state.selected !== false || state.declined !== false) {
+        flag('selection_or_decline_unknown_at_retag');
+      } else {
         retag = summarize(event);
-        continue;
       }
-      if (!removal && (wasNull || sawCreate)) recommendedBeforeRemoval = true;
-      else ambiguous = true;
     }
   }
 
+  const evidence = { removal, retag, afterRetag, assumptions: [...assumptions].sort() };
   if (retag) {
-    if (afterRetag) {
-      return result('legitimate', 'changed_after_retag', { removal, retag, afterRetag });
+    if (inconclusive) return result('insufficient_evidence', inconclusive, evidence);
+    if (afterRetag) return result('insufficient_evidence', 'changed_after_retag', evidence);
+    if (removal.createdOn === retag.createdOn
+      || (removal.transactionId && removal.transactionId === retag.transactionId)) {
+      return result('insufficient_evidence', 'removal_and_retag_not_ordered', evidence);
+    }
+    if (Date.parse(retag.createdOn) >= Date.parse(FIX_CUTOFF)) {
+      return result('insufficient_evidence', 'retag_after_fix', evidence);
     }
     const fields = Object.keys(retag.newValue);
-    const writerShape = fields.length > 0 && fields.every((field) => INGESTION_FIELDS.has(field))
-      ? 'applicant_ingestion_fields_only'
-      : 'other_fields_changed';
-    return result('proven', 'staff_removal_then_retag', { removal, retag, writerShape });
+    const ingestionShape = fields.length > 0
+      && fields.every((field) => INGESTION_FIELDS.has(field))
+      && retag.untrackedFields.length === 0
+      && hasApplicantToken(row.wmkf_sources);
+    if (!ingestionShape) return result('insufficient_evidence', 'retag_writer_unclear', evidence);
+    return result('proven', 'staff_removal_then_retag', evidence);
   }
-  if (ambiguous) {
-    return result('insufficient_evidence', 'state_unknown_at_removal_or_retag');
-  }
-  if (recommendedBeforeRemoval) {
-    return result('legitimate', 'recommended_before_any_staff_removal');
-  }
-  if (!sawCreate) {
-    return result('insufficient_evidence', 'history_starts_after_create');
-  }
-  return result('insufficient_evidence', 'no_ordered_removal_and_retag');
+  if (inconclusive) return result('insufficient_evidence', inconclusive, evidence);
+  if (recommendedBeforeRemoval) return result('legitimate', 'recommended_before_any_staff_removal', evidence);
+  if (!sawCreate) return result('insufficient_evidence', 'history_starts_after_create', evidence);
+  return result('insufficient_evidence', 'no_ordered_removal_and_retag', evidence);
 }
 
-module.exports = { classifyRetaggedRemoval, RECOMMENDED };
+module.exports = { classifyRetaggedRemoval, RECOMMENDED, FIX_CUTOFF };
