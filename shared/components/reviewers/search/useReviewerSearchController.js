@@ -400,6 +400,7 @@ export default function useReviewerSearchController({
     setSelected,
     setRosterNote,
     setRemovingPrevious,
+    setRosterLoadFailed,
   });
 
 

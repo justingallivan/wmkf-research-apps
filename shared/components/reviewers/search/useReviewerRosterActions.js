@@ -33,6 +33,7 @@ export default function useReviewerRosterActions({
   setSelected,
   setRosterNote,
   setRemovingPrevious,
+  setRosterLoadFailed,
 }) {
   // Exclusion-only mutations compose without invalidating sibling recovery.
   // Other roster writers advance the revision, so a newer snapshot wins.
@@ -236,6 +237,25 @@ export default function useReviewerRosterActions({
       });
       if (genRef.current !== myGen) return;
       if (!ok || !data.success) throw new Error(data.error || 'remove failed');
+      const removedKeys = new Set(Array.isArray(data.removedKeys) ? data.removedKeys : []);
+      if (data.rosterRefreshFailed) {
+        // The removal committed but its roster could not be reconciled. Drop
+        // the removed cards, then reload; if that fails too, block Find until
+        // the explicit retry, as a failed roster load does.
+        setRosterActive((prev) => prev.filter((c) => !removedKeys.has(candKey(c))));
+        setSelected((prev) => new Set([...prev].filter((key) => !removedKeys.has(key))));
+        let snapshot = null;
+        try { snapshot = await reloadRoster(myGen); } catch { /* handled below */ }
+        if (genRef.current !== myGen) return;
+        const removedNote = `${data.removed || 0} previous search result${data.removed === 1 ? '' : 's'} removed.`;
+        if (snapshot) {
+          setRosterNote(removedNote);
+        } else {
+          setRosterLoadFailed?.(true);
+          setRosterNote(`${removedNote} Reviewer engagement could not be reconciled. Retry before searching.`);
+        }
+        return;
+      }
       setRosterActive(Array.isArray(data.active) ? data.active : []);
       setRosterExcluded(Array.isArray(data.excluded) ? data.excluded : []);
       setRosterIneligible(Array.isArray(data.ineligible) ? data.ineligible : []);
@@ -256,7 +276,7 @@ export default function useReviewerRosterActions({
     } finally {
       if (genRef.current === myGen) setRemovingPrevious(false);
     }
-  }, [requestId, busy, removingPrevious, previousSearchRefs, previousSearchKeys, genRef, setRemovingPrevious, setRosterNote, setRosterActive, setRosterExcluded, setRosterIneligible, setRosterBlocked, setRosterHandled, setRosterSavedKeys, setRosterNames, setSelected]);
+  }, [requestId, busy, removingPrevious, previousSearchRefs, previousSearchKeys, genRef, setRemovingPrevious, setRosterNote, setRosterActive, setRosterExcluded, setRosterIneligible, setRosterBlocked, setRosterHandled, setRosterSavedKeys, setRosterNames, setSelected, reloadRoster, setRosterLoadFailed]);
 
   return { excludeCandidate, excludeUnverifiedCandidate, promoteCandidate, removePreviousResults };
 }

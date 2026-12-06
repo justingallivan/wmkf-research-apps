@@ -57,10 +57,20 @@ export default function useReviewerSearchProjection({
   // actionable list here and joins the Already-handled section below as a
   // "re-found by search" entry. Everything downstream (selection, save,
   // provenance sections, unverified suppression) sees only the kept list.
+  // A server handled entry (an engagement stage or a staff removal) outranks
+  // any in-memory copy of the same suggestion: a cached enrichment card must
+  // not stay selectable beside it. Matched on the exact suggestion anchor, so
+  // an unanchored namesake stays.
+  const handledSuggestionIds = useMemo(() => new Set(
+    [...recHandled, ...rosterHandled]
+      .map((entry) => String(entry?.suggestionId || '').toLowerCase())
+      .filter(Boolean)
+  ), [recHandled, rosterHandled]);
   const { kept: displayCandidates, rediscovered: rediscoveredEngaged } = useMemo(() => {
-    const merged = dedupeByName([...visibleRecCandidates, ...candidates, ...displayRosterActive].map((c) => withReviewerProvenance(c)));
+    const merged = dedupeByName([...visibleRecCandidates, ...candidates, ...displayRosterActive].map((c) => withReviewerProvenance(c)))
+      .filter((c) => !c?.suggestionId || !handledSuggestionIds.has(String(c.suggestionId).toLowerCase()));
     return partitionRediscoveredCandidates(merged, engagedSavedIndex);
-  }, [visibleRecCandidates, candidates, displayRosterActive, engagedSavedIndex]);
+  }, [visibleRecCandidates, candidates, displayRosterActive, engagedSavedIndex, handledSuggestionIds]);
   const handledReviewers = useMemo(() => dedupeByName([
     ...recHandled,
     ...rosterHandled,

@@ -1448,6 +1448,25 @@ describe('PATCH', () => {
     });
   });
 
+  it('remove_previous_results still reports a committed deletion when reconciliation fails', async () => {
+    mockReconcileRosterEngagement.mockRejectedValueOnce(new Error('dataverse down'));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = res();
+    await handler({ method: 'PATCH', body: {
+      requestId: REQ,
+      action: 'remove_previous_results',
+      candidateRefs: [{ candidateKey: 'candidate:old-a', updatedAt: '2026-07-19T12:00:00.000Z' }],
+    } }, r);
+    warn.mockRestore();
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toEqual({
+      success: true,
+      removed: 2,
+      removedKeys: ['candidate:old-a', 'candidate:old-b'],
+      rosterRefreshFailed: true,
+    });
+  });
+
   it('remove_previous_results accepts bounded generated keys longer than 256 characters', async () => {
     const candidateKey = `candidate:${'a'.repeat(680)}`;
     const candidateRefs = [{

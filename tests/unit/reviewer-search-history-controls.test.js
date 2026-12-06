@@ -530,6 +530,46 @@ test('labels restored generated rows and removes only the scoped previous result
   });
 });
 
+test('a committed removal whose roster could not be reconciled drops the removed cards and blocks search until retry', async () => {
+  let gets = 0;
+  global.fetch = jest.fn((url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/api/workbench/reviewer-roster?')) {
+      gets += 1;
+      if (gets > 1) return Promise.resolve(response({ error: 'failed' }, false, 500));
+      return Promise.resolve(response({
+        success: true,
+        active: [generatedCandidate, applicantCandidate],
+        excluded: [],
+        ineligible: [],
+        blocked: [],
+        handled: [],
+        savedKeys: [],
+        allNames: [generatedCandidate.name, applicantCandidate.name],
+      }));
+    }
+    if (target === '/api/workbench/reviewer-roster' && options.method === 'PATCH') {
+      return Promise.resolve(response({
+        success: true,
+        removed: 1,
+        removedKeys: [generatedCandidate.candidateKey],
+        rosterRefreshFailed: true,
+      }));
+    }
+    throw new Error(`unexpected fetch ${target} ${options.method || 'GET'}`);
+  });
+
+  render(<ReviewerSearchSection requestId={REQ} blobUrl="blob" proposalKey="proposal" />);
+
+  expect(await screen.findByText(generatedCandidate.name)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove previous results' }));
+
+  expect(await screen.findByText(/1 previous search result removed\. Reviewer engagement could not be reconciled/i)).toBeInTheDocument();
+  expect(screen.queryByText(generatedCandidate.name)).not.toBeInTheDocument();
+  expect(gets).toBe(2);
+  expect(screen.getAllByRole('button', { name: 'Retry reviewer state' }).length).toBeGreaterThan(0);
+});
+
 test('removal blocks a same-request search until its refreshed roster arrives', async () => {
   const removal = deferred();
   global.fetch = jest.fn((url, options = {}) => {
