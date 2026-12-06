@@ -995,6 +995,30 @@ describe('ensureApplicantRecommended (Phase 3 ingestion)', () => {
     expect(opts.ifMatch).toBe('W/"123"');
   });
 
+  test.each([
+    ['a changed row', [{ wmkf_appreviewersuggestionid: SUGGESTION_ID, wmkf_selected: false, _etag: 'W/"124"' }]],
+    ['a missing row', []],
+  ])('expectedEtag: %s since the merge planned is a 412 and nothing is written or created', async (_label, records) => {
+    DynamicsService.queryRecords.mockResolvedValue({ records });
+    await expect(ensureApplicantRecommended(
+      { potentialReviewerId: PR_ID, requestId: REQUEST_ID },
+      { requireEtag: true, expectedEtag: 'W/"123"' },
+    )).rejects.toMatchObject({ status: 412, code: 'suggestion_changed_since_plan' });
+    expect(DynamicsService.updateRecord).not.toHaveBeenCalled();
+    expect(DynamicsService.createRecord).not.toHaveBeenCalled();
+  });
+
+  test('expectedEtag matching the planned row writes with that ETag', async () => {
+    DynamicsService.queryRecords.mockResolvedValue({
+      records: [{ wmkf_appreviewersuggestionid: SUGGESTION_ID, wmkf_sources: '', _etag: 'W/"123"' }],
+    });
+    await ensureApplicantRecommended(
+      { potentialReviewerId: PR_ID, requestId: REQUEST_ID },
+      { requireEtag: true, expectedEtag: 'W/"123"' },
+    );
+    expect(DynamicsService.updateRecord.mock.calls[0][3].ifMatch).toBe('W/"123"');
+  });
+
   test('excluded wins — never flips an existing excluded row to recommended', async () => {
     DynamicsService.queryRecords.mockResolvedValue({
       records: [{

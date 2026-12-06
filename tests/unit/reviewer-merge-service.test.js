@@ -548,7 +548,7 @@ describe('executeMerge — collision-row applicant-provenance union', () => {
     const summary = await executeMerge({ keeperId: KEEPER, loserId: LOSER, actingUserSystemId: 'sys' }, deps);
     expect(deps.suggestions.ensureApplicantRecommended).toHaveBeenCalledWith(
       { potentialReviewerId: KEEPER, requestId: REQ1 },
-      { actingUserSystemId: 'sys', requireEtag: true },
+      { actingUserSystemId: 'sys', requireEtag: true, expectedEtag: 'W/"keeper-suggestion-0"' },
     );
     expect(order).toEqual(['union', 'delete']);
     expect(summary).toMatchObject({ provenanceTransferred: 1, deleted: 1 });
@@ -871,5 +871,165 @@ describe('planMerge — identity non-downgrade block (Codex S289 ITEM-5)', () =>
     });
     const plan = await planMerge({ keeperId: KEEPER, loserId: LOSER }, deps);
     expect(plan.reasons.map((r) => r.code)).not.toContain('loser_confirmed_identity');
+  });
+});
+
+describe('planMerge / executeMerge — a collision never deletes staff work (owner, 2026-12-05)', () => {
+  const KEEPER_SUG = 'e0000000-0000-0000-0000-000000000000';
+  const REQ_B = 'd3333333-3333-3333-3333-333333333333';
+  const SUG_REPOINT = 'c3333333-3333-3333-3333-333333333333';
+  const collide = (loserRow, extra = {}) => makeDeps({
+    keeperRow: bareKeeper, loserRow: bareLoser,
+    loserSug: [{ wmkf_appreviewersuggestionid: SUG_L, _wmkf_request_value: REQ1, _etag: 'W/"5"', ...loserRow }],
+    keeperSug: [{ wmkf_appreviewersuggestionid: KEEPER_SUG, _wmkf_request_value: REQ1, wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false }],
+    ...extra,
+  });
+
+  test('a selected, hand-added, referred loser row against an untouched applicant keeper blocks with a named reason', async () => {
+    const plan = await planMerge({ keeperId: KEEPER, loserId: LOSER }, collide({
+      wmkf_selected: true, wmkf_sources: 'staff_manual,referred', wmkf_matchreason: 'Referred by Dr. Example',
+    }));
+    expect(plan.blocked).toBe(true);
+    const reason = plan.reasons.find((r) => r.code === 'loser_collision_staff_work');
+    expect(reason.requestIds).toEqual([REQ1]);
+    expect(reason.detail).toMatch(/selected for invitation, added by hand, a referral, notes or rationale/);
+    expect(reason.detail).not.toMatch(/Dr\. Example/); // never echoes staff text
+  });
+
+  test.each([
+    ['selected', { wmkf_selected: true }],
+    ['staff_manual source', { wmkf_sources: 'staff_manual' }],
+    ['referred source', { wmkf_sources: 'applicant, referred' }],
+    ['match reason', { wmkf_matchreason: 'Why this reviewer' }],
+    ['notes', { wmkf_notes: 'Staff note' }],
+    ['score of zero', { wmkf_relevancescore: 0 }],
+    ['token hash alone', { wmkf_externaltokenhash: 'hash' }],
+    ['token expiry alone', { wmkf_externaltokenexpires: '2027-01-01T00:00:00Z' }],
+    ['summary blob', { wmkf_summarybloburl: 'https://blob.example/x' }],
+    ['review status', { wmkf_reviewstatus: 1 }],
+    ['held', { wmkf_heldat: '2027-01-01T00:00:00Z' }],
+    ['reminder count', { wmkf_remindercount: 1 }],
+    ['extension granted', { wmkf_reviewduedateextensiongrantedat: '2027-01-01T00:00:00Z' }],
+    ['reviewer affiliation', { wmkf_revieweraffiliation: 'Example U' }],
+    ['uploaded by staff', { wmkf_reviewuploadedbystaff: true }],
+    ['decline reason', { wmkf_declinereasonpicklist: 1 }],
+    ['decline referral', { wmkf_declinereferral: 'x' }],
+    ['ended by', { wmkf_endedby: 1 }],
+    ['ended at', { wmkf_endedat: '2027-01-01T00:00:00Z' }],
+    ['COI policy version', { _wmkf_coipolicyversion_value: 'p1' }],
+    ['AI policy version', { _wmkf_aiusepolicyversion_value: 'p2' }],
+  ])('%s on the colliding loser row blocks', async (_label, fields) => {
+    const plan = await planMerge({ keeperId: KEEPER, loserId: LOSER }, collide(fields));
+    expect(plan.reasons.map((r) => r.code)).toContain('loser_collision_staff_work');
+    expect(plan.blocked).toBe(true);
+  });
+
+  test.each([
+    ['a legacy staff removal (selected=false only)', { wmkf_selected: false }],
+    ['a removed Find row', { wmkf_sources: 'literature_retrieved', wmkf_selected: false }],
+    ['an applicant row with COI findings appended', { wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false, wmkf_matchreason: 'Recommended by applicant. [Coauthor COI: Has co-authored with proposal authors]' }],
+    ['a generated reason without applicant provenance', { wmkf_selected: true, wmkf_matchreason: 'Recommended by applicant.' }],
+    ['an applicant-tagged row deselected with no disposition (on the Removed list)', { wmkf_sources: 'applicant', wmkf_selected: false }],
+  ])('%s blocks and is never deleted', async (_label, fields) => {
+    const deps = collide(fields);
+    expect((await planMerge({ keeperId: KEEPER, loserId: LOSER }, deps)).blocked).toBe(true);
+    await expect(executeMerge({ keeperId: KEEPER, loserId: LOSER }, deps)).rejects.toMatchObject({ code: 'merge_blocked' });
+    expect(deps.suggestions.hardDeleteById).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['an untouched applicant row', { wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false }],
+    ['the row the workbench writes for an applicant slot', { wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false, wmkf_matchreason: 'Recommended by applicant.', wmkf_suggestionlabel: 'Title — Name' }],
+    ['an applicant row with a zero reminder count and blank text', { wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false, wmkf_remindercount: 0, wmkf_notes: '  ', wmkf_matchreason: null }],
+  ])('%s still merges (collision deleted as before)', async (_label, fields) => {
+    const deps = collide(fields);
+    const plan = await planMerge({ keeperId: KEEPER, loserId: LOSER }, deps);
+    expect(plan.blocked).toBe(false);
+    await executeMerge({ keeperId: KEEPER, loserId: LOSER }, deps);
+    expect(deps.suggestions.hardDeleteById).toHaveBeenCalledWith(SUG_L, expect.objectContaining({ ifMatch: 'W/"5"' }));
+  });
+
+  test('execute refuses before any write, even with an earlier non-colliding repoint', async () => {
+    const deps = makeDeps({
+      keeperRow: bareKeeper, loserRow: bareLoser,
+      loserSug: [
+        { wmkf_appreviewersuggestionid: SUG_REPOINT, _wmkf_request_value: REQ_B, wmkf_selected: true, _etag: 'W/"r"' },
+        { wmkf_appreviewersuggestionid: SUG_L, _wmkf_request_value: REQ1, wmkf_selected: true, _etag: 'W/"5"' },
+      ],
+      keeperSug: [{ wmkf_appreviewersuggestionid: KEEPER_SUG, _wmkf_request_value: REQ1 }],
+    });
+    await expect(executeMerge({ keeperId: KEEPER, loserId: LOSER }, deps)).rejects.toMatchObject({ code: 'merge_blocked', status: 409 });
+    expect(deps.potentialReviewer.update).not.toHaveBeenCalled();
+    expect(deps.suggestions.repointToPotentialReviewer).not.toHaveBeenCalled();
+    expect(deps.suggestions.hardDeleteById).not.toHaveBeenCalled();
+    expect(deps.suggestions.ensureApplicantRecommended).not.toHaveBeenCalled();
+  });
+
+  test('the same selected loser row without a collision still repoints under its own id', async () => {
+    const deps = makeDeps({
+      keeperRow: bareKeeper, loserRow: bareLoser,
+      loserSug: [{ wmkf_appreviewersuggestionid: SUG_L, _wmkf_request_value: REQ1, wmkf_selected: true, wmkf_sources: 'staff_manual', _etag: 'W/"1"' }],
+    });
+    const plan = await planMerge({ keeperId: KEEPER, loserId: LOSER }, deps);
+    expect(plan.blocked).toBe(false);
+    expect(plan.repoint).toEqual([expect.objectContaining({ suggestionId: SUG_L })]);
+  });
+
+  test('two workbench applicant rows merge in either direction', async () => {
+    const row = { wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false, wmkf_matchreason: 'Recommended by applicant.' };
+    const deps = makeDeps({
+      keeperRow: bareKeeper, loserRow: bareLoser,
+      loserSug: [{ wmkf_appreviewersuggestionid: SUG_L, _wmkf_request_value: REQ1, _etag: 'W/"5"', ...row }],
+      keeperSug: [{ wmkf_appreviewersuggestionid: KEEPER_SUG, _wmkf_request_value: REQ1, ...row }],
+    });
+    expect((await planMerge({ keeperId: KEEPER, loserId: LOSER }, deps)).blocked).toBe(false);
+  });
+
+  test('an applicant loser against a keeper staff removal blocks; neither row is touched', async () => {
+    const deps = makeDeps({
+      keeperRow: bareKeeper, loserRow: bareLoser,
+      loserSug: [{ wmkf_appreviewersuggestionid: SUG_L, _wmkf_request_value: REQ1, wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false, _etag: 'W/"5"' }],
+      keeperSug: [{ wmkf_appreviewersuggestionid: KEEPER_SUG, _wmkf_request_value: REQ1, wmkf_selected: false, wmkf_sources: 'literature_retrieved' }],
+    });
+    const plan = await planMerge({ keeperId: KEEPER, loserId: LOSER }, deps);
+    expect(plan.blocked).toBe(true);
+    expect(plan.reasons.find((r) => r.code === 'loser_collision_staff_work').detail).toMatch(/a staff removal on the kept record/);
+    await expect(executeMerge({ keeperId: KEEPER, loserId: LOSER }, deps)).rejects.toMatchObject({ code: 'merge_blocked' });
+    expect(deps.suggestions.ensureApplicantRecommended).not.toHaveBeenCalled();
+    expect(deps.suggestions.hardDeleteById).not.toHaveBeenCalled();
+  });
+
+  test('a keeper row changed after planning (412 from the provenance copy) re-plans and deletes nothing', async () => {
+    const deps = makeDeps({
+      keeperRow: bareKeeper, loserRow: bareLoser,
+      loserSug: [{ wmkf_appreviewersuggestionid: SUG_L, _wmkf_request_value: REQ1, wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false, _etag: 'W/"5"' }],
+      keeperSug: [{ wmkf_appreviewersuggestionid: KEEPER_SUG, _wmkf_request_value: REQ1, wmkf_selected: true }],
+    });
+    deps.suggestions.ensureApplicantRecommended = jest.fn(async () => {
+      throw Object.assign(new Error('changed'), { status: 412, code: 'suggestion_changed_since_plan' });
+    });
+    await expect(executeMerge({ keeperId: KEEPER, loserId: LOSER }, deps)).rejects.toMatchObject({ code: 'merge_retryable_replan' });
+    expect(deps.suggestions.ensureApplicantRecommended).toHaveBeenCalledWith(
+      expect.anything(), expect.objectContaining({ expectedEtag: expect.any(String) }),
+    );
+    expect(deps.suggestions.hardDeleteById).not.toHaveBeenCalled();
+  });
+
+  test('an untouched applicant loser still merges into a declined keeper (main allowed it)', async () => {
+    const deps = makeDeps({
+      keeperRow: bareKeeper, loserRow: bareLoser,
+      loserSug: [{ wmkf_appreviewersuggestionid: SUG_L, _wmkf_request_value: REQ1, wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false, _etag: 'W/"5"' }],
+      keeperSug: [{ wmkf_appreviewersuggestionid: KEEPER_SUG, _wmkf_request_value: REQ1, wmkf_selected: false, wmkf_declined: true }],
+    });
+    expect((await planMerge({ keeperId: KEEPER, loserId: LOSER }, deps)).blocked).toBe(false);
+  });
+
+  test('swapping direction: staff work only on the keeper side does not block', async () => {
+    const deps = makeDeps({
+      keeperRow: bareKeeper, loserRow: bareLoser,
+      loserSug: [{ wmkf_appreviewersuggestionid: SUG_L, _wmkf_request_value: REQ1, wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false, _etag: 'W/"5"' }],
+      keeperSug: [{ wmkf_appreviewersuggestionid: KEEPER_SUG, _wmkf_request_value: REQ1, wmkf_selected: true, wmkf_sources: 'staff_manual' }],
+    });
+    expect((await planMerge({ keeperId: KEEPER, loserId: LOSER }, deps)).blocked).toBe(false);
   });
 });

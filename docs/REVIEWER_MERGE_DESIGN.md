@@ -134,7 +134,25 @@ Resolve ALL chosen literal values BEFORE any clear/mutate (O6), then:
    loser's row to keeper (`wmkf_PotentialReviewer@odata.bind`, `If-Match`). For a
    request the keeper already has a row for (collision) → the loser's row is
    un-engaged by predicate, so conditional-delete it (`If-Match`, new helper) to
-   free the (person,request) key; keep keeper's row.
+   free the (person,request) key; keep keeper's row. **Staff work blocks the
+   collision (owner, 2026-12-05):** if the colliding loser row carries staff work
+   (`COLLISION_STAFF_WORK` in `lib/services/reviewer-merge.js`: selected for
+   invitation, a staff removal (deselected with no applicant disposition, the
+   Removed list's own filter, including legacy removals), a `staff_manual` or
+   `referred` source, notes or a match reason other than the generated
+   "Recommended by applicant." on an applicant row, a saved score, an invitation
+   link hash or expiry, a saved summary, or review history such as status, hold,
+   reminders, extension, decline or end fields), the plan is blocked with
+   `loser_collision_staff_work` before any write, and staff Swap to keep that
+   record. The same reason blocks an applicant loser whose provenance would be
+   copied onto a keeper row that is a staff removal (the copy would take it off
+   the Removed list; a declined keeper row is not a removal, as it stays on the
+   Removed list either way). The copy is bound to the keeper row version the plan
+   read (`expectedEtag`), so a removal made after planning is a 412 and the merge
+   re-plans. Only an untouched applicant duplicate is deleted. Known
+   limit: two untouched J27 intake rows (reviewer name and email written at
+   intake) are already blocked by the engagement predicate in both directions. Non-colliding rows
+   still repoint under their own id.
 5. **Applicant slots — REPOINT loser → keeper (S307; the S289–S306 block was lifted).**
    S289 shipped a conservative **block** (`loser_in_applicant_slot`) instead of the
    repoint the original design called for. S307 implemented the repoint and removed
