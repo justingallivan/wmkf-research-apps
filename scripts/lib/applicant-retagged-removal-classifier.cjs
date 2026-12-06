@@ -168,9 +168,12 @@ function classifyRetaggedRemoval({ row, events, historyComplete, isCandidateOnly
     .map(({ event }) => event);
 
   const state = { selected: UNKNOWN, disposition: UNKNOWN, declined: UNKNOWN };
-  // Last evidenced wmkf_sources (null when created without it).
-  let sources = UNKNOWN;
-  let sourcesBeforeRetag = UNKNOWN;
+  // Last evidenced value of each field the old writer wrote (null when the
+  // row was created without it; this org omits a null old value).
+  const TEXT_FIELDS = ['wmkf_sources', ...FILL_ONLY_FIELDS];
+  const text = Object.fromEntries(TEXT_FIELDS.map((field) => [field, UNKNOWN]));
+  let textBeforeRetag = null;
+  const blank = (value) => value == null || value === '';
   const assumptions = new Set();
   const touches = (event, field) => has(event.oldValue, field) || has(event.newValue, field)
     || (event.operation === 'Create');
@@ -205,13 +208,17 @@ function classifyRetaggedRemoval({ row, events, historyComplete, isCandidateOnly
     }
 
     const before = { ...state };
-    const sourcesBefore = sources;
-    if (event.operation === 'Create') {
-      sources = has(newValue, 'wmkf_sources') ? (newValue.wmkf_sources ?? null) : null;
-    } else if (has(newValue, 'wmkf_sources') || has(oldValue, 'wmkf_sources')) {
-      const old = has(oldValue, 'wmkf_sources') ? (oldValue.wmkf_sources ?? null) : null;
-      if (sources !== UNKNOWN && sources !== old) flag('contradictory_sources_history');
-      sources = has(newValue, 'wmkf_sources') ? (newValue.wmkf_sources ?? null) : null;
+    const textBefore = { ...text };
+    for (const field of TEXT_FIELDS) {
+      if (event.operation === 'Create') {
+        text[field] = has(newValue, field) ? (newValue[field] ?? null) : null;
+      } else if (has(newValue, field) || has(oldValue, field)) {
+        const old = has(oldValue, field) ? (oldValue[field] ?? null) : null;
+        if (text[field] !== UNKNOWN && !(blank(text[field]) && blank(old)) && text[field] !== old) {
+          flag(`contradictory_${field}_history`);
+        }
+        text[field] = has(newValue, field) ? (newValue[field] ?? null) : null;
+      }
     }
 
     if (event.operation === 'Create') {
@@ -279,7 +286,7 @@ function classifyRetaggedRemoval({ row, events, historyComplete, isCandidateOnly
         flag('selection_or_decline_unknown_at_retag');
       } else {
         retag = summarize(event);
-        sourcesBeforeRetag = sourcesBefore;
+        textBeforeRetag = textBefore;
       }
     }
   }
@@ -309,17 +316,24 @@ function classifyRetaggedRemoval({ row, events, historyComplete, isCandidateOnly
     // changed them, otherwise a value the writer's serializer leaves as is.
     // When the sources before T are evidenced, the writer's serializer must
     // explain T's (non-)change from them.
-    const evidencedBefore = sourcesBeforeRetag !== UNKNOWN;
+    const sourcesBeforeRetag = textBeforeRetag.wmkf_sources;
     const sourcesConsistent = has(retag.newValue, 'wmkf_sources')
       ? row.wmkf_sources === retag.newValue.wmkf_sources
       : typeof row.wmkf_sources === 'string'
         && row.wmkf_sources === serializeSources(row.wmkf_sources)
-        && (!evidencedBefore || sourcesBeforeRetag === row.wmkf_sources);
-    // Each descriptive field T filled must still hold what T wrote.
-    const fillsIntact = FILL_ONLY_FIELDS.every((field) => (
-      !has(retag.newValue, field) || row[field] === retag.newValue[field]
+        && (sourcesBeforeRetag === UNKNOWN || sourcesBeforeRetag === row.wmkf_sources);
+    // Each descriptive field T filled must have been empty before (as far as
+    // the history shows) and must still hold what T wrote.
+    const fillsValid = FILL_ONLY_FIELDS.every((field) => (
+      !has(retag.newValue, field)
+      || (row[field] === retag.newValue[field]
+        && (textBeforeRetag[field] === UNKNOWN || blank(textBeforeRetag[field])))
     ));
-    if (!matchesIngestionWriter(retag) || !sourcesConsistent || !fillsIntact) {
+    // Slot ingestion always supplied a match reason and filled it when empty,
+    // so a slot-shaped T (any descriptive fill) leaves one on the row.
+    const slotShaped = FILL_ONLY_FIELDS.some((field) => has(retag.newValue, field));
+    const reasonPresent = !slotShaped || !blank(row.wmkf_matchreason);
+    if (!matchesIngestionWriter(retag) || !sourcesConsistent || !fillsValid || !reasonPresent) {
       return result('insufficient_evidence', 'retag_writer_unclear', evidence);
     }
     // Slot ingestion filled empty descriptive fields; a pre-8661f0eaa reviewer

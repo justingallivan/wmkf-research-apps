@@ -141,7 +141,7 @@ test('a re-tag delta the ingestion writer could not produce is not proven', () =
   const overwrites = ev('Update', '2026-10-04T00:00:00Z',
     { wmkf_applicantdisposition: null, wmkf_matchreason: 'Staff note' },
     { wmkf_applicantdisposition: RECOMMENDED, wmkf_matchreason: 'Recommended by applicant.' });
-  expect(classify([created(), select(), remove(), overwrites]).reason).toBe('retag_writer_unclear');
+  expect(classify([created({ wmkf_matchreason: 'Staff note' }), select(), remove(), overwrites]).reason).toBe('retag_writer_unclear');
 });
 
 test('a re-tag that is not ingestion-shaped, or on a row without the applicant token, is not proven', () => {
@@ -208,6 +208,22 @@ test('each slot literal only in its own period, and it must still be on the row'
   // T filled the legacy literal, but the row no longer has it.
   expect(classify([created(), select(), remove(), retag()], { row: { ...CURRENT, wmkf_matchreason: null } }).reason)
     .toBe('retag_writer_unclear');
+});
+
+test('a slot-shaped fill that leaves no match reason is not proven', () => {
+  const labelOnly = ev('Update', '2026-10-04T00:00:00Z',
+    { wmkf_sources: 'claude' },
+    { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant', wmkf_suggestionlabel: 'Request title' });
+  expect(classify([created(), select(), remove(), labelOnly], {
+    row: { ...CURRENT, wmkf_matchreason: null, wmkf_suggestionlabel: 'Request title' },
+  }).reason).toBe('retag_writer_unclear');
+});
+
+test('a fill of a field the history shows was already set is not proven, even with its old value omitted', () => {
+  const t = ev('Update', '2026-10-04T00:00:00Z',
+    { wmkf_sources: 'claude' },
+    { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant', wmkf_matchreason: LEGACY_REASON });
+  expect(classify([created({ wmkf_matchreason: 'Staff note' }), select(), remove(), t]).decision).toBe('insufficient_evidence');
 });
 
 test('sources the history evidences before a disposition-only re-tag must match the current row', () => {
