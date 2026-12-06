@@ -20,7 +20,8 @@
 6. **Live proof, Request 1003700** (cloned from 1003543; run `e9df1ee3-44ba-5304-b45e-74d11fdc2ef0`,
    managed-ledger/ledger_prod, ready 2026-12-05): eight files copied and verified, one PI row
    ("TEST · Factory PI", line 1), five active applicant-recommended unselected suggestions, PD = the
-   owner (the "You" default), all confirmed by a direct Production read. Docs updated to "proven live".
+   owner, chosen by name from the picker list (owner report, Session 713; the run record cannot tell
+   that apart from "You"), all confirmed by a direct Production read. Docs updated to "proven live".
 
 ### Commits
 - `867af8791` Merge claude/advisor-emails; `52e0fa72c` docs: advisor emails live
@@ -34,15 +35,12 @@
 
 ### Verified Open
 
-1. **PD picker, other director**: only the "You" default has run live. A clone that picks another
-   director proves the choice. That person can get internal app email about the test Request (the
-   allowlist admits Foundation addresses). Evidence: runbook "Program Director" entry.
-2. **Triage sliding cards and Share Proposals tabs**: not yet checked by the owner (Session 709).
-3. **Slice 2a rehearsal remainder** and **slice 2b** before the about-50 meeting. Evidence:
+1. **Triage sliding cards and Share Proposals tabs**: not yet checked by the owner (Session 709).
+2. **Slice 2a rehearsal remainder** and **slice 2b** before the about-50 meeting. Evidence:
    `docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md`.
-4. **Connor's Word check** of the HTML intake prompts on the next Power Automate run. Evidence:
+3. **Connor's Word check** of the HTML intake prompts on the next Power Automate run. Evidence:
    `docs/plans/STAFF_NARRATIVE_HTML_PLAN_2026-12-03.md`.
-5. Carried from Session 706, not rechecked: consultant-input label after the first triage meeting;
+4. Carried from Session 706, not rechecked: consultant-input label after the first triage meeting;
    ask-to-read (D83 (7)); Previous / Next on the recommendation block.
 
 ### Owner Decision Needed
@@ -85,7 +83,7 @@
 
 | Stream | Owning reference | Resume boundary |
 |---|---|---|
-| Test Request Factory J27 clones (Claude) | `docs/TEST_REQUEST_FACTORY_FORM_RUNBOOK.md` | Proven live (1003700); other-director pick untried |
+| Test Request Factory J27 clones (Claude) | `docs/TEST_REQUEST_FACTORY_FORM_RUNBOOK.md` | Proven live (1003700), including a director chosen from the list |
 | Advisor emails (Claude) | `docs/plans/J27_ADVISOR_EMAILS_PLAN_2026-12-03.md` | Shipped and live |
 | J27 triage (D83) | `docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md` | Sliding cards live; slice 2b next |
 | Staff text formatting (Codex) | `docs/plans/STAFF_NARRATIVE_HTML_PLAN_2026-12-03.md` | HTML prompts live; Connor's Word check pending |
