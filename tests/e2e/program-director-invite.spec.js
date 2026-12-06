@@ -238,7 +238,7 @@ async function installInviteMocks(context, baseURL, {
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ proposals: [{ proposalId: REQUEST_ID, candidates: candidatesState }] }),
+      body: JSON.stringify({ proposals: [{ proposalId: REQUEST_ID, candidates: candidatesState }], invitationHold: 'allowed' }),
     }));
   await context.route('**/api/review-manager/campaign-config**', async (route) => {
     const req = route.request();

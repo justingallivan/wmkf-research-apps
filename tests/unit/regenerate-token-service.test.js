@@ -8,6 +8,14 @@
  */
 
 const getForTokenRegeneration = jest.fn();
+// J27 Chairs invitation hold (owner, 2026-12-05): allowed here; its own
+// behavior is in invitation-chairs-hold.test.js.
+const mockInvitationHold = jest.fn(async () => 'allowed');
+jest.mock('../../lib/services/review-manager/invitation-chairs-hold', () => ({
+  INVITATION_HOLD: { allowed: 'allowed', held: 'held', unavailable: 'unavailable' },
+  INVITATION_HOLD_MESSAGE: jest.requireActual('../../shared/config/invitationHold.js').INVITATION_HOLD_MESSAGE,
+  invitationHoldForRequest: (...a) => mockInvitationHold(...a),
+}));
 jest.mock('../../lib/dataverse/adapters/reviewer-suggestion', () => ({
   __esModule: true,
   getForTokenRegeneration: (...a) => getForTokenRegeneration(...a),
@@ -319,5 +327,40 @@ describe('D48: a first copyable invitation link needs the proposal PDF', () => {
     await regenerateToken({ suggestionId: SUG, actingUserSystemId: ACTOR });
     expect(checkInvitationProposalPdf).not.toHaveBeenCalled();
     expect(mintAndStore).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('J27: a first copyable invitation link waits for the Chairs (owner, 2026-12-05)', () => {
+  const row = (over = {}) => ({
+    _wmkf_request_value: REQ, _etag: 'W/"1"', wmkf_applicantdisposition: null,
+    wmkf_accepted: false, wmkf_invited: false, wmkf_responsetype: null, wmkf_reviewduedateoverride: null, ...over,
+  });
+
+  test.each([
+    ['held', 'chairs_invitation_pending'],
+    ['unavailable', 'chairs_invitation_unavailable'],
+  ])('%s: 409 with %s, before the PDF check, no mint', async (hold, reason) => {
+    getForTokenRegeneration.mockResolvedValueOnce(row());
+    mockInvitationHold.mockResolvedValueOnce(hold);
+    await expect(regenerateToken({ suggestionId: SUG, actingUserSystemId: ACTOR })).rejects.toMatchObject({
+      httpStatus: 409, body: expect.objectContaining({ ok: false, reason }),
+    });
+    expect(mockInvitationHold).toHaveBeenCalledWith(REQ);
+    expect(checkInvitationProposalPdf).not.toHaveBeenCalled();
+    expect(mintAndStore).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['the invited flag', { wmkf_invited: true }],
+    ['only a sent timestamp', { wmkf_emailsentat: '2027-03-01T00:00:00Z' }],
+  ])('a replacement link for a reviewer invited by %s does not read the hold', async (_label, over) => {
+    getForTokenRegeneration.mockResolvedValueOnce(row(over));
+    mockInvitationHold.mockClear();
+    mockInvitationHold.mockResolvedValueOnce('held');
+    await regenerateToken({ suggestionId: SUG, actingUserSystemId: ACTOR });
+    expect(mockInvitationHold).not.toHaveBeenCalled();
+    expect(mintAndStore).toHaveBeenCalledTimes(1);
+    mockInvitationHold.mockReset();
+    mockInvitationHold.mockImplementation(async () => 'allowed');
   });
 });

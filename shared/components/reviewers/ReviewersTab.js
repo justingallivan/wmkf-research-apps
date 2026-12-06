@@ -94,6 +94,9 @@ export default function ReviewersTab({
   const [error, setError] = useState(null);
   const [candidates, setCandidates] = useState([]);
   const [removedCandidates, setRemovedCandidates] = useState([]);
+  // The server's J27 Chairs hold for a new invitation ('allowed' | 'held' | 'unavailable'), from the candidates read.
+  const [invitationHold, setInvitationHold] = useState(null);
+  useEffect(() => { setInvitationHold(null); }, [requestId]);
   const [candidatesLoading, setCandidatesLoading] = useState(true);
   const [landing, setLanding] = useState(null); // { requestId, sub }: the phase layout's opening view
   const [candidateLoadError, setCandidateLoadError] = useState(null);
@@ -259,11 +262,13 @@ export default function ReviewersTab({
         reconcileTimerRef.current = setTimeout(() => loadCandidates(), OVERLAY_RECONCILE_MS);
       }
       setRemovedCandidates(Array.isArray(removed) ? removed : []);
+      setInvitationHold(typeof data.invitationHold === 'string' ? data.invitationHold : null);
     } catch (e) {
       if (isCurrent()) {
         setCandidateLoadError(e.message);
         setCandidates([]);
         setRemovedCandidates([]);
+        setInvitationHold(null);
       }
     } finally {
       if (isCurrent()) setCandidatesLoading(false);
@@ -656,6 +661,7 @@ export default function ReviewersTab({
           requestId={requestId}
           candidates={inviteCandidates}
           removedCandidates={removedCandidates}
+          invitationHold={invitationHold}
           loading={candidatesLoading}
           onRefresh={refreshAll}
           settings={settings}

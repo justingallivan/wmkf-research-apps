@@ -522,7 +522,7 @@ function installMocks(context, { baseUrl, buildId = null, scenario = SCENARIOS.B
       picked: 'Reviewer Materials::1002788::Synthetic reviewer proposal.pdf',
       allFiles: [{ library: 'Reviewer Materials', folder: '1002788', name: 'Synthetic reviewer proposal.pdf', classification: 'proposal' }],
     });
-    if (key === 'GET /api/reviewer-finder/my-candidates') return respond(route, 200, { proposals: [{ proposalId: REQUEST_ID, candidates: state.candidateRows }] });
+    if (key === 'GET /api/reviewer-finder/my-candidates') return respond(route, 200, { proposals: [{ proposalId: REQUEST_ID, candidates: state.candidateRows }], invitationHold: 'allowed' });
     if (key === 'POST /api/reviewer-finder/save-candidates') {
       const keys = (body.candidates || []).map((item) => item.candidateKey || CANDIDATE_KEY);
       const existing = keys.find((candidateKey) => state.roster.savedKeys.includes(candidateKey));

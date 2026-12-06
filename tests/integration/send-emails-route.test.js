@@ -13,6 +13,10 @@ const mockRequireAppAccess = jest.fn(async () => ({
   profileId: 7,
 }));
 const mockGetUserRole = jest.fn(async () => 'read_write');
+jest.mock('../../lib/services/review-manager/invitation-chairs-hold', () => ({
+  ...jest.requireActual('../../lib/services/review-manager/invitation-chairs-hold'),
+  invitationHoldForRequest: jest.fn(async () => 'allowed'),
+}));
 jest.mock('../../lib/external/reviewer-materials', () => ({
   ...jest.requireActual('../../lib/external/reviewer-materials'),
   listReviewerMaterialsWithAvailability: jest.fn(async () => ({ files: [{ name: 'proposal.pdf' }], unavailable: false })),

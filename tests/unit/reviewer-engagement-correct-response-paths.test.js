@@ -39,6 +39,11 @@ function source(overrides = {}) {
 const updateLifecycle = jest.fn(async () => {
   throw Object.assign(new Error('precondition failed'), { status: 412 });
 });
+const mockInvitationHold = jest.fn(async () => 'allowed');
+jest.mock('../../lib/services/review-manager/invitation-chairs-hold', () => ({
+  ...jest.requireActual('../../lib/services/review-manager/invitation-chairs-hold'),
+  invitationHoldForRequest: (...a) => mockInvitationHold(...a),
+}));
 jest.mock('../../lib/dataverse/adapters/reviewer-suggestion', () => ({
   __esModule: true,
   findById: jest.fn(async () => source()),
