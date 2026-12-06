@@ -1,5 +1,6 @@
 /** @jest-environment node */
 const {
+  auditDiagnostics,
   classifyRetaggedRemoval,
   RECOMMENDED,
   FIX_CUTOFF,
@@ -276,10 +277,25 @@ test('sources the history evidences before a disposition-only re-tag must match 
 
 test('an audit detail Dataverse marks incomplete makes the row insufficient', () => {
   const t = retag(undefined, { auditDiagnostics: ['wmkf_notes'] });
-  expect(classify([created(), select(), remove(), t]).reason).toBe('audit_detail_incomplete');
+  const out = classify([created(), select(), remove(), t]);
+  expect(out.reason).toBe('audit_detail_incomplete');
+  expect(out.flaggedDetails).toEqual([{ auditId: t.auditId, createdOn: t.createdOn, attributes: ['wmkf_notes'] }]);
 });
 
 test('engagement on the current row is protected; rows outside the population are left alone', () => {
   expect(classify([created(), select(), remove(), retag()], { guard: () => false }).decision).toBe('protected');
   expect(classify([], { row: { ...CURRENT, wmkf_declined: true } }).reason).toBe('not_in_candidate_population');
+});
+
+test('audit diagnostics read Web API collection shapes: empty collections are not flags', () => {
+  // Shapes the Web API returns (tests/unit/cycle-calendar-service.test.js).
+  expect(auditDiagnostics({ DeletedAttributes: { Count: 0, Keys: [], Values: [] }, InvalidNewValueAttributes: [] })).toEqual([]);
+  expect(auditDiagnostics({ DeletedAttributes: {}, InvalidNewValueAttributes: [] })).toEqual([]);
+  expect(auditDiagnostics({})).toEqual([]);
+  expect(auditDiagnostics({ DeletedAttributes: { '@odata.type': '#x', Count: 0, Keys: [], Values: [] } })).toEqual([]);
+  // Real flags.
+  expect(auditDiagnostics({ InvalidNewValueAttributes: ['wmkf_notes'] })).toEqual(['wmkf_notes']);
+  expect(auditDiagnostics({ DeletedAttributes: { Count: 1, Keys: ['wmkf_sources'], Values: ['x'] } })).toEqual(['wmkf_sources']);
+  expect(auditDiagnostics({ DeletedAttributes: { Count: 2, Keys: [], Values: [] } })).toEqual(['unreadable']);
+  expect(auditDiagnostics({ DeletedAttributes: 'odd' })).toEqual(['unreadable']);
 });

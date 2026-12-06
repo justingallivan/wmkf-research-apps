@@ -160,8 +160,11 @@ function classifyRetaggedRemoval({ row, events, historyComplete, isCandidateOnly
   }
   // Dataverse flags attributes it could not render in a detail
   // (InvalidNewValueAttributes, DeletedAttributes): that delta is incomplete.
-  if (events.some((e) => (e.auditDiagnostics || []).length > 0)) {
-    return result('insufficient_evidence', 'audit_detail_incomplete');
+  const flagged = events.filter((e) => (e.auditDiagnostics || []).length > 0);
+  if (flagged.length > 0) {
+    return result('insufficient_evidence', 'audit_detail_incomplete', {
+      flaggedDetails: flagged.map((e) => ({ auditId: e.auditId, createdOn: e.createdOn, attributes: e.auditDiagnostics })),
+    });
   }
 
   const ordered = events
@@ -364,4 +367,27 @@ function classifyRetaggedRemoval({ row, events, historyComplete, isCandidateOnly
   return result('insufficient_evidence', 'no_ordered_removal_and_retag', evidence);
 }
 
-module.exports = { classifyRetaggedRemoval, RECOMMENDED, FIX_CUTOFF };
+/**
+ * Attribute names Dataverse flags as unrenderable in one audit detail
+ * (InvalidNewValueAttributes, DeletedAttributes); any makes the delta
+ * incomplete. The Web API serializes these as arrays or as a collection
+ * object `{ Count, Keys, Values }` (see tests/unit/cycle-calendar-service.test.js),
+ * so the names are the array items or `Keys`, never the object's own keys.
+ * A collection that reports a count but no readable keys counts as flagged.
+ */
+function auditDiagnostics(detail) {
+  const names = (value) => {
+    if (value == null) return [];
+    if (Array.isArray(value)) return value.map(String);
+    if (typeof value !== 'object') return ['unreadable'];
+    if (Array.isArray(value.Keys)) {
+      if (value.Keys.length === 0 && Number(value.Count) > 0) return ['unreadable'];
+      return value.Keys.map(String);
+    }
+    if (Number(value.Count) > 0) return ['unreadable'];
+    return Object.keys(value).filter((key) => !key.startsWith('@') && !['Count', 'Keys', 'Values'].includes(key));
+  };
+  return [...names(detail?.InvalidNewValueAttributes), ...names(detail?.DeletedAttributes)].sort();
+}
+
+module.exports = { classifyRetaggedRemoval, auditDiagnostics, RECOMMENDED, FIX_CUTOFF };

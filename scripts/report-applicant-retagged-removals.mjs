@@ -33,7 +33,7 @@ import { fileURLToPath } from 'url';
 
 const require = createRequire(import.meta.url);
 const { loadEnvLocal, getAccessToken, createClient } = require('../lib/dataverse/client');
-const { classifyRetaggedRemoval, RECOMMENDED } = require('./lib/applicant-retagged-removal-classifier.cjs');
+const { classifyRetaggedRemoval, auditDiagnostics, RECOMMENDED } = require('./lib/applicant-retagged-removal-classifier.cjs');
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXPECTED_TARGET_HOST = 'wmkf.crm.dynamics.com';
@@ -81,14 +81,6 @@ function plainDelta(value) {
   const out = {};
   for (const key of attributeKeys(value)) if (TRACKED_FIELDS.has(key)) out[key] = value[key];
   return out;
-}
-
-// Attribute names Dataverse could not render in this detail; any makes the
-// delta incomplete.
-function auditDiagnostics(detail) {
-  const names = (value) => (Array.isArray(value) ? value : value && typeof value === 'object' ? Object.keys(value).filter((k) => !k.startsWith('@')) : [])
-    .map(String);
-  return [...names(detail.InvalidNewValueAttributes), ...names(detail.DeletedAttributes)].sort();
 }
 
 // Names only (no values) of other attributes an audit detail changed.
