@@ -199,12 +199,26 @@ export default function useReviewerRosterActions({
         'reviewer_already_handled',
         'reviewer_anchor_unavailable',
       ].includes(data.code)) {
-        const snapshot = await reloadRoster(myGen);
+        // The server refused: the optimistic active card goes now, not only
+        // when the reload succeeds.
+        setRosterActive((prev) => prev.filter((c) => candKey(c) !== key));
+        setSelected?.((prev) => {
+          if (!prev.has(key)) return prev;
+          const next = new Set(prev);
+          next.delete(key);
+          return next;
+        });
+        let snapshot = null;
+        try { snapshot = await reloadRoster(myGen); } catch { /* handled below */ }
         if (genRef.current === myGen) {
           const stage = data.stage ? ` (${String(data.stage).replaceAll('_', ' ')})` : '';
-          setRosterNote(snapshot
-            ? `That reviewer is no longer actionable${stage}, so the reviewer roster was reloaded.`
-            : 'That reviewer changed elsewhere. Reload this request before continuing.');
+          if (snapshot) {
+            setRosterNote(`That reviewer is no longer actionable${stage}, so the reviewer roster was reloaded.`);
+          } else {
+            setRosterLoaded?.(false);
+            setRosterLoadFailed?.(true);
+            setRosterNote(`That reviewer is no longer actionable${stage}. Reviewer engagement could not be reconciled. Retry before searching.`);
+          }
         }
         return;
       }
@@ -216,7 +230,7 @@ export default function useReviewerRosterActions({
         setRosterNote("Couldn't return that reviewer to the active list — please try again.");
       }
     }
-  }, [requestId, genRef, reloadRoster, setRosterExcluded, setRosterActive, setRosterNote]);
+  }, [requestId, genRef, reloadRoster, setRosterExcluded, setRosterActive, setRosterNote, setSelected, setRosterLoaded, setRosterLoadFailed]);
 
   const removePreviousResults = useCallback(async () => {
     if (!requestId || busy || removingPrevious || previousSearchRefs.length === 0) return;
