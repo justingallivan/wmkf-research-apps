@@ -925,9 +925,22 @@ describe('planMerge / executeMerge — a collision never deletes staff work (own
   });
 
   test.each([
-    ['an untouched applicant row', { wmkf_sources: 'applicant', wmkf_selected: false }],
-    ['Find discovery evidence only', { wmkf_sources: 'literature_retrieved', wmkf_selected: false }],
-    ['a zero reminder count and blank text', { wmkf_remindercount: 0, wmkf_notes: '  ', wmkf_matchreason: null }],
+    ['a legacy staff removal (selected=false only)', { wmkf_selected: false }],
+    ['a removed Find row', { wmkf_sources: 'literature_retrieved', wmkf_selected: false }],
+    ['an applicant row with COI findings appended', { wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false, wmkf_matchreason: 'Recommended by applicant. [Coauthor COI: Has co-authored with proposal authors]' }],
+    ['a generated reason without applicant provenance', { wmkf_selected: true, wmkf_matchreason: 'Recommended by applicant.' }],
+    ['an applicant-tagged row deselected with no disposition (on the Removed list)', { wmkf_sources: 'applicant', wmkf_selected: false }],
+  ])('%s blocks and is never deleted', async (_label, fields) => {
+    const deps = collide(fields);
+    expect((await planMerge({ keeperId: KEEPER, loserId: LOSER }, deps)).blocked).toBe(true);
+    await expect(executeMerge({ keeperId: KEEPER, loserId: LOSER }, deps)).rejects.toMatchObject({ code: 'merge_blocked' });
+    expect(deps.suggestions.hardDeleteById).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['an untouched applicant row', { wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false }],
+    ['the row the workbench writes for an applicant slot', { wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false, wmkf_matchreason: 'Recommended by applicant.', wmkf_suggestionlabel: 'Title — Name' }],
+    ['an applicant row with a zero reminder count and blank text', { wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false, wmkf_remindercount: 0, wmkf_notes: '  ', wmkf_matchreason: null }],
   ])('%s still merges (collision deleted as before)', async (_label, fields) => {
     const deps = collide(fields);
     const plan = await planMerge({ keeperId: KEEPER, loserId: LOSER }, deps);
@@ -962,10 +975,20 @@ describe('planMerge / executeMerge — a collision never deletes staff work (own
     expect(plan.repoint).toEqual([expect.objectContaining({ suggestionId: SUG_L })]);
   });
 
+  test('two workbench applicant rows merge in either direction', async () => {
+    const row = { wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false, wmkf_matchreason: 'Recommended by applicant.' };
+    const deps = makeDeps({
+      keeperRow: bareKeeper, loserRow: bareLoser,
+      loserSug: [{ wmkf_appreviewersuggestionid: SUG_L, _wmkf_request_value: REQ1, _etag: 'W/"5"', ...row }],
+      keeperSug: [{ wmkf_appreviewersuggestionid: KEEPER_SUG, _wmkf_request_value: REQ1, ...row }],
+    });
+    expect((await planMerge({ keeperId: KEEPER, loserId: LOSER }, deps)).blocked).toBe(false);
+  });
+
   test('swapping direction: staff work only on the keeper side does not block', async () => {
     const deps = makeDeps({
       keeperRow: bareKeeper, loserRow: bareLoser,
-      loserSug: [{ wmkf_appreviewersuggestionid: SUG_L, _wmkf_request_value: REQ1, wmkf_sources: 'applicant', wmkf_selected: false, _etag: 'W/"5"' }],
+      loserSug: [{ wmkf_appreviewersuggestionid: SUG_L, _wmkf_request_value: REQ1, wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false, _etag: 'W/"5"' }],
       keeperSug: [{ wmkf_appreviewersuggestionid: KEEPER_SUG, _wmkf_request_value: REQ1, wmkf_selected: true, wmkf_sources: 'staff_manual' }],
     });
     expect((await planMerge({ keeperId: KEEPER, loserId: LOSER }, deps)).blocked).toBe(false);
