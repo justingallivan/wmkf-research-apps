@@ -8,6 +8,11 @@
  * contract through patchMyCandidates.
  */
 
+const mockInvitationHold = jest.fn(async () => 'allowed');
+jest.mock('../../lib/services/review-manager/invitation-chairs-hold', () => ({
+  ...jest.requireActual('../../lib/services/review-manager/invitation-chairs-hold'),
+  invitationHoldForRequest: (...a) => mockInvitationHold(...a),
+}));
 jest.mock('../../lib/dataverse/adapters/reviewer-suggestion', () => ({
   __esModule: true,
   findById: jest.fn(),
@@ -65,6 +70,34 @@ beforeEach(() => {
   suggestionAdapter.updateLifecycle.mockReset().mockResolvedValue(undefined);
   ensureToken.mockReset().mockResolvedValue(undefined);
   screenFirstManualInvitationInstitutionCOI.mockReset().mockResolvedValue({ applicable: false, screened: false });
+});
+
+describe('correctResponse — a J27 invitation waits for the Chairs (owner, 2026-12-05)', () => {
+  test.each([
+    ['the invited flag', { invited: true }],
+    ['a sent timestamp alone', { emailSentAt: '2027-03-01T00:00:00Z' }],
+  ])('first marking a never-contacted reviewer invited by %s is refused while held', async (_label, lifecycle) => {
+    mockInvitationHold.mockResolvedValueOnce('held');
+    await expect(correct(lifecycle))
+      .rejects.toMatchObject({ httpStatus: 409, body: { code: 'chairs_invitation_pending' } });
+    expect(mockInvitationHold).toHaveBeenCalledWith(REQUEST_ID);
+    expect(screenFirstManualInvitationInstitutionCOI).not.toHaveBeenCalled();
+    expect(suggestionAdapter.updateLifecycle).not.toHaveBeenCalled();
+  });
+
+  test('an unavailable hold refuses with chairs_invitation_unavailable', async () => {
+    mockInvitationHold.mockResolvedValueOnce('unavailable');
+    await expect(correct({ invited: true }))
+      .rejects.toMatchObject({ httpStatus: 409, body: { code: 'chairs_invitation_unavailable' } });
+    expect(suggestionAdapter.updateLifecycle).not.toHaveBeenCalled();
+  });
+
+  test('correcting a reviewer already contacted does not read the hold', async () => {
+    suggestionAdapter.findById.mockResolvedValue(source({ wmkf_emailsentat: '2027-03-01T00:00:00Z' }));
+    mockInvitationHold.mockClear();
+    await correct({ invited: true }).catch(() => {});
+    expect(mockInvitationHold).not.toHaveBeenCalled();
+  });
 });
 
 describe('correctResponse', () => {

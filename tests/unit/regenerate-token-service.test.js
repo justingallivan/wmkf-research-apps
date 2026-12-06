@@ -350,8 +350,11 @@ describe('J27: a first copyable invitation link waits for the Chairs (owner, 202
     expect(mintAndStore).not.toHaveBeenCalled();
   });
 
-  test('a replacement link for an already-invited reviewer does not read the hold', async () => {
-    getForTokenRegeneration.mockResolvedValueOnce(row({ wmkf_invited: true }));
+  test.each([
+    ['the invited flag', { wmkf_invited: true }],
+    ['only a sent timestamp', { wmkf_emailsentat: '2027-03-01T00:00:00Z' }],
+  ])('a replacement link for a reviewer invited by %s does not read the hold', async (_label, over) => {
+    getForTokenRegeneration.mockResolvedValueOnce(row(over));
     mockInvitationHold.mockClear();
     mockInvitationHold.mockResolvedValueOnce('held');
     await regenerateToken({ suggestionId: SUG, actingUserSystemId: ACTOR });

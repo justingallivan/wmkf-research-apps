@@ -62,7 +62,12 @@ describe('invitationHoldForRequest', () => {
   test('a failed or ambiguous catalog read is unavailable for a J27 request, never allowed', async () => {
     expect(await invitationHoldForRequest('r1', deps(row({ wmkf_phaseistatus: null }), new Error('503')))).toBe('unavailable');
     const twoResearch = { records: [{ wmkf_grantprogramid: RESEARCH, wmkf_name: 'Research' }, { wmkf_grantprogramid: SOCAL, wmkf_name: 'Research' }] };
-    expect(await invitationHoldForRequest('r1', deps(row(), twoResearch))).toBe('unavailable');
+    expect(await invitationHoldForRequest('r1', deps(row({ wmkf_phaseistatus: null }), twoResearch))).toBe('unavailable');
+  });
+  test('an invited request is allowed without reading the program catalog, even when it would fail', async () => {
+    const d = deps(row(), new Error('503'));
+    expect(await invitationHoldForRequest('r1', d)).toBe('allowed');
+    expect(d.listPrograms).not.toHaveBeenCalled();
   });
   test('where the J27 release is not admitted nothing is held and nothing is read', async () => {
     const d = { ...deps(row({ wmkf_phaseistatus: null })), releaseAdmitted: () => false };

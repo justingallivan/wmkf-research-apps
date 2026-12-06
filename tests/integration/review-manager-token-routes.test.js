@@ -132,7 +132,7 @@ describe('/api/review-manager/regenerate-token', () => {
     expect(DynamicsService.getRecord).toHaveBeenCalledWith(
       'wmkf_appreviewersuggestions',
       SUGGESTION_ID,
-      { select: 'wmkf_appreviewersuggestionid,_wmkf_request_value,wmkf_applicantdisposition,wmkf_accepted,wmkf_invited,wmkf_reviewduedateoverride,wmkf_responsetype,wmkf_reviewstatus' },
+      { select: 'wmkf_appreviewersuggestionid,_wmkf_request_value,wmkf_applicantdisposition,wmkf_accepted,wmkf_invited,wmkf_emailsentat,wmkf_reviewduedateoverride,wmkf_responsetype,wmkf_reviewstatus' },
     );
     expect(DynamicsService.getRecord).toHaveBeenCalledWith(
       'akoya_requests',

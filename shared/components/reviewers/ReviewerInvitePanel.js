@@ -864,6 +864,14 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
           {(invitationHold === 'held' || invitationHold === 'unavailable') && (
             <p id="invitation-hold-note" className="text-xs text-amber-700 mt-3">
               {INVITATION_HOLD_NOTE[invitationHold]}
+              {onRefresh && (
+                <>
+                  {' '}
+                  <button type="button" onClick={() => onRefresh()} disabled={loading} className="underline">
+                    Check again
+                  </button>
+                </>
+              )}
             </p>
           )}
           {mixedSelection && (

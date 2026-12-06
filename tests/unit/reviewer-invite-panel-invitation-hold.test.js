@@ -28,8 +28,8 @@ const fresh = {
   invited: false, accepted: false, declined: false,
 };
 
-function renderPanel(invitationHold) {
-  render(<ReviewerInvitePanel requestId="REQ-1" candidates={[fresh]} onRefresh={() => {}} invitationHold={invitationHold} />);
+function renderPanel(invitationHold, onRefresh = () => {}) {
+  render(<ReviewerInvitePanel requestId="REQ-1" candidates={[fresh]} onRefresh={onRefresh} invitationHold={invitationHold} />);
   fireEvent.click(screen.getByRole('checkbox', { name: /select fresh candidate/i }));
   return screen.getByRole('button', { name: /send invitation \(1\)/i });
 }
@@ -40,6 +40,13 @@ describe('ReviewerInvitePanel — Chairs invitation hold', () => {
     expect(btn).toBeDisabled();
     expect(btn).toHaveAttribute('aria-describedby', 'invitation-hold-note');
     expect(screen.getByText(INVITATION_HOLD_MESSAGE[hold])).toBeInTheDocument();
+  });
+
+  test.each(['held', 'unavailable'])('%s: Check again re-reads the candidates (and so the hold)', (hold) => {
+    const onRefresh = jest.fn();
+    renderPanel(hold, onRefresh);
+    fireEvent.click(screen.getByRole('button', { name: /check again/i }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
   test('still loading (null): disabled without a note', () => {
