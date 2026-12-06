@@ -262,9 +262,15 @@ describe('C8.3 combinations', () => {
     expect(r.blockerKeys).toEqual(['phase-two-status-pending', ...ALWAYS, 'presentation-end-unverified']);
     expect(r.taskKeys).toEqual(['identify-reviewers', 'record-offramp']);
   });
-  test('unselected-only suggestions place the row in peer review', () => {
+  // anySuggestion is reviewer work (isReviewerWorkRow): a declined or removed
+  // staff row with no candidate left still means peer review has started.
+  test('reviewer work with no candidates left places the row in peer review', () => {
     const r = deriveJ27Stage(page({}, { reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 0 }) } }));
     expect(r.phase).toBe('peer-review');
+  });
+  test('no reviewer work (only untouched applicant recommendations) keeps the row in initial assessment', () => {
+    const r = deriveJ27Stage(page({}, { reviewers: { status: 'present', anySuggestion: false, counts: counts({ candidates: 0 }) } }));
+    expect(r.phase).toBe('initial-assessment');
   });
   test('obsolete roster memo places the dashboard row at deliberations; the page corrects it', () => {
     const dash = deriveJ27Stage(tier1(invited, { rosterMemo: PRESENT }));
