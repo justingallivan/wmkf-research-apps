@@ -162,7 +162,7 @@ describe('patchMyCandidates delegates the manual-invite write to recordManualInv
     ['held', 'chairs_invitation_pending'],
     ['unavailable', 'chairs_invitation_unavailable'],
   ])('a J27 request whose Chairs invitation is %s rejects with %s before recordManualInvitation', async (hold, code) => {
-    findById.mockResolvedValue(currentSuggestion());
+    findById.mockResolvedValue(currentSuggestion({ _wmkf_request_value: 'req-on-row' }));
     mockInvitationHold.mockResolvedValueOnce(hold);
 
     await expect(patchMyCandidates({
@@ -174,6 +174,8 @@ describe('patchMyCandidates delegates the manual-invite write to recordManualInv
       actingUserSystemId: SYS,
     })).rejects.toMatchObject({ httpStatus: 409, body: { code } });
 
+    // The hold is read for the request on the row just read (the write's target).
+    expect(mockInvitationHold).toHaveBeenCalledWith('req-on-row');
     expect(recordManualInvitation).not.toHaveBeenCalled();
   });
 

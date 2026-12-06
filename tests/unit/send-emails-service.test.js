@@ -1159,6 +1159,20 @@ describe('send-emails-service — a J27 invitation waits for the Chairs (owner, 
     expect(createAndSendEmail).not.toHaveBeenCalled();
   });
 
+  test.each([
+    ['the invited flag', { wmkf_invited: true }],
+    ['only a sent timestamp', { wmkf_emailsentat: '2027-03-01T00:00:00Z' }],
+  ])('a Re-invite to a reviewer contacted by %s is not held', async (_label, over) => {
+    SUGGESTIONS[SUG_OK] = suggestion(SUG_OK, over);
+    mockInvitationHold.mockClear();
+    mockInvitationHold.mockResolvedValueOnce('held');
+    const emitted = await run({ drafts: [draft(SUG_OK)], templateType: 'invitation', allowResend: true });
+    expect(mockInvitationHold).not.toHaveBeenCalled();
+    expect(resultOf(emitted).skipped.map((x) => x.reason)).not.toContain('chairs_invitation_pending');
+    mockInvitationHold.mockReset();
+    mockInvitationHold.mockImplementation(async () => 'allowed');
+  });
+
   test('the hold is read once per request in a batch and never for a follow-up', async () => {
     SUGGESTIONS[SUG_OK] = suggestion(SUG_OK);
     SUGGESTIONS[SUG_OK_2] = suggestion(SUG_OK_2);
