@@ -1590,7 +1590,7 @@ describe('attach_people: a form clone gets the cast PI personnel row and the pla
     expect(h.getRun()).toMatchObject({ currentStep: 'verify', stepIndex: 7 });
     expect(h.client.posts.map((p) => p.path)).toEqual(['/wmkf_apprequestpersons', '/wmkf_appreviewersuggestions', '/wmkf_appreviewersuggestions']);
     expect(h.client.posts[0].body).toEqual({
-      wmkf_apprequestpersonid: PERSON_ROW, wmkf_role: 100000000, wmkf_lineorder: 1,
+      wmkf_apprequestpersonid: PERSON_ROW, wmkf_assignmentkey: '1004000-KP-1', wmkf_role: 100000000, wmkf_lineorder: 1,
       'wmkf_Request@odata.bind': `/akoya_requests(${REQUEST_ID})`, 'wmkf_Contact@odata.bind': `/contacts(${PI_ID})`,
     });
     expect(h.client.posts[1].body).toMatchObject({
@@ -1678,12 +1678,13 @@ describe('attach_people: a form clone gets the cast PI personnel row and the pla
   test('the production fence admits only the planned rows: an unplanned suggestion or another contact is refused', () => {
     const fence = {
       destinationRequestId: REQUEST_ID, destinationLocationId: LOCATION_ID, sourceRequestId: SOURCE_ID,
+      destinationRequestNumber: '1004000',
       people: { ...people, piContactId: PI_ID, label: 'Applicant recommendation (test Request cast)' },
     };
     const inner = { baseUrl: `${PROD}/api/data/v9.2`, post: jest.fn(async () => ({ ok: true })) };
     const fenced = fenceProductionClient(inner, fence);
     const personBody = {
-      wmkf_apprequestpersonid: PERSON_ROW, wmkf_role: 100000000, wmkf_lineorder: 1,
+      wmkf_apprequestpersonid: PERSON_ROW, wmkf_assignmentkey: '1004000-KP-1', wmkf_role: 100000000, wmkf_lineorder: 1,
       'wmkf_Request@odata.bind': `/akoya_requests(${REQUEST_ID})`, 'wmkf_Contact@odata.bind': `/contacts(${PI_ID})`,
     };
     fenced.post('/wmkf_apprequestpersons', personBody);
@@ -1691,6 +1692,9 @@ describe('attach_people: a form clone gets the cast PI personnel row and the pla
     for (const [path, body] of [
       ['/wmkf_apprequestpersons', { ...personBody, 'wmkf_Contact@odata.bind': `/contacts(${LIAISON_ID})` }],
       ['/wmkf_apprequestpersons', { ...personBody, wmkf_role: 100000001 }],
+      ['/wmkf_apprequestpersons', { ...personBody, wmkf_assignmentkey: '1004001-KP-1' }],
+      ['/wmkf_apprequestpersons', { ...personBody, wmkf_assignmentkey: '1004000-PI-1' }],
+      ['/wmkf_apprequestpersons', { ...personBody, wmkf_assignmentkey: undefined }],
       ['/wmkf_apprequestpersons', { ...personBody, wmkf_projectresponsibilities: 'x' }],
       ['/wmkf_apprequestpersons', { ...personBody, wmkf_apprequestpersonid: REVIEWERS[0].suggestionId }],
       ['/wmkf_appreviewersuggestions', { wmkf_appreviewersuggestionid: 'd1d1d1d1-d1d1-4d1d-8d1d-d1d1d1d1d1d1' }],
@@ -1705,6 +1709,9 @@ describe('attach_people: a form clone gets the cast PI personnel row and the pla
     // Without a people plan the fence admits neither table.
     const plain = fenceProductionClient(inner, { ...fence, people: undefined });
     expect(() => plain.post('/wmkf_apprequestpersons', personBody)).toThrow(expect.objectContaining({ code: 'create_rejected' }));
+    // Without the destination number the fence cannot check the name, so it refuses.
+    const unnumbered = fenceProductionClient(inner, { ...fence, destinationRequestNumber: null });
+    expect(() => unnumbered.post('/wmkf_apprequestpersons', personBody)).toThrow(expect.objectContaining({ code: 'create_rejected' }));
     expect(inner.post).toHaveBeenCalledTimes(1);
   });
 
