@@ -276,6 +276,19 @@ describe('single-submission layout (J27 onward)', () => {
       expect(screen.queryByText('Not received yet')).toBeNull();
     });
 
+    test('says it cannot tell which folder when two active request folders exist', async () => {
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => missingNarrative({ libraries: [
+          { library: 'akoya_request', folder: ROOT, source: 'dynamics' },
+          { library: 'akoya_request', folder: `${ROOT}-2`, source: 'dynamics' },
+        ] }),
+      });
+      render(<ProposalReadLine requestId={REQUEST_ID} />);
+      expect(await screen.findByText('Couldn’t tell which request folder holds the proposal')).toBeInTheDocument();
+      expect(screen.queryByText('Not received yet')).toBeNull();
+    });
+
     test('says "Not received yet" when every folder was read and nothing was found', async () => {
       global.fetch.mockResolvedValueOnce({ ok: true, json: async () => missingNarrative() });
       render(<ProposalReadLine requestId={REQUEST_ID} />);

@@ -564,6 +564,13 @@ export function useProposalDocuments(requestId) {
 /** The snapshot's "Proposal" row: the staff version's links, without the file name. */
 // Until Connor's intake builds the staff version, the Project Narrative stands in
 // (owner, 2026-11-29: the application files arrive before any staff version).
+// The active request folders the documents read found (listProposalDocuments
+// matches the proposal only when there is exactly one).
+function activeRequestFolderCount(docs) {
+  const libraries = Array.isArray(docs?.libraries) ? docs.libraries : [];
+  return libraries.filter((b) => b?.source === 'dynamics' && String(b.library || '').trim().toLowerCase() === 'akoya_request').length;
+}
+
 function proposalLinksBody({ requestId, docs, error }) {
   const singleSubmission = docs?.layout === 'single-submission';
   const staff = singleSubmission ? docs.staffVersion : null;
@@ -580,6 +587,9 @@ function proposalLinksBody({ requestId, docs, error }) {
         <DocActions requestId={requestId} file={narrative} />
       </span>
     );
+  } else if (activeRequestFolderCount(docs) > 1) {
+    // Two active request folders: the service matches in neither (Codex review, 2026-12-06).
+    body = <span className="text-amber-600">Couldn’t tell which request folder holds the proposal</span>;
   } else if (Array.isArray(docs.errors) && docs.errors.length > 0) {
     // A folder that could not be read is not proof the proposal is missing (Codex review, 2026-12-06).
     body = <span className="text-amber-600">Couldn’t check for the proposal; reload to try again</span>;
