@@ -3,7 +3,7 @@ import { j27DashboardDto } from '../../lib/services/workbench/j27-read-model-inp
 import { SCORING_STATUS, CHAIRS_RECOMMENDATION_STATUS } from '../../shared/config/j27Scoring';
 import {
   J27_REVIEWER_STAGE_LABEL, J27_STANDING_LABEL, J27_WAIT_LABEL, J27_IDLE_LABEL, J27_DEGRADED_NOTE,
-  J27_TIMING_LABEL, J27_REVIEW_STANDING_LABEL, J27_TASK_LABEL,
+  J27_TIMING_LABEL, J27_REVIEW_STANDING_LABEL, J27_TASK_LABEL, J27_MISSING_STEP_LABEL,
 } from '../../shared/config/j27Labels';
 import {
   isClosedRow, standingKey, rowChip, rowLine, rowNotes, outstandingReviews, matchesPhaseFilters, matchesSearch, matchesShowing, rowsForTab,
@@ -164,7 +164,7 @@ describe('line ordering', () => {
 
 describe('work left over from an earlier phase (owner, 2026-11-11)', () => {
   const fullyReviewed = { status: 'present', counts: counts({ candidates: 3, invited: 3, accepted: 3, received: 3, completed: 3 }) };
-  const leftoverNote = { kind: 'earlier', text: '1 earlier step still open' };
+  const leftoverNote = { kind: 'earlier', key: 'record-rationale', text: 'Staff rationale missing' };
 
   test('a Peer Review request leads with its own step; the missing rationale is a note', () => {
     const r = invited({}, { rationale: { status: 'absent' } });
@@ -176,7 +176,7 @@ describe('work left over from an earlier phase (owner, 2026-11-11)', () => {
     expect(earlierTaskKeys(r)).toEqual(['record-rationale']);
     expect(rowNotes(r)).toContainEqual(leftoverNote);
   });
-  test('several earlier steps are one line on the list', () => {
+  test('each missing earlier step is its own named warning (owner, 2026-12-05)', () => {
     // Invited by the Chairs with the rationale and the integrity review still open.
     const r = invited({}, {
       rationale: { status: 'absent' }, integrity: { status: 'present', latest: { flagged: true, reviewed: false } },
@@ -184,7 +184,14 @@ describe('work left over from an earlier phase (owner, 2026-11-11)', () => {
     });
     expect(r.j27.phase).toBe('peer-review');
     expect(earlierTaskKeys(r)).toEqual(['record-rationale', 'review-integrity']);
-    expect(rowNotes(r).filter((note) => note.kind === 'earlier')).toEqual([{ kind: 'earlier', text: '2 earlier steps still open' }]);
+    expect(rowNotes(r).filter((note) => note.kind === 'earlier')).toEqual([
+      { kind: 'earlier', key: 'record-rationale', text: 'Staff rationale missing' },
+      { kind: 'earlier', key: 'review-integrity', text: 'Integrity findings not reviewed' },
+    ]);
+  });
+  test('every missing-step label names a main Initial Assessment task', () => {
+    const initial = J27_TASKS.filter((task) => task.phase === 'initial-assessment' && !task.secondary).map((task) => task.key);
+    expect(Object.keys(J27_MISSING_STEP_LABEL).sort()).toEqual([...initial].sort());
   });
   test('a current-phase main task leads over the leftover', () => {
     const r = invited({ requestStatus: 'Phase II Pending' }, {
