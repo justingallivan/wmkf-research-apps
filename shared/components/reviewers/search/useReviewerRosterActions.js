@@ -33,6 +33,8 @@ export default function useReviewerRosterActions({
   setSelected,
   setRosterNote,
   setRemovingPrevious,
+  setRosterLoadFailed,
+  setRosterLoaded,
 }) {
   // Exclusion-only mutations compose without invalidating sibling recovery.
   // Other roster writers advance the revision, so a newer snapshot wins.
@@ -197,12 +199,35 @@ export default function useReviewerRosterActions({
         'reviewer_already_handled',
         'reviewer_anchor_unavailable',
       ].includes(data.code)) {
-        const snapshot = await reloadRoster(myGen);
+        // The server refused: the optimistic active card goes now, not only
+        // when the reload succeeds.
+        setRosterActive((prev) => prev.filter((c) => candKey(c) !== key));
+        // Record the refusal as a handled entry until a reload replaces it:
+        // the projection hides every card source (cached enrichment included)
+        // that carries this suggestion anchor.
+        if (cand.suggestionId) {
+          setRosterHandled((prev) => [
+            ...prev.filter((entry) => String(entry?.suggestionId || '').toLowerCase() !== String(cand.suggestionId).toLowerCase()),
+            { suggestionId: cand.suggestionId, candidateKey: key, name: cand.name || 'Reviewer', stage: data.stage || 'handled' },
+          ]);
+        }
+        setSelected?.((prev) => {
+          if (!prev.has(key)) return prev;
+          const next = new Set(prev);
+          next.delete(key);
+          return next;
+        });
+        let snapshot = null;
+        try { snapshot = await reloadRoster(myGen); } catch { /* handled below */ }
         if (genRef.current === myGen) {
           const stage = data.stage ? ` (${String(data.stage).replaceAll('_', ' ')})` : '';
-          setRosterNote(snapshot
-            ? `That reviewer is no longer actionable${stage}, so the reviewer roster was reloaded.`
-            : 'That reviewer changed elsewhere. Reload this request before continuing.');
+          if (snapshot) {
+            setRosterNote(`That reviewer is no longer actionable${stage}, so the reviewer roster was reloaded.`);
+          } else {
+            setRosterLoaded?.(false);
+            setRosterLoadFailed?.(true);
+            setRosterNote(`That reviewer is no longer actionable${stage}. Reviewer engagement could not be reconciled. Retry before searching.`);
+          }
         }
         return;
       }
@@ -214,7 +239,7 @@ export default function useReviewerRosterActions({
         setRosterNote("Couldn't return that reviewer to the active list — please try again.");
       }
     }
-  }, [requestId, genRef, reloadRoster, setRosterExcluded, setRosterActive, setRosterNote]);
+  }, [requestId, genRef, reloadRoster, setRosterExcluded, setRosterActive, setRosterNote, setSelected, setRosterLoaded, setRosterLoadFailed, setRosterHandled]);
 
   const removePreviousResults = useCallback(async () => {
     if (!requestId || busy || removingPrevious || previousSearchRefs.length === 0) return;
@@ -236,6 +261,28 @@ export default function useReviewerRosterActions({
       });
       if (genRef.current !== myGen) return;
       if (!ok || !data.success) throw new Error(data.error || 'remove failed');
+      const removedKeys = new Set(Array.isArray(data.removedKeys) ? data.removedKeys : []);
+      if (data.rosterRefreshFailed) {
+        // The removal committed but its roster could not be reconciled. Drop
+        // the removed cards, then reload; if that fails too, block Find until
+        // the explicit retry, as a failed roster load does.
+        setRosterActive((prev) => prev.filter((c) => !removedKeys.has(candKey(c))));
+        setSelected((prev) => new Set([...prev].filter((key) => !removedKeys.has(key))));
+        let snapshot = null;
+        try { snapshot = await reloadRoster(myGen); } catch { /* handled below */ }
+        if (genRef.current !== myGen) return;
+        const removedNote = `${data.removed || 0} previous search result${data.removed === 1 ? '' : 's'} removed.`;
+        if (snapshot) {
+          setRosterNote(removedNote);
+        } else {
+          // Clear loaded too: every search entry point gates on it, not only
+          // the primary button that shows Retry.
+          setRosterLoaded?.(false);
+          setRosterLoadFailed?.(true);
+          setRosterNote(`${removedNote} Reviewer engagement could not be reconciled. Retry before searching.`);
+        }
+        return;
+      }
       setRosterActive(Array.isArray(data.active) ? data.active : []);
       setRosterExcluded(Array.isArray(data.excluded) ? data.excluded : []);
       setRosterIneligible(Array.isArray(data.ineligible) ? data.ineligible : []);
@@ -256,7 +303,7 @@ export default function useReviewerRosterActions({
     } finally {
       if (genRef.current === myGen) setRemovingPrevious(false);
     }
-  }, [requestId, busy, removingPrevious, previousSearchRefs, previousSearchKeys, genRef, setRemovingPrevious, setRosterNote, setRosterActive, setRosterExcluded, setRosterIneligible, setRosterBlocked, setRosterHandled, setRosterSavedKeys, setRosterNames, setSelected]);
+  }, [requestId, busy, removingPrevious, previousSearchRefs, previousSearchKeys, genRef, setRemovingPrevious, setRosterNote, setRosterActive, setRosterExcluded, setRosterIneligible, setRosterBlocked, setRosterHandled, setRosterSavedKeys, setRosterNames, setSelected, reloadRoster, setRosterLoadFailed, setRosterLoaded]);
 
   return { excludeCandidate, excludeUnverifiedCandidate, promoteCandidate, removePreviousResults };
 }

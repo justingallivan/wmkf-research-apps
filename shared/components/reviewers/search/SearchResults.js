@@ -44,6 +44,7 @@ export default function SearchResults({
   sortMode,
   onSortModeChange,
   allSelected,
+  selectedCount = 0,
   toggleAll,
   readinessSections,
   toggle,
@@ -100,7 +101,23 @@ export default function SearchResults({
               {' '}A missing coauthor warning is not conclusive for {incompleteCoiCandidates.length === 1 ? 'that reviewer' : 'those reviewers'}.
             </div>
           )}
-          {rosterNote && rosterNote !== promotionNotice?.message && <div className="p-3 bg-amber-50 text-amber-700 rounded-lg text-sm">{rosterNote}</div>}
+          {rosterNote && rosterNote !== promotionNotice?.message && (
+            <div className="flex items-center justify-between gap-3 p-3 bg-amber-50 text-amber-700 rounded-lg text-sm">
+              <span>{rosterNote}</span>
+              {/* A failed roster load must be recoverable in every phase, even
+                  with no cards left to carry the list's own Retry control. */}
+              {rosterLoadFailed && (
+                <button
+                  type="button"
+                  onClick={retryRosterLoad}
+                  disabled={busy || removingPrevious}
+                  className="text-amber-900 underline whitespace-nowrap disabled:opacity-40"
+                >
+                  Retry loading reviewers
+                </button>
+              )}
+            </div>
+          )}
           {previousSearchKeys.size > 0 && (
             <div className="flex items-center justify-between gap-3 p-3 bg-blue-50 text-blue-800 rounded-lg text-sm">
               <span>
@@ -145,7 +162,7 @@ export default function SearchResults({
                   <div className="flex items-center justify-between">
                     <p className="text-sm text-gray-600">
                       {displayCandidates.length} candidate{displayCandidates.length === 1 ? '' : 's'} for this request
-                      {selected.size > 0 && <> · {selected.size} selected</>}
+                      {selectedCount > 0 && <> · {selectedCount} selected</>}
                     </p>
                     <div className="flex items-center gap-3">
                       <span className="inline-flex items-center rounded border border-gray-200 overflow-hidden text-xs" role="group" aria-label="Sort order">
@@ -247,7 +264,7 @@ export default function SearchResults({
                     <button
                       type="button"
                       onClick={() => saveSelected()}
-                      disabled={selected.size === 0 || phase === 'saving'}
+                      disabled={selectedCount === 0 || phase === 'saving'}
                       aria-busy={phase === 'saving'}
                       className="inline-flex items-center gap-2 px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed"
                     >
@@ -257,17 +274,17 @@ export default function SearchResults({
                           Adding {savingCount} reviewer{savingCount === 1 ? '' : 's'} to Invite…
                         </>
                       ) : (
-                        <>Add {selected.size > 0 ? selected.size : ''} selected to Invite</>
+                        <>Add {selectedCount > 0 ? selectedCount : ''} selected to Invite</>
                       )}
                     </button>
                     <button
                       type="button"
                       onClick={exportSelected}
-                      disabled={selected.size === 0 || exporting}
-                      title={selected.size === 0 ? 'Select candidates — or use Select all — to export' : undefined}
+                      disabled={selectedCount === 0 || exporting}
+                      title={selectedCount === 0 ? 'Select candidates — or use Select all — to export' : undefined}
                       className="px-4 py-2 bg-white text-gray-900 text-sm font-medium rounded-lg border border-gray-300 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
                     >
-                      {exporting ? 'Exporting…' : `Export ${selected.size > 0 ? selected.size : ''} to Excel`}
+                      {exporting ? 'Exporting…' : `Export ${selectedCount > 0 ? selectedCount : ''} to Excel`}
                     </button>
                     <button
                       type="button"

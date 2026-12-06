@@ -264,10 +264,11 @@ test('export rechecks a selected row after it becomes unselectable', async () =>
   const realSelectable = jest.requireActual('../../shared/components/reviewers/reviewer-search-logic').isCandidateSelectable;
   isCandidateSelectable.mockImplementation((candidate) => candidate.name !== row.name && realSelectable(candidate));
   rerender(<ReviewerSearchSection {...props} />);
-  // The selected Set survives same-context reclassification. Export must still
-  // recheck readiness rather than treating the old selection as authority.
-  const exportButton = screen.getByRole('button', { name: 'Export 1 to Excel' });
-  expect(exportButton).toBeEnabled();
+  // The selected Set survives same-context reclassification, but the count and
+  // the button follow the visible selectable cards, so the stale selection
+  // neither counts nor enables Export (useReviewerExport also rechecks).
+  const exportButton = screen.getByRole('button', { name: /^Export\s+to Excel$/ });
+  expect(exportButton).toBeDisabled();
   await act(async () => { fireEvent.click(exportButton); });
   expect(global.fetch.mock.calls.filter(([url]) => url === '/api/workbench/export-candidates')).toHaveLength(0);
   expect(URL.createObjectURL).not.toHaveBeenCalled();

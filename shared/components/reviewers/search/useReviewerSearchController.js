@@ -366,6 +366,10 @@ export default function useReviewerSearchController({
     });
   };
   const allSelected = selectableCandidates.length > 0 && selectableCandidates.every((c) => selected.has(candKey(c)));
+  // Add and Export act on the visible selectable cards only, so the count and
+  // the buttons follow that intersection: a checked card that left the list
+  // (handled or removed elsewhere) must not keep a bulk action enabled.
+  const selectedCount = selectableCandidates.filter((c) => selected.has(candKey(c))).length;
   const toggleAll = () => setSelected(allSelected ? new Set() : new Set(selectableCandidates.map(candKey)));
 
   const {
@@ -400,6 +404,8 @@ export default function useReviewerSearchController({
     setSelected,
     setRosterNote,
     setRemovingPrevious,
+    setRosterLoadFailed,
+    setRosterLoaded,
   });
 
 
@@ -534,6 +540,7 @@ export default function useReviewerSearchController({
     recVerifiedCount,
     recIdentityReviewCount,
     allSelected,
+    selectedCount,
     toggle,
     toggleAll,
     onExcludeChange,
