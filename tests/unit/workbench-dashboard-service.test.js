@@ -16,10 +16,6 @@ jest.mock('../../lib/dataverse/adapters/operations-grant-cycle.js', () => ({
   listBoardDatesOrNone: (...a) => listBoardDates(...a),
   getCycleDatesById: (...a) => getCycleDatesById(...a),
 }));
-const existsAnySuggestionForRequests = jest.fn(async () => new Set());
-jest.mock('../../lib/dataverse/adapters/reviewer-suggestion', () => ({
-  existsAnySuggestionForRequests: (...a) => existsAnySuggestionForRequests(...a),
-}));
 const readLatestIntegrityStates = jest.fn(async () => new Map());
 jest.mock('../../lib/services/workbench/j27-integrity-jobs', () => ({
   readLatestIntegrityStates: (...a) => readLatestIntegrityStates(...a),
@@ -105,7 +101,6 @@ beforeEach(() => {
   resolveByEmail.mockResolvedValue(PD);
   getUserRole.mockResolvedValue('read_only');
   getCycleDatesById.mockResolvedValue({ wmkf_grantcycleid: 'cycle-j27', wmkf_cyclecode: 'J27', wmkf_researchofframpmeetingdate: '2027-03-15', wmkf_researchreviewsduedate: '2027-03-01' });
-  existsAnySuggestionForRequests.mockResolvedValue(new Set());
   readLatestIntegrityStates.mockResolvedValue(new Map());
   loadJ27LaterFacts.mockImplementation(async (rows) => new Map(rows.map((r) => [String(r.akoya_requestid).toLowerCase(), neutralLater()])));
   queryAllRequests.mockResolvedValue({ records: [], capped: false });
@@ -501,14 +496,11 @@ describe('J27 read model on the proposal list (plan C7)', () => {
       j27(80), j27(85, { wmkf_phaseistatus: 707510005 }),
       { akoya_requestid: 'r-d26', akoya_requestnum: '1002836', wmkf_GrantCycle: { wmkf_cyclecode: 'D26' }, akoya_requeststatus: 'Phase II Pending', wmkf_triagestatus: 100000000, _wmkf_programdirector_value: 'pd-1' },
     ] });
-    existsAnySuggestionForRequests.mockResolvedValue(new Set(['r-85']));
     readLatestIntegrityStates.mockResolvedValue(new Map([['r-85', { status: 'present', latest: { flagged: true, reviewed: false, provenance: 'automated' } }]]));
     fetchReviewerRollup.mockResolvedValue({ 'r-85': { candidates: 1, invited: 0, accepted: 0, declined: 0, held: 0, received: 0, completed: 0, progress: {} } });
     const body = await loadDashboard(args({ cycleCode: 'J27', scope: 'all' }));
     expect(queryAllRequests.mock.calls[0][0].select).toContain('_wmkf_grantcycle_value');
     expect(queryAllRequests.mock.calls[0][0].select).toContain('wmkf_phaseiistatus');
-    expect(existsAnySuggestionForRequests).toHaveBeenCalledTimes(1);
-    expect(existsAnySuggestionForRequests).toHaveBeenCalledWith(['r-80', 'r-85'], { concurrency: 4 });
     expect(readLatestIntegrityStates).toHaveBeenCalledTimes(1);
     expect(listRecommendationsByRequest).toHaveBeenCalledTimes(1);
     expect(listRecommendationsByRequest).toHaveBeenCalledWith(['r-80', 'r-85']);
@@ -525,8 +517,9 @@ describe('J27 read model on the proposal list (plan C7)', () => {
       recorded: { scoring: 'unset', chairsRecommendation: 'unset', chairsOutcome: 'pending', label: null, unmapped: false }, outcome: 'none',
       timing: 'not-scheduled', review: null, triageRecommendation: null,
     });
+    // Recommended Invite with a reviewer candidate: still Initial Assessment until the Chairs invite (owner, 2026-12-05).
     expect(byNumber['1000385'].j27).toMatchObject({
-      phase: 'peer-review', primaryTask: 'review-integrity',
+      phase: 'initial-assessment', primaryTask: 'review-integrity',
       taskKeys: ['review-integrity', 'identify-reviewers', 'record-offramp'],
       blockerKeys: ['chairs-outcome-pending', 'integrity-unreviewed', 'presentation-end-unverified'],
     });
@@ -576,7 +569,6 @@ describe('J27 read model on the proposal list (plan C7)', () => {
     try {
       queryAllRequests.mockResolvedValue({ capped: false, records: [j27(80), j27(85, { wmkf_phaseistatus: 707510005 })] });
       const body = await loadDashboard(args({ cycleCode: 'J27', scope: 'all' }));
-      expect(existsAnySuggestionForRequests).not.toHaveBeenCalled();
       expect(readLatestIntegrityStates).not.toHaveBeenCalled();
       expect(loadJ27LaterFacts).not.toHaveBeenCalled();
       expect(body.proposals.every((p) => !('j27' in p))).toBe(true);
@@ -618,13 +610,11 @@ describe('J27 read model on the proposal list (plan C7)', () => {
       { akoya_requestid: 'r-d26', akoya_requestnum: '1002836', wmkf_GrantCycle: { wmkf_cyclecode: 'D26' }, akoya_requeststatus: 'Phase II Pending', wmkf_triagestatus: 100000000, _wmkf_programdirector_value: 'pd-1' },
     ] });
     await loadDashboard(args({ cycleCode: 'D26', scope: 'all' }));
-    expect(existsAnySuggestionForRequests).not.toHaveBeenCalled();
     expect(readLatestIntegrityStates).not.toHaveBeenCalled();
     expect(getCycleDatesById).not.toHaveBeenCalled();
   });
   test('a failed batch read marks its key unavailable on every row and the list still renders', async () => {
     queryAllRequests.mockResolvedValue({ capped: false, records: [j27(80), j27(81)] });
-    existsAnySuggestionForRequests.mockRejectedValue(new Error('dataverse 503'));
     readLatestIntegrityStates.mockRejectedValue(new Error('no POSTGRES_URL'));
     getCycleDatesById.mockRejectedValue(new Error('calendar 503'));
     const body = await loadDashboard(args({ cycleCode: 'J27', scope: 'all' }));

@@ -18,7 +18,7 @@ function serverInput(request = {}, over = {}) {
       phaseIIStatus: null, readyForReview: true, cycleCode: 'J27', grantProgramId: RESEARCH, triageStatus: null, isTestRequest: false, ...request,
     },
     rationale: ABSENT, reviewSummary: ABSENT, visitAssessment: ABSENT, rosterMemo: ABSENT,
-    reviewers: { status: 'present', anySuggestion: false, counts: NL },
+    reviewers: { status: 'present', counts: NL },
     integrity: { status: 'present', latest: null },
     calendar: { status: 'present', offrampMeetingDate: '2027-03-15', reviewsDueDate: '2027-03-01', today: '2026-11-09' },
     capabilities: { status: 'present', readOnly: false },
@@ -259,7 +259,7 @@ describe('server-supplied later-phase facts (stageFacts)', () => {
       wmkf_phaseistatus: PHASE_I_CHAIRS.invited, wmkf_phaseiistatus: 100000002, wmkf_readyforreview: true,
       _wmkf_grantprogram_value: RESEARCH, wmkf_GrantCycle: { wmkf_cyclecode: 'J27' },
     };
-    const facts = { anySuggestion: new Set([row.akoya_requestid]), integrity: new Map() };
+    const facts = { integrity: new Map() };
     const none = { status: 'present', exists: false };
     const cases = [
       ['presentation scheduled but not ended',

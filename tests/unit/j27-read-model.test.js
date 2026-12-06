@@ -32,7 +32,7 @@ function tier1(request = {}, over = {}) {
       isTestRequest: false, ...request,
     },
     rationale: ABSENT, reviewSummary: ABSENT, visitAssessment: ABSENT, rosterMemo: ABSENT,
-    reviewers: { status: 'present', anySuggestion: false, counts: NL },
+    reviewers: { status: 'present', counts: NL },
     integrity: { status: 'present', latest: null },
     // The lead PD's triage recommendation read succeeded and found none (D83 slice 1).
     recommendation: NO_RECOMMENDATION,
@@ -45,12 +45,12 @@ function tier1(request = {}, over = {}) {
 }
 /** The dashboard's view: tier 1 plus reviewer counts, tier 2 not loaded. */
 function dashboard(request = {}, over = {}) {
-  return tier1(request, { reviewers: { status: 'present', anySuggestion: false, counts: counts() }, ...over });
+  return tier1(request, { reviewers: { status: 'present', counts: counts() }, ...over });
 }
 /** Everything the request page can load, with no presentation yet. */
 function page(request = {}, over = {}) {
   return tier1(request, {
-    reviewers: { status: 'present', anySuggestion: false, counts: counts() },
+    reviewers: { status: 'present', counts: counts() },
     presentation: { status: 'present', exists: false, id: null, ended: null, legacyException: false },
     roster: ABSENT, boardDraft: { status: 'present', exists: false }, transition: { status: 'present', phase: null },
     ...over,
@@ -159,15 +159,15 @@ describe('C8.1 Factory scenario end states (sandbox batch owner-j27-2026-11-09)'
     expect(dash.tasks.find((t) => t.key === 'record-offramp').detail.received).toBe(0);
   });
   test('S7 Invited + Phase II Pending with two selected uninvited suggestions', () => {
-    const beforeRollup = deriveJ27Stage(tier1(s7, { rationale: PRESENT, reviewers: { status: 'present', anySuggestion: true, counts: NL } }));
+    const beforeRollup = deriveJ27Stage(tier1(s7, { rationale: PRESENT, reviewers: { status: 'present', counts: NL } }));
     expect(keys(beforeRollup)).toEqual({ phase: 'peer-review', basis: 'partial', outcome: 'none', tasks: ['record-offramp'], primary: 'record-offramp', blockers: ALWAYS });
-    const dash = deriveJ27Stage(dashboard(s7, { rationale: PRESENT, reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 2 }) } }));
+    const dash = deriveJ27Stage(dashboard(s7, { rationale: PRESENT, reviewers: { status: 'present', counts: counts({ candidates: 2 }) } }));
     expect(keys(dash)).toEqual({ phase: 'peer-review', basis: 'partial', outcome: 'none', tasks: ['identify-reviewers', 'send-invitations', 'record-offramp'], primary: 'send-invitations', blockers: ALWAYS });
-    const onPage = deriveJ27Stage(page(s7, { rationale: PRESENT, reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 2 }) } }));
+    const onPage = deriveJ27Stage(page(s7, { rationale: PRESENT, reviewers: { status: 'present', counts: counts({ candidates: 2 }) } }));
     expect(keys(onPage)).toEqual({ phase: 'peer-review', basis: 'full', outcome: 'none', tasks: ['identify-reviewers', 'send-invitations', 'record-offramp'], primary: 'send-invitations', blockers: [...ALWAYS, 'presentation-end-unverified'] });
   });
   test('S7 in the sandbox (1000386): Invited, Proposal Invited, ready, two selected → Phase II status blocker withholds invitations', () => {
-    const r = deriveJ27Stage(dashboard(s7Observed, { rationale: PRESENT, reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 2 }) } }));
+    const r = deriveJ27Stage(dashboard(s7Observed, { rationale: PRESENT, reviewers: { status: 'present', counts: counts({ candidates: 2 }) } }));
     expect(keys(r)).toEqual({ phase: 'peer-review', basis: 'partial', outcome: 'none', tasks: ['identify-reviewers', 'record-offramp'], primary: 'identify-reviewers', blockers: ['phase-two-status-pending', ...ALWAYS] });
     expect(r.recorded).toMatchObject({ chairsOutcome: 'invited', chairsRecommendation: 'inferred-yes' });
     expect(r.taskKeys).not.toContain('send-invitations');
@@ -181,16 +181,17 @@ describe('C8.2 fixtures as read 2026-11-08', () => {
   test('#1000372: Phase I Pending, Advancing, ready, nothing saved', () => {
     expect(keys(deriveJ27Stage(page({ requestStatus: P1, triageStatus: 100000000 })))).toEqual({ phase: 'initial-assessment', basis: 'full', outcome: 'none', tasks: ['record-scoring', 'identify-reviewers'], primary: 'record-scoring', blockers: [...ALWAYS, 'presentation-end-unverified'] });
   });
+  // Reviews out without a recorded Chairs outcome stay in Initial Assessment (owner, 2026-12-05).
   test('#1000370: request status null, two received reports, interpretation saved, scoring unset', () => {
     const r = deriveJ27Stage(page({ requestStatus: null, triageStatus: 100000000 }, {
-      reviewSummary: PRESENT, reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 3, invited: 3, accepted: 3, received: 2 }) },
+      reviewSummary: PRESENT, reviewers: { status: 'present', counts: counts({ candidates: 3, invited: 3, accepted: 3, received: 2 }) },
     }));
-    expect(keys(r)).toEqual({ phase: 'peer-review', basis: 'full', outcome: 'none', tasks: ['record-scoring', 'identify-reviewers'], primary: 'record-scoring', blockers: [...ALWAYS, 'presentation-end-unverified'] });
+    expect(keys(r)).toEqual({ phase: 'initial-assessment', basis: 'full', outcome: 'none', tasks: ['record-scoring', 'identify-reviewers'], primary: 'record-scoring', blockers: [...ALWAYS, 'presentation-end-unverified'] });
   });
   test('#1000369: Scored, one report, interpretation, visit assessment, roster, board draft, timing unverifiable', () => {
     const r = deriveJ27Stage(page({ requestStatus: P1, triageStatus: 100000000, phaseIStatus: SCORING_STATUS.yes }, {
       rationale: PRESENT, reviewSummary: PRESENT, visitAssessment: PRESENT, rosterMemo: PRESENT,
-      reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 3, invited: 3, accepted: 3, received: 1 }) },
+      reviewers: { status: 'present', counts: counts({ candidates: 3, invited: 3, accepted: 3, received: 1 }) },
       presentation: { status: 'present', exists: true, id: 'visit-1', ended: null, legacyException: false },
       roster: { status: 'present', stale: false }, boardDraft: { status: 'present', exists: true },
     }));
@@ -210,7 +211,7 @@ describe('C8.3 combinations', () => {
   const invited = { requestStatus: P2, phaseIStatus: PHASE_I_CHAIRS.invited };
   test('presentation scheduled while reports still arrive', () => {
     const r = deriveJ27Stage(page(invited, {
-      rationale: PRESENT, reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 3, invited: 3, accepted: 3, received: 1 }) },
+      rationale: PRESENT, reviewers: { status: 'present', counts: counts({ candidates: 3, invited: 3, accepted: 3, received: 1 }) },
       presentation: { status: 'present', exists: true, id: 'v', ended: false, legacyException: false },
     }));
     expect(keys(r)).toEqual({ phase: 'deliberations', basis: 'full', outcome: 'none', tasks: ['identify-reviewers', 'read-reports', 'record-offramp'], primary: 'read-reports', blockers: [...ALWAYS, 'presentation-not-ended'] });
@@ -257,20 +258,21 @@ describe('C8.3 combinations', () => {
   });
   test('Invited without Phase II Pending raises the Phase II status blocker and withholds invitations', () => {
     const r = deriveJ27Stage(page({ requestStatus: P1, phaseIStatus: PHASE_I_CHAIRS.invited }, {
-      rationale: PRESENT, reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 2 }) },
+      rationale: PRESENT, reviewers: { status: 'present', counts: counts({ candidates: 2 }) },
     }));
     expect(r.blockerKeys).toEqual(['phase-two-status-pending', ...ALWAYS, 'presentation-end-unverified']);
     expect(r.taskKeys).toEqual(['identify-reviewers', 'record-offramp']);
   });
-  // anySuggestion is reviewer work (isReviewerWorkRow): a declined or removed
-  // staff row with no candidate left still means peer review has started.
-  test('reviewer work with no candidates left places the row in peer review', () => {
-    const r = deriveJ27Stage(page({}, { reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 0 }) } }));
-    expect(r.phase).toBe('peer-review');
-  });
-  test('no reviewer work (only untouched applicant recommendations) keeps the row in initial assessment', () => {
-    const r = deriveJ27Stage(page({}, { reviewers: { status: 'present', anySuggestion: false, counts: counts({ candidates: 0 }) } }));
+  // Owner, 2026-12-05: only the Chairs' Invited outcome starts Peer Review;
+  // PDs may find reviewers in advance without moving the phase.
+  test('reviewers found before the Chairs invite keep the row in initial assessment', () => {
+    const r = deriveJ27Stage(page({}, { reviewers: { status: 'present', counts: counts({ candidates: 2 }) } }));
     expect(r.phase).toBe('initial-assessment');
+    expect(r.taskKeys).toContain('identify-reviewers');
+  });
+  test('the Chairs invite places the row in peer review with no reviewer found yet', () => {
+    const r = deriveJ27Stage(page({ phaseIStatus: PHASE_I_CHAIRS.invited }, { reviewers: { status: 'present', counts: counts({ candidates: 0 }) } }));
+    expect(r.phase).toBe('peer-review');
   });
   test('obsolete roster memo places the dashboard row at deliberations; the page corrects it', () => {
     const dash = deriveJ27Stage(tier1(invited, { rosterMemo: PRESENT }));
@@ -288,7 +290,7 @@ describe('C8.3 combinations', () => {
   test('stale roster and stale summary re-raise their tasks with blockers', () => {
     const r = deriveJ27Stage(page(invited, {
       rationale: PRESENT, reviewSummary: { status: 'present', stale: true },
-      reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 3, invited: 3, received: 3, completed: 3 }) },
+      reviewers: { status: 'present', counts: counts({ candidates: 3, invited: 3, received: 3, completed: 3 }) },
       presentation: { status: 'present', exists: true, id: 'v', ended: true, legacyException: false },
       roster: { status: 'present', stale: true },
     }));
@@ -333,7 +335,8 @@ describe('C8.4 basis', () => {
     expect(deriveJ27Stage(tier1({}, { rosterMemo: UNAVAILABLE })).basis).toBe('degraded');
     expect(deriveJ27Stage(page({}, { rosterMemo: UNAVAILABLE })).basis).toBe('full');
   });
-  test.each(['rationale', 'reviewSummary', 'visitAssessment', 'reviewers', 'integrity', 'calendar', 'features', 'presentation', 'roster', 'boardDraft', 'transition'])(
+  // `reviewers` is not a read of its own (owner, 2026-12-05); its counts are.
+  test.each(['rationale', 'reviewSummary', 'visitAssessment', 'integrity', 'calendar', 'features', 'presentation', 'roster', 'boardDraft', 'transition'])(
     'key %s unavailable alone degrades a live page row', (key) => {
       const r = deriveJ27Stage(page({}, { [key]: UNAVAILABLE }));
       expect(r.basis).toBe('degraded');
@@ -410,7 +413,7 @@ describe('C8.6 invariants', () => {
   });
   test('an Offramped row (D7) is terminal: no tasks, the offramped blocker, no presentation-only blocker', () => {
     const r = deriveJ27Stage(page({ requestStatus: P2, phaseIStatus: PHASE_I_CHAIRS.invited, phaseIIStatus: PHASE_II_OFFRAMPED }, {
-      rationale: PRESENT, reviewSummary: PRESENT, reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 3, invited: 3, received: 3, completed: 3 }) },
+      rationale: PRESENT, reviewSummary: PRESENT, reviewers: { status: 'present', counts: counts({ candidates: 3, invited: 3, received: 3, completed: 3 }) },
     }));
     expect(keys(r)).toEqual({ phase: 'peer-review', basis: 'full', outcome: 'offramped', tasks: [], primary: null, blockers: ['offramped', 'presentation-end-unverified'] });
     expect(r.blockers.find((b) => b.key === 'offramped').blocks).toEqual([...J27_PRESENTATION_OPERATIONS, 'send-invitations']);
@@ -443,11 +446,11 @@ describe('C8.6 invariants', () => {
     expect(r.blockerKeys).toEqual(ALWAYS);
     expect(r.taskKeys).toEqual(['record-scoring']);
   });
-  test('reviewer counts arriving later keep anySuggestion', () => {
-    const before = deriveJ27Stage(tier1({}, { reviewers: { status: 'present', anySuggestion: true, counts: NL } }));
-    const after = deriveJ27Stage(tier1({}, { reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 0, completed: 0 }) } }));
-    expect(before.phase).toBe('peer-review');
-    expect(after.phase).toBe('peer-review');
+  test('reviewer counts arriving later do not move the phase', () => {
+    const before = deriveJ27Stage(tier1({}, { reviewers: { status: 'present', counts: NL } }));
+    const after = deriveJ27Stage(tier1({}, { reviewers: { status: 'present', counts: counts({ candidates: 2, completed: 0 }) } }));
+    expect(before.phase).toBe('initial-assessment');
+    expect(after.phase).toBe('initial-assessment');
     expect(after.taskKeys).toContain('identify-reviewers');
   });
   test('integrity with equal flagged match semantics: concerns without matches still flags', () => {
@@ -459,7 +462,7 @@ describe('C8.6 invariants', () => {
   });
   test('identify-reviewers is secondary and never primary while another peer-review task qualifies', () => {
     const r = deriveJ27Stage(page({ requestStatus: P2, phaseIStatus: PHASE_I_CHAIRS.invited }, {
-      rationale: PRESENT, reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 3, invited: 3, received: 1 }) },
+      rationale: PRESENT, reviewers: { status: 'present', counts: counts({ candidates: 3, invited: 3, received: 1 }) },
     }));
     expect(r.taskKeys).toEqual(['identify-reviewers', 'read-reports', 'record-offramp']);
     expect(r.primaryTask).toBe('read-reports');

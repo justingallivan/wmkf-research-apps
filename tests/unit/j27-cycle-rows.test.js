@@ -24,7 +24,7 @@ function row(request = {}, over = {}, extra = {}) {
     },
     rationale: { status: 'present' }, reviewSummary: { status: 'absent' }, visitAssessment: { status: 'absent' },
     rosterMemo: { status: 'absent' },
-    reviewers: { status: 'present', anySuggestion: false, counts: counts() },
+    reviewers: { status: 'present', counts: counts() },
     integrity: { status: 'present', latest: null },
     // The recommendation read succeeded and found none (D83 slice 1).
     recommendation: { status: 'present', recorded: false, value: null },
@@ -110,9 +110,10 @@ describe('the four January samples (build plan finding 1)', () => {
 });
 
 describe('line ordering', () => {
-  test('a recommended request that already has reviewer suggestions still waits on the Chairs', () => {
-    const r = recommended({ reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 2 }) } });
-    expect(r.j27.phase).toBe('peer-review');
+  // Owner, 2026-12-05: reviewers found in advance do not start Peer Review.
+  test('a recommended request with reviewers found in advance stays in Initial Assessment and waits on the Chairs', () => {
+    const r = recommended({ reviewers: { status: 'present', counts: counts({ candidates: 2 }) } });
+    expect(r.j27.phase).toBe('initial-assessment');
     expect(rowLine(r).key).toBe('chairs-outcome-pending');
   });
   test('a main task outranks a wait', () => {
@@ -126,7 +127,7 @@ describe('line ordering', () => {
   test('invited, reviewers complete, Phase II status missing: the invitations line', () => {
     const r = invited({}, {
       reviewSummary: { status: 'present' },
-      reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 3, invited: 3, accepted: 3, received: 3, completed: 3 }) },
+      reviewers: { status: 'present', counts: counts({ candidates: 3, invited: 3, accepted: 3, received: 3, completed: 3 }) },
     });
     expect(r.j27.taskKeys).toEqual(['record-offramp']);
     expect(rowLine(r)).toEqual({ kind: 'wait', key: 'phase-two-status-pending', text: J27_WAIT_LABEL['phase-two-status-pending'] });
@@ -134,7 +135,7 @@ describe('line ordering', () => {
   test('the optional offramp task never leads: an invited, fully reviewed request is idle', () => {
     const r = invited({ requestStatus: 'Phase II Pending' }, {
       reviewSummary: { status: 'present' },
-      reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 3, invited: 3, accepted: 3, received: 3, completed: 3 }) },
+      reviewers: { status: 'present', counts: counts({ candidates: 3, invited: 3, accepted: 3, received: 3, completed: 3 }) },
     });
     expect(r.j27.primaryTask).toBe('record-offramp');
     expect(rowLine(r)).toEqual({ kind: 'idle', text: J27_IDLE_LABEL });
@@ -143,7 +144,7 @@ describe('line ordering', () => {
     const r = invited({ requestStatus: 'Phase II Pending' }, {
       integrity: { status: 'unavailable' },
       reviewSummary: { status: 'present' },
-      reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 3, invited: 3, accepted: 3, received: 3, completed: 3 }) },
+      reviewers: { status: 'present', counts: counts({ candidates: 3, invited: 3, accepted: 3, received: 3, completed: 3 }) },
     });
     expect(r.j27.basis).toBe('degraded');
     expect(rowLine(r)).toEqual({ kind: 'none', text: null });
@@ -151,7 +152,7 @@ describe('line ordering', () => {
   test('a memo-placed Deliberations row: plain phase chip, no optional task leading', () => {
     const r = invited({ requestStatus: 'Phase II Pending' }, {
       reviewSummary: { status: 'present' }, visitAssessment: { status: 'present' },
-      reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 3, invited: 3, accepted: 3, received: 3, completed: 3 }) },
+      reviewers: { status: 'present', counts: counts({ candidates: 3, invited: 3, accepted: 3, received: 3, completed: 3 }) },
     });
     expect(r.j27.phase).toBe('deliberations');
     expect(rowChip(r)).toEqual({ kind: 'phase', key: 'deliberations', label: 'Deliberations' });
@@ -162,7 +163,7 @@ describe('line ordering', () => {
 });
 
 describe('work left over from an earlier phase (owner, 2026-11-11)', () => {
-  const fullyReviewed = { status: 'present', anySuggestion: true, counts: counts({ candidates: 3, invited: 3, accepted: 3, received: 3, completed: 3 }) };
+  const fullyReviewed = { status: 'present', counts: counts({ candidates: 3, invited: 3, accepted: 3, received: 3, completed: 3 }) };
   const leftoverNote = { kind: 'earlier', text: '1 earlier step still open' };
 
   test('a Peer Review request leads with its own step; the missing rationale is a note', () => {
@@ -176,19 +177,19 @@ describe('work left over from an earlier phase (owner, 2026-11-11)', () => {
     expect(rowNotes(r)).toContainEqual(leftoverNote);
   });
   test('several earlier steps are one line on the list', () => {
-    // Reviewer suggestions place it in Peer Review before scoring was recorded, as on #1000370.
-    const r = row({ phaseIStatus: null }, {
+    // Invited by the Chairs with the rationale and the integrity review still open.
+    const r = invited({}, {
       rationale: { status: 'absent' }, integrity: { status: 'present', latest: { flagged: true, reviewed: false } },
-      reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 1 }) },
+      reviewers: { status: 'present', counts: counts({ candidates: 1 }) },
     });
     expect(r.j27.phase).toBe('peer-review');
-    expect(earlierTaskKeys(r)).toEqual(['record-scoring', 'review-integrity']);
+    expect(earlierTaskKeys(r)).toEqual(['record-rationale', 'review-integrity']);
     expect(rowNotes(r).filter((note) => note.kind === 'earlier')).toEqual([{ kind: 'earlier', text: '2 earlier steps still open' }]);
   });
   test('a current-phase main task leads over the leftover', () => {
     const r = invited({ requestStatus: 'Phase II Pending' }, {
       rationale: { status: 'absent' },
-      reviewers: { status: 'present', anySuggestion: true, counts: counts({ candidates: 3, invited: 1 }) },
+      reviewers: { status: 'present', counts: counts({ candidates: 3, invited: 1 }) },
     });
     expect(rowLine(r)).toMatchObject({ kind: 'next', key: 'send-invitations' });
     expect(rowNotes(r)).toContainEqual(leftoverNote);

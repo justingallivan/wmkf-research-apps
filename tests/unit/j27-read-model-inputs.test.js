@@ -5,10 +5,6 @@
  * read model (plan C7): projection widening, memo presence, batch facts and
  * their failure paths, calendar key, and the dashboard DTO.
  */
-const existsAnySuggestionForRequests = jest.fn();
-jest.mock('../../lib/dataverse/adapters/reviewer-suggestion', () => ({
-  existsAnySuggestionForRequests: (...a) => existsAnySuggestionForRequests(...a),
-}));
 const readLatestIntegrityStates = jest.fn();
 jest.mock('../../lib/services/workbench/j27-integrity-jobs', () => ({
   readLatestIntegrityStates: (...a) => readLatestIntegrityStates(...a),
@@ -38,7 +34,7 @@ const row = (over = {}) => ({
   akoya_requestid: REQ, akoya_requeststatus: 'Phase I Pending', wmkf_GrantCycle: { wmkf_cyclecode: 'J27' },
   wmkf_readyforreview: true, _wmkf_grantprogram_value: 'C247B11A-A7CB-EE11-9078-000D3A341E8F', ...over,
 });
-const facts = (over = {}) => ({ anySuggestion: new Set(), integrity: new Map(), recommendations: new Map(), ...over });
+const facts = (over = {}) => ({ integrity: new Map(), recommendations: new Map(), ...over });
 const calendar = { status: 'present', offrampMeetingDate: '2027-03-15', reviewsDueDate: '2027-03-01', today: '2026-11-09' };
 
 beforeEach(() => {
@@ -97,9 +93,9 @@ describe('request input', () => {
 });
 
 describe('batch facts', () => {
-  test('one suggestion read and one integrity read for the id list, integrity keyed by the configured target', async () => {
+  // No reviewer-suggestion read: reviewer rows never set the phase (owner, 2026-12-05).
+  test('one integrity read and one recommendations read for the id list, integrity keyed by the configured target', async () => {
     process.env.TEST_INTEGRITY_TARGET = 'orgd9e66399.crm.dynamics.com';
-    existsAnySuggestionForRequests.mockResolvedValue(new Set([REQ]));
     readLatestIntegrityStates.mockResolvedValue(new Map());
     const recommendations = new Map([[REQ, new Map()]]);
     listRecommendationsByRequest.mockResolvedValue(recommendations);
@@ -107,40 +103,34 @@ describe('batch facts', () => {
     expect(listRecommendationsByRequest).toHaveBeenCalledTimes(1);
     expect(listRecommendationsByRequest).toHaveBeenCalledWith([REQ, 'other']);
     expect(loaded.recommendations).toBe(recommendations);
-    expect(existsAnySuggestionForRequests).toHaveBeenCalledTimes(1);
-    expect(existsAnySuggestionForRequests).toHaveBeenCalledWith([REQ, 'other'], { concurrency: 4 });
     expect(readLatestIntegrityStates).toHaveBeenCalledWith('orgd9e66399.crm.dynamics.com', [REQ, 'other']);
-    expect(loaded.anySuggestion.has(REQ)).toBe(true);
+    expect(Object.keys(loaded).sort()).toEqual(['integrity', 'recommendations']);
   });
   test('each failed read yields null independently', async () => {
-    existsAnySuggestionForRequests.mockRejectedValue(new Error('dataverse down'));
     readLatestIntegrityStates.mockResolvedValue(new Map([[REQ, { status: 'present', latest: null }]]));
     listRecommendationsByRequest.mockRejectedValue(new Error('no POSTGRES_URL'));
     const loaded = await loadJ27Facts([REQ]);
     expect(loaded.recommendations).toBeNull();
-    expect(loaded.anySuggestion).toBeNull();
     expect(loaded.integrity.get(REQ)).toEqual({ status: 'present', latest: null });
-    existsAnySuggestionForRequests.mockResolvedValue(new Set());
     readLatestIntegrityStates.mockRejectedValue(new Error('no POSTGRES_URL'));
     const again = await loadJ27Facts([REQ]);
-    expect(again.anySuggestion).toEqual(new Set());
     expect(again.integrity).toBeNull();
   });
 });
 
 describe('composition', () => {
   test('a null fact marks its key unavailable on the row; counts default to not-loaded', () => {
-    const input = composeJ27Tier1(row(), { anySuggestion: null, integrity: null }, { calendar });
-    expect(input.reviewers).toEqual({ status: 'unavailable', counts: { status: 'not-loaded' } });
+    const input = composeJ27Tier1(row(), { integrity: null }, { calendar });
+    expect(input.reviewers).toEqual({ status: 'present', counts: { status: 'not-loaded' } });
     expect(input.integrity).toEqual({ status: 'unavailable' });
     expect(input.presentation).toEqual({ status: 'not-loaded' });
   });
   test('loaded facts, counts and capability flow through', () => {
     process.env.TEST_SEMI = 'on';
-    const input = composeJ27Tier1(row(), facts({ anySuggestion: new Set([REQ]), integrity: new Map([[REQ, { status: 'present', latest: { flagged: true, reviewed: false, provenance: 'automated' } }]]) }), {
+    const input = composeJ27Tier1(row(), facts({ integrity: new Map([[REQ, { status: 'present', latest: { flagged: true, reviewed: false, provenance: 'automated' } }]]) }), {
       calendar, counts: { candidates: 1, invited: 0, accepted: 0, received: 0, completed: 0 }, env: { VERCEL_ENV: 'preview', DYNAMICS_URL: 'https://wmkf.crm.dynamics.com' },
     });
-    expect(input.reviewers).toEqual({ status: 'present', anySuggestion: true, counts: { status: 'present', candidates: 1, invited: 0, accepted: 0, received: 0, completed: 0 } });
+    expect(input.reviewers).toEqual({ status: 'present', counts: { status: 'present', candidates: 1, invited: 0, accepted: 0, received: 0, completed: 0 } });
     expect(input.integrity.latest.flagged).toBe(true);
     expect(input.capabilities).toEqual({ status: 'present', readOnly: true });
     expect(input.features).toEqual({ status: 'present', chairsRecommendationEnabled: true });

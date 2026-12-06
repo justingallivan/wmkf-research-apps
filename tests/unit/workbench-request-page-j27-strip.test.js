@@ -43,7 +43,7 @@ const NL = { status: 'not-loaded' };
 const input = {
   request: { status: 'present', requestStatus: 'Phase I Pending', statusClass: 'IN_FLIGHT', phaseIStatus: CHAIRS_RECOMMENDATION_STATUS.yes, phaseIStatusLabel: null, phaseIIStatus: null, readyForReview: true, cycleCode: 'J27', grantProgramId: RESEARCH, triageStatus: null, isTestRequest: false },
   rationale: { status: 'present' }, reviewSummary: { status: 'absent' }, visitAssessment: { status: 'absent' }, rosterMemo: { status: 'absent' },
-  reviewers: { status: 'present', anySuggestion: false, counts: NL }, integrity: { status: 'present', latest: null },
+  reviewers: { status: 'present', counts: NL }, integrity: { status: 'present', latest: null },
   calendar: { status: 'present', offrampMeetingDate: '2027-03-15', reviewsDueDate: '2027-03-01', today: '2026-11-09' },
   capabilities: { status: 'present', readOnly: false }, features: { status: 'present', chairsRecommendationEnabled: true },
   presentation: NL, roster: NL, boardDraft: NL, transition: NL,
@@ -223,7 +223,7 @@ test.each([
   const server = {
     ...invitedInput,
     reviewSummary: present, visitAssessment: present,
-    reviewers: { status: 'present', anySuggestion: true, counts: { status: 'present', candidates: 3, invited: 3, accepted: 3, received: 3, completed: 3 } },
+    reviewers: { status: 'present', counts: { status: 'present', candidates: 3, invited: 3, accepted: 3, received: 3, completed: 3 } },
     presentation: { status: 'present', exists: true, id: 'v1', ended: true, legacyException: false },
     roster: { status: 'present', stale: false },
     boardDraft: { status: 'present', exists: true },
