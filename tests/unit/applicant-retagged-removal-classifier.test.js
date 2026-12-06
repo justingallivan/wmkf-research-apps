@@ -6,7 +6,8 @@ const {
 } = require('../../scripts/lib/applicant-retagged-removal-classifier.cjs');
 
 const EXCLUDED = 100000001;
-const CURRENT = { wmkf_selected: false, wmkf_applicantdisposition: RECOMMENDED, wmkf_declined: false, wmkf_sources: 'claude,applicant' };
+// modifiedon matches the default re-tag time below.
+const CURRENT = { wmkf_selected: false, wmkf_applicantdisposition: RECOMMENDED, wmkf_declined: false, wmkf_sources: 'claude,applicant', modifiedon: '2026-10-04T00:00:00Z' };
 const candidateOnly = () => true;
 let seq = 0;
 const ev = (operation, createdOn, oldValue, newValue, extra = {}) => ({
@@ -84,7 +85,42 @@ test('a removal and re-tag sharing a timestamp or transaction are not ordered, i
 });
 
 test('a re-tag at or after the #698 fix is not this bug', () => {
-  expect(classify([created(), select(), remove(), retag(FIX_CUTOFF)]).reason).toBe('retag_after_fix');
+  expect(classify([created(), select(), remove(), retag(FIX_CUTOFF)], { row: { ...CURRENT, modifiedon: FIX_CUTOFF } }).reason).toBe('retag_after_fix');
+});
+
+test('a row modified after the last audited event (an unaudited write) is not proven', () => {
+  expect(classify([created(), select(), remove(), retag()], { row: { ...CURRENT, modifiedon: '2026-11-15T00:00:00Z' } }).reason)
+    .toBe('row_modified_after_retag');
+  expect(classify([created(), select(), remove(), retag()], { row: { ...CURRENT, modifiedon: undefined } }).reason)
+    .toBe('row_modified_after_retag');
+  // Small clock skew between the audit and the row is tolerated.
+  expect(classify([created(), select(), remove(), retag()], { row: { ...CURRENT, modifiedon: '2026-10-04T00:00:01Z' } }).decision)
+    .toBe('proven');
+});
+
+test('any other event at the re-tag instant leaves its finality unknown, in either order', () => {
+  const t = retag();
+  const tied = ev('Update', t.createdOn, {}, { wmkf_matchreason: 'Recommended by applicant.' });
+  for (const events of [[created(), select(), remove(), tied, t], [created(), select(), remove(), t, tied]]) {
+    expect(classify(events).decision).toBe('insufficient_evidence');
+  }
+});
+
+test('a re-tag delta the ingestion writer could not produce is not proven', () => {
+  // Cleared an invitation timestamp (present only in OldValue).
+  const clearsEmail = retag(undefined, {});
+  clearsEmail.oldValue = { ...clearsEmail.oldValue, wmkf_emailsentat: '2026-10-03T00:00:00Z' };
+  expect(classify([created(), select(), remove(), clearsEmail]).reason).toBe('retag_writer_unclear');
+  // Dropped an existing source token instead of adding to it.
+  const replacesSource = ev('Update', '2026-10-04T00:00:00Z',
+    { wmkf_applicantdisposition: null, wmkf_sources: 'staff' },
+    { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'applicant' });
+  expect(classify([created(), select(), remove(), replacesSource]).reason).toBe('retag_writer_unclear');
+  // Overwrote a non-empty descriptive field (ingestion only fills empty ones).
+  const overwrites = ev('Update', '2026-10-04T00:00:00Z',
+    { wmkf_applicantdisposition: null, wmkf_matchreason: 'Staff note' },
+    { wmkf_applicantdisposition: RECOMMENDED, wmkf_matchreason: 'Recommended by applicant.' });
+  expect(classify([created(), select(), remove(), overwrites]).reason).toBe('retag_writer_unclear');
 });
 
 test('a re-tag that is not ingestion-shaped, or on a row without the applicant token, is not proven', () => {

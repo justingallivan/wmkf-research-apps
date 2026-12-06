@@ -76,8 +76,41 @@ function summarize(event) {
   };
 }
 
+function sourceTokens(sources) {
+  return String(sources || '').split(',').map((token) => token.trim()).filter(Boolean);
+}
+
 function hasApplicantToken(sources) {
-  return String(sources || '').split(',').map((s) => s.trim()).includes('applicant');
+  return sourceTokens(sources).includes('applicant');
+}
+
+const FILL_ONLY_FIELDS = ['wmkf_suggestionlabel', 'wmkf_grantcyclecode', 'wmkf_programarea', 'wmkf_matchreason'];
+// Clock skew allowed between an audit createdon and the row's modifiedon.
+const MODIFIED_TOLERANCE_MS = 2000;
+
+/**
+ * Whether a re-tag delta is one the pre-#698 ingestion writer could make: it
+ * touched only its own fields, set Recommended, kept every existing source
+ * token while adding `applicant`, and only filled descriptive fields that
+ * were empty.
+ */
+function matchesIngestionWriter(event) {
+  const oldValue = event.oldValue || {};
+  const newValue = event.newValue || {};
+  const keys = new Set([...Object.keys(oldValue), ...Object.keys(newValue)]);
+  if ((event.untrackedFields || []).length > 0) return false;
+  if (![...keys].every((key) => INGESTION_FIELDS.has(key))) return false;
+  if (newValue.wmkf_applicantdisposition !== RECOMMENDED) return false;
+  if (has(oldValue, 'wmkf_sources') || has(newValue, 'wmkf_sources')) {
+    const before = sourceTokens(oldValue.wmkf_sources);
+    const after = sourceTokens(newValue.wmkf_sources);
+    if (!after.includes('applicant') || !before.every((token) => after.includes(token))) return false;
+  }
+  for (const field of FILL_ONLY_FIELDS) {
+    if (has(oldValue, field) && oldValue[field] != null && oldValue[field] !== '') return false;
+    if (has(oldValue, field) && !has(newValue, field)) return false;
+  }
+  return true;
 }
 
 /**
@@ -222,15 +255,22 @@ function classifyRetaggedRemoval({ row, events, historyComplete, isCandidateOnly
       || (removal.transactionId && removal.transactionId === retag.transactionId)) {
       return result('insufficient_evidence', 'removal_and_retag_not_ordered', evidence);
     }
+    // T must be last for certain: alone at its instant.
+    if ((byInstant.get(Date.parse(retag.createdOn)) || []).length > 1) {
+      return result('insufficient_evidence', 'retag_shares_its_timestamp', evidence);
+    }
     if (Date.parse(retag.createdOn) >= Date.parse(FIX_CUTOFF)) {
       return result('insufficient_evidence', 'retag_after_fix', evidence);
     }
-    const fields = Object.keys(retag.newValue);
-    const ingestionShape = fields.length > 0
-      && fields.every((field) => INGESTION_FIELDS.has(field))
-      && retag.untrackedFields.length === 0
-      && hasApplicantToken(row.wmkf_sources);
-    if (!ingestionShape) return result('insufficient_evidence', 'retag_writer_unclear', evidence);
+    // An unaudited write after T would leave the history ending at T while
+    // the current version (and its ETag) is newer.
+    const modifiedOn = Date.parse(row.modifiedon);
+    if (Number.isNaN(modifiedOn) || modifiedOn - Date.parse(retag.createdOn) > MODIFIED_TOLERANCE_MS) {
+      return result('insufficient_evidence', 'row_modified_after_retag', evidence);
+    }
+    if (!matchesIngestionWriter(retag) || !hasApplicantToken(row.wmkf_sources)) {
+      return result('insufficient_evidence', 'retag_writer_unclear', evidence);
+    }
     return result('proven', 'staff_removal_then_retag', evidence);
   }
   if (inconclusive) return result('insufficient_evidence', inconclusive, evidence);
