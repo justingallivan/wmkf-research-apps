@@ -47,6 +47,7 @@ jest.mock('../../shared/components/workbench/ProposalTab', () => ({
     return <div data-testid="proposal" data-context={props.context?.requestId || ''} />;
   },
   FieldPrimer: function PrimerStub({ requestId }) { return <div data-testid="field-primer" data-request={requestId} />; },
+  ProposalReadLine: function ReadLineStub({ requestId }) { return <div data-testid="proposal-read-line" data-request={requestId} />; },
 }));
 jest.mock('../../shared/components/workbench/StatusTab', () => function StatusStub({ context }) { return <div data-testid="status" data-context={context?.requestId || ''} />; });
 jest.mock('../../shared/components/workbench/AwardeeTab', () => function AwardeeStub({ context }) { return <div data-testid="awardee" data-context={context?.requestId || ''} />; });
@@ -294,10 +295,13 @@ test('J27 Initial Assessment hides the Word option and keeps the rationale draft
   expect(screen.getAllByRole('button', { name: 'Assessment', exact: true })).toHaveLength(1);
   expect(screen.queryByTestId('legacy-initial-assessment')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Word assessment' })).toBeNull();
-  // Phase layout: Claude's intake findings and the Field Primer come first; Scoring sits below them.
-  // The proposal and its documents live on the Overview, not here.
+  // Phase layout: the proposal's View / Download line leads (owner review, 2026-12-06), then
+  // Claude's intake findings and the Field Primer; Scoring sits below them. The full
+  // documents list stays on the Overview.
   expect(screen.queryByText('Proposal and AI intake findings')).toBeNull();
   expect(screen.queryByTestId('proposal')).toBeNull();
+  expect(screen.getByTestId('proposal-read-line').compareDocumentPosition(screen.getByRole('heading', { name: 'Intake findings' }))
+    & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByTestId('field-primer').compareDocumentPosition(screen.getByRole('heading', { name: 'Scoring', exact: true }))
     & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Intake findings' }).compareDocumentPosition(screen.getByTestId('field-primer'))

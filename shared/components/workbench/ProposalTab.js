@@ -420,6 +420,8 @@ function DocumentsSection({ requestId, docs, error }) {
                 <span className="text-sm text-gray-700">Staff version</span>
                 {docs.staffVersion.found ? (
                   <DocActions requestId={requestId} file={docs.staffVersion} />
+                ) : docs.staffVersion.duplicate ? (
+                  <span className="text-xs text-amber-600">more than one found; keep one in SharePoint</span>
                 ) : (
                   <span className="text-xs text-gray-400">not built yet</span>
                 )}
@@ -430,6 +432,8 @@ function DocumentsSection({ requestId, docs, error }) {
                 <span className="text-sm text-gray-700">{material.label}</span>
                 {material.found ? (
                   <DocActions requestId={requestId} file={material} />
+                ) : material.duplicate ? (
+                  <span className="text-xs text-amber-600">more than one found; keep one in SharePoint</span>
                 ) : (
                   <span className="text-xs text-gray-400">not received yet</span>
                 )}
@@ -564,7 +568,24 @@ export function useProposalDocuments(requestId) {
 /** The snapshot's "Proposal" row: the staff version's links, without the file name. */
 // Until Connor's intake builds the staff version, the Project Narrative stands in
 // (owner, 2026-11-29: the application files arrive before any staff version).
-export function ProposalLinks({ requestId, docs, error }) {
+// The active request folders the documents read found (listProposalDocuments
+// matches the proposal only when there is exactly one).
+function activeRequestFolders(docs) {
+  const libraries = Array.isArray(docs?.libraries) ? docs.libraries : [];
+  return libraries.filter((b) => b?.source === 'dynamics' && String(b.library || '').trim().toLowerCase() === 'akoya_request');
+}
+function activeRequestFolderCount(docs) {
+  return activeRequestFolders(docs).length;
+}
+// Only a failed read of the active request folder leaves the proposal unchecked;
+// archive folders never hold it (Codex review, 2026-12-06).
+function activeFolderReadFailed(docs) {
+  const errors = Array.isArray(docs?.errors) ? docs.errors : [];
+  const active = activeRequestFolders(docs);
+  return errors.some((e) => active.some((b) => b.library === e?.library && b.folder === e?.folder));
+}
+
+function proposalLinksBody({ requestId, docs, error }) {
   const singleSubmission = docs?.layout === 'single-submission';
   const staff = singleSubmission ? docs.staffVersion : null;
   const narrative = singleSubmission && Array.isArray(docs.aiMaterials)
@@ -576,15 +597,47 @@ export function ProposalLinks({ requestId, docs, error }) {
   else if (narrative) {
     body = (
       <span className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-gray-600">Project Narrative (staff version not built yet)</span>
+        <span className={staff?.duplicate ? 'text-amber-600' : 'text-gray-600'}>
+          {staff?.duplicate
+            ? 'Project Narrative (more than one staff version found; keep one in SharePoint)'
+            : 'Project Narrative (staff version not built yet)'}
+        </span>
         <DocActions requestId={requestId} file={narrative} />
       </span>
     );
+  } else if (staff?.duplicate || (!narrative && singleSubmission && Array.isArray(docs.aiMaterials)
+    && docs.aiMaterials.some((file) => file?.key === 'proposalNarrative' && file.duplicate))) {
+    // Two matching files: the service links neither (Codex review, 2026-12-06).
+    body = <span className="text-amber-600">More than one proposal file found; keep one in SharePoint</span>;
+  } else if (activeRequestFolderCount(docs) > 1) {
+    // Two active request folders: the service matches in neither (Codex review, 2026-12-06).
+    body = <span className="text-amber-600">Couldn’t tell which request folder holds the proposal</span>;
+  } else if (activeFolderReadFailed(docs)) {
+    // A folder that could not be read is not proof the proposal is missing (Codex review, 2026-12-06).
+    body = <span className="text-amber-600">Couldn’t check for the proposal; reload to try again</span>;
   } else body = <span className="text-gray-500">{singleSubmission ? 'Not received yet' : 'Not available for this request'}</span>;
+  return body;
+}
+
+export function ProposalLinks({ requestId, docs, error }) {
   return (
     <div className="mt-4 flex flex-col gap-0.5">
       <dt className="text-xs uppercase tracking-wide text-gray-400">Proposal</dt>
-      <dd className="text-sm text-gray-900">{body}</dd>
+      <dd className="text-sm text-gray-900">{proposalLinksBody({ requestId, docs, error })}</dd>
+    </div>
+  );
+}
+
+/**
+ * The proposal's View / Download line at the top of the phase-layout Initial
+ * Assessment, so staff read where they recommend (owner, 2026-12-06 review).
+ */
+export function ProposalReadLine({ requestId }) {
+  const { docs, error } = useProposalDocuments(requestId || null);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-5 py-3">
+      <span className="text-sm font-semibold text-gray-900">Proposal</span>
+      <span className="text-sm">{proposalLinksBody({ requestId, docs, error })}</span>
     </div>
   );
 }

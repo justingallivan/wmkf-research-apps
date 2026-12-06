@@ -65,10 +65,16 @@ export const J27_STANDING_LABEL = {
   recommended: 'Recommended to Chairs',
 };
 
-/** The reviewer stage on a Peer Review row; keys are the dashboard's `workRemaining`. */
+/**
+ * The reviewer stage on a Peer Review row; keys are the dashboard's `workRemaining`.
+ * Each names a state, not a task: the row's "Next:" line names the task
+ * (owner review, 2026-12-06: "Find reviewers" over "Next: Identify reviewers" read as two tasks).
+ * They describe the active (selected) pool only: a declined reviewer is archived, so
+ * "No active candidates" can follow an earlier invitation (Codex review, 2026-12-06).
+ */
 export const J27_REVIEWER_STAGE_LABEL = {
-  find: 'Find reviewers',
-  invite: 'Invite reviewers',
+  find: 'No active candidates',
+  invite: 'Candidates not yet invited',
   awaiting: 'Awaiting replies',
   review: 'In review',
   done: 'Sufficient coverage',
