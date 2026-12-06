@@ -110,7 +110,7 @@ test('a J27 Research cycle opens on All requests with the six tabs, one row per 
   expect(screen.getByText('Recommended to Chairs')).toBeInTheDocument();
   expect(screen.getByText('Awaiting the Chairs’ outcome')).toBeInTheDocument();
   expect(screen.queryByText('Next: Identify reviewers')).not.toBeInTheDocument();
-  expect(screen.getByText('Invite reviewers')).toBeInTheDocument();
+  expect(screen.getByText('Reviewers not invited yet')).toBeInTheDocument();
   expect(screen.getByText('Next: Send reviewer invitations')).toBeInTheDocument();
 
   // The closed request is hidden and counted; "Everything" lists it.
@@ -256,6 +256,22 @@ test('an earlier cycle and another program keep today’s tabs, and a new link m
   expect(await screen.findByTestId('legacy-request-list')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Request list' })).toHaveAttribute('aria-current', 'page');
   expect(screen.queryByRole('link', { name: 'All requests' })).not.toBeInTheDocument();
+});
+
+test('Initial Assessment leads with the triage meeting, counting the program’s recommendations', async () => {
+  open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all`);
+  await screen.findByText('Mapping signalling lipids');
+  expect(screen.getByRole('heading', { name: 'Triage meeting' })).toBeInTheDocument();
+  expect(screen.getByText('0 recommended for Triage · 0 Save for now · 1 without a recommendation')).toBeInTheDocument();
+  const meeting = screen.getByRole('link', { name: 'Open triage meeting' });
+  expect(meeting).toHaveAttribute('href', '/workbench/triage-meeting?cycleCode=J27');
+  expect(meeting).toHaveAttribute('target', '_blank');
+});
+
+test('the triage meeting is offered only on Initial Assessment', async () => {
+  open(`/workbench?view=requests&programId=${RESEARCH}&cycleCode=J27`);
+  await screen.findByText('Mapping signalling lipids');
+  expect(screen.queryByRole('link', { name: 'Open triage meeting' })).not.toBeInTheDocument();
 });
 
 test('Initial Assessment filters by standing; a standing with no requests is disabled', async () => {

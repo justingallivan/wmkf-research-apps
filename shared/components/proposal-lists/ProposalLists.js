@@ -42,6 +42,17 @@ function formatDay(iso) {
   return date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Los_Angeles' });
 }
 
+// A link ends at 08:00 UTC the day after the Board meeting
+// (computeProposalListExpiry), so its last active day is the UTC date one day
+// before the end (owner review, 2026-12-06: the page showed the day after the
+// meeting as "the Board meeting date").
+function formatLastDay(iso) {
+  const end = Date.parse(iso || '');
+  if (Number.isNaN(end)) return null;
+  const day = new Date(end - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+}
+
 function CopyLinkButton({ url }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -293,7 +304,7 @@ export default function ProposalLists() {
   const available = (overview?.recipients || []).filter((row) => row.email && !linkedEmails.has(row.email));
   const noEmail = (overview?.recipients || []).filter((row) => !row.email);
   const selfHasLink = overview?.self?.email && linkedEmails.has(overview.self.email);
-  const until = formatDay(overview?.expiresAt);
+  const until = formatLastDay(overview?.expiresAt);
 
   return (
     <div className="space-y-6">
@@ -406,7 +417,7 @@ export default function ProposalLists() {
                         {link.recipientEmail} · {link.itemCount} proposal{link.itemCount === 1 ? '' : 's'} · {link.highlightedCount} highlighted
                       </p>
                       <p className="text-sm text-gray-600">
-                        {link.expired ? 'Link has ended' : `Active through ${formatDay(link.expiresAt)}`}
+                        {link.expired ? 'Link has ended' : `Active through ${formatLastDay(link.expiresAt)}`}
                       </p>
                       {link.unreadable && (
                         <p className="mt-1 text-sm text-amber-800">

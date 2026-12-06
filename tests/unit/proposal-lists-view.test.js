@@ -61,6 +61,15 @@ test('a create that finishes after a cycle switch reloads the cycle now shown', 
   expect(screen.getByRole('heading', { name: 'Lists for D27' })).toBeInTheDocument();
 });
 
+test('links read as active through the Board meeting day, not the day they end', async () => {
+  // Meeting 2027-06-09; a link ends at midnight Pacific after it (2027-06-10T08:00Z).
+  global.fetch = jest.fn(() => Promise.resolve(json(overview('J27', [link('JunePerson')]))));
+  render(<ProposalLists />);
+  expect(await screen.findByText((_, el) => el?.tagName === 'P' && el.textContent === 'Links for J27 stay active through June 9, 2027, the Board meeting date.')).toBeInTheDocument();
+  expect(screen.getByText('Active through June 9, 2027')).toBeInTheDocument();
+  expect(screen.queryByText(/June 10, 2027/)).not.toBeInTheDocument();
+});
+
 test('the highlight editor shows who each proposal was ticked for', async () => {
   const item = (n, tickedFor) => ({ requestId: `r-${n}`, requestNumber: String(1000 + n), title: `Proposal ${n}`, institution: 'U', projectLeader: 'P', section: 'Unassigned', subsection: null, highlighted: false, ownInstitution: false, tickedFor });
   global.fetch = jest.fn((url) => Promise.resolve(String(url).includes('linkId=')

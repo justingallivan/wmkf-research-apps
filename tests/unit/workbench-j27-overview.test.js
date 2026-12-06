@@ -38,7 +38,7 @@ test('intake shows one instruction and keeps later-stage empty states out of the
     },
   });
   expect(await screen.findByRole('heading', { name: 'Initial assessment pending' })).toBeVisible();
-  expect(screen.getByText('Read the proposal and record the scoring decision in Initial Assessment.')).toBeVisible();
+  expect(screen.getByText('Read the proposal and recommend Save for now or Triage in Initial Assessment.')).toBeVisible();
   expect(screen.queryByRole('button', { name: /^Open / })).toBeNull();
   expect(screen.queryByText('0 reports received')).toBeNull();
   expect(screen.queryByText(/Presentation assessment ·/)).toBeNull();

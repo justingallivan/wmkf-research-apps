@@ -44,7 +44,7 @@ function nextAction(context, handoff, progress, chairsRecommendationEnabled) {
   if (context.phaseIStatus !== SCORING_STATUS.yes) {
     if (handoff.rationale === false && isScoringEditable(context.phaseIStatus)) {
       return { heading: 'Initial assessment pending',
-        detail: 'Read the proposal and record the scoring decision in Initial Assessment.' };
+        detail: 'Read the proposal and recommend Save for now or Triage in Initial Assessment.' };
     }
     return { heading: 'Scoring decision to review',
       detail: 'Check the decision and supporting evidence in Initial Assessment.' };

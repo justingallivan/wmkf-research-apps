@@ -369,12 +369,8 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
         <div className="rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-600" role="status">Loading…</div>
       ) : stageLayout && (view === 'requests' || view === 'initial-assessment') ? (
         <J27RequestList key={`${programId}:${view}`} tab={view} {...listProps}
-          leading={view === 'initial-assessment' && cycleCode ? (
-            <a href={`/workbench/triage-meeting?cycleCode=${encodeURIComponent(cycleCode)}`} target="_blank" rel="noopener noreferrer"
-              className={`inline-flex ${TOOLBAR_CONTROL_HEIGHT_CLASS} items-center rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-700 hover:bg-gray-50`}>
-              Open triage meeting
-            </a>
-          ) : undefined} />
+          meetingHref={view === 'initial-assessment' && cycleCode
+            ? `/workbench/triage-meeting?cycleCode=${encodeURIComponent(cycleCode)}` : null} />
       ) : stageLayout && view === 'peer-review' && section !== 'reviewers' ? (
         <J27RequestList key={`${programId}:${view}`} tab={view} {...listProps} leading={sectionSwitch} />
       ) : stageLayout && view === 'peer-review' ? (

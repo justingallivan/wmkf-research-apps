@@ -33,7 +33,7 @@ import ReviewsTab from '../../shared/components/workbench/ReviewsTab';
 import ConsultantFeedbackSection from '../../shared/components/workbench/ConsultantFeedbackSection';
 import { isChairsRecommendationEditable } from '../../shared/config/j27Scoring';
 import ScoringCard from '../../shared/components/workbench/ScoringCard';
-import ProposalTab, { FieldPrimer } from '../../shared/components/workbench/ProposalTab';
+import ProposalTab, { FieldPrimer, ProposalReadLine } from '../../shared/components/workbench/ProposalTab';
 import { IntakeFindings } from '../../shared/components/workbench/IntakeFields';
 import IntegrityTab from '../../shared/components/workbench/IntegrityTab';
 import OverviewTab from '../../shared/components/workbench/OverviewTab';
@@ -444,6 +444,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           // Phase layout: Claude's intake findings and the on-demand Field Primer;
           // the scoring cards render below the switch so drafts survive tab changes.
           <div className="space-y-4">
+            <ProposalReadLine key={`proposal-read:${routeRequestId}`} requestId={routeRequestId} />
             <IntakeFindings intake={visibleContext?.intake} />
             {visibleContext && (
               <Card hover={false}>

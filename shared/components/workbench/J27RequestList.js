@@ -150,7 +150,31 @@ const EMPTY_PHASE = {
  * @param {string} props.standing         Initial Assessment only; '' = all
  * @param {Function} props.onStandingChange
  * @param {React.ReactNode} [props.leading] section switch, first in the control row
+ * @param {string} [props.meetingHref]    Initial Assessment only: the triage meeting, shown as the view's main action
  */
+/**
+ * The triage meeting as the Initial Assessment view's main action (owner review,
+ * 2026-12-06: the meeting was hard to find). Counts show only for All in program,
+ * the set a meeting covers.
+ */
+function TriageMeetingBar({ href, counts }) {
+  const summary = counts
+    ? `${counts.triage} recommended for Triage · ${counts['save-for-now']} Save for now · ${counts['no-recommendation']} without a recommendation`
+    : 'Program Directors’ recommendations are confirmed together at the meeting.';
+  return (
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-5 py-3">
+      <div className="min-w-0">
+        <h2 className="text-sm font-semibold text-gray-900">Triage meeting</h2>
+        <p className="text-sm text-gray-600">{summary}</p>
+      </div>
+      <a href={href} target="_blank" rel="noopener noreferrer"
+        className="inline-flex items-center justify-center rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white transition-all duration-200 hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2">
+        Open triage meeting
+      </a>
+    </div>
+  );
+}
+
 export default function J27RequestList({
   tab,
   rowsState,
@@ -167,6 +191,7 @@ export default function J27RequestList({
   standing = '',
   onStandingChange = () => {},
   leading = null,
+  meetingHref = null,
 }) {
   const allRequests = tab === 'requests';
   const [searchInput, setSearchInput] = useUrlMirroredInput(search, onSearchChange);
@@ -193,6 +218,9 @@ export default function J27RequestList({
 
   return (
     <section aria-label={allRequests ? 'All requests' : J27_PHASE_LABEL[tab]}>
+      {tab === 'initial-assessment' && meetingHref && (
+        <TriageMeetingBar href={meetingHref} counts={scope === 'all' ? byStanding : null} />
+      )}
       <div className="mb-2 flex flex-wrap items-end gap-4">
         {leading}
         <ScopeSegment scope={scope} onChange={onScopeChange} myCount={myCount} />

@@ -564,7 +564,7 @@ export function useProposalDocuments(requestId) {
 /** The snapshot's "Proposal" row: the staff version's links, without the file name. */
 // Until Connor's intake builds the staff version, the Project Narrative stands in
 // (owner, 2026-11-29: the application files arrive before any staff version).
-export function ProposalLinks({ requestId, docs, error }) {
+function proposalLinksBody({ requestId, docs, error }) {
   const singleSubmission = docs?.layout === 'single-submission';
   const staff = singleSubmission ? docs.staffVersion : null;
   const narrative = singleSubmission && Array.isArray(docs.aiMaterials)
@@ -581,10 +581,28 @@ export function ProposalLinks({ requestId, docs, error }) {
       </span>
     );
   } else body = <span className="text-gray-500">{singleSubmission ? 'Not received yet' : 'Not available for this request'}</span>;
+  return body;
+}
+
+export function ProposalLinks({ requestId, docs, error }) {
   return (
     <div className="mt-4 flex flex-col gap-0.5">
       <dt className="text-xs uppercase tracking-wide text-gray-400">Proposal</dt>
-      <dd className="text-sm text-gray-900">{body}</dd>
+      <dd className="text-sm text-gray-900">{proposalLinksBody({ requestId, docs, error })}</dd>
+    </div>
+  );
+}
+
+/**
+ * The proposal's View / Download line at the top of the phase-layout Initial
+ * Assessment, so staff read where they recommend (owner, 2026-12-06 review).
+ */
+export function ProposalReadLine({ requestId }) {
+  const { docs, error } = useProposalDocuments(requestId || null);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-5 py-3">
+      <span className="text-sm font-semibold text-gray-900">Proposal</span>
+      <span className="text-sm">{proposalLinksBody({ requestId, docs, error })}</span>
     </div>
   );
 }

@@ -65,10 +65,14 @@ export const J27_STANDING_LABEL = {
   recommended: 'Recommended to Chairs',
 };
 
-/** The reviewer stage on a Peer Review row; keys are the dashboard's `workRemaining`. */
+/**
+ * The reviewer stage on a Peer Review row; keys are the dashboard's `workRemaining`.
+ * Each names a state, not a task: the row's "Next:" line names the task
+ * (owner review, 2026-12-06: "Find reviewers" over "Next: Identify reviewers" read as two tasks).
+ */
 export const J27_REVIEWER_STAGE_LABEL = {
-  find: 'Find reviewers',
-  invite: 'Invite reviewers',
+  find: 'No reviewers yet',
+  invite: 'Reviewers not invited yet',
   awaiting: 'Awaiting replies',
   review: 'In review',
   done: 'Sufficient coverage',
