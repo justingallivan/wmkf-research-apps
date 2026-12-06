@@ -568,6 +568,61 @@ test('a committed removal whose roster could not be reconciled drops the removed
   expect(screen.queryByText(generatedCandidate.name)).not.toBeInTheDocument();
   expect(gets).toBe(2);
   expect(screen.getAllByRole('button', { name: 'Retry reviewer state' }).length).toBeGreaterThan(0);
+  // Loaded is cleared too, so no search entry point stays live.
+  for (const name of [/Run another search/, /Run reviewer search/, /Try .* model/i]) {
+    for (const button of screen.queryAllByRole('button', { name })) expect(button).toBeDisabled();
+  }
+  expect(global.fetch.mock.calls.some(([u]) => String(u).includes('/api/reviewer-finder/analyze'))).toBe(false);
+});
+
+test('a checked card that becomes handled stops counting toward Add and Export', async () => {
+  const SID = '99999999-1111-2222-3333-444444444444';
+  // Selectable (trusted address) and suggestion-anchored, so a handled entry
+  // for the same anchor must take it out of the count.
+  const anchoredApplicant = {
+    ...generatedCandidate,
+    name: 'Anchored Applicant',
+    email: 'anchored@example.edu',
+    addressTrustReceipt: addressTrustReceipt('anchored@example.edu'),
+    rosterUpdatedAt: '2026-07-19T17:00:00.000Z',
+    suggestionId: SID,
+    candidateKey: `suggestion:${SID}`,
+  };
+  global.fetch = jest.fn((url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/api/workbench/reviewer-roster?')) {
+      return Promise.resolve(response({
+        success: true,
+        active: [generatedCandidate, anchoredApplicant, applicantCandidate],
+        excluded: [], ineligible: [], blocked: [], handled: [], savedKeys: [],
+        allNames: [generatedCandidate.name, anchoredApplicant.name, applicantCandidate.name],
+      }));
+    }
+    if (target === '/api/workbench/reviewer-roster' && options.method === 'PATCH') {
+      return Promise.resolve(response({
+        success: true,
+        removed: 1,
+        removedKeys: [generatedCandidate.candidateKey],
+        active: [anchoredApplicant, applicantCandidate],
+        excluded: [], ineligible: [], blocked: [], savedKeys: [],
+        handled: [{ suggestionId: SID, candidateKey: `suggestion:${SID}`, name: 'Anchored Applicant', stage: 'staff_removed' }],
+        allNames: [anchoredApplicant.name, applicantCandidate.name],
+      }));
+    }
+    throw new Error(`unexpected fetch ${target} ${options.method || 'GET'}`);
+  });
+
+  render(<ReviewerSearchSection requestId={REQ} blobUrl="blob" proposalKey="proposal" />);
+
+  fireEvent.click(await screen.findByLabelText('Select Anchored Applicant'));
+  expect(screen.getByRole('button', { name: /Add 1 selected to Invite/ })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove previous results' }));
+
+  expect(await screen.findByText('staff removed')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Select Anchored Applicant')).not.toBeInTheDocument();
+  expect(screen.getByText(applicantCandidate.name)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^Add\s+selected to Invite/ })).toBeDisabled();
+  expect(screen.getByRole('button', { name: /^Export\s+to Excel/ })).toBeDisabled();
 });
 
 test('removal blocks a same-request search until its refreshed roster arrives', async () => {

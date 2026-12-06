@@ -141,6 +141,7 @@ export default function ReviewerSearchSection({
     recVerifiedCount,
     recIdentityReviewCount,
     allSelected,
+    selectedCount,
     toggle,
     toggleAll,
     onExcludeChange,
@@ -262,6 +263,7 @@ export default function ReviewerSearchSection({
           sortMode={sortMode}
           onSortModeChange={setSortMode}
           allSelected={allSelected}
+          selectedCount={selectedCount}
           toggleAll={toggleAll}
           readinessSections={readinessSections}
           toggle={toggle}

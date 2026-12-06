@@ -34,6 +34,7 @@ export default function useReviewerRosterActions({
   setRosterNote,
   setRemovingPrevious,
   setRosterLoadFailed,
+  setRosterLoaded,
 }) {
   // Exclusion-only mutations compose without invalidating sibling recovery.
   // Other roster writers advance the revision, so a newer snapshot wins.
@@ -251,6 +252,9 @@ export default function useReviewerRosterActions({
         if (snapshot) {
           setRosterNote(removedNote);
         } else {
+          // Clear loaded too: every search entry point gates on it, not only
+          // the primary button that shows Retry.
+          setRosterLoaded?.(false);
           setRosterLoadFailed?.(true);
           setRosterNote(`${removedNote} Reviewer engagement could not be reconciled. Retry before searching.`);
         }
@@ -276,7 +280,7 @@ export default function useReviewerRosterActions({
     } finally {
       if (genRef.current === myGen) setRemovingPrevious(false);
     }
-  }, [requestId, busy, removingPrevious, previousSearchRefs, previousSearchKeys, genRef, setRemovingPrevious, setRosterNote, setRosterActive, setRosterExcluded, setRosterIneligible, setRosterBlocked, setRosterHandled, setRosterSavedKeys, setRosterNames, setSelected, reloadRoster, setRosterLoadFailed]);
+  }, [requestId, busy, removingPrevious, previousSearchRefs, previousSearchKeys, genRef, setRemovingPrevious, setRosterNote, setRosterActive, setRosterExcluded, setRosterIneligible, setRosterBlocked, setRosterHandled, setRosterSavedKeys, setRosterNames, setSelected, reloadRoster, setRosterLoadFailed, setRosterLoaded]);
 
   return { excludeCandidate, excludeUnverifiedCandidate, promoteCandidate, removePreviousResults };
 }
