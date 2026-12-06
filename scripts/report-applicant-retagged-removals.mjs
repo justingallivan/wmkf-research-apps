@@ -196,7 +196,8 @@ async function main() {
 
   const select = [...new Set([
     'wmkf_appreviewersuggestionid', '_wmkf_request_value', '_wmkf_potentialreviewer_value',
-    'wmkf_selected', 'wmkf_applicantdisposition', 'wmkf_declined', 'wmkf_sources', 'wmkf_matchreason',
+    'wmkf_selected', 'wmkf_applicantdisposition', 'wmkf_declined', 'wmkf_sources',
+    'wmkf_suggestionlabel', 'wmkf_grantcyclecode', 'wmkf_programarea', 'wmkf_matchreason',
     'createdon', 'modifiedon', '_createdby_value', '_modifiedby_value',
     ...OUTCOME_GUARD_FIELDS,
   ])].join(',');

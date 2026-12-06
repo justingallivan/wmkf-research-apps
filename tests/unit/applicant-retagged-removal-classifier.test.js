@@ -7,18 +7,23 @@ const {
 
 const EXCLUDED = 100000001;
 // modifiedon matches the default re-tag time below.
-const CURRENT = { wmkf_selected: false, wmkf_applicantdisposition: RECOMMENDED, wmkf_declined: false, wmkf_sources: 'claude,applicant', modifiedon: '2026-10-04T00:00:00Z' };
+const LEGACY_REASON = 'Recommended by applicant (legacy reviewer slot).';
+const CURRENT = {
+  wmkf_selected: false, wmkf_applicantdisposition: RECOMMENDED, wmkf_declined: false,
+  wmkf_sources: 'claude,applicant', wmkf_matchreason: LEGACY_REASON, modifiedon: '2026-10-04T00:00:00Z',
+};
 const candidateOnly = () => true;
 let seq = 0;
 const ev = (operation, createdOn, oldValue, newValue, extra = {}) => ({
   auditId: `a${(seq += 1)}`, createdOn, operation, transactionId: `tx${seq}`, actor: 'Staff', oldValue, newValue, untrackedFields: [], ...extra,
 });
-const created = (newValue = {}) => ev('Create', '2026-10-01T00:00:00Z', {}, newValue);
+// Created by a search, so sources are evidenced from the start.
+const created = (newValue = {}) => ev('Create', '2026-10-01T00:00:00Z', {}, { wmkf_sources: 'claude', ...newValue });
 const select = (at = '2026-10-02T00:00:00Z') => ev('Update', at, { wmkf_selected: false }, { wmkf_selected: true });
 const remove = (at = '2026-10-03T00:00:00Z', extraOld = {}) => ev('Update', at, { wmkf_selected: true, ...extraOld }, { wmkf_selected: false, wmkf_externaltokenrevoked: true });
 const retag = (at = '2026-10-04T00:00:00Z', over = {}) => ev('Update', at,
   { wmkf_applicantdisposition: null, wmkf_sources: 'claude' },
-  { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant', wmkf_matchreason: 'Recommended by applicant.' },
+  { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant', wmkf_matchreason: LEGACY_REASON },
   over);
 
 function classify(events, { row = CURRENT, complete = true, guard = candidateOnly } = {}) {
@@ -43,7 +48,7 @@ test('history order is by timestamp, not response order', () => {
 test('an omitted old disposition on the re-tag reads as null (this org omits null old values), and says so', () => {
   // Sources already carried `applicant`, so the audit records no sources change.
   const t = ev('Update', '2026-10-04T00:00:00Z', {}, { wmkf_applicantdisposition: RECOMMENDED });
-  const out = classify([created(), select(), remove(), t]);
+  const out = classify([created({ wmkf_sources: 'claude,applicant' }), select(), remove(), t]);
   expect(out.decision).toBe('proven');
   expect(out.assumptions).toContain('omitted_old_disposition_read_as_null');
 });
@@ -131,7 +136,7 @@ test('a re-tag delta the ingestion writer could not produce is not proven', () =
   const replacesSource = ev('Update', '2026-10-04T00:00:00Z',
     { wmkf_applicantdisposition: null, wmkf_sources: 'staff' },
     { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'applicant' });
-  expect(classify([created(), select(), remove(), replacesSource]).reason).toBe('retag_writer_unclear');
+  expect(classify([created({ wmkf_sources: 'staff' }), select(), remove(), replacesSource]).reason).toBe('retag_writer_unclear');
   // Overwrote a non-empty descriptive field (ingestion only fills empty ones).
   const overwrites = ev('Update', '2026-10-04T00:00:00Z',
     { wmkf_applicantdisposition: null, wmkf_matchreason: 'Staff note' },
@@ -183,10 +188,33 @@ test('current sources that contradict what the re-tag left are not proven', () =
 test('a filled match reason that is not a slot-writer literal is not proven', () => {
   const staffReason = ev('Update', '2026-10-04T00:00:00Z', {},
     { wmkf_applicantdisposition: RECOMMENDED, wmkf_matchreason: 'Staff verified by phone' });
-  expect(classify([created(), select(), remove(), staffReason]).reason).toBe('retag_writer_unclear');
+  const withApplicant = created({ wmkf_sources: 'claude,applicant' });
+  expect(classify([withApplicant, select(), remove(), staffReason], { row: { ...CURRENT, wmkf_matchreason: 'Staff verified by phone' } }).reason)
+    .toBe('retag_writer_unclear');
   const legacy = ev('Update', '2026-10-04T00:00:00Z', {},
-    { wmkf_applicantdisposition: RECOMMENDED, wmkf_matchreason: 'Recommended by applicant (legacy reviewer slot).' });
-  expect(classify([created(), select(), remove(), legacy]).decision).toBe('proven');
+    { wmkf_applicantdisposition: RECOMMENDED, wmkf_matchreason: LEGACY_REASON });
+  expect(classify([withApplicant, select(), remove(), legacy]).decision).toBe('proven');
+});
+
+test('each slot literal only in its own period, and it must still be on the row', () => {
+  const withApplicant = created({ wmkf_sources: 'claude,applicant' });
+  const shortOct = ev('Update', '2026-10-04T00:00:00Z', {}, { wmkf_applicantdisposition: RECOMMENDED, wmkf_matchreason: 'Recommended by applicant.' });
+  expect(classify([withApplicant, select(), remove(), shortOct], { row: { ...CURRENT, wmkf_matchreason: 'Recommended by applicant.' } }).reason)
+    .toBe('retag_writer_unclear');
+  const shortNov = ev('Update', '2026-11-25T00:00:00Z', {}, { wmkf_applicantdisposition: RECOMMENDED, wmkf_matchreason: 'Recommended by applicant.' });
+  expect(classify([withApplicant, select(), remove(), shortNov], {
+    row: { ...CURRENT, wmkf_matchreason: 'Recommended by applicant.', modifiedon: '2026-11-25T00:00:00Z' },
+  }).decision).toBe('proven');
+  // T filled the legacy literal, but the row no longer has it.
+  expect(classify([created(), select(), remove(), retag()], { row: { ...CURRENT, wmkf_matchreason: null } }).reason)
+    .toBe('retag_writer_unclear');
+});
+
+test('sources the history evidences before a disposition-only re-tag must match the current row', () => {
+  const dispositionOnly = ev('Update', '2026-10-04T00:00:00Z', {}, { wmkf_applicantdisposition: RECOMMENDED });
+  // Created with 'claude', never audited as changing, yet the row has 'claude,applicant'.
+  expect(classify([created(), select(), remove(), dispositionOnly], { row: { ...CURRENT, wmkf_matchreason: null } }).decision)
+    .toBe('insufficient_evidence');
 });
 
 test('an audit detail Dataverse marks incomplete makes the row insufficient', () => {

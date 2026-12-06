@@ -88,12 +88,17 @@ function hasApplicantToken(sources) {
   return sourceTokens(sources).includes('applicant');
 }
 
-// Every match reason the slot caller ever wrote (79a284040 .. 2001620a9, then
-// after): any other filled text is someone else's.
-const SLOT_MATCH_REASONS = new Set([
-  'Recommended by applicant (legacy reviewer slot).',
-  'Recommended by applicant.',
-]);
+// The match reasons the slot caller wrote, each in its own period: the legacy
+// literal until 2001620a9, the short one after. A day of deploy overlap is
+// allowed for the legacy literal. Any other filled text is someone else's.
+const SHORT_REASON_FROM = '2026-11-21T01:50:57.000Z';
+const DAY_MS = 24 * 60 * 60 * 1000;
+function slotMatchReasonPossible(reason, at) {
+  const t = Date.parse(at);
+  if (reason === 'Recommended by applicant.') return t >= Date.parse(SHORT_REASON_FROM);
+  if (reason === 'Recommended by applicant (legacy reviewer slot).') return t < Date.parse(SHORT_REASON_FROM) + DAY_MS;
+  return false;
+}
 
 function serializeSources(sources) {
   return Array.from(new Set([...sourceTokens(sources), 'applicant'])).join(',');
@@ -120,7 +125,7 @@ function matchesIngestionWriter(event) {
     // The writer's exact serialization: deduplicated old tokens, then `applicant`.
     if (newValue.wmkf_sources !== serializeSources(oldValue.wmkf_sources)) return false;
   }
-  if (has(newValue, 'wmkf_matchreason') && !SLOT_MATCH_REASONS.has(newValue.wmkf_matchreason)) return false;
+  if (has(newValue, 'wmkf_matchreason') && !slotMatchReasonPossible(newValue.wmkf_matchreason, event.createdOn)) return false;
   for (const field of FILL_ONLY_FIELDS) {
     if (has(oldValue, field) && oldValue[field] != null && oldValue[field] !== '') return false;
     if (has(oldValue, field) && !has(newValue, field)) return false;
@@ -163,6 +168,9 @@ function classifyRetaggedRemoval({ row, events, historyComplete, isCandidateOnly
     .map(({ event }) => event);
 
   const state = { selected: UNKNOWN, disposition: UNKNOWN, declined: UNKNOWN };
+  // Last evidenced wmkf_sources (null when created without it).
+  let sources = UNKNOWN;
+  let sourcesBeforeRetag = UNKNOWN;
   const assumptions = new Set();
   const touches = (event, field) => has(event.oldValue, field) || has(event.newValue, field)
     || (event.operation === 'Create');
@@ -197,6 +205,14 @@ function classifyRetaggedRemoval({ row, events, historyComplete, isCandidateOnly
     }
 
     const before = { ...state };
+    const sourcesBefore = sources;
+    if (event.operation === 'Create') {
+      sources = has(newValue, 'wmkf_sources') ? (newValue.wmkf_sources ?? null) : null;
+    } else if (has(newValue, 'wmkf_sources') || has(oldValue, 'wmkf_sources')) {
+      const old = has(oldValue, 'wmkf_sources') ? (oldValue.wmkf_sources ?? null) : null;
+      if (sources !== UNKNOWN && sources !== old) flag('contradictory_sources_history');
+      sources = has(newValue, 'wmkf_sources') ? (newValue.wmkf_sources ?? null) : null;
+    }
 
     if (event.operation === 'Create') {
       sawCreate = true;
@@ -263,6 +279,7 @@ function classifyRetaggedRemoval({ row, events, historyComplete, isCandidateOnly
         flag('selection_or_decline_unknown_at_retag');
       } else {
         retag = summarize(event);
+        sourcesBeforeRetag = sourcesBefore;
       }
     }
   }
@@ -290,10 +307,19 @@ function classifyRetaggedRemoval({ row, events, historyComplete, isCandidateOnly
     }
     // The current sources must be exactly what T left: T's own value when it
     // changed them, otherwise a value the writer's serializer leaves as is.
+    // When the sources before T are evidenced, the writer's serializer must
+    // explain T's (non-)change from them.
+    const evidencedBefore = sourcesBeforeRetag !== UNKNOWN;
     const sourcesConsistent = has(retag.newValue, 'wmkf_sources')
       ? row.wmkf_sources === retag.newValue.wmkf_sources
-      : typeof row.wmkf_sources === 'string' && row.wmkf_sources === serializeSources(row.wmkf_sources);
-    if (!matchesIngestionWriter(retag) || !sourcesConsistent) {
+      : typeof row.wmkf_sources === 'string'
+        && row.wmkf_sources === serializeSources(row.wmkf_sources)
+        && (!evidencedBefore || sourcesBeforeRetag === row.wmkf_sources);
+    // Each descriptive field T filled must still hold what T wrote.
+    const fillsIntact = FILL_ONLY_FIELDS.every((field) => (
+      !has(retag.newValue, field) || row[field] === retag.newValue[field]
+    ));
+    if (!matchesIngestionWriter(retag) || !sourcesConsistent || !fillsIntact) {
       return result('insufficient_evidence', 'retag_writer_unclear', evidence);
     }
     // Slot ingestion filled empty descriptive fields; a pre-8661f0eaa reviewer
