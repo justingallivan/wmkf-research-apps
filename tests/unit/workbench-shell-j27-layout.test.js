@@ -297,6 +297,17 @@ test('shown test requests count toward Assigned to me; a stage with only hidden 
   expect(screen.getByRole('button', { name: /Assigned to me \(4\)/ })).toBeInTheDocument();
 });
 
+test('a standing whose only request is a hidden test says no request has that standing', async () => {
+  const savedTest = { ...TEST_ROW, j27: stage({ triageRecommendation: 'save' }) };
+  mockFetch({ rows: [ROWS[0], savedTest] });
+  window.localStorage.setItem('wmkf.showTestRequests', '1');
+  open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all&standing=save-for-now`);
+  expect(await screen.findByText('TEST: Factory clone')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Hide test requests' }));
+  expect(await screen.findByText('No requests in Initial Assessment are Save for now.')).toBeInTheDocument();
+  expect(screen.queryByText(/No requests are in Initial Assessment/)).not.toBeInTheDocument();
+});
+
 test('a list with no test requests offers no test switch', async () => {
   open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all`);
   await screen.findByText('Mapping signalling lipids');

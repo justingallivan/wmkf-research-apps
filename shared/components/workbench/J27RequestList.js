@@ -332,9 +332,11 @@ export default function J27RequestList({
                 ? (showing === 'open' || showing === 'everything'
                   ? 'No requests to show for this program, cycle and scope.'
                   : `No requests ended as ${J27_SHOWING_LABEL[showing]}.`)
-                : (testCount > 0 && !showTestRequests && phaseRows.length === testCount
-                  ? `Only test requests are in ${J27_PHASE_LABEL[tab]}, and they are hidden.`
-                  : EMPTY_PHASE[tab])}
+                : standingFilter
+                  ? `No requests in ${J27_PHASE_LABEL[tab]} are ${J27_STANDING_LABEL[standingFilter]}.`
+                  : (testCount > 0 && !showTestRequests && phaseRows.length === testCount
+                    ? `Only test requests are in ${J27_PHASE_LABEL[tab]}, and they are hidden.`
+                    : EMPTY_PHASE[tab])}
             </p>
           )}
         </Card>
