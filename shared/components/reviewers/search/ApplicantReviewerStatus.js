@@ -50,7 +50,7 @@ export default function ApplicantReviewerStatus({
           && slotsPopulated === 0 && !applicantRowsReadFailed) ? (
         <p className="text-sm text-gray-600">The applicant did not list any recommended reviewers for this request.</p>
       ) : (recommended.length === 0 && recommendedFailed.length === 0 && knownLookupFailed.length === 0
-          && (slotsPopulated === null || applicantRowsReadFailed)) ? (
+          && staffRemoved.length === 0 && (slotsPopulated === null || applicantRowsReadFailed)) ? (
         <div className="p-3 bg-amber-50 text-amber-700 rounded-lg text-sm">
           Couldn't confirm the applicant's recommended reviewers.{' '}
           <button type="button" onClick={onRetryIngestion} className="underline font-medium">Retry</button>
