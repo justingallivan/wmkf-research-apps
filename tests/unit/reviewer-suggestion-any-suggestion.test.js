@@ -30,7 +30,7 @@ test('filters on request and the not-excluded disposition only, selecting the fi
   expect(queryAllRecords).toHaveBeenCalledTimes(1);
   const [entitySet, options] = queryAllRecords.mock.calls[0];
   expect(entitySet).toBe('wmkf_appreviewersuggestions');
-  expect(options.select).toBe('_wmkf_request_value,wmkf_selected,wmkf_declined,wmkf_responsetype,wmkf_applicantdisposition,wmkf_sources');
+  expect(options.select).toBe('_wmkf_request_value,wmkf_selected,wmkf_declined,wmkf_responsetype,wmkf_externaltokenrevoked,wmkf_applicantdisposition,wmkf_sources');
   expect(options.filter).toBe(`(_wmkf_request_value eq ${id(1)} or _wmkf_request_value eq ${id(2)}) and (wmkf_applicantdisposition eq null or wmkf_applicantdisposition ne 100000001)`);
   expect(options.filter).not.toContain('wmkf_selected');
   expect([...found]).toEqual([id(1)]);
@@ -53,6 +53,9 @@ test.each([
   ['a promoted applicant recommendation', { wmkf_selected: true, wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'applicant' }, true],
   ['a declined applicant recommendation (flag)', { wmkf_selected: false, wmkf_declined: true, wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'applicant' }, true],
   ['a declined applicant recommendation (response type)', { wmkf_selected: false, wmkf_responsetype: DECLINED_RESPONSE, wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'applicant' }, true],
+  // The removal endpoint's softDelete payload (alsoRevokeToken) on a promoted applicant row.
+  ['a promoted applicant recommendation staff then removed', { wmkf_selected: false, wmkf_accepted: false, wmkf_declined: false, wmkf_responsetype: null, wmkf_externaltokenrevoked: true, wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'applicant' }, true],
+  ['an untouched applicant recommendation with the revoked flag unset', { wmkf_selected: false, wmkf_externaltokenrevoked: null, wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'applicant' }, false],
   ['a selected Find candidate', { wmkf_selected: true, wmkf_applicantdisposition: null, wmkf_sources: 'claude,pubmed' }, true],
   ['a removed staff candidate', { wmkf_selected: false, wmkf_applicantdisposition: null, wmkf_sources: 'manual' }, true],
   ['a removed row Find and the applicant both named', { wmkf_selected: false, wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'applicant,claude' }, true],
