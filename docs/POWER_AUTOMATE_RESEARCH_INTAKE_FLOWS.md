@@ -476,6 +476,30 @@ Checked against our source on 2026-11-20 unless labeled.
    `wmkf_potentialreviewer1`–`5` lookups [VERIFIED 2026-11-20 via owner-approved read-only Production read of test request 1003526 (created 2026-11-17): five suggestion rows with `wmkf_sources` = `"applicant"`, blank disposition (created before Connor's change), `wmkf_selected` = false; all five request lookups empty]. **App behavior:** the Find tab lists these rows read-only after materializing any legacy slots (`lib/services/workbench/applicant-reviewers-service.js`, `findApplicantRecommendedByRequest`), so they reach verification and promotion; the card shows the row's denormalized email and affiliation as "Applicant listed" (display only, and only before a reviewer responds); a failed row read or a row with no linked person shows a retry warning instead of the "applicant did not list any" empty state. Promotion stamps the request's cycle code on a row that has none, in the selection PATCH (`selectIfUnengaged`), and refuses untouched if the cycle cannot be read. (Before this change the list was slot-only; the gap was found 2026-11-20 on 1003526.) The app also writes this
    table through `lib/services/reviewer-engagement/`, so the two writers share
    rows.
+   **Staff removals (2026-12-06).** Staff remove a reviewer in Invite by
+   deselecting the row and leave its disposition as it was. A removed row with a
+   blank disposition is what Removed lists (`findRemovedByRequest`). A promoted
+   applicant nominee who is then removed keeps Recommended, so it is not under
+   Removed and still shows as an applicant recommendation in Find; step 1 can't
+   change that case, and nothing below is about it. The app's own ingestion now leaves such a row
+   alone (#698, `isStaffRemovedRow`), but step 1 is outside that guard: the
+   2026-11-20 rerun set Recommended on existing blank-disposition rows (section 10,
+   answer 9). If a step-1 pass reaches a blank-disposition row staff removed, it would take the
+   reviewer off Removed and offer them for applicant review again. It selects and
+   invites no one [ASSUMED: step 1 leaves `wmkf_selected` alone, as it is not in
+   Connor's list]. The app can't recover the earlier removal from the current row.
+   The normal first run comes before reviewer work, so the exposure is a rerun,
+   resubmission or delayed retry. **Interim operating rule, until Connor confirms
+   the guard in section 10 question 11:** do not rerun Research Application Fields
+   step 1 for a request once staff have begun reviewer work in Finder, Find or
+   Invite. If a resubmission or recovery needs step 1 after that, coordinate with
+   the reviewer-work owner first, note the affected suggestion rows and their
+   state, and reconcile them before reviewer work resumes. That covers suggestion
+   rows only: a rerun also restarts the stage cascade (section 1: resubmission
+   clears acceptance and the staff-version flag; step 1 triggers steps 2 and 3,
+   and step 3 overwrites staff-edited summary text, section 5), which the intake
+   owner must account for separately. Confirming the guard lifts only this
+   reviewer-specific restriction.
 8. **The ready flag is a deliberate manual gate.** For 2027+ cycles the Workbench
    discovery filter, Reviewer Finder "my proposals" and the readiness rule admit a
    Research request only when `wmkf_readyforreview` is true
@@ -578,3 +602,25 @@ owner closed both on 2026-11-30.
     larger discussion. Whether the check sets `wmkf_ai_injectionflag`/`notes` is
     not stated, so a No there does not mean the text is clean. No app code reads
     either field (searched `lib/`, `pages/`, `shared/`, 2026-11-30).
+11. **Existing-row guard for suggested reviewers — proposed 2026-12-06, not yet
+    sent.** Context in section 9 item 7. Proposed rule for step 1:
+
+    > For each nominee, read the existing suggestion for the matched request and
+    > reviewer before updating it. If `wmkf_selected` is false,
+    > `wmkf_applicantdisposition` is blank and `wmkf_declined` is false or blank,
+    > skip the whole suggestion-row update and go on to the next nominee: leave
+    > disposition, sources, label, notes, reviewer details and selection as they
+    > are. Apply this on first runs, resubmissions, reruns and retries. Bind the
+    > update to the version read; if the row changed, or a create finds the row
+    > already exists, re-read it and apply the same check before writing. Keep the
+    > current behavior for a new suggestion.
+
+    The rule protects staff removals of rows whose disposition was blank. A
+    promoted applicant nominee who is later removed keeps Recommended, so the rule
+    doesn't match it and needs no step-1 change; test with a blank-disposition
+    row. The rule deliberately does not exempt rows whose sources already include
+    `applicant`: Remove keeps sources, so a removed row can carry the token. It also skips the legacy blank-disposition intake rows like the
+    pre-rerun rows on 1003526; correct any of those explicitly, by row. Cost: a
+    new nomination that matches a removed row records no applicant provenance on
+    it. Record the confirmed rule under section 3 once Connor has tested it on an
+    existing row.
