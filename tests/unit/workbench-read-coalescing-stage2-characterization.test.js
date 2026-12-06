@@ -1098,7 +1098,7 @@ describe('getMyCandidates — characterization', () => {
 
     const out = await getMyCandidates({ requestId: 'req-f1', azureEmail: 'staff@wmkeck.org' });
 
-    expect(out).toEqual({ success: true, proposals: [], totalCandidates: 0 });
+    expect(out).toEqual({ success: true, proposals: [], totalCandidates: 0, invitationHold: 'allowed' });
     expect(queryReviewersImpl).not.toHaveBeenCalled();
   });
 
