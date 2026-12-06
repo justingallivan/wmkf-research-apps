@@ -139,6 +139,10 @@ const queryReviewersImpl = jest.fn(async ({ filter }) => {
   return { records: ids.map((id) => PERSON_DB[id]).filter(Boolean) };
 });
 
+jest.mock('../../lib/services/review-manager/invitation-chairs-hold', () => ({
+  ...jest.requireActual('../../lib/services/review-manager/invitation-chairs-hold'),
+  invitationHoldForRequest: jest.fn(async () => 'allowed'),
+}));
 jest.mock('../../lib/dataverse/adapters/potential-reviewer', () => ({
   __esModule: true,
   queryReviewers: (...a) => queryReviewersImpl(...a),
@@ -858,6 +862,7 @@ describe('getMyCandidates — characterization', () => {
 
     expect(out).toEqual({
       success: true,
+      invitationHold: 'allowed',
       totalCandidates: 2,
       proposals: [
         {
@@ -982,6 +987,7 @@ describe('getMyCandidates — characterization', () => {
 
     expect(out).toEqual({
       success: true,
+      invitationHold: 'allowed',
       totalCandidates: 0,
       proposals: [
         {

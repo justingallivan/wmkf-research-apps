@@ -17,6 +17,14 @@
  */
 
 const createAndSendEmail = jest.fn(async () => ({ emailId: 'email-1' }));
+// J27 Chairs invitation hold (owner, 2026-12-05): allowed here; its own
+// behavior is in invitation-chairs-hold.test.js.
+const mockInvitationHold = jest.fn(async () => 'allowed');
+jest.mock('../../lib/services/review-manager/invitation-chairs-hold', () => ({
+  INVITATION_HOLD: { allowed: 'allowed', held: 'held', unavailable: 'unavailable' },
+  INVITATION_HOLD_MESSAGE: jest.requireActual('../../shared/config/invitationHold.js').INVITATION_HOLD_MESSAGE,
+  invitationHoldForRequest: (...a) => mockInvitationHold(...a),
+}));
 jest.mock('../../lib/external/reviewer-materials', () => ({
   ...jest.requireActual('../../lib/external/reviewer-materials'),
   listReviewerMaterialsWithAvailability: jest.fn(async () => ({ files: [{ name: 'proposal.pdf' }], unavailable: false })),

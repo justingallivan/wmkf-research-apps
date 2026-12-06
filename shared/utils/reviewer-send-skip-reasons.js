@@ -44,6 +44,8 @@ export const SEND_SKIP_REASON = {
   review_due_date_unavailable: 'review_due_date_unavailable',
   proposal_pdf_missing: 'proposal_pdf_missing',
   proposal_pdf_unavailable: 'proposal_pdf_unavailable',
+  chairs_invitation_pending: 'chairs_invitation_pending',
+  chairs_invitation_unavailable: 'chairs_invitation_unavailable',
 };
 
 export const SEND_SKIP_REASON_LABEL = {
@@ -73,5 +75,9 @@ export const SEND_SKIP_REASON_LABEL = {
   proposal_pdf_missing: 'The reviewer proposal PDF is not in the proposal’s SharePoint folder. '
     + 'Nothing was sent — add the PDF, then send the invitation again.',
   proposal_pdf_unavailable: 'The proposal’s SharePoint folder could not be checked for the reviewer PDF. '
+    + 'Nothing was sent — try again in a few minutes.',
+  chairs_invitation_pending: 'The Chairs have not invited this proposal yet (Phase I Status Invited and Phase II Pending). '
+    + 'Nothing was sent — the candidate stays saved for later.',
+  chairs_invitation_unavailable: 'Could not check whether the Chairs have invited this proposal. '
     + 'Nothing was sent — try again in a few minutes.',
 };

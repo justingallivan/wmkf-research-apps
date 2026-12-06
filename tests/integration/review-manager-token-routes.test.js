@@ -16,6 +16,10 @@ import { mintAndStore, revoke } from '../../lib/external/token-lifecycle';
 import ReviewDraftService from '../../lib/services/review-draft-service';
 import { authorizeReviewerRequestMutation } from '../../lib/services/reviewer-request-authorization';
 
+jest.mock('../../lib/services/review-manager/invitation-chairs-hold', () => ({
+  ...jest.requireActual('../../lib/services/review-manager/invitation-chairs-hold'),
+  invitationHoldForRequest: jest.fn(async () => 'allowed'),
+}));
 jest.mock('../../lib/services/review-manager/invitation-proposal-pdf', () => ({
   checkInvitationProposalPdf: jest.fn(async () => 'present'),
 }));

@@ -13,6 +13,14 @@
  */
 
 const createAndSendEmail = jest.fn(async () => ({ emailId: 'email-1' }));
+// J27 Chairs invitation hold (owner, 2026-12-05): allowed here; its own
+// behavior is in invitation-chairs-hold.test.js.
+const mockInvitationHold = jest.fn(async () => 'allowed');
+jest.mock('../../lib/services/review-manager/invitation-chairs-hold', () => ({
+  INVITATION_HOLD: { allowed: 'allowed', held: 'held', unavailable: 'unavailable' },
+  INVITATION_HOLD_MESSAGE: jest.requireActual('../../shared/config/invitationHold.js').INVITATION_HOLD_MESSAGE,
+  invitationHoldForRequest: (...a) => mockInvitationHold(...a),
+}));
 jest.mock('../../lib/external/reviewer-materials', () => ({
   ...jest.requireActual('../../lib/external/reviewer-materials'),
   listReviewerMaterialsWithAvailability: jest.fn(async () => ({ files: [{ name: 'proposal.pdf' }], unavailable: false })),
@@ -1128,6 +1136,40 @@ describe('send-emails-service — shared materials release claim (D46/D49)', () 
     await run({ drafts: [followupDraft(SUG_OK)], templateType: 'followup' });
 
     expect(materialsReleaseStore.claimMaterialsRelease).not.toHaveBeenCalled();
+  });
+});
+
+describe('send-emails-service — a J27 invitation waits for the Chairs (owner, 2026-12-05)', () => {
+  const invite = () => run({ drafts: [draft(SUG_OK)], templateType: 'invitation' });
+
+  test.each([
+    ['held', 'chairs_invitation_pending'],
+    ['unavailable', 'chairs_invitation_unavailable'],
+  ])('a %s request is skipped with %s before the PDF check, due-date write, mint, or send', async (hold, reason) => {
+    SUGGESTIONS[SUG_OK] = suggestion(SUG_OK);
+    mockInvitationHold.mockResolvedValueOnce(hold);
+
+    const emitted = await invite();
+
+    expect(resultOf(emitted).skipped[0]).toMatchObject({ suggestionId: SUG_OK, reason });
+    expect(mockInvitationHold).toHaveBeenCalledWith(REQUEST_ID);
+    expect(listReviewerMaterialsWithAvailability).not.toHaveBeenCalled();
+    expect(mockEnsureRequestReviewDueDate).not.toHaveBeenCalled();
+    expect(mintAndStore).not.toHaveBeenCalled();
+    expect(createAndSendEmail).not.toHaveBeenCalled();
+  });
+
+  test('the hold is read once per request in a batch and never for a follow-up', async () => {
+    SUGGESTIONS[SUG_OK] = suggestion(SUG_OK);
+    SUGGESTIONS[SUG_OK_2] = suggestion(SUG_OK_2);
+    mockInvitationHold.mockClear();
+    await run({ drafts: [draft(SUG_OK), draft(SUG_OK_2)], templateType: 'invitation' });
+    expect(mockInvitationHold).toHaveBeenCalledTimes(1);
+
+    mockInvitationHold.mockClear();
+    SUGGESTIONS[SUG_OK] = suggestion(SUG_OK, { wmkf_invited: true, wmkf_emailsentat: '2027-03-01T00:00:00Z' });
+    await run({ drafts: [followupDraft(SUG_OK)], templateType: 'followup' });
+    expect(mockInvitationHold).not.toHaveBeenCalled();
   });
 });
 

@@ -9,6 +9,14 @@
  * and DELETE semantics (atomic softDelete args; failure propagation).
  */
 
+// J27 Chairs invitation hold (owner, 2026-12-05): allowed here; its own
+// behavior is in invitation-chairs-hold.test.js.
+const mockInvitationHold = jest.fn(async () => 'allowed');
+jest.mock('../../lib/services/review-manager/invitation-chairs-hold', () => ({
+  INVITATION_HOLD: { allowed: 'allowed', held: 'held', unavailable: 'unavailable' },
+  INVITATION_HOLD_MESSAGE: jest.requireActual('../../shared/config/invitationHold.js').INVITATION_HOLD_MESSAGE,
+  invitationHoldForRequest: (...a) => mockInvitationHold(...a),
+}));
 jest.mock('../../lib/services/program-director-resolver', () => ({
   resolveByEmail: jest.fn(),
 }));
@@ -134,9 +142,12 @@ describe('getMyCandidates', () => {
       }],
     });
 
+    mockInvitationHold.mockResolvedValueOnce('held');
     const out = await getMyCandidates({ requestId: REQUEST_ID, azureEmail: EMAIL });
 
     expect(out.success).toBe(true);
+    expect(out.invitationHold).toBe('held');
+    expect(mockInvitationHold).toHaveBeenCalledWith(REQUEST_ID);
     expect(out.totalCandidates).toBe(1);
     expect(out.proposals[0]).toMatchObject({ proposalId: REQUEST_ID, requestNumber: 'R-1' });
     expect(out.proposals[0].candidates[0]).toMatchObject({

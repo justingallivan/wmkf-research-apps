@@ -46,6 +46,7 @@ import { ContactParser } from '../../../lib/utils/contact-parser';
 import { splitReferredByReason } from '../../../lib/utils/reviewer-provenance';
 import { acceptedReviewerRemoveWarning } from './remove-reviewer-confirm';
 import { requestJson, requestEnvelope } from '../../utils/api-request';
+import { INVITATION_HOLD_MESSAGE as INVITATION_HOLD_NOTE } from '../../config/invitationHold';
 
 export const VIP_FLAGS_LOAD_TIMEOUT_MS = 10000;
 
@@ -250,7 +251,11 @@ const PENDING_OUTCOME_FAILURES = Object.freeze({
   honorarium_linked: 'this reviewer already has an honorarium request. Ask for help before recording an outcome.',
 });
 
-function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCandidates = [], loading = false, onRefresh, settings = {}, canManage = true, repairSuggestionId = null }) {
+function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCandidates = [], loading = false, onRefresh, settings = {}, canManage = true, repairSuggestionId = null, invitationHold }) {
+  // J27 Chairs hold (owner, 2026-12-05): the server answers per request; only
+  // 'allowed' sends. Undefined (a caller that does not pass it) keeps the old
+  // behavior; null (still loading) and held/unavailable disable Send invitation.
+  const invitationHeld = invitationHold !== undefined && invitationHold !== 'allowed';
   const [selected, setSelected] = useState(() => new Set());
   const [modal, setModal] = useState(null); // { candidates, allowResend } | null
   const [editing, setEditing] = useState(null); // candidate row being edited | null
@@ -856,6 +861,11 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
             })}
           </ul>
 
+          {(invitationHold === 'held' || invitationHold === 'unavailable') && (
+            <p id="invitation-hold-note" className="text-xs text-amber-700 mt-3">
+              {INVITATION_HOLD_NOTE[invitationHold]}
+            </p>
+          )}
           {mixedSelection && (
             <p className="text-xs text-amber-700 mt-3" role="alert">
               Mixed selection: {selectedNotInvited.length} to invite and {selectedPending.length} to
@@ -866,7 +876,8 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
             <button
               type="button"
               onClick={() => openInvite(selectedNotInvited, false)}
-              disabled={selectedNotInvited.length === 0 || mixedSelection}
+              disabled={selectedNotInvited.length === 0 || mixedSelection || invitationHeld}
+              aria-describedby={invitationHeld && invitationHold ? 'invitation-hold-note' : undefined}
               className="px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Send invitation{selectedNotInvited.length > 0 ? ` (${selectedNotInvited.length})` : ''}

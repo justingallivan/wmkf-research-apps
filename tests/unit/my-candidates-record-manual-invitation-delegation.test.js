@@ -14,6 +14,14 @@
  * write inline while keeping the import.
  */
 
+// J27 Chairs invitation hold (owner, 2026-12-05): allowed here; its own
+// behavior is in invitation-chairs-hold.test.js.
+const mockInvitationHold = jest.fn(async () => 'allowed');
+jest.mock('../../lib/services/review-manager/invitation-chairs-hold', () => ({
+  INVITATION_HOLD: { allowed: 'allowed', held: 'held', unavailable: 'unavailable' },
+  INVITATION_HOLD_MESSAGE: jest.requireActual('../../shared/config/invitationHold.js').INVITATION_HOLD_MESSAGE,
+  invitationHoldForRequest: (...a) => mockInvitationHold(...a),
+}));
 jest.mock('../../lib/services/program-director-resolver', () => ({
   resolveByEmail: jest.fn(),
 }));
@@ -146,6 +154,25 @@ describe('patchMyCandidates delegates the manual-invite write to recordManualInv
       },
       actingUserSystemId: SYS,
     })).rejects.toMatchObject({ httpStatus: 409, body: { code: 'already_invited' } });
+
+    expect(recordManualInvitation).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['held', 'chairs_invitation_pending'],
+    ['unavailable', 'chairs_invitation_unavailable'],
+  ])('a J27 request whose Chairs invitation is %s rejects with %s before recordManualInvitation', async (hold, code) => {
+    findById.mockResolvedValue(currentSuggestion());
+    mockInvitationHold.mockResolvedValueOnce(hold);
+
+    await expect(patchMyCandidates({
+      body: {
+        suggestionId: SUGGESTION_ID,
+        markManualInviteSent: true,
+        manualLink: 'https://reviews.wmkeck.org/external/review/manual.token',
+      },
+      actingUserSystemId: SYS,
+    })).rejects.toMatchObject({ httpStatus: 409, body: { code } });
 
     expect(recordManualInvitation).not.toHaveBeenCalled();
   });
