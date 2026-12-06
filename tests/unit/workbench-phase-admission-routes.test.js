@@ -31,7 +31,7 @@ const evidenceHash = 'a'.repeat(64);
 const originalEnv = process.env;
 
 const ROUTES = [
-  ['staff rationale', rationaleHandler, { rationale: 'New rationale.' }],
+  ['staff rationale', rationaleHandler, { format: 'html-1', rationale: '<p>New rationale.</p>' }],
   ['staff review summary', summaryHandler, { summary: 'New summary.', evidenceHash }],
   ['staff visit assessment', visitHandler, { assessment: 'New assessment.' }],
 ];
