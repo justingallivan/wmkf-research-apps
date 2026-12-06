@@ -86,11 +86,11 @@ test('Executive Summary saves, clears, rejects stale edits and protects dirty na
     expect(writes).toBe(0);
     await page.getByRole('button', { name: 'Save request text' }).click();
     await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
-    // A typed newline is Enter: a new paragraph, stored with a blank line.
-    expect(text).toBe('Staff revision\n\nwith a second line.');
+    // A typed newline is Enter: a new paragraph, stored as staff HTML (html-1).
+    expect(text).toBe('<p>Staff revision</p><p>with a second line.</p>');
     await page.reload();
     await openEditor();
-    await expectBox(text);
+    await expectBox('Staff revision\nwith a second line.');
     await box.fill('');
     await page.getByRole('button', { name: 'Save request text' }).click();
     await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
