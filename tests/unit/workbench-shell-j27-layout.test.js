@@ -110,7 +110,7 @@ test('a J27 Research cycle opens on All requests with the six tabs, one row per 
   expect(screen.getByText('Recommended to Chairs')).toBeInTheDocument();
   expect(screen.getByText('Awaiting the Chairs’ outcome')).toBeInTheDocument();
   expect(screen.queryByText('Next: Identify reviewers')).not.toBeInTheDocument();
-  expect(screen.getByText('Reviewers not invited yet')).toBeInTheDocument();
+  expect(screen.getByText('Candidates not yet invited')).toBeInTheDocument();
   expect(screen.getByText('Next: Send reviewer invitations')).toBeInTheDocument();
 
   // The closed request is hidden and counted; "Everything" lists it.
@@ -258,11 +258,12 @@ test('an earlier cycle and another program keep today’s tabs, and a new link m
   expect(screen.queryByRole('link', { name: 'All requests' })).not.toBeInTheDocument();
 });
 
-test('Initial Assessment leads with the triage meeting, counting the program’s recommendations', async () => {
+test('Initial Assessment leads with the triage meeting, without list counts', async () => {
   open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all`);
   await screen.findByText('Mapping signalling lipids');
   expect(screen.getByRole('heading', { name: 'Triage meeting' })).toBeInTheDocument();
-  expect(screen.getByText('0 recommended for Triage · 0 Save for now · 1 without a recommendation')).toBeInTheDocument();
+  expect(screen.getByText('The meeting starts from each lead Program Director’s recommendation and places every proposal.')).toBeInTheDocument();
+  expect(screen.queryByText(/recommended for Triage ·/)).not.toBeInTheDocument();
   const meeting = screen.getByRole('link', { name: 'Open triage meeting' });
   expect(meeting).toHaveAttribute('href', '/workbench/triage-meeting?cycleCode=J27');
   expect(meeting).toHaveAttribute('target', '_blank');

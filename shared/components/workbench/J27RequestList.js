@@ -154,13 +154,12 @@ const EMPTY_PHASE = {
  */
 /**
  * The triage meeting as the Initial Assessment view's main action (owner review,
- * 2026-12-06: the meeting was hard to find). Counts show only for All in program,
- * the set a meeting covers.
+ * 2026-12-06: the meeting was hard to find). No counts: the list's standing
+ * counts are scoped, include test requests and skip Scored rows, so they would
+ * not match the meeting's own (Codex review, 2026-12-06).
  */
-function TriageMeetingBar({ href, counts }) {
-  const summary = counts
-    ? `${counts.triage} recommended for Triage · ${counts['save-for-now']} Save for now · ${counts['no-recommendation']} without a recommendation`
-    : 'Program Directors’ recommendations are confirmed together at the meeting.';
+function TriageMeetingBar({ href }) {
+  const summary = 'The meeting starts from each lead Program Director’s recommendation and places every proposal.';
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-5 py-3">
       <div className="min-w-0">
@@ -219,7 +218,7 @@ export default function J27RequestList({
   return (
     <section aria-label={allRequests ? 'All requests' : J27_PHASE_LABEL[tab]}>
       {tab === 'initial-assessment' && meetingHref && (
-        <TriageMeetingBar href={meetingHref} counts={scope === 'all' ? byStanding : null} />
+        <TriageMeetingBar href={meetingHref} />
       )}
       <div className="mb-2 flex flex-wrap items-end gap-4">
         {leading}

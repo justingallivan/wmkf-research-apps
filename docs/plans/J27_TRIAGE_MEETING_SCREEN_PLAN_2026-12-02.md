@@ -211,8 +211,9 @@ Scored by hand.
 
 **Entry point** (2026-12-06, branch `claude/j27-launch-ux-fixes`): the
 Initial Assessment view leads with a "Triage meeting" bar and a primary
-"Open triage meeting" link (counts of Triage / Save for now / no
-recommendation under All in program), replacing the filter-styled button.
+"Open triage meeting" link, replacing the filter-styled button. No counts:
+the list's standing counts are scoped, include test requests and skip Scored
+rows, so they would disagree with the meeting (Codex review, 2026-12-06).
 
 **Moves: smooth sliding cards instead of arrows** [BUILT Session 709; merged to `main` (`16d3a5f25`); owner dragged cards on Production test requests 2026-12-06] (owner, 2026-12-02,
 Session 708). Slice 2a moves a proposal between bands with up/down arrow
