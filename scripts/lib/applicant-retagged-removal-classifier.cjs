@@ -12,8 +12,12 @@
  *      null -> Recommended while unselected and not declined, with no
  *      selection between R and T;
  *   no audited change of any kind after T;
- *   T before the #698 fix (FIX_CUTOFF), changing only fields the applicant
- *      ingestion wrote, on a row whose sources carry the applicant token.
+ *   T before the #698 fix (FIX_CUTOFF), alone at its instant, no later than
+ *      the row's modifiedon, and exactly a delta the old writer produced (its
+ *      fields only, its source serialization, fill-only descriptive fields),
+ *      on a row whose sources carry the applicant token. That writer is slot
+ *      ingestion or, before 8661f0eaa, a reviewer merge's provenance
+ *      transplant; `writer` says which the delta can be pinned to.
  * Anything else is `legitimate`, `protected`, or `insufficient_evidence`, with
  * a reason. `proven` is still a proposal: the owner approves each repair.
  *
@@ -102,9 +106,9 @@ function matchesIngestionWriter(event) {
   if (![...keys].every((key) => INGESTION_FIELDS.has(key))) return false;
   if (newValue.wmkf_applicantdisposition !== RECOMMENDED) return false;
   if (has(oldValue, 'wmkf_sources') || has(newValue, 'wmkf_sources')) {
-    const before = sourceTokens(oldValue.wmkf_sources);
-    const after = sourceTokens(newValue.wmkf_sources);
-    if (!after.includes('applicant') || !before.every((token) => after.includes(token))) return false;
+    // The writer's exact serialization: deduplicated old tokens, then `applicant`.
+    const expected = Array.from(new Set([...sourceTokens(oldValue.wmkf_sources), 'applicant'])).join(',');
+    if (newValue.wmkf_sources !== expected) return false;
   }
   for (const field of FILL_ONLY_FIELDS) {
     if (has(oldValue, field) && oldValue[field] != null && oldValue[field] !== '') return false;
@@ -271,7 +275,15 @@ function classifyRetaggedRemoval({ row, events, historyComplete, isCandidateOnly
     if (!matchesIngestionWriter(retag) || !hasApplicantToken(row.wmkf_sources)) {
       return result('insufficient_evidence', 'retag_writer_unclear', evidence);
     }
-    return result('proven', 'staff_removal_then_retag', evidence);
+    // Slot ingestion filled empty descriptive fields; a pre-8661f0eaa reviewer
+    // merge transplant (and ingestion's create-race path) wrote only sources
+    // and disposition. Both stamped Recommended on a staff removal, which #697
+    // and #698 now refuse, so both are this repair's target; the label says
+    // which one the delta can be pinned to.
+    const writer = FILL_ONLY_FIELDS.some((field) => has(retag.newValue, field))
+      ? 'applicant_ingestion'
+      : 'applicant_ingestion_or_reviewer_merge';
+    return result('proven', 'staff_removal_then_retag', { ...evidence, writer });
   }
   if (inconclusive) return result('insufficient_evidence', inconclusive, evidence);
   if (recommendedBeforeRemoval) return result('legitimate', 'recommended_before_any_staff_removal', evidence);

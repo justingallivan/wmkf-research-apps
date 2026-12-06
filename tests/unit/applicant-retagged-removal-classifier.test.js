@@ -41,7 +41,8 @@ test('history order is by timestamp, not response order', () => {
 });
 
 test('an omitted old disposition on the re-tag reads as null (this org omits null old values), and says so', () => {
-  const t = ev('Update', '2026-10-04T00:00:00Z', {}, { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant' });
+  // Sources already carried `applicant`, so the audit records no sources change.
+  const t = ev('Update', '2026-10-04T00:00:00Z', {}, { wmkf_applicantdisposition: RECOMMENDED });
   const out = classify([created(), select(), remove(), t]);
   expect(out.decision).toBe('proven');
   expect(out.assumptions).toContain('omitted_old_disposition_read_as_null');
@@ -106,7 +107,22 @@ test('any other event at the re-tag instant leaves its finality unknown, in eith
   }
 });
 
+test('the writer label separates slot ingestion from a sources-and-disposition-only delta (ingestion race or pre-8661f0eaa merge)', () => {
+  expect(classify([created(), select(), remove(), retag()]).writer).toBe('applicant_ingestion');
+  const mergeShaped = ev('Update', '2026-10-04T00:00:00Z',
+    { wmkf_sources: 'claude' },
+    { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant' });
+  expect(classify([created(), select(), remove(), mergeShaped])).toMatchObject({
+    decision: 'proven', writer: 'applicant_ingestion_or_reviewer_merge',
+  });
+});
+
 test('a re-tag delta the ingestion writer could not produce is not proven', () => {
+  // Added a token the writer never adds.
+  const extraToken = ev('Update', '2026-10-04T00:00:00Z',
+    { wmkf_sources: 'claude' },
+    { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,staff_manual,applicant' });
+  expect(classify([created(), select(), remove(), extraToken]).reason).toBe('retag_writer_unclear');
   // Cleared an invitation timestamp (present only in OldValue).
   const clearsEmail = retag(undefined, {});
   clearsEmail.oldValue = { ...clearsEmail.oldValue, wmkf_emailsentat: '2026-10-03T00:00:00Z' };
