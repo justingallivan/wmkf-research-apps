@@ -46,11 +46,17 @@ test('history order is by timestamp, not response order', () => {
 });
 
 test('an omitted old disposition on the re-tag reads as null (this org omits null old values), and says so', () => {
-  // Sources already carried `applicant`, so the audit records no sources change.
-  const t = ev('Update', '2026-10-04T00:00:00Z', {}, { wmkf_applicantdisposition: RECOMMENDED });
-  const out = classify([created({ wmkf_sources: 'claude,applicant' }), select(), remove(), t], { row: { ...CURRENT, wmkf_matchreason: null } });
+  const t = ev('Update', '2026-10-04T00:00:00Z', { wmkf_sources: 'claude' }, { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant' });
+  const out = classify([created(), select(), remove(), t], { row: { ...CURRENT, wmkf_matchreason: null } });
   expect(out.decision).toBe('proven');
   expect(out.assumptions).toContain('omitted_old_disposition_read_as_null');
+});
+
+test('a disposition-only re-tag on a row already carrying `applicant` (a direct-intake correction shape) is not proven', () => {
+  const intake = created({ wmkf_sources: 'applicant' });
+  const t = ev('Update', '2026-10-04T00:00:00Z', {}, { wmkf_applicantdisposition: RECOMMENDED });
+  expect(classify([intake, select(), remove(), t], { row: { ...CURRENT, wmkf_sources: 'applicant', wmkf_matchreason: null } }).reason)
+    .toBe('disposition_only_retag');
 });
 
 test('born Recommended, or Recommended before a removal (promoted then removed), is legitimate', () => {

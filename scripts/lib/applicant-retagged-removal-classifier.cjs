@@ -347,6 +347,13 @@ function classifyRetaggedRemoval({ row, events, historyComplete, isCandidateOnly
     if (!matchesIngestionWriter(retag) || !sourcesConsistent || !fillsValid || !reasonPresent || !replayMatchesRow) {
       return result('insufficient_evidence', 'retag_writer_unclear', evidence);
     }
+    // Disposition alone (the row already had `applicant`, nothing filled) is
+    // also what the Power Automate intake flow writes when it corrects a row
+    // (docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md), so it can't be pinned to
+    // ingestion or a merge.
+    if (Object.keys(retag.newValue).every((field) => field === 'wmkf_applicantdisposition')) {
+      return result('insufficient_evidence', 'disposition_only_retag', evidence);
+    }
     // Slot ingestion filled empty descriptive fields; a pre-8661f0eaa reviewer
     // merge transplant (and ingestion's create-race path) wrote only sources
     // and disposition. Both stamped Recommended on a staff removal, which #697
