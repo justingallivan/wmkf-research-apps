@@ -134,7 +134,16 @@ Resolve ALL chosen literal values BEFORE any clear/mutate (O6), then:
    loser's row to keeper (`wmkf_PotentialReviewer@odata.bind`, `If-Match`). For a
    request the keeper already has a row for (collision) → the loser's row is
    un-engaged by predicate, so conditional-delete it (`If-Match`, new helper) to
-   free the (person,request) key; keep keeper's row.
+   free the (person,request) key; keep keeper's row. **Staff work blocks the
+   collision (owner, 2026-12-05):** if the colliding loser row carries staff work
+   (`COLLISION_STAFF_WORK` in `lib/services/reviewer-merge.js`: selected for
+   invitation, a `staff_manual` or `referred` source, a match reason or notes, a
+   saved score, an invitation link hash or expiry, a saved summary, or review
+   history such as status, hold, reminders, extension, decline or end fields),
+   the plan is blocked with `loser_collision_staff_work` before any write, and
+   staff Swap to keep that record. Only an untouched duplicate (applicant or
+   Find discovery evidence only) is deleted. Non-colliding rows still repoint
+   under their own id.
 5. **Applicant slots — REPOINT loser → keeper (S307; the S289–S306 block was lifted).**
    S289 shipped a conservative **block** (`loser_in_applicant_slot`) instead of the
    repoint the original design called for. S307 implemented the repoint and removed

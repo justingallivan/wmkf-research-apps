@@ -94,6 +94,15 @@ describe('reviewer-suggestion merge helpers', () => {
     expect(opts.select).toMatch(/_wmkf_honorariumrequest_value/); // engagement signal present
     expect(opts.select).toMatch(/wmkf_reviewduedateoverride/);
     expect(opts.select).toMatch(/wmkf_sources/); // applicant-provenance gate (collision union) present
+    // Every field the collision staff-work block reads (reviewer-merge.js COLLISION_STAFF_WORK).
+    const selected = new Set(opts.select.split(','));
+    for (const f of [
+      'wmkf_selected', 'wmkf_matchreason', 'wmkf_notes', 'wmkf_relevancescore', 'wmkf_externaltokenhash',
+      'wmkf_externaltokenexpires', 'wmkf_summarybloburl', 'wmkf_reviewstatus', 'wmkf_heldat', 'wmkf_remindercount',
+      'wmkf_reviewduedateextensiongrantedat', 'wmkf_revieweraffiliation', 'wmkf_reviewuploadedbystaff',
+      'wmkf_declinereasonpicklist', 'wmkf_declinereferral', 'wmkf_endedby', 'wmkf_endedat',
+      '_wmkf_coipolicyversion_value', '_wmkf_aiusepolicyversion_value',
+    ]) expect(selected.has(f)).toBe(true);
   });
 
   test('findAllByPotentialReviewer rejects a non-GUID', async () => {
