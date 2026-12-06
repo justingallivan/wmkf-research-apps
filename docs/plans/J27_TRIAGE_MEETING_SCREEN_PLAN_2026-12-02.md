@@ -200,6 +200,20 @@ recommendation yes/no and the integrity-screen fan-out); final-close rules
 (Bubble empty, every proposal recommended); Staff rationale reminders; where
 reasons for proposals 26–50 are stored.
 
+**Open question for 2b: who records Scored, and what a PD sees** (owner,
+2026-12-06, parked to this build). Today a PD's Initial Assessment shows their
+Save for now / Triage recommendation and, under it, a Scoring decision select
+that only superusers can change (`assessment-service.js` `canDecide`); the
+meeting close sets Not Scored for Below the line, and nothing sets Scored for
+proposals above the line until the about-50 close exists. Decide whether the
+meeting sets both (the PD then sees one read-only line) or a named person sets
+Scored by hand.
+
+**Entry point** (2026-12-06, branch `claude/j27-launch-ux-fixes`): the
+Initial Assessment view leads with a "Triage meeting" bar and a primary
+"Open triage meeting" link (counts of Triage / Save for now / no
+recommendation under All in program), replacing the filter-styled button.
+
 **Moves: smooth sliding cards instead of arrows** [BUILT Session 709; merged to `main` (`16d3a5f25`); owner dragged cards on Production test requests 2026-12-06] (owner, 2026-12-02,
 Session 708). Slice 2a moves a proposal between bands with up/down arrow
 buttons. Next time, replace them with the smooth drag-and-slide card mechanism
