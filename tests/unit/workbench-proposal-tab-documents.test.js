@@ -286,6 +286,26 @@ describe('single-submission layout (J27 onward)', () => {
       expect(screen.queryByText('Not received yet')).toBeNull();
     });
 
+    test('a duplicated staff version is named even when the narrative stands in', async () => {
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => j27Body({ staffVersion: { key: 'staffVersion', label: 'Staff version', found: false, duplicate: true } }),
+      });
+      render(<ProposalReadLine requestId={REQUEST_ID} />);
+      expect(await screen.findByText('Project Narrative (more than one staff version found; keep one in SharePoint)')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'View' })).toHaveAttribute('href', expect.stringContaining('Project-Narrative_1002379.pdf'));
+    });
+
+    test('the Individual files row names a duplicated staff version', async () => {
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => j27Body({ staffVersion: { key: 'staffVersion', label: 'Staff version', found: false, duplicate: true } }),
+      });
+      render(<ProposalTab context={context} />);
+      const row = (await screen.findByText('Staff version')).parentElement;
+      expect(within(row).getByText('more than one found; keep one in SharePoint')).toBeInTheDocument();
+    });
+
     test('says it cannot tell which folder when two active request folders exist', async () => {
       global.fetch.mockResolvedValueOnce({
         ok: true,

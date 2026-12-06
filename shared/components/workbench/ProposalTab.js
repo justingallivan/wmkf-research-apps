@@ -420,6 +420,8 @@ function DocumentsSection({ requestId, docs, error }) {
                 <span className="text-sm text-gray-700">Staff version</span>
                 {docs.staffVersion.found ? (
                   <DocActions requestId={requestId} file={docs.staffVersion} />
+                ) : docs.staffVersion.duplicate ? (
+                  <span className="text-xs text-amber-600">more than one found; keep one in SharePoint</span>
                 ) : (
                   <span className="text-xs text-gray-400">not built yet</span>
                 )}
@@ -583,7 +585,11 @@ function proposalLinksBody({ requestId, docs, error }) {
   else if (narrative) {
     body = (
       <span className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-gray-600">Project Narrative (staff version not built yet)</span>
+        <span className={staff?.duplicate ? 'text-amber-600' : 'text-gray-600'}>
+          {staff?.duplicate
+            ? 'Project Narrative (more than one staff version found; keep one in SharePoint)'
+            : 'Project Narrative (staff version not built yet)'}
+        </span>
         <DocActions requestId={requestId} file={narrative} />
       </span>
     );
