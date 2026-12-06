@@ -881,7 +881,7 @@ describe('planMerge / executeMerge — a collision never deletes staff work (own
   const collide = (loserRow, extra = {}) => makeDeps({
     keeperRow: bareKeeper, loserRow: bareLoser,
     loserSug: [{ wmkf_appreviewersuggestionid: SUG_L, _wmkf_request_value: REQ1, _etag: 'W/"5"', ...loserRow }],
-    keeperSug: [{ wmkf_appreviewersuggestionid: KEEPER_SUG, _wmkf_request_value: REQ1, wmkf_sources: 'applicant', wmkf_selected: false }],
+    keeperSug: [{ wmkf_appreviewersuggestionid: KEEPER_SUG, _wmkf_request_value: REQ1, wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false }],
     ...extra,
   });
 
@@ -983,6 +983,20 @@ describe('planMerge / executeMerge — a collision never deletes staff work (own
       keeperSug: [{ wmkf_appreviewersuggestionid: KEEPER_SUG, _wmkf_request_value: REQ1, ...row }],
     });
     expect((await planMerge({ keeperId: KEEPER, loserId: LOSER }, deps)).blocked).toBe(false);
+  });
+
+  test('an applicant loser against a keeper staff removal blocks; neither row is touched', async () => {
+    const deps = makeDeps({
+      keeperRow: bareKeeper, loserRow: bareLoser,
+      loserSug: [{ wmkf_appreviewersuggestionid: SUG_L, _wmkf_request_value: REQ1, wmkf_sources: 'applicant', wmkf_applicantdisposition: 'RECOMMENDED', wmkf_selected: false, _etag: 'W/"5"' }],
+      keeperSug: [{ wmkf_appreviewersuggestionid: KEEPER_SUG, _wmkf_request_value: REQ1, wmkf_selected: false, wmkf_sources: 'literature_retrieved' }],
+    });
+    const plan = await planMerge({ keeperId: KEEPER, loserId: LOSER }, deps);
+    expect(plan.blocked).toBe(true);
+    expect(plan.reasons.find((r) => r.code === 'loser_collision_staff_work').detail).toMatch(/a staff removal on the kept record/);
+    await expect(executeMerge({ keeperId: KEEPER, loserId: LOSER }, deps)).rejects.toMatchObject({ code: 'merge_blocked' });
+    expect(deps.suggestions.ensureApplicantRecommended).not.toHaveBeenCalled();
+    expect(deps.suggestions.hardDeleteById).not.toHaveBeenCalled();
   });
 
   test('swapping direction: staff work only on the keeper side does not block', async () => {

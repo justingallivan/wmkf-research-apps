@@ -144,7 +144,11 @@ Resolve ALL chosen literal values BEFORE any clear/mutate (O6), then:
    link hash or expiry, a saved summary, or review history such as status, hold,
    reminders, extension, decline or end fields), the plan is blocked with
    `loser_collision_staff_work` before any write, and staff Swap to keep that
-   record. Only an untouched applicant duplicate is deleted. Non-colliding rows
+   record. The same reason blocks an applicant loser whose provenance would be
+   copied onto a keeper row that is a staff removal (the copy would take it off
+   the Removed list). Only an untouched applicant duplicate is deleted. Known
+   limit: two untouched J27 intake rows (reviewer name and email written at
+   intake) are already blocked by the engagement predicate in both directions. Non-colliding rows
    still repoint under their own id.
 5. **Applicant slots — REPOINT loser → keeper (S307; the S289–S306 block was lifted).**
    S289 shipped a conservative **block** (`loser_in_applicant_slot`) instead of the
