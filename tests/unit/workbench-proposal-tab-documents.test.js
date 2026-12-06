@@ -269,11 +269,42 @@ describe('single-submission layout (J27 onward)', () => {
     test('says it could not check, not "Not received yet", when a folder read failed', async () => {
       global.fetch.mockResolvedValueOnce({
         ok: true,
-        json: async () => missingNarrative({ errors: [{ library: 'akoya_request', folder: ROOT }] }),
+        json: async () => missingNarrative({
+          libraries: [{ library: 'akoya_request', folder: ROOT, source: 'dynamics' }],
+          errors: [{ library: 'akoya_request', folder: ROOT }],
+        }),
       });
       render(<ProposalReadLine requestId={REQUEST_ID} />);
       expect(await screen.findByText('Couldn’t check for the proposal; reload to try again')).toBeInTheDocument();
       expect(screen.queryByText('Not received yet')).toBeNull();
+    });
+
+    test('an archive folder failure does not stop "Not received yet" when the active folder was read', async () => {
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => missingNarrative({
+          libraries: [
+            { library: 'akoya_request', folder: ROOT, source: 'dynamics' },
+            { library: 'Archive', folder: 'old/1002379', source: 'archive' },
+          ],
+          errors: [{ library: 'Archive', folder: 'old/1002379' }],
+        }),
+      });
+      render(<ProposalReadLine requestId={REQUEST_ID} />);
+      expect(await screen.findByText('Not received yet')).toBeInTheDocument();
+    });
+
+    test('a duplicated individual file is named, not "not received yet"', async () => {
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => j27Body({ aiMaterials: [
+          material('proposalNarrative', 'Project Narrative', 'Project-Narrative_1002379.pdf'),
+          { key: 'graphicalAbstract', label: 'Graphical Abstract', filename: null, found: false, duplicate: true },
+        ] }),
+      });
+      render(<ProposalTab context={context} />);
+      const row = (await screen.findByText('Graphical Abstract')).parentElement;
+      expect(within(row).getByText('more than one found; keep one in SharePoint')).toBeInTheDocument();
     });
 
     test('says there is more than one proposal file when the staff version is duplicated', async () => {

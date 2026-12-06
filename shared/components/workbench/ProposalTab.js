@@ -432,6 +432,8 @@ function DocumentsSection({ requestId, docs, error }) {
                 <span className="text-sm text-gray-700">{material.label}</span>
                 {material.found ? (
                   <DocActions requestId={requestId} file={material} />
+                ) : material.duplicate ? (
+                  <span className="text-xs text-amber-600">more than one found; keep one in SharePoint</span>
                 ) : (
                   <span className="text-xs text-gray-400">not received yet</span>
                 )}
@@ -568,9 +570,19 @@ export function useProposalDocuments(requestId) {
 // (owner, 2026-11-29: the application files arrive before any staff version).
 // The active request folders the documents read found (listProposalDocuments
 // matches the proposal only when there is exactly one).
-function activeRequestFolderCount(docs) {
+function activeRequestFolders(docs) {
   const libraries = Array.isArray(docs?.libraries) ? docs.libraries : [];
-  return libraries.filter((b) => b?.source === 'dynamics' && String(b.library || '').trim().toLowerCase() === 'akoya_request').length;
+  return libraries.filter((b) => b?.source === 'dynamics' && String(b.library || '').trim().toLowerCase() === 'akoya_request');
+}
+function activeRequestFolderCount(docs) {
+  return activeRequestFolders(docs).length;
+}
+// Only a failed read of the active request folder leaves the proposal unchecked;
+// archive folders never hold it (Codex review, 2026-12-06).
+function activeFolderReadFailed(docs) {
+  const errors = Array.isArray(docs?.errors) ? docs.errors : [];
+  const active = activeRequestFolders(docs);
+  return errors.some((e) => active.some((b) => b.library === e?.library && b.folder === e?.folder));
 }
 
 function proposalLinksBody({ requestId, docs, error }) {
@@ -600,7 +612,7 @@ function proposalLinksBody({ requestId, docs, error }) {
   } else if (activeRequestFolderCount(docs) > 1) {
     // Two active request folders: the service matches in neither (Codex review, 2026-12-06).
     body = <span className="text-amber-600">Couldn’t tell which request folder holds the proposal</span>;
-  } else if (Array.isArray(docs.errors) && docs.errors.length > 0) {
+  } else if (activeFolderReadFailed(docs)) {
     // A folder that could not be read is not proof the proposal is missing (Codex review, 2026-12-06).
     body = <span className="text-amber-600">Couldn’t check for the proposal; reload to try again</span>;
   } else body = <span className="text-gray-500">{singleSubmission ? 'Not received yet' : 'Not available for this request'}</span>;
