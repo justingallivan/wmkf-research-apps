@@ -54,16 +54,15 @@
 
 ### Verify Before Acting
 
-1. **Dependabot**: 1 open medium alert (checked 2026-12-06 via `gh api`; `63eea5661` patched the
-   others). Not looked at.
+1. **Dependabot** #151 (glob <= 14.0.5, through exceljs's glob 7 and test-exclude's glob 10): owner
+   2026-12-06: leave open, low risk.
 2. **Worktree cleanup** (preservation preflight first): merged Claude worktrees
    `WMKF_Apps-pd-picker`, `-verify-fixes`, `-factory-people`, `-factory-fields`, `-factory-j27`,
    `-advisor-emails`, `-triage-meeting`; many `/private/tmp/wmkf-*` Codex worktrees show as prunable.
    Keep `outputs/j27-staff-release`.
-3. Known limit, not on any branch: the Factory Confirm route has no overall deadline, so a timeout
-   elsewhere can leave the source half-saved.
-4. Factory clone people: `wmkf_assignmentkey` is left unset on the PI row (accepted by the API in the
-   1003700 run); reviewer display names carry a space at each end (Dataverse's name field, cosmetic).
+3. Factory clone people: the PI row's `wmkf_assignmentkey` is `<number>-KP-1` on branch
+   `claude/factory-pi-assignment-key` (`b0bad3c64`, not merged; intake's format read on 1003542).
+   Reviewer display names with a space at each end: owner 2026-12-06, leave.
 
 ## Gotchas
 

@@ -183,7 +183,8 @@ section 9).
   `wmkf_lineorder` (form order, PI = 1), `wmkf_projectresponsibilities` (stated
   role, up to 150 characters), `wmkf_institutionatawardraw` (institution as
   typed), `wmkf_institutionataward` (account, when it resolves),
-  `wmkf_assignmentkey`.
+  `wmkf_assignmentkey` (`<requestNum>-KP-<lineorder>`, for example `1003542-KP-1`
+  for the PI; seen on Request 1003542 only, 2026-12-06).
 
 ### Suggested reviewers (5 per application) — never deleted or rebuilt
 
