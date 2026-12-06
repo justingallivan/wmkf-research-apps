@@ -580,6 +580,9 @@ function proposalLinksBody({ requestId, docs, error }) {
         <DocActions requestId={requestId} file={narrative} />
       </span>
     );
+  } else if (Array.isArray(docs.errors) && docs.errors.length > 0) {
+    // A folder that could not be read is not proof the proposal is missing (Codex review, 2026-12-06).
+    body = <span className="text-amber-600">Couldn’t check for the proposal; reload to try again</span>;
   } else body = <span className="text-gray-500">{singleSubmission ? 'Not received yet' : 'Not available for this request'}</span>;
   return body;
 }

@@ -3,7 +3,7 @@
  */
 
 import { render, screen, waitFor, within } from '@testing-library/react';
-import ProposalTab from '../../shared/components/workbench/ProposalTab';
+import ProposalTab, { ProposalReadLine } from '../../shared/components/workbench/ProposalTab';
 
 const REQUEST_ID = '54e2b88b-04b9-f011-bbd3-6045bd02b4cc';
 const ROOT = '1002379_54E2B88B04B9F011BBD36045BD02B4CC';
@@ -246,5 +246,40 @@ describe('single-submission layout (J27 onward)', () => {
     const row = (await screen.findByText('Staff version')).parentElement;
     expect(within(row).getByText('not built yet')).toBeInTheDocument();
     expect(within(row).queryByRole('link')).toBeNull();
+  });
+
+  describe('Initial Assessment proposal line', () => {
+    const missingNarrative = (overrides = {}) => j27Body({
+      aiMaterials: [material('proposalNarrative', 'Project Narrative', null)],
+      ...overrides,
+    });
+
+    test('links the staff version when it is found', async () => {
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => j27Body({
+          staffVersion: { key: 'staffVersion', label: 'Staff version', found: true, library: 'akoya_request', folder: ROOT, name: 'Caltech_Staff-Version_1002379.pdf', mimeType: 'application/pdf' },
+        }),
+      });
+      render(<ProposalReadLine requestId={REQUEST_ID} />);
+      expect(await screen.findByRole('link', { name: 'View' })).toHaveAttribute('href', expect.stringContaining('Caltech_Staff-Version_1002379.pdf'));
+      expect(screen.getByText('Proposal')).toBeInTheDocument();
+    });
+
+    test('says it could not check, not "Not received yet", when a folder read failed', async () => {
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => missingNarrative({ errors: [{ library: 'akoya_request', folder: ROOT }] }),
+      });
+      render(<ProposalReadLine requestId={REQUEST_ID} />);
+      expect(await screen.findByText('Couldn’t check for the proposal; reload to try again')).toBeInTheDocument();
+      expect(screen.queryByText('Not received yet')).toBeNull();
+    });
+
+    test('says "Not received yet" when every folder was read and nothing was found', async () => {
+      global.fetch.mockResolvedValueOnce({ ok: true, json: async () => missingNarrative() });
+      render(<ProposalReadLine requestId={REQUEST_ID} />);
+      expect(await screen.findByText('Not received yet')).toBeInTheDocument();
+    });
   });
 });
