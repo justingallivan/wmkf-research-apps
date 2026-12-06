@@ -19,6 +19,7 @@ export default function ApplicantReviewerStatus({
   onRetryIngestion,
   recommended,
   recommendedFailed,
+  staffRemoved = [],
   slotsPopulated,
   applicantRowsReadFailed = false,
   knownLookupFailed = [],
@@ -49,13 +50,19 @@ export default function ApplicantReviewerStatus({
           && slotsPopulated === 0 && !applicantRowsReadFailed) ? (
         <p className="text-sm text-gray-600">The applicant did not list any recommended reviewers for this request.</p>
       ) : (recommended.length === 0 && recommendedFailed.length === 0 && knownLookupFailed.length === 0
-          && (slotsPopulated === null || applicantRowsReadFailed)) ? (
+          && staffRemoved.length === 0 && (slotsPopulated === null || applicantRowsReadFailed)) ? (
         <div className="p-3 bg-amber-50 text-amber-700 rounded-lg text-sm">
           Couldn't confirm the applicant's recommended reviewers.{' '}
           <button type="button" onClick={onRetryIngestion} className="underline font-medium">Retry</button>
         </div>
       ) : (
         <div className="space-y-3">
+          {staffRemoved.length > 0 && (
+            <p className="text-sm text-gray-600">
+              The applicant named {staffRemoved.map((r) => r.name || 'a reviewer').join(', ')}, whom staff removed.
+              {' '}{staffRemoved.length === 1 ? 'That reviewer is' : 'They are'} under Removed in Invite Reviewers.
+            </p>
+          )}
           {recommendedFailed.length > 0 && (
             <div className="p-3 bg-amber-50 text-amber-700 rounded-lg text-sm">
               {recommendedFailed.length} of {slotsPopulated ?? (recommended.length + recommendedFailed.length)}{' '}
