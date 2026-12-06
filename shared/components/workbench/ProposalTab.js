@@ -587,6 +587,10 @@ function proposalLinksBody({ requestId, docs, error }) {
         <DocActions requestId={requestId} file={narrative} />
       </span>
     );
+  } else if (staff?.duplicate || (!narrative && singleSubmission && Array.isArray(docs.aiMaterials)
+    && docs.aiMaterials.some((file) => file?.key === 'proposalNarrative' && file.duplicate))) {
+    // Two matching files: the service links neither (Codex review, 2026-12-06).
+    body = <span className="text-amber-600">More than one proposal file found; keep one in SharePoint</span>;
   } else if (activeRequestFolderCount(docs) > 1) {
     // Two active request folders: the service matches in neither (Codex review, 2026-12-06).
     body = <span className="text-amber-600">Couldn’t tell which request folder holds the proposal</span>;

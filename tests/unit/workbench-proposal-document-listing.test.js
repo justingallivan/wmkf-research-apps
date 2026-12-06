@@ -354,7 +354,7 @@ describe('single-submission layout (J27 onward)', () => {
     });
   });
 
-  test('the staff version is not found when missing, in a subfolder, for another request, or ambiguous', async () => {
+  test('the staff version is not found when missing, in a subfolder, or for another request', async () => {
     for (const files of [
       [],
       [pdf('Caltech_Staff-Version_1002379.pdf', AI)],
@@ -362,12 +362,17 @@ describe('single-submission layout (J27 onward)', () => {
       [pdf('Caltech_Staff-Version_1009999.pdf', ROOT)],
       [pdf('_Staff-Version_1002379.pdf', ROOT)],
       [pdf('Caltech_Staff-Version_1002379.docx', ROOT)],
-      [pdf('Caltech_Staff-Version_1002379.pdf', ROOT), pdf('CIT_Staff-Version_1002379.pdf', ROOT)],
     ]) {
       listFiles.mockResolvedValue(files);
       const result = await listProposalDocuments(REQUEST_ID, REQUEST_NUMBER, 'J27');
       expect(result.staffVersion).toEqual({ key: 'staffVersion', label: 'Staff version', found: false });
     }
+  });
+
+  test('two matching staff versions link neither and are reported as a duplicate', async () => {
+    listFiles.mockResolvedValue([pdf('Caltech_Staff-Version_1002379.pdf', ROOT), pdf('CIT_Staff-Version_1002379.pdf', ROOT)]);
+    const result = await listProposalDocuments(REQUEST_ID, REQUEST_NUMBER, 'J27');
+    expect(result.staffVersion).toEqual({ key: 'staffVersion', label: 'Staff version', found: false, duplicate: true });
   });
 
   test('earlier cycles carry no staff version entry', async () => {

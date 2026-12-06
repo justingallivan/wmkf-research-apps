@@ -276,6 +276,16 @@ describe('single-submission layout (J27 onward)', () => {
       expect(screen.queryByText('Not received yet')).toBeNull();
     });
 
+    test('says there is more than one proposal file when the staff version is duplicated', async () => {
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => missingNarrative({ staffVersion: { key: 'staffVersion', label: 'Staff version', found: false, duplicate: true } }),
+      });
+      render(<ProposalReadLine requestId={REQUEST_ID} />);
+      expect(await screen.findByText('More than one proposal file found; keep one in SharePoint')).toBeInTheDocument();
+      expect(screen.queryByText('Not received yet')).toBeNull();
+    });
+
     test('says it cannot tell which folder when two active request folders exist', async () => {
       global.fetch.mockResolvedValueOnce({
         ok: true,
