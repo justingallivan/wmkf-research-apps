@@ -784,6 +784,8 @@ test('Reconsider refused as staff_removed drops the card even when the reload fa
 
   expect(await screen.findByText(/no longer actionable \(staff removed\)\. Reviewer engagement could not be reconciled/i)).toBeInTheDocument();
   expect(screen.queryByLabelText(`Select ${removed.name}`)).not.toBeInTheDocument();
+  // Recorded as handled at once, so any cached copy of the card stays hidden.
+  expect(screen.getByText('staff removed')).toBeInTheDocument();
   expect(rosterLoads).toBe(2);
 
   fireEvent.click(screen.getByRole('button', { name: 'Retry loading reviewers' }));

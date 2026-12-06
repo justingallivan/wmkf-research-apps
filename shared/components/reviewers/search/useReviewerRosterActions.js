@@ -202,6 +202,15 @@ export default function useReviewerRosterActions({
         // The server refused: the optimistic active card goes now, not only
         // when the reload succeeds.
         setRosterActive((prev) => prev.filter((c) => candKey(c) !== key));
+        // Record the refusal as a handled entry until a reload replaces it:
+        // the projection hides every card source (cached enrichment included)
+        // that carries this suggestion anchor.
+        if (cand.suggestionId) {
+          setRosterHandled((prev) => [
+            ...prev.filter((entry) => String(entry?.suggestionId || '').toLowerCase() !== String(cand.suggestionId).toLowerCase()),
+            { suggestionId: cand.suggestionId, candidateKey: key, name: cand.name || 'Reviewer', stage: data.stage || 'handled' },
+          ]);
+        }
         setSelected?.((prev) => {
           if (!prev.has(key)) return prev;
           const next = new Set(prev);
@@ -230,7 +239,7 @@ export default function useReviewerRosterActions({
         setRosterNote("Couldn't return that reviewer to the active list — please try again.");
       }
     }
-  }, [requestId, genRef, reloadRoster, setRosterExcluded, setRosterActive, setRosterNote, setSelected, setRosterLoaded, setRosterLoadFailed]);
+  }, [requestId, genRef, reloadRoster, setRosterExcluded, setRosterActive, setRosterNote, setSelected, setRosterLoaded, setRosterLoadFailed, setRosterHandled]);
 
   const removePreviousResults = useCallback(async () => {
     if (!requestId || busy || removingPrevious || previousSearchRefs.length === 0) return;
