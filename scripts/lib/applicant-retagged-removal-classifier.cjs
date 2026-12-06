@@ -31,7 +31,7 @@
  * default was relied on.
  *
  * Input events: { auditId, createdOn, operation ('Create' | 'Update' | ...),
- * transactionId, actor, oldValue, newValue, untrackedFields }.
+ * transactionId, actor, oldValue, newValue, untrackedFields, auditDiagnostics }.
  */
 
 const RECOMMENDED = 100000000;
@@ -88,6 +88,17 @@ function hasApplicantToken(sources) {
   return sourceTokens(sources).includes('applicant');
 }
 
+// Every match reason the slot caller ever wrote (79a284040 .. 2001620a9, then
+// after): any other filled text is someone else's.
+const SLOT_MATCH_REASONS = new Set([
+  'Recommended by applicant (legacy reviewer slot).',
+  'Recommended by applicant.',
+]);
+
+function serializeSources(sources) {
+  return Array.from(new Set([...sourceTokens(sources), 'applicant'])).join(',');
+}
+
 const FILL_ONLY_FIELDS = ['wmkf_suggestionlabel', 'wmkf_grantcyclecode', 'wmkf_programarea', 'wmkf_matchreason'];
 // Clock skew allowed between an audit createdon and the row's modifiedon.
 const MODIFIED_TOLERANCE_MS = 2000;
@@ -107,9 +118,9 @@ function matchesIngestionWriter(event) {
   if (newValue.wmkf_applicantdisposition !== RECOMMENDED) return false;
   if (has(oldValue, 'wmkf_sources') || has(newValue, 'wmkf_sources')) {
     // The writer's exact serialization: deduplicated old tokens, then `applicant`.
-    const expected = Array.from(new Set([...sourceTokens(oldValue.wmkf_sources), 'applicant'])).join(',');
-    if (newValue.wmkf_sources !== expected) return false;
+    if (newValue.wmkf_sources !== serializeSources(oldValue.wmkf_sources)) return false;
   }
+  if (has(newValue, 'wmkf_matchreason') && !SLOT_MATCH_REASONS.has(newValue.wmkf_matchreason)) return false;
   for (const field of FILL_ONLY_FIELDS) {
     if (has(oldValue, field) && oldValue[field] != null && oldValue[field] !== '') return false;
     if (has(oldValue, field) && !has(newValue, field)) return false;
@@ -139,6 +150,11 @@ function classifyRetaggedRemoval({ row, events, historyComplete, isCandidateOnly
   }
   if (events.some((e) => !e?.auditId || !e?.createdOn || !e?.operation || Number.isNaN(Date.parse(e.createdOn)))) {
     return result('insufficient_evidence', 'audit_record_missing');
+  }
+  // Dataverse flags attributes it could not render in a detail
+  // (InvalidNewValueAttributes, DeletedAttributes): that delta is incomplete.
+  if (events.some((e) => (e.auditDiagnostics || []).length > 0)) {
+    return result('insufficient_evidence', 'audit_detail_incomplete');
   }
 
   const ordered = events
@@ -272,7 +288,12 @@ function classifyRetaggedRemoval({ row, events, historyComplete, isCandidateOnly
     if (Number.isNaN(modifiedOn) || modifiedOn - Date.parse(retag.createdOn) > MODIFIED_TOLERANCE_MS) {
       return result('insufficient_evidence', 'row_modified_after_retag', evidence);
     }
-    if (!matchesIngestionWriter(retag) || !hasApplicantToken(row.wmkf_sources)) {
+    // The current sources must be exactly what T left: T's own value when it
+    // changed them, otherwise a value the writer's serializer leaves as is.
+    const sourcesConsistent = has(retag.newValue, 'wmkf_sources')
+      ? row.wmkf_sources === retag.newValue.wmkf_sources
+      : typeof row.wmkf_sources === 'string' && row.wmkf_sources === serializeSources(row.wmkf_sources);
+    if (!matchesIngestionWriter(retag) || !sourcesConsistent) {
       return result('insufficient_evidence', 'retag_writer_unclear', evidence);
     }
     // Slot ingestion filled empty descriptive fields; a pre-8661f0eaa reviewer

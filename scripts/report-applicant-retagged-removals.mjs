@@ -83,6 +83,14 @@ function plainDelta(value) {
   return out;
 }
 
+// Attribute names Dataverse could not render in this detail; any makes the
+// delta incomplete.
+function auditDiagnostics(detail) {
+  const names = (value) => (Array.isArray(value) ? value : value && typeof value === 'object' ? Object.keys(value).filter((k) => !k.startsWith('@')) : [])
+    .map(String);
+  return [...names(detail.InvalidNewValueAttributes), ...names(detail.DeletedAttributes)].sort();
+}
+
 // Names only (no values) of other attributes an audit detail changed.
 function untrackedFields(detail) {
   const keys = new Set([...attributeKeys(detail.OldValue), ...attributeKeys(detail.NewValue)]);
@@ -143,6 +151,7 @@ async function readHistory(client, suggestionId) {
         oldValue: plainDelta(detail.OldValue),
         newValue: plainDelta(detail.NewValue),
         untrackedFields: untrackedFields(detail),
+        auditDiagnostics: auditDiagnostics(detail),
       });
     }
     if (collection.MoreRecords !== true) return { complete: true, status: response.status, events };

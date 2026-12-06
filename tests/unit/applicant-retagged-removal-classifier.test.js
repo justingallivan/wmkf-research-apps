@@ -170,6 +170,30 @@ test('missing audit records, incomplete history, or unknown state is insufficien
   expect(classify([removeClearingDecline, retag()]).decision).toBe('proven');
 });
 
+test('current sources that contradict what the re-tag left are not proven', () => {
+  // T wrote 'claude,applicant', but the row now has something else.
+  expect(classify([created(), select(), remove(), retag()], { row: { ...CURRENT, wmkf_sources: 'staff,applicant' } }).reason)
+    .toBe('retag_writer_unclear');
+  // T did not change sources; the row's value is one the writer would have normalized.
+  const noSources = ev('Update', '2026-10-04T00:00:00Z', {}, { wmkf_applicantdisposition: RECOMMENDED });
+  expect(classify([created(), select(), remove(), noSources], { row: { ...CURRENT, wmkf_sources: 'claude, applicant,applicant' } }).reason)
+    .toBe('retag_writer_unclear');
+});
+
+test('a filled match reason that is not a slot-writer literal is not proven', () => {
+  const staffReason = ev('Update', '2026-10-04T00:00:00Z', {},
+    { wmkf_applicantdisposition: RECOMMENDED, wmkf_matchreason: 'Staff verified by phone' });
+  expect(classify([created(), select(), remove(), staffReason]).reason).toBe('retag_writer_unclear');
+  const legacy = ev('Update', '2026-10-04T00:00:00Z', {},
+    { wmkf_applicantdisposition: RECOMMENDED, wmkf_matchreason: 'Recommended by applicant (legacy reviewer slot).' });
+  expect(classify([created(), select(), remove(), legacy]).decision).toBe('proven');
+});
+
+test('an audit detail Dataverse marks incomplete makes the row insufficient', () => {
+  const t = retag(undefined, { auditDiagnostics: ['wmkf_notes'] });
+  expect(classify([created(), select(), remove(), t]).reason).toBe('audit_detail_incomplete');
+});
+
 test('engagement on the current row is protected; rows outside the population are left alone', () => {
   expect(classify([created(), select(), remove(), retag()], { guard: () => false }).decision).toBe('protected');
   expect(classify([], { row: { ...CURRENT, wmkf_declined: true } }).reason).toBe('not_in_candidate_population');
