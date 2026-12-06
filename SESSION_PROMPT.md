@@ -42,6 +42,8 @@
 4. Carried from Session 706, not rechecked: consultant-input label after the first triage meeting;
    ask-to-read (D83 (7)); Previous / Next on the recommendation block.
 
+5. **J27 staff workflow review, 2026-12-06** (critique snapshot `.impeccable/critique/2026-12-06T22-11-08Z__shared-components-workbench-workbenchshell-js.md`, 23/40). Shipped in #704 (`91a707c03`, seen live): proposal line on Initial Assessment, one next-step wording, triage meeting bar, Board date in Share Proposals, truthful proposal-document states. Next, owner-chosen: Share Proposals fixes (a "Can't send yet" group for unsendable advisor proposals, "June 2027" not "J27", browser tab title "Share Proposals"), then a polish pass and a re-run of the critique. PD scoring display is parked to slice 2b (triage plan).
+
 ### Owner Decision Needed
 
 1. Session 705 carryovers: J27 Find enablement, tracking summary approvals, offramped proposals in
