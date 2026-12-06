@@ -284,7 +284,7 @@ through the form gets, in a new step **Add the test PI and test reviewers**
 - one personnel row (`wmkf_apprequestperson`) naming the Factory's test PI (the
   same contact as the clone's project leader), as PI, line 1, named
   `<clone number>-KP-1` as intake names it (merged
-  in #703, 2026-12-06; not yet proven live);
+  in #703, 2026-12-06; proven live by Request 1003712);
 - one applicant-recommended suggestion for each test reviewer that is set up,
   up to five, in the shape the existing `--bind-reviewer` writes. The Request's
   old reviewer slots stay empty, as intake leaves them.

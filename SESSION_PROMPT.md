@@ -61,7 +61,7 @@
    `-advisor-emails`, `-triage-meeting`; many `/private/tmp/wmkf-*` Codex worktrees show as prunable.
    Keep `outputs/j27-staff-release`.
 3. Factory clone people: the PI row's `wmkf_assignmentkey` is `<number>-KP-1` since #703
-   (merged 2026-12-06, not yet proven live; intake's format read on 1003542).
+   (merged 2026-12-06, proven live by 1003712; intake's format read on 1003542).
    Reviewer display names with a space at each end: owner 2026-12-06, leave.
 
 ## Gotchas
