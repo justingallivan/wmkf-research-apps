@@ -204,7 +204,7 @@ export default function J27RequestList({
   const phaseRows = rowsForTab(rows, tab);
   const testCount = phaseRows.filter(isTestRequestRow).length;
   const tabRows = showTestRequests ? phaseRows : phaseRows.filter((row) => !isTestRequestRow(row));
-  const allDegraded = degradedEverywhere(rows);
+  const allDegraded = degradedEverywhere(showTestRequests ? rows : rows.filter((row) => !isTestRequestRow(row)));
   const closedCount = tabRows.filter(isClosedRow).length;
   const query = allRequests ? searchInput : '';
   const standingFilter = tab === 'initial-assessment' ? standing : '';
@@ -332,7 +332,9 @@ export default function J27RequestList({
                 ? (showing === 'open' || showing === 'everything'
                   ? 'No requests to show for this program, cycle and scope.'
                   : `No requests ended as ${J27_SHOWING_LABEL[showing]}.`)
-                : EMPTY_PHASE[tab]}
+                : (testCount > 0 && !showTestRequests && phaseRows.length === testCount
+                  ? `Only test requests are in ${J27_PHASE_LABEL[tab]}, and they are hidden.`
+                  : EMPTY_PHASE[tab])}
             </p>
           )}
         </Card>

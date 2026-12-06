@@ -68,7 +68,7 @@ const ROWS = [
   },
 ];
 
-const TEST_ROW = { requestId: 't1', requestNumber: '1009901', title: 'TEST: Factory clone', institution: 'W. M. Keck Foundation', projectLeader: 'Factory PI', programDirector: 'Jordan Example', workRemaining: 'find', isTestRequest: true, j27: stage() };
+const TEST_ROW = { requestId: 't1', requestNumber: '1009901', title: 'TEST: Factory clone', institution: 'W. M. Keck Foundation', projectLeader: 'Factory PI', programDirector: 'Jordan Example', workRemaining: 'find', isTestRequest: true, isMine: true, j27: stage() };
 // The marker could not be read: never hidden, so a real proposal cannot vanish.
 const UNKNOWN_ROW = { requestId: 'u1', requestNumber: '1009902', title: 'Marker unreadable', institution: 'Northfield University', projectLeader: 'Sam Example', programDirector: 'Jordan Example', workRemaining: 'find', j27: stage() };
 
@@ -284,6 +284,17 @@ test('test requests are hidden by default, counted, and shown on request; the ch
   fireEvent.click(screen.getByRole('button', { name: 'Hide test requests' }));
   await waitFor(() => expect(screen.queryByText('TEST: Factory clone')).not.toBeInTheDocument());
   expect(window.localStorage.getItem('wmkf.showTestRequests')).toBeNull();
+});
+
+test('shown test requests count toward Assigned to me; a stage with only hidden tests says so', async () => {
+  const peerTest = { ...TEST_ROW, requestId: 't2', title: 'TEST: in peer review', j27: stage({ phase: 'peer-review', primaryTask: 'identify-reviewers', taskKeys: ['identify-reviewers'], recorded: { scoring: 'inferred-scored', chairsRecommendation: 'inferred-yes', chairsOutcome: 'invited', label: 'Invited', unmapped: false } }) };
+  mockFetch({ myCount: 3, rows: [ROWS[0], peerTest] });
+  open(`/workbench?view=peer-review&programId=${RESEARCH}&cycleCode=J27&scope=all`);
+  expect(await screen.findByText('Only test requests are in Peer Review, and they are hidden.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Assigned to me \(3\)/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
+  expect(await screen.findByText('TEST: in peer review')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Assigned to me \(4\)/ })).toBeInTheDocument();
 });
 
 test('a list with no test requests offers no test switch', async () => {

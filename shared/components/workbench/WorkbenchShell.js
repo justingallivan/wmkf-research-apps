@@ -244,6 +244,9 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
   const [showTestRequests, setShowTestRequests] = useShowTestRequests();
   const countedRows = showTestRequests ? rowsState.rows : rowsState.rows.filter((row) => !isTestRequestRow(row));
   const counts = stageLayout && rowsState.hasSnapshot ? tabCounts(countedRows) : {};
+  // The server's assigned count leaves test requests out; add the caller's own
+  // shown test rows so the badge matches the list (rows carry isMine in either scope).
+  const myShownTests = showTestRequests ? rowsState.rows.filter((row) => isTestRequestRow(row) && row.isMine).length : 0;
 
   // The Final writeups panel ignores the program; the Final Assessment request list does not.
   const programHint = view === 'final-writeups' || (stageLayout && view === 'final-assessment' && section === 'writeup-review')
@@ -258,7 +261,7 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
     onShowTestRequestsChange: setShowTestRequests,
     loadingCycles: !cyclesReady && !cyclesError && !explicitCycleArm,
     scope: stageScope,
-    myCount,
+    myCount: myCount === undefined ? undefined : myCount + myShownTests,
     onScopeChange: chooseScope,
     search: location.search,
     onSearchChange: (search) => navigate({ search }),
