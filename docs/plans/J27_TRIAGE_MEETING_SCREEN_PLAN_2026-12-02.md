@@ -200,7 +200,7 @@ recommendation yes/no and the integrity-screen fan-out); final-close rules
 (Bubble empty, every proposal recommended); Staff rationale reminders; where
 reasons for proposals 26–50 are stored.
 
-**Moves: smooth sliding cards instead of arrows** [BUILT on branch `claude/triage-sliding-cards`, Session 709; not yet on `main`] (owner, 2026-12-02,
+**Moves: smooth sliding cards instead of arrows** [BUILT Session 709; merged to `main` (`16d3a5f25`); not yet tried with a real mouse] (owner, 2026-12-02,
 Session 708). Slice 2a moves a proposal between bands with up/down arrow
 buttons. Next time, replace them with the smooth drag-and-slide card mechanism
 the Proposal Ranking app uses (`@hello-pangea/dnd` in
