@@ -298,4 +298,8 @@ test('audit diagnostics read Web API collection shapes: empty collections are no
   expect(auditDiagnostics({ DeletedAttributes: { Count: 1, Keys: ['wmkf_sources'], Values: ['x'] } })).toEqual(['wmkf_sources']);
   expect(auditDiagnostics({ DeletedAttributes: { Count: 2, Keys: [], Values: [] } })).toEqual(['unreadable']);
   expect(auditDiagnostics({ DeletedAttributes: 'odd' })).toEqual(['unreadable']);
+  expect(auditDiagnostics({ DeletedAttributes: { Keys: [], Values: [123] } })).toEqual(['unreadable']);
+  // And through classification: a partial collection on the re-tag is incomplete.
+  const t = retag(undefined, { auditDiagnostics: auditDiagnostics({ DeletedAttributes: { Keys: [], Values: [123] } }) });
+  expect(classify([created(), select(), remove(), t]).reason).toBe('audit_detail_incomplete');
 });

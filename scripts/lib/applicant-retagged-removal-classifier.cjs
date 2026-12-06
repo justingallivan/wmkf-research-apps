@@ -380,11 +380,11 @@ function auditDiagnostics(detail) {
     if (value == null) return [];
     if (Array.isArray(value)) return value.map(String);
     if (typeof value !== 'object') return ['unreadable'];
-    if (Array.isArray(value.Keys)) {
-      if (value.Keys.length === 0 && Number(value.Count) > 0) return ['unreadable'];
-      return value.Keys.map(String);
-    }
-    if (Number(value.Count) > 0) return ['unreadable'];
+    const hasValues = Array.isArray(value.Values) ? value.Values.length > 0 : value.Values != null;
+    if (Array.isArray(value.Keys) && value.Keys.length > 0) return value.Keys.map(String);
+    // No readable names, but a count or values say something is there.
+    if (Number(value.Count) > 0 || hasValues) return ['unreadable'];
+    if (Array.isArray(value.Keys)) return [];
     return Object.keys(value).filter((key) => !key.startsWith('@') && !['Count', 'Keys', 'Values'].includes(key));
   };
   return [...names(detail?.InvalidNewValueAttributes), ...names(detail?.DeletedAttributes)].sort();
