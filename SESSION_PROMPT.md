@@ -34,7 +34,7 @@
 
 ### Verified Open
 
-1. **Triage sliding cards and Share Proposals tabs**: cards slide on Production test requests (owner, 2026-12-06); Share Proposals tabs not yet checked. The meeting screen is reachable only from Workbench → J27 → Initial Assessment → Open triage meeting (owner: hard to find).
+1. **Triage sliding cards and Share Proposals tabs**: cards slide on Production test requests (owner, 2026-12-06); Share Proposals tabs not yet checked; owner 2026-12-06: needed within the week, so include it in the pre-launch UI/UX review. The meeting screen is reachable only from Workbench → J27 → Initial Assessment → Open triage meeting (owner: hard to find).
 2. **Slice 2a rehearsal remainder** and **slice 2b** before the about-50 meeting. Evidence:
    `docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md`.
 3. **Connor's Word check** of the HTML intake prompts on the next Power Automate run. Evidence:
