@@ -48,15 +48,20 @@ test('history order is by timestamp, not response order', () => {
 test('an omitted old disposition on the re-tag reads as null (this org omits null old values), and says so', () => {
   const t = ev('Update', '2026-10-04T00:00:00Z', { wmkf_sources: 'claude' }, { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant' });
   const out = classify([created(), select(), remove(), t], { row: { ...CURRENT, wmkf_matchreason: null } });
-  expect(out.decision).toBe('proven');
+  // Decided on writer grounds; the omitted-null reading is still recorded.
   expect(out.assumptions).toContain('omitted_old_disposition_read_as_null');
+  const slot = retag(undefined, {});
+  delete slot.oldValue.wmkf_applicantdisposition;
+  const proven = classify([created(), select(), remove(), slot]);
+  expect(proven.decision).toBe('proven');
+  expect(proven.assumptions).toContain('omitted_old_disposition_read_as_null');
 });
 
 test('a disposition-only re-tag on a row already carrying `applicant` (a direct-intake correction shape) is not proven', () => {
   const intake = created({ wmkf_sources: 'applicant' });
   const t = ev('Update', '2026-10-04T00:00:00Z', {}, { wmkf_applicantdisposition: RECOMMENDED });
   expect(classify([intake, select(), remove(), t], { row: { ...CURRENT, wmkf_sources: 'applicant', wmkf_matchreason: null } }).reason)
-    .toBe('disposition_only_retag');
+    .toBe('writer_ambiguous_ingestion_merge_or_intake');
 });
 
 test('born Recommended, or Recommended before a removal (promoted then removed), is legitimate', () => {
@@ -118,14 +123,20 @@ test('any other event at the re-tag instant leaves its finality unknown, in eith
   }
 });
 
-test('the writer label separates slot ingestion from a sources-and-disposition-only delta (ingestion race or pre-8661f0eaa merge)', () => {
+test('only a slot match-reason fill is proven; merge, race-path and intake shapes are reported, not proposed', () => {
   expect(classify([created(), select(), remove(), retag()]).writer).toBe('applicant_ingestion');
   const mergeShaped = ev('Update', '2026-10-04T00:00:00Z',
     { wmkf_sources: 'claude' },
     { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant' });
-  expect(classify([created(), select(), remove(), mergeShaped], { row: { ...CURRENT, wmkf_matchreason: null } })).toMatchObject({
-    decision: 'proven', writer: 'applicant_ingestion_or_reviewer_merge',
-  });
+  expect(classify([created(), select(), remove(), mergeShaped], { row: { ...CURRENT, wmkf_matchreason: null } }).reason)
+    .toBe('writer_ambiguous_ingestion_merge_or_intake');
+  // Power Automate intake: appends applicant, sets Recommended, fills its label.
+  const intakeShaped = ev('Update', '2026-11-23T00:00:00Z',
+    { wmkf_sources: 'claude' },
+    { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant', wmkf_suggestionlabel: 'Prof — Ada Lovelace' });
+  expect(classify([created(), select(), remove(), intakeShaped], {
+    row: { ...CURRENT, wmkf_matchreason: null, wmkf_suggestionlabel: 'Prof — Ada Lovelace', modifiedon: '2026-11-23T00:00:00Z' },
+  }).decision).toBe('insufficient_evidence');
 });
 
 test('a re-tag delta the ingestion writer could not produce is not proven', () => {
@@ -247,11 +258,11 @@ test('a current value no audit event explains, or a label the slot caller could 
   expect(classify([created({ wmkf_matchreason: LEGACY_REASON }), select(), remove(), oddLabel], {
     row: { ...CURRENT, wmkf_suggestionlabel: 'Unformatted label' },
   }).reason).toBe('retag_writer_unclear');
-  // The same with the caller's shape is proven.
+  // With the caller's label and its reason fill, proven.
   const goodLabel = ev('Update', '2026-10-04T00:00:00Z',
     { wmkf_sources: 'claude' },
-    { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant', wmkf_suggestionlabel: 'Title — Dr. A' });
-  expect(classify([created({ wmkf_matchreason: LEGACY_REASON }), select(), remove(), goodLabel], {
+    { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant', wmkf_suggestionlabel: 'Title — Dr. A', wmkf_matchreason: LEGACY_REASON });
+  expect(classify([created(), select(), remove(), goodLabel], {
     row: { ...CURRENT, wmkf_suggestionlabel: 'Title — Dr. A' },
   }).decision).toBe('proven');
 });

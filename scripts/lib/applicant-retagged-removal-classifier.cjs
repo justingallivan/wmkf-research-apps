@@ -15,9 +15,9 @@
  *   T before the #698 fix (FIX_CUTOFF), alone at its instant, no later than
  *      the row's modifiedon, and exactly a delta the old writer produced (its
  *      fields only, its source serialization, fill-only descriptive fields),
- *      on a row whose sources carry the applicant token. That writer is slot
- *      ingestion or, before 8661f0eaa, a reviewer merge's provenance
- *      transplant; `writer` says which the delta can be pinned to.
+ *      on a row whose sources carry the applicant token, and filling a
+ *      period-valid slot match reason: the one field only slot ingestion
+ *      wrote (intake and merge deltas are reported, not proposed).
  * Anything else is `legitimate`, `protected`, or `insufficient_evidence`, with
  * a reason. `proven` is still a proposal: the owner approves each repair.
  *
@@ -347,22 +347,16 @@ function classifyRetaggedRemoval({ row, events, historyComplete, isCandidateOnly
     if (!matchesIngestionWriter(retag) || !sourcesConsistent || !fillsValid || !reasonPresent || !replayMatchesRow) {
       return result('insufficient_evidence', 'retag_writer_unclear', evidence);
     }
-    // Disposition alone (the row already had `applicant`, nothing filled) is
-    // also what the Power Automate intake flow writes when it corrects a row
-    // (docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md), so it can't be pinned to
-    // ingestion or a merge.
-    if (Object.keys(retag.newValue).every((field) => field === 'wmkf_applicantdisposition')) {
-      return result('insufficient_evidence', 'disposition_only_retag', evidence);
+    // Only a filled slot match reason pins T to applicant ingestion. The Power
+    // Automate intake flow also appends `applicant`, sets Recommended and
+    // writes a `{title} — {name}` label, but never a match reason
+    // (docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md); a pre-8661f0eaa merge
+    // and ingestion's create-race path wrote sources and disposition only.
+    // Those shapes stay visible to the owner, not proposed for repair.
+    if (!has(retag.newValue, 'wmkf_matchreason')) {
+      return result('insufficient_evidence', 'writer_ambiguous_ingestion_merge_or_intake', evidence);
     }
-    // Slot ingestion filled empty descriptive fields; a pre-8661f0eaa reviewer
-    // merge transplant (and ingestion's create-race path) wrote only sources
-    // and disposition. Both stamped Recommended on a staff removal, which #697
-    // and #698 now refuse, so both are this repair's target; the label says
-    // which one the delta can be pinned to.
-    const writer = FILL_ONLY_FIELDS.some((field) => has(retag.newValue, field))
-      ? 'applicant_ingestion'
-      : 'applicant_ingestion_or_reviewer_merge';
-    return result('proven', 'staff_removal_then_retag', { ...evidence, writer });
+    return result('proven', 'staff_removal_then_retag', { ...evidence, writer: 'applicant_ingestion' });
   }
   if (inconclusive) return result('insufficient_evidence', inconclusive, evidence);
   if (recommendedBeforeRemoval) return result('legitimate', 'recommended_before_any_staff_removal', evidence);
