@@ -573,6 +573,13 @@ test('a committed removal whose roster could not be reconciled drops the removed
     for (const button of screen.queryAllByRole('button', { name })) expect(button).toBeDisabled();
   }
   expect(global.fetch.mock.calls.some(([u]) => String(u).includes('/api/reviewer-finder/analyze'))).toBe(false);
+
+  // The notice carries its own Retry, whatever the phase; a good reload
+  // restores the roster and search.
+  gets = -100;
+  fireEvent.click(screen.getByRole('button', { name: 'Retry loading reviewers' }));
+  expect(await screen.findByText(applicantCandidate.name)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Retry loading reviewers' })).not.toBeInTheDocument();
 });
 
 test('a checked card that becomes handled stops counting toward Add and Export', async () => {

@@ -101,7 +101,23 @@ export default function SearchResults({
               {' '}A missing coauthor warning is not conclusive for {incompleteCoiCandidates.length === 1 ? 'that reviewer' : 'those reviewers'}.
             </div>
           )}
-          {rosterNote && rosterNote !== promotionNotice?.message && <div className="p-3 bg-amber-50 text-amber-700 rounded-lg text-sm">{rosterNote}</div>}
+          {rosterNote && rosterNote !== promotionNotice?.message && (
+            <div className="flex items-center justify-between gap-3 p-3 bg-amber-50 text-amber-700 rounded-lg text-sm">
+              <span>{rosterNote}</span>
+              {/* A failed roster load must be recoverable in every phase, even
+                  with no cards left to carry the list's own Retry control. */}
+              {rosterLoadFailed && (
+                <button
+                  type="button"
+                  onClick={retryRosterLoad}
+                  disabled={busy || removingPrevious}
+                  className="text-amber-900 underline whitespace-nowrap disabled:opacity-40"
+                >
+                  Retry loading reviewers
+                </button>
+              )}
+            </div>
+          )}
           {previousSearchKeys.size > 0 && (
             <div className="flex items-center justify-between gap-3 p-3 bg-blue-50 text-blue-800 rounded-lg text-sm">
               <span>
