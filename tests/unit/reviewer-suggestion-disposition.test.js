@@ -508,6 +508,7 @@ describe('selectIfUnengaged compare-and-set', () => {
   test('selects from a fresh unengaged read with that row ETag', async () => {
     DynamicsService.getRecord.mockResolvedValue({
       ...NEVER_INVITED, wmkf_appreviewersuggestionid: SUGGESTION_ID,
+      wmkf_applicantdisposition: APPLICANT_DISPOSITION_MAP.recommended,
       wmkf_selected: false,
       wmkf_invited: false,
       wmkf_accepted: false,
@@ -529,6 +530,7 @@ describe('selectIfUnengaged compare-and-set', () => {
   test('stamps the cycle code in the same ETag PATCH only when the fresh row has none', async () => {
     const fresh = {
       ...NEVER_INVITED, wmkf_appreviewersuggestionid: SUGGESTION_ID,
+      wmkf_applicantdisposition: APPLICANT_DISPOSITION_MAP.recommended,
       wmkf_selected: false, wmkf_invited: false, wmkf_accepted: false, wmkf_declined: false,
       _etag: 'W/"52"',
     };
@@ -554,6 +556,7 @@ describe('selectIfUnengaged compare-and-set', () => {
   test('refuses an already-declined row before any PATCH', async () => {
     DynamicsService.getRecord.mockResolvedValue({
       ...NEVER_INVITED, wmkf_appreviewersuggestionid: SUGGESTION_ID,
+      wmkf_applicantdisposition: APPLICANT_DISPOSITION_MAP.recommended,
       wmkf_selected: false,
       wmkf_declined: true,
       _etag: 'W/"52"',
@@ -569,6 +572,7 @@ describe('selectIfUnengaged compare-and-set', () => {
   test('turns an ETag race at the final PATCH into a reload-required conflict', async () => {
     DynamicsService.getRecord.mockResolvedValue({
       ...NEVER_INVITED, wmkf_appreviewersuggestionid: SUGGESTION_ID,
+      wmkf_applicantdisposition: APPLICANT_DISPOSITION_MAP.recommended,
       wmkf_selected: false,
       wmkf_declined: false,
       _etag: 'W/"53"',
@@ -581,6 +585,25 @@ describe('selectIfUnengaged compare-and-set', () => {
       code: 'reviewer_engagement_changed',
       status: 409,
     });
+  });
+
+  test.each([
+    ['a staff removal (disposition cleared)', { wmkf_applicantdisposition: null }, 'staff_removed'],
+    ['a row that is no longer a recommendation', { wmkf_applicantdisposition: 100000099 }, null],
+  ])('refuses %s on the final read before any PATCH', async (_name, change, stage) => {
+    DynamicsService.getRecord.mockResolvedValue({
+      ...NEVER_INVITED, wmkf_appreviewersuggestionid: SUGGESTION_ID,
+      wmkf_selected: false,
+      ...change,
+      _etag: 'W/"54"',
+    });
+
+    await expect(selectIfUnengaged(SUGGESTION_ID)).rejects.toMatchObject({
+      code: 'reviewer_engagement_changed',
+      status: 409,
+      details: { stage },
+    });
+    expect(DynamicsService.updateRecord).not.toHaveBeenCalled();
   });
 });
 
@@ -1248,7 +1271,7 @@ describe('upsert never converts an excluded row into a candidate', () => {
     ['only an invitation-sent stamp', { wmkf_emailsentat: '2026-07-01T00:00:00Z' }],
     ['only a No Response answer', { wmkf_responsetype: RESPONSE_TYPE_MAP.no_response }],
   ])('applicant promotion never selects a removed row with %s', async (_name, change) => {
-    DynamicsService.getRecord.mockResolvedValue({ ...NEVER_INVITED, ...change, wmkf_appreviewersuggestionid: SUGGESTION_ID, wmkf_selected: false, _etag: 'W/"p1"' });
+    DynamicsService.getRecord.mockResolvedValue({ ...NEVER_INVITED, ...change, wmkf_appreviewersuggestionid: SUGGESTION_ID, wmkf_selected: false, wmkf_applicantdisposition: APPLICANT_DISPOSITION_MAP.recommended, _etag: 'W/"p1"' });
     await expect(selectIfUnengaged(SUGGESTION_ID, {})).rejects.toMatchObject({ code: 'reviewer_engagement_changed' });
     expect(DynamicsService.updateRecord).not.toHaveBeenCalled();
   });

@@ -234,6 +234,35 @@ test('a handled suggestion-anchored roster row renders only in the Already handl
   expect(onNavigate).toHaveBeenCalledWith('candidates');
 });
 
+test('a staff-removed handled row is labeled and navigates to Removed, not Track', async () => {
+  const onNavigate = jest.fn();
+  global.fetch = jest.fn((url) => {
+    if (String(url).includes('/api/workbench/reviewer-roster?')) {
+      return Promise.resolve(response({
+        success: true,
+        active: [],
+        excluded: [],
+        ineligible: [],
+        handled: [{
+          suggestionId: '22222222-2222-2222-2222-222222222224',
+          candidateKey: 'suggestion:22222222-2222-2222-2222-222222222224',
+          name: 'Removed Applicant',
+          stage: 'staff_removed',
+        }],
+        allNames: ['Removed Applicant'],
+      }));
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  });
+
+  render(<ReviewerSearchSection requestId={REQ} blobUrl="blob" proposalKey="proposal" onNavigate={onNavigate} />);
+
+  expect(await screen.findByText('staff removed')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Select Removed Applicant')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Open Removed' }));
+  expect(onNavigate).toHaveBeenCalledWith('candidates');
+});
+
 test('a declined handled row navigates to Removed instead of Track', async () => {
   const onNavigate = jest.fn();
   global.fetch = jest.fn((url) => {

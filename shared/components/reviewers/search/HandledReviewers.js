@@ -30,13 +30,13 @@ export default function HandledReviewers({ handledReviewers, onNavigate }) {
             </span>
             <button
               type="button"
-              onClick={() => onNavigate?.(['selected', 'declined', 'invited'].includes(reviewer.stage) ? 'candidates' : 'track')}
+              onClick={() => onNavigate?.(['selected', 'declined', 'invited', 'staff_removed'].includes(reviewer.stage) ? 'candidates' : 'track')}
               disabled={!onNavigate}
               className="text-xs text-amber-900 underline whitespace-nowrap"
             >
               {['selected', 'invited'].includes(reviewer.stage)
                 ? 'Open Invite'
-                : reviewer.stage === 'declined'
+                : ['declined', 'staff_removed'].includes(reviewer.stage)
                   ? 'Open Removed'
                   : 'Open Track'}
             </button>

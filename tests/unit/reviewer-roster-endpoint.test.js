@@ -1422,6 +1422,32 @@ describe('PATCH', () => {
     });
   });
 
+  it('remove_previous_results returns the Dataverse-reconciled roster, not the raw store buckets', async () => {
+    mockReconcileRosterEngagement.mockImplementationOnce(async ({ roster }) => ({
+      ...roster,
+      active: [],
+      handled: [{ suggestionId: 'sid-removed', candidateKey: 'suggestion:sid-removed', name: 'Applicant Person', stage: 'staff_removed' }],
+    }));
+    const r = res();
+    await handler({ method: 'PATCH', body: {
+      requestId: REQ,
+      action: 'remove_previous_results',
+      candidateRefs: [{ candidateKey: 'candidate:old-a', updatedAt: '2026-07-19T12:00:00.000Z' }],
+    } }, r);
+    expect(r.statusCode).toBe(200);
+    expect(mockReconcileRosterEngagement).toHaveBeenCalledWith(expect.objectContaining({
+      requestId: REQ,
+      roster: expect.objectContaining({ removedKeys: ['candidate:old-a', 'candidate:old-b'] }),
+    }));
+    expect(r.body).toMatchObject({
+      success: true,
+      removed: 2,
+      removedKeys: ['candidate:old-a', 'candidate:old-b'],
+      active: [],
+      handled: [{ suggestionId: 'sid-removed', stage: 'staff_removed' }],
+    });
+  });
+
   it('remove_previous_results accepts bounded generated keys longer than 256 characters', async () => {
     const candidateKey = `candidate:${'a'.repeat(680)}`;
     const candidateRefs = [{

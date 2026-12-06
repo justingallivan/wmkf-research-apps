@@ -181,6 +181,11 @@ and the roster GET makes one complete request-scoped Dataverse read for every
 suggestion-anchored visible roster row. Handled rows render only in a compact
 **Already handled** summary with Invite/Removed/Track navigation. An excluded
 row is also revalidated against Dataverse before it can return to active Find.
+An anchored card whose row is a staff removal (`isStaffRemovedRow`: deselected,
+no applicant disposition, not declined) is handled too, as stage
+`staff_removed` with **Open Removed**; GET, Reconsider, and the
+`remove_previous_results` response all apply it, and applicant promotion's
+final ETag read re-requires the recommended disposition (2026-12-06).
 Focused source tests and later signed-in no-send checks covered this engagement
 projection. Do not confuse that historical repair with the separate,
 now-reverted warm-reconciliation build described above.
