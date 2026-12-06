@@ -126,6 +126,8 @@ function matchesIngestionWriter(event) {
     if (newValue.wmkf_sources !== serializeSources(oldValue.wmkf_sources)) return false;
   }
   if (has(newValue, 'wmkf_matchreason') && !slotMatchReasonPossible(newValue.wmkf_matchreason, event.createdOn)) return false;
+  // The slot caller's only label shape since 79a284040: `${title} — ${name}`.
+  if (has(newValue, 'wmkf_suggestionlabel') && !/^.+ — .+$/s.test(String(newValue.wmkf_suggestionlabel || ''))) return false;
   for (const field of FILL_ONLY_FIELDS) {
     if (has(oldValue, field) && oldValue[field] != null && oldValue[field] !== '') return false;
     if (has(oldValue, field) && !has(newValue, field)) return false;
@@ -330,10 +332,19 @@ function classifyRetaggedRemoval({ row, events, historyComplete, isCandidateOnly
         && (textBeforeRetag[field] === UNKNOWN || blank(textBeforeRetag[field])))
     ));
     // Slot ingestion always supplied a match reason and filled it when empty,
-    // so a slot-shaped T (any descriptive fill) leaves one on the row.
+    // so a slot-shaped T (any descriptive fill) leaves one on the row, and
+    // fills it itself when the history shows it was blank.
     const slotShaped = FILL_ONLY_FIELDS.some((field) => has(retag.newValue, field));
-    const reasonPresent = !slotShaped || !blank(row.wmkf_matchreason);
-    if (!matchesIngestionWriter(retag) || !sourcesConsistent || !fillsValid || !reasonPresent) {
+    const reasonPresent = !slotShaped || (
+      !blank(row.wmkf_matchreason)
+      && (has(retag.newValue, 'wmkf_matchreason') || !blank(textBeforeRetag.wmkf_matchreason))
+    );
+    // Since nothing followed T, every field the history evidences must equal
+    // the current row.
+    const replayMatchesRow = TEXT_FIELDS.every((field) => (
+      text[field] === UNKNOWN || (blank(text[field]) && blank(row[field])) || text[field] === row[field]
+    ));
+    if (!matchesIngestionWriter(retag) || !sourcesConsistent || !fillsValid || !reasonPresent || !replayMatchesRow) {
       return result('insufficient_evidence', 'retag_writer_unclear', evidence);
     }
     // Slot ingestion filled empty descriptive fields; a pre-8661f0eaa reviewer

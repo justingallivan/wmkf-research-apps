@@ -48,7 +48,7 @@ test('history order is by timestamp, not response order', () => {
 test('an omitted old disposition on the re-tag reads as null (this org omits null old values), and says so', () => {
   // Sources already carried `applicant`, so the audit records no sources change.
   const t = ev('Update', '2026-10-04T00:00:00Z', {}, { wmkf_applicantdisposition: RECOMMENDED });
-  const out = classify([created({ wmkf_sources: 'claude,applicant' }), select(), remove(), t]);
+  const out = classify([created({ wmkf_sources: 'claude,applicant' }), select(), remove(), t], { row: { ...CURRENT, wmkf_matchreason: null } });
   expect(out.decision).toBe('proven');
   expect(out.assumptions).toContain('omitted_old_disposition_read_as_null');
 });
@@ -117,7 +117,7 @@ test('the writer label separates slot ingestion from a sources-and-disposition-o
   const mergeShaped = ev('Update', '2026-10-04T00:00:00Z',
     { wmkf_sources: 'claude' },
     { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant' });
-  expect(classify([created(), select(), remove(), mergeShaped])).toMatchObject({
+  expect(classify([created(), select(), remove(), mergeShaped], { row: { ...CURRENT, wmkf_matchreason: null } })).toMatchObject({
     decision: 'proven', writer: 'applicant_ingestion_or_reviewer_merge',
   });
 });
@@ -224,6 +224,30 @@ test('a fill of a field the history shows was already set is not proven, even wi
     { wmkf_sources: 'claude' },
     { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant', wmkf_matchreason: LEGACY_REASON });
   expect(classify([created({ wmkf_matchreason: 'Staff note' }), select(), remove(), t]).decision).toBe('insufficient_evidence');
+});
+
+test('a current value no audit event explains, or a label the slot caller could not emit, is not proven', () => {
+  const labelOnly = ev('Update', '2026-10-04T00:00:00Z',
+    { wmkf_sources: 'claude' },
+    { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant', wmkf_suggestionlabel: 'Title — Dr. A' });
+  // Reason blank since Create, not filled at T, yet a staff note now.
+  expect(classify([created(), select(), remove(), labelOnly], {
+    row: { ...CURRENT, wmkf_matchreason: 'Staff note', wmkf_suggestionlabel: 'Title — Dr. A' },
+  }).decision).toBe('insufficient_evidence');
+  // An existing reason intact, but a label without the caller's shape.
+  const oddLabel = ev('Update', '2026-10-04T00:00:00Z',
+    { wmkf_sources: 'claude' },
+    { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant', wmkf_suggestionlabel: 'Unformatted label' });
+  expect(classify([created({ wmkf_matchreason: LEGACY_REASON }), select(), remove(), oddLabel], {
+    row: { ...CURRENT, wmkf_suggestionlabel: 'Unformatted label' },
+  }).reason).toBe('retag_writer_unclear');
+  // The same with the caller's shape is proven.
+  const goodLabel = ev('Update', '2026-10-04T00:00:00Z',
+    { wmkf_sources: 'claude' },
+    { wmkf_applicantdisposition: RECOMMENDED, wmkf_sources: 'claude,applicant', wmkf_suggestionlabel: 'Title — Dr. A' });
+  expect(classify([created({ wmkf_matchreason: LEGACY_REASON }), select(), remove(), goodLabel], {
+    row: { ...CURRENT, wmkf_suggestionlabel: 'Title — Dr. A' },
+  }).decision).toBe('proven');
 });
 
 test('sources the history evidences before a disposition-only re-tag must match the current row', () => {
