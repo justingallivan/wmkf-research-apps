@@ -58,10 +58,12 @@ function RequestRow({ row, showReviewers, suppressDegraded }) {
   const chip = rowChip(row);
   const line = rowLine(row);
   const notes = rowNotes(row, { suppressDegraded });
+  // One line each (owner, 2026-12-05): a dot inside a name, such as the
+  // Factory's "TEST · Factory PI", read as a separator on a shared line.
   const people = [
-    row.projectLeader && `PI ${row.projectLeader}`,
-    row.programDirector && `PD ${row.programDirector}`,
-  ].filter(Boolean).join(' · ');
+    row.projectLeader && `PI: ${row.projectLeader}`,
+    row.programDirector && `PD: ${row.programDirector}`,
+  ].filter(Boolean);
   return (
     <li className={`relative grid grid-cols-1 gap-x-8 gap-y-2 px-4 py-3 transition-colors hover:bg-gray-50 focus-within:bg-gray-50 lg:items-start ${showReviewers ? ROW_GRID_WITH_REVIEWERS : ROW_GRID}`}>
       <div className="min-w-0">
@@ -80,7 +82,7 @@ function RequestRow({ row, showReviewers, suppressDegraded }) {
         <div className="mt-0.5 truncate text-sm text-gray-700" title={row.title || undefined}>
           {row.title || 'Untitled request'}
         </div>
-        {people && <div className="mt-0.5 truncate text-xs text-gray-500">{people}</div>}
+        {people.map((person) => <div key={person.slice(0, 3)} className="mt-0.5 truncate text-xs text-gray-500">{person}</div>)}
       </div>
       <div className="min-w-0">
         {chip && (
@@ -92,7 +94,7 @@ function RequestRow({ row, showReviewers, suppressDegraded }) {
         {line.kind === 'wait' && <p className="mt-1 text-sm text-gray-600">{line.text}</p>}
         {line.kind === 'idle' && <p className="mt-1 text-sm text-gray-500">{line.text}</p>}
         {notes.map((note) => (
-          <p key={note.key ? `${note.kind}-${note.key}` : note.kind} className={`mt-0.5 text-xs ${note.kind === 'outstanding' ? 'font-medium text-amber-800' : 'text-gray-500'}`}>{note.text}</p>
+          <p key={note.key ? `${note.kind}-${note.key}` : note.kind} className={`mt-0.5 text-xs ${note.kind === 'outstanding' || note.kind === 'earlier' ? 'font-medium text-amber-800' : 'text-gray-500'}`}>{note.text}</p>
         ))}
       </div>
       {showReviewers && (

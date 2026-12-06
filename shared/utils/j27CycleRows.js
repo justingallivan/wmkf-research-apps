@@ -9,7 +9,7 @@
  */
 import { J27_PHASES, J27_TASKS } from '../../lib/services/workbench/j27-read-model';
 import {
-  J27_DEGRADED_NOTE, J27_IDLE_LABEL, J27_OUTCOME_LABEL, J27_PHASE_LABEL, J27_REVIEWER_STAGE_LABEL,
+  J27_DEGRADED_NOTE, J27_IDLE_LABEL, J27_MISSING_STEP_LABEL, J27_OUTCOME_LABEL, J27_PHASE_LABEL, J27_REVIEWER_STAGE_LABEL,
   J27_REVIEW_STANDING_LABEL, J27_STANDING_LABEL, J27_TASK_LABEL, J27_TIMING_LABEL, J27_WAIT_LABEL,
 } from '../config/j27Labels';
 
@@ -164,9 +164,11 @@ export function rowNotes(row, { suppressDegraded = false } = {}) {
   const notes = [];
   const owed = outstandingReviews(row);
   if (owed) notes.push({ kind: 'outstanding', text: `${owed} review${owed === 1 ? '' : 's'} outstanding` });
-  // One line however many: the request page's strip names each step (owner, 2026-11-11).
-  const earlier = earlierTaskKeys(row).length;
-  if (earlier) notes.push({ kind: 'earlier', text: `${earlier} earlier step${earlier === 1 ? '' : 's'} still open` });
+  // Each missing earlier step is named, as a warning (owner, 2026-12-05;
+  // replaces the 2026-11-11 count line, which did not say what was missing).
+  for (const key of earlierTaskKeys(row)) {
+    notes.push({ kind: 'earlier', key, text: J27_MISSING_STEP_LABEL[key] || J27_TASK_LABEL[key] || key });
+  }
   if (!suppressDegraded && stage && stage.basis === 'degraded') notes.push({ kind: 'degraded', text: J27_DEGRADED_NOTE });
   return notes;
 }

@@ -159,7 +159,6 @@ async function main() {
   });
   const reads = (concurrency) => ({
     'reviewer rollup': rollup(concurrency),
-    'reviewer suggestions (any)': () => run(() => suggestions.existsAnySuggestionForRequests(ids, { concurrency })),
     'pre-site-visit documents': () => run(() => documents.findByRequests(ids, { artifactType: REQUEST_DOCUMENT_ARTIFACT_TYPE.PRE_SITE_VISIT, listFactsOnly: true, concurrency })),
     'Final documents': () => run(() => documents.findByRequests(ids, { artifactType: REQUEST_DOCUMENT_ARTIFACT_TYPE.FINAL_WRITEUP, listFactsOnly: true, concurrency })),
     'site-visit summaries': () => run(() => visits.findSummariesByRequests(ids, { concurrency })),

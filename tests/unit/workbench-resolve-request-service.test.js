@@ -32,10 +32,6 @@ jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({
   getCycleDatesById: (...a) => getCycleDatesById(...a),
 }));
 
-const existsAnySuggestionForRequests = jest.fn(async () => new Set());
-jest.mock('../../lib/dataverse/adapters/reviewer-suggestion', () => ({
-  existsAnySuggestionForRequests: (...a) => existsAnySuggestionForRequests(...a),
-}));
 const readLatestIntegrityStates = jest.fn(async () => new Map());
 jest.mock('../../lib/services/workbench/program-scope-service', () => ({
   resolveDiscoveryScope: jest.fn(async () => ({ readinessOnlyProgramIds: ['94cab30b-958f-ee11-8179-000d3a341e8f'] })),
@@ -85,7 +81,6 @@ beforeEach(() => {
   findByRequestNumber.mockResolvedValue({ records: [RECORD] });
   fetchCoPIs.mockResolvedValue([]);
   getCycleDatesById.mockResolvedValue({ wmkf_grantcycleid: CYCLE_ID, wmkf_cyclecode: 'J26', wmkf_meetingdate: '2026-06-04' });
-  existsAnySuggestionForRequests.mockResolvedValue(new Set());
   readLatestIntegrityStates.mockResolvedValue(new Map());
   loadJ27LaterFacts.mockImplementation(async (rows) => new Map(rows.map(r => [String(r.akoya_requestid).toLowerCase(), NO_PRESENTATION_FACTS])));
   // The link helpers check the wmkf_grantcycle restriction (covered in grant-cycle-link.test.js).
@@ -252,7 +247,6 @@ describe('J27 read model (plan C7)', () => {
       const body = await resolveWorkbenchRequest({ requestId: REQ, requestNumber: '' });
       expect(body.success).toBe(true);
       expect(body).not.toHaveProperty('j27');
-      expect(existsAnySuggestionForRequests).not.toHaveBeenCalled();
       expect(readLatestIntegrityStates).not.toHaveBeenCalled();
       expect(loadJ27LaterFacts).not.toHaveBeenCalled();
       expect(require('../../lib/services/workbench/program-scope-service').resolveDiscoveryScope).not.toHaveBeenCalled();
@@ -265,22 +259,19 @@ describe('J27 read model (plan C7)', () => {
   test('a pre-2027 row carries no read model and makes neither new read', async () => {
     const body = await resolveWorkbenchRequest({ requestId: REQ, requestNumber: '' });
     expect(body).not.toHaveProperty('j27');
-    expect(existsAnySuggestionForRequests).not.toHaveBeenCalled();
     expect(readLatestIntegrityStates).not.toHaveBeenCalled();
     expect(loadJ27LaterFacts).not.toHaveBeenCalled();
   });
-  test('a J27 row adds one suggestion read, one integrity read and one later-facts load, and carries the stage with its tier 1 input', async () => {
+  test('a J27 row adds one integrity read and one later-facts load, and carries the stage with its tier 1 input', async () => {
     getById.mockResolvedValue(j27Row({ wmkf_phaseistatus: 707510005 }));
     getCycleDatesById.mockResolvedValue({ wmkf_grantcycleid: CYCLE_ID, wmkf_cyclecode: 'J27', wmkf_meetingdate: '2027-06-10', wmkf_researchofframpmeetingdate: '2027-03-15', wmkf_researchreviewsduedate: '2027-03-01' });
-    existsAnySuggestionForRequests.mockResolvedValue(new Set([REQ]));
     readLatestIntegrityStates.mockResolvedValue(new Map([[REQ, { status: 'present', latest: { flagged: true, reviewed: false, provenance: 'automated' } }]]));
     const body = await resolveWorkbenchRequest({ requestId: REQ, requestNumber: '', today: new Date('2027-03-16T12:00:00Z') });
-    expect(existsAnySuggestionForRequests).toHaveBeenCalledTimes(1);
-    expect(existsAnySuggestionForRequests).toHaveBeenCalledWith([REQ], { concurrency: 4 });
     expect(readLatestIntegrityStates).toHaveBeenCalledTimes(1);
     expect(loadJ27LaterFacts).toHaveBeenCalledTimes(1);
-    // Budget: Dataverse reads = suggestions (1) + program catalog (1) + later facts (one load, 3 batched
-    // reads inside: drafts, Finals, presentations) = 5, plus one Postgres read (integrity).
+    // Budget: Dataverse reads = program catalog (1) + later facts (one load, 3 batched reads inside:
+    // drafts, Finals, presentations) = 4, plus one Postgres read (integrity). No reviewer-suggestion
+    // read: reviewer rows never set the phase (owner, 2026-12-05).
     // No presentation exists in this setup, so its end is unverified and the stage says so (j27-read-model.js:246).
     expect(require('../../lib/services/workbench/program-scope-service').resolveDiscoveryScope).toHaveBeenCalledTimes(1);
     // The main read, plus the separately caught intake-field read (loadIntakeFields).
@@ -288,14 +279,15 @@ describe('J27 read model (plan C7)', () => {
     expect(getById.mock.calls[1][1].select).toEqual(expect.arrayContaining(['wmkf_ai_keywords', 'wmkf_summaryscientificquestion']));
     expect(body.meetingDate).toBe('2027-06-10');
     // Memo waves are off in this env: their keys are not-provisioned and do not degrade; tier 2 is not loaded, so partial (plan C1, C3).
+    // Recommended to Chairs, outcome pending: still Initial Assessment.
     expect(body.j27).toMatchObject({
-      phase: 'peer-review', basis: 'partial', outcome: 'none',
+      phase: 'initial-assessment', basis: 'partial', outcome: 'none',
       recorded: { chairsRecommendation: 'yes', chairsOutcome: 'pending' },
       blockerKeys: ['chairs-outcome-pending', 'integrity-unreviewed', 'presentation-end-unverified'],
     });
     expect(body.j27.taskKeys).toEqual(['review-integrity', 'record-offramp']);
     expect(body.j27.tasks[1].detail).toEqual({ received: null, pastOfframpDate: true });
-    expect(body.j27.input.reviewers).toEqual({ status: 'present', anySuggestion: true, counts: { status: 'not-loaded' } });
+    expect(body.j27.input.reviewers).toEqual({ status: 'present', counts: { status: 'not-loaded' } });
     expect(body.j27.input.calendar).toEqual({ status: 'present', offrampMeetingDate: '2027-03-15', reviewsDueDate: '2027-03-01', today: '2027-03-16' });
   });
   test('intake fields: present text, a choice label, and blanks as null', async () => {
@@ -339,12 +331,10 @@ describe('J27 read model (plan C7)', () => {
   test('failed new reads degrade the stage instead of failing resolution', async () => {
     getById.mockResolvedValue(j27Row());
     getCycleDatesById.mockRejectedValue(new Error('calendar 503'));
-    existsAnySuggestionForRequests.mockRejectedValue(new Error('dataverse 503'));
     readLatestIntegrityStates.mockRejectedValue(new Error('no POSTGRES_URL'));
     const body = await resolveWorkbenchRequest({ requestId: REQ, requestNumber: '' });
     expect(body.meetingDate).toBeNull();
     expect(body.j27).toMatchObject({ phase: 'initial-assessment', basis: 'degraded' });
-    expect(body.j27.input.reviewers.status).toBe('unavailable');
     expect(body.j27.input.integrity.status).toBe('unavailable');
     expect(body.j27.input.calendar.status).toBe('unavailable');
   });

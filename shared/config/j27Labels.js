@@ -95,6 +95,20 @@ export const J27_REVIEW_STANDING_LABEL = {
   'leadership-review': 'Leadership review',
 };
 
+/**
+ * A main step still open from a phase before the request's current one, shown
+ * as a warning on the list (owner, 2026-12-05). Rare by design: once the Chairs
+ * invite, scoring and the Chairs recommendation are settled, so only a missing
+ * rationale or an unreviewed integrity finding can be left. A task not listed
+ * here falls back to its J27_TASK_LABEL.
+ */
+export const J27_MISSING_STEP_LABEL = {
+  'record-rationale': 'Staff rationale missing',
+  'record-scoring': 'Save for now / Triage recommendation missing',
+  'record-chairs-recommendation': 'Recommendation to Chairs missing',
+  'review-integrity': 'Integrity findings not reviewed',
+};
+
 export const J27_IDLE_LABEL = 'Nothing is waiting on staff right now.';
 export const J27_DEGRADED_NOTE = 'Some details could not be read.';
 /** Shown once above the list when every request is affected, in place of the note on each row. */
