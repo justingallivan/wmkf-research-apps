@@ -504,8 +504,8 @@ export default function AdvisorEmails({ cycle }) {
     ['Needs an email', advisors.filter(needsEmail)],
     ['Up to date', advisors.filter((a) => !needsEmail(a))],
   ];
-  // Everyone the server listed counts as listed, so hiding tests never moves a person to the section below.
-  const listed = new Set(allAdvisors.map((a) => a.rosterId));
+  // Only the people shown count as listed: anyone hidden with open links keeps Switch off in the section below.
+  const listed = new Set(advisors.map((a) => a.rosterId));
   const unlisted = [...new Set([...Object.keys(counts.ordinary), ...Object.keys(counts.test)].map(Number))]
     .filter((id) => !listed.has(id) && ((counts.ordinary[id] || 0) + (counts.test[id] || 0)) > 0);
 
@@ -532,7 +532,8 @@ export default function AdvisorEmails({ cycle }) {
           )}
           {testCount > 0 && (
             <p className="mt-3 text-sm text-gray-600">
-              <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={setShowTestRequests} />
+              {/* Frozen while a review is open, so a prepared or in-flight send is never hidden from under it. */}
+              <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={setShowTestRequests} disabled={open !== null} />
             </p>
           )}
           {advisors.length === 0 && (

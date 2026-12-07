@@ -67,7 +67,9 @@ and I don't understand the workflow."
    intake test requests (`isTestRequest`, the TEST badge's flag, sent by the overview for display
    only), but only when outside the ordinary send, so nothing an advisor would receive is hidden.
    Hidden, an advisor's test counts and **Send test email to me** go, an advisor with nothing left
-   leaves the list, and an unconfirmed send always stays. `kind` and every send rule are unchanged.
+   leaves the list (its open links stay under "Links still open for people not listed above"), an
+   unconfirmed send always stays, and the link is frozen while a review is open. `kind` and every send
+   rule are unchanged.
 9. **Staff version:** a recommended proposal always has a staff version by this stage. If one is
    missing, the preview shows a warning naming it; the send is not blocked.
 10. **No Copy email fallback.** Copy email and its action are removed when the new flow ships.

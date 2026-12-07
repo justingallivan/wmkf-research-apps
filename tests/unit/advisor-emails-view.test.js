@@ -108,6 +108,27 @@ describe('test requests hidden by default', () => {
     expect(screen.queryByRole('button', { name: /test request/ })).not.toBeInTheDocument();
   });
 
+  test('the switch is frozen while a review is open', async () => {
+    window.localStorage.setItem('wmkf.showTestRequests', '1');
+    routeFetch(overview({ advisors: [advisor({ proposals: [proposal('a'), proposal('t', { kind: 'test', isTestRequest: true })], test: kindState({ total: 1, newCount: 1 }) })] }));
+    render(<AdvisorEmails cycle="J27" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Send test email to me' }));
+    expect(screen.getByRole('button', { name: 'Hide test requests' })).toBeDisabled();
+  });
+
+  test('a hidden advisor with open links keeps Switch off below the list', async () => {
+    routeFetch(overview({ advisors: [advisor({ proposals: [proposal('t', { kind: 'test', isTestRequest: true })], test: kindState({ total: 1, newCount: 1 }) })] }));
+    const base = global.fetch;
+    global.fetch = jest.fn((url, init) => (String(url).includes('advisorLinks=1')
+      ? Promise.resolve(json({ success: true, counts: String(url).includes('kind=test') ? { 7: 1 } : {}, names: { 7: 'Ada Advisor' } }))
+      : base(url, init)));
+    render(<AdvisorEmails cycle="J27" />);
+    expect(await screen.findByText('Links still open for people not listed above')).toBeInTheDocument();
+    expect(screen.getByText('Ada Advisor')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
+    expect(screen.queryByText('Links still open for people not listed above')).not.toBeInTheDocument();
+  });
+
   test('an advisor with only hidden test proposals leaves the list, which says so', async () => {
     routeFetch(overview({ advisors: [advisor({ proposals: [proposal('t', { kind: 'test', isTestRequest: true })], test: kindState({ total: 1, newCount: 1 }) })] }));
     render(<AdvisorEmails cycle="J27" />);
