@@ -19,6 +19,8 @@ import { TOOLBAR_CONTROL_HEIGHT_CLASS } from '../ToolbarSelect';
 import ScopeSegment from './ScopeSegment';
 import { TRIAGE_STATUS } from '../../config/triageStatus';
 import TestRequestBadge from '../TestRequestBadge';
+import TestRequestsToggle, { ONLY_HIDDEN_TESTS } from './TestRequestsToggle';
+import { isTestRequestRow } from '../../utils/useShowTestRequests';
 
 // `done` means the request has enough completed reviews (REVIEWERS_NEEDED in
 // lib/services/reviewer-rollup.js), not that every accepted reviewer has
@@ -85,6 +87,8 @@ function TriageControl({ proposal, busy, onSet }) {
  * @param {string|null} props.cycleCode       resolved cycle, or null while the shell is resolving it
  * @param {Array} props.cycles                the shell's cycle list (for the personal count)
  * @param {number} props.cyclesGeneration     bumps whenever the shell replaces the cycle list
+ * @param {boolean} [props.showTestRequests]  test requests are listed (hidden by default; the shell holds the choice)
+ * @param {Function} [props.onShowTestRequestsChange]
  * @param {Function} props.patchCycleCounts   (code, {myDelta, mySetAsideDelta}, generation) → void
  * @param {boolean} props.loadingCycles
  * @param {'my'|'all'} props.scope
@@ -100,6 +104,8 @@ export default function RequestListPanel({
   cycles,
   cyclesGeneration,
   patchCycleCounts,
+  showTestRequests = false,
+  onShowTestRequestsChange = () => {},
   loadingCycles,
   scope,
   includeSetAside,
@@ -208,7 +214,7 @@ export default function RequestListPanel({
   }, [cycleCode, scope, includeSetAside, loadProposals, programId]);
 
   const selectedCycle = cycles.find((cycle) => cycle.code === cycleCode);
-  const myRequestCount = cycleMetadataReady
+  const myOrdinaryCount = cycleMetadataReady
     ? (selectedCycle?.myCount || 0) + (includeSetAside ? selectedCycle?.mySetAsideCount || 0 : 0)
     : undefined;
   const currentKey = requestDataKey(programId, cycleCode, scope, includeSetAside);
@@ -218,9 +224,17 @@ export default function RequestListPanel({
   if (currentKeyRef.current !== currentKey) contextEpochRef.current += 1;
   currentKeyRef.current = currentKey;
   const hasCurrentSnapshot = loadedKey === currentKey;
-  const visibleProposals = hasCurrentSnapshot ? proposals : [];
+  const loadedProposals = hasCurrentSnapshot ? proposals : [];
+  // Test requests are hidden unless shown. The server's total and personal
+  // count already leave them out; shown ones are added so the count matches.
+  const testCount = loadedProposals.filter(isTestRequestRow).length;
+  const visibleProposals = showTestRequests ? loadedProposals : loadedProposals.filter((p) => !isTestRequestRow(p));
+  const shownTests = showTestRequests ? testCount : 0;
+  const myShownTests = showTestRequests
+    ? loadedProposals.filter((p) => isTestRequestRow(p) && p.isMine === true).length : 0;
   const visibleRollup = hasCurrentSnapshot ? rollup : null;
   const visibleError = errorKey === currentKey ? error : null;
+  const myRequestCount = myOrdinaryCount === undefined ? undefined : myOrdinaryCount + myShownTests;
 
   // Flip a request's triage status, then refetch (a row may drop out of the
   // default view once Set aside). The server enforces the hard manage gate.
@@ -291,7 +305,8 @@ export default function RequestListPanel({
       {visibleRollup && (
         <div className="mb-6 text-sm">
           <p className="text-gray-900">
-            <span className="font-semibold">{visibleRollup.total}</span> request{visibleRollup.total === 1 ? '' : 's'}
+            <span className="font-semibold">{visibleRollup.total + shownTests}</span> request{visibleRollup.total + shownTests === 1 ? '' : 's'}
+            {testCount > 0 && <span className="text-gray-600"> · <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={onShowTestRequestsChange} /></span>}
           </p>
           {describeStageCounts(visibleRollup.stages) && (
             <p className="mt-0.5 text-gray-500">{describeStageCounts(visibleRollup.stages)}</p>
@@ -316,7 +331,7 @@ export default function RequestListPanel({
         <Card hover={false}><p className="text-gray-500">Loading…</p></Card>
       ) : visibleProposals.length === 0 ? (
         <Card hover={false}>
-          <p className="text-gray-500">No requests to show for this cycle and scope.</p>
+          <p className="text-gray-500">{testCount > 0 && !showTestRequests ? ONLY_HIDDEN_TESTS : 'No requests to show for this cycle and scope.'}</p>
         </Card>
       ) : (
         <ul className="divide-y divide-gray-200 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">

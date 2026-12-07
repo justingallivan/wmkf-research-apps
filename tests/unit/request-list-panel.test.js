@@ -324,3 +324,32 @@ test('suppresses an obsolete triage failure after a filter A→B→A round trip'
   expect(screen.queryByText('Obsolete command error')).not.toBeInTheDocument();
   expect(screen.getByText('#1001')).toBeInTheDocument();
 });
+
+describe('test requests', () => {
+  const TEST = row({ requestId: 'request-t', requestNumber: '1009', isTestRequest: true, isMine: true });
+
+  test('are hidden by default; the server total and my count match what is listed', async () => {
+    global.fetch.mockResolvedValueOnce(response({ proposals: [row(), TEST], rollup: { total: 1, stages: { find: 1 } } }));
+    renderPanel();
+    expect(await screen.findByRole('link', { name: '#1001' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '#1009' })).not.toBeInTheDocument();
+    expect(screen.getByText('1', { selector: 'span.font-semibold' }).parentElement).toHaveTextContent(/^1 request · 1 test request hidden$/);
+  });
+
+  test('Show lists them and adds them to the counts', async () => {
+    global.fetch.mockResolvedValueOnce(response({ proposals: [row(), TEST], rollup: { total: 1, stages: { find: 1 } } }));
+    const onShow = jest.fn();
+    renderPanel({ showTestRequests: true, onShowTestRequestsChange: onShow });
+    expect(await screen.findByRole('link', { name: '#1009' })).toBeInTheDocument();
+    expect(screen.getByText('2', { selector: 'span.font-semibold' }).parentElement).toHaveTextContent(/^2 requests · Hide test requests$/);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide test requests' }));
+    expect(onShow).toHaveBeenCalledWith(false);
+  });
+
+  test('a list of only hidden test requests says so', async () => {
+    global.fetch.mockResolvedValueOnce(response({ proposals: [TEST], rollup: { total: 0, stages: {} } }));
+    renderPanel();
+    expect(await screen.findByText('Only test requests are here, and they are hidden.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '1 test request hidden' })).toBeInTheDocument();
+  });
+});

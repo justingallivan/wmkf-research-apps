@@ -15,10 +15,12 @@ import { requestJson } from '../../utils/api-request';
 import { Card } from '../Layout';
 import ArtifactFileMetadata from './ArtifactFileMetadata';
 import TestRequestBadge from '../TestRequestBadge';
+import TestRequestsToggle, { ONLY_HIDDEN_TESTS } from './TestRequestsToggle';
+import { isTestRequestRow } from '../../utils/useShowTestRequests';
 
 export const INITIAL_ASSESSMENTS_EXCLUDED_CYCLE = 'D26';
 
-export default function InitialAssessmentsPanel({ cycleCode, loadingCycles }) {
+export default function InitialAssessmentsPanel({ cycleCode, loadingCycles, showTestRequests = false, onShowTestRequestsChange = () => {} }) {
   const [artifacts, setArtifacts] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -56,6 +58,9 @@ export default function InitialAssessmentsPanel({ cycleCode, loadingCycles }) {
   }, [cycleCode]);
 
   if (!cycleCode && !loadingCycles) return null;
+  // Test requests are hidden unless shown (the shell holds the remembered choice).
+  const testCount = artifacts.filter(isTestRequestRow).length;
+  const listed = showTestRequests ? artifacts : artifacts.filter((artifact) => !isTestRequestRow(artifact));
 
   return (
     <>
@@ -71,11 +76,15 @@ export default function InitialAssessmentsPanel({ cycleCode, loadingCycles }) {
         </Card>
       ) : loadingCycles || loading ? (
         <Card hover={false}><p className="text-gray-500">Loading artifacts…</p></Card>
-      ) : artifacts.length === 0 ? (
-        <Card hover={false}><p className="text-gray-500">No Initial Assessments for this cycle.</p></Card>
+      ) : listed.length === 0 ? (
+        <>
+          {testCount > 0 && <p className="mb-3 text-sm text-gray-600"><TestRequestsToggle count={testCount} shown={showTestRequests} onChange={onShowTestRequestsChange} /></p>}
+          <Card hover={false}><p className="text-gray-500">{testCount > 0 ? ONLY_HIDDEN_TESTS : 'No Initial Assessments for this cycle.'}</p></Card>
+        </>
       ) : (
         <div className="space-y-3">
-          {artifacts.map((artifact) => (
+          {testCount > 0 && <p className="text-sm text-gray-600"><TestRequestsToggle count={testCount} shown={showTestRequests} onChange={onShowTestRequestsChange} /></p>}
+          {listed.map((artifact) => (
             <Card key={artifact.artifactId} hover={false}>
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>

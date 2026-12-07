@@ -7,6 +7,8 @@ import { requestJson } from '../../utils/api-request';
 import { Card } from '../Layout';
 import ScopeSegment from './ScopeSegment';
 import TestRequestBadge from '../TestRequestBadge';
+import TestRequestsToggle, { ONLY_HIDDEN_TESTS } from './TestRequestsToggle';
+import { isTestRequestRow } from '../../utils/useShowTestRequests';
 import {
   REQUEST_DOCUMENT_LIFECYCLE_STATE,
   REQUEST_DOCUMENT_OPERATION_STATUS,
@@ -225,6 +227,8 @@ export default function StaffDeliberationsPanel({
   loadingCycles,
   scope = 'my',
   onScopeChange = () => {},
+  showTestRequests = false,
+  onShowTestRequestsChange = () => {},
 }) {
   const [requests, setRequests] = useState([]);
   const [filter, setFilter] = useState('all');
@@ -292,7 +296,10 @@ export default function StaffDeliberationsPanel({
     return () => clearTimeout(timer);
   }, [requests, serverNowIso]);
 
-  const visible = requests.filter((request) => (filter === 'all' || taskFor(request).bucket === filter)
+  // Test requests are hidden unless shown (the shell holds the remembered choice).
+  const testCount = requests.filter(isTestRequestRow).length;
+  const listed = showTestRequests ? requests : requests.filter((request) => !isTestRequestRow(request));
+  const visible = listed.filter((request) => (filter === 'all' || taskFor(request).bucket === filter)
     && [request.requestNumber, request.title, request.institution, request.projectLeader, request.programDirector].filter(Boolean).join(' ').toLowerCase().includes(search.toLowerCase().trim()));
   if (!cycleCode && !loadingCycles) return null;
 
@@ -313,14 +320,14 @@ export default function StaffDeliberationsPanel({
         <ScopeSegment scope={scope} onChange={onScopeChange} allLabel="All program directors" />
       </div>
       {!loading && !loadingCycles && <p className="mb-3 text-sm text-gray-600">
-        {requestCounts.ordinary} requests in this program and cycle
-        {requestCounts.test > 0 ? ` · ${requestCounts.test} test requests also shown` : ''}
+        {requestCounts.ordinary + (showTestRequests ? testCount : 0)} requests in this program and cycle
+        {testCount > 0 && <> · <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={onShowTestRequestsChange} /></>}
       </p>}
       {error && <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">{error}</div>}
       {loadingCycles || (loading && requests.length === 0) ? (
         <Card hover={false}><p className="text-gray-600">Loading requests…</p></Card>
       ) : error ? null : visible.length === 0 ? (
-        <Card hover={false}><p className="text-gray-700">No requests match this view. Try All tasks or clear the search.</p></Card>
+        <Card hover={false}><p className="text-gray-700">{listed.length === 0 && testCount > 0 ? ONLY_HIDDEN_TESTS : 'No requests match this view. Try All tasks or clear the search.'}</p></Card>
       ) : (
         <ul className="space-y-3">
           {visible.map((request) => <RequestRow key={request.requestId} request={request} />)}

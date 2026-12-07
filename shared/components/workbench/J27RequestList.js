@@ -8,6 +8,7 @@
  * filter in the URL; this component filters and renders. Chip, line, filters
  * and counts are decided in shared/utils/j27CycleRows.js.
  */
+import TestRequestsToggle from './TestRequestsToggle';
 import Link from 'next/link';
 import { Card } from '../Layout';
 import ScopeSegment from './ScopeSegment';
@@ -294,14 +295,7 @@ export default function J27RequestList({
         <p className="mb-4 text-sm text-gray-600" aria-live="polite">
           <span className="font-semibold text-gray-900">{visible.length}</span> request{visible.length === 1 ? '' : 's'}
           {hiddenLink && <> · {hiddenLink}</>}
-          {testCount > 0 && (
-            <> · <button type="button" className="underline hover:text-gray-900"
-              onClick={() => onShowTestRequestsChange(!showTestRequests)}>
-              {showTestRequests
-                ? 'Hide test requests'
-                : `${testCount} test request${testCount === 1 ? '' : 's'} hidden`}
-            </button></>
-          )}
+          {testCount > 0 && <> · <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={onShowTestRequestsChange} /></>}
         </p>
       )}
       {hasSnapshot && !showLoading && allDegraded && visible.length > 0 && (

@@ -23,6 +23,8 @@ import EmailTemplatesModal from '../reviewers/EmailTemplatesModal';
 import ScopeSegment from './ScopeSegment';
 import ViewFilterInput from './ViewFilterInput';
 import TestRequestBadge from '../TestRequestBadge';
+import TestRequestsToggle, { ONLY_HIDDEN_TESTS } from './TestRequestsToggle';
+import { isTestRequestRow } from '../../utils/useShowTestRequests';
 import {
   filterReviewerFollowUpProposals,
   isOpenReviewer,
@@ -173,6 +175,8 @@ function ReviewerGroup({ proposal, previewReadOnly, onRefresh, degraded, loading
  * @param {Function} props.onScopeChange
  * @param {Function} props.onReviewersViewChange
  * @param {Function} props.onSearchChange  called debounced with the trimmed-as-typed value
+ * @param {boolean} [props.showTestRequests]  test requests are listed (hidden by default; the shell holds the choice)
+ * @param {Function} [props.onShowTestRequestsChange]
  */
 export default function ReviewerFollowUpPanel({
   programId,
@@ -185,6 +189,8 @@ export default function ReviewerFollowUpPanel({
   onScopeChange,
   onReviewersViewChange,
   onSearchChange,
+  showTestRequests = false,
+  onShowTestRequestsChange = () => {},
 }) {
   const [proposals, setProposals] = useState([]);
   const [templatesOpen, setTemplatesOpen] = useState(false);
@@ -250,14 +256,22 @@ export default function ReviewerFollowUpPanel({
 
   // Counts computed after the reviewer-status filter but before the live
   // text filter, so "Showing X of Y" has a stable denominator while typing.
-  const statusFilteredProposals = useMemo(() => filterReviewerFollowUpProposals(proposals, {
+  // Test requests are hidden unless shown; the summary below never counts them.
+  const isTest = (proposal) => isTestRequestRow(proposal.workbench);
+  const testCount = proposals.filter(isTest).length;
+  const listedProposals = useMemo(
+    () => (showTestRequests ? proposals : proposals.filter((proposal) => !isTestRequestRow(proposal.workbench))),
+    [proposals, showTestRequests],
+  );
+  const statusFilteredProposals = useMemo(() => filterReviewerFollowUpProposals(listedProposals, {
     view: reviewersView,
     search: '',
-  }), [proposals, reviewersView]);
-  const visibleProposals = useMemo(() => filterReviewerFollowUpProposals(proposals, {
+  }), [listedProposals, reviewersView]);
+  const visibleProposals = useMemo(() => filterReviewerFollowUpProposals(listedProposals, {
     view: reviewersView,
     search: searchInput,
-  }), [proposals, searchInput, reviewersView]);
+  }), [listedProposals, searchInput, reviewersView]);
+  const onlyHiddenTests = testCount > 0 && !showTestRequests && listedProposals.length === 0;
   const summary = useMemo(() => summarizeReviewerFollowUp(
     proposals.filter((proposal) => !proposal.workbench?.setAside && proposal.workbench?.isTestRequest !== true),
   ), [proposals]);
@@ -311,6 +325,11 @@ export default function ReviewerFollowUpPanel({
               unitSingular="request"
               unitPlural="requests"
             />
+            {testCount > 0 && (
+              <p className="text-sm text-gray-600 sm:self-center">
+                <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={onShowTestRequestsChange} />
+              </p>
+            )}
             {!previewReadOnly && (
           <button
             type="button"
@@ -375,7 +394,9 @@ export default function ReviewerFollowUpPanel({
       ) : visibleProposals.length === 0 && cycleCode && (!error || proposals.length > 0) ? (
         <Card hover={false}>
           <p className="font-medium text-gray-900">
-            {searchInput.trim()
+            {onlyHiddenTests
+              ? ONLY_HIDDEN_TESTS
+              : searchInput.trim()
               ? 'No requests match this filter.'
               : scope === 'my' && proposals.length === 0
               ? 'No requests are assigned to you in this cycle.'
@@ -384,7 +405,9 @@ export default function ReviewerFollowUpPanel({
               : `No ${scope === 'all' ? 'cycle' : 'assigned'} requests match this view.`}
           </p>
           <p className="mt-1 text-sm text-gray-500">
-            {searchInput.trim()
+            {onlyHiddenTests
+              ? `Select “${testCount} test request${testCount === 1 ? '' : 's'} hidden” above to show them.`
+              : searchInput.trim()
               ? 'Clear the filter or try another term.'
               : scope === 'my' && proposals.length === 0
               ? 'Select All in program to view the full cycle.'

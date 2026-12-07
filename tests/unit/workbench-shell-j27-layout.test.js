@@ -30,7 +30,11 @@ jest.mock('../../shared/components/workbench/RequestLocator', () => ({ __esModul
 jest.mock('../../shared/components/workbench/IntegrityAlerts', () => ({ __esModule: true, default: () => null }));
 jest.mock('../../shared/components/workbench/ReviewerStatusIndicator', () => ({ __esModule: true, default: (props) => <div data-testid="reviewer-progress" data-accepted={props.reviewers?.accepted ?? ''} /> }));
 jest.mock('../../shared/components/workbench/RequestListPanel', () => ({ __esModule: true, default: (props) => <div data-testid="legacy-request-list" data-cycle={props.cycleCode || ''} /> }));
-jest.mock('../../shared/components/workbench/ReviewerFollowUpPanel', () => ({ __esModule: true, default: (props) => <div data-testid="reviewer-follow-up" data-scope={props.scope} /> }));
+jest.mock('../../shared/components/workbench/ReviewerFollowUpPanel', () => ({ __esModule: true, default: (props) => (
+  <div data-testid="reviewer-follow-up" data-scope={props.scope} data-show-tests={String(props.showTestRequests)}>
+    <button type="button" onClick={() => props.onShowTestRequestsChange(!props.showTestRequests)}>panel test switch</button>
+  </div>
+) }));
 jest.mock('../../shared/components/workbench/StaffDeliberationsPanel', () => ({ __esModule: true, default: (props) => <div data-testid="staff-deliberations" data-scope={props.scope} /> }));
 jest.mock('../../shared/components/final-writeups/FinalWriteupsViews', () => ({ __esModule: true, FinalWriteupsPanel: (props) => <div data-testid="final-writeups" data-cycle={props.cycleCode || ''} /> }));
 jest.mock('../../shared/components/workbench/AwardeesPanel', () => ({ __esModule: true, default: (props) => <div data-testid="awardees" data-scope={props.scope} /> }));
@@ -284,6 +288,19 @@ test('test requests are hidden by default, counted, and shown on request; the ch
   fireEvent.click(screen.getByRole('button', { name: 'Hide test requests' }));
   await waitFor(() => expect(screen.queryByText('TEST: Factory clone')).not.toBeInTheDocument());
   expect(window.localStorage.getItem('wmkf.showTestRequests')).toBeNull();
+});
+
+test('a panel shares the one Show choice with the lists', async () => {
+  const peerTest = { ...TEST_ROW, requestId: 't3', title: 'TEST: peer stage', j27: stage({ phase: 'peer-review', primaryTask: 'identify-reviewers', taskKeys: ['identify-reviewers'] }) };
+  mockFetch({ rows: [...ROWS, peerTest] });
+  open(`/workbench?view=reviewer-follow-up&programId=${RESEARCH}&cycleCode=J27`);
+  const panel = await screen.findByTestId('reviewer-follow-up');
+  expect(panel).toHaveAttribute('data-show-tests', 'false');
+  fireEvent.click(screen.getByRole('button', { name: 'panel test switch' }));
+  expect(screen.getByTestId('reviewer-follow-up')).toHaveAttribute('data-show-tests', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Requests' }));
+  expect(await screen.findByText('TEST: peer stage')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Hide test requests' })).toBeInTheDocument();
 });
 
 test('shown test requests count toward Assigned to me; a stage with only hidden tests says so', async () => {

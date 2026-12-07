@@ -398,6 +398,8 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
             onScopeChange={chooseScope}
             onReviewersViewChange={(reviewersView) => navigate({ reviewersView })}
             onSearchChange={(search) => navigate({ search })}
+            showTestRequests={showTestRequests}
+            onShowTestRequestsChange={setShowTestRequests}
           />
         </>
       ) : view === 'requests' ? (
@@ -415,6 +417,8 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
           onIncludeSetAsideChange={(includeSetAside) => navigate({ includeSetAside })}
           cycleMetadataReady={cyclesReady}
           allowRowsWhileCyclesLoading={explicitCycleArm}
+          showTestRequests={showTestRequests}
+          onShowTestRequestsChange={setShowTestRequests}
         />
       ) : view === 'reviewer-follow-up' ? (
         <ReviewerFollowUpPanel
@@ -429,6 +433,8 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
           onScopeChange={(scope) => navigate({ scope })}
           onReviewersViewChange={(reviewersView) => navigate({ reviewersView })}
           onSearchChange={(search) => navigate({ search })}
+          showTestRequests={showTestRequests}
+          onShowTestRequestsChange={setShowTestRequests}
         />
       ) : stageLayout && (view === 'deliberations' || view === 'final-assessment') && !section ? (
         <J27RequestList key={`${programId}:${view}`} tab={view} {...listProps} leading={sectionSwitch} />
@@ -458,6 +464,8 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
           loadingCycles={!cyclesReady && !cyclesError}
           scope={stageLayout ? stageScope : location.scope}
           onScopeChange={stageLayout ? chooseScope : (scope) => navigate({ scope })}
+          showTestRequests={showTestRequests}
+          onShowTestRequestsChange={setShowTestRequests}
         />
         </>
       ) : view === 'awardees' ? (
@@ -469,7 +477,8 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
           onCycleChange={(code) => navigate({ cycleCode: code }, { push: true })}
         />
       ) : (
-        <InitialAssessmentsPanel cycleCode={cycleCode} loadingCycles={!cyclesReady && !cyclesError} />
+        <InitialAssessmentsPanel cycleCode={cycleCode} loadingCycles={!cyclesReady && !cyclesError}
+          showTestRequests={showTestRequests} onShowTestRequestsChange={setShowTestRequests} />
       )}
     </Layout>
   );
