@@ -70,3 +70,28 @@ future automation has been decided.
 Related: `docs/GRANTEE_PORTAL_SPEC.md`, `docs/GRANTEE_PORTAL_BUILD_PLAN.md`,
 `docs/audits/AUDIT_REQUEST_WORKBENCH_TRUTH_2026-07-26.md`,
 [[project-reviewer-apps-redesign-direction]], [[project-backend-automation]].
+
+## Historical reminder delivery contract (October 22, 2026)
+
+For current dispatch behavior, trace `lib/services/cron/grantee-deliverable-reminders-service.js` into the scheduled email service and store. Copy decisions live in [[project-grantee-deliverable-email-voice]]. The following records the October source trace.
+
+The daily cron queries all deliverable rows still `Invited` with an invite date
+and can queue their ledger rows before the reminder is due. A new reminder's
+`scheduled_send_at` is set to invite date plus 12 days; the Postgres store
+enforces send time and approval before delivery. The cron does not directly
+send a reminder or move a row out of `Invited` before transport. Ledger rows
+carry the current review-all/VIP approval posture, and a recipient whose
+posture requires approval waits for PD action. Before an ordinary send, the service
+re-reads the current Liaison and posture for a transport-pristine row; recipient
+drift may re-address it and require fresh approval. A saved Dynamics activity is
+not re-addressed and remains tied to its original content/recipient snapshot
+until resolved. Dataverse reminder status is finalized only after the ledger
+records successful delivery; sent-but-unfinalized rows can be finalized without
+resending.
+
+The assigned PD remains the sender and the reminder uses `noFallback:true`; if
+the sender cannot be resolved, it skips rather than sending as the service
+principal. No Liaison (`none`) means PI-only. A Liaison/contact read failure or
+a found Liaison without email skips the row. The invite-date + 14 days COB
+deadline, PI recipient and Liaison copy remain the reminder's intended
+recipient/deadline contract.

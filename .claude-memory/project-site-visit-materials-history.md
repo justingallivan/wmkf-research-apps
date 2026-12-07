@@ -14,7 +14,7 @@ decision (why a choice was made, what was open in September 2026).
 
 Do:
 - Treat everything below as dated history; take current state from
-  [[project-site-visit-materials-planning-handoff]] and `docs/APPLICANT_ADDITIONAL_MATERIALS_PLAN.md` §16.
+  `docs/APPLICANT_ADDITIONAL_MATERIALS_PLAN.md` §16.
 
 Do not:
 - Act on the "open" questions or "not yet on main" notes below; they were resolved when §16 shipped.
@@ -34,3 +34,11 @@ Codex completed the planning work in `../WMKF_Apps-codex` on `codex/applicant-ad
 **Deck:** Codex built an eight-slide PC/Ops discussion deck (proposed SharePoint hierarchy; how the briefing manifest points at exact files and versions), committed on the branch at `e0166296` under `docs/plans/site-visit-materials/` and pushed 2026-09-08, so it travels with the plan.
 
 Related: [[project-site-visit-materials-planning-handoff]], [[feedback-codex-delegation-review-vs-rescue-routing]].
+
+## Applicant materials shipped (2026-09-10, S503)
+
+Owner answered §12: checklist confirmed (PDF presentation, PPTX/Keynote source, participant bios), due two business days before the visit at initial release (`lib/utils/business-days.js`); the owner-approved Admin offset merged to `main` on 2026-10-05 (commit `28e9424b0`, PR #439; Production deployment [ASSUMED] from the `main` auto-deploy, not read back): `site_visit_materials.due_business_days`, 1–30 business days, absent default 2, invalid/unreadable saved setting fails 503, new collections only, existing `due_at` preserved, and changed preview deadlines require refresh; admin-editable shared applicant/staff attachment cap default 500 MB (owner decision 2026-10-01; valid saved 1–500 MB overrides remain effective), flat `Site Visit - Slides|Participant Bios|Other` folders, go. Built: `lib/services/site-visit-materials/*`, `/api/meeting-tracker/visits/[requestId]/materials`, `SiteVisitMaterialsCard` on the visit page, `/external/materials/[token]` + `/api/external/materials/[token]/{context,upload-token,finalize}`, `lib/external/verify-materials-token.js`, `GraphService.uploadFileLarge`. Owner applied 041–044, set `SITE_VISIT_MATERIALS_SCHEMA_READY=on`, redeployed; junk-token probe answers 401 `malformed`. Reminder cron and auto-close landed in PR 3 (PR #252); the cron and the PC's manual reminder (S507, `90641978`) both claim before sending, and PR #279 made both emails' copy configurable.
+
+## Large-upload follow-up (2026-10-02; background processing live)
+
+PR #396 shipped the shared 500 MB default. A 300+ MB PPTX initially exhausted the production finalizer’s 2048 MB memory; after the PR #400 mitigation, a real 326,914,310-byte PPTX completed successfully (see the canonical plan §16.14). That evidence does not establish a live transfer at the exact 500 MB limit. Applicant Site Visit background admission is now enabled in Production and its first real job completed; see `docs/plans/MATERIALS_BACKGROUND_PROCESSING_PLAN_2026-10-01.md` for deployment and job evidence. PRs #405 and #413 are in Production (deployment record in that plan). The exact 500 MB live transfer is unverified and parked, not a release blocker. The owner declined further simultaneous-large tests on October 2 (expected set: one large PPTX, a smaller PDF, a text document); reopen only if usage or failures warrant it.

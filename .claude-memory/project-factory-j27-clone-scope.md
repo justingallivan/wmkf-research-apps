@@ -4,6 +4,7 @@ description: Owner decisions (2026-12-03) on what a Test Request Factory clone o
 metadata:
   type: project
   status: active
+  last_verified: 2026-12-06 via cast-runner.js, clone-people.js and migration 120 for supported roles; deployed cast membership is outside this source check
 ---
 
 ## Recall Rule
@@ -21,11 +22,7 @@ Owner, 2026-12-03 (built to these decisions and merged 2026-12-04, `7edeaca0b`):
 - **Personnel rows:** one PI row for the Factory's test PI; no co-PIs until test
   co-PI contacts exist.
 - **Applicant-suggested reviewers:** seed five rows pointing at test reviewer
-  personas, not the source's reviewers. Owner, 2026-12-04: extend the existing
-  synthetic cast (one `suggested_reviewer` today; `cast-runner.js`) to five
-  reviewers, created once per environment with owner-supplied allowlisted
-  addresses (they do receive mail); every new clone attaches the reviewers that
-  exist automatically and the form names any shortfall.
+  personas, not the source's reviewers. The December 4 decision expanded the original single reviewer role to five supported roles. The owner supplies allowlisted addresses for the synthetic people, who can receive mail. A clone reserves the verified reviewers available to it; the form names any shortfall. See `lib/services/test-requests/cast-runner.js`, `lib/services/test-requests/clone-people.js` and `docs/atlas/postgres-test-request-runs.md`.
 - **PI personnel row:** each new clone gets one `wmkf_apprequestperson` PI row
   naming the cast PI.
 - Clones of pre-J27 sources may leave J27-only facets blank; most future clones

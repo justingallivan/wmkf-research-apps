@@ -7,7 +7,9 @@ metadata:
   status: active
 ---
 
-Before giving the owner the `--execute` step of a script that changes live Dataverse metadata (option labels, option values, columns), check that the code tolerating both the old and the new state is already deployed on `main`. Code that exists only on a feature branch does not count.
+## Recall Rule
+
+Before handing off a live option or label change, identify each reader that validates the metadata. Confirm the compatible reader commit is on main and serves Production before the owner executes the change. A successful metadata dry run confirms only the proposed metadata operation. For decline reasons, trace `getReasonMetadata` and `saveNotScoredReason` in `lib/services/workbench/not-scored-reason-service.js` to the label aliases in `shared/config/triageReasons.js`.
 
 **Why:** On 2026-12-02 (Session 708), the decline-reason label rename was run while the code accepting the new labels existed only on `claude/j27-triage-meeting`. Production's `getReasonMetadata` (`lib/services/workbench/not-scored-reason-service.js`) checks exact live labels. From the rename until the label commit was cherry-picked to `main` (`3e4dadfef`) and deployed, the four renamed reasons showed as unavailable in the Not Scored and Assessment editors. The plan had said the tolerant code must ship "no later than the rename", but the dry-run → execute hand-off skipped that check.
 

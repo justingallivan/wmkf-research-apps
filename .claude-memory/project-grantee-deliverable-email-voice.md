@@ -1,6 +1,6 @@
 ---
 name: project-grantee-deliverable-email-voice
-description: Owner-approved grantee invite/reminder email voice and current source contract for the scheduled reminder; sent as the named Program Director.
+description: Owner-approved grantee invite/reminder email voice; sent as the named Program Director.
 metadata:
   type: project
   status: active
@@ -58,28 +58,7 @@ the publish-image waiver wording.
   portal interface now collects the image, caption+credit, and the publish
   permission (the waiver checkbox IS the release form).
 
-## Current shipped reminder source contract (source checked 2026-10-22)
-
-The daily cron queries all deliverable rows still `Invited` with an invite date
-and can queue their ledger rows before the reminder is due. A new reminder's
-`scheduled_send_at` is set to invite date plus 12 days; the Postgres store
-enforces send time and approval before delivery. The cron does not directly
-send a reminder or move a row out of `Invited` before transport. Ledger rows
-carry the current review-all/VIP approval posture, and a recipient whose
-posture requires approval waits for PD action. Before an ordinary send, the service
-re-reads the current Liaison and posture for a transport-pristine row; recipient
-drift may re-address it and require fresh approval. A saved Dynamics activity is
-not re-addressed and remains tied to its original content/recipient snapshot
-until resolved. Dataverse reminder status is finalized only after the ledger
-records successful delivery; sent-but-unfinalized rows can be finalized without
-resending.
-
-The assigned PD remains the sender and the reminder uses `noFallback:true`; if
-the sender cannot be resolved, it skips rather than sending as the service
-principal. No Liaison (`none`) means PI-only. A Liaison/contact read failure or
-a found Liaison without email skips the row. The invite-date + 14 days COB
-deadline, PI recipient and Liaison copy remain the reminder's intended
-recipient/deadline contract.
+For reminder dispatch and its October source trace, see [[project-awardee-onboarding]].
 
 ### Historical copy and production observation (owner-approved, 2026-07-27)
 
