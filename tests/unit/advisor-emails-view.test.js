@@ -288,3 +288,11 @@ describe('Can’t send yet', () => {
     expect(await screen.findByText('No proposals in June 2027 have an advisor ticked.')).toBeInTheDocument();
   });
 });
+
+test('the advisor summary line never starts with a separator', async () => {
+  window.localStorage.setItem('wmkf.showTestRequests', '1');
+  routeFetch(overview({ advisors: [advisor({ proposals: [proposal('t', { kind: 'test', isTestRequest: true, status: 'sent', sentAt: '2026-12-02T00:00:00Z' })],
+    ordinary: kindState(), test: kindState({ total: 1, newCount: 0, lastSentAt: '2026-12-02T00:00:00Z' }) })] }));
+  render(<AdvisorEmails cycle="J27" />);
+  expect(await screen.findByText(/^0 new test · last test sent Dec \d, 2026$/)).toBeInTheDocument();
+});

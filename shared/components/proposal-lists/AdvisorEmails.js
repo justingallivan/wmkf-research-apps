@@ -427,10 +427,12 @@ function AdvisorRow({ advisor, overview, open, onOpen, onClose, onChanged, cycle
             {roleLabel(advisor.roleType) && <span className="ml-2 text-sm font-normal text-gray-600">{roleLabel(advisor.roleType)}</span>}
           </p>
           <p className="text-sm text-gray-600">
-            {ordinary.total > 0 && `${ordinary.newCount} new`}
-            {ordinary.lastSentAt && ` · last emailed ${formatDay(ordinary.lastSentAt)}`}
-            {test.total > 0 && `${ordinary.total > 0 ? ' · ' : ''}${test.newCount} new test`}
-            {test.lastSentAt && ` · last test sent ${formatDay(test.lastSentAt)}`}
+            {[
+              ordinary.total > 0 && `${ordinary.newCount} new`,
+              ordinary.lastSentAt && `last emailed ${formatDay(ordinary.lastSentAt)}`,
+              test.total > 0 && `${test.newCount} new test`,
+              test.lastSentAt && `last test sent ${formatDay(test.lastSentAt)}`,
+            ].filter(Boolean).join(' · ')}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

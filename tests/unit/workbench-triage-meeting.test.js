@@ -66,6 +66,8 @@ test('choosing request number order drops the group headings', async () => {
 test('bands show counts; Above the line starts collapsed', async () => {
   render(<TriageMeeting cycleCode="J27" />);
   expect(await screen.findByRole('heading', { name: /Bubble \(1\)/ })).toBeInTheDocument();
+  expect(screen.getByText(/Not decided yet\./)).toBeInTheDocument();
+  expect(screen.getByText('Marked Not Scored, with the triage reason, when the meeting closes.')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: /Above the line \(1\)/ })).toBeInTheDocument();
   expect(screen.queryByText('Proposal 3')).not.toBeInTheDocument();
   expect(screen.getByText('Proposal 1')).toBeInTheDocument();
