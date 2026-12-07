@@ -182,9 +182,22 @@ except Q10.
 
 Write `wmkf_declinereason` (and `wmkf_denialnotes` for Other) in the same PATCH as
 `wmkf_phaseistatus` = Chairs No (707510006, `shared/config/j27Scoring.js:8`). Whether
-Dynamics keeps that combination is [UNKNOWN]: a business rule or plug-in may clear or
+Dynamics keeps that combination was [UNKNOWN] before the probe below: a business rule or plug-in may clear or
 reject the reason. Probe, with the owner's OK: write the combination on a sandbox
 Factory request and read it back, before building this branch of the close.
+
+**Probe result (2026-12-07, Session 716, owner OK)** [VERIFIED via sandbox probe]: on
+sandbox test request 1000383 (J27, Scored), one ETag-conditional PATCH of Chairs No
+(707510006) with decline reason 682090000 and a `wmkf_denialnotes` text was accepted
+(204). It read back unchanged immediately and again after 60 seconds. The request was
+then restored to Scored with no reason or notes, and that was read back too. Limits:
+- The sandbox decline-reason option set has only 682090000-682090004. Other
+  (682090007) and the other Production-added reasons are refused there ("outside the
+  valid range"). So Other with Chairs No is untested, and sandbox rehearsal cannot use
+  the Production reasons.
+- Production may have flows or rules the sandbox lacks (Q10).
+
+The fallback below is kept only in case Production behaves differently.
 
 *Fallback if Dynamics refuses or clears it:* write Chairs No alone and keep the reason
 in the close log (`triage_moves.reason` / `notes`, already stored per attempt).

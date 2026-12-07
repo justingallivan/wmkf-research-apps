@@ -223,9 +223,9 @@ reasons for proposals 26–50 are stored.
    Scored.
 3. **Reasons for about 26–50 go in Dataverse**: the same `wmkf_declinereason`
    (and `wmkf_denialnotes` for Other) the Not Scored reason uses, written with
-   Chairs recommendation No at the about-25 close. [UNKNOWN] whether Dynamics
-   accepts a decline reason alongside the Chairs No status: check on a sandbox
-   factory request before building.
+   Chairs recommendation No at the about-25 close. Sandbox probe 2026-12-07
+   (Session 716): Dynamics kept a decline reason and notes alongside Chairs No;
+   Other is untested because the sandbox lacks it (build plan, section 4).
 4. **The about-25 close starts the integrity screens** (owner: "ok to start
    the screens"): each Chairs Yes starts its automatic screen, about 25 at one
    close. This means the Chairs recommendation must work on real proposals;
