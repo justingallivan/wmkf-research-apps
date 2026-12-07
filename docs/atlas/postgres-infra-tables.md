@@ -1332,7 +1332,7 @@ stored as before. **Close scope** (merged in #714 (`db3377ba6`), Session 716; mi
 ordinary) or `rehearsal` (only for synthetic test requests); anomalous or unreadable rows are skipped, and the close is
 refused while `TEST_REQUEST_ISOLATION` is not `on`. **Readers:** the same route's GET (meeting state;
 `versionOnly=1` polls the latest move id, driver and latest recommendation time). Dataverse is written only by
-the close (Not Scored with its reason, staff-attributed). Residual: a proposal later set back to Scored in the
+the close (Not Scored with its reason, staff-attributed; on branch `claude/triage-close-engine`, the about-50 close also writes Scored). Residual: a proposal later set back to Scored in the
 Assessment editor returns with its band derived from the recommendation, not where it was.
 
 
@@ -1349,9 +1349,10 @@ list hash differs, is refused (409) before any write. Additive: the slice 2a clo
 `kind` (`ordinary` | `about-50`, default `ordinary`), `has_manifest` (default false, so #714's runs are never
 resumed), `finished_at` (every item settled and the survivors stored, or superseded) and `superseded_by`.
 There, `startClose` inserts the run with `has_manifest` true in the same statement as its items, while the caller
-drives, and marks any older unfinished manifest run of the host and cycle superseded; `resumeClose` reads it by
-run, host and cycle (409 unknown, no manifest or superseded); `getMeetingState` reads the latest unfinished
-manifest run (`openRun`) so the screen can offer Resume.
+drives, and marks any older unfinished manifest run of the same host, cycle and scope superseded (a rehearsal
+never replaces a real close, nor the reverse); `resumeClose` reads it by run, host and cycle (409 unknown, no
+manifest or superseded); `getMeetingState` reads the latest unfinished manifest run per scope (`openRuns`) so the
+screen can offer Resume.
 
 ### `triage_close_items` (migration 122; branch `claude/triage-close-engine`, Session 716; not on `main`; migration 122 not applied)
 
@@ -1363,11 +1364,11 @@ unset), `target` (`not-scored` with a reason, or `scored` with none, by CHECK), 
 `settled_at` is set exactly for the last three, by CHECK), `attempts`, `attempt_at` (a 5-minute lease),
 `written_status`, `message`. **Writers:** `startClose` inserts the items only after the server's own plan of the
 meeting equals the browser's confirmed list (409 otherwise; an about-50 close is refused while any proposal
-Above the line in its scope has no lead PD recommendation); superseding an older run settles its `pending`
+Above the line in its scope has no lead PD recommendation); superseding an older run of the same scope settles its `pending`
 items `skipped` and its lapsed `attempting` items `failed`. `closeItem` acquires an item (`pending`, or a lapsed
 attempt, to `attempting`, conditional on `attempts` and on the caller driving) before any Dataverse read or
 write, hands it back to `pending` on a take-over, and settles it with its `triage_moves` row in one statement
 conditional on the same attempt. A lapsed attempt whose write already landed (target status, and for Not Scored
 the same reason) settles `confirmed` without a second write. **Readers:** `processRun` (unsettled items in
 `position` order; a live attempt stops the batch), `readRunOutcomes` (every settled item returned with each
-response) and `readOpenRun`. No cleanup: a run's items are its permanent record.
+response) and `readOpenRuns`. No cleanup: a run's items are its permanent record.

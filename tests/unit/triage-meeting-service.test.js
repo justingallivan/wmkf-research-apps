@@ -64,7 +64,7 @@ function closeModel(q, p) {
     const [host, cycle, actor, runId, scope, kind, , , ids, pos, nums, bands, statuses, targets, reasons, notes, leads, keys] = p;
     if (db.driver !== actor) return { rows: [{ started: 0 }] };
     for (const [rid, run] of db.runs) {
-      if (run.host !== host || run.cycle !== cycle || !run.has_manifest || run.finished) continue;
+      if (run.host !== host || run.cycle !== cycle || run.scope !== scope || !run.has_manifest || run.finished) continue;
       Object.assign(run, { finished: true, superseded_by: runId });
       for (const it of runItems(rid)) {
         if (it.state === 'pending') Object.assign(it, { state: 'skipped', message: 'Not processed: a later close replaced this one.', settled_at: Date.now() });
@@ -112,11 +112,13 @@ function closeModel(q, p) {
   }
   if (q.includes('open_items')) {
     const open = [...db.runs.entries()].filter(([, r]) => r.host === p[0] && r.cycle === p[1] && r.has_manifest && !r.finished)
-      .sort((a, b) => b[1].started_at - a[1].started_at)[0];
-    if (!open) return { rows: [] };
-    const its = runItems(open[0]);
-    return { rows: [{ run_id: open[0], kind: open[1].kind, scope: open[1].scope, started_at: open[1].started_at,
-      open_items: its.filter((i) => ['pending', 'attempting'].includes(i.state)).length, total_items: its.length }] };
+      .sort((a, b) => b[1].started_at - a[1].started_at);
+    const latest = ['real', 'rehearsal'].map((sc) => open.find(([, r]) => r.scope === sc)).filter(Boolean);
+    return { rows: latest.map(([runId, run]) => {
+      const its = runItems(runId);
+      return { run_id: runId, kind: run.kind, scope: run.scope, started_at: run.started_at,
+        open_items: its.filter((i) => ['pending', 'attempting'].includes(i.state)).length, total_items: its.length };
+    }) };
   }
   if (q.includes('SELECT kind, scope, has_manifest')) {
     const r = db.runs.get(p[0]);
@@ -275,11 +277,11 @@ const RUN = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 
 describe('the manifest close (slice 2b)', () => {
   // A row as the confirmation shows it: its close key from the same fields the server reads.
-  const keyOf = (r, { band, reason = null, notes = null, recommended = true } = {}) => closeKey({
-    band, reason, notes, status: r.wmkf_phaseistatus ?? null, leadPdId: PD, recommended,
+  const keyOf = (r, { band, reason = null, notes = null, recommendation = band === 'below' ? 'triage' : 'save' } = {}) => closeKey({
+    band, reason, notes, status: r.wmkf_phaseistatus ?? null, leadPdId: PD, recommendation,
   });
   const below = (r, reason = REASON, notes = null) => ({ requestId: r.akoya_requestid, key: keyOf(r, { band: 'below', reason, notes }) });
-  const above = (r, recommended = true) => ({ requestId: r.akoya_requestid, key: keyOf(r, { band: 'above', recommended }) });
+  const above = (r, recommended = true) => ({ requestId: r.akoya_requestid, key: keyOf(r, { band: 'above', recommendation: recommended ? 'save' : null }) });
   const save = { recommendation: 'save', reason: null, notes: '', updatedAt: '2026-12-01T00:00:00Z' };
   let live;
   const setup = (rows, recs) => {
@@ -314,10 +316,10 @@ describe('the manifest close (slice 2b)', () => {
   });
 
   test('closeKey changes with band, reason, Other notes, status, lead PD and recommendation', () => {
-    const base = { band: 'below', reason: REASON, notes: null, status: null, leadPdId: PD, recommended: true };
+    const base = { band: 'below', reason: REASON, notes: null, status: null, leadPdId: PD, recommendation: 'triage' };
     const k = closeKey(base);
     expect(closeKey({ ...base, notes: 'ignored for this reason' })).toBe(k);
-    for (const change of [{ band: 'above' }, { reason: 682090004 }, { status: SCORING_STATUS.yes }, { leadPdId: OTHER_USER }, { recommended: false }]) {
+    for (const change of [{ band: 'above' }, { reason: 682090004 }, { status: SCORING_STATUS.yes }, { leadPdId: OTHER_USER }, { recommendation: 'save' }, { recommendation: null }]) {
       expect(closeKey({ ...base, ...change })).not.toBe(k);
     }
     const other = { ...base, reason: OTHER_TRIAGE_REASON, notes: 'a' };
@@ -501,11 +503,48 @@ describe('the manifest close (slice 2b)', () => {
 
   test('getMeetingState offers the cycle\'s unfinished close for Resume', async () => {
     setup([request(1), request(2)], { [id(1)]: triage(), [id(2)]: triage() });
-    expect((await getMeetingState({ cycleCode: 'J27', actor: DRIVER })).openRun).toBeNull();
+    expect((await getMeetingState({ cycleCode: 'J27', actor: DRIVER })).openRuns).toEqual([]);
     db.failNextAcquire = id(1);
     const run = await start({ confirmed: [below(live[0]), below(live[1])] });
-    expect((await getMeetingState({ cycleCode: 'J27', actor: DRIVER })).openRun)
-      .toMatchObject({ runId: run.runId, kind: 'ordinary', scope: 'real', remaining: 2, total: 2 });
+    expect((await getMeetingState({ cycleCode: 'J27', actor: DRIVER })).openRuns)
+      .toEqual([expect.objectContaining({ runId: run.runId, kind: 'ordinary', scope: 'real', remaining: 2, total: 2 })]);
+  });
+
+  test('a lapsed Other attempt whose write landed is confirmed: the fresh read includes the Other notes', async () => {
+    setup([request(1)], { [id(1)]: triage(OTHER_TRIAGE_REASON, 'why') });
+    db.failAfterWrite = id(1);
+    const first = await start({ confirmed: [below(live[0], OTHER_TRIAGE_REASON, 'why')] });
+    expect(first).toMatchObject({ uncertain: id(1) });
+    // Dataverse returns only what the select names.
+    getById.mockImplementation(async (rid, shape) => {
+      const full = live.find((r) => r.akoya_requestid === rid);
+      return Object.fromEntries(Object.entries(full).filter(([k]) => !k.startsWith('wmkf_de') || shape.select.split(',').includes(k)));
+    });
+    items(first.runId)[0].attempt_at = Date.now() - 6 * 60_000;
+    const out = await resume(first.runId);
+    expect(out.outcomes).toEqual([expect.objectContaining({ result: 'confirmed', message: expect.stringMatching(/earlier attempt/) })]);
+    expect(updateById).toHaveBeenCalledTimes(1);
+  });
+
+  test('a lead PD recommendation changed after the start is skipped, even when the band is pinned by a placement', async () => {
+    db.placements = [{ request_id: id(1), band: 'above', reason: null, notes: null, placed_at: '2026-12-08T00:00:00Z' }];
+    setup([request(1)], { [id(1)]: save });
+    const confirmed = [above(live[0])];
+    const base = db.guard;
+    db.guard = (p) => ({ ...base(p), recommendation: 'triage', rec_reason: REASON });
+    const out = await start({ kind: 'about-50', confirmed });
+    expect(out.outcomes).toEqual([expect.objectContaining({ result: 'skipped', message: expect.stringMatching(/recommendation/) })]);
+    expect(updateById).not.toHaveBeenCalled();
+  });
+
+  test('a rehearsal never replaces an unfinished real close, nor the reverse', async () => {
+    setup([request(1), testRequest(2)], { [id(1)]: triage(), [id(2)]: triage() });
+    db.failNextAcquire = id(1);
+    const real = await start({ confirmed: [below(live[0])] });
+    await expect(start({ scope: 'rehearsal', confirmed: [below(live[1])] })).resolves.toMatchObject({ finished: true });
+    expect(items(real.runId).map((i) => i.state)).toEqual(['pending']);
+    expect(db.runs.get(real.runId)).toMatchObject({ finished: false, superseded_by: null });
+    await expect(resume(real.runId)).resolves.toMatchObject({ finished: true });
   });
 
   describe('close scope (real or rehearsal)', () => {

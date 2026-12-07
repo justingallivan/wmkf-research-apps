@@ -239,7 +239,7 @@ export function planCloseRows(rows, kind, scope) {
 
 const KIND_LABEL = { ordinary: 'Ordinary close', 'about-50': 'Close as the about-50 meeting' };
 
-function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal = false, resumeRun = null, openRun = null }) {
+function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal = false, resumeRun = null, openRuns = [] }) {
   const [phase, setPhase] = useState(resumeRun ? 'resume' : 'confirm');
   const [outcomes, setOutcomes] = useState([]);
   const [remaining, setRemaining] = useState(resumeRun ? resumeRun.remaining : null);
@@ -253,6 +253,8 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
   const [snapshot] = useState(() => rows);
   // Eligibility is the server's classification (row.closeScope), not the TEST badge.
   const plan = useMemo(() => planCloseRows(snapshot, kind, scope), [snapshot, kind, scope]);
+  // A new close replaces only an unfinished close in its own scope.
+  const replaces = openRuns.some((r) => r.scope === scope);
 
   const run = async () => {
     setPhase('running');
@@ -334,7 +336,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
               </label>
             ))}
           </fieldset>
-          {openRun && (
+          {replaces && (
             <p className="mt-2 text-sm text-amber-800">Starting this close replaces the unfinished close; its unprocessed proposals are left unchanged.</p>
           )}
           <p className="mt-3 text-sm font-semibold text-gray-900">
@@ -585,8 +587,10 @@ export default function TriageMeeting({ cycleCode }) {
             <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={setShowTestRequests} disabled={locked} />
           </span>
         )}
-        {isDriver && !closing && state.openRun && <button type="button" className={SECONDARY} disabled={locked}
-          onClick={() => setClosing({ resume: state.openRun })}>Resume the close</button>}
+        {isDriver && !closing && (state.openRuns || []).map((open) => (
+          <button key={open.runId} type="button" className={SECONDARY} disabled={locked}
+            onClick={() => setClosing({ resume: open })}>{open.scope === 'rehearsal' ? 'Resume the rehearsal' : 'Resume the close'}</button>
+        ))}
         {isDriver && !closing && <button type="button" className={PRIMARY} disabled={locked}
           onClick={() => setClosing({ resume: null })}>{showTestRequests && rehearsable ? 'Rehearse the close' : 'Close this meeting'}</button>}
       </div>
@@ -597,7 +601,7 @@ export default function TriageMeeting({ cycleCode }) {
         // All rows, not only the visible ones: the scope filter picks the list, and a hidden
         // row neither close may mark is still counted as left out.
         <CloseFlow rows={rows} cycleCode={cycleCode} reasonLabel={reasonLabel} isDriver={isDriver}
-          rehearsal={showTestRequests && rehearsable} resumeRun={closing.resume} openRun={state.openRun || null}
+          rehearsal={showTestRequests && rehearsable} resumeRun={closing.resume} openRuns={state.openRuns || []}
           onDone={(dismiss) => { if (dismiss) setClosing(false); load(); }} />
       )}
       <DragDropContext onDragStart={onDragStart} onDragEnd={onDragEnd}>

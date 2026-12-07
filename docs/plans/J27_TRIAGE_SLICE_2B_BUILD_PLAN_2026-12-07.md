@@ -395,7 +395,8 @@ Owner decisions made during the build (2026-12-07):
   lead PD recommendation, and names each one, as the final close does. Above the line
   by default is not a decision.
 - An interrupted close offers Resume, which continues exactly the confirmed list.
-  Starting a fresh close instead replaces the unfinished one: its unprocessed
+  Starting a fresh close instead replaces the unfinished one in the same scope (a
+  rehearsal never replaces a real close, nor the reverse): its unprocessed
   proposals are recorded as not processed, and nothing is written for them.
 
 Q1 now applies to the ordinary close too: a Scored proposal Below the line is never
@@ -420,6 +421,13 @@ Invariants (contract-reconcile, Mode B) and the tests that check them
 | About-50 refused while an Above proposal has no recommendation | `planClose`; `CloseFlow` button disabled | 409 naming 1001 |
 | Runs from #714 or superseded runs cannot be resumed | `resumeClose` | 409 |
 | Rollback cannot reach an older handler | `close-run` action name | `close-scoped-batch` → 400 |
+| A rehearsal never supersedes a real close, nor the reverse | supersede `WHERE scope = $5`; `readOpenRuns` per scope | real Postgres: the real run stays open after a rehearsal |
+| The close is bound to the lead PD's recommendation value (requirement 8) | `closeKey` | Save → Triage after the start, with the band pinned by a placement → skipped |
+| Recovery compares Other notes that were actually read | `meetingRequestQueryShape` selects `wmkf_denialnotes` | Dataverse fake returning only selected fields |
+
+The start, acquire, release, settle and supersede statements run against real Postgres
+in `tests/integration/triage-close.pg.test.js` (migrations 114–116, 121, 122; skipped
+unless `TEST_REQUEST_LEDGER_TEST_URL` names a loopback database).
 
 Release: migration 122 must be applied to Production before the merge (as with 121).
 The about-50 close writes Scored on real requests, and whether Scored triggers anything

@@ -343,9 +343,9 @@ test('the about-50 close is disabled while a proposal Above the line has no reco
 });
 
 test('an unfinished close is offered for Resume, which sends only its run id', async () => {
-  const openRun = { runId: 'run-7', kind: 'about-50', scope: 'real', remaining: 3, total: 5 };
+  const openRuns = [{ runId: 'run-7', kind: 'about-50', scope: 'real', remaining: 3, total: 5 }];
   requestEnvelope.mockImplementation(async (url, init) => (init?.method === 'POST'
-    ? ok({ success: true, runId: 'run-7', remaining: 0, finished: true, outcomes: [] }) : ok(state({ openRun }))));
+    ? ok({ success: true, runId: 'run-7', remaining: 0, finished: true, outcomes: [] }) : ok(state({ openRuns }))));
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
   fireEvent.click(screen.getByRole('button', { name: 'Resume the close' }));
@@ -355,8 +355,16 @@ test('an unfinished close is offered for Resume, which sends only its run id', a
   expect(screen.getByText(/^Closed\./)).toBeInTheDocument();
 });
 
-test('starting a fresh close while one is unfinished says it replaces it', async () => {
-  requestEnvelope.mockImplementation(async () => ok(state({ openRun: { runId: 'run-7', kind: 'ordinary', scope: 'real', remaining: 1, total: 2 } })));
+test('a fresh close says it replaces an unfinished close only in its own scope', async () => {
+  const rehearsalRun = { runId: 'run-8', kind: 'ordinary', scope: 'rehearsal', remaining: 1, total: 2 };
+  requestEnvelope.mockImplementation(async () => ok(state({ openRuns: [rehearsalRun] })));
+  const { unmount } = render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 2');
+  expect(screen.getByRole('button', { name: 'Resume the rehearsal' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  expect(screen.queryByText(/replaces the unfinished close/)).not.toBeInTheDocument();
+  unmount();
+  requestEnvelope.mockImplementation(async () => ok(state({ openRuns: [{ ...rehearsalRun, runId: 'run-7', scope: 'real' }] })));
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
   fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
