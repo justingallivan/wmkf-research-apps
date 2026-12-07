@@ -441,6 +441,18 @@ describe('the manifest close (slice 2b)', () => {
     expect(db.moveLog.map((m) => [m.requestId, m.fromBand])).toEqual([[id(1), 'above'], [id(2), 'below']]);
   });
 
+  test('an about-50 close returns its confirmed Scored outcomes when reason metadata is unavailable', async () => {
+    setup([request(1), request(2), request(3)], { [id(1)]: save, [id(2)]: save, [id(3)]: triage() });
+    getReasonMetadata.mockRejectedValueOnce(new Error('metadata unavailable'));
+    const out = await start({ kind: 'about-50', confirmed: [above(live[0]), above(live[1]), below(live[2])] });
+    expect(out).toMatchObject({
+      runId: expect.any(String), finished: false, remaining: 1,
+      stopped: 'Dataverse could not be read, so the close paused. Resume it from the meeting screen.',
+      outcomes: [id(1), id(2)].map(requestId => ({ requestId, target: 'scored', result: 'confirmed' })),
+    });
+    expect(items(out.runId)[2]).toMatchObject({ state: 'pending', attempts: 0 });
+  });
+
   test('about-50 close is refused while a proposal Above the line has no recommendation', async () => {
     setup([request(1), request(2)], { [id(2)]: triage() });
     await expect(start({ kind: 'about-50', confirmed: [above(live[0], false), below(live[1])] }))
@@ -597,7 +609,7 @@ describe('the manifest close (slice 2b)', () => {
     }
   });
 
-  test('an expired pre-PATCH lease stops without dispatch or release', async () => {
+  test('an expired pre-PATCH lease releases the undispatched first attempt', async () => {
     setup([request(1), request(2)], { [id(1)]: triage(), [id(2)]: triage() });
     resolvePhaseAdmission.mockImplementationOnce(async () => {
       [...db.items.values()][0].attempt_at -= LEASE_MS + 1;
@@ -606,7 +618,7 @@ describe('the manifest close (slice 2b)', () => {
     const out = await start({ confirmed: live.map((r) => below(r)) });
     expect(out).toMatchObject({ stopped: expect.stringMatching(/still closing/), remaining: 2 });
     expect(updateById).not.toHaveBeenCalled();
-    expect(items(out.runId)[0].state).toBe('attempting');
+    expect(items(out.runId)[0]).toMatchObject({ state: 'pending', attempts: 1, attempt_at: null });
     expect(items(out.runId)[1].attempts).toBe(0);
   });
 

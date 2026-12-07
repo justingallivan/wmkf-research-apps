@@ -522,6 +522,30 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
     expect(await takeOver()).toMatchObject({ id: PD });
   });
 
+  test.each(['resume', 'replace'])('a first attempt that lapses before PATCH can immediately %s', async action => {
+    await setup([request(1)], { [id(1)]: 'triage' });
+    resolvePhaseAdmission.mockImplementationOnce(async () => {
+      expect((await lapse(await openRun())).rowCount).toBe(1);
+      return true;
+    });
+    const paused = await start('ordinary');
+    expect(paused).toMatchObject({ finished: false, remaining: 1, stopped: expect.stringMatching(/still closing/) });
+    expect(await items(paused.runId)).toMatchObject([{ state: 'pending', attempts: 1 }]);
+    expect(updateById).not.toHaveBeenCalled();
+
+    if (action === 'resume') {
+      Object.assign(live[0], { wmkf_phaseistatus: 100000005, wmkf_declinereason: REASON });
+      expect(await resume(paused.runId)).toMatchObject({ finished: true, outcomes: [{ result: 'skipped' }] });
+      expect(await items(paused.runId)).toMatchObject([{ state: 'skipped', attempts: 2 }]);
+      expect(updateById).not.toHaveBeenCalled();
+    } else {
+      const replacement = await start('ordinary', 'real', paused.runId);
+      expect(replacement).toMatchObject({ finished: true, outcomes: [{ result: 'confirmed' }] });
+      expect((await mockPool.query('SELECT superseded_by FROM triage_close_runs WHERE run_id = $1', [paused.runId])).rows)
+        .toEqual([{ superseded_by: replacement.runId }]);
+    }
+  });
+
   test('move and take-over wait for a pre-PATCH refresh that commits after the old lease expires', async () => {
     await setup([request(1)], { [id(1)]: 'triage' });
     // Old lease is valid when refresh starts. Its replacement stays invisible to

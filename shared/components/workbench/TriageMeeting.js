@@ -257,43 +257,58 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
   // A new close replaces only an unfinished close in its own scope.
   const [replacesRunId] = useState(() => openRuns.find((r) => r.scope === scope)?.runId ?? null);
 
+  const runningRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
   const run = async () => {
-    setPhase('running');
-    setError(null);
-    let runId = resumeRun?.runId;
-    for (let i = 0; i < 200; i += 1) {
-      const body = runId
-        ? { action: 'close-run', cycleCode, runId }
-        : { action: 'close-run', cycleCode, kind, scope, replacesRunId, confirmed: plan.confirmed };
-      const envelope = await requestEnvelope(API, { method: 'POST', body })
-        .catch(() => ({ ok: false, error: { message: 'The close stopped. Resume it from the meeting screen.' } }));
-      if (!envelope.ok) {
-        setError(envelope.error?.message || 'The close stopped. Resume it from the meeting screen.');
-        setPhase('stopped');
-        onDone();
-        return;
+    if (runningRef.current || !mountedRef.current) return;
+    runningRef.current = true;
+    const fallbackMessage = 'The close stopped. Resume it from the meeting screen.';
+    try {
+      setPhase('running');
+      setError(null);
+      let runId = resumeRun?.runId;
+      for (let i = 0; i < 200; i += 1) {
+        const body = runId
+          ? { action: 'close-run', cycleCode, runId }
+          : { action: 'close-run', cycleCode, kind, scope, replacesRunId, confirmed: plan.confirmed };
+        const envelope = await requestEnvelope(API, { method: 'POST', body, fallbackMessage })
+          .catch(() => ({ ok: false, error: { message: fallbackMessage } }));
+        if (!mountedRef.current) return;
+        if (!envelope.ok) {
+          setError(envelope.error?.message || fallbackMessage);
+          setPhase('stopped');
+          onDone();
+          return;
+        }
+        const data = envelope.data;
+        runId = data.runId;
+        setOutcomes(data.outcomes || []);
+        setRemaining(data.remaining);
+        if (data.stopped) {
+          const number = data.uncertainNumber || (data.uncertain && (snapshot.find((r) => r.requestId === data.uncertain)?.requestNumber || data.uncertain));
+          setError(number ? `${data.stopped} Proposal: ${number}.` : data.stopped);
+          setPhase('stopped');
+          onDone();
+          return;
+        }
+        if (data.finished) {
+          setFinished(true);
+          setPhase('done');
+          onDone();
+          return;
+        }
       }
-      const data = envelope.data;
-      runId = data.runId;
-      setOutcomes(data.outcomes || []);
-      setRemaining(data.remaining);
-      if (data.stopped) {
-        const number = data.uncertainNumber || (data.uncertain && (snapshot.find((r) => r.requestId === data.uncertain)?.requestNumber || data.uncertain));
-        setError(number ? `${data.stopped} Proposal: ${number}.` : data.stopped);
-        setPhase('stopped');
-        onDone();
-        return;
-      }
-      if (data.finished) {
-        setFinished(true);
-        setPhase('done');
-        onDone();
-        return;
-      }
+      setError('The close did not finish. Resume it from the meeting screen.');
+      setPhase('stopped');
+      onDone();
+    } finally {
+      runningRef.current = false;
     }
-    setError('The close did not finish. Resume it from the meeting screen.');
-    setPhase('stopped');
-    onDone();
   };
 
   const failed = outcomes.filter((o) => o.result === 'failed');

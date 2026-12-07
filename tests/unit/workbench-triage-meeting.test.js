@@ -313,6 +313,25 @@ test('the close confirms, then resumes its run by id alone until it finishes', a
   expect(screen.getByText(/1009: Nope\./)).toBeInTheDocument();
 });
 
+test('two close clicks before render send one POST, and unmount stops the next batch', async () => {
+  let finishBatch;
+  requestEnvelope.mockImplementation(async (url, init) => init?.method === 'POST'
+    ? new Promise(resolve => { finishBatch = resolve; })
+    : ok(state()));
+  const panel = render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 2');
+  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  const confirm = screen.getByRole('button', { name: 'Close and mark Not Scored' });
+  act(() => {
+    confirm.click();
+    confirm.click();
+  });
+  expect(posts()).toHaveLength(1);
+  panel.unmount();
+  await act(async () => { finishBatch(ok({ runId: 'run-1', remaining: 1, finished: false, outcomes: [] })); });
+  expect(posts()).toHaveLength(1);
+});
+
 test('the about-50 close lists Scored and Not Scored groups and sends both', async () => {
   const rows = [row(1, { band: 'bubble' }), row(2, { band: 'below', reason: 682090001, closeKey: 'abababababababab' }),
     row(3, { closeKey: 'cdcdcdcdcdcdcdcd' }), row(4, { scored: true, closeKey: 'efefefefefefefef' }),
