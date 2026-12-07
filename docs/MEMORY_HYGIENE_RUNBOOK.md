@@ -79,8 +79,27 @@ built behavior. An audit's date is never evidence a claim is still current.
 
 Before any audit step:
 
-1. `/start` has run (or minimally: correct branch confirmed, memory-store and
-   skills symlinks verified, no unexplained dirty files).
+1. Run `/start` or perform the worktree preflight below before discovery.
+   - Inspect `git worktree list --porcelain` and resolve the requested base with
+     `git rev-parse`. If the owner supplied a SHA, verify it matches the base.
+     When both path and branch are absent, create them with
+     `git worktree add -b <branch> <path> <verified-base>`. For an existing
+     audit, verify its path, branch, and descent from that base. Preserve earlier
+     audit commits. Stop on conflicting ownership, a mismatched base, or
+     unexplained changes reported by `git status --short --branch`.
+   - From the audit worktree, verify that the tracked `AGENTS.md` resolves to
+     its `CLAUDE.md`. Create either missing local symlink as part of setup:
+     `.agents/skills` points to `../.claude/skills`, and the per-worktree Claude
+     memory link points to the absolute path of this worktree’s `.claude-memory`.
+     Obtain the memory link path with
+     `node -p "require('./scripts/check-agent-invariants').expectedMemoryPath(process.cwd())"`.
+     Create missing parent directories. If a path is occupied by a regular file,
+     directory, or misdirected link, stop and report the path and expected target.
+   - Run `npm run check:agent-invariants` to verify all three links. If the
+     fresh worktree lacks dependencies required by the audit gates, install the
+     locked dependencies there with `npm ci --ignore-scripts --no-audit --no-fund`.
+     Setup needs no application credentials. Honor any narrower owner-imposed
+     write boundary, including for the per-worktree link outside the checkout.
 2. **Read-only first.** The audit's discovery phase makes no edits. Fix passes
    are separate, explicit, and committed separately from feature work.
 3. `npm run check:memory-drift` and its compatibility alias
@@ -94,8 +113,15 @@ Before any audit step:
 5. Do not delete memory files during an audit. Demote (stale / closed /
    superseded) instead; deletion is a separate owner-approved cleanup with the
    destructive-carryover verification from `CLAUDE.md`.
-6. Time-box: routine audit ≈ 30–60 minutes; if it exceeds that or two commits,
-   check in per Universal Operating Rule 3.
+6. Budget about 30–60 minutes and up to two commits per routine audit. Use
+   the first for discovery evidence and the second for bounded fixes, final
+   report and metrics. An audit with no fixes can finish in one commit. A
+   committed stop report uses one slot. If discovery is already committed,
+   report the stop in chat and keep the dated report update pending for the
+   final commit. Resuming the audit carries forward the commits already used.
+   Before exceeding either limit, give the owner the elapsed time, commits used,
+   work remaining and extension needed. Queue the remainder if time or commits
+   run out without an agreed extension.
 
 ## 5. Audit triggers and cadence
 
@@ -153,7 +179,8 @@ Then:
 1. **Classify every health finding** (see §9). Every flagged file gets a
    written disposition in the audit note: `real-defect` (stale/false claim —
    fix in the fix pass), `hygiene-debt` (missing heading/metadata, oversize —
-   fix cheaply or schedule), or `accepted` (with a one-line reason). Silencing
+   fix cheaply or schedule), or `accepted` (with a one-line reason). Record a
+   finding paused under §14 as pending until evidence supports a disposition. Silencing
    a finding by inserting checker keywords without substantive repair is
    forbidden (this is the standing invariant from the 2026-07-27 sweep).
 2. **Read the router end-to-end** (it is small) and flag every line carrying a
@@ -328,20 +355,31 @@ requires the same evidence bar as an audit `AGREE`.
 
 ## 14. Stop and escalation conditions
 
-Stop the audit and report (do not push through) when:
+**Pause one finding** when the missing evidence or decision affects an identifiable
+claim and the other findings can be assessed independently. Examples include an
+Atlas/source disagreement about one field, a claim that needs an unauthorized
+live probe, or a proposed change outside the audit’s file scope. Record the
+claim as pending, the conflicting sources or missing evidence, the exact owner-run
+probe or decision needed, and which edits depend on it. Mark unverified state
+`UNKNOWN`. Leave those edits pending and continue independent discovery, fixes
+and verification. For example, an unavailable field-history query can leave prior
+writes unknown while the auditor fixes an unrelated recall rule.
 
-- a memory claim, if true, makes planned work destructive — apply CLAUDE.md
-  rule 2 verification before anything else;
-- two authoritative surfaces contradict each other (e.g. Atlas vs source) —
-  that is a truth problem, not a memory-formatting problem; resolve via
-  `/sweep` with the live source winning, or escalate to the owner;
-- resolving a finding requires a live probe you are not authorized to run —
-  record `UNKNOWN` + the exact probe command for the owner;
-- the fix pass wants to touch checkers, hooks, thresholds, or instruction
-  files — those are owner-decision changes, proposed in the report;
-- the routine time-box is exhausted — queue the remainder as deep-audit scope;
-- any relevant gate goes red for a cause you did not introduce — surface it as
-  P0 per repository policy rather than working around it.
+**Stop the whole audit** when any of these conditions applies:
+
+- A claim could make planned work destructive. Apply CLAUDE.md rule 2 before
+  taking further action.
+- The contradiction undermines shared evidence, the audit’s scope or the safety
+  of the remaining work, or you cannot determine which findings depend on it.
+- Worktree ownership or isolation is uncertain, or a relevant gate fails for an
+  unexplained or pre-existing reason. Report the gate failure as P0. Fix and
+  rerun failures introduced by your audit before declaring completion.
+- The §4.6 time or commit budget is exhausted, or the owner explicitly requires
+  a whole-audit stop.
+
+Report the stopping condition, affected work and what would permit resumption.
+Follow §4.6 for stop-report commits. Keep proposals for checker, hook, threshold
+and instruction changes in the report unless the owner authorizes those edits.
 
 ## 15. Sequential gate and self-test order
 
@@ -371,7 +409,8 @@ A **routine audit** is complete when:
 
 - the three §6.A commands were run and their outputs recorded;
 - every flagged file has a written disposition (denominator printed: "N
-  flagged / N dispositioned");
+  flagged / N dispositioned"). Show pending findings separately. If any remain
+  pending at handoff, use `AUDIT INCOMPLETE` for the full scope;
 - the router is < 8,192 B after the pass (or the diet is an explicitly queued
   deep-audit item with a reason);
 - the §18 metrics row is appended;
@@ -407,7 +446,8 @@ Repo baseline: <branch> @ <sha>
 ## Findings         (| file/claim | classification | evidence | disposition |)
 ## Falsification    (per conclusion: the disconfirming query and its result)
 ## Fixes applied    (commits; before/after metrics)
-## Unknowns & owner decisions   (UNKNOWN + named probe; proposals, not edits)
+## Unknowns & owner decisions   (pending findings, dependent edits, exact probe or decision)
+## Stops and resumption         (if applicable: finding or whole audit, trigger, commits used, remaining budget)
 ## Metrics row      (appended to docs/MEMORY_HYGIENE_RUNBOOK.md §18)
 ## Verdict          (RECONCILED | RECONCILED WITH EXPLICIT UNKNOWNS |
                      CLAIM NOT RECONCILED | AUDIT INCOMPLETE — bounded to scope)
