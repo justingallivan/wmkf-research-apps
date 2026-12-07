@@ -17,9 +17,9 @@ const API = '/api/workbench/triage-meeting';
 const POLL_MS = 5000;
 const FULL_REFRESH_MS = 60000;
 export const BANDS = [
-  { key: 'above', label: 'Above the line' },
-  { key: 'bubble', label: 'Bubble' },
-  { key: 'below', label: 'Below the line' },
+  { key: 'above', label: 'Above the line', hint: 'Staying in. Closing the meeting leaves these as they are.' },
+  { key: 'bubble', label: 'Bubble', hint: 'Not decided yet. Discuss each one and move it up or down; any left here stay for the next meeting.' },
+  { key: 'below', label: 'Below the line', hint: 'Marked Not Scored, with the triage reason, when the meeting closes.' },
 ];
 const OTHER_REASON = 682090007;
 
@@ -473,7 +473,7 @@ export default function TriageMeeting({ cycleCode }) {
         <p className="text-sm text-gray-800">
           {state.driver ? <>Driving: <span className="font-semibold">{state.driver.name || 'Unknown'}</span>{isDriver ? ' (you)' : ''}</> : 'No one is driving.'}
         </p>
-        {!isDriver && !state.readOnly && <button type="button" className={SECONDARY} disabled={busy} onClick={() => post({ action: 'take-over' })}>Take over</button>}
+        {!isDriver && !state.readOnly && <button type="button" className={SECONDARY} disabled={busy} onClick={() => post({ action: 'take-over' })}>{state.driver ? 'Take over' : 'Start driving'}</button>}
         {state.readOnly && <p className="text-sm text-gray-600">Read-only preview.</p>}
         <label className="ml-auto flex items-center gap-2 text-sm text-gray-700">
           Group by
@@ -520,6 +520,7 @@ export default function TriageMeeting({ cycleCode }) {
                 )}
                 {band.label} <span className="tabular-nums text-gray-600">({ordinary})</span>
               </h2>
+              <p className="mt-0.5 text-sm text-gray-600">{band.hint}</p>
               <Breakdown rows={bandRows} />
             </header>
             {collapsed && isDriver && (

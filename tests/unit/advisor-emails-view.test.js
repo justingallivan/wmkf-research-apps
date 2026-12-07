@@ -51,7 +51,7 @@ describe('AdvisorEmails list', () => {
 
   test.each([
     [{ actorIsCso: false }, 'Only the CSO sends these emails.'],
-    [{ actorIsCso: false, csoAssigned: false }, 'Assign the CSO in Staffing.'],
+    [{ actorIsCso: false, csoAssigned: false }, 'Assign the CSO in Admin → People → Staffing.'],
   ])('a non-CSO sees why they cannot send (%o)', async (extra, text) => {
     routeFetch(overview(extra));
     render(<AdvisorEmails cycle="J27" />);
@@ -287,4 +287,18 @@ describe('Can’t send yet', () => {
     render(<AdvisorEmails cycle="J27" />);
     expect(await screen.findByText('No proposals in June 2027 have an advisor ticked.')).toBeInTheDocument();
   });
+});
+
+test('the advisor summary line never starts with a separator', async () => {
+  window.localStorage.setItem('wmkf.showTestRequests', '1');
+  routeFetch(overview({ advisors: [advisor({ proposals: [proposal('t', { kind: 'test', isTestRequest: true, status: 'sent', sentAt: '2026-12-02T00:00:00Z' })],
+    ordinary: kindState(), test: kindState({ total: 1, newCount: 0, lastSentAt: '2026-12-02T00:00:00Z' }) })] }));
+  render(<AdvisorEmails cycle="J27" />);
+  expect(await screen.findByText(/^0 new test · last test sent Dec \d, 2026$/)).toBeInTheDocument();
+});
+
+test('a proposal link opens in a new tab, so an open email is never lost', async () => {
+  routeFetch(overview());
+  render(<AdvisorEmails cycle="J27" />);
+  expect(await screen.findByRole('link', { name: '10a' })).toHaveAttribute('target', '_blank');
 });

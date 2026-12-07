@@ -9,7 +9,8 @@
  * advisor's recommended proposals and sends them by email from here. The page
  * remembers the last cycle in this browser. On Board lists, a `test` list
  * holds Factory test requests only and always belongs to the signed-in staff
- * member; the Advisors tab has no test switch (test proposals are labelled). Every mutation is re-checked by the server; this
+ * member. The Advisors tab hides test requests by default behind the shared
+ * "N test requests hidden" link (AdvisorEmails.js). Every mutation is re-checked by the server; this
  * page only mirrors those rules.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';

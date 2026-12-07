@@ -66,6 +66,8 @@ test('choosing request number order drops the group headings', async () => {
 test('bands show counts; Above the line starts collapsed', async () => {
   render(<TriageMeeting cycleCode="J27" />);
   expect(await screen.findByRole('heading', { name: /Bubble \(1\)/ })).toBeInTheDocument();
+  expect(screen.getByText(/Not decided yet\./)).toBeInTheDocument();
+  expect(screen.getByText('Marked Not Scored, with the triage reason, when the meeting closes.')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: /Above the line \(1\)/ })).toBeInTheDocument();
   expect(screen.queryByText('Proposal 3')).not.toBeInTheDocument();
   expect(screen.getByText('Proposal 1')).toBeInTheDocument();
@@ -79,6 +81,14 @@ test('a non-driver sees no move controls and can take over', async () => {
   expect(screen.queryByLabelText(/Move 1001/)).not.toBeInTheDocument();
   expect(document.querySelector('[data-drag-id]')).toBeNull();
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Take over' })); });
+  expect(posts()).toEqual([{ cycleCode: 'J27', action: 'take-over' }]);
+});
+
+test('with no driver the button starts driving', async () => {
+  requestEnvelope.mockImplementation(async (url, init) => (init?.method === 'POST' ? ok({ success: true }) : ok(state({ isDriver: false, driver: null }))));
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('No one is driving.');
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Start driving' })); });
   expect(posts()).toEqual([{ cycleCode: 'J27', action: 'take-over' }]);
 });
 
