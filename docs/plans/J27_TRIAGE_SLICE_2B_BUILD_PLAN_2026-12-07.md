@@ -92,8 +92,10 @@ nothing there is built. Gates found [VERIFIED via source, 2026-12-07]:
    read by `j27-read-model-inputs.js:153` and `[requestId].js:613`.
    [VERIFIED via `grep -rn` of the four helper names over lib, pages, shared,
    2026-12-07.]
-5. Whether migration 096 (`j27_integrity_jobs`) is applied to the Production app
-   database is [UNKNOWN]. It needs an owner-run check.
+5. Migration 096 (`j27_integrity_jobs`) is applied to the Production app database
+   [VERIFIED via owner-run read of `schema_migrations` and `to_regclass`,
+   2026-12-07: `096_j27_integrity_jobs.sql` applied 2026-11-14T00:10:54Z, and the
+   table exists].
 6. Paid provider calls: about 25 screens at one close, plus rehearsals. The 11-18 plan
    says screening turns on in Production only after the owner authorizes this.
 
@@ -124,7 +126,7 @@ What 2b builds for this:
 proposal must be Scored before it can get Chairs Yes; the alternative replaces the
 default, and how such a proposal becomes Scored is still open. Q4 default accepted.
 Q6 default accepted. Q8 yes: screening may be turned on in Production for the final
-close; the migration 096 check is still to run. Q10: the owner does not know; it
+close; migration 096 was confirmed applied the same day (section 2, gate 5). Q10: the owner does not know; it
 stays [UNKNOWN], and the owner will ask Connor. Q11 yes: the sandbox probe may run.
 After explanations (same day): Q3 (b), the driver re-runs "Close as the about-50
 meeting" to Score such proposals, and the final close refuses while any proposal Above
@@ -176,6 +178,11 @@ except Q10.
   outside the app. Nothing on record says the same for Scored, Chairs Yes or Chairs
   No on a real request (a Dynamics rule, Power Automate flow or email). Does any of
   them trigger something?
+  Partial evidence, sandbox only: sandbox workflow definitions draft emails at
+  Invited and Not Invited, and saving Recommended Invite / Do Not Invite on two
+  sandbox test requests created no emails
+  (`docs/atlas/postgres-j27-integrity-jobs.md`, last section). Production flows are
+  not checked; the owner is asking Connor (2026-12-07).
 - **Q11. Sandbox probe (owner OK needed).** Section 4's probe is a sandbox write.
 
 ## 4. Decision 3: reason with Chairs No

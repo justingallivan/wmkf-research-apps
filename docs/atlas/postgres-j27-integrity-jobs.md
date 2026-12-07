@@ -1,8 +1,10 @@
 # J27 automatic Integrity Screen jobs
 
-**[BRANCH-BUILT]** Migration 096 defines `j27_integrity_jobs`. The rehearsal is
-off by default and has no Production admission. No live migration or screening
-is implied by the source.
+**[BRANCH-BUILT]** Migration 096 defines `j27_integrity_jobs`. It is applied to the
+Production app database [VERIFIED via owner-run `schema_migrations` read,
+2026-12-07: applied 2026-11-14]. The rehearsal is off by default and screening has no
+Production admission; no live screening is implied by the source. Planned Production
+use: `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md` (section 2).
 
 ## Write and read paths
 

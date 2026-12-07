@@ -52,8 +52,8 @@ Production branches from the Nov 13 release. The rest:
   screen queue and eligibility check accept only sandbox Factory runs and query the app's
   Postgres. Production Factory runs are recorded in the separate ledger
   (`TEST_REQUEST_LEDGER_URL`, per `docs/CREDENTIALS_RUNBOOK.md`).
-- [ASSUMED unknown] Migration 096 (`j27_integrity_jobs`) is in the manifest; whether it is
-  applied to the Production app database has not been checked.
+- [VERIFIED via owner-run `schema_migrations` read, 2026-12-07] Migration 096
+  (`j27_integrity_jobs`) is applied to the Production app database (2026-11-14).
 
 ## Stages
 
@@ -82,7 +82,7 @@ Production branches from the Nov 13 release. The rest:
 
 ### Stage 3: automatic Integrity Screen in Production
 
-- Confirm migration 096 on the Production app database (owner-run).
+- Migration 096 on the Production app database: confirmed 2026-12-07 (owner-run).
 - Make the queue and eligibility check accept Production requests: real J27 requests
   recommended Invite, and Production Factory test requests.
 - Turn on `AUTOMATIC_INTEGRITY_SCREENING=on` in Production only after the owner authorizes
