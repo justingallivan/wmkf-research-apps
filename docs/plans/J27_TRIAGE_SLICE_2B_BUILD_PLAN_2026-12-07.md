@@ -79,9 +79,19 @@ nothing there is built. Gates found [VERIFIED via source, 2026-12-07]:
    Preview rehearsal ids (`scoring-service.js:63-77`).
 3. The integrity worker re-checks eligibility the same way: sandbox Factory runs only
    (`j27-integrity-jobs.js:109-124`, via `isJ27SandboxFactoryRequest`, `:18-26`).
-4. `j27IntegrityTarget()` returns null unless `AUTOMATIC_INTEGRITY_SCREENING=on` or
-   the Preview simulation applies (`j27-integrity-readiness.js:27-31`). The save then
-   writes Chairs Yes **with no screen and no error** (`scoring-service.js:79-99`).
+4. `j27IntegrityTarget()` returns null unless `j27ChairsRecommendationEnabled()` holds
+   **and** `AUTOMATIC_INTEGRITY_SCREENING=on` (or the Preview simulation applies)
+   (`j27-integrity-readiness.js:27-31`). Because of gate 1 it is null in Production
+   even with screening on. When it is null, the save writes Chairs Yes **with no
+   screen and no error** (`scoring-service.js:79-99`). Its callers are each a gate:
+   the save (`scoring-service.js:81`), the worker (`j27-integrity-worker.js:12, 46`:
+   a job whose target no longer matches is dropped as done), the request read model
+   (`j27-read-model-inputs.js:107`, integrity states), the PD alerts and job reads
+   (`j27-integrity-jobs.js:234, 247`), and the page flags (`pages/workbench.js:17`,
+   `pages/workbench/[requestId].js:616`). `j27ChairsRecommendationEnabled()` is also
+   read by `j27-read-model-inputs.js:153` and `[requestId].js:613`.
+   [VERIFIED via `grep -rn` of the four helper names over lib, pages, shared,
+   2026-12-07.]
 5. Whether migration 096 (`j27_integrity_jobs`) is applied to the Production app
    database is [UNKNOWN]. It needs an owner-run check.
 6. Paid provider calls: about 25 screens at one close, plus rehearsals. The 11-18 plan
@@ -94,12 +104,18 @@ What 2b builds for this:
   admission re-read per write, `triage-meeting-service.js:524`), not by
   `j27ChairsRecommendationEnabled()`. The per-request Chairs editor keeps its current
   gate (**Q5**).
-- Worker eligibility (gate 3) accepts a real J27 request in Chairs Yes. Hidden test
-  requests are never listed for Close (slice 2a plan, "Tests and checks"), so a
-  Production close writes only the rows it lists. Rehearsal: section 6.
-- **Fail closed on gate 4**: the final close refuses to write any Chairs Yes while
-  `j27IntegrityTarget()` is null, and says why. Decision 4 says a Yes starts a screen,
-  so a silent Yes without one is not acceptable.
+- Worker eligibility (gate 3) accepts a real J27 request in Chairs Yes. Close scope
+  (real proposals only, or a test-only rehearsal): section 6.
+- **A Production-capable screening target.** `j27IntegrityTarget()` stops depending
+  on `j27ChairsRecommendationEnabled()`. Instead it needs the rationale field ready
+  (`rationaleFieldReady()`, which already covers Production,
+  `lib/utils/workbench-field-readiness.js:43-44`) and `AUTOMATIC_INTEGRITY_SCREENING=on`
+  (or the simulation). Every caller listed in gate 4 follows it, so the worker runs
+  in Production and PDs see the results and alerts. The per-request editor stays on
+  `j27ChairsRecommendationEnabled()` (Q5).
+- **Fail closed**: the final close refuses to write any Chairs Yes while that target
+  is null, and says why. Decision 4 says a Yes starts a screen, so a silent Yes
+  without one is not acceptable.
 - Out of scope: stage 2 of the 11-18 plan (the test-request shortcut to Invited).
 
 ## 3. Owner questions (each with a recommended default)
@@ -116,9 +132,12 @@ What 2b builds for this:
 - **Q3. A proposal Above the line at the final close that is not Scored** (a Bubble
   proposal moved up after the about-50 close). The app's Chairs editor needs Scored
   first (`isChairsRecommendationEditable`, `shared/config/j27Scoring.js:14-16`).
-  *Default:* write Chairs Yes directly. Readers already treat a Chairs status as past
-  Scoring: `deriveRecorded` returns `inferred-scored`, and the proposal-list snapshot
-  accepts it (`isScoredRow`, `lib/services/proposal-lists/list-snapshot-service.js:108-111`).
+  *Default:* write Chairs Yes directly, if the sandbox probe (section 4) shows Dynamics
+  accepts it from an unset status. The app's own derivation treats a Chairs status as
+  past Scoring (`deriveRecorded` returns `inferred-scored`, `j27-read-model.js:119-122`),
+  and so does the proposal-list snapshot (`isScoredRow`,
+  `lib/services/proposal-lists/list-snapshot-service.js:108-111`); other readers are
+  in section 7.
   *Alternative:* refuse the close until a superuser Scores it.
 - **Q4. A proposal Below the line at the final close that is not Scored.** *Default:*
   Not Scored with its reason (it never reached the 50). *Alternative:* Chairs No.
@@ -126,9 +145,11 @@ What 2b builds for this:
   superuser set Chairs Yes / No on one request (`scoring-service.js:52-53`).
   *Default:* keep that editor closed in Production. Only the final close writes
   Chairs status in 2b.
-- **Q6. Hidden test requests and the final-close rules.** *Default:* the empty-Bubble
-  and every-proposal-recommended checks count only the rows the close lists. That
-  follows the screen's test-request switch, as Close does today.
+- **Q6. Test requests and the close.** Today, showing test requests lists real rows
+  too, and Close takes every row Below the line (section 6). *Default:* a real close
+  never lists test requests, and a rehearsal close lists only test requests; the
+  server enforces both. The final-close rules (empty Bubble, every proposal
+  recommended) are checked within the close's own scope.
 - **Q7. Editing a reason after the close.** The Not Scored reason editor saves only on
   Not Scored proposals (`not-scored-reason-service.js:46`). So a Chairs No reason
   (decision 3) cannot be corrected in the app. *Default:* keep Not Scored reason
@@ -136,11 +157,18 @@ What 2b builds for this:
 - **Q8. Screening authorization (owner only).** Turn on
   `AUTOMATIC_INTEGRITY_SCREENING=on` in Production for the final close (about 25 paid
   screens), and confirm migration 096 on Production. This plan turns nothing on.
-- **Q9. Superuser Scored / Not Scored server path.** The form loses the select
-  (decision 2). *Default:* remove the server path in the same build; mistakes are
-  fixed in Dynamics.
-- Carried open: the decline-reason probe (section 4) is a sandbox write and needs the
-  owner's OK.
+- **Q9. Undoing a mistaken close.** The form loses the superuser select (decision 2),
+  which is today's only in-app way to change Scored / Not Scored. A wrong close kind
+  (about-50 pressed instead of ordinary) would set Scored on every proposal Above the
+  line. *Default:* the close log lists each proposal the run wrote. A superuser
+  reverses them in Dynamics, and the server path for the select is removed in the
+  same build. *Alternative:* keep a superuser-only "Reverse this close" that restores
+  the prior status per proposal from the log.
+- **Q10. Effects outside the app [UNKNOWN].** D83 (18d) says Not Scored triggers nothing
+  outside the app. Nothing on record says the same for Scored, Chairs Yes or Chairs
+  No on a real request (a Dynamics rule, Power Automate flow or email). Does any of
+  them trigger something?
+- **Q11. Sandbox probe (owner OK needed).** Section 4's probe is a sandbox write.
 
 ## 4. Decision 3: reason with Chairs No
 
@@ -148,7 +176,8 @@ Write `wmkf_declinereason` (and `wmkf_denialnotes` for Other) in the same PATCH 
 `wmkf_phaseistatus` = Chairs No (707510006, `shared/config/j27Scoring.js:8`). Whether
 Dynamics keeps that combination is [UNKNOWN]: a business rule or plug-in may clear or
 reject the reason. Probe, with the owner's OK: write the combination on a sandbox
-Factory request and read it back, before building this branch of the close.
+Factory request and read it back, before building this branch of the close. The same
+probe also writes Chairs Yes straight from an unset status (Q3).
 
 *Fallback if Dynamics refuses or clears it:* write Chairs No alone and keep the reason
 in the close log (`triage_moves.reason` / `notes`, already stored per attempt).
@@ -178,6 +207,9 @@ Ask the owner whether that is enough.
   Chairs Yes whose screen is unconfirmed and dispatches it again. The job is keyed on
   (target_host, request_id) with the expected ETag (`j27-integrity-jobs.js:28-54`).
   How a re-dispatch matches the post-write ETag is open for contract-reconcile.
+  `queueJ27IntegrityScreen` needs the driver's `profileId`. The meeting route passes
+  only `actor` and `actorName` today (`pages/api/workbench/triage-meeting.js:67`), so
+  it adds `access.profileId`.
 - Batch size: smaller than 20 for the final close if workflow starts make a batch
   slow; measure during rehearsal.
 - Storage: a new migration (number reconciled at allocation; the highest today is
@@ -232,24 +264,40 @@ lines 104-110) with one read-only line:
 - Unit tests for each cell of section 1, the final-close refusals, kind binding,
   fail-closed screening, re-run and re-dispatch, and the read-only line.
 - All startup gates; new API route matrix and Atlas rows.
-- Rehearsal on Production test requests (shown with the test-request switch), about-50
-  close first. A final close on a test request needs worker eligibility for
-  Production Factory requests (ledger read, 11-18 plan stage 1) or a Preview
-  simulation. **Ask** which.
+- **Close scope (blocks rehearsal).** Showing test requests on the meeting screen
+  lists real rows as well as test rows (`visibleRows`,
+  `shared/components/workbench/TriageMeeting.js:394`). The close panel freezes every
+  row Below the line (`:219`), and the server closes whatever the confirmed list
+  names. A rehearsal about-50 close would therefore mark every real proposal Above
+  the line Scored; Above is the default band. 2b adds a server-enforced scope per run
+  (Q6): a real close refuses test requests, and a rehearsal close refuses anything
+  that is not a test request.
+- **The same hazard applies to slice 2a now** [VERIFIED via the same lines]: since
+  real proposals started arriving on 2026-12-07, a 2a "rehearsal" close with test
+  requests shown would mark real proposals Below the line Not Scored. Until 2b ships,
+  do not rehearse the close in Production.
+- Rehearsal, once scoped: the about-50 close first, on Production test requests. A
+  final close on a test request needs worker eligibility for Production Factory
+  requests (ledger read, 11-18 plan stage 1) or a Preview simulation. **Ask** which.
 - Tier 2 (`docs/CAMPAIGN_RELEASE_AND_DATAVERSE_TEST_STRATEGY.md`): build branch, Codex
   branch review, owner go before deploy.
 
 ## 7. Readers of the statuses, and documents affected
 
-Readers of the Scored and Chairs statuses, by
-`grep -rlE "SCORING_STATUS|CHAIRS_RECOMMENDATION_STATUS|isChairsRecommendationEditable|hasChairsRecommendation|100000004|707510005|707510006" lib pages shared`
-(2026-12-07): 20 files. The J27 ones: `assessment-service.js`, `scoring-service.js`,
-`triage-meeting-service.js`, `not-scored-reason-service.js`, `j27-integrity-jobs.js`,
-`j27-read-model.js`, `pages/workbench/[requestId].js`, `J27Overview.js`,
-`ScoringCard.js`, `j27Scoring.js`. The proposal-list snapshot reads the statuses
-through `deriveRecorded` (`list-snapshot-service.js:108-111`). The other ten hits
-match the numeric literals in unrelated option sets and were not checked one by one
-[ASSUMED unrelated].
+Readers of the Phase I status, by
+`grep -rlE "wmkf_phaseistatus|deriveRecorded|phaseIStatus" lib pages shared --include=*.js`
+(2026-12-07: 24 files). Reviewed for 2b:
+`assessment-service.js`, `scoring-service.js`, `triage-meeting-service.js`,
+`not-scored-reason-service.js`, `triage-recommendation-service.js`,
+`j27-integrity-jobs.js`, `j27-read-model.js`, `j27-read-model-inputs.js`,
+`list-snapshot-service.js`, `pages/workbench/[requestId].js`, `ScoringCard.js`,
+`J27Overview.js`, and `invitation-chairs-hold.js` (its header: needs Invited, not Chairs Yes, so 2b
+does not release invitations). Not reviewed: `list-link-service.js`,
+`resolve-request-service.js`, the Factory files (`status-change-runner.js`,
+`status-transitions.js`, `readiness-finalizer.js`, `run-ledger.js`,
+`testRequestFactory.js`), and the generic Dataverse files (`get-entity.js`,
+`intake-fields.js`, `constants.js`, `dynamics-explorer.js`). Contract-reconcile
+reads `list-link-service.js` and `resolve-request-service.js` before code.
 
 Documents to reconcile when built: the slice 2a plan (Slice 2b section), the 11-18
 Chairs plan (stages 1 and 3), the rollout plan's environment table, D83, the Postgres

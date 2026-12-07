@@ -199,6 +199,12 @@ The choice is remembered in the browser and shared with the Workbench J27
 lists. Hidden rows are not listed for Close, so Close never marks them; the
 switch is frozen while a move saves, a reason is open or Close is open.
 
+**Do not rehearse Close in Production now** (Session 716, 2026-12-07): showing test
+requests lists real rows too (`TriageMeeting.js:394`), and Close takes every row
+Below the line (`:219`). Since real proposals arrived on 2026-12-07, a rehearsal close
+would mark real proposals Not Scored. The slice 2b build plan adds a test-only
+rehearsal scope.
+
 ## Slice 2b (before the about-50 meeting)
 
 About-50 close (Above the line → Scored); about-25 close (Chairs
