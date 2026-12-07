@@ -325,7 +325,9 @@ lines 104-110) with one read-only line:
   do not rehearse the close in Production.
 - Rehearsal, once scoped: the about-50 close first, on Production test requests. A
   final close on a test request needs worker eligibility for Production Factory
-  requests (ledger read, 11-18 plan stage 1) or a Preview simulation. **Ask** which.
+  requests (ledger read, 11-18 plan stage 1) or a Preview simulation. **Decided
+  (owner, 2026-12-07): Production test requests.** Worker eligibility adds the
+  Production Factory ledger check, and each test Yes runs a real paid screen.
 - Tier 2 (`docs/CAMPAIGN_RELEASE_AND_DATAVERSE_TEST_STRATEGY.md`): build branch, Codex
   branch review, owner go before deploy.
 
@@ -357,6 +359,25 @@ Documents to reconcile when built:
   `docs/atlas/postgres-j27-integrity-jobs.md`;
 - the `/api/workbench/triage-meeting` row of the API route security matrix (the close
   kinds and the Chairs writes).
+
+## 8a. Build order (owner, 2026-12-07)
+
+Storage: a new close-run table and a per-proposal item table (unique per run and
+request) hold the manifest and every outcome (section 8, items 1, 7 and 10).
+`triage_moves` and the deployed 2a close are left as they are, and the migration is
+additive only.
+
+1. **Close scope on the existing 2a close**: real only or test only, enforced by the
+   server, including `storeSurvivors`. Unclassifiable rows fail closed. **Ships to
+   Production on its own, ahead of the rest** (owner), so the 2a close can be
+   rehearsed safely before January.
+2. Close engine on the new tables: the ordinary close ported, then the about-50 close.
+3. Integrity for real requests: target helper, worker eligibility (real requests
+   and Production Factory test requests), alerts, atomic reservation.
+4. The final close, joining 2 and 3.
+5. Retire both Scored / Not Scored writers, add the PD line and the Chairs No reason
+   save. These must not reach Production before the about-50 close.
+6. Rationale needed.
 
 ## 8. Codex plan review (Session 716): build requirements
 
