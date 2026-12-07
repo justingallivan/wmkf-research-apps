@@ -49,6 +49,7 @@ test('helpers count ordinary rows only and group by name', () => {
 test('request number order is one unnamed list, numerically sorted', () => {
   const rows = [row(3, { requestNumber: '1003100' }), row(1, { requestNumber: '999', primaryField: 'Physics' }), row(2, { requestNumber: '1003020' })];
   expect(groupRows(rows, 'requestNumber')).toEqual([['', [rows[1], rows[2], rows[0]]]]);
+  expect(groupRows([], 'requestNumber')).toEqual([]);
 });
 
 test('choosing request number order drops the group headings', async () => {
@@ -362,4 +363,54 @@ test('a take-over during the close keeps its results on the former driver\'s scr
   expect(await screen.findByText(/Other Person/)).toBeInTheDocument();
   expect(screen.getByText(/1 marked Not Scored/)).toBeInTheDocument();
   expect(screen.getByRole('alert')).toHaveTextContent('took over');
+});
+
+describe('test requests', () => {
+  const TEST = row(7, { band: 'below', isTestRequest: true, countsAsOrdinary: false, closeKey: 'test-close-key' });
+  const withTest = () => state({ rows: [...state().rows, TEST] });
+  beforeEach(() => {
+    window.localStorage.clear();
+    requestEnvelope.mockImplementation(async (url, init) => (init?.method === 'POST'
+      ? ok({ success: true, runId: 'r', remaining: 0, results: [] }) : ok(withTest())));
+  });
+
+  test('are hidden by default and left out of the close', async () => {
+    render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 2');
+    expect(screen.queryByText('Proposal 7')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Below the line \(1\)/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+    expect(posts()[0].confirmed).toEqual([{ requestId: 'id-2', key: state().rows[1].closeKey }]);
+  });
+
+  test('Show puts them back, is remembered, and is frozen while closing', async () => {
+    const { unmount } = render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 2');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show test requests (1)' }));
+    expect(screen.getByText('Proposal 7')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+    expect(screen.getByRole('checkbox', { name: 'Show test requests (1)' })).toBeDisabled();
+    unmount();
+    render(<TriageMeeting cycleCode="J27" />);
+    expect(await screen.findByText('Proposal 7')).toBeInTheDocument();
+  });
+
+  test('a band emptied by hiding has one drop target, in request number order too', async () => {
+    requestEnvelope.mockImplementation(async () => ok(state({ rows: [row(1, { band: 'bubble' }), TEST] })));
+    render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 1');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Group by' }), { target: { value: 'requestNumber' } });
+    expect(document.querySelectorAll('[data-droppable-id="below|"]')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show test requests (1)' }));
+    expect(document.querySelectorAll('[data-droppable-id="below|"]')).toHaveLength(1);
+    expect(screen.getByText('Proposal 7')).toBeInTheDocument();
+  });
+
+  test('no switch when the cycle has no test requests', async () => {
+    requestEnvelope.mockImplementation(async () => ok(state()));
+    render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 2');
+    expect(screen.queryByRole('checkbox', { name: /Show test requests/ })).not.toBeInTheDocument();
+  });
 });

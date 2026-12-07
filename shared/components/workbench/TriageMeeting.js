@@ -10,6 +10,7 @@ import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { ChevronDown, ChevronRight, GripVertical } from 'lucide-react';
 import TestRequestBadge from '../TestRequestBadge';
 import { requestEnvelope } from '../../utils/api-request';
+import { isTestRequestRow, useShowTestRequests } from '../../utils/useShowTestRequests';
 
 const API = '/api/workbench/triage-meeting';
 const POLL_MS = 5000;
@@ -41,7 +42,9 @@ export function breakdown(rows, key) {
  * unnamed group in request number order.
  */
 export function groupRows(rows, key) {
+  // An empty band gets no group: its own empty drop target is the only one with that id.
   if (key === 'requestNumber') {
+    if (rows.length === 0) return [];
     return [['', [...rows].sort((a, b) => String(a.requestNumber || '').localeCompare(String(b.requestNumber || ''), undefined, { numeric: true }))]];
   }
   const groups = new Map();
@@ -383,7 +386,12 @@ export default function TriageMeeting({ cycleCode }) {
 
   const reasonLabel = useCallback((value) => state?.reasons.find((r) => r.value === value)?.label || 'Reason not set', [state]);
   const rows = useMemo(() => state?.rows || [], [state]);
-  const shown = useMemo(() => rows.map((r) => (pending[r.requestId] ? { ...r, band: pending[r.requestId] } : r)), [rows, pending]);
+  // Test requests are hidden unless shown (owner, 2026-12-06; remembered per browser).
+  // Hidden rows are never dragged, moved or listed for Close, so Close cannot touch them.
+  const [showTestRequests, setShowTestRequests] = useShowTestRequests();
+  const testCount = useMemo(() => rows.filter(isTestRequestRow).length, [rows]);
+  const visibleRows = useMemo(() => (showTestRequests ? rows : rows.filter((r) => !isTestRequestRow(r))), [rows, showTestRequests]);
+  const shown = useMemo(() => visibleRows.map((r) => (pending[r.requestId] ? { ...r, band: pending[r.requestId] } : r)), [visibleRows, pending]);
   const byBand = useMemo(() => Object.fromEntries(BANDS.map((b) => [b.key, shown.filter((r) => r.band === b.key)])), [shown]);
   // Each load checks a waiting card against the server: it is dropped if the proposal left the meeting,
   // this screen stopped driving, or someone else moved the proposal (nothing is saved in any case).
@@ -478,6 +486,14 @@ export default function TriageMeeting({ cycleCode }) {
           <input type="checkbox" className="rounded border-gray-300" checked={bubbleAndBelow} onChange={(e) => setBubbleAndBelow(e.target.checked)} />
           Bubble and Below only
         </label>
+        {testCount > 0 && (
+          // Frozen while a move saves, a reason is open or Close is open, so the list Close confirms never changes under it.
+          <label className="flex items-center gap-2 text-sm text-gray-700">
+            <input type="checkbox" className="rounded border-gray-300" checked={showTestRequests} disabled={locked}
+              onChange={(e) => setShowTestRequests(e.target.checked)} />
+            Show test requests ({testCount})
+          </label>
+        )}
         {isDriver && !closing && <button type="button" className={PRIMARY} disabled={locked}
           onClick={() => setClosing(true)}>Close this meeting</button>}
       </div>
@@ -485,7 +501,7 @@ export default function TriageMeeting({ cycleCode }) {
       {actionError && <p className="mb-3 text-sm text-red-700" role="alert">{actionError}</p>}
       {/* Stays mounted for whoever started it, so a take-over cannot hide the results. */}
       {closing && (
-        <CloseFlow rows={rows} cycleCode={cycleCode} reasonLabel={reasonLabel} isDriver={isDriver}
+        <CloseFlow rows={visibleRows} cycleCode={cycleCode} reasonLabel={reasonLabel} isDriver={isDriver}
           onDone={(dismiss) => { if (dismiss) setClosing(false); load(); }} />
       )}
       <DragDropContext onDragStart={onDragStart} onDragEnd={onDragEnd}>
