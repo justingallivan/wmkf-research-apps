@@ -834,6 +834,24 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       expect(() => assertLedgerReceipt(outcomeRow.readback)).not.toThrow();
     });
 
+    // Owner, 2026-12-07 (branch claude/factory-ready-default): a prepared fixture's verify receipt keeps the
+    // landing Request Status digest, the readiness finalizer's corroboration for a never-advanced clone.
+    test('a prepared fixture verify records the landing Request Status digest; a non-prepared receipt is unchanged', async () => {
+      process.env.DYNAMICS_CLIENT_ID = APP_USER_ID.replace(/./, '0');
+      const after = foundation({ versionnumber: 140, akoya_goverifytrigger: nowIso(-30_000), akoya_dexempt: nowIso().slice(0, 10), akoya_countofrequests: 11 });
+      const setup = verifyFixture(after);
+      setup.manifest.values.preparedFixture = 'j27-reviewer-fixture/v1';
+      const { ledger, getResources } = createFakeLedger(setup.run);
+      await ledger.journalPlannedResource({ step: 'fence_source', resourceKind: 'foundation_transition', system: 'dataverse', plannedIdentity: baselineFor(foundation()) });
+      const result = await advance(setup, ledger);
+      expect(result.errorMessage).toBeUndefined();
+      expect(result.outcome).toBe('ready');
+      const outcomeRow = getResources().find((row) => row.step === 'verify' && row.resourceKind === 'foundation_transition');
+      const digest = require('node:crypto').createHash('sha256').update('Phase II Pending').digest('hex');
+      expect(outcomeRow.readback).toEqual({ kind: 'foundation_transition', outcome: 'refreshed', requestStatusSha256: digest });
+      expect(() => assertLedgerReceipt(outcomeRow.readback)).not.toThrow();
+    });
+
     // 2026-12-03: verify reads the copied intake fields back and compares them exactly.
     test.each([
       ['passes when the copied intake field reads back as sent', 'Executive summary', null],
