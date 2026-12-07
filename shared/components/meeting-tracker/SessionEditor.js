@@ -9,6 +9,8 @@ import MeetingTaskNavigation from './MeetingTaskNavigation';
 import OverflowMenu from '../workbench/OverflowMenu';
 import { requestEnvelope } from '../../utils/api-request';
 import TestRequestBadge from '../TestRequestBadge';
+import TestRequestsToggle from '../workbench/TestRequestsToggle';
+import { isTestRequestRow, useShowTestRequests } from '../../utils/useShowTestRequests';
 
 const FIELD_CLASS = 'mt-1 rounded-lg border border-gray-300 bg-white px-3 py-2 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-300';
 
@@ -314,6 +316,7 @@ export default function SessionEditor() {
   const [sessions, setSessions] = useState([]);
   const [recipients, setRecipients] = useState({ staff: [], board: [], consultants: [] });
   const [proposals, setProposals] = useState([]);
+  const [showTestRequests, setShowTestRequests] = useShowTestRequests();
   const [selectedRequestId, setSelectedRequestId] = useState(initialRequestId);
   const [loading, setLoading] = useState(true);
   const [loadedRouteKey, setLoadedRouteKey] = useState(null);
@@ -417,6 +420,16 @@ export default function SessionEditor() {
     };
   }, [router.isReady, sessionId, isNew, cycleCode, programId, initialRequestId, routeKey, reloadCount, loadDetail]);
 
+  // The add-a-proposal picker hides test requests unless shown (owner, 2026-12-06). Only the picker:
+  // proposals already in the session always show, and a proposal chosen by link stays choosable.
+  const unplaced = proposals.filter((proposal) => !slots.some((slot) => String(slot._wmkf_request_value).toLowerCase() === String(proposal.requestId).toLowerCase()));
+  const sameId = (left, right) => String(left || '').toLowerCase() === String(right || '').toLowerCase();
+  const isLinked = (proposal) => Boolean(initialRequestId) && sameId(proposal.requestId, initialRequestId);
+  // Counts only the test requests the switch actually hides or shows.
+  const pickerTestCount = unplaced.filter((proposal) => isTestRequestRow(proposal) && !isLinked(proposal)).length;
+  const pickable = showTestRequests ? unplaced : unplaced.filter((proposal) => !isTestRequestRow(proposal) || isLinked(proposal));
+  // The selection counts only while it is an option, so Add never posts a hidden or already-placed proposal.
+  const pickedRequestId = pickable.some((proposal) => sameId(proposal.requestId, selectedRequestId)) ? selectedRequestId : '';
   const proposalById = useMemo(() => new Map(proposals.map((proposal) => [String(proposal.requestId).toLowerCase(), proposal])), [proposals]);
   const sessionMinutes = session ? Math.round((new Date(session.scheduledEndIso) - new Date(session.scheduledStartIso)) / 60000) : Number(form.durationMinutes);
   const slotMinutes = slots.reduce((sum, slot) => sum + Number(slot.wmkf_minutes || 0), 0);
@@ -523,10 +536,11 @@ export default function SessionEditor() {
   };
 
   const addSlot = () => {
-    const proposal = proposalById.get(String(selectedRequestId).toLowerCase());
+    if (!pickedRequestId) return undefined;
+    const proposal = proposalById.get(String(pickedRequestId).toLowerCase());
     return runSlotChange(() => sendJson('/api/meeting-tracker/slots', 'POST', {
       sessionId,
-      requestId: selectedRequestId,
+      requestId: pickedRequestId,
       order: slots.length + 1,
       minutes: 15,
       ...(proposal?.leadPdId ? { leadPdId: proposal.leadPdId } : {}),
@@ -643,7 +657,7 @@ export default function SessionEditor() {
             <div><h2 className="text-xl font-semibold text-gray-900">Proposal order</h2><p className="mt-1 text-sm text-gray-600">{slotMinutes} discussion minutes across {slots.length} proposal{slots.length === 1 ? '' : 's'}.</p></div>
             {!orderEditing ? (
               <Button type="button" variant="outline" size="sm" onClick={() => setOrderEditingFor(sessionId)}>Edit proposal order</Button>
-            ) : <div className="flex min-w-[18rem] gap-2"><select aria-label="Proposal to add" value={selectedRequestId} onChange={(event) => setSelectedRequestId(event.target.value)} className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2"><option value="">Choose a proposal</option>{proposals.filter((proposal) => !slots.some((slot) => String(slot._wmkf_request_value).toLowerCase() === String(proposal.requestId).toLowerCase())).map((proposal) => <option key={proposal.requestId} value={proposal.requestId}>{proposal.isTestRequest ? 'TEST · ' : ''}#{proposal.requestNumber} · {proposal.title}</option>)}</select><Button type="button" size="sm" disabled={!selectedRequestId || busy} onClick={addSlot}>Add</Button><Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setOrderEditingFor(null)}>Done</Button></div>}
+            ) : <div className="flex min-w-[18rem] gap-2"><select aria-label="Proposal to add" value={pickedRequestId} onChange={(event) => setSelectedRequestId(event.target.value)} className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2"><option value="">Choose a proposal</option>{pickable.map((proposal) => <option key={proposal.requestId} value={proposal.requestId}>{proposal.isTestRequest ? 'TEST · ' : ''}#{proposal.requestNumber} · {proposal.title}</option>)}</select><Button type="button" size="sm" disabled={!pickedRequestId || busy} onClick={addSlot}>Add</Button><Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setOrderEditingFor(null)}>Done</Button>{pickerTestCount > 0 && <span className="self-center text-sm text-gray-600"><TestRequestsToggle count={pickerTestCount} shown={showTestRequests} onChange={setShowTestRequests} /></span>}</div>}
           </div>
           {orderEditing && <p className="mt-2 text-xs text-gray-500">Changes to the order, minutes, and proposals save as you make them.</p>}
           {slots.length ? (

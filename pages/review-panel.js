@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Layout, { Button, Card, PageHeader } from '../shared/components/Layout';
 import RequireAuth from '../shared/components/RequireAuth';
 import TestRequestBadge from '../shared/components/TestRequestBadge';
+import TestRequestsToggle, { ONLY_HIDDEN_TESTS } from '../shared/components/workbench/TestRequestsToggle';
+import { isTestRequestRow, useShowTestRequests } from '../shared/utils/useShowTestRequests';
 
 import {
   EMPTY_ARRAY, POLL_MS, toId, asSet, launchSelectionSignature, makeIdempotencyKey, deriveLaunchState,
@@ -25,6 +27,7 @@ export function ReviewPanelWorkspace() {
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [actionLoading, setActionLoading] = useState('');
   const [view, setView] = useState('requests');
+  const [showTestRequests, setShowTestRequests] = useShowTestRequests();
   const [retrySelection, setRetrySelection] = useState(() => new Set());
   // Per-entry rerender request errors (e.g. a 409 because the run isn't
   // settled) — shown beside THAT entry's own row, never in the shared
@@ -63,15 +66,29 @@ export function ReviewPanelWorkspace() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const candidates = data?.candidates || EMPTY_ARRAY;
+  const allCandidates = data?.candidates || EMPTY_ARRAY;
+  // Test requests are hidden unless shown (owner, 2026-12-06). A hidden request is never
+  // launched: the selection, count, cost estimate and Launch use only the requests listed.
+  const hiddenTestIds = useMemo(() => (showTestRequests ? new Set()
+    : asSet(allCandidates.filter(isTestRequestRow).map((c) => c.requestId))), [allCandidates, showTestRequests]);
+  const testCount = useMemo(() => allCandidates.filter(isTestRequestRow).length, [allCandidates]);
+  const candidates = useMemo(
+    () => (hiddenTestIds.size ? allCandidates.filter((c) => !hiddenTestIds.has(toId(c.requestId))) : allCandidates),
+    [allCandidates, hiddenTestIds],
+  );
+  // Only selected requests that are listed now: never a hidden test, never one that left the roster.
+  const launchIds = useMemo(() => {
+    const listed = asSet(candidates.map((c) => c.requestId));
+    return new Set([...selectedIds].filter((id) => listed.has(id)));
+  }, [selectedIds, candidates]);
   const configuration = data?.configuration || null;
   const latestRun = data?.runs?.[0] || null;
   const reservationPerEntry = configuration?.reservationPerEntry;
   const reservationForSelection = useMemo(() => {
     if (!Number.isFinite(reservationPerEntry?.highUsd)) return null;
-    return { ...reservationPerEntry, highUsd: reservationPerEntry.highUsd * Math.max(1, selectedIds.size) };
-  }, [reservationPerEntry, selectedIds.size]);
-  const launchState = deriveLaunchState({ configuration, selectedCount: selectedIds.size, launching: actionLoading === 'launch' });
+    return { ...reservationPerEntry, highUsd: reservationPerEntry.highUsd * Math.max(1, launchIds.size) };
+  }, [reservationPerEntry, launchIds.size]);
+  const launchState = deriveLaunchState({ configuration, selectedCount: launchIds.size, launching: actionLoading === 'launch' });
   const runActive = isRunUnsettled(latestRun?.status);
 
   // Mirrors pages/cycle-dossier.js's runActive effect exactly: poll every
@@ -117,14 +134,14 @@ export function ReviewPanelWorkspace() {
   // a second paid run; the page then refreshes from GET before Launch is
   // re-enabled, so a replay sees the run that already exists.
   const launch = async () => {
-    const signature = launchSelectionSignature(selectedIds);
+    const signature = launchSelectionSignature(launchIds);
     if (launchKeyRef.current.signature !== signature) {
       launchKeyRef.current = { signature, key: makeIdempotencyKey() };
     }
     setActionLoading('launch');
     setLaunchError('');
     try {
-      await runAction({ action: 'launch', selectedRequestIds: [...selectedIds], idempotencyKey: launchKeyRef.current.key });
+      await runAction({ action: 'launch', selectedRequestIds: [...launchIds], idempotencyKey: launchKeyRef.current.key });
       launchKeyRef.current = { signature: '', key: '' }; // confirmed success: force a fresh key for any future launch
       setView('progress');
       await load();
@@ -222,8 +239,9 @@ export function ReviewPanelWorkspace() {
                   <button type="button" onClick={includeAll} className="text-xs font-semibold text-gray-600 underline">Include all</button>
                   <button type="button" onClick={excludeAll} className="text-xs font-semibold text-gray-600 underline">Exclude all</button>
                 </div>
-                <span className="text-xs text-gray-500">{selectedIds.size} selected</span>
+                <span className="text-xs text-gray-500">{launchIds.size} selected{testCount > 0 && <> · <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={setShowTestRequests} disabled={actionLoading === 'launch'} /></>}</span>
               </div>
+              {candidates.length === 0 && testCount > 0 && <p className="py-2 text-sm text-gray-600">{ONLY_HIDDEN_TESTS}</p>}
               <ul className="divide-y divide-gray-100">
                 {candidates.map((candidate) => (
                   <li key={candidate.requestId} className="flex items-center gap-3 py-2">

@@ -72,6 +72,8 @@ A variable change takes effect only in a new deployment. Details and rotation: `
 
 The bundle is valid for file copying for 6 hours from lookup (`BUNDLE_MAX_AGE_MS`, `bundle-file-copy.js`). Finish the copy steps within that window. Completed verified copies do not expire for later status/readiness finalization because of that TTL or subsequent edits to the real source.
 
+**Finding the test request in the apps** (owner, 2026-12-06): staff lists hide test requests (Factory and intake) by default. Select **N test requests hidden** on any list to show them; the choice is remembered in that browser and applies to every list: the Workbench lists and panels, the triage meeting, Final Writeups, the Share Proposals Advisors tab, the Meeting Tracker (its session editor hides them only in the add-a-proposal picker), and the Review Panel. A request opened by link or found by number in the request lookup always shows, with its TEST label. Shared control: `shared/components/workbench/TestRequestsToggle.js`; remembered choice: `shared/utils/useShowTestRequests.js`.
+
 Reference run **[RUN]**: `a5161f47-7b02-5ad3-8f20-3f645ec3c254`, source 1002988, test Request 1003310, seven documents, under three minutes from Confirm to ready.
 
 ## When a step stops

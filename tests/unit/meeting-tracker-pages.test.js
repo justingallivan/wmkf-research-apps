@@ -512,6 +512,53 @@ describe('SessionEditor optimistic reorder', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(container.querySelectorAll('[data-handle-id]')).toHaveLength(0);
   });
+  test('the add picker hides test requests unless shown; placed and linked ones stay', async () => {
+    window.localStorage.clear();
+    routerQuery = { id: SESSION_ID, cycleCode: 'D26', programId: 'p1', requestId: 'linked' };
+    const dashboard = [
+      { requestId: 'a', requestNumber: 'A', title: 'Placed test', isTestRequest: true },
+      { requestId: 'real', requestNumber: '1001', title: 'Real' },
+      { requestId: 'tst', requestNumber: '1009', title: 'Unplaced test', isTestRequest: true },
+      { requestId: 'linked', requestNumber: '1010', title: 'Linked test', isTestRequest: true },
+    ];
+    global.fetch = jest.fn(async (url) => {
+      const target = String(url);
+      if (target.includes('/dashboard')) return { ok: true, status: 200, json: async () => ({ proposals: dashboard, programs: [], cycles: [{ code: 'D26' }] }) };
+      if (target.endsWith('/recipients')) return { ok: true, status: 200, json: async () => ({ staff: [], board: [] }) };
+      if (target.endsWith(`/sessions/${SESSION_ID}`)) return { ok: true, status: 200, json: async () => ({ session: SESSION, slots: detailSlots(['a']) }) };
+      if (target.endsWith('/sessions')) return { ok: true, status: 200, json: async () => ({ sessions: [] }) };
+      throw new Error(`unexpected fetch ${target}`);
+    });
+    render(<SessionEditor />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit proposal order' }));
+    const options = () => [...screen.getByRole('combobox', { name: 'Proposal to add' }).querySelectorAll('option')].map((o) => o.value);
+    await waitFor(() => expect(options()).toEqual(['', 'real', 'linked']));
+    // Choosing another proposal keeps the linked test choosable.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Proposal to add' }), { target: { value: 'real' } });
+    expect(options()).toEqual(['', 'real', 'linked']);
+    fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
+    expect(options()).toEqual(['', 'real', 'tst', 'linked']);
+    // A selected test that is hidden again stops counting: Add is off.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Proposal to add' }), { target: { value: 'tst' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Hide test requests' }));
+    expect(screen.getByRole('combobox', { name: 'Proposal to add' })).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
+  });
+
+  test('a link to a proposal already in the session leaves Add off', async () => {
+    routerQuery = { id: SESSION_ID, cycleCode: 'D26', programId: 'p1', requestId: 'a' };
+    global.fetch = jest.fn(async (url) => {
+      const target = String(url);
+      if (target.includes('/dashboard')) return { ok: true, status: 200, json: async () => ({ proposals: [{ requestId: 'a', requestNumber: 'A', title: 'Placed' }], programs: [], cycles: [{ code: 'D26' }] }) };
+      if (target.endsWith('/recipients')) return { ok: true, status: 200, json: async () => ({ staff: [], board: [] }) };
+      if (target.endsWith(`/sessions/${SESSION_ID}`)) return { ok: true, status: 200, json: async () => ({ session: SESSION, slots: detailSlots(['a']) }) };
+      if (target.endsWith('/sessions')) return { ok: true, status: 200, json: async () => ({ sessions: [] }) };
+      throw new Error(`unexpected fetch ${target}`);
+    });
+    render(<SessionEditor />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit proposal order' }));
+    expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
+  });
 });
 
 test('compact materials statuses preserve counts in the accessible description and open their workspace task', () => {

@@ -9,7 +9,7 @@
  * optional picker site silently no-ops on failure both before and after
  * migration, per `pickerEnvelope?.ok ? ... : null`).
  */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import MeetingTrackerList from '../../shared/components/meeting-tracker/MeetingTrackerList';
 
 let routerQuery = {};
@@ -91,4 +91,47 @@ test('tracker navigation uses the approved discussion names while preserving rou
   const sentiment = screen.getByRole('link', { name: 'Post-presentation discussion sentiment' });
   expect(summaries).toHaveAttribute('href', '/meeting-tracker/program-briefing');
   expect(sentiment).toHaveAttribute('href', '/meeting-tracker/discussion-sentiment');
+});
+
+describe('test requests', () => {
+  const tracker = (proposals) => jest.fn((url) => String(url).includes('/sessions')
+    ? Promise.resolve({ ok: true, json: async () => ({ sessions: [] }) })
+    : Promise.resolve({ ok: true, json: async () => ({ proposals, programs: [], cycles: [{ code: 'D26' }] }) }));
+  const REAL = { requestId: 'request-1', requestNumber: '123456', title: 'Real request' };
+  const TEST = { requestId: 'request-2', requestNumber: '999999', title: 'Test request', isTestRequest: true };
+  beforeEach(() => window.localStorage.clear());
+
+  test('are hidden by default and Show lists them, remembered', async () => {
+    global.fetch = tracker([REAL, TEST]);
+    const { unmount } = render(<MeetingTrackerList />);
+    expect(await screen.findByRole('heading', { name: '#123456' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '#999999' })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('1 request');
+    fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
+    expect(screen.getByRole('heading', { name: '#999999' })).toBeInTheDocument();
+    expect(window.localStorage.getItem('wmkf.showTestRequests')).toBe('1');
+    unmount();
+    render(<MeetingTrackerList />);
+    expect(await screen.findByRole('heading', { name: '#999999' })).toBeInTheDocument();
+  });
+
+  test('a chosen materials status stays in the menu after hiding tests empties it', async () => {
+    window.localStorage.setItem('wmkf.showTestRequests', '1');
+    global.fetch = tracker([{ ...REAL, materialsAvailability: 'available', materials: null }, { ...TEST, materialsAvailability: 'unavailable' }]);
+    render(<MeetingTrackerList />);
+    await screen.findByRole('heading', { name: '#999999' });
+    const menu = screen.getByRole('combobox', { name: 'Materials status' });
+    const unavailable = [...menu.querySelectorAll('option')].find((o) => /Status unavailable/.test(o.textContent));
+    expect(unavailable).toBeTruthy();
+    fireEvent.change(menu, { target: { value: unavailable.value } });
+    fireEvent.click(screen.getByRole('button', { name: 'Hide test requests' }));
+    expect(screen.getByRole('combobox', { name: 'Materials status' })).toHaveValue(unavailable.value);
+    expect(screen.getByRole('heading', { name: 'No requests match these filters' })).toBeInTheDocument();
+  });
+
+  test('a cycle with only hidden test requests says so', async () => {
+    global.fetch = tracker([TEST]);
+    render(<MeetingTrackerList />);
+    expect(await screen.findByRole('heading', { name: 'Only test requests are here, and they are hidden.' })).toBeInTheDocument();
+  });
 });
