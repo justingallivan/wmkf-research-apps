@@ -1,14 +1,12 @@
 ---
 name: project-reviewer-identity-resolution-phase1
-description: Reviewer identity-resolution Phase 1 shipped S214 (Scholar name guard + ORCID scoring); persisted-Scholar exposure is ~3 persons, not ~330
+description: Scholar and ORCID write guards, shared-person identity preservation, and historical Phase 1 rollout evidence.
 metadata:
   type: project
   status: active
   scope: reviewer
   last_verified: 2026-10-22 via researcher adapter and save-candidates source for preservation contract; historical counts below were not re-probed
 ---
-
-> **S219 — lone-ORCID residual CLOSED.** The S215 backfill only persisted institution-corroborated ORCIDs, leaving 454 lone (name-only) ORCID rows `unresolved`. `scripts/backfill-lone-orcid-scholar.js` ran Google Scholar over those 454 and, where Scholar was CLEAN (no name/inst mismatch), fed both weak anchors (lone public ORCID + clean Scholar) through `resolveIdentity` → `probable` → wrote the ORCID. Result: **240 clean → written, 144 rejected (correctly gated), 70 no-Scholar.** Pool: ORCID 1,533→**1,773** (+240), probable 1,532→**1,772** (+240), 0 failures/conflicts, independently re-counted. Scholar used as corroborating evidence ONLY — `wmkf_googlescholarid` NOT persisted (verified null on written rows). Two Codex rounds (transient-failure suppression + fail-closed apply re-read) + a live bug fix (SerpAPI 200-with-`data.error` "no results" must map to `sch_none`, not a retryable error). Same safety adapters as S215 (fill-if-empty ORCID + writeIdentityDecision skips `confirmed`).
 
 ## Recall Rule
 
@@ -21,13 +19,15 @@ Do:
 - Audit already-persisted Scholar/ORCID metrics (probe by URL, resolve `user=` id from URL) rather than trusting them; run the disconfirming-count query.
 
 Do not:
-- Assume "~330 enriched persons" have Scholar identity — that was the affiliation backfill; real persisted-Scholar footprint is ~8 pinned profiles.
+- Use affiliation backfill counts to estimate the current number of pinned Scholar profiles. The S214 measurements below are historical.
 - Filter an audit on `wmkf_googlescholarid ne null` alone (silently misses rows that carry the id only in the URL).
 - Mark this work complete without the manual Workbench smoke (CI-green ≠ correct).
 
 Ground truth: `docs/REVIEWER_IDENTITY_RESOLVER_PHASE2_DESIGN.md`, `docs/REVIEWER_IDENTITY_RESOLUTION_PLAN.md`, `lib/services/reviewer-identity-resolver.js`, `scripts/audit-persisted-scholar-identity.js`, `scripts/remediate-scholar-identity.js`, `tests/unit/reviewer-identity-guard.test.js`.
 
 ## Historical implementation and probes
+
+> **S219 — lone-ORCID residual CLOSED.** The S215 backfill only persisted institution-corroborated ORCIDs, leaving 454 lone (name-only) ORCID rows `unresolved`. `scripts/backfill-lone-orcid-scholar.js` ran Google Scholar over those 454 and, where Scholar was CLEAN (no name/inst mismatch), fed both weak anchors (lone public ORCID + clean Scholar) through `resolveIdentity` → `probable` → wrote the ORCID. Result: **240 clean → written, 144 rejected (correctly gated), 70 no-Scholar.** Pool: ORCID 1,533→**1,773** (+240), probable 1,532→**1,772** (+240), 0 failures/conflicts, independently re-counted. Scholar used as corroborating evidence ONLY — `wmkf_googlescholarid` NOT persisted (verified null on written rows). Two Codex rounds (transient-failure suppression + fail-closed apply re-read) + a live bug fix (SerpAPI 200-with-`data.error` "no results" must map to `sch_none`, not a retryable error). Same safety adapters as S215 (fill-if-empty ORCID + writeIdentityDecision skips `confirmed`).
 
 The following S214–S219 records preserve the original rollout. Their clear-on-downgrade behavior was superseded by July 29 shared-person preservation hardening (`676909500`); they are not instructions to clear fields or repeat production remediation.
 
