@@ -603,6 +603,17 @@ describe('test requests', () => {
     expect(JSON.parse(post[1].body).selectedRequestIds.sort()).toEqual(['a', 'b']);
   });
 
+  test('a saved selection counts and launches only requests still listed', async () => {
+    global.fetch = jest.fn(async (url, init = {}) => response(init.method === 'POST' ? { success: true }
+      : pageResponse({ panel: { id: 'p1', selection: ['a', 'gone'] } })));
+    render(<ReviewPanelWorkspace />);
+    await waitFor(() => expect(screen.getAllByRole('checkbox').length).toBe(2));
+    expect(screen.getByText(/^1 selected/)).toBeInTheDocument();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Launch' })); });
+    const post = global.fetch.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(post[1].body).selectedRequestIds).toEqual(['a']);
+  });
+
   test('shown, it is listed, selected and counted', async () => {
     global.fetch = jest.fn().mockResolvedValue(response(pageResponse({ candidates: withTest })));
     render(<ReviewPanelWorkspace />);

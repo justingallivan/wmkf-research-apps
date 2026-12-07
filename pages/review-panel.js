@@ -76,10 +76,11 @@ export function ReviewPanelWorkspace() {
     () => (hiddenTestIds.size ? allCandidates.filter((c) => !hiddenTestIds.has(toId(c.requestId))) : allCandidates),
     [allCandidates, hiddenTestIds],
   );
-  const launchIds = useMemo(
-    () => (hiddenTestIds.size ? new Set([...selectedIds].filter((id) => !hiddenTestIds.has(id))) : selectedIds),
-    [selectedIds, hiddenTestIds],
-  );
+  // Only selected requests that are listed now: never a hidden test, never one that left the roster.
+  const launchIds = useMemo(() => {
+    const listed = asSet(candidates.map((c) => c.requestId));
+    return new Set([...selectedIds].filter((id) => listed.has(id)));
+  }, [selectedIds, candidates]);
   const configuration = data?.configuration || null;
   const latestRun = data?.runs?.[0] || null;
   const reservationPerEntry = configuration?.reservationPerEntry;

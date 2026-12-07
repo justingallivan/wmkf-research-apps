@@ -784,12 +784,25 @@ export function FinalWriteupsPanel({
     : null;
   const cycleLabel = data ? cycleLabelFor(data.cycles, data.cycles?.selected) : null;
   const current = VIEWS[view];
-  const cycleEmpty = data && (data.counts?.total ?? 0) === 0;
+  // The server's total leaves test requests out; a cycle with test rows is not empty (Show lists them).
+  const cycleEmpty = data && (data.counts?.total ?? 0) === 0 && testCount === 0;
   const activeCount = viewCounts[view] ?? 0;
   const activeCountVerb = view === 'reviewed' ? 'reviewed by you' : view === 'all' ? '' : 'awaiting your review';
   // No cycle and not loading one: the shell's alert carries the retry; render nothing here.
   if (!selector && !loadingCycles) return null;
   const busy = loadingCycles || !selector || loading;
+  const uncycledLink = data?.cycles?.hasUncycled && !uncycled ? (
+    <p className="text-sm text-gray-500">
+      Some current writeups have no cycle.{' '}
+      <button
+        type="button"
+        className="font-semibold text-gray-900 underline underline-offset-4 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-500"
+        onClick={() => onUncycledChange(true)}
+      >
+        Writeups without a cycle
+      </button>
+    </p>
+  ) : null;
 
   return (
     <div className="pb-16">
@@ -846,7 +859,10 @@ export function FinalWriteupsPanel({
       {busy ? <LoadingSurface /> : error ? (
         <ErrorSurface message={error} onRetry={load} />
       ) : onlyHiddenTests ? (
-        <div className="rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-700">{ONLY_HIDDEN_TESTS}</div>
+        <div className="space-y-6">
+          <div className="rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-700">{ONLY_HIDDEN_TESTS}</div>
+          {uncycledLink}
+        </div>
       ) : cycleEmpty ? (
         <EmptyCycleNotice
           cycles={data.cycles}
@@ -887,18 +903,7 @@ export function FinalWriteupsPanel({
               emptyCopy="No current writeups are assigned to you."
             />
           )}
-          {data.cycles?.hasUncycled && !uncycled && (
-            <p className="text-sm text-gray-500">
-              Some current writeups have no cycle.{' '}
-              <button
-                type="button"
-                className="font-semibold text-gray-900 underline underline-offset-4 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-500"
-                onClick={() => onUncycledChange(true)}
-              >
-                Writeups without a cycle
-              </button>
-            </p>
-          )}
+          {uncycledLink}
         </div>
       )}
     </div>

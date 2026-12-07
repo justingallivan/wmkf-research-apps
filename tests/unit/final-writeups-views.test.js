@@ -861,8 +861,20 @@ describe('test requests', () => {
 
   test('only hidden test writeups say so', async () => {
     const test = (extra) => writeup({ isTestRequest: true, ...extra });
-    global.fetch.mockResolvedValueOnce(response(dashboard({ queues: { open: [test()], history: [], stewardship: [] }, counts: { total: 1, open: 1, history: 0, stewardship: 0 } })));
+    // The server's total leaves test requests out, as in production.
+    const data = dashboard({ queues: { open: [test()], history: [], stewardship: [] }, counts: { total: 0, open: 0, history: 0, stewardship: 0 } });
+    data.cycles.hasUncycled = true;
+    global.fetch.mockResolvedValueOnce(response(data));
     renderPanel();
     expect(await screen.findByText('Only test requests are here, and they are hidden.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Writeups without a cycle' }));
+    expect(panelState().uncycled).toBe(true);
+  });
+
+  test('Show lists the test writeups of a cycle whose ordinary total is zero', async () => {
+    const data = dashboard({ queues: { open: [writeup({ isTestRequest: true })], history: [], stewardship: [] }, counts: { total: 0, open: 0, history: 0, stewardship: 0 } });
+    global.fetch.mockResolvedValueOnce(response(data));
+    renderPanel({ showTestRequests: true });
+    expect(await screen.findByText(/Cellular repair after tissue injury/)).toBeInTheDocument();
   });
 });
