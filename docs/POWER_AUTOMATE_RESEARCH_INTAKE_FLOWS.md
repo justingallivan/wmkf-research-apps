@@ -503,8 +503,10 @@ Checked against our source on 2026-11-20 unless labeled.
    [REPORTED by Connor]; staff set it, and do not set it on a non-compliant
    application, so the gate also keeps non-compliant applications out of most of
    the app (owner, 2026-11-20). The app writes it only for Factory test requests
-   [VERIFIED via `lib/services/test-requests/readiness-finalizer.js:113`; no other
-   writer in `lib/`, `shared/`, `pages/`, `scripts/`], so staff set it in Dynamics.
+   [VERIFIED via `lib/services/test-requests/readiness-finalizer.js` `finalizeReadiness`
+   and, since 2026-12-07 on `main`, the owner-run `scripts/set-test-request-ready.mjs`
+   (Factory test requests only); no other writer in `lib/`, `shared/`, `pages/`,
+   `scripts/`], so staff set it in Dynamics.
    Older plans (alignment log D25/D56) and the code comment at
    `shared/config/requestReadiness.js:3` ("Power Automate owns real-intake
    wmkf_readyforreview") assumed a flow-set flag; the comment is stale and is a
