@@ -42,7 +42,9 @@ export function breakdown(rows, key) {
  * unnamed group in request number order.
  */
 export function groupRows(rows, key) {
+  // An empty band gets no group: its own empty drop target is the only one with that id.
   if (key === 'requestNumber') {
+    if (rows.length === 0) return [];
     return [['', [...rows].sort((a, b) => String(a.requestNumber || '').localeCompare(String(b.requestNumber || ''), undefined, { numeric: true }))]];
   }
   const groups = new Map();

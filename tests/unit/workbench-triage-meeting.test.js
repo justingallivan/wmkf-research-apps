@@ -49,6 +49,7 @@ test('helpers count ordinary rows only and group by name', () => {
 test('request number order is one unnamed list, numerically sorted', () => {
   const rows = [row(3, { requestNumber: '1003100' }), row(1, { requestNumber: '999', primaryField: 'Physics' }), row(2, { requestNumber: '1003020' })];
   expect(groupRows(rows, 'requestNumber')).toEqual([['', [rows[1], rows[2], rows[0]]]]);
+  expect(groupRows([], 'requestNumber')).toEqual([]);
 });
 
 test('choosing request number order drops the group headings', async () => {
@@ -393,6 +394,17 @@ describe('test requests', () => {
     unmount();
     render(<TriageMeeting cycleCode="J27" />);
     expect(await screen.findByText('Proposal 7')).toBeInTheDocument();
+  });
+
+  test('a band emptied by hiding has one drop target, in request number order too', async () => {
+    requestEnvelope.mockImplementation(async () => ok(state({ rows: [row(1, { band: 'bubble' }), TEST] })));
+    render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 1');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Group by' }), { target: { value: 'requestNumber' } });
+    expect(document.querySelectorAll('[data-droppable-id="below|"]')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show test requests (1)' }));
+    expect(document.querySelectorAll('[data-droppable-id="below|"]')).toHaveLength(1);
+    expect(screen.getByText('Proposal 7')).toBeInTheDocument();
   });
 
   test('no switch when the cycle has no test requests', async () => {
