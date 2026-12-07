@@ -66,7 +66,8 @@ A row's band:
 2. from the lead PD recommendation: Triage → Below the line (with that reason);
    Save for now or none → Above the line (none shows the marker).
 
-Each close stores a placement for every surviving row, so each proposal starts
+Each close stores a placement for every surviving row in its scope (real or rehearsal,
+below), so each proposal starts
 the next meeting where the last ended (D83 (14)), and a recommendation saved
 after that shows "changed since" instead of moving the row (D83 (18f)).
 
@@ -105,7 +106,7 @@ order:
 The browser drives the close in batches of about 20 requests per call until
 none remain, so no single function runs long; a failure or closed tab is
 resumed by pressing Close again. After the last batch the server stores a
-placement for every surviving row. Marking Not Scored triggers nothing outside
+placement for every surviving row in the close's scope. Marking Not Scored triggers nothing outside
 the app (owner statement, D83 (18d)); inside the app only a Chairs "yes"
 starts the integrity screen [VERIFIED via `scoring-service.js:81-84`].
 
@@ -202,8 +203,12 @@ switch is frozen while a move saves, a reason is open or Close is open.
 **Do not rehearse Close in Production now** (Session 716, 2026-12-07): showing test
 requests lists real rows too (`TriageMeeting.js:394`), and Close takes every row
 Below the line (`:219`). Since real proposals arrived on 2026-12-07, a rehearsal close
-would mark real proposals Not Scored. The slice 2b build plan adds a test-only
-rehearsal scope.
+would mark real proposals Not Scored. The fix is built on branch
+`claude/triage-close-scope` (slice 2b build order item 1; not on `main` yet). With test
+requests shown, Close becomes "Rehearse the close": it lists and marks only test
+requests, and stores next-meeting bands only for them. With them hidden it is a real
+close of ordinary proposals only. The server enforces the scope on every write and
+refuses a close it cannot classify. Keep not rehearsing in Production until it ships.
 
 ## Slice 2b (before the about-50 meeting)
 

@@ -303,7 +303,7 @@ test('the close confirms, then runs batches until none remain', async () => {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
   expect(batches).toBe(2);
   const [first, second] = posts();
-  expect(first).toEqual({ action: 'close-batch', cycleCode: 'J27', confirmed: [{ requestId: 'id-2', key: '0123456789abcdef' }] });
+  expect(first).toEqual({ action: 'close-batch', cycleCode: 'J27', scope: 'real', confirmed: [{ requestId: 'id-2', key: '0123456789abcdef' }] });
   expect(second).toMatchObject({ runId: 'run-1', confirmed: first.confirmed });
   expect(screen.getByText(/1 marked Not Scored, 0 skipped, 1 failed/)).toBeInTheDocument();
   expect(screen.getByText(/Nope\./)).toBeInTheDocument();
@@ -399,7 +399,7 @@ describe('test requests', () => {
     await screen.findByText('Proposal 2');
     fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
     expect(screen.getByText('Proposal 7')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rehearse the close' }));
     expect(screen.getByRole('button', { name: 'Hide test requests' })).toBeDisabled();
     unmount();
     render(<TriageMeeting cycleCode="J27" />);
@@ -415,6 +415,26 @@ describe('test requests', () => {
     fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
     expect(document.querySelectorAll('[data-droppable-id="below|"]')).toHaveLength(1);
     expect(screen.getByText('Proposal 7')).toBeInTheDocument();
+  });
+
+  test('with test requests shown, Close is a rehearsal: it lists and sends only test requests', async () => {
+    render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 2');
+    fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rehearse the close' }));
+    expect(screen.getByRole('heading', { name: 'Rehearse the close (test requests only)' })).toBeInTheDocument();
+    expect(screen.getByText(/Real proposals and their bands are left unchanged/)).toBeInTheDocument();
+    expect(screen.getByText(/1 proposal Below the line will be marked Not Scored/)).toBeInTheDocument();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+    expect(posts()[0]).toEqual({ action: 'close-batch', cycleCode: 'J27', scope: 'rehearsal', confirmed: [{ requestId: 'id-7', key: 'test-close-key' }] });
+  });
+
+  test('with test requests hidden, Close is real and never lists a test request', async () => {
+    render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 2');
+    fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+    expect(posts()[0]).toMatchObject({ scope: 'real', confirmed: [{ requestId: 'id-2', key: '0123456789abcdef' }] });
   });
 
   test('no switch when the cycle has no test requests', async () => {

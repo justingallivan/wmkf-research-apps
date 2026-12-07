@@ -211,12 +211,16 @@ function Breakdown({ rows }) {
   );
 }
 
-function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver }) {
+function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal = false }) {
   const [phase, setPhase] = useState('confirm');
   const [results, setResults] = useState([]);
   const [error, setError] = useState(null);
   // Frozen when the panel opens: the list shown is exactly the list confirmed.
-  const [below] = useState(() => rows.filter((r) => r.band === 'below'));
+  // A rehearsal lists only test requests and a real close only ordinary proposals;
+  // the server enforces the same scope on every write and on the stored bands.
+  const [scope] = useState(() => (rehearsal ? 'rehearsal' : 'real'));
+  const [below] = useState(() => rows.filter((r) => r.band === 'below'
+    && (scope === 'rehearsal' ? isTestRequestRow(r) : !isTestRequestRow(r))));
   const scored = below.filter((r) => r.scored);
 
   // What the driver confirmed: the server skips any proposal whose disposition changed since.
@@ -227,7 +231,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver }) {
     setResults([]);
     let runId;
     for (let i = 0; i < 200; i += 1) {
-      const envelope = await requestEnvelope(API, { method: 'POST', body: { action: 'close-batch', cycleCode, confirmed, ...(runId ? { runId } : {}) } })
+      const envelope = await requestEnvelope(API, { method: 'POST', body: { action: 'close-batch', cycleCode, confirmed, scope, ...(runId ? { runId } : {}) } })
         .catch(() => ({ ok: false, error: { message: 'The close stopped. Press Close again to resume.' } }));
       if (!envelope.ok) {
         setError(envelope.error?.message || 'The close stopped. Press Close again to resume.');
@@ -257,10 +261,15 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver }) {
   const numberOf = (id) => below.find((r) => r.requestId === id)?.requestNumber || rows.find((r) => r.requestId === id)?.requestNumber || id;
   const failed = results.filter((r) => r.result === 'failed');
   return (
-    <section className="mb-6 rounded-xl border border-gray-300 bg-white p-5" aria-label="Close this meeting">
-      <h2 className="text-lg font-semibold text-gray-900">Close this meeting</h2>
+    <section className="mb-6 rounded-xl border border-gray-300 bg-white p-5" aria-label={scope === 'rehearsal' ? 'Rehearse the close' : 'Close this meeting'}>
+      <h2 className="text-lg font-semibold text-gray-900">{scope === 'rehearsal' ? 'Rehearse the close (test requests only)' : 'Close this meeting'}</h2>
       {phase === 'confirm' && (
         <>
+          {scope === 'rehearsal' && (
+            <p className="mt-2 text-sm font-semibold text-gray-900">
+              Only test requests are marked. Real proposals and their bands are left unchanged.
+            </p>
+          )}
           <p className="mt-2 text-sm text-gray-700">
             {below.length} proposal{below.length === 1 ? '' : 's'} Below the line will be marked Not Scored with the reasons shown.
             Proposals already Not Scored are left unchanged.
@@ -494,13 +503,14 @@ export default function TriageMeeting({ cycleCode }) {
           </span>
         )}
         {isDriver && !closing && <button type="button" className={PRIMARY} disabled={locked}
-          onClick={() => setClosing(true)}>Close this meeting</button>}
+          onClick={() => setClosing(true)}>{showTestRequests && testCount > 0 ? 'Rehearse the close' : 'Close this meeting'}</button>}
       </div>
       {error && <p className="mb-3 text-sm text-amber-800" role="status">{error} Showing the last loaded state.</p>}
       {actionError && <p className="mb-3 text-sm text-red-700" role="alert">{actionError}</p>}
       {/* Stays mounted for whoever started it, so a take-over cannot hide the results. */}
       {closing && (
         <CloseFlow rows={visibleRows} cycleCode={cycleCode} reasonLabel={reasonLabel} isDriver={isDriver}
+          rehearsal={showTestRequests && testCount > 0}
           onDone={(dismiss) => { if (dismiss) setClosing(false); load(); }} />
       )}
       <DragDropContext onDragStart={onDragStart} onDragEnd={onDragEnd}>
