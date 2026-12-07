@@ -240,8 +240,8 @@ reasons for proposals 26–50 are stored.
    group and says the integrity screen starts for each Yes. May change later.
 
 **Build plan (draft, Session 716, 2026-12-07; not built):**
-`docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md`, with owner questions
-open.
+`docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md`. Owner questions are settled
+except Q10; contract-reconcile and a Codex plan review are folded in.
 
 **Open question for 2b: who records Scored, and what a PD sees** (owner,
 2026-12-06, parked to this build; answered by decision 2 above). Today a PD's Initial Assessment shows their

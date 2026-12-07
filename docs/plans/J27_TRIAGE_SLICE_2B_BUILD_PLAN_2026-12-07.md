@@ -3,7 +3,7 @@ title: J27 triage meeting slice 2b build plan (about-50 and final closes)
 domain: workbench
 kind: plan
 status: draft
-summary: "Build plan for the about-50 close (Above the line → Scored), the final close (Chairs recommendation with integrity screens), the PD read-only line and Rationale needed. Draft; owner questions open; not built."
+summary: "Build plan for the about-50 close (Above the line → Scored), the final close (Chairs recommendation with integrity screens), the PD read-only line and Rationale needed. Draft; owner questions settled except Q10; contract-reconcile and Codex plan review folded in; not built."
 canonical: false
 cataloged: 2026-12-07
 last_verified: 2026-12-07
@@ -18,10 +18,10 @@ related:
 
 # J27 triage meeting slice 2b: build plan (2026-12-07)
 
-**Status: draft plan, nothing built; owner questions settled except Q10; contract-reconcile done (Session 716).** Author: Claude (Session 716). Owner: Justin.
-Branch: `claude/triage-slice-2b-plan`. Next: owner answers to the questions in
-section 3, then `/contract-reconcile` and a Codex plan review, then code on a build
-branch. Deadline: in Production before the first late meeting (triage meetings begin
+**Status: draft plan, nothing built.** Owner questions are settled except Q10;
+contract-reconcile and a Codex plan review are folded in (section 8). Author: Claude
+(Session 716). Owner: Justin. Branch: `claude/triage-slice-2b-plan`. Next: code on a
+build branch, starting from section 8's requirements. Deadline: in Production before the first late meeting (triage meetings begin
 about 2027-01-06; decision 1 assumes both late meetings are done by end of January
 2027).
 
@@ -35,8 +35,7 @@ D83 (6), (14), (17), (18a), (18b), (18e), (22) in
 
 The driver picks the close kind when closing (D83 (21)). Slice 2a has one kind;
 2b adds two. Each row is (close kind, band, current `wmkf_phaseistatus`) → the
-single Dataverse write. **Q** marks a cell that needs an owner answer (section 3);
-the cell shows the recommended default.
+single Dataverse write. **Q** marks a cell settled by an owner answer (section 3).
 
 | Close | Band | Current status | Write | Basis |
 |---|---|---|---|---|
@@ -339,17 +338,14 @@ Readers of the Phase I status, by
 `not-scored-reason-service.js`, `triage-recommendation-service.js`,
 `j27-integrity-jobs.js`, `j27-read-model.js`, `j27-read-model-inputs.js`,
 `list-snapshot-service.js`, `pages/workbench/[requestId].js`, `ScoringCard.js`,
-`J27Overview.js`, and `invitation-chairs-hold.js` (its header: needs Invited, not Chairs Yes, so 2b
-does not release invitations). Not reviewed: `list-link-service.js`,
-`resolve-request-service.js`, the Factory files (`status-change-runner.js`,
-`status-transitions.js`, `readiness-finalizer.js`, `run-ledger.js`,
-`testRequestFactory.js`), and the generic Dataverse files (`get-entity.js`,
-`intake-fields.js`, `constants.js`, `dynamics-explorer.js`). Contract-reconcile
-reads `list-link-service.js` and `resolve-request-service.js` before code.
-
-Contract-reconcile read both: `list-link-service.js` reads the status for proposal
-lists, and `resolve-request-service.js` passes it to the page context. Neither branches
-on Chairs Yes or No beyond the shared derivation.
+`J27Overview.js`, `invitation-chairs-hold.js` (its header: needs Invited, not Chairs
+Yes, so 2b does not release invitations), `list-link-service.js` (reads the status
+for proposal lists) and `resolve-request-service.js` (passes it to the page context).
+The last two do not branch on Chairs Yes or No beyond the shared derivation. Not
+reviewed: the Factory files (`status-change-runner.js`, `status-transitions.js`,
+`readiness-finalizer.js`, `run-ledger.js`, `testRequestFactory.js`) and the generic
+Dataverse files (`get-entity.js`, `intake-fields.js`, `constants.js`,
+`dynamics-explorer.js`).
 
 Documents to reconcile when built:
 - the slice 2a plan (Slice 2b section) and the 11-18 Chairs plan (stages 1 and 3);
@@ -361,3 +357,97 @@ Documents to reconcile when built:
   `docs/atlas/postgres-j27-integrity-jobs.md`;
 - the `/api/workbench/triage-meeting` row of the API route security matrix (the close
   kinds and the Chairs writes).
+
+## 8. Codex plan review (Session 716): build requirements
+
+Codex thread `01a25129-e97e-7192-b4da-0cd1750fac55` reviewed the plan read-only at
+`93355f9d5` and returned "needs rework" with 12 findings. Claude re-checked the main
+ones against source: the alert filter (`j27-integrity-jobs.js:274-276`), the second
+scoring writer (`pages/api/workbench/scoring.js:26-29`; `ScoringCard` at
+`pages/workbench/[requestId].js:468, 559, 583`), the exclusive standing key
+(`shared/utils/j27CycleRows.js:65-71`), and the queue upsert resetting `failed` rows
+(`j27-integrity-jobs.js:41-43`). All 12 are accepted. They change how the close is
+built, not what it writes (section 1 stands). Each is a requirement of the build.
+
+1. **Freeze the confirmation on the server.** Today every batch POST sends its own
+   `confirmed` list, and any well-formed run id is accepted
+   (`triage-meeting-service.js:353-365, 557-578`). The first call stores a run
+   manifest before any write: host, cycle, kind, scope, and per proposal the band,
+   expected status, target write, reason and key. Later calls resume that manifest
+   only. Unknown runs, duplicate ids and changed confirmations are refused. The new
+   migration adds this table.
+2. **Atomic screen reservation.** Do not reuse `queueJ27IntegrityScreen` for
+   recovery: it resets `failed` and confirmed `queued` rows on a new ETag. One
+   conditional statement inserts a missing job or recovers only the exact unconfirmed
+   `queued` attempt. It returns explicit outcomes (confirmed queued, running,
+   completed, skipped, failed, unknown). States that may have been paid for stay for
+   staff. Start and confirm use the reserved version. Tests cover concurrent
+   recovery against confirm, claim and failure.
+3. **No Yes without a verified dispatch.** Unlike `savePhaseIDecision`, which writes
+   Yes even when dispatch is `unconfirmed` (`scoring-service.js:79-99`):
+   - Before the final close starts, check the request-specific target and
+     eligibility for every planned Yes.
+   - At each Yes, require a started dispatch, or a compatible existing screen,
+     before the PATCH.
+   - A PATCH that succeeds followed by a failed confirmation is recorded as "Yes
+     written, screen unconfirmed", with the attempt identity, for recovery.
+   - The Preview simulation keeps its designated Yes / No ids.
+4. **Alerts for real requests.** `listJ27IntegrityAlerts` drops every non-test request
+   after the query (`j27-integrity-jobs.js:274-276`). Update that predicate together
+   with worker eligibility, keeping lead-PD ownership and latest/unreviewed
+   selection. Test one real flagged request through the alerts and the read model.
+5. **Scope covers every side effect.** Classify each row from fresh server fields with
+   the isolation classifier (`lib/services/test-requests/isolation.js`). A real close
+   admits only positively ordinary rows; a rehearsal close admits only positively
+   synthetic rows. Unclassifiable rows are refused. The scope applies to the
+   confirmation, the final-close blockers, each write or recovery, and
+   `storeSurvivors`, which today stores every unplaced living proposal in the cycle
+   (`triage-meeting-service.js:618-640`).
+6. **Above-the-line claims and placements.**
+   - Above rows get a close key.
+   - Both branches of the claim SQL handle Above with a null reason as well as
+     Below with a reason (`triage-meeting-service.js:435-451`; the placement CHECK
+     is at `116_triage_meeting.sql:34`).
+   - Reason metadata is validated only for writes that carry a reason.
+   - After Scored, the Above placement is kept: deleting it would re-derive the
+     band from a Triage recommendation and drop the proposal Below
+     (`deriveBand`, `:74-90`).
+7. **One outcome per proposal.**
+   - Track the attempt, the Dataverse outcome and the screen outcome separately.
+   - Make acquisition serial, with one log row per run and request.
+   - A repeat delivery returns the stored result.
+   - The current driver can resume a run after a lost response or a take-over.
+   - The panel says "Closed" only when every item is accounted for. Today it says
+     so when `remaining` reaches 0, even with failures
+     (`TriageMeeting.js:288-300`).
+   - Each Q3 re-run of the about-50 close is a new confirmation.
+8. **Stale checks before a delayed write.**
+   - Bind the lead PD and the recommendation into the confirmation.
+   - Re-check ownership, admission and the live claim immediately before a PATCH
+     that follows an awaited workflow start. A take-over stops further work.
+   - A Yes already written finishes reconciling its screen.
+9. **Retire both Scored / Not Scored writers** (Q9). That means the `saveAssessment`
+   status branch, `saveScoring` in `/api/workbench/scoring`, and the two fallback
+   `ScoringCard` scoring mounts. The rationale and reason saves stay, and so does
+   the separately gated Chairs editor (Q5). Test direct superuser POSTs to both
+   entry points.
+10. **Assessment read for the PD line and Chairs No reasons.** `getAssessment`
+    collapses both Chairs statuses to `yes`. It returns the recorded Phase I status
+    and the matching close event (host, request, confirmed action, written status),
+    with a neutral fallback when no close event matches. A Chairs No reason is
+    corrected through a reason-only save (Q7). `AssessmentForm` shows reason fields
+    only for `no` (`AssessmentForm.js:128-133`).
+11. **Rationale needed is an overlapping filter.** Standing is a single key, and open
+    Chairs Yes rows are already `recommended`. Derive the marker, count and filter
+    from `taskKeys.includes('record-rationale')`, keep the Recommended standing, and
+    add the URL value (`workbench-location.js:53`). The narrowed task fires only for
+    a non-terminal Chairs Yes (or inferred Yes) with a positively absent rationale.
+12. **A cleared reason is a failure, not a log note.** After a Chairs No write, read
+    the fields back. If Production rejects or clears the reason, the outcome is a
+    named failure. Writing Chairs No alone needs an owner decision (section 4).
+
+Corrections from the same review:
+- **Section 5b:** a newly opened meeting has no "already Not Scored" rows (they are
+  not living). They appear only as retry outcomes of an earlier run.
+- **Section 2, gate 4:** the silent Yes happens only after the editor's own gates
+  pass, as in rehearsal. In Production the editor refuses earlier.
