@@ -337,7 +337,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
             ))}
           </fieldset>
           {replaces && (
-            <p className="mt-2 text-sm text-amber-800">Starting this close replaces the unfinished close; its unprocessed proposals are left unchanged.</p>
+            <p className="mt-2 text-sm text-amber-800">Starting this close replaces the unfinished close and skips its pending proposals. If a proposal is being closed, wait and resume the unfinished close first.</p>
           )}
           <p className="mt-3 text-sm font-semibold text-gray-900">
             {plan.notScored.length} Below the line will be marked Not Scored with the reasons shown.

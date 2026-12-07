@@ -395,7 +395,8 @@ Owner decisions made during the build (2026-12-07):
   lead PD recommendation, and names each one, as the final close does. Above the line
   by default is not a decision.
 - An interrupted close offers Resume, which continues exactly the confirmed list.
-  Starting a fresh close instead replaces the unfinished one in the same scope (a
+  A fresh close can replace the unfinished one once it has no attempting proposals.
+  Until then the driver must wait or Resume. Replacement is limited to the same scope (a
   rehearsal never replaces a real close, nor the reverse): its unprocessed
   proposals are recorded as not processed, and nothing is written for them.
 
@@ -422,7 +423,14 @@ Invariants (contract-reconcile, Mode B) and the tests that check them
 | Runs from #714 or superseded runs cannot be resumed | `resumeClose` | 409 |
 | Rollback cannot reach an older handler | `close-run` action name | `close-scoped-batch` → 400 |
 | A rehearsal never supersedes a real close, nor the reverse | supersede `WHERE scope = $5`; `readOpenRuns` per scope | real Postgres: the real run stays open after a rehearsal |
-| The close is bound to the lead PD's recommendation value (requirement 8) | `closeKey` | Save → Triage after the start, with the band pinned by a placement → skipped |
+| The confirmed recommendation remains valid through claim (requirement 8) | Manifest value checked in both claim branches. Recommendation saves and claims serialize per request. | Pinned Above, Save → Triage during admission skips the proposal. Saving during PATCH returns 409. |
+| One open manifest per host, cycle and scope | Partial unique index and start conflict handling | Two Postgres connections attempt simultaneous starts. Only one succeeds. |
+| Supersession preserves the outcome log | Start locks the prior items, refuses any attempt and logs each superseded pending item | An interrupted PATCH blocks replacement before and after lease expiry. A replaced pending item has one close-skipped log. |
+| Another run's live placement claim is retryable | Matching item returns to pending | Resume writes after the foreign claim expires. |
+| A take-over during admission prevents dispatch | Final claim checks the driver after admission | Driver changed during admission returns the item to pending. A take-over between claim commit and PATCH dispatch remains possible. |
+| Only the current attempt may clean up its claim | Placement ownership includes run and attempt. Recovery transfers ownership on acquisition. | Pause both PATCH deliveries. Completing the first leaves the second claim intact for both close targets. |
+| Ambiguous PATCH results remain attempting | Transport, unknown and 5xx failures stop the batch with the request id. A 4xx settles failed. | Lost response followed by Resume compares status, reason and Other notes before confirming or retrying. |
+| Only the active run stores survivors and finishes | One run-locked statement requires the driver and zero open items | Replace the run during the survivor read. The stale finalizer stores no bands and reports stopped. |
 | Recovery compares Other notes that were actually read | `meetingRequestQueryShape` selects `wmkf_denialnotes` | Dataverse fake returning only selected fields |
 
 The start, acquire, release, settle and supersede statements run against real Postgres

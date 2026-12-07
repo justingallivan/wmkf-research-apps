@@ -18,7 +18,7 @@ import { OTHER_TRIAGE_REASON } from '../../shared/config/triageReasons';
 jest.mock('@vercel/postgres', () => {
   const sql = jest.fn();
   sql.query = jest.fn();
-  return { sql };
+  return { sql, db: { connect: async () => ({ query: sql.query, release() {} }) } };
 });
 jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ getById: jest.fn(), updateById: jest.fn() }));
 jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({
@@ -61,20 +61,22 @@ const runItems = (runId) => [...db.items.values()].filter((i) => i.run_id === ru
 /** An in-memory model of triage_close_runs / triage_close_items for the manifest close's statements. */
 function closeModel(q, p) {
   if (q.includes('INSERT INTO triage_close_items')) {
-    const [host, cycle, actor, runId, scope, kind, , , ids, pos, nums, bands, statuses, targets, reasons, notes, leads, keys] = p;
+    const [host, cycle, actor, runId, scope, kind, , , ids, pos, nums, bands, statuses, targets, reasons, notes, leads, keys, recs] = p;
     if (db.driver !== actor) return { rows: [{ started: 0 }] };
     for (const [rid, run] of db.runs) {
       if (run.host !== host || run.cycle !== cycle || run.scope !== scope || !run.has_manifest || run.finished) continue;
+      if (runItems(rid).some((it) => it.state === 'attempting')) return { rows: [{ blocked: true, started: 0 }] };
       Object.assign(run, { finished: true, superseded_by: runId });
       for (const it of runItems(rid)) {
-        if (it.state === 'pending') Object.assign(it, { state: 'skipped', message: 'Not processed: a later close replaced this one.', settled_at: Date.now() });
-        else if (it.state === 'attempting' && lapsed(it)) Object.assign(it, { state: 'failed', message: 'Interrupted, then replaced by a later close.', settled_at: Date.now() });
+        if (it.state !== 'pending') continue;
+        db.moveLog.push({ requestId: it.request_id, action: 'close-skipped', fromBand: it.band, runId: rid });
+        Object.assign(it, { state: 'skipped', message: 'Not processed: a later close replaced this one.', settled_at: Date.now() });
       }
     }
     db.runs.set(runId, { host, cycle, scope, kind, has_manifest: true, finished: false, superseded_by: null, started_at: Date.now() });
     ids.forEach((rid, i) => db.items.set(`${runId}|${rid}`, {
       run_id: runId, request_id: rid, position: pos[i], request_number: nums[i], band: bands[i], expected_status: statuses[i],
-      target: targets[i], reason: reasons[i], notes: notes[i], lead_pd_id: leads[i], close_key: keys[i],
+      target: targets[i], reason: reasons[i], notes: notes[i], lead_pd_id: leads[i], close_key: keys[i], recommendation: recs[i],
       state: 'pending', attempts: 0, attempt_at: null, written_status: null, message: null,
     }));
     return { rows: [{ started: 1 }] };
@@ -82,7 +84,7 @@ function closeModel(q, p) {
   if (q.includes("FROM triage_close_items WHERE run_id = $1 AND state IN")) {
     return { rows: runItems(p[0]).filter((i) => ['pending', 'attempting'].includes(i.state)).map((i) => ({ ...i, lapsed: lapsed(i) })) };
   }
-  if (q.startsWith("UPDATE triage_close_items SET state = 'attempting'")) {
+  if (q.includes("UPDATE triage_close_items SET state = 'attempting'")) {
     if (db.failNextAcquire === p[1]) { db.failNextAcquire = null; return { rows: [] }; }
     const it = db.items.get(`${p[0]}|${p[1]}`);
     if (!it || it.attempts !== p[2] || !(it.state === 'pending' || (it.state === 'attempting' && lapsed(it))) || db.driver !== p[5]) return { rows: [] };
@@ -124,10 +126,11 @@ function closeModel(q, p) {
     const r = db.runs.get(p[0]);
     return { rows: r && r.host === p[1] && r.cycle === p[2] ? [{ ...r, finished_at: r.finished ? 'now' : null }] : [] };
   }
-  if (q.startsWith('UPDATE triage_close_runs SET finished_at')) {
-    const r = db.runs.get(p[0]);
-    if (r) r.finished = true;
-    return { rows: [] };
+  if (q.includes('AS stored')) {
+    const run = db.runs.get(p[7]);
+    if (run.finished || db.driver !== p[2] || runItems(p[7]).some((it) => ['pending', 'attempting'].includes(it.state))) return { rows: [] };
+    run.finished = true;
+    return { rows: [{ stored: p[3].length }] };
   }
   return null;
 }
@@ -159,7 +162,6 @@ beforeEach(() => {
     }
     if (q.includes('max(id)')) return { rows: [{ move_id: 7, driver_id: db.driver, recommended_at: null }] };
     if (q.includes('claim AS (')) return { rows: [db.claim(p)] };
-    if (q.includes('AS stored')) return { rows: [{ driving: db.driver === DRIVER ? 1 : 0, stored: p[3].length }] };
     if (q.includes('AS rec_reason')) return { rows: [db.guard(p)] };
     if (q.includes('AS moved')) return { rows: [db.move] };
     return { rows: [] };
@@ -508,6 +510,22 @@ describe('the manifest close (slice 2b)', () => {
     const run = await start({ confirmed: [below(live[0]), below(live[1])] });
     expect((await getMeetingState({ cycleCode: 'J27', actor: DRIVER })).openRuns)
       .toEqual([expect.objectContaining({ runId: run.runId, kind: 'ordinary', scope: 'real', remaining: 2, total: 2 })]);
+  });
+
+  test.each(['reason', 'notes'])('a lost response followed by a different Other %s skips without another PATCH', async (changed) => {
+    setup([request(1)], { [id(1)]: triage(OTHER_TRIAGE_REASON, 'why') });
+    updateById.mockImplementationOnce(async (_, patch) => {
+      Object.assign(live[0], patch);
+      throw new Error('connection reset');
+    });
+    const first = await start({ confirmed: [below(live[0], OTHER_TRIAGE_REASON, 'why')] });
+    expect(first).toMatchObject({ uncertain: id(1), remaining: 1 });
+    items(first.runId)[0].attempt_at = Date.now() - 6 * 60_000;
+    if (changed === 'reason') live[0].wmkf_declinereason = REASON;
+    else live[0].wmkf_denialnotes = 'other explanation';
+    const out = await resume(first.runId);
+    expect(out.outcomes).toEqual([expect.objectContaining({ result: 'skipped' })]);
+    expect(updateById).toHaveBeenCalledTimes(1);
   });
 
   test('a lapsed Other attempt whose write landed is confirmed: the fresh read includes the Other notes', async () => {

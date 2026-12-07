@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS triage_close_items (
   reason INTEGER,
   notes TEXT,
   lead_pd_id UUID,
+  recommendation TEXT,
   close_key TEXT NOT NULL CHECK (close_key ~ '^[0-9a-f]{16}$'),
   state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'attempting', 'confirmed', 'skipped', 'failed')),
   attempts INTEGER NOT NULL DEFAULT 0,
@@ -44,7 +45,10 @@ CREATE TABLE IF NOT EXISTS triage_close_items (
   CHECK ((state IN ('confirmed', 'skipped', 'failed')) = (settled_at IS NOT NULL))
 );
 
-CREATE INDEX IF NOT EXISTS triage_close_runs_open_idx ON triage_close_runs (target_host, cycle_code)
+-- NULL remains valid for claims made by #714 after rollback.
+ALTER TABLE triage_placements ADD COLUMN IF NOT EXISTS closing_attempt INTEGER;
+
+CREATE UNIQUE INDEX IF NOT EXISTS triage_close_runs_open_idx ON triage_close_runs (target_host, cycle_code, scope)
   WHERE has_manifest AND finished_at IS NULL;
 
 COMMENT ON TABLE triage_close_items IS 'J27 triage meeting: each close run''s frozen manifest, one row per proposal, with its single outcome.';

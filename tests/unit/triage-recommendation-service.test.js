@@ -15,7 +15,7 @@ import { TRIAGE_RECOMMENDATION_REASONS } from '../../shared/config/triageRecomme
 jest.mock('@vercel/postgres', () => {
   const sql = jest.fn();
   sql.query = jest.fn();
-  return { sql };
+  return { sql, db: { connect: async () => ({ query: sql.query, sql, release() {} }) } };
 });
 jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ getById: jest.fn() }));
 jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({
@@ -55,19 +55,19 @@ describe('saveTriageRecommendation', () => {
   test('the lead PD (any case) saves Save for now with no reason or notes', async () => {
     const saved = await saveTriageRecommendation({ beforeWrite, requestId, actor: lead.toLowerCase(), recommendation: 'save' });
     expect(insertCalls()).toHaveLength(1);
-    expect(bound(insertCalls()[0])).toEqual([HOST, requestId, lead.toLowerCase(), 'save', null, null]);
+    expect(bound(insertCalls()[0]).slice(0, 6)).toEqual([HOST, requestId, lead.toLowerCase(), 'save', null, null]);
     expect(beforeWrite).toHaveBeenCalledTimes(1);
     expect(saved).toEqual({ recommendation: 'save', reason: null, notes: '', updatedAt: '2026-12-02T00:00:00Z' });
   });
 
   test('the lead PD saves Triage with a standard reason; notes are not stored', async () => {
     await saveTriageRecommendation({ beforeWrite, requestId, actor: lead, recommendation: 'triage', reason: STANDARD_REASON, notes: '' });
-    expect(bound(insertCalls()[0])).toEqual([HOST, requestId, lead.toLowerCase(), 'triage', STANDARD_REASON, null]);
+    expect(bound(insertCalls()[0]).slice(0, 6)).toEqual([HOST, requestId, lead.toLowerCase(), 'triage', STANDARD_REASON, null]);
   });
 
   test('Triage with Other stores the explanation trimmed', async () => {
     await saveTriageRecommendation({ beforeWrite, requestId, actor: lead, recommendation: 'triage', reason: OTHER_TRIAGE_REASON, notes: '  Overlaps a funded grant.\n' });
-    expect(bound(insertCalls()[0])).toEqual([HOST, requestId, lead.toLowerCase(), 'triage', OTHER_TRIAGE_REASON, 'Overlaps a funded grant.']);
+    expect(bound(insertCalls()[0]).slice(0, 6)).toEqual([HOST, requestId, lead.toLowerCase(), 'triage', OTHER_TRIAGE_REASON, 'Overlaps a funded grant.']);
   });
 
   test('Other at exactly the length limit is accepted', async () => {
@@ -132,10 +132,18 @@ describe('saveTriageRecommendation', () => {
     beforeWrite.mockImplementation(async () => { order.push('beforeWrite'); });
     sql.mockImplementation(async (strings) => {
       order.push(strings.join('?').includes('INSERT') ? 'insert' : 'select');
-      return { rows: [] };
+      return { rows: [{ recommendation: 'save' }] };
     });
     await saveTriageRecommendation({ beforeWrite, requestId, actor: lead, recommendation: 'save' });
-    expect(order).toEqual(['beforeWrite', 'insert', 'select']);
+    expect(order).toEqual(['beforeWrite', 'insert']);
+  });
+
+  test('a live placement claim refuses the recommendation with 409', async () => {
+    sql.mockResolvedValueOnce({ rows: [] });
+    await expect(saveTriageRecommendation({ beforeWrite, requestId, actor: lead, recommendation: 'save' }))
+      .rejects.toMatchObject({ httpStatus: 409 });
+    expect(insertCalls()[0][0].join('?')).toContain("closing_at >= statement_timestamp() - INTERVAL '5 minutes'");
+    expect(bound(insertCalls()[0]).slice(-2)).toEqual([HOST, requestId]);
   });
 
   test('a throwing beforeWrite prevents the write', async () => {

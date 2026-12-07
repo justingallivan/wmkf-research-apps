@@ -1301,7 +1301,7 @@ owner, because Preview and Production can share this database): `recommendation`
 `updated_at`. Working state only: it never writes Dataverse; a triage meeting confirms dispositions (slice 2,
 not built). **Writer:** `saveTriageRecommendation` in `lib/services/workbench/triage-recommendation-service.js`,
 lead PD only and only while the recorded scoring decision is unset or Scored (a recorded Not Scored or later decision closes it, 409; Session 708), via `POST /api/workbench/initial-assessment-rationale` `mode: 'recommendation'`, with phase admission
-re-checked immediately before the upsert; upsert per PD, no history. A failed batch read leaves the row's standing
+re-checked immediately before the upsert; upsert per PD, no history. On branch `claude/triage-close-engine` (Session 716; not on `main`), the upsert runs under `withTriageRequestLock` and is refused (409) while the request's `triage_placements` row has a live close claim (`closing_run` younger than 5 minutes), so a close cannot write against a recommendation changed after its claim. A failed batch read leaves the row's standing
 unknown (never "No recommendation yet") and adds no task. **Readers:** the same route's GET; `loadJ27Facts` (`lib/services/workbench/j27-read-model-inputs.js`)
 for the lead PD task (`record-scoring`, labelled "Recommend Save for now or Triage") and the Initial Assessment
 standing filter (No recommendation yet / Save for now / Triage). PDs who ask to read (D83 (7)) are not built;
@@ -1327,8 +1327,10 @@ stored placement for every surviving row in the close's scope with none). **Mani
 `startClose` / `resumeClose` replace `closeMeetingBatch`. Each settled proposal adds one `triage_moves` row
 (`close-confirmed` / `-skipped` / `-failed`, `from_band` `below` or `above`) in the same statement as its
 `triage_close_items` outcome, with no attempt row first. An about-50 close's claim on an Above proposal with no
-placement stores an `above` placement, which is kept after Scored with `closing_run` cleared; the survivors are
-stored as before. **Close scope** (merged in #714 (`db3377ba6`), Session 716; migration 121 applied to Production 2026-12-07): every close is `real` (writes and stored bands only for requests the test-request classifier calls
+placement stores an `above` placement, which is kept after Scored. The nullable `closing_attempt` fences
+release and deletion by run and attempt. A lapsed attempt transfers its own run's claim to the new attempt.
+A live claim blocks recommendation saves (409) and moves. A matching proposal claimed by another run
+stays pending for Resume. The nullable column accepts claims from #714 after rollback. **Close scope** (merged in #714 (`db3377ba6`), Session 716; migration 121 applied to Production 2026-12-07): every close is `real` (writes and stored bands only for requests the test-request classifier calls
 ordinary) or `rehearsal` (only for synthetic test requests); anomalous or unreadable rows are skipped, and the close is
 refused while `TEST_REQUEST_ISOLATION` is not `on`. **Readers:** the same route's GET (meeting state;
 `versionOnly=1` polls the latest move id, driver and latest recommendation time). Dataverse is written only by
@@ -1349,8 +1351,10 @@ list hash differs, is refused (409) before any write. Additive: the slice 2a clo
 `kind` (`ordinary` | `about-50`, default `ordinary`), `has_manifest` (default false, so #714's runs are never
 resumed), `finished_at` (every item settled and the survivors stored, or superseded) and `superseded_by`.
 There, `startClose` inserts the run with `has_manifest` true in the same statement as its items, while the caller
-drives, and marks any older unfinished manifest run of the same host, cycle and scope superseded (a rehearsal
-never replaces a real close, nor the reverse); `resumeClose` reads it by run, host and cycle (409 unknown, no
+drives. A unique partial index permits one open manifest per host, cycle and scope. Concurrent inserts
+conflict (409). Start locks the prior run and items before replacement and refuses any attempting item (409).
+Finishing locks the active run and atomically stores in-scope survivor bands and the finish time while the
+caller drives and no open items remain. A superseded finalizer reports stopped. On this branch, `resumeClose` reads it by run, host and cycle (409 unknown, no
 manifest or superseded); `getMeetingState` reads the latest unfinished manifest run per scope (`openRuns`) so the
 screen can offer Resume.
 
@@ -1360,15 +1364,16 @@ One row per (`run_id`, `request_id`): a close run's frozen manifest and each pro
 (`docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md`, section 8 requirements 1, 6 and 7). Frozen at the
 start: `position`, `request_number`, `band` (`above` | `below`), `expected_status` (raw `wmkf_phaseistatus`, NULL
 unset), `target` (`not-scored` with a reason, or `scored` with none, by CHECK), `reason`, `notes` (Other only),
-`lead_pd_id`, `close_key`. Outcome: `state` (`pending` → `attempting` → `confirmed` | `skipped` | `failed`;
+`lead_pd_id`, `recommendation` (checked again at claim), `close_key`. Outcome: `state` (`pending` → `attempting` → `confirmed` | `skipped` | `failed`;
 `settled_at` is set exactly for the last three, by CHECK), `attempts`, `attempt_at` (a 5-minute lease),
 `written_status`, `message`. **Writers:** `startClose` inserts the items only after the server's own plan of the
 meeting equals the browser's confirmed list (409 otherwise; an about-50 close is refused while any proposal
 Above the line in its scope has no lead PD recommendation); superseding an older run of the same scope settles its `pending`
-items `skipped` and its lapsed `attempting` items `failed`. `closeItem` acquires an item (`pending`, or a lapsed
+items `skipped` with their move log rows in the same statement. Any attempting item requires Resume first. `closeItem` acquires an item (`pending`, or a lapsed
 attempt, to `attempting`, conditional on `attempts` and on the caller driving) before any Dataverse read or
 write, hands it back to `pending` on a take-over, and settles it with its `triage_moves` row in one statement
 conditional on the same attempt. A lapsed attempt whose write already landed (target status, and for Not Scored
-the same reason) settles `confirmed` without a second write. **Readers:** `processRun` (unsettled items in
+the same reason and Other notes) settles `confirmed` without a second write. PATCH rejections with HTTP 4xx settle failed. A transport error,
+5xx or unknown response leaves the item attempting and its claim in place for recovery. **Readers:** `processRun` (unsettled items in
 `position` order; a live attempt stops the batch), `readRunOutcomes` (every settled item returned with each
 response) and `readOpenRuns`. No cleanup: a run's items are its permanent record.
