@@ -483,9 +483,13 @@ describe('closeMeetingBatch', () => {
       expect(updateById).not.toHaveBeenCalled();
     });
 
-    test('a confirmed list naming a proposal twice is refused', async () => {
+    test('a confirmed list naming a proposal twice is refused, even with spaces around one copy', async () => {
       await expect(close({ confirmed: [...all(1), ...all(1)] })).rejects.toMatchObject({ httpStatus: 400 });
+      const [once] = all(1);
+      await expect(close({ confirmed: [once, { ...once, requestId: ` ${once.requestId.toUpperCase()} ` }] }))
+        .rejects.toMatchObject({ httpStatus: 400 });
       expect(db.runs.size).toBe(0);
+      expect(updateById).not.toHaveBeenCalled();
     });
 
     test('stored bands for the next meeting follow the scope: a rehearsal never stores real proposals', async () => {

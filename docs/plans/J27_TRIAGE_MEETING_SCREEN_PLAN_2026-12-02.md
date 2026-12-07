@@ -181,7 +181,7 @@ were then removed on this branch.
 ## Route and security
 
 `/api/workbench/triage-meeting` (GET state; POST `take-over`, `move`,
-`close-batch`). `requireAppAccess('reviewers')`, mapped session staff actor,
+`close-batch`; `close-scoped-batch` with a real or rehearsal scope on branch `claude/triage-close-scope`). `requireAppAccess('reviewers')`, mapped session staff actor,
 J27 and phase admission as the Initial Assessment routes, trusted DAL context,
 GUID validation on request ids, impersonated Dataverse writes for the close.
 New rows in the API route security matrix and the Postgres Atlas.

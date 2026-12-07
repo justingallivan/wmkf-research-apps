@@ -232,7 +232,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
     setResults([]);
     let runId;
     for (let i = 0; i < 200; i += 1) {
-      const envelope = await requestEnvelope(API, { method: 'POST', body: { action: 'close-batch', cycleCode, confirmed, scope, ...(runId ? { runId } : {}) } })
+      const envelope = await requestEnvelope(API, { method: 'POST', body: { action: 'close-scoped-batch', cycleCode, confirmed, scope, ...(runId ? { runId } : {}) } })
         .catch(() => ({ ok: false, error: { message: 'The close stopped. Press Close again to resume.' } }));
       if (!envelope.ok) {
         setError(envelope.error?.message || 'The close stopped. Press Close again to resume.');
@@ -517,7 +517,9 @@ export default function TriageMeeting({ cycleCode }) {
       {actionError && <p className="mb-3 text-sm text-red-700" role="alert">{actionError}</p>}
       {/* Stays mounted for whoever started it, so a take-over cannot hide the results. */}
       {closing && (
-        <CloseFlow rows={visibleRows} cycleCode={cycleCode} reasonLabel={reasonLabel} isDriver={isDriver}
+        // All rows, not only the visible ones: the scope filter picks the list, and a hidden
+        // row neither close may mark is still counted as left out.
+        <CloseFlow rows={rows} cycleCode={cycleCode} reasonLabel={reasonLabel} isDriver={isDriver}
           rehearsal={showTestRequests && rehearsable}
           onDone={(dismiss) => { if (dismiss) setClosing(false); load(); }} />
       )}

@@ -303,7 +303,7 @@ test('the close confirms, then runs batches until none remain', async () => {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
   expect(batches).toBe(2);
   const [first, second] = posts();
-  expect(first).toEqual({ action: 'close-batch', cycleCode: 'J27', scope: 'real', confirmed: [{ requestId: 'id-2', key: '0123456789abcdef' }] });
+  expect(first).toEqual({ action: 'close-scoped-batch', cycleCode: 'J27', scope: 'real', confirmed: [{ requestId: 'id-2', key: '0123456789abcdef' }] });
   expect(second).toMatchObject({ runId: 'run-1', confirmed: first.confirmed });
   expect(screen.getByText(/1 marked Not Scored, 0 skipped, 1 failed/)).toBeInTheDocument();
   expect(screen.getByText(/Nope\./)).toBeInTheDocument();
@@ -353,7 +353,7 @@ test('the confirmation shows and submits the list frozen when it opened; no card
   expect(screen.getByText('Proposal 4')).toBeInTheDocument();
   expect(screen.getByText(/1 proposal Below the line/)).toBeInTheDocument();
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
-  expect(posts().find((body) => body.action === 'close-batch').confirmed).toEqual([{ requestId: 'id-2', key: '0123456789abcdef' }]);
+  expect(posts().find((body) => body.action === 'close-scoped-batch').confirmed).toEqual([{ requestId: 'id-2', key: '0123456789abcdef' }]);
 });
 
 test('a take-over during the close keeps its results on the former driver\'s screen', async () => {
@@ -428,7 +428,7 @@ describe('test requests', () => {
     expect(screen.getByText(/Real proposals and their bands are left unchanged/)).toBeInTheDocument();
     expect(screen.getByText(/1 proposal Below the line will be marked Not Scored/)).toBeInTheDocument();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
-    expect(posts()[0]).toEqual({ action: 'close-batch', cycleCode: 'J27', scope: 'rehearsal', confirmed: [{ requestId: 'id-7', key: 'test-close-key' }] });
+    expect(posts()[0]).toEqual({ action: 'close-scoped-batch', cycleCode: 'J27', scope: 'rehearsal', confirmed: [{ requestId: 'id-7', key: 'test-close-key' }] });
   });
 
   test('with test requests hidden, Close is real and never lists a test request', async () => {
@@ -449,6 +449,18 @@ describe('test requests', () => {
     expect(screen.getByText(/1 proposal Below the line is left out/)).toBeInTheDocument();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
     expect(posts()[0].confirmed).toEqual([{ requestId: 'id-7', key: 'test-close-key' }]);
+  });
+
+  test('a real close counts a hidden row it cannot classify as left out, without listing or sending it', async () => {
+    requestEnvelope.mockImplementation(async (url, init) => (init?.method === 'POST'
+      ? ok({ success: true, runId: 'r', remaining: 0, results: [] }) : ok(state({ rows: [...state().rows, ANOMALY] }))));
+    render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 2');
+    expect(screen.queryByText('Proposal 8')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+    expect(screen.getByText(/1 proposal Below the line is left out/)).toBeInTheDocument();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+    expect(posts()[0]).toMatchObject({ scope: 'real', confirmed: [{ requestId: 'id-2', key: '0123456789abcdef' }] });
   });
 
   test('a cycle whose only test rows are anomalous offers no rehearsal', async () => {
