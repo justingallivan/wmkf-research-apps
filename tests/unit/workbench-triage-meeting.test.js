@@ -366,7 +366,7 @@ test('a take-over during the close keeps its results on the former driver\'s scr
 });
 
 describe('test requests', () => {
-  const TEST = row(7, { band: 'below', isTestRequest: true, countsAsOrdinary: false, closeKey: 'fedcba9876543210' });
+  const TEST = row(7, { band: 'below', isTestRequest: true, countsAsOrdinary: false, closeKey: 'test-close-key' });
   const withTest = () => state({ rows: [...state().rows, TEST] });
   beforeEach(() => {
     window.localStorage.clear();
@@ -381,7 +381,7 @@ describe('test requests', () => {
     expect(screen.getByRole('heading', { name: /Below the line \(1\)/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
-    expect(posts()[0].confirmed).toEqual([{ requestId: 'id-2', key: '0123456789abcdef' }]);
+    expect(posts()[0].confirmed).toEqual([{ requestId: 'id-2', key: state().rows[1].closeKey }]);
   });
 
   test('Show puts them back, is remembered, and is frozen while closing', async () => {
