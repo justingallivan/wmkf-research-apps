@@ -71,11 +71,48 @@ describe('AdvisorEmails list', () => {
     expect(screen.queryByRole('button', { name: 'Review and send' })).not.toBeInTheDocument();
   });
 
-  test('a test proposal carries the TEST label and offers a test email to the signed-in user', async () => {
-    routeFetch(overview({ advisors: [advisor({ proposals: [proposal('a'), proposal('t', { kind: 'test' })], test: kindState({ total: 1, newCount: 1 }) })] }));
+  test('a shown test proposal carries the TEST label and offers a test email to the signed-in user', async () => {
+    window.localStorage.setItem('wmkf.showTestRequests', '1');
+    routeFetch(overview({ advisors: [advisor({ proposals: [proposal('a'), proposal('t', { kind: 'test', isTestRequest: true })], test: kindState({ total: 1, newCount: 1 }) })] }));
     render(<AdvisorEmails cycle="J27" />);
     expect(await screen.findByText('TEST')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Send test email to me' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hide test requests' })).toBeInTheDocument();
+  });
+});
+
+describe('test requests hidden by default', () => {
+  beforeEach(() => window.localStorage.clear());
+
+  test('test and intake-test proposals are hidden with their test email; Show brings them back', async () => {
+    routeFetch(overview({ advisors: [advisor({
+      proposals: [proposal('a'), proposal('t', { kind: 'test', isTestRequest: true }), proposal('i', { kind: 'unclassified', status: 'unclassified', isTestRequest: true })],
+      test: kindState({ total: 1, newCount: 1 }),
+    })] }));
+    render(<AdvisorEmails cycle="J27" />);
+    expect(await screen.findByText(/Title a/)).toBeInTheDocument();
+    expect(screen.queryByText(/Title t/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Title i/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send test email to me' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/new test/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '2 test requests hidden' }));
+    expect(screen.getByText(/Title t/)).toBeInTheDocument();
+    expect(screen.getByText(/Title i/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send test email to me' })).toBeInTheDocument();
+  });
+
+  test('a marked test request the ordinary email includes is never hidden', async () => {
+    routeFetch(overview({ isolationOn: false, advisors: [advisor({ proposals: [proposal('t', { isTestRequest: true })], ordinary: kindState({ total: 1, newCount: 1 }) })] }));
+    render(<AdvisorEmails cycle="J27" />);
+    expect(await screen.findByText(/Title t/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /test request/ })).not.toBeInTheDocument();
+  });
+
+  test('an advisor with only hidden test proposals leaves the list, which says so', async () => {
+    routeFetch(overview({ advisors: [advisor({ proposals: [proposal('t', { kind: 'test', isTestRequest: true })], test: kindState({ total: 1, newCount: 1 }) })] }));
+    render(<AdvisorEmails cycle="J27" />);
+    expect(await screen.findByText('Only test requests are here, and they are hidden.')).toBeInTheDocument();
+    expect(screen.queryByText('Needs an email')).not.toBeInTheDocument();
   });
 });
 
