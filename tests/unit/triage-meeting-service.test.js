@@ -3,6 +3,7 @@
  * lib/services/workbench/triage-meeting-service — J27 triage meeting, slice 2a:
  * bands, driver, moves, and the early-meeting close (Below the line → Not Scored).
  */
+import { createHash } from 'node:crypto';
 import { sql } from '@vercel/postgres';
 import { getById, updateById } from '../../lib/dataverse/adapters/grant-request';
 import { selectTriageMeetingRecords, isTriageMeetingRow } from '../../lib/services/workbench/dashboard-service';
@@ -62,7 +63,7 @@ const queriesLike = (text) => sql.query.mock.calls.filter(([q]) => q.includes(te
 beforeEach(() => {
   jest.resetAllMocks();
   process.env.TEST_REQUEST_ISOLATION = 'on';
-  db = { placements: [], driver: DRIVER, attempted: [], move: { moved: 1, driving: 1 }, logs: new Map(), logSeq: 0,
+  db = { placements: [], driver: DRIVER, attempted: [], move: { moved: 1, driving: 1 }, logs: new Map(), logSeq: 0, runs: new Map(),
     claim: () => ({ claimed: 1, driving: 1 }),
     // The fresh guard read: the driver still drives; the band follows the recommendation map below.
     guard: () => ({ driving: 1, band: null, recommendation: 'triage', rec_reason: REASON, rec_notes: null, rec_updated_at: '2026-12-01T00:00:00Z' }) };
@@ -79,6 +80,11 @@ beforeEach(() => {
     }
     if (q.includes('max(id)')) return { rows: [{ move_id: 7, driver_id: db.driver, recommended_at: null }] };
     if (q.includes("action IN ('close-confirmed', 'close-failed', 'close-skipped')")) return { rows: db.attempted.map((r) => ({ request_id: r })) };
+    if (q.startsWith('INSERT INTO triage_close_runs')) { db.runs.set(p[0], { scope: p[3], confirmed_hash: p[4], host: p[1], cycle: p[2] }); return { rows: [] }; }
+    if (q.includes('FROM triage_close_runs')) {
+      const run = db.runs.get(p[0]);
+      return { rows: run && run.host === p[1] && run.cycle === p[2] ? [run] : [] };
+    }
     if (q.includes('claim AS (')) return { rows: [db.claim(p)] };
     if (q.includes('AS stored')) return { rows: [{ driving: db.driver === DRIVER ? 1 : 0, stored: p[3].length }] };
     if (q.includes("VALUES ($1, $2, $3, $4, 'below'")) { db.logSeq += 1; db.logs.set(db.logSeq, { requestId: p[2], action: p[3], runId: p[7] }); return { rows: [] }; }
@@ -119,6 +125,14 @@ describe('isLivingRow', () => {
 });
 
 describe('getMeetingState', () => {
+  test('each row says which close may mark it, from the server classifier', async () => {
+    const anomaly = request(3, { wmkf_istestrequest: true, wmkf_testcreationrunid: null });
+    selectTriageMeetingRecords.mockResolvedValue([request(1), testRequest(2), anomaly]);
+    const state = await getMeetingState({ cycleCode: 'J27', actor: DRIVER });
+    expect(state.rows.map((r) => [r.requestId, r.closeScope])).toEqual([[id(1), 'real'], [id(2), 'rehearsal'], [id(3), null]]);
+    process.env.TEST_REQUEST_ISOLATION = 'off';
+    expect((await getMeetingState({ cycleCode: 'J27', actor: DRIVER })).rows.every((r) => r.closeScope === null)).toBe(true);
+  });
   test('rows are living, admitted and in the cycle, banded from placements and recommendations', async () => {
     selectTriageMeetingRecords.mockResolvedValue([
       request(1), request(2), request(3), request(4, { wmkf_phaseistatus: SCORING_STATUS.no }), request(5, { cycleCode: 'D26' }), request(6),
@@ -194,6 +208,11 @@ describe('closeMeetingBatch', () => {
   const shownFor = (...items) => items.map(([n, reason = REASON, notes = '', scored = false]) => ({ requestId: id(n), key: closeKey({ reason, notes, scored }) }));
   const close = (args = {}) => closeMeetingBatch({ cycleCode: 'J27', confirmed: shownFor([1], [2, OTHER_TRIAGE_REASON, 'why']), scope: 'real', actor: DRIVER, actorName: 'Driver', ...args });
   const settled = () => [...db.logs.values()].map((l) => [l.requestId, l.action]);
+  // A run recorded by an earlier batch, as the server stores it (migration 121).
+  const seedRun = (runId, scope, confirmed) => db.runs.set(runId, {
+    scope, host: HOST, cycle: 'J27',
+    confirmed_hash: createHash('sha256').update(JSON.stringify(confirmed.map((c) => [c.requestId.toLowerCase(), c.key]))).digest('hex'),
+  });
   const recommend = (map) => {
     listLeadRecommendations.mockResolvedValue(new Map(Object.entries(map)));
     db.guard = ([, , rid]) => {
@@ -300,7 +319,9 @@ describe('closeMeetingBatch', () => {
     recommend(Object.fromEntries(rows.map((r) => [r.akoya_requestid, triage()])));
     getById.mockImplementation(async (rid) => request(Number(rid.slice(-2))));
     db.attempted = [id(1), id(2)];
-    const out = await close({ runId: RUN, confirmed: rows.map((r) => ({ requestId: r.akoya_requestid, key: closeKey({ reason: REASON, scored: false }) })) });
+    const confirmed = rows.map((r) => ({ requestId: r.akoya_requestid, key: closeKey({ reason: REASON, scored: false }) }));
+    seedRun(RUN, 'real', confirmed);
+    const out = await close({ runId: RUN, confirmed });
     expect(out.runId).toBe(RUN);
     expect(queriesLike('run_id = $3')[0][1][2]).toBe(RUN);
     expect(out.results).toHaveLength(CLOSE_BATCH_SIZE);
@@ -432,6 +453,39 @@ describe('closeMeetingBatch', () => {
       expect(updateById.mock.calls.map(([rid]) => rid)).toEqual([id(1)]);
       expect(out.results.filter((r) => r.result === 'skipped').map((r) => r.requestId)).toEqual([id(2), id(3), id(4)]);
       expect(out.results[1].message).toMatch(/test request/);
+    });
+
+    test('the first batch records the run (host, cycle, scope, list) before any write', async () => {
+      setup([testRequest(1)]);
+      updateById.mockImplementation(async () => { expect(db.runs.size).toBe(1); });
+      const out = await close({ scope: 'rehearsal', confirmed: all(1) });
+      expect(db.runs.get(out.runId)).toMatchObject({ scope: 'rehearsal', host: HOST, cycle: 'J27' });
+      expect(updateById).toHaveBeenCalledTimes(1);
+    });
+
+    test('a continuation cannot switch a rehearsal to a real close, even on its last batch with the same list', async () => {
+      setup([testRequest(1), request(2)]);
+      const confirmed = all(1);
+      seedRun(RUN, 'rehearsal', confirmed);
+      db.attempted = [id(1)];
+      await expect(close({ runId: RUN, scope: 'real', confirmed })).rejects.toMatchObject({ httpStatus: 409 });
+      expect(queriesLike('unnest($4::uuid[]')).toHaveLength(0);
+      expect(updateById).not.toHaveBeenCalled();
+    });
+
+    test('a continuation with a changed list, or an unknown run, is refused before any write', async () => {
+      setup([testRequest(1), testRequest(2)]);
+      seedRun(RUN, 'rehearsal', all(1));
+      await expect(close({ runId: RUN, scope: 'rehearsal', confirmed: all(2) })).rejects.toMatchObject({ httpStatus: 409 });
+      await expect(close({ runId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', scope: 'rehearsal', confirmed: all(1) }))
+        .rejects.toMatchObject({ httpStatus: 409 });
+      expect(getById).not.toHaveBeenCalled();
+      expect(updateById).not.toHaveBeenCalled();
+    });
+
+    test('a confirmed list naming a proposal twice is refused', async () => {
+      await expect(close({ confirmed: [...all(1), ...all(1)] })).rejects.toMatchObject({ httpStatus: 400 });
+      expect(db.runs.size).toBe(0);
     });
 
     test('stored bands for the next meeting follow the scope: a rehearsal never stores real proposals', async () => {

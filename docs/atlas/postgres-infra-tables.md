@@ -1331,3 +1331,15 @@ refused while `TEST_REQUEST_ISOLATION` is not `on`. **Readers:** the same route'
 the close (Not Scored with its reason, staff-attributed). Residual: a proposal later set back to Scored in the
 Assessment editor returns with its band derived from the recommendation, not where it was.
 
+
+### `triage_close_runs` (migration 121; branch `claude/triage-close-scope`, Session 716; not on `main`, not applied)
+
+One row per triage meeting close run (`docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md`, build order
+item 1). `run_id` (server-issued) → `target_host`, `cycle_code`, `scope` (`real` or `rehearsal`),
+`confirmed_hash` (sha256 of the confirmed `[request id, close key]` list in order), `confirmed_count`,
+`started_by`, `started_at`. **Writer:** `closeMeetingBatch` in `lib/services/workbench/triage-meeting-service.js`
+inserts it on a run's first batch, after the driver check and before any Dataverse write or stored band.
+**Reader:** the same function on every later batch: a run unknown for this host and cycle, or whose scope or
+list hash differs, is refused (409) before any write. Additive: the slice 2a close deployed before migration
+121 never reads it. Apply before deploying the code that writes it. Slice 2 extends this into the close
+manifest (`docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md`, section 8a).

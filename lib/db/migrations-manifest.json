@@ -116,6 +116,7 @@
     "117_advisor_proposal_links.sql",
     "118_advisor_email_sends.sql",
     "119_test_request_j27_intake_files.sql",
-    "120_test_request_clone_people.sql"
+    "120_test_request_clone_people.sql",
+    "121_triage_close_runs.sql"
   ]
 }

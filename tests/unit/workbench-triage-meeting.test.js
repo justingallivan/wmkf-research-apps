@@ -24,7 +24,7 @@ const API = '/api/workbench/triage-meeting';
 const row = (n, over = {}) => ({
   requestId: `id-${n}`, requestNumber: `100${n}`, title: `Proposal ${n}`, institution: 'Uni', primaryField: 'Chemistry',
   leadPd: 'Lead', band: 'above', reason: null, notes: '', noRecommendation: false, recommendationChanged: false,
-  recommendedReason: null, recommendedNotes: '', scored: false, countsAsOrdinary: true, ...over,
+  recommendedReason: null, recommendedNotes: '', scored: false, countsAsOrdinary: true, closeScope: 'real', ...over,
 });
 const state = (over = {}) => ({
   cycleCode: 'J27', version: '1::', driver: { id: 'me', name: 'Driver Person' }, isDriver: true,
@@ -376,7 +376,9 @@ test('a take-over during the close keeps its results on the former driver\'s scr
 });
 
 describe('test requests', () => {
-  const TEST = row(7, { band: 'below', isTestRequest: true, countsAsOrdinary: false, closeKey: 'test-close-key' });
+  const TEST = row(7, { band: 'below', isTestRequest: true, countsAsOrdinary: false, closeScope: 'rehearsal', closeKey: 'test-close-key' });
+  // An anomalous row carries the TEST badge but neither close may mark it.
+  const ANOMALY = row(8, { band: 'below', isTestRequest: true, countsAsOrdinary: false, closeScope: null, closeKey: 'anomaly-close-key' });
   const withTest = () => state({ rows: [...state().rows, TEST] });
   beforeEach(() => {
     window.localStorage.clear();
@@ -435,6 +437,28 @@ describe('test requests', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
     expect(posts()[0]).toMatchObject({ scope: 'real', confirmed: [{ requestId: 'id-2', key: '0123456789abcdef' }] });
+  });
+
+  test('rows the server cannot place in either close are left out of the list and named as a count', async () => {
+    requestEnvelope.mockImplementation(async (url, init) => (init?.method === 'POST'
+      ? ok({ success: true, runId: 'r', remaining: 0, results: [] }) : ok(state({ rows: [...state().rows, TEST, ANOMALY] }))));
+    render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 2');
+    fireEvent.click(screen.getByRole('button', { name: '2 test requests hidden' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rehearse the close' }));
+    expect(screen.getByText(/1 proposal Below the line is left out/)).toBeInTheDocument();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+    expect(posts()[0].confirmed).toEqual([{ requestId: 'id-7', key: 'test-close-key' }]);
+  });
+
+  test('a cycle whose only test rows are anomalous offers no rehearsal', async () => {
+    requestEnvelope.mockImplementation(async () => ok(state({ rows: [...state().rows, ANOMALY] })));
+    render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 2');
+    fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
+    expect(screen.queryByRole('button', { name: 'Rehearse the close' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+    expect(screen.getByRole('heading', { name: 'Close this meeting' })).toBeInTheDocument();
   });
 
   test('no switch when the cycle has no test requests', async () => {

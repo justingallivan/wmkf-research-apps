@@ -11,7 +11,7 @@ jest.mock('../../shared/utils/api-request', () => ({ requestEnvelope: jest.fn() 
 const row = (n, over = {}) => ({
   requestId: `id-${n}`, requestNumber: `100${n}`, title: `Proposal ${n}`, institution: 'Uni', primaryField: 'Chemistry',
   leadPd: 'Lead', band: 'above', reason: null, notes: '', noRecommendation: false, recommendationChanged: false,
-  recommendedReason: null, recommendedNotes: '', scored: false, countsAsOrdinary: true, ...over,
+  recommendedReason: null, recommendedNotes: '', scored: false, countsAsOrdinary: true, closeScope: 'real', ...over,
 });
 
 test('the driver screen renders with the real drag library and no library complaints', async () => {
