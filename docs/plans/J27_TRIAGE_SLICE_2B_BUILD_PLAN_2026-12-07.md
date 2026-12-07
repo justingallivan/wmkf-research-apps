@@ -120,6 +120,14 @@ What 2b builds for this:
 
 ## 3. Owner questions (each with a recommended default)
 
+**Owner answers, 2026-12-07 (Session 716):** Q1 default accepted. Q2 yes. Q3: a
+proposal must be Scored before it can get Chairs Yes; the alternative replaces the
+default, and how such a proposal becomes Scored is still open. Q4 default accepted.
+Q6 default accepted. Q8 yes: screening may be turned on in Production for the final
+close; the migration 096 check is still to run. Q10: the owner does not know; it
+stays [UNKNOWN]. Q11 yes: the sandbox probe may run. Q5, Q7 and Q9: the owner asked
+for explanations; still open.
+
 - **Q1. A Scored proposal Below the line at an ordinary or about-50 close.** 2a marks
   it Not Scored (slice 2a plan, review finding 4). After the about-50 close, Scored
   means "in the 50", and decision 3 makes dropping one of the 50 Chairs No with a
