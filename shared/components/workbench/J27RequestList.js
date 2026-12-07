@@ -15,6 +15,7 @@ import TestRequestBadge from '../TestRequestBadge';
 import { TOOLBAR_CONTROL_HEIGHT_CLASS, TOOLBAR_SELECT_CLASS } from '../ToolbarSelect';
 import { useUrlMirroredInput } from './useUrlMirroredInput';
 import ReviewerStatusIndicator from './ReviewerStatusIndicator';
+import { isTestRequestRow } from '../../utils/useShowTestRequests';
 import { J27_DEGRADED_LIST_NOTE, J27_PHASE_LABEL, J27_STANDING_LABEL } from '../../config/j27Labels';
 import {
   J27_SHOWING_KEYS, J27_SHOWING_LABEL, J27_STANDING_KEYS, degradedEverywhere, isClosedRow, matchesPhaseFilters, matchesSearch, matchesShowing,
@@ -151,6 +152,8 @@ const EMPTY_PHASE = {
  * @param {Function} props.onStandingChange
  * @param {React.ReactNode} [props.leading] section switch, first in the control row
  * @param {string} [props.meetingHref]    Initial Assessment only: the triage meeting, shown as the view's main action
+ * @param {boolean} [props.showTestRequests] test requests are listed (hidden by default)
+ * @param {Function} [props.onShowTestRequestsChange]
  */
 /**
  * The triage meeting as the Initial Assessment view's main action (owner review,
@@ -191,13 +194,17 @@ export default function J27RequestList({
   onStandingChange = () => {},
   leading = null,
   meetingHref = null,
+  showTestRequests = false,
+  onShowTestRequestsChange = () => {},
 }) {
   const allRequests = tab === 'requests';
   const [searchInput, setSearchInput] = useUrlMirroredInput(search, onSearchChange);
   const { rows, hasSnapshot, loading, error, reload } = rowsState;
 
-  const tabRows = rowsForTab(rows, tab);
-  const allDegraded = degradedEverywhere(rows);
+  const phaseRows = rowsForTab(rows, tab);
+  const testCount = phaseRows.filter(isTestRequestRow).length;
+  const tabRows = showTestRequests ? phaseRows : phaseRows.filter((row) => !isTestRequestRow(row));
+  const allDegraded = degradedEverywhere(showTestRequests ? rows : rows.filter((row) => !isTestRequestRow(row)));
   const closedCount = tabRows.filter(isClosedRow).length;
   const query = allRequests ? searchInput : '';
   const standingFilter = tab === 'initial-assessment' ? standing : '';
@@ -287,6 +294,14 @@ export default function J27RequestList({
         <p className="mb-4 text-sm text-gray-600" aria-live="polite">
           <span className="font-semibold text-gray-900">{visible.length}</span> request{visible.length === 1 ? '' : 's'}
           {hiddenLink && <> · {hiddenLink}</>}
+          {testCount > 0 && (
+            <> · <button type="button" className="underline hover:text-gray-900"
+              onClick={() => onShowTestRequestsChange(!showTestRequests)}>
+              {showTestRequests
+                ? 'Hide test requests'
+                : `${testCount} test request${testCount === 1 ? '' : 's'} hidden`}
+            </button></>
+          )}
         </p>
       )}
       {hasSnapshot && !showLoading && allDegraded && visible.length > 0 && (
@@ -317,7 +332,11 @@ export default function J27RequestList({
                 ? (showing === 'open' || showing === 'everything'
                   ? 'No requests to show for this program, cycle and scope.'
                   : `No requests ended as ${J27_SHOWING_LABEL[showing]}.`)
-                : EMPTY_PHASE[tab]}
+                : standingFilter
+                  ? `No requests in ${J27_PHASE_LABEL[tab]} are ${J27_STANDING_LABEL[standingFilter]}.`
+                  : (testCount > 0 && !showTestRequests && phaseRows.length === testCount
+                    ? `Only test requests are in ${J27_PHASE_LABEL[tab]}, and they are hidden.`
+                    : EMPTY_PHASE[tab])}
             </p>
           )}
         </Card>

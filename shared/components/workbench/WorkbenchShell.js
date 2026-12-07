@@ -71,6 +71,7 @@ import J27RequestList from './J27RequestList';
 import { useJ27CycleRows } from './useJ27CycleRows';
 import { tabCounts } from '../../utils/j27CycleRows';
 import { TOOLBAR_CONTROL_HEIGHT_CLASS } from '../ToolbarSelect';
+import { isTestRequestRow, useShowTestRequests } from '../../utils/useShowTestRequests';
 
 const sameLocation = (a, b) => WORKBENCH_LOCATION_KEYS.every((key) => a[key] === b[key]);
 
@@ -238,7 +239,14 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
     cycleCode: requestListCycleCode,
     scope: stageScope,
   });
-  const counts = stageLayout && rowsState.hasSnapshot ? tabCounts(rowsState.rows) : {};
+  // Test requests are hidden unless staff choose to show them (owner, 2026-12-06);
+  // the tab counts follow what the lists show.
+  const [showTestRequests, setShowTestRequests] = useShowTestRequests();
+  const countedRows = showTestRequests ? rowsState.rows : rowsState.rows.filter((row) => !isTestRequestRow(row));
+  const counts = stageLayout && rowsState.hasSnapshot ? tabCounts(countedRows) : {};
+  // The server's assigned count leaves test requests out; add the caller's own
+  // shown test rows so the badge matches the list (rows carry isMine in either scope).
+  const myShownTests = showTestRequests ? rowsState.rows.filter((row) => isTestRequestRow(row) && row.isMine).length : 0;
 
   // The Final writeups panel ignores the program; the Final Assessment request list does not.
   const programHint = view === 'final-writeups' || (stageLayout && view === 'final-assessment' && section === 'writeup-review')
@@ -249,9 +257,11 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
   const activeViewMeta = layoutPending ? null : (stageLayout ? J27_VIEWS : VIEWS)[view];
   const listProps = {
     rowsState,
+    showTestRequests,
+    onShowTestRequestsChange: setShowTestRequests,
     loadingCycles: !cyclesReady && !cyclesError && !explicitCycleArm,
     scope: stageScope,
-    myCount,
+    myCount: myCount === undefined ? undefined : myCount + myShownTests,
     onScopeChange: chooseScope,
     search: location.search,
     onSearchChange: (search) => navigate({ search }),

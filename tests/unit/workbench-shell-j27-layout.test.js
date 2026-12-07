@@ -68,7 +68,11 @@ const ROWS = [
   },
 ];
 
-function mockFetch({ myCount = 3, stageProgramIds = [RESEARCH], defaultCycleCode = 'J27' } = {}) {
+const TEST_ROW = { requestId: 't1', requestNumber: '1009901', title: 'TEST: Factory clone', institution: 'W. M. Keck Foundation', projectLeader: 'Factory PI', programDirector: 'Jordan Example', workRemaining: 'find', isTestRequest: true, isMine: true, j27: stage() };
+// The marker could not be read: never hidden, so a real proposal cannot vanish.
+const UNKNOWN_ROW = { requestId: 'u1', requestNumber: '1009902', title: 'Marker unreadable', institution: 'Northfield University', projectLeader: 'Sam Example', programDirector: 'Jordan Example', workRemaining: 'find', j27: stage() };
+
+function mockFetch({ myCount = 3, stageProgramIds = [RESEARCH], defaultCycleCode = 'J27', rows = ROWS } = {}) {
   global.fetch = jest.fn(async (url) => {
     const href = String(url);
     const params = new URL(href, 'http://localhost').searchParams;
@@ -80,7 +84,7 @@ function mockFetch({ myCount = 3, stageProgramIds = [RESEARCH], defaultCycleCode
       });
     }
     if (href.startsWith('/api/workbench/dashboard?cycleCode=')) {
-      return response({ success: true, programId: params.get('programId'), cycleCode: params.get('cycleCode'), scope: params.get('scope'), includeSetAside: false, proposals: ROWS, rollup: { total: ROWS.length, stages: {} } });
+      return response({ success: true, programId: params.get('programId'), cycleCode: params.get('cycleCode'), scope: params.get('scope'), includeSetAside: false, proposals: rows, rollup: { total: rows.length, stages: {} } });
     }
     return response({});
   });
@@ -92,6 +96,7 @@ const tabNames = () => within(screen.getByRole('navigation', { name: 'Workbench 
 
 beforeEach(() => {
   jest.clearAllMocks();
+  window.localStorage.clear();
   routerState.query = {};
   routerState.asPath = '/workbench';
   mockFetch();
@@ -256,6 +261,57 @@ test('an earlier cycle and another program keep today’s tabs, and a new link m
   expect(await screen.findByTestId('legacy-request-list')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Request list' })).toHaveAttribute('aria-current', 'page');
   expect(screen.queryByRole('link', { name: 'All requests' })).not.toBeInTheDocument();
+});
+
+test('test requests are hidden by default, counted, and shown on request; the choice is remembered', async () => {
+  mockFetch({ rows: [...ROWS, TEST_ROW, UNKNOWN_ROW] });
+  const first = open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all`);
+  await screen.findByText('Mapping signalling lipids');
+  expect(screen.queryByText('TEST: Factory clone')).not.toBeInTheDocument();
+  expect(screen.getByText('Marker unreadable')).toBeInTheDocument();
+  // The tab count and the standing chips follow the list: the hidden test row is not counted.
+  const standing = within(screen.getByRole('group', { name: 'Standing' }));
+  expect(standing.getByRole('button', { name: 'No recommendation yet (2)' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
+  expect(await screen.findByText('TEST: Factory clone')).toBeInTheDocument();
+  expect(standing.getByRole('button', { name: 'No recommendation yet (3)' })).toBeEnabled();
+  expect(window.localStorage.getItem('wmkf.showTestRequests')).toBe('1');
+  first.unmount();
+
+  // A later visit remembers the choice; Hide puts it back.
+  open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all`);
+  expect(await screen.findByText('TEST: Factory clone')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Hide test requests' }));
+  await waitFor(() => expect(screen.queryByText('TEST: Factory clone')).not.toBeInTheDocument());
+  expect(window.localStorage.getItem('wmkf.showTestRequests')).toBeNull();
+});
+
+test('shown test requests count toward Assigned to me; a stage with only hidden tests says so', async () => {
+  const peerTest = { ...TEST_ROW, requestId: 't2', title: 'TEST: in peer review', j27: stage({ phase: 'peer-review', primaryTask: 'identify-reviewers', taskKeys: ['identify-reviewers'], recorded: { scoring: 'inferred-scored', chairsRecommendation: 'inferred-yes', chairsOutcome: 'invited', label: 'Invited', unmapped: false } }) };
+  mockFetch({ myCount: 3, rows: [ROWS[0], peerTest] });
+  open(`/workbench?view=peer-review&programId=${RESEARCH}&cycleCode=J27&scope=all`);
+  expect(await screen.findByText('Only test requests are in Peer Review, and they are hidden.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Assigned to me \(3\)/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
+  expect(await screen.findByText('TEST: in peer review')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Assigned to me \(4\)/ })).toBeInTheDocument();
+});
+
+test('a standing whose only request is a hidden test says no request has that standing', async () => {
+  const savedTest = { ...TEST_ROW, j27: stage({ triageRecommendation: 'save' }) };
+  mockFetch({ rows: [ROWS[0], savedTest] });
+  window.localStorage.setItem('wmkf.showTestRequests', '1');
+  open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all&standing=save-for-now`);
+  expect(await screen.findByText('TEST: Factory clone')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Hide test requests' }));
+  expect(await screen.findByText('No requests in Initial Assessment are Save for now.')).toBeInTheDocument();
+  expect(screen.queryByText(/No requests are in Initial Assessment/)).not.toBeInTheDocument();
+});
+
+test('a list with no test requests offers no test switch', async () => {
+  open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all`);
+  await screen.findByText('Mapping signalling lipids');
+  expect(screen.queryByRole('button', { name: /test request/ })).not.toBeInTheDocument();
 });
 
 test('Initial Assessment leads with the triage meeting, without list counts', async () => {
