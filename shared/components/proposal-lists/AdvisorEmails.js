@@ -504,9 +504,12 @@ export default function AdvisorEmails({ cycle }) {
   const advisors = listedAdvisors(allAdvisors, showTestRequests);
   // Needs an email: something new can go, or a send needs checking. Can't send yet: new proposals
   // that cannot go (no roster email, off the roster, or not known to be real). Up to date: the rest.
-  const needsEmail = (a) => (a.ordinary.newCount > 0 && !blockedReason(a)) || a.test.newCount > 0 || a.ordinary.unresolved || a.test.unresolved;
+  // A test send goes to the signed-in staff member, so it needs only a roster entry, not an email.
+  const needsEmail = (a) => (a.ordinary.newCount > 0 && !blockedReason(a)) || (a.test.newCount > 0 && a.onRoster)
+    || a.ordinary.unresolved || a.test.unresolved;
   const cantSend = (a) => !needsEmail(a)
-    && ((a.ordinary.newCount > 0 && blockedReason(a)) || a.proposals.some((p) => p.status === 'unclassified'));
+    && ((a.ordinary.newCount > 0 && blockedReason(a)) || (a.test.newCount > 0 && !a.onRoster)
+      || a.proposals.some((p) => p.status === 'unclassified'));
   const groups = [
     ['Needs an email', advisors.filter(needsEmail)],
     ['Can’t send yet', advisors.filter(cantSend)],

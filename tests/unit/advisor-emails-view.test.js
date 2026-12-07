@@ -270,6 +270,18 @@ describe('Can’t send yet', () => {
     expect(screen.getByText('No email address on the roster.')).toBeInTheDocument();
   });
 
+  test('an off-roster advisor with shown test picks cannot be sent to, so is not in Needs an email', async () => {
+    window.localStorage.setItem('wmkf.showTestRequests', '1');
+    routeFetch(overview({ advisors: [
+      advisor({ key: 'roster:1', rosterId: 1, name: 'Ready One' }),
+      advisor({ key: 'gone:9', rosterId: 9, name: 'No longer on the roster', onRoster: false, email: null,
+        proposals: [proposal('t', { kind: 'test', isTestRequest: true })], ordinary: kindState(), test: kindState({ total: 1, newCount: 1 }) }),
+    ] }));
+    render(<AdvisorEmails cycle="J27" />);
+    await screen.findByText('Ready One');
+    expect(headings()).toEqual(['Needs an email', 'Can’t send yet']);
+  });
+
   test('the empty sentence names the cycle as staff say it', async () => {
     routeFetch(overview({ advisors: [] }));
     render(<AdvisorEmails cycle="J27" />);

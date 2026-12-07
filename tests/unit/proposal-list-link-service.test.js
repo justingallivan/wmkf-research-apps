@@ -688,6 +688,15 @@ describe('advisor email overview (all kinds, display only)', () => {
     expect(result.advisors[0].proposals.every((p) => p.isTestRequest === false)).toBe(true);
   });
 
+  test('after the Board meeting nothing counts as new, even proposals never emailed', async () => {
+    const { deps } = overviewDeps();
+    deps.now = () => new Date('2027-06-11T00:00:00Z');
+    await deps.store.setPick(REQ_A, 7, true);
+    const [advisor] = (await getAdvisorEmailOverview({ cycleCode: 'J27', actor: ACTOR }, deps)).advisors;
+    expect(advisor.proposals[0].status).toBe('closed');
+    expect(advisor.ordinary).toMatchObject({ total: 1, newCount: 0 });
+  });
+
   test('isTestRequest marks Factory and intake test requests for display; kind is unchanged', async () => {
     const REQ_INTAKE = '66666666-6666-4666-8666-666666666666';
     const { deps } = overviewDeps();
