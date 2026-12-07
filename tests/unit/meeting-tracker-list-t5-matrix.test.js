@@ -115,6 +115,20 @@ describe('test requests', () => {
     expect(await screen.findByRole('heading', { name: '#999999' })).toBeInTheDocument();
   });
 
+  test('a chosen materials status stays in the menu after hiding tests empties it', async () => {
+    window.localStorage.setItem('wmkf.showTestRequests', '1');
+    global.fetch = tracker([{ ...REAL, materialsAvailability: 'available', materials: null }, { ...TEST, materialsAvailability: 'unavailable' }]);
+    render(<MeetingTrackerList />);
+    await screen.findByRole('heading', { name: '#999999' });
+    const menu = screen.getByRole('combobox', { name: 'Materials status' });
+    const unavailable = [...menu.querySelectorAll('option')].find((o) => /Status unavailable/.test(o.textContent));
+    expect(unavailable).toBeTruthy();
+    fireEvent.change(menu, { target: { value: unavailable.value } });
+    fireEvent.click(screen.getByRole('button', { name: 'Hide test requests' }));
+    expect(screen.getByRole('combobox', { name: 'Materials status' })).toHaveValue(unavailable.value);
+    expect(screen.getByRole('heading', { name: 'No requests match these filters' })).toBeInTheDocument();
+  });
+
   test('a cycle with only hidden test requests says so', async () => {
     global.fetch = tracker([TEST]);
     render(<MeetingTrackerList />);

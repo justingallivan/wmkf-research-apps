@@ -218,7 +218,8 @@ export default function MeetingTrackerList() {
     : classified.filter((item) => item.status.key === materialsFilter).map((item) => item.proposal);
   const normalizedSearch = search.trim().toLowerCase();
   const visibleProposals = statusProposals.filter((proposal) => !normalizedSearch || [proposal.requestNumber, proposal.institution, proposal.title].some((value) => String(value || '').toLowerCase().includes(normalizedSearch)));
-  const optionalFilters = ['closed', 'no_visit', 'unavailable'].filter((key) => counts[key]);
+  // The chosen status stays offered even at zero (e.g. after hiding tests), so the menu never misstates the filter.
+  const optionalFilters = ['closed', 'no_visit', 'unavailable'].filter((key) => counts[key] || key === materialsFilter);
   const filterOptions = [
     ...MATERIALS_STATUS_FILTERS,
     ...optionalFilters.map((key) => ({ key, label: key === 'no_visit' ? 'No research presentation' : key === 'unavailable' ? 'Status unavailable' : 'Closed' })),
@@ -266,7 +267,7 @@ export default function MeetingTrackerList() {
           <p role="status" className="text-sm text-gray-600"><strong className="font-semibold text-gray-900">{visibleProposals.length} request{visibleProposals.length === 1 ? '' : 's'}</strong><span className="hidden sm:inline"> · In this cycle and scope</span>{testCount > 0 && <> · <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={setShowTestRequests} /></>}</p>
           <label className="text-sm text-gray-700"><span className="sr-only">Materials status</span><select aria-label="Materials status" value={materialsFilter} onChange={(event) => setMaterialsFilter(event.target.value)} className="h-10 max-w-full rounded-lg border border-gray-300 bg-white px-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">
             <option value="all">Materials: All statuses ({listed.length})</option>
-            {filterOptions.map((option) => <option key={option.key} value={option.key} disabled={!counts[option.key]}>{option.label} ({counts[option.key] || 0})</option>)}
+            {filterOptions.map((option) => <option key={option.key} value={option.key} disabled={!counts[option.key] && option.key !== materialsFilter}>{option.label} ({counts[option.key] || 0})</option>)}
           </select></label>
         </div>
       )}
