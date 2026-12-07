@@ -2,13 +2,43 @@
  * Advisors to consult tab (docs/plans/J27_ADVISOR_EMAILS_PLAN_2026-12-03.md,
  * decision 22). Program directors tick advisors on a proposal; the CSO
  * reviews one advisor at a time here and sends their proposals by email
- * through Dynamics. One list of every kind: Factory test requests carry a
- * TEST label and are sent only to the signed-in staff member. Every rule is
- * enforced by the server; this page mirrors it.
+ * through Dynamics. Test requests are hidden unless staff choose to show
+ * them (owner, 2026-12-06; the same remembered choice and link as every staff
+ * list). Shown, Factory test requests carry a TEST label and are sent only to
+ * the signed-in staff member. A proposal is hidden only when it is a test
+ * request outside the ordinary send, so nothing an advisor would receive is
+ * ever hidden. Every rule is enforced by the server; this page mirrors it.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Card } from '../Layout';
 import { requestJson } from '../../utils/api-request';
+import TestRequestsToggle, { ONLY_HIDDEN_TESTS } from '../workbench/TestRequestsToggle';
+import { useShowTestRequests } from '../../utils/useShowTestRequests';
+
+/** A test request that no ordinary email would include (isolation off makes every proposal ordinary). */
+const isHideableTest = (proposal) => proposal.isTestRequest === true && proposal.kind !== 'ordinary';
+const NO_TEST = { total: 0, newCount: 0, lastSentAt: null };
+
+/**
+ * The advisors as listed: hidden test proposals removed, their test counts
+ * cleared, and an advisor left with nothing to show dropped. An unconfirmed
+ * send always stays, since it blocks the next email.
+ */
+export function listedAdvisors(advisors, showTests) {
+  if (showTests) return advisors;
+  return advisors
+    .map((advisor) => ({
+      ...advisor,
+      proposals: advisor.proposals.filter((p) => !isHideableTest(p)),
+      test: { ...advisor.test, ...NO_TEST },
+    }))
+    .filter((advisor) => advisor.proposals.length > 0 || advisor.ordinary.unresolved || advisor.test.unresolved);
+}
+
+/** Distinct test requests the switch hides or shows. */
+export function hideableTestCount(advisors) {
+  return new Set(advisors.flatMap((a) => a.proposals.filter(isHideableTest).map((p) => p.requestId))).size;
+}
 
 const API = '/api/workbench/proposal-lists';
 
@@ -435,6 +465,7 @@ export default function AdvisorEmails({ cycle }) {
   const [counts, setCounts] = useState({ ordinary: {}, test: {}, names: {} });
   const [countsError, setCountsError] = useState(false);
   const [open, setOpen] = useState(null); // { rosterId, kind }
+  const [showTestRequests, setShowTestRequests] = useShowTestRequests();
   const seq = useRef(0);
 
   const load = useCallback(async (signal) => {
@@ -465,12 +496,15 @@ export default function AdvisorEmails({ cycle }) {
   }, [load]);
   const reload = useCallback(() => load(), [load]);
 
-  const advisors = overview?.advisors || [];
+  const allAdvisors = overview?.advisors || [];
+  const testCount = hideableTestCount(allAdvisors);
+  const advisors = listedAdvisors(allAdvisors, showTestRequests);
   const needsEmail = (a) => a.ordinary.newCount > 0 || a.test.newCount > 0 || a.ordinary.unresolved || a.test.unresolved;
   const groups = [
     ['Needs an email', advisors.filter(needsEmail)],
     ['Up to date', advisors.filter((a) => !needsEmail(a))],
   ];
+  // Only the people shown count as listed: anyone hidden with open links keeps Switch off in the section below.
   const listed = new Set(advisors.map((a) => a.rosterId));
   const unlisted = [...new Set([...Object.keys(counts.ordinary), ...Object.keys(counts.test)].map(Number))]
     .filter((id) => !listed.has(id) && ((counts.ordinary[id] || 0) + (counts.test[id] || 0)) > 0);
@@ -496,7 +530,17 @@ export default function AdvisorEmails({ cycle }) {
               <Button variant="link" onClick={reload}>Try again</Button>
             </p>
           )}
-          {advisors.length === 0 && <p className="mt-3 text-sm text-gray-600">No proposals in {cycle} have an advisor ticked.</p>}
+          {testCount > 0 && (
+            <p className="mt-3 text-sm text-gray-600">
+              {/* Frozen while a review is open, so a prepared or in-flight send is never hidden from under it. */}
+              <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={setShowTestRequests} disabled={open !== null} />
+            </p>
+          )}
+          {advisors.length === 0 && (
+            <p className="mt-3 text-sm text-gray-600">
+              {allAdvisors.length > 0 ? ONLY_HIDDEN_TESTS : `No proposals in ${cycle} have an advisor ticked.`}
+            </p>
+          )}
           {/* One list, so an advisor moving between groups after a send keeps its open review and notice. */}
           <ul className="mt-2 divide-y divide-gray-100">
             {groups.filter(([, rows]) => rows.length).flatMap(([label, rows]) => [

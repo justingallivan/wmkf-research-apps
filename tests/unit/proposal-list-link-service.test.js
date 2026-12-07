@@ -685,6 +685,26 @@ describe('advisor email overview (all kinds, display only)', () => {
     for (const id of [REQ_A, REQ_TEST, REQ_ODD]) await deps.store.setPick(id, 7, true);
     const result = await getAdvisorEmailOverview({ cycleCode: 'J27', actor: ACTOR }, deps);
     expect(result.advisors[0].proposals.every((p) => p.kind === 'ordinary')).toBe(true);
+    expect(result.advisors[0].proposals.every((p) => p.isTestRequest === false)).toBe(true);
+  });
+
+  test('isTestRequest marks Factory and intake test requests for display; kind is unchanged', async () => {
+    const REQ_INTAKE = '66666666-6666-4666-8666-666666666666';
+    const { deps } = overviewDeps();
+    deps.readRequests = jest.fn(async () => [
+      request(REQ_A, 1001),
+      request(REQ_TEST, 1099, { wmkf_istestrequest: true, wmkf_testcreationrunid: RUN }),
+      request(REQ_INTAKE, 1077, { wmkf_istestrequest: true }),
+      (() => { const { wmkf_istestrequest, ...rest } = request(REQ_ODD, 1050); return rest; })(),
+    ]);
+    for (const id of [REQ_A, REQ_TEST, REQ_INTAKE, REQ_ODD]) await deps.store.setPick(id, 7, true);
+    const result = await getAdvisorEmailOverview({ cycleCode: 'J27', actor: ACTOR }, deps);
+    expect(result.advisors[0].proposals.map((p) => [p.requestNumber, p.kind, p.isTestRequest])).toEqual([
+      ['1001', 'ordinary', false],
+      ['1050', 'unclassified', false],
+      ['1077', 'unclassified', true],
+      ['1099', 'test', true],
+    ]);
   });
 
   test('the CSO is recognised case-insensitively; an unreadable setting means nobody may send', async () => {

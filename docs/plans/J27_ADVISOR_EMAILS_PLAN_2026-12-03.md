@@ -61,6 +61,15 @@ and I don't understand the workflow."
 7. **The app records each send**, so the tab knows who is up to date.
 8. **One list, no test switch.** Factory test requests carry a TEST label. A send that contains test
    proposals goes only to the signed-in staff member. Real and test proposals never share an email.
+   **Amended 2026-12-06 (owner):** test requests are hidden by default on every staff list, this tab
+   included, behind the one remembered **N test requests hidden** link
+   (`shared/components/workbench/TestRequestsToggle.js`). Hidden here: Factory test requests and
+   intake test requests (`isTestRequest`, the TEST badge's flag, sent by the overview for display
+   only), but only when outside the ordinary send, so nothing an advisor would receive is hidden.
+   Hidden, an advisor's test counts and **Send test email to me** go, an advisor with nothing left
+   leaves the list (its open links stay under "Links still open for people not listed above"), an
+   unconfirmed send always stays, and the link is frozen while a review is open. `kind` and every send
+   rule are unchanged.
 9. **Staff version:** a recommended proposal always has a staff version by this stage. If one is
    missing, the preview shows a warning naming it; the send is not blocked.
 10. **No Copy email fallback.** Copy email and its action are removed when the new flow ships.
@@ -77,7 +86,7 @@ and I don't understand the workflow."
   last email date, and **Review and send**. An advisor who cannot be emailed shows why instead of the
   button (no roster email, no longer on the roster, only unclassifiable proposals).
 - The "Show test requests" link, the amber banner on this tab, and the `picksHidden` line go. Test
-  proposals appear inline with a TEST label. A proposal whose kind cannot be decided shows "Cannot tell
+  proposals appear inline with a TEST label (since 2026-12-06 only when shown; see decision 8). A proposal whose kind cannot be decided shows "Cannot tell
   whether this is a test request, so it cannot be sent" and is never sendable.
 - **Switch off links** stays per advisor as a secondary action, scoped to ordinary links, or to the
   actor's own test links.
