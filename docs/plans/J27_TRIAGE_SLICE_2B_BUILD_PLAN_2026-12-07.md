@@ -18,7 +18,7 @@ related:
 
 # J27 triage meeting slice 2b: build plan (2026-12-07)
 
-**Status: draft plan, nothing built.** Author: Claude (Session 716). Owner: Justin.
+**Status: draft plan, nothing built; owner questions settled except Q10; contract-reconcile done (Session 716).** Author: Claude (Session 716). Owner: Justin.
 Branch: `claude/triage-slice-2b-plan`. Next: owner answers to the questions in
 section 3, then `/contract-reconcile` and a Codex plan review, then code on a build
 branch. Deadline: in Production before the first late meeting (triage meetings begin
@@ -223,13 +223,25 @@ Ask the owner whether that is enough.
 - Integrity dispatch per Chairs Yes keeps `savePhaseIDecision`'s order: queue → start
   workflow → ETag PATCH → confirm (`scoring-service.js:79-99`). The write is
   attributed to the driver (impersonated, as the 2a close does). Each proposal's
-  screen outcome (`scheduled`, `existing`, `unconfirmed`) is logged. A re-run finds a
-  Chairs Yes whose screen is unconfirmed and dispatches it again. The job is keyed on
-  (target_host, request_id) with the expected ETag (`j27-integrity-jobs.js:28-54`).
-  How a re-dispatch matches the post-write ETag is open for contract-reconcile.
+  screen outcome (`scheduled`, `existing`, `unconfirmed`) is logged.
+- **Re-dispatch on a re-run** (contract-reconcile): a job's ETag is only its identity.
+  Confirm, claim and attempt reads all match `expected_version`
+  (`j27-integrity-jobs.js:56-85`). The queue upsert re-queues a `queued` or `failed`
+  row under a different ETag (`:28-54`). A re-run therefore re-dispatches a Chairs Yes
+  with the request's **current** ETag: queue → start → confirm, with no PATCH. It does
+  this only when the screen never ran: no job row, or `queued` with `confirmed_at`
+  null. A `failed` job is left alone. `screen_completion_unconfirmed` (`:87-97`) means
+  a paid call may already have happened, and the existing design deliberately leaves
+  that for staff instead of spending again.
   `queueJ27IntegrityScreen` needs the driver's `profileId`. The meeting route passes
   only `actor` and `actorName` today (`pages/api/workbench/triage-meeting.js:67`), so
   it adds `access.profileId`.
+- Close log rows hard-code `from_band = 'below'` (`triage-meeting-service.js:398-399,
+  492-493`), and the run's settled query covers only the three close actions
+  (`:569-571`). Both take the confirmed band and the close kind. The only reader or
+  writer of `triage_moves` is this service [VERIFIED via `grep -rn triage_moves` over
+  lib, pages, shared, scripts]. The PD's read-only date (5c) becomes the second
+  reader, scoped by `target_host` and request.
 - Batch size: smaller than 20 for the final close if workflow starts make a batch
   slow; measure during rehearsal.
 - Storage: a new migration (number reconciled at allocation; the highest today is
@@ -275,10 +287,18 @@ lines 104-110) with one read-only line:
 - A "Rationale needed" marker and filter on the lead PD's Initial Assessment list, for
   Chairs Yes proposals with an empty Staff rationale (D83 (18b): the about 25 need a
   written rationale; 26-50 get a reason instead).
-- The list read does not select the rationale memo today (`REQUEST_FIELDS`,
-  `j27-read-model-inputs.js:34-37`). Add a presence check gated on
-  `rationaleFieldReady()`. Measure the list read cost; an OData `ne null` filter is
-  the alternative.
+- **Correction (contract-reconcile):** the list already reads the rationale.
+  `withJ27ReadModelSelect` adds the provisioned memo columns to the list projection
+  (`j27-read-model-inputs.js:56-59`; `proposalListQueryShape`,
+  `dashboard-service.js:367-372`), and `j27MemoInputs` derives its presence (`:81-89`).
+- **Existing task:** the read model already raises `record-rationale` for any Scored
+  or later proposal with no rationale (`j27-read-model.js:265`). After the about-50
+  close that is about 50 proposals. D83 (18b) says only the about 25 recommended to
+  the Chairs need one. *Named change:* narrow `record-rationale` to Chairs Yes (and
+  later, inferred-yes), and show it as "Rationale needed" with a standing filter. The
+  marker reuses the task, with no new read. Chairs Yes proposals stay in the Initial
+  Assessment phase until Invited (`j27-read-model.js:217-223`), so the marker shows on
+  that list.
 
 ## 6. Tests, rehearsal, release
 
@@ -320,6 +340,17 @@ does not release invitations). Not reviewed: `list-link-service.js`,
 `intake-fields.js`, `constants.js`, `dynamics-explorer.js`). Contract-reconcile
 reads `list-link-service.js` and `resolve-request-service.js` before code.
 
-Documents to reconcile when built: the slice 2a plan (Slice 2b section), the 11-18
-Chairs plan (stages 1 and 3), the rollout plan's environment table, D83, the Postgres
-and integrity Atlas pages, and the API route security matrix.
+Contract-reconcile read both: `list-link-service.js` reads the status for proposal
+lists, and `resolve-request-service.js` passes it to the page context. Neither branches
+on Chairs Yes or No beyond the shared derivation.
+
+Documents to reconcile when built:
+- the slice 2a plan (Slice 2b section) and the 11-18 Chairs plan (stages 1 and 3);
+- the rollout plan's environment table, and `docs/CREDENTIALS_RUNBOOK.md`, which has
+  no row for `AUTOMATIC_INTEGRITY_SCREENING` or `CHAIRS_RECOMMENDATION_ENABLED` today
+  [VERIFIED via grep, 0 hits];
+- D83;
+- `docs/atlas/postgres-infra-tables.md` (the triage tables) and
+  `docs/atlas/postgres-j27-integrity-jobs.md`;
+- the `/api/workbench/triage-meeting` row of the API route security matrix (the close
+  kinds and the Chairs writes).
