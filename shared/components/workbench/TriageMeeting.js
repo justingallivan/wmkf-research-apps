@@ -473,7 +473,7 @@ export default function TriageMeeting({ cycleCode }) {
         <p className="text-sm text-gray-800">
           {state.driver ? <>Driving: <span className="font-semibold">{state.driver.name || 'Unknown'}</span>{isDriver ? ' (you)' : ''}</> : 'No one is driving.'}
         </p>
-        {!isDriver && !state.readOnly && <button type="button" className={SECONDARY} disabled={busy} onClick={() => post({ action: 'take-over' })}>Take over</button>}
+        {!isDriver && !state.readOnly && <button type="button" className={SECONDARY} disabled={busy} onClick={() => post({ action: 'take-over' })}>{state.driver ? 'Take over' : 'Start driving'}</button>}
         {state.readOnly && <p className="text-sm text-gray-600">Read-only preview.</p>}
         <label className="ml-auto flex items-center gap-2 text-sm text-gray-700">
           Group by

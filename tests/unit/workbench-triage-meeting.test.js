@@ -84,6 +84,14 @@ test('a non-driver sees no move controls and can take over', async () => {
   expect(posts()).toEqual([{ cycleCode: 'J27', action: 'take-over' }]);
 });
 
+test('with no driver the button starts driving', async () => {
+  requestEnvelope.mockImplementation(async (url, init) => (init?.method === 'POST' ? ok({ success: true }) : ok(state({ isDriver: false, driver: null }))));
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('No one is driving.');
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Start driving' })); });
+  expect(posts()).toEqual([{ cycleCode: 'J27', action: 'take-over' }]);
+});
+
 test('moving to Below the line asks for a reason, prefilled from the recommendation when there is one', async () => {
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 1');

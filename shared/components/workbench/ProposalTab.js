@@ -107,7 +107,7 @@ function GroundingBadge({ grounding }) {
     unverified: ['unverified', 'bg-gray-100 text-gray-600'],
   };
   const [label, cls] = map[grounding.status] || [grounding.status, 'bg-gray-100 text-gray-600'];
-  return <span className={`ml-2 text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${cls}`}>{label}</span>;
+  return <span className={`ml-2 text-xs px-1.5 py-0.5 rounded-full font-semibold ${cls}`}>{label}</span>;
 }
 
 // Public profile links + bibliometrics for a grounded expert (orientation only —

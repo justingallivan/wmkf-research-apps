@@ -416,7 +416,7 @@ function AdvisorRow({ advisor, overview, open, onOpen, onClose, onChanged, cycle
   if (canReview && ordinary.total > 0) {
     if (blocked) action = <p className="text-sm text-gray-600">{blocked}</p>;
     else if (overview.actorIsCso) action = <Button size="sm" onClick={() => onOpen('ordinary')}>Review and send</Button>;
-    else action = <p className="text-sm text-gray-600">{overview.csoAssigned ? 'Only the CSO sends these emails.' : 'Assign the CSO in Staffing.'}</p>;
+    else action = <p className="text-sm text-gray-600">{overview.csoAssigned ? 'Only the CSO sends these emails.' : 'Assign the CSO in Admin → People → Staffing.'}</p>;
   }
   return (
     <li className="py-3">
@@ -447,7 +447,7 @@ function AdvisorRow({ advisor, overview, open, onOpen, onClose, onChanged, cycle
       <ul className="mt-2 space-y-1">
         {advisor.proposals.map((p) => (
           <li key={p.requestId} className="text-sm text-gray-800">
-            <a className="font-medium text-blue-700 underline" href={`/workbench/${p.requestId}?tab=overview&n=${p.requestNumber}`}>{p.requestNumber}</a>
+            <a className="font-medium text-blue-700 underline" href={`/workbench/${p.requestId}?tab=overview&n=${p.requestNumber}`} target="_blank" rel="noopener noreferrer">{p.requestNumber}</a>
             {' '}{p.title}{p.kind === 'test' && <TestLabel />}
             {' · '}<ProposalStatus proposal={p} />
           </li>
