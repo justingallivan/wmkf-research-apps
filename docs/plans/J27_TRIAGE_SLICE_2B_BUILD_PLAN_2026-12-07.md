@@ -51,7 +51,7 @@ the cell shows the recommended default.
 | Final | Bubble | any | close refused | D83 (17) |
 | Final | any | no lead PD recommendation | close refused | D83 (18e) |
 | Final | Above | Scored | Chairs Yes; starts the integrity screen | D83 (18a), decision 4 |
-| Final | Above | unset / Pending | **Q3**: Chairs Yes directly (no Scored step) | Bubble proposals moved up after the about-50 close land here |
+| Final | Above | unset / Pending | close refused, naming the proposal; the driver re-runs the about-50 close first | Q3 (owner): Scored before Chairs Yes |
 | Final | Below | Scored | Chairs No + reason (+ Other text) | decision 3 |
 | Final | Below | unset / Pending | **Q4**: Not Scored + reason | never reached the 50 |
 
@@ -125,8 +125,11 @@ proposal must be Scored before it can get Chairs Yes; the alternative replaces t
 default, and how such a proposal becomes Scored is still open. Q4 default accepted.
 Q6 default accepted. Q8 yes: screening may be turned on in Production for the final
 close; the migration 096 check is still to run. Q10: the owner does not know; it
-stays [UNKNOWN]. Q11 yes: the sandbox probe may run. Q5, Q7 and Q9: the owner asked
-for explanations; still open.
+stays [UNKNOWN], and the owner will ask Connor. Q11 yes: the sandbox probe may run.
+After explanations (same day): Q3 (b), the driver re-runs "Close as the about-50
+meeting" to Score such proposals, and the final close refuses while any proposal Above
+the line is not Scored. Q5, Q7 and Q9 defaults accepted. All questions are settled
+except Q10.
 
 - **Q1. A Scored proposal Below the line at an ordinary or about-50 close.** 2a marks
   it Not Scored (slice 2a plan, review finding 4). After the about-50 close, Scored
@@ -140,13 +143,10 @@ for explanations; still open.
 - **Q3. A proposal Above the line at the final close that is not Scored** (a Bubble
   proposal moved up after the about-50 close). The app's Chairs editor needs Scored
   first (`isChairsRecommendationEditable`, `shared/config/j27Scoring.js:14-16`).
-  *Default:* write Chairs Yes directly, if the sandbox probe (section 4) shows Dynamics
-  accepts it from an unset status. The app's own derivation treats a Chairs status as
-  past Scoring (`deriveRecorded` returns `inferred-scored`, `j27-read-model.js:119-122`),
-  and so does the proposal-list snapshot (`isScoredRow`,
-  `lib/services/proposal-lists/list-snapshot-service.js:108-111`); other readers are
-  in section 7.
-  *Alternative:* refuse the close until a superuser Scores it.
+  **Decided (owner):** the final close refuses while any proposal Above the line is not
+  Scored, and names each one. The driver re-runs "Close as the about-50 meeting",
+  which Scores everything Above the line (Q1 and Q2 still apply to Below the line).
+  Then the final close runs.
 - **Q4. A proposal Below the line at the final close that is not Scored.** *Default:*
   Not Scored with its reason (it never reached the 50). *Alternative:* Chairs No.
 - **Q5. Lead PDs and the per-request Chairs editor.** The save lets the lead PD or a
@@ -184,8 +184,7 @@ Write `wmkf_declinereason` (and `wmkf_denialnotes` for Other) in the same PATCH 
 `wmkf_phaseistatus` = Chairs No (707510006, `shared/config/j27Scoring.js:8`). Whether
 Dynamics keeps that combination is [UNKNOWN]: a business rule or plug-in may clear or
 reject the reason. Probe, with the owner's OK: write the combination on a sandbox
-Factory request and read it back, before building this branch of the close. The same
-probe also writes Chairs Yes straight from an unset status (Q3).
+Factory request and read it back, before building this branch of the close.
 
 *Fallback if Dynamics refuses or clears it:* write Chairs No alone and keep the reason
 in the close log (`triage_moves.reason` / `notes`, already stored per attempt).
@@ -203,8 +202,8 @@ Ask the owner whether that is enough.
   changed since confirmation is skipped.
 - `claimForClose` is hard-wired to Below the line (`triage-meeting-service.js:425-459`).
   It generalises to the confirmed band and keeps the one-statement driver check.
-- Final close: the server checks empty Bubble and every proposal recommended on a
-  fresh read when the run starts, and again on the last batch before storing bands.
+- Final close: the server checks empty Bubble, every proposal recommended, and every
+  proposal Above the line Scored (Q3) on a fresh read when the run starts, and again on the last batch before storing bands.
 - Re-run safety: a proposal already in its target status is skipped as done (Scored
   for about-50; Chairs Yes / No for final). This check comes before `stillInMeeting`,
   because Chairs rows are no longer living.
@@ -230,8 +229,9 @@ Ask the owner whether that is enough.
 - **About-50:** what becomes Scored, what becomes Not Scored (Q2), and what is skipped
   (already Not Scored; Scored and Below per Q1).
 - **Final:** the Yes group and the No group, with "the integrity screen starts for
-  each Yes". Not Scored rows (Q4) are listed separately. While the Bubble is not empty
-  or a proposal has no recommendation, Close is disabled and the blocking proposals
+  each Yes". Not Scored rows (Q4) are listed separately. While the Bubble is not empty,
+  a proposal has no recommendation, or a proposal Above the line is not Scored, Close
+  is disabled and the blocking proposals
   are named.
 
 ### 5c. What a PD sees (decision 2)
