@@ -332,13 +332,16 @@ test('the about-50 close lists Scored and Not Scored groups and sends both', asy
 });
 
 test('the about-50 close is disabled while a proposal Above the line has no recommendation', async () => {
-  requestEnvelope.mockImplementation(async () => ok(state({ rows: [...state().rows, row(6, { noRecommendation: true })] })));
+  requestEnvelope.mockImplementation(async () => ok(state({ rows: [...state().rows, row(6, { noRecommendation: true }), row(7, { noRecommendation: true, scored: true }), row(8, { scored: true })] })));
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
   fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
   expect(screen.getByRole('button', { name: 'Close and mark Not Scored' })).toBeEnabled();
   fireEvent.click(screen.getByRole('radio', { name: 'Close as the about-50 meeting' }));
   expect(screen.getByRole('alert')).toHaveTextContent('1006');
+  expect(screen.getByRole('alert')).toHaveTextContent('1007');
+  expect(screen.getByText(/Already Scored, left unchanged:/)).toHaveTextContent('Already Scored, left unchanged: 1008');
+  expect(screen.getByText(/Already Scored, left unchanged:/)).not.toHaveTextContent('1007');
   expect(screen.getByRole('button', { name: 'Close: mark Scored and Not Scored' })).toBeDisabled();
 });
 
@@ -353,6 +356,20 @@ test('an unfinished close is offered for Resume, which sends only its run id', a
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Resume the close' })); });
   expect(posts()).toEqual([{ action: 'close-run', cycleCode: 'J27', runId: 'run-7' }]);
   expect(screen.getByText(/^Closed\./)).toBeInTheDocument();
+});
+
+test('Resume identifies an uncertain proposal absent from the reloaded meeting by its manifest number', async () => {
+  const uncertain = '11111111-1111-4111-8111-111111111111';
+  const openRuns = [{ runId: 'run-7', kind: 'ordinary', scope: 'real', remaining: 1, total: 1 }];
+  requestEnvelope.mockImplementation(async (_url, init) => (init?.method === 'POST'
+    ? ok({ runId: 'run-7', remaining: 1, finished: false, outcomes: [], stopped: 'Check the proposal.',
+      uncertain, uncertainNumber: '1009' })
+    : ok(state({ openRuns }))));
+  render(<TriageMeeting cycleCode="J27" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Resume the close' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Resume the close' })); });
+  expect(screen.getByRole('alert')).toHaveTextContent('Proposal: 1009.');
+  expect(screen.getByRole('alert')).not.toHaveTextContent(uncertain);
 });
 
 test('a fresh close says it replaces an unfinished close only in its own scope', async () => {

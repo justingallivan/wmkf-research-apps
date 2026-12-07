@@ -16,7 +16,7 @@ jest.mock('../../lib/services/workbench/triage-meeting-service', () => ({
 
 import { requireAppAccess } from '../../lib/utils/auth';
 import { resumeClose, startClose } from '../../lib/services/workbench/triage-meeting-service';
-import handler from '../../pages/api/workbench/triage-meeting';
+import handler, { config } from '../../pages/api/workbench/triage-meeting';
 
 const ACTOR = '11111111-1111-4111-8111-111111111111';
 const RUN = '22222222-2222-4222-8222-222222222222';
@@ -62,4 +62,8 @@ test('the retired scoped batch action is unknown, and the close needs staff-attr
   process.env.DYNAMICS_IMPERSONATION_ENABLED = 'false';
   expect((await call({ action: 'close-run', cycleCode: 'J27', kind: 'ordinary', scope: 'real', confirmed: [] })).statusCode).toBe(503);
   expect(startClose).not.toHaveBeenCalled();
+});
+
+test('the route allows 300 seconds per invocation', () => {
+  expect(config.maxDuration).toBe(300);
 });

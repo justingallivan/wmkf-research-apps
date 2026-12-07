@@ -10,29 +10,53 @@ import { loadPhaseAdmission, resolvePhaseAdmission } from '../../lib/services/wo
 import { getReasonMetadata } from '../../lib/services/workbench/not-scored-reason-service';
 import { listLeadRecommendations } from '../../lib/services/workbench/triage-recommendation-service';
 import {
-  CLOSE_BATCH_SIZE, closeKey, closeTarget, deriveBand, getMeetingState, isLivingRow, moveProposal, resumeClose, startClose, takeOverMeeting,
+  CLOSE_BATCH_SIZE, CLOSE_BUDGET_MS, getMeetingVersion, closeKey, closeTarget, deriveBand, getMeetingState, isLivingRow, moveProposal, resumeClose, startClose, takeOverMeeting,
 } from '../../lib/services/workbench/triage-meeting-service';
 import { SCORING_STATUS, CHAIRS_RECOMMENDATION_STATUS } from '../../shared/config/j27Scoring';
 import { OTHER_TRIAGE_REASON } from '../../shared/config/triageReasons';
 
+let mockActiveClients = 0;
+let mockHttpClientCounts = [];
+
+// Keep the checkout assertion around one-off failures and replacement implementations too.
+function mockHttp(implementation) {
+  return new Proxy(jest.fn(implementation), {
+    apply(fn, receiver, args) {
+      mockHttpClientCounts.push(mockActiveClients);
+      expect(mockActiveClients).toBe(0);
+      return Reflect.apply(fn, receiver, args);
+    },
+  });
+}
+
+afterEach(() => {
+  expect(mockActiveClients).toBe(0);
+  // The service can catch a dependency failure, including an assertion inside its mock.
+  expect(mockHttpClientCounts.every((count) => count === 0)).toBe(true);
+  mockHttpClientCounts = [];
+});
+
 jest.mock('@vercel/postgres', () => {
   const sql = jest.fn();
   sql.query = jest.fn();
-  return { sql, db: { connect: async () => ({ query: sql.query, release() {} }) } };
+  return { sql, db: { connect: async () => {
+    mockActiveClients += 1;
+    return { query: sql.query, release() { mockActiveClients -= 1; } };
+  } } };
 });
-jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ getById: jest.fn(), updateById: jest.fn() }));
+jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ getById: mockHttp(), updateById: mockHttp() }));
 jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({
   linkedCycleCode: (row) => row?.cycleCode,
   linkedCycleExpand: () => 'cycle',
 }));
 jest.mock('../../lib/services/workbench/dashboard-service', () => ({
-  selectTriageMeetingRecords: jest.fn(),
-  loadTriageMeetingScope: jest.fn(async () => ({ programId: 'research' })),
+  selectTriageMeetingRecords: mockHttp(),
+  loadTriageMeetingScope: mockHttp(async () => ({ programId: 'research' })),
   isTriageMeetingRow: jest.fn((row, scope, cycle) => row.cycleCode === cycle && row.readyForMeeting !== false),
   proposalListQueryShape: () => ({ select: 'list-fields', expand: 'cycle' }),
 }));
-jest.mock('../../lib/services/workbench/phase-admission', () => ({ loadPhaseAdmission: jest.fn(), resolvePhaseAdmission: jest.fn() }));
-jest.mock('../../lib/services/workbench/not-scored-reason-service', () => ({ getReasonMetadata: jest.fn() }));
+jest.mock('../../lib/services/workbench/phase-admission', () => ({ loadPhaseAdmission: mockHttp(), resolvePhaseAdmission: mockHttp() }));
+jest.mock('../../lib/services/workbench/not-scored-reason-service', () => ({ getReasonMetadata: mockHttp() }));
 jest.mock('../../lib/services/workbench/triage-recommendation-service', () => ({
   listLeadRecommendations: jest.fn(),
   targetHost: () => 'org.crm.dynamics.com',
@@ -60,21 +84,33 @@ const lapsed = (item) => item.attempt_at !== null && Date.now() - item.attempt_a
 const runItems = (runId) => [...db.items.values()].filter((i) => i.run_id === runId).sort((a, b) => a.position - b.position);
 /** An in-memory model of triage_close_runs / triage_close_items for the manifest close's statements. */
 function closeModel(q, p) {
-  if (q.includes('INSERT INTO triage_close_items')) {
-    const [host, cycle, actor, runId, scope, kind, , , ids, pos, nums, bands, statuses, targets, reasons, notes, leads, keys, recs] = p;
-    if (db.driver !== actor) return { rows: [{ started: 0 }] };
-    for (const [rid, run] of db.runs) {
-      if (run.host !== host || run.cycle !== cycle || run.scope !== scope || !run.has_manifest || run.finished) continue;
-      if (rid !== p[20]) return { rows: [{ mismatch: true, started: 0 }] };
-      if (runItems(rid).some((it) => it.state === 'attempting')) return { rows: [{ blocked: true, started: 0 }] };
-      Object.assign(run, { finished: true, superseded_by: runId });
-      for (const it of runItems(rid)) {
-        if (it.state !== 'pending') continue;
-        db.moveLog.push({ requestId: it.request_id, action: 'close-skipped', fromBand: it.band, runId: rid });
-        Object.assign(it, { state: 'skipped', message: 'Not processed: a later close replaced this one.', settled_at: Date.now() });
-      }
+  if (q.includes('FROM triage_meeting_driver') && q.endsWith('FOR SHARE')) {
+    return { rows: db.driver === p[2] ? [{}] : [] };
+  }
+  if (q.startsWith('SELECT run_id FROM triage_close_runs') && q.endsWith('FOR UPDATE')) {
+    const open = [...db.runs].find(([, run]) => run.host === p[0] && run.cycle === p[1] && run.scope === p[2]
+      && run.has_manifest && !run.finished);
+    return { rows: open ? [{ run_id: open[0] }] : [] };
+  }
+  if (q.startsWith('SELECT request_id, state FROM triage_close_items')) return { rows: runItems(p[0]) };
+  if (q.startsWith('UPDATE triage_close_runs SET finished_at')) {
+    Object.assign(db.runs.get(p[0]), { finished: true, superseded_by: p[1] ?? null });
+    return { rows: [] };
+  }
+  if (q.startsWith('WITH sup AS')) {
+    for (const it of runItems(p[0]).filter((item) => item.state === 'pending')) {
+      Object.assign(it, { state: 'skipped', message: 'Not processed: a later close replaced this one.', settled_at: Date.now() });
+      db.moveLog.push({ requestId: it.request_id, action: 'close-skipped', fromBand: it.band, runId: p[0] });
     }
+    return { rows: [] };
+  }
+  if (q.startsWith('INSERT INTO triage_close_runs')) {
+    const [runId, host, cycle, scope, kind] = p;
     db.runs.set(runId, { host, cycle, scope, kind, has_manifest: true, finished: false, superseded_by: null, started_at: Date.now() });
+    return { rows: [] };
+  }
+  if (q.startsWith('INSERT INTO triage_close_items')) {
+    const [runId, ids, pos, nums, bands, statuses, targets, reasons, notes, leads, keys, recs] = p;
     ids.forEach((rid, i) => db.items.set(`${runId}|${rid}`, {
       run_id: runId, request_id: rid, position: pos[i], request_number: nums[i], band: bands[i], expected_status: statuses[i],
       target: targets[i], reason: reasons[i], notes: notes[i], lead_pd_id: leads[i], close_key: keys[i], recommendation: recs[i],
@@ -85,26 +121,48 @@ function closeModel(q, p) {
   if (q.includes("FROM triage_close_items WHERE run_id = $1 AND state IN")) {
     return { rows: runItems(p[0]).filter((i) => ['pending', 'attempting'].includes(i.state)).map((i) => ({ ...i, lapsed: lapsed(i) })) };
   }
-  if (q.includes("UPDATE triage_close_items SET state = 'attempting'")) {
+  if (q.includes("SET state = 'attempting'")) {
     if (db.failNextAcquire === p[1]) { db.failNextAcquire = null; return { rows: [] }; }
     const it = db.items.get(`${p[0]}|${p[1]}`);
-    if (!it || it.attempts !== p[2] || !(it.state === 'pending' || (it.state === 'attempting' && lapsed(it))) || db.driver !== p[5]) return { rows: [] };
+    if (!it || it.attempts !== p[2] || !(it.state === 'pending' || (it.state === 'attempting' && lapsed(it))) || it.state !== p[3]) return { rows: [] };
     Object.assign(it, { state: 'attempting', attempts: it.attempts + 1, attempt_at: Date.now() });
     return { rows: [{ attempts: it.attempts }] };
   }
   if (q.includes("SET state = 'pending'")) {
     const it = db.items.get(`${p[0]}|${p[1]}`);
-    if (it && it.attempts === p[2] && it.state === 'attempting') Object.assign(it, { state: 'pending', attempt_at: null });
+    if (!it || it.attempts !== p[2] || it.state !== 'attempting') return { rows: [] };
+    Object.assign(it, { state: 'pending', attempt_at: null });
+    return { rows: [{}] };
+  }
+  if (q.includes('SET attempt_at = statement_timestamp()')) {
+    const it = db.items.get(`${p[0]}|${p[1]}`);
+    const owned = it?.state === 'attempting' && it.attempts === p[2] && !lapsed(it)
+      && !db.runs.get(p[0]).finished;
+    if (owned) it.attempt_at = Date.now();
+    return { rows: owned ? [{}] : [] };
+  }
+  if (q.includes("SET state = 'confirmed'")) {
+    if (db.failAfterWrite === p[1]) { db.failAfterWrite = null; throw new Error('connection reset'); }
+    const it = db.items.get(`${p[0]}|${p[1]}`);
+    if (it?.attempts !== p[4] || it.state !== 'attempting') return { rows: [] };
+    Object.assign(it, { state: 'confirmed', message: p[2], written_status: p[3], settled_at: Date.now() });
+    return { rows: [it] };
+  }
+  if (q.startsWith('INSERT INTO triage_moves') && q.includes("'close-confirmed'")) {
+    db.moveLog.push({ requestId: p[2], action: 'close-confirmed', fromBand: p[3], runId: p[7] });
     return { rows: [] };
   }
   if (q.includes('WITH up AS (')) {
-    if (db.failAfterWrite === p[1] && p[2] === 'confirmed') { db.failAfterWrite = null; throw new Error('connection reset'); }
     const it = db.items.get(`${p[0]}|${p[1]}`);
-    if (it && it.attempts === p[5] && it.state === 'attempting') {
-      Object.assign(it, { state: p[2], message: p[3], written_status: p[4], settled_at: Date.now() });
-      db.moveLog.push({ requestId: p[1], action: `close-${p[2]}`, fromBand: it.band, runId: p[0] });
-    }
-    return { rows: [] };
+    if (!it || it.attempts !== p[5] || it.state !== 'attempting') return { rows: [{ settled: 0 }] };
+    Object.assign(it, { state: p[2], message: p[3], written_status: p[4], settled_at: Date.now() });
+    db.moveLog.push({ requestId: p[1], action: `close-${p[2]}`, fromBand: it.band, runId: p[0] });
+    return { rows: [{ settled: 1 }] };
+  }
+  if (q.startsWith('SELECT finished_at, superseded_by')) {
+    const run = db.runs.get(p[0]);
+    if (db.concurrentFinish) run.finished = true;
+    return { rows: [{ finished_at: run.finished ? 'now' : null, superseded_by: run.superseded_by }] };
   }
   if (q.includes('LEFT JOIN triage_close_items')) {
     const run = db.runs.get(p[0]);
@@ -127,12 +185,6 @@ function closeModel(q, p) {
     const r = db.runs.get(p[0]);
     return { rows: r && r.host === p[1] && r.cycle === p[2] ? [{ ...r, finished_at: r.finished ? 'now' : null }] : [] };
   }
-  if (q.includes('AS stored')) {
-    const run = db.runs.get(p[6]);
-    if (run.finished || db.driver !== p[2] || runItems(p[6]).some((it) => ['pending', 'attempting'].includes(it.state))) return { rows: [] };
-    run.finished = true;
-    return { rows: [{ stored: p[3].length }] };
-  }
   return null;
 }
 
@@ -145,7 +197,6 @@ beforeEach(() => {
   process.env.TEST_REQUEST_ISOLATION = 'on';
   db = { placements: [], driver: DRIVER, move: { moved: 1, driving: 1 }, runs: new Map(), items: new Map(), moveLog: [],
     failNextAcquire: null, failAfterWrite: null,
-    claim: () => ({ claimed: 1, driving: 1 }),
     // The fresh guard read: the driver still drives; the band follows the recommendation map below.
     guard: () => ({ driving: 1, band: null, recommendation: 'triage', rec_reason: REASON, rec_notes: null, rec_updated_at: '2026-12-01T00:00:00Z' }) };
   loadPhaseAdmission.mockResolvedValue(() => true);
@@ -154,15 +205,16 @@ beforeEach(() => {
   getReasonMetadata.mockResolvedValue(metadata);
   listLeadRecommendations.mockResolvedValue(new Map());
   updateById.mockResolvedValue(undefined);
-  sql.query.mockImplementation(async (q, p) => {
+  sql.query.mockImplementation(async (text, p) => {
+    const q = text.trim().replace(/\s+/g, ' ');
     const model = closeModel(q, p);
-    if (model) return model;
-    if (q.includes('FROM triage_placements') && q.startsWith('SELECT')) return { rows: db.placements };
+    if (model) return { ...model, rowCount: model.rows.length };
+    if (q.includes('AS foreign_busy')) return { rows: [{ foreign_busy: false }] };
+    if (q.startsWith('SELECT request_id, band, reason, notes, placed_at')) return { rows: db.placements };
     if (q.includes('SELECT driver_systemuser_id, driver_name')) {
       return { rows: db.driver ? [{ driver_systemuser_id: db.driver, driver_name: 'Driver', since: 'now' }] : [] };
     }
     if (q.includes('max(id)')) return { rows: [{ move_id: 7, driver_id: db.driver, recommended_at: null }] };
-    if (q.includes('claim AS (')) return { rows: [db.claim(p)] };
     if (q.includes('AS rec_reason')) return { rows: [db.guard(p)] };
     if (q.includes('AS moved')) return { rows: [db.move] };
     return { rows: [] };
@@ -218,7 +270,18 @@ describe('getMeetingState', () => {
       [id(1), 'above', true], [id(2), 'below', false], [id(3), 'bubble', true],
     ]);
     expect(state.rows[1]).toMatchObject({ reason: REASON, recommendedReason: REASON, primaryField: 'Chemistry' });
-    expect(state).toMatchObject({ isDriver: true, version: `7:${DRIVER}:` });
+    expect(state).toMatchObject({ isDriver: true, version: `7:${DRIVER}:::` });
+  });
+  test('starting and finishing a manifest independently change the polling version', async () => {
+    const stable = { move_id: 7, driver_id: DRIVER, recommended_at: null };
+    const stamp = '2026-12-07T17:31:42.456Z';
+    for (const [runTimes, suffix] of [[{}, '::'], [{ run_started_at: stamp }, `:${stamp}:`],
+      [{ run_started_at: stamp, run_finished_at: stamp }, `:${stamp}:${stamp}`]]) {
+      sql.query.mockResolvedValueOnce({ rows: [{ ...stable, ...runTimes }] });
+      await expect(getMeetingVersion('J27')).resolves.toBe(`7:${DRIVER}:${suffix}`);
+    }
+    expect(sql.query.mock.calls[0][0]).toMatch(/max\(started_at\).*has_manifest/s);
+    expect(sql.query.mock.calls[0][0]).toMatch(/max\(finished_at\).*has_manifest/s);
   });
   test('rejects a cycle before 2027 or a malformed code', async () => {
     await expect(getMeetingState({ cycleCode: 'D26', actor: DRIVER })).rejects.toMatchObject({ httpStatus: 400 });
@@ -227,10 +290,10 @@ describe('getMeetingState', () => {
 });
 
 describe('takeOverMeeting', () => {
-  test('writes the driver and the log in one statement', async () => {
+  test('writes the driver and the log in one transaction', async () => {
     await takeOverMeeting({ cycleCode: 'J27', actor: OTHER_USER, actorName: 'Other' });
-    const [q, params] = queriesLike('INSERT INTO triage_meeting_driver')[0];
-    expect(q).toContain("'take-over'");
+    const [, params] = queriesLike('INSERT INTO triage_meeting_driver')[0];
+    expect(queriesLike("'take-over'")).toHaveLength(1);
     expect(params).toEqual([HOST, 'J27', OTHER_USER, 'Other']);
   });
 });
@@ -239,10 +302,10 @@ describe('moveProposal', () => {
   beforeEach(() => getById.mockResolvedValue(request(1)));
   const move = (args) => moveProposal({ cycleCode: 'J27', requestId: id(1), actor: DRIVER, actorName: 'Driver', ...args });
 
-  test('a move to Below the line stores its reason, guarded by driver and from-band in one statement', async () => {
+  test('a move to Below the line stores its reason after locking the driver and checking the from-band', async () => {
     await expect(move({ from: 'bubble', to: 'below', reason: REASON })).resolves.toEqual({ moved: true });
     const [q, params] = queriesLike('AS moved')[0];
-    expect(q).toContain('FOR SHARE');
+    expect(queriesLike('FOR SHARE')).toHaveLength(1);
     expect(q).toContain('WHERE triage_placements.band = $6');
     expect(params).toEqual([HOST, 'J27', DRIVER, id(1), PD, 'bubble', 'below', REASON, null, 'Driver']);
   });
@@ -255,9 +318,10 @@ describe('moveProposal', () => {
     expect(queriesLike('AS moved')[0][1][8]).toBe('why');
   });
   test('not the driver → 403; a stale from-band → 409', async () => {
-    db.move = { moved: 0, driving: 0 };
+    db.driver = OTHER_USER;
     await expect(move({ from: 'above', to: 'bubble' })).rejects.toMatchObject({ httpStatus: 403 });
-    db.move = { moved: 0, driving: 1 };
+    db.driver = DRIVER;
+    db.move = { moved: 0 };
     await expect(move({ from: 'above', to: 'bubble' })).rejects.toMatchObject({ httpStatus: 409 });
   });
   test('a proposal no longer in the meeting (cycle, readiness, rollout, living) cannot be moved', async () => {
@@ -371,10 +435,9 @@ describe('the manifest close (slice 2b)', () => {
       [id(1), { wmkf_phaseistatus: SCORING_STATUS.yes }],
       [id(2), { wmkf_phaseistatus: SCORING_STATUS.no, wmkf_declinereason: REASON }],
     ]);
-    expect(queriesLike('claim AS (').map(([, p]) => [p[2], p[9], p[6]])).toEqual([[id(1), 'above', null], [id(2), 'below', REASON]]);
-    // The Scored proposal's claim is released, not its placement deleted; Not Scored is deleted.
     expect(queriesLike('DELETE FROM triage_placements').map(([, p]) => p[1])).toEqual([id(2)]);
-    expect(queriesLike('SET closing_run = NULL').map(([, p]) => p[1])).toEqual([id(1)]);
+    const pinAbove = queriesLike('INSERT INTO triage_placements').find(([q]) => q.includes("'above'") && !q.includes('unnest'));
+    expect(pinAbove[1]).toEqual([HOST, id(1), 'J27', DRIVER]);
     expect(db.moveLog.map((m) => [m.requestId, m.fromBand])).toEqual([[id(1), 'above'], [id(2), 'below']]);
   });
 
@@ -425,7 +488,7 @@ describe('the manifest close (slice 2b)', () => {
     const out = await start({ confirmed: [below(live[0]), below(live[1])] });
     expect(out).toMatchObject({ finished: false, remaining: 2, stopped: expect.stringMatching(/still closing/) });
     expect(updateById).not.toHaveBeenCalled();
-    expect(queriesLike('AS stored')).toHaveLength(0);
+    expect(queriesLike('UPDATE triage_close_runs')).toHaveLength(0);
     expect(db.runs.get(out.runId).finished).toBe(false);
   });
 
@@ -433,7 +496,7 @@ describe('the manifest close (slice 2b)', () => {
     setup([request(1), request(2)], { [id(1)]: triage(), [id(2)]: triage() });
     db.failAfterWrite = id(1); // the first delivery writes item 1, then its database settle fails
     const first = await start({ confirmed: [below(live[0]), below(live[1])] });
-    expect(first).toMatchObject({ finished: false, uncertain: id(1) });
+    expect(first).toMatchObject({ finished: false, uncertain: id(1), uncertainNumber: '1001' });
     expect(writes()).toHaveLength(1);
     expect(items(first.runId)[0].state).toBe('attempting');
     // A minute later the lease is live: resume waits.
@@ -449,11 +512,124 @@ describe('the manifest close (slice 2b)', () => {
 
   test('a take-over stops the close and hands the proposal back unwritten', async () => {
     setup([request(1), request(2)], { [id(1)]: triage(), [id(2)]: triage() });
-    db.claim = () => { db.driver = OTHER_USER; return { claimed: 0, driving: 0 }; };
+    resolvePhaseAdmission.mockImplementationOnce(async () => { db.driver = OTHER_USER; return true; });
     const out = await start({ confirmed: [below(live[0]), below(live[1])] });
     expect(out).toMatchObject({ finished: false, remaining: 2, stopped: expect.stringMatching(/took over/) });
     expect(items(out.runId).map((i) => i.state)).toEqual(['pending', 'pending']);
     expect(updateById).not.toHaveBeenCalled();
+  });
+
+  test.each(['settle', 'confirm'])('a lost %s fence stops before the next proposal', async (operation) => {
+    setup([request(1), request(2)], { [id(1)]: triage(), [id(2)]: triage() });
+    // Simulate another delivery reacquiring item 1 after this delivery's last guard.
+    updateById.mockImplementationOnce(async () => {
+      const first = [...db.items.values()][0];
+      first.attempts += 1;
+      if (operation === 'settle') throw Object.assign(new Error('rejected'), { status: 400 });
+    });
+    const out = await start({ confirmed: live.map((r) => below(r)) });
+    expect(out).toMatchObject({ finished: false, remaining: 2, outcomes: [], stopped: expect.stringMatching(/still closing/) });
+    expect(items(out.runId)[1]).toMatchObject({ state: 'pending', attempts: 0 });
+    expect(updateById.mock.calls.map(([rid]) => rid)).toEqual([id(1)]);
+    expect(queriesLike('DELETE FROM triage_placements')).toHaveLength(0);
+    expect(db.moveLog).toEqual([]);
+  });
+
+  test.each([408, 429])('a first-attempt %i stops the batch and retains the appropriate lease', async (status) => {
+    setup([request(1), request(2)], { [id(1)]: triage(), [id(2)]: triage() });
+    updateById.mockRejectedValueOnce({ status });
+    const out = await start({ confirmed: live.map((r) => below(r)) });
+    expect(out).toMatchObject({ finished: false, remaining: 2, outcomes: [] });
+    expect(items(out.runId)[1]).toMatchObject({ state: 'pending', attempts: 0 });
+    if (status === 408) {
+      expect(out).toMatchObject({ uncertain: id(1), uncertainNumber: '1001' });
+      expect(items(out.runId)[0].state).toBe('attempting');
+    } else {
+      expect(out.stopped).toMatch(/rate limit/i);
+      expect(items(out.runId)[0]).toMatchObject({ state: 'pending', attempts: 1, attempt_at: null });
+      // Releasing a definite non-write must not turn the retry into an ambiguous recovery.
+      Object.assign(live[0], { wmkf_phaseistatus: SCORING_STATUS.no, wmkf_declinereason: REASON });
+      const retried = await resume(out.runId);
+      expect(retried.outcomes[0]).toMatchObject({ result: 'skipped' });
+    }
+  });
+
+  test('a 429 during recovery leaves the prior ambiguous attempt recoverable', async () => {
+    setup([request(1)], { [id(1)]: triage() });
+    updateById.mockRejectedValueOnce({ status: 408 }).mockRejectedValueOnce({ status: 429 });
+    const first = await start({ confirmed: [below(live[0])] });
+    items(first.runId)[0].attempt_at -= LEASE_MS + 1;
+    const out = await resume(first.runId);
+    expect(out).toMatchObject({ finished: false, uncertain: id(1), uncertainNumber: '1001', outcomes: [] });
+    expect(items(first.runId)[0]).toMatchObject({ state: 'attempting', attempts: 2 });
+  });
+
+  test.each([
+    ['first attempt', 'matches', 'skipped'],
+    ['recovery', 'matches', 'confirmed'],
+    ['recovery', 'wrong cycle', 'failed'],
+    ['recovery', 'wrong scope', 'failed'],
+    ['recovery', 'read error', 'uncertain'],
+  ])('a 412 on %s when the re-read reports %s yields %s', async (delivery, read, expected) => {
+    setup([request(1)], { [id(1)]: triage() });
+    let prior;
+    if (delivery === 'recovery') {
+      updateById.mockRejectedValueOnce({ status: 408 });
+      prior = await start({ confirmed: [below(live[0])] });
+      items(prior.runId)[0].attempt_at -= LEASE_MS + 1;
+    }
+    updateById.mockImplementationOnce(async () => {
+      if (read === 'read error') getById.mockRejectedValueOnce(new Error('read failed'));
+      else {
+        const current = read === 'wrong scope' ? testRequest(1) : request(1);
+        if (read === 'wrong cycle') current.cycleCode = 'J28';
+        getById.mockResolvedValueOnce({ ...current, wmkf_phaseistatus: SCORING_STATUS.no, wmkf_declinereason: REASON });
+      }
+      throw Object.assign(new Error('version changed'), { status: 412 });
+    });
+    const out = prior ? await resume(prior.runId) : await start({ confirmed: [below(live[0])] });
+    if (expected === 'uncertain') {
+      expect(out).toMatchObject({ uncertain: id(1), outcomes: [], remaining: 1 });
+      expect(items(out.runId)[0].state).toBe('attempting');
+    } else {
+      expect(out).toMatchObject({ finished: true, outcomes: [{ result: expected }] });
+      if (expected === 'confirmed') expect(out.outcomes[0].message).toMatch(/earlier attempt/);
+    }
+  });
+
+  test('an expired pre-PATCH lease stops without dispatch or release', async () => {
+    setup([request(1), request(2)], { [id(1)]: triage(), [id(2)]: triage() });
+    resolvePhaseAdmission.mockImplementationOnce(async () => {
+      [...db.items.values()][0].attempt_at -= LEASE_MS + 1;
+      return true;
+    });
+    const out = await start({ confirmed: live.map((r) => below(r)) });
+    expect(out).toMatchObject({ stopped: expect.stringMatching(/still closing/), remaining: 2 });
+    expect(updateById).not.toHaveBeenCalled();
+    expect(items(out.runId)[0].state).toBe('attempting');
+    expect(items(out.runId)[1].attempts).toBe(0);
+  });
+
+  test('the time budget permits the first item, yields before item two, and Resume finishes the manifest', async () => {
+    const rows = [request(1), request(2), request(3)];
+    setup(rows, Object.fromEntries(rows.map((r) => [r.akoya_requestid, triage()])));
+    let elapsed = 0;
+    // Charge the full budget during setup, before there has been any progress.
+    selectTriageMeetingRecords.mockImplementationOnce(async () => { elapsed = CLOSE_BUDGET_MS + 1; return rows; });
+    const out = await start({ now: () => elapsed, confirmed: rows.map((r) => below(r)) });
+    expect(out).toMatchObject({ remaining: 2, finished: false });
+    expect(out.stopped).toBeUndefined();
+    expect(items(out.runId).map((i) => i.attempts)).toEqual([1, 0, 0]);
+    await expect(resume(out.runId)).resolves.toMatchObject({ remaining: 0, finished: true });
+    expect(writes().map(([rid]) => rid)).toEqual(rows.map((r) => r.akoya_requestid));
+  });
+
+  test('a concurrent finalizer reports the finished run without a stop message', async () => {
+    db.concurrentFinish = true;
+    setup([request(1)], { [id(1)]: triage() });
+    const out = await start({ confirmed: [below(live[0])] });
+    expect(out).toMatchObject({ remaining: 0, finished: true });
+    expect(out.stopped).toBeUndefined();
   });
 
   test('a proposal changed after the start (moved, new lead PD, Not Scored elsewhere) is skipped, never written', async () => {
@@ -478,16 +654,15 @@ describe('the manifest close (slice 2b)', () => {
     expect(writes().map(([rid]) => rid)).toEqual([id(4)]);
   });
 
-  test('a 412 whose target cannot be read retains the attempt and claim', async () => {
+  test('a first-attempt 412 whose target cannot be read fails definitively', async () => {
     setup([request(1)], { [id(1)]: triage() });
     updateById.mockImplementationOnce(() => {
       getById.mockRejectedValueOnce(new Error('read unavailable'));
       throw Object.assign(new Error('version changed'), { status: 412 });
     });
     const run = await start({ confirmed: [below(live[0])] });
-    expect(run).toMatchObject({ finished: false, uncertain: id(1), remaining: 1, outcomes: [] });
-    expect(items(run.runId)[0].state).toBe('attempting');
-    expect(queriesLike('SET closing_run = NULL')).toHaveLength(0);
+    expect(run).toMatchObject({ finished: true, remaining: 0, outcomes: [{ result: 'failed' }] });
+    expect(items(run.runId)[0].state).toBe('failed');
     expect(queriesLike('DELETE FROM triage_placements')).toHaveLength(0);
   });
 
@@ -497,8 +672,7 @@ describe('the manifest close (slice 2b)', () => {
     const out = await start({ confirmed: [below(live[0]), below(live[1])] });
     expect(out).toMatchObject({ finished: true, remaining: 0 });
     expect(out.outcomes.map((o) => o.result)).toEqual(['failed', 'confirmed']);
-    // The failed proposal's claim is released so it can be moved and closed again.
-    expect(queriesLike('SET closing_run = NULL').map(([, p]) => p[1])).toEqual([id(1)]);
+    expect(items(out.runId)[0].state).toBe('failed');
   });
 
   test('runs without a manifest (#714) or replaced by a later close cannot be resumed', async () => {
@@ -543,10 +717,11 @@ describe('the manifest close (slice 2b)', () => {
   });
 
   test('a lapsed Other attempt whose write landed is confirmed: the fresh read includes the Other notes', async () => {
-    setup([request(1)], { [id(1)]: triage(OTHER_TRIAGE_REASON, 'why') });
+    setup([request(1)], { [id(1)]: triage(OTHER_TRIAGE_REASON, 'line1\nline2') });
     db.failAfterWrite = id(1);
-    const first = await start({ confirmed: [below(live[0], OTHER_TRIAGE_REASON, 'why')] });
+    const first = await start({ confirmed: [below(live[0], OTHER_TRIAGE_REASON, 'line1\nline2')] });
     expect(first).toMatchObject({ uncertain: id(1) });
+    live[0].wmkf_denialnotes = 'line1\r\nline2';
     // Dataverse returns only what the select names.
     getById.mockImplementation(async (rid, shape) => {
       const full = live.find((r) => r.akoya_requestid === rid);
@@ -596,7 +771,7 @@ describe('the manifest close (slice 2b)', () => {
       await expect(start({ scope: 'rehearsal', confirmed: [below(live[0]), below(live[1])] })).rejects.toMatchObject({ httpStatus: 409 });
       const rehearsal = await start({ scope: 'rehearsal', confirmed: [below(live[1])] });
       expect(items(rehearsal.runId).map((i) => i.request_id)).toEqual([id(2)]);
-      expect(queriesLike('unnest($4::uuid[], $5::uuid[]').at(-1)[1][3]).toEqual([]);
+      expect(queriesLike('unnest($4::uuid[], $5::uuid[]')).toHaveLength(0);
       const real = await start({ confirmed: [below(live[0])] });
       expect(items(real.runId).map((i) => i.request_id)).toEqual([id(1)]);
       expect(writes().map(([rid]) => rid)).toEqual([id(2), id(1)]);

@@ -225,13 +225,14 @@ export function planCloseRows(rows, kind, scope) {
     ...(kind === 'about-50' ? inScope.filter((r) => r.band === 'above' && r.noRecommendation) : []),
     ...notScored.filter((r) => r.reason === null || r.reason === undefined),
   ];
-  const writes = [...notScored, ...scoredNow].filter((r) => !blockers.includes(r));
+  const blockerIds = new Set(blockers.map((r) => r.requestId));
+  const writes = [...notScored, ...scoredNow].filter((r) => !blockerIds.has(r.requestId));
   return {
-    notScored: notScored.filter((r) => !blockers.includes(r)),
+    notScored: notScored.filter((r) => !blockerIds.has(r.requestId)),
     scoredNow,
     blockers,
     // Scored Below the line is decided at the final meeting (Q1); Scored Above needs nothing.
-    leftScored: inScope.filter((r) => r.scored && (r.band === 'below' || (kind === 'about-50' && r.band === 'above'))),
+    leftScored: inScope.filter((r) => !blockerIds.has(r.requestId) && r.scored && (r.band === 'below' || (kind === 'about-50' && r.band === 'above'))),
     unclassified: rows.filter((r) => !r.closeScope && (r.band === 'below' || (kind === 'about-50' && r.band === 'above'))).length,
     confirmed: writes.map((r) => ({ requestId: r.requestId, key: r.closeKey })),
   };
@@ -277,7 +278,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
       setOutcomes(data.outcomes || []);
       setRemaining(data.remaining);
       if (data.stopped) {
-        const number = data.uncertain && (snapshot.find((r) => r.requestId === data.uncertain)?.requestNumber || data.uncertain);
+        const number = data.uncertainNumber || (data.uncertain && (snapshot.find((r) => r.requestId === data.uncertain)?.requestNumber || data.uncertain));
         setError(number ? `${data.stopped} Proposal: ${number}.` : data.stopped);
         setPhase('stopped');
         onDone();

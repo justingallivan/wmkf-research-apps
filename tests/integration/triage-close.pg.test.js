@@ -7,63 +7,80 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import pg from 'pg';
+import { AsyncLocalStorage } from 'node:async_hooks';
 
 let mockPool = null;
-let mockStartStatement;
-let mockBeforeFinalize;
-let mockBeforeDispatchLock;
-let mockBeforeSaveCommit;
+// A different concurrent request may legitimately be in its own transaction.
+const mockDelivery = new AsyncLocalStorage();
+const delivery = (fn) => mockDelivery.run({ checkedOut: 0 }, fn);
+let mockBeforeQuery;
+let mockAfterQuery;
+const mockHttp = (handler) => (...args) => {
+  expect(mockDelivery.getStore()?.checkedOut ?? 0).toBe(0);
+  return handler(...args);
+};
 jest.mock('@vercel/postgres', () => ({
   db: {
     connect: async () => {
+      const owner = mockDelivery.getStore();
+      expect(owner).toBeDefined();
       const client = await mockPool.connect();
+      owner.checkedOut += 1;
       return {
         query: async (text, values) => {
-          if (text.includes('pg_advisory_xact_lock_shared')) await mockBeforeDispatchLock?.();
-          if (text === 'COMMIT') await mockBeforeSaveCommit?.();
-          return client.query(text, values);
+          await mockBeforeQuery?.(text, client);
+          const result = await client.query(text, values);
+          await mockAfterQuery?.(text, client);
+          return result;
         },
-        sql: (strings, ...values) => {
-          const text = strings.reduce((q, part, i) => q + (i ? `$${i}` : '') + part);
-          return client.query(text, values);
+        release: (discard) => {
+          owner.checkedOut -= 1;
+          client.release(discard);
         },
-        release: (discard) => client.release(discard),
       };
     },
   },
-  sql: {
-    query: async (text, values) => {
-      if (mockBeforeFinalize && text.includes('AS stored')) await mockBeforeFinalize();
-      return mockStartStatement && text.includes('INSERT INTO triage_close_items')
-        ? mockStartStatement(text, values) : mockPool.query(text, values);
-    },
-  },
+  sql: { query: (text, values) => mockPool.query(text, values) },
 }));
-jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ getById: jest.fn(), updateById: jest.fn() }));
+const mockGet = jest.fn();
+const mockPatch = jest.fn();
+const mockSelect = jest.fn();
+const mockAdmission = jest.fn();
+const mockMeetingScope = jest.fn(async () => ({}));
+jest.mock('../../lib/dataverse/adapters/grant-request', () => ({
+  getById: mockHttp(mockGet), updateById: mockHttp(mockPatch),
+}));
 jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({ linkedCycleExpand: () => 'cycle', linkedCycleCode: (row) => row?.cycleCode }));
 jest.mock('../../lib/services/workbench/dashboard-service', () => ({
-  selectTriageMeetingRecords: jest.fn(),
-  loadTriageMeetingScope: jest.fn(async () => ({})),
+  selectTriageMeetingRecords: mockHttp(mockSelect),
+  loadTriageMeetingScope: mockHttp(mockMeetingScope),
   isTriageMeetingRow: jest.fn((row, scope, cycle) => row.cycleCode === cycle),
   proposalListQueryShape: () => ({ select: 'list-fields', expand: 'cycle' }),
 }));
 jest.mock('../../lib/services/workbench/phase-admission', () => ({
-  loadPhaseAdmission: jest.fn(async () => () => true), resolvePhaseAdmission: jest.fn(async () => true),
+  loadPhaseAdmission: mockHttp(async () => () => true), resolvePhaseAdmission: mockHttp(mockAdmission),
 }));
 jest.mock('../../lib/services/workbench/not-scored-reason-service', () => ({
-  getReasonMetadata: jest.fn(async () => ({ options: [{ value: 682090001, available: true }], maxLength: 2000 })),
+  getReasonMetadata: mockHttp(async () => ({ options: [{ value: 682090001, available: true }], maxLength: 2000 })),
 }));
 jest.mock('../../lib/services/workbench/triage-recommendation-service', () => ({
   listLeadRecommendations: jest.fn(),
   targetHost: () => 'org.crm.dynamics.com',
 }));
 
-const { getById, updateById } = require('../../lib/dataverse/adapters/grant-request');
-const { resolvePhaseAdmission } = require('../../lib/services/workbench/phase-admission');
-const { saveTriageRecommendation } = jest.requireActual('../../lib/services/workbench/triage-recommendation-service');
-const { selectTriageMeetingRecords } = require('../../lib/services/workbench/dashboard-service');
+const getById = mockGet, updateById = mockPatch, selectTriageMeetingRecords = mockSelect, resolvePhaseAdmission = mockAdmission;
+const recommendationService = jest.requireActual('../../lib/services/workbench/triage-recommendation-service');
+const saveTriageRecommendation = (args) => delivery(() => recommendationService.saveTriageRecommendation({
+  ...args, beforeWrite: mockHttp(args.beforeWrite),
+}));
 const { listLeadRecommendations } = require('../../lib/services/workbench/triage-recommendation-service');
-const { getMeetingState, resumeClose, startClose, takeOverMeeting } = require('../../lib/services/workbench/triage-meeting-service');
+const meeting = require('../../lib/services/workbench/triage-meeting-service');
+
+const startClose = (args) => delivery(() => meeting.startClose(args));
+const resumeClose = (args) => delivery(() => meeting.resumeClose(args));
+const takeOverMeeting = (args) => delivery(() => meeting.takeOverMeeting(args));
+const moveProposal = (args) => delivery(() => meeting.moveProposal(args));
+const { getMeetingState } = meeting;
 
 const url = process.env.TEST_REQUEST_LEDGER_TEST_URL || '';
 if (url && (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname) || url === process.env.POSTGRES_URL)) {
@@ -106,6 +123,8 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
   });
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockBeforeQuery = mockAfterQuery = undefined;
+    resolvePhaseAdmission.mockReset().mockResolvedValue(true);
     for (const t of ['triage_close_items', 'triage_close_runs', 'triage_moves', 'triage_placements', 'triage_meeting_driver', 'triage_recommendations']) {
       await mockPool.query(`DELETE FROM ${t}`);
     }
@@ -153,7 +172,7 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
       [id(1), 'confirmed', 'scored', 100000004, 1], [id(2), 'confirmed', 'not-scored', 100000005, 1],
     ]);
     const placements = (await mockPool.query('SELECT request_id, band, closing_run FROM triage_placements ORDER BY request_id')).rows;
-    // Scored keeps an Above placement with the claim cleared; Not Scored's is deleted; the Bubble carries over.
+    // The Scored item stays Above, Not Scored leaves, and the Bubble carries over.
     expect(placements).toEqual([{ request_id: id(1), band: 'above', closing_run: null }, { request_id: id(3), band: 'bubble', closing_run: null }]);
     const moves = (await mockPool.query("SELECT request_id, action, from_band, run_id FROM triage_moves WHERE action LIKE 'close-%' ORDER BY id")).rows;
     expect(moves).toEqual([
@@ -171,8 +190,22 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
   });
 
   const resume = (runId) => resumeClose({ cycleCode: 'J27', runId, actor: DRIVER, actorName: 'Driver' });
-  const lapse = (runId) => mockPool.query("UPDATE triage_close_items SET attempt_at = NOW() - INTERVAL '6 minutes' WHERE run_id = $1", [runId]);
-  const claim = async () => (await mockPool.query('SELECT closing_run, closing_attempt FROM triage_placements WHERE request_id = $1', [id(1)])).rows[0];
+  const lapse = (runId) => mockPool.query("UPDATE triage_close_items SET attempt_at = statement_timestamp() - INTERVAL '6 minutes' WHERE run_id = $1 AND state = 'attempting'", [runId]);
+  const openRun = async () => (await mockPool.query('SELECT run_id FROM triage_close_runs WHERE has_manifest AND finished_at IS NULL')).rows[0].run_id;
+  const save = (recommendation) => saveTriageRecommendation({ requestId: id(1), actor: PD, recommendation,
+    reason: recommendation === 'triage' ? REASON : undefined, beforeWrite: async () => {} });
+  const takeOver = () => takeOverMeeting({ cycleCode: 'J27', actor: PD, actorName: 'New driver' });
+  const move = () => moveProposal({ cycleCode: 'J27', requestId: id(1), from: 'below', to: 'bubble', actor: DRIVER, actorName: 'Driver' });
+
+  async function waitForBlock(blockerPid, waiterPid) {
+    const deadline = Date.now() + 3000;
+    do {
+      if ((await admin.query('SELECT $1 = ANY(pg_blocking_pids($2)) AS blocked', [blockerPid, waiterPid])).rows[0].blocked) return;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    } while (Date.now() < deadline);
+    throw new Error('Expected a Postgres lock wait');
+  }
+
   function deferred() {
     let resolve;
     const promise = new Promise((done) => { resolve = done; });
@@ -181,45 +214,24 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
 
   test('simultaneous starts with the same snapshot produce one open run and a retryable 409', async () => {
     await setup([request(1)], { [id(1)]: 'triage' });
-    const first = await mockPool.connect();
-    const second = await mockPool.connect();
-    const inserted = deferred(), commit = deferred();
-    const conflict = deferred();
-    let starts = 0;
-    mockStartStatement = async (text, values) => {
-      if (++starts === 1) {
-        await first.query('BEGIN');
-        const result = await first.query(text, values);
-        inserted.resolve();
-        await commit.promise;
-        await first.query('COMMIT');
-        return result;
-      }
-      const result = second.query(text, values);
-      conflict.resolve();
-      return result;
+    const inserted = deferred(), commit = deferred(), waiter = deferred();
+    let winnerPid;
+    mockAfterQuery = async (text, client) => {
+      if (!text.includes('INSERT INTO triage_close_runs') || winnerPid) return;
+      winnerPid = client.processID;
+      inserted.resolve();
+      await commit.promise;
     };
-    const firstRun = start('ordinary');
-    try {
-      await inserted.promise;
-      const secondRun = expect(start('ordinary')).rejects.toMatchObject({ httpStatus: 409, message: expect.stringMatching(/Another close started/) });
-      await conflict.promise;
-      // Release the first transaction only once the other INSERT actually waits on it.
-      const deadline = Date.now() + 3000;
-      while (!(await admin.query('SELECT $1 = ANY(pg_blocking_pids($2)) AS blocked', [first.processID, second.processID])).rows[0].blocked) {
-        if (Date.now() >= deadline) throw new Error('Concurrent start did not wait on the unique index');
-      }
-      commit.resolve();
-      await secondRun;
-      expect((await firstRun).finished).toBe(true);
-      expect((await mockPool.query('SELECT run_id FROM triage_close_runs')).rowCount).toBe(1);
-    } finally {
-      commit.resolve();
-      await firstRun;
-      mockStartStatement = undefined;
-      first.release();
-      second.release();
-    }
+    mockBeforeQuery = (text, client) => {
+      if (winnerPid && text.includes('INSERT INTO triage_close_runs')) waiter.resolve(client.processID);
+    };
+    const first = start('ordinary');
+    await inserted.promise;
+    const second = expect(start('ordinary')).rejects.toMatchObject({ httpStatus: 409, message: expect.stringMatching(/Another close started/) });
+    try { await waitForBlock(winnerPid, await waiter.promise); }
+    finally { commit.resolve(); await Promise.all([first, second]); }
+    expect((await first).finished).toBe(true);
+    expect((await mockPool.query('SELECT run_id FROM triage_close_runs')).rowCount).toBe(1);
   });
 
   test('an uncertain PATCH retains ownership, blocks replacement and recommendation saves, then recovers once', async () => {
@@ -236,7 +248,7 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
     const running = start('ordinary');
     await dispatched.promise;
     try {
-      await expect(start('ordinary', 'real', (await claim()).closing_run)).rejects.toMatchObject({ httpStatus: 409, message: expect.stringMatching(/Resume/) });
+      await expect(start('ordinary', 'real', await openRun())).rejects.toMatchObject({ httpStatus: 409, message: expect.stringMatching(/Resume/) });
       await expect(saveTriageRecommendation({ beforeWrite: async () => {}, requestId: id(1), actor: PD, recommendation: 'save' }))
         .rejects.toMatchObject({ httpStatus: 409 });
     } finally { release.resolve(); }
@@ -244,82 +256,66 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
     expect(first).toMatchObject({ finished: false, uncertain: id(1), remaining: 2 });
     await expect(startClose({ cycleCode: 'J27', kind: 'ordinary', scope: 'real', replacesRunId: null, confirmed, actor: DRIVER, actorName: 'Driver' }))
       .rejects.toMatchObject({ httpStatus: 409, message: expect.stringMatching(/Resume/) });
-    expect(await claim()).toEqual({ closing_run: first.runId, closing_attempt: 1 });
+    expect((await items(first.runId))[0].attempts).toBe(1);
     expect((await items(first.runId)).map(i => i.state)).toEqual(['attempting', 'pending']);
     await expect(resume(first.runId)).resolves.toMatchObject({ stopped: expect.stringMatching(/still closing/) });
     await lapse(first.runId);
-    await expect(start('ordinary')).rejects.toMatchObject({ httpStatus: 409 });
+    await expect(start('ordinary', 'real', first.runId)).rejects.toMatchObject({ httpStatus: 409, message: expect.stringMatching(/Resume/) });
     await expect(resume(first.runId)).resolves.toMatchObject({ finished: true });
     expect((await items(first.runId))[0]).toMatchObject({ state: 'confirmed', attempts: 2 });
-    expect(await claim()).toBeUndefined();
+    expect((await mockPool.query('SELECT request_id FROM triage_placements')).rows).toEqual([]);
     expect(updateById.mock.calls.map(([rid]) => rid)).toEqual([id(1), id(2)]);
   });
 
   test.each(['ordinary', 'about-50'])('an old %s PATCH completion cannot clean up the newer attempt', async (kind) => {
-    await setup([request(1)], { [id(1)]: kind === 'ordinary' ? 'triage' : 'save' });
+    const band = kind === 'ordinary' ? 'below' : 'above';
+    await setup([request(1), request(2)], { [id(1)]: kind === 'ordinary' ? 'triage' : 'save', [id(2)]: 'triage' });
+    // A stale ordinary completion would delete this placement; a stale Scored
+    // completion would insert one. Observe both before allowing the retry to finish.
+    if (band === 'below') await mockPool.query(
+      "INSERT INTO triage_placements (target_host,request_id,cycle_code,band,reason) VALUES ($1,$2,'J27','below',$3)", [HOST, id(1), REASON]);
     const entering = deferred(), leaving = deferred(), retrying = deferred(), finish = deferred();
     updateById.mockImplementationOnce(async (...args) => { entering.resolve(); await leaving.promise; conditionalPatch(...args); });
     updateById.mockImplementationOnce(async (...args) => { retrying.resolve(); await finish.promise; conditionalPatch(...args); });
     const original = start(kind);
     await entering.promise;
-    const { closing_run: runId } = await claim();
+    const runId = await openRun();
     await lapse(runId);
     const retry = resume(runId);
     await retrying.promise;
     leaving.resolve();
     try {
-      expect((await original).finished).toBe(false);
-      expect(await claim()).toEqual({ closing_run: runId, closing_attempt: 2 });
-    } finally { finish.resolve(); }
-    expect(await retry).toMatchObject({ finished: true, outcomes: [{ result: 'confirmed', message: expect.stringMatching(/earlier attempt/) }] });
-    expect((await mockPool.query('SELECT action FROM triage_moves WHERE run_id = $1', [runId])).rows).toEqual([{ action: 'close-confirmed' }]);
+      expect(await original).toMatchObject({ finished: false, stopped: expect.stringMatching(/still closing/) });
+      expect((await items(runId)).map(i => [i.state, i.attempts])).toEqual([['attempting', 2], ['pending', 0]]);
+      expect((await mockPool.query('SELECT band FROM triage_placements')).rows).toEqual(band === 'below' ? [{ band }] : []);
+      expect((await mockPool.query('SELECT id FROM triage_moves')).rowCount).toBe(0);
+      expect(updateById.mock.calls.map(([rid]) => rid)).toEqual([id(1), id(1)]);
+    } finally { finish.resolve(); await retry; }
+    expect(await retry).toMatchObject({ finished: true, outcomes: [
+      { result: 'confirmed', message: expect.stringMatching(/earlier attempt/) }, { result: 'confirmed' },
+    ] });
+    expect((await mockPool.query('SELECT request_id,action FROM triage_moves WHERE run_id = $1 ORDER BY id', [runId])).rows)
+      .toEqual([1, 2].map(n => ({ request_id: id(n), action: 'close-confirmed' })));
     expect((await mockPool.query('SELECT band, closing_run FROM triage_placements')).rows)
       .toEqual(kind === 'ordinary' ? [] : [{ band: 'above', closing_run: null }]);
   });
 
   test('a second start must name the committed manifest before either driver acquires an item', async () => {
     await setup([request(1)], { [id(1)]: 'triage' });
-    const inserted = deferred(), proceed = deferred();
-    mockStartStatement = async (text, values) => {
-      const result = await mockPool.query(text, values);
-      mockStartStatement = undefined;
-      inserted.resolve(values[3]);
-      await proceed.promise;
-      return result;
-    };
-    const first = start('ordinary');
-    try {
-      const runId = await inserted.promise;
-      await expect(start('ordinary')).rejects.toMatchObject({ httpStatus: 409, message: expect.stringMatching(/Another close started/) });
-      expect((await items(runId))[0]).toMatchObject({ state: 'pending', attempts: 0 });
-      expect(await start('ordinary', 'real', runId)).toMatchObject({ finished: true });
-    } finally { proceed.resolve(); mockStartStatement = undefined; await first; }
-  });
-
-  const takeOver = () => takeOverMeeting({ cycleCode: 'J27', actor: PD, actorName: 'New driver' });
-
-  test('take-over waits for the former driver inside updateById', async () => {
-    await setup([request(1)], { [id(1)]: 'triage' });
-    const preparing = deferred(), send = deferred();
-    updateById.mockImplementationOnce(async (...args) => {
-      preparing.resolve();
-      await send.promise;
-      conditionalPatch(...args);
-    });
-    const run = start('ordinary');
-    await preparing.promise;
-    const takeover = takeOver();
-    try {
-      const deadline = Date.now() + 2000;
-      while (!(await admin.query(`SELECT 1 FROM pg_locks w JOIN pg_locks h USING (database,classid,objid,objsubid)
-        JOIN pg_stat_activity a ON a.pid = h.pid
-        WHERE w.locktype = 'advisory' AND NOT w.granted AND h.granted AND h.mode = 'ShareLock' AND a.application_name = $1`, [schema])).rowCount) {
-        if (Date.now() >= deadline) throw new Error('Take-over did not wait on dispatch');
-      }
-      expect((await mockPool.query('SELECT driver_systemuser_id FROM triage_meeting_driver')).rows[0].driver_systemuser_id).toBe(DRIVER);
-    } finally { send.resolve(); await Promise.all([run, takeover]); }
-    expect(live[0].wmkf_phaseistatus).toBe(100000005);
-    expect(await takeover).toMatchObject({ id: PD });
+    // Seed a committed, untouched manifest by stopping at the first foreign claim.
+    await mockPool.query(`INSERT INTO triage_placements (target_host,cycle_code,request_id,band,reason,closing_run,closing_at)
+      VALUES ($1,'J27',$2,'below',$3,$4,statement_timestamp())`, [HOST,id(1),REASON,id(90)]);
+    const first = await start('ordinary');
+    const { runId } = first;
+    expect((await items(runId))[0]).toMatchObject({ state: 'pending', attempts: 0 });
+    for (const replaces of [null, id(90)]) {
+      await expect(start('ordinary','real',replaces)).rejects.toMatchObject({ httpStatus: 409, message: expect.stringMatching(/Another close started/) });
+    }
+    await mockPool.query("UPDATE triage_placements SET closing_at=statement_timestamp()-interval '6 minutes'");
+    const replacement = await start('ordinary','real',runId);
+    expect(replacement.runId).not.toBe(runId);
+    expect((await items(runId))[0].state).toBe('skipped');
+    expect((await mockPool.query('SELECT action FROM triage_moves WHERE run_id=$1', [runId])).rows).toEqual([{ action: 'close-skipped' }]);
   });
 
   test('a stalled PATCH returns a retryable take-over conflict and keeps the current driver', async () => {
@@ -332,52 +328,67 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
       await expect(takeOver()).rejects.toMatchObject({ httpStatus: 409, message: expect.stringMatching(/in progress/) });
       expect((await mockPool.query('SELECT driver_systemuser_id FROM triage_meeting_driver')).rows[0].driver_systemuser_id).toBe(DRIVER);
     } finally { release.resolve(); await run; }
+    expect(await takeOver()).toMatchObject({ id: PD });
   });
 
-  test('take-over after the placement claim prevents dispatch at the final driver check', async () => {
+  test('take-over winning the driver row prevents the blocked acquisition from dispatching', async () => {
     await setup([request(1)], { [id(1)]: 'triage' });
-    mockBeforeDispatchLock = takeOver;
-    try {
-      const run = await start('ordinary');
-      expect(run).toMatchObject({ finished: false, stopped: expect.stringMatching(/took over/) });
-      expect((await items(run.runId))[0].state).toBe('pending');
-      expect(updateById).not.toHaveBeenCalled();
-    } finally { mockBeforeDispatchLock = undefined; }
+    updateById.mockRejectedValueOnce({ status: 429 });
+    const first = await start('ordinary');
+    updateById.mockClear();
+    const driverLocked = deferred(), release = deferred(), waiter = deferred();
+    mockAfterQuery = async (text, client) => {
+      if (/INSERT INTO triage_meeting_driver/i.test(text)) { driverLocked.resolve(client.processID); await release.promise; }
+    };
+    mockBeforeQuery = (text, client) => {
+      if (/triage_meeting_driver/i.test(text) && /FOR SHARE/i.test(text)) waiter.resolve(client.processID);
+    };
+    const takeover = takeOver();
+    const blockerPid = await driverLocked.promise;
+    const retry = resume(first.runId);
+    try { await waitForBlock(blockerPid, await waiter.promise); }
+    finally { release.resolve(); await Promise.all([takeover, retry]); }
+    expect(await retry).toMatchObject({ finished: false, stopped: expect.stringMatching(/took over/) });
+    expect(updateById).not.toHaveBeenCalled();
   });
 
-  test('a recommendation save paused beforeWrite cannot overwrite the recommendation after ordinary close', async () => {
+  test('a recommendation save with a stale second read detects the settled Not Scored item', async () => {
     await setup([request(1)], { [id(1)]: 'triage' });
     const entered = deferred(), proceed = deferred();
-    const save = saveTriageRecommendation({ requestId: id(1), actor: PD, recommendation: 'save',
-      beforeWrite: async () => { entered.resolve(); await proceed.promise; } });
+    getById.mockResolvedValueOnce({ ...live[0] }).mockImplementationOnce(async () => {
+      const stale = { ...live[0] };
+      entered.resolve();
+      await proceed.promise;
+      return stale;
+    });
+    const saving = expect(save('save')).rejects.toMatchObject({ httpStatus: 409 });
     await entered.promise;
     try { expect(await start('ordinary')).toMatchObject({ outcomes: [{ result: 'confirmed' }] }); }
-    finally { proceed.resolve(); }
-    await expect(save).rejects.toMatchObject({ httpStatus: 409 });
+    finally { proceed.resolve(); await saving; }
     expect((await mockPool.query('SELECT recommendation, reason FROM triage_recommendations')).rows)
       .toEqual([{ recommendation: 'triage', reason: REASON }]);
   });
 
-  test('the active finalizer stores the recommendation committed after the survivor read', async () => {
+  test.each(['ordinary', 'about-50'])('a save immediately after %s pins Above but flags the newer recommendation', async kind => {
     await setup([request(1)], { [id(1)]: 'save' });
-    mockBeforeFinalize = () => saveTriageRecommendation({ requestId: id(1), actor: PD, recommendation: 'triage', reason: REASON, beforeWrite: async () => {} });
-    try { expect(await start('ordinary')).toMatchObject({ finished: true }); }
-    finally { mockBeforeFinalize = undefined; }
-    expect((await mockPool.query('SELECT band, reason, notes FROM triage_placements')).rows)
-      .toEqual([{ band: 'below', reason: REASON, notes: null }]);
+    expect((await start(kind)).finished).toBe(true);
+    await save('triage');
+    expect((await getMeetingState({ cycleCode: 'J27', actor: DRIVER })).rows[0])
+      .toMatchObject({ band: 'above', recommendationChanged: true, recommendedReason: REASON });
   });
 
-  test('a save that commits after survivor storage flags the changed recommendation on the next read', async () => {
-    await setup([request(1)], { [id(1)]: 'save' });
-    const saving = deferred(), commit = deferred();
-    mockBeforeSaveCommit = async () => { saving.resolve(); await commit.promise; };
-    const save = saveTriageRecommendation({ requestId: id(1), actor: PD, recommendation: 'triage', reason: REASON, beforeWrite: async () => {} });
-    try {
-      await saving.promise;
-      expect(await start('ordinary')).toMatchObject({ finished: true });
-    } finally { commit.resolve(); await save; mockBeforeSaveCommit = undefined; }
-    const meeting = await getMeetingState({ cycleCode: 'J27', actor: DRIVER });
-    expect(meeting.rows[0]).toMatchObject({ band: 'above', recommendationChanged: true, recommendedReason: REASON });
+  test('a recommendation saved against the same or a later placement clock is visibly newer after a move', async () => {
+    await setup([request(1)], { [id(1)]: 'triage' });
+    expect(await move()).toMatchObject({ moved: true });
+    // Simulate a placement clock ahead of this transaction so the millisecond
+    // ordering is decided by the upsert, independent of test-machine timing.
+    await mockPool.query("UPDATE triage_placements SET placed_at=statement_timestamp()+interval '1 minute'");
+    await save('save');
+    expect((await mockPool.query(`SELECT r.updated_at = p.placed_at + interval '1 millisecond' AS bumped
+      FROM triage_recommendations r JOIN triage_placements p USING(target_host,request_id)`)).rows)
+      .toEqual([{ bumped: true }]);
+    expect((await getMeetingState({ cycleCode: 'J27', actor: DRIVER })).rows[0])
+      .toMatchObject({ band: 'bubble', recommendationChanged: true });
   });
 
   test('a live claim from another run leaves the proposal pending for Resume', async () => {
@@ -393,17 +404,25 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
     expect(updateById).toHaveBeenCalledTimes(1);
   });
 
-  test('a recommendation changed during final admission prevents a claim even with a pinned band', async () => {
+  test('a recommendation changed before acquisition skips a pinned Above item', async () => {
     await setup([request(1)], { [id(1)]: 'save' });
     await mockPool.query("INSERT INTO triage_placements (target_host, request_id, cycle_code, band) VALUES ($1,$2,'J27','above')", [HOST,id(1)]);
+    mockMeetingScope.mockImplementationOnce(async () => {
+      expect((await items(await openRun()))[0]).toMatchObject({ state: 'pending', attempts: 0 });
+      await save('triage');
+      return {};
+    });
+    expect((await start('about-50')).outcomes).toEqual([expect.objectContaining({ result: 'skipped' })]);
+    expect(updateById).not.toHaveBeenCalled();
+  });
+
+  test('a save during final admission is refused before the PATCH', async () => {
+    await setup([request(1)], { [id(1)]: 'save' });
     resolvePhaseAdmission.mockImplementationOnce(async () => {
-      await saveTriageRecommendation({ beforeWrite: async () => {}, requestId: id(1), actor: PD, recommendation: 'triage', reason: REASON });
+      await expect(save('triage')).rejects.toMatchObject({ httpStatus: 409 });
       return true;
     });
-    const result = await start('about-50');
-    expect(result.outcomes).toEqual([expect.objectContaining({ result: 'skipped' })]);
-    expect(updateById).not.toHaveBeenCalled();
-    expect((await mockPool.query('SELECT recommendation FROM triage_close_items')).rows).toEqual([{ recommendation: 'save' }]);
+    expect(await start('about-50')).toMatchObject({ outcomes: [{ result: 'confirmed' }] });
   });
 
   test('a superseded finalizer cannot store survivor bands or report success', async () => {
@@ -422,7 +441,7 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
     try { expect((await start('ordinary', 'real', open.runId)).finished).toBe(true); }
     finally { proceed.resolve(); }
     await expect(original).resolves.toMatchObject({ finished: false, stopped: expect.stringMatching(/replaced/) });
-    expect(await claim()).toBeUndefined();
+    expect((await mockPool.query('SELECT request_id FROM triage_placements')).rows).toEqual([]);
   });
 
   test('a take-over hands the item back; supersede and Resume stay within their scope', async () => {
@@ -452,6 +471,237 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
     expect((await getMeetingState({ cycleCode: 'J27', actor: DRIVER })).openRuns).toEqual([]);
   });
 
+  const seedRun = (runId, scope = 'real', count = 0) => mockPool.query(
+    `INSERT INTO triage_close_runs (run_id,target_host,cycle_code,scope,confirmed_hash,confirmed_count,started_by,has_manifest)
+     VALUES ($1,$2,'J27',$3,$4,$5,$6,true)`, [runId, HOST, scope, 'a'.repeat(64), count, DRIVER]);
+
+  test('supersede locks a concurrently released item and records it as skipped', async () => {
+    await setup([request(1)], { [id(1)]: 'triage' });
+    updateById.mockRejectedValueOnce({ status: 408 });
+    const first = await start('ordinary');
+    const release = await mockPool.connect();
+    const waiter = deferred();
+    await release.query('BEGIN');
+    try {
+      await release.query(`UPDATE triage_close_items SET state='pending',attempt_at=NULL
+        WHERE run_id=$1 AND state='attempting' AND attempts=1`, [first.runId]);
+      mockBeforeQuery = (text, client) => {
+        if (/FROM triage_close_items/i.test(text) && /FOR UPDATE/i.test(text)) waiter.resolve(client.processID);
+      };
+      const replacing = start('ordinary','real',first.runId);
+      await waitForBlock(release.processID, await waiter.promise);
+      await release.query('COMMIT');
+      expect(await replacing).toMatchObject({ finished: true });
+      expect((await mockPool.query('SELECT state, settled_at FROM triage_close_items WHERE run_id=$1', [first.runId])).rows)
+        .toEqual([{ state: 'skipped', settled_at: expect.any(Date) }]);
+      expect((await mockPool.query('SELECT request_id,action FROM triage_moves WHERE run_id=$1',[first.runId])).rows)
+        .toEqual([{ request_id: id(1), action: 'close-skipped' }]);
+    } finally {
+      await release.query('ROLLBACK');
+      release.release();
+    }
+  });
+
+  test('move, save and take-over refuse a live attempt; after lapse a move succeeds and the old delivery cannot PATCH', async () => {
+    await setup([request(1)], { [id(1)]: 'triage' });
+    const entered = deferred(), proceed = deferred();
+    resolvePhaseAdmission.mockImplementationOnce(async () => { entered.resolve(); await proceed.promise; return true; });
+    const running = start('ordinary');
+    await entered.promise;
+    try {
+      await expect(move()).rejects.toMatchObject({ httpStatus: 409 });
+      await expect(save('save')).rejects.toMatchObject({ httpStatus: 409 });
+      await expect(takeOver()).rejects.toMatchObject({ httpStatus: 409 });
+      await lapse(await openRun());
+      await expect(move()).resolves.toMatchObject({ moved: true });
+    } finally { proceed.resolve(); }
+    expect(await running).toMatchObject({ finished: false, stopped: expect.stringMatching(/still closing/) });
+    expect(updateById).not.toHaveBeenCalled();
+    expect(await takeOver()).toMatchObject({ id: PD });
+  });
+
+  test('move and take-over wait for a pre-PATCH refresh that commits after the old lease expires', async () => {
+    await setup([request(1)], { [id(1)]: 'triage' });
+    // Old lease is valid when refresh starts. Its replacement stays invisible to
+    // other connections while the refresh transaction holds its locks.
+    resolvePhaseAdmission.mockImplementationOnce(async () => {
+      await mockPool.query(`UPDATE triage_close_items
+        SET attempt_at = statement_timestamp() - interval '5 minutes' + interval '1 second'
+        WHERE request_id=$1 AND state='attempting'`, [id(1)]);
+      return true;
+    });
+    const refreshed = deferred(), commit = deferred(), allowPatch = deferred();
+    const moveClient = deferred(), takeoverClient = deferred();
+    mockAfterQuery = async (text, client) => {
+      if (/UPDATE triage_close_items\s+(?:i\s+)?SET attempt_at\s*=/i.test(text)) {
+        refreshed.resolve(client.processID);
+        await commit.promise;
+      }
+    };
+    updateById.mockImplementationOnce(async (...args) => {
+      // Makes an autocommit implementation fail immediately rather than waiting
+      // forever for a pre-commit checkpoint that it never reaches.
+      refreshed.resolve(null);
+      await allowPatch.promise;
+      conditionalPatch(...args);
+    });
+
+    const running = start('ordinary');
+    let peers;
+    try {
+      const refreshPid = await Promise.race([refreshed.promise, running.then(() => null)]);
+      expect(refreshPid).toEqual(expect.any(Number));
+      const deadline = Date.now() + 3000;
+      while (!(await mockPool.query(`SELECT 1 FROM triage_close_items WHERE request_id=$1
+        AND attempt_at < statement_timestamp() - interval '5 minutes'`, [id(1)])).rowCount) {
+        if (Date.now() >= deadline) throw new Error('The previously committed lease did not lapse');
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      mockBeforeQuery = (text, client) => {
+        if (text.includes('pg_advisory_xact_lock')) moveClient.resolve(client.processID);
+        if (text.includes('INSERT INTO triage_meeting_driver')) takeoverClient.resolve(client.processID);
+      };
+      peers = Promise.allSettled([move(), takeOver()]);
+      await Promise.all([
+        moveClient.promise.then(pid => waitForBlock(refreshPid, pid)),
+        takeoverClient.promise.then(pid => waitForBlock(refreshPid, pid)),
+      ]);
+      expect(updateById).not.toHaveBeenCalled();
+      commit.resolve();
+      const results = await peers;
+      for (const result of results) expect(result).toMatchObject({ status: 'rejected', reason: { httpStatus: 409 } });
+      expect((await mockPool.query('SELECT driver_systemuser_id FROM triage_meeting_driver')).rows)
+        .toEqual([{ driver_systemuser_id: DRIVER }]);
+      expect((await mockPool.query('SELECT request_id FROM triage_placements')).rows).toEqual([]);
+    } finally {
+      commit.resolve();
+      allowPatch.resolve();
+      await Promise.all([running, peers]);
+    }
+    expect(await running).toMatchObject({ finished: true, outcomes: [{ result: 'confirmed' }] });
+  }, 12000);
+
+  test('a foreign manifest attempt on this host blocks acquisition until its lease expires', async () => {
+    await setup([request(1)], { [id(1)]: 'triage' });
+    const foreign = id(90);
+    await seedRun(foreign,'rehearsal',1);
+    await mockPool.query(`INSERT INTO triage_close_items (run_id,request_id,position,band,target,reason,close_key,state,attempt_at,attempts)
+      VALUES ($1,$2,0,'below','not-scored',$3,'abababababababab','attempting',statement_timestamp(),1)`, [foreign,id(1),REASON]);
+    const first = await start('ordinary');
+    expect(first).toMatchObject({ finished: false, stopped: expect.stringMatching(/still closing/) });
+    expect((await items(first.runId))[0]).toMatchObject({ state: 'pending', attempts: 0 });
+    expect((await items(foreign))[0].state).toBe('attempting');
+    expect(updateById).not.toHaveBeenCalled();
+    await lapse(foreign);
+    expect((await resume(first.runId)).finished).toBe(true);
+  });
+
+  test('both concurrent finalizers report finished and store the survivor only once', async () => {
+    await setup([request(1)], { [id(1)]: 'save' });
+    const runId = id(90);
+    await seedRun(runId);
+    const waiting = deferred(), proceed = deferred();
+    const pause = async () => { waiting.resolve(); await proceed.promise; return live; };
+    selectTriageMeetingRecords.mockImplementationOnce(pause);
+    const first = resume(runId);
+    await waiting.promise;
+    const second = await resume(runId);
+    proceed.resolve();
+    for (const response of [await first,second]) {
+      expect(response.finished).toBe(true);
+      expect(response.stopped).toBeUndefined();
+    }
+    expect((await mockPool.query('SELECT band FROM triage_placements')).rows).toEqual([{ band: 'above' }]);
+  });
+
+  test.each([false,true])('survivor storage reads the committed recommendation (save holds request lock: %s)', async holdLock => {
+    await setup([request(1)], { [id(1)]: 'save' });
+    const runId = id(90);
+    await seedRun(runId);
+    const read = deferred(), proceed = deferred(), wrote = deferred(), commit = deferred(), waiter = deferred();
+    // Pause after the survivor batch recommendation read so its values are already stale.
+    listLeadRecommendations.mockImplementationOnce(async pairs => {
+      const recs = await recommendationService.listLeadRecommendations(pairs);
+      read.resolve();
+      await proceed.promise;
+      return recs;
+    });
+    const finishing = resume(runId);
+    await read.promise;
+    mockAfterQuery = async (text, client) => {
+      if (holdLock && /INSERT INTO triage_recommendations/i.test(text)) {
+        wrote.resolve(client.processID); await commit.promise;
+      }
+    };
+    mockBeforeQuery = (text, client) => {
+      if (/pg_advisory_xact_lock/i.test(text) && /unnest/i.test(text)) waiter.resolve(client.processID);
+    };
+    const saving = save('triage');
+    try {
+      if (holdLock) {
+        const writerPid = await wrote.promise;
+        proceed.resolve();
+        await waitForBlock(writerPid, await waiter.promise);
+      } else await saving;
+    } finally {
+      proceed.resolve();
+      commit.resolve();
+      await Promise.all([saving, finishing]);
+    }
+    expect((await finishing).finished).toBe(true);
+    expect((await mockPool.query('SELECT band,reason FROM triage_placements')).rows).toEqual([{ band: 'below', reason: REASON }]);
+  });
+
+  test('#714 inserts a run and claims and releases a placement alongside an open manifest', async () => {
+    await setup([request(1)], { [id(1)]: 'triage' });
+    await seedRun(id(89));
+    const legacy = id(90);
+    await mockPool.query(`INSERT INTO triage_close_runs (run_id, target_host, cycle_code, scope, confirmed_hash, confirmed_count, started_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`, [legacy,HOST,'J27','real','a'.repeat(64),1,DRIVER]);
+    expect((await mockPool.query('SELECT has_manifest FROM triage_close_runs WHERE run_id=$1',[legacy])).rows)
+      .toEqual([{ has_manifest: false }]);
+    await expect(resume(legacy)).rejects.toMatchObject({ httpStatus: 409 });
+    // Retain the statement actually sent by #714, including its ON CONFLICT update.
+    const legacyClaim = `WITH d AS (
+       SELECT 1 FROM triage_meeting_driver
+        WHERE target_host = $1 AND cycle_code = $2 AND driver_systemuser_id = $5
+        FOR SHARE
+     ),
+     p AS (SELECT band, reason, notes FROM triage_placements WHERE target_host = $1 AND request_id = $3),
+     r AS (SELECT recommendation, reason, notes FROM triage_recommendations
+            WHERE target_host = $1 AND request_id = $3 AND pd_systemuser_id = $4),
+     eff AS (
+       SELECT CASE WHEN EXISTS (SELECT 1 FROM p) THEN (SELECT band FROM p)
+                   WHEN (SELECT recommendation FROM r) = 'triage' THEN 'below' ELSE 'above' END AS band,
+              CASE WHEN EXISTS (SELECT 1 FROM p) THEN (SELECT reason FROM p) ELSE (SELECT reason FROM r) END AS reason,
+              CASE WHEN EXISTS (SELECT 1 FROM p) THEN (SELECT notes FROM p) ELSE (SELECT notes FROM r) END AS notes
+     ),
+     claim AS (
+       INSERT INTO triage_placements (target_host, request_id, cycle_code, band, reason, notes, placed_at, placed_by, closing_run, closing_at)
+       SELECT $1, $3, $2, 'below', $7::int, $8::text, NOW(), $5, $6, NOW() FROM d, eff
+        WHERE eff.band = 'below' AND eff.reason = $7::int
+          AND ($7::int <> $9::int OR COALESCE(eff.notes, '') = COALESCE($8::text, ''))
+       ON CONFLICT (target_host, request_id) DO UPDATE
+         SET closing_run = EXCLUDED.closing_run, closing_at = NOW()
+         WHERE triage_placements.band = 'below' AND triage_placements.reason = $7::int
+           AND ($7::int <> $9::int OR COALESCE(triage_placements.notes, '') = COALESCE($8::text, ''))
+           AND (triage_placements.closing_run IS NULL OR triage_placements.closing_run = $6
+                OR triage_placements.closing_at < NOW() - INTERVAL '5 minutes')
+       RETURNING 1
+     )
+     SELECT (SELECT count(*) FROM claim)::int AS claimed, (SELECT count(*) FROM d)::int AS driving`;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect((await mockPool.query(legacyClaim, [HOST,'J27',id(1),PD,DRIVER,legacy,REASON,null,682090007])).rows)
+        .toEqual([{ claimed: 1, driving: 1 }]);
+    }
+    expect((await mockPool.query('SELECT closing_run FROM triage_placements')).rows).toEqual([{ closing_run: legacy }]);
+    await expect(move()).rejects.toMatchObject({ httpStatus: 409 });
+    await expect(save('save')).rejects.toMatchObject({ httpStatus: 409 });
+    await mockPool.query('UPDATE triage_placements SET closing_run = NULL, closing_at = NULL WHERE target_host = $1 AND request_id = $2 AND closing_run = $3',
+      [HOST,id(1),legacy]);
+    expect((await mockPool.query('SELECT closing_run, closing_at FROM triage_placements')).rows).toEqual([{ closing_run: null, closing_at: null }]);
+  });
+
   test('the item CHECKs refuse a target with the wrong band or reason, and a settled state without its time', async () => {
     await mockPool.query(`INSERT INTO triage_close_runs (run_id, target_host, cycle_code, scope, confirmed_hash, confirmed_count, started_by, has_manifest)
       VALUES ($1, $2, 'J27', 'real', $3, 0, $4, TRUE)`, [id(90), HOST, 'a'.repeat(64), DRIVER]);
@@ -462,6 +712,12 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
     await expect(insert('below', 'not-scored', null)).rejects.toThrow(/check/);
     await expect(insert('above', 'scored', REASON)).rejects.toThrow(/check/);
     await expect(insert('below', 'not-scored', REASON, 'confirmed')).rejects.toThrow(/check/);
+    await expect(insert('below', 'not-scored', REASON, 'pending', new Date())).rejects.toThrow(/check/);
     await expect(insert('below', 'not-scored', REASON, 'confirmed', new Date())).resolves.toBeDefined();
+    for (const [attemptAt,attempts,rec] of [[null,1,'triage'],[new Date(),0,'save'],[new Date(),1,'invalid']]) {
+      await expect(mockPool.query(`INSERT INTO triage_close_items (run_id, request_id, position, band, target, reason, close_key,
+        state, attempt_at, attempts, recommendation) VALUES ($1,$2,0,'below','not-scored',$3,'abababababababab','attempting',$4,$5,$6)`,
+      [id(90),crypto.randomUUID(),REASON,attemptAt,attempts,rec])).rejects.toMatchObject({ code: '23514' });
+    }
   });
 });

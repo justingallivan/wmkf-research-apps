@@ -30,7 +30,7 @@ import {
   getMeetingState, getMeetingVersion, moveProposal, resumeClose, startClose, takeOverMeeting,
 } from '../../../lib/services/workbench/triage-meeting-service';
 
-export const config = { api: { bodyParser: { sizeLimit: '256kb' } } };
+export const config = { api: { bodyParser: { sizeLimit: '256kb' } }, maxDuration: 300 };
 
 export default async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') {
