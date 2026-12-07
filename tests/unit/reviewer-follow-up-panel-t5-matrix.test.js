@@ -7,7 +7,7 @@
  * status-interpolated fallback. Migrated onto requestEnvelope with
  * tolerantBody: true, preserving both fallback texts verbatim.
  */
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import ReviewerFollowUpPanel from '../../shared/components/workbench/ReviewerFollowUpPanel';
 
 jest.mock('../../shared/components/Layout', () => ({
@@ -151,4 +151,42 @@ test('reviewer-manager axis (d): empty 2xx body is tolerated silently (no error 
   await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
   expect(screen.queryByText(/Failed to load/)).not.toBeInTheDocument();
   expect(screen.queryByText('Unexpected end of JSON input')).not.toBeInTheDocument();
+});
+
+describe('test requests', () => {
+  const dashboard = (rows) => jest.fn((url) => Promise.resolve(ok({
+    proposals: String(url).includes('/api/workbench/dashboard') ? rows : [],
+  })));
+  const ORDINARY = { requestId: 'r1', requestNumber: '1001', title: 'Real proposal', isMine: true };
+  const TEST = { requestId: 'r2', requestNumber: '1009', title: 'Test proposal', isMine: true, isTestRequest: true };
+
+  test('are hidden by default and Show asks the shell to list them', async () => {
+    global.fetch = dashboard([ORDINARY, TEST]);
+    const onShow = jest.fn();
+    renderPanel({ reviewersView: 'all', onShowTestRequestsChange: onShow });
+    expect(await screen.findByText('Real proposal')).toBeInTheDocument();
+    expect(screen.queryByText('Test proposal')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
+    expect(onShow).toHaveBeenCalledWith(true);
+  });
+
+  test('shown, they are listed, and the summary still leaves them out', async () => {
+    global.fetch = dashboard([ORDINARY, TEST]);
+    renderPanel({ reviewersView: 'all', showTestRequests: true });
+    expect(await screen.findByText('Test proposal')).toBeInTheDocument();
+    expect(screen.getByText('Assigned requests').nextSibling).toHaveTextContent('1');
+  });
+
+  test('the hidden-tests sentence appears only when showing them would list something', async () => {
+    global.fetch = dashboard([TEST]);
+    renderPanel({ reviewersView: 'attention' });
+    expect(await screen.findByText('No reviewer follow-up needs attention.')).toBeInTheDocument();
+    expect(screen.queryByText('Only test requests are here, and they are hidden.')).not.toBeInTheDocument();
+  });
+
+  test('a list of only hidden test requests says so', async () => {
+    global.fetch = dashboard([TEST]);
+    renderPanel({ reviewersView: 'all' });
+    expect(await screen.findByText('Only test requests are here, and they are hidden.')).toBeInTheDocument();
+  });
 });

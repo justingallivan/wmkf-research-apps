@@ -44,3 +44,24 @@ test('axis (e): non-2xx unparseable body falls to the fallback text, never silen
   render(<InitialAssessmentsPanel cycleCode="J26" loadingCycles={false} />);
   expect(await screen.findByText('Failed to load artifacts')).toBeInTheDocument();
 });
+
+test('test requests are hidden by default and listed when shown', async () => {
+  const artifacts = [
+    { artifactId: 'a1', requestNumber: '1001', file: { name: 'x.docx' } },
+    { artifactId: 'a2', requestNumber: '1009', isTestRequest: true, file: { name: 'y.docx' } },
+  ];
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ artifacts }) });
+  const { rerender } = render(<InitialAssessmentsPanel cycleCode="J26" loadingCycles={false} />);
+  expect(await screen.findByText('#1001')).toBeInTheDocument();
+  expect(screen.queryByText('#1009')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '1 test request hidden' })).toBeInTheDocument();
+  rerender(<InitialAssessmentsPanel cycleCode="J26" loadingCycles={false} showTestRequests />);
+  expect(screen.getByText('#1009')).toBeInTheDocument();
+});
+
+test('only hidden test requests says so', async () => {
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200,
+    json: async () => ({ artifacts: [{ artifactId: 'a2', requestNumber: '1009', isTestRequest: true, file: { name: 'y.docx' } }] }) });
+  render(<InitialAssessmentsPanel cycleCode="J26" loadingCycles={false} />);
+  expect(await screen.findByText('Only test requests are here, and they are hidden.')).toBeInTheDocument();
+});

@@ -77,10 +77,25 @@ test('late old-scope results cannot replace the new selection', async () => {
   expect(screen.queryByText(/#1002903/)).not.toBeInTheDocument();
 });
 
-test('ordinary total excludes separately reported test rows', async () => {
-  global.fetch.mockResolvedValue(response([row(),row({requestId:'test',requestNumber:'1002788',isTestRequest:true})],{requestCounts:{ordinary:1,test:1,total:2}}));
+test('test requests are hidden by default; Show lists and counts them', async () => {
+  const testRow = row({ requestId: 'test', requestNumber: '1002788', isTestRequest: true });
+  global.fetch.mockResolvedValue(response([row(), testRow], { requestCounts: { ordinary: 1, test: 1, total: 2 } }));
+  const onShow = jest.fn();
+  const { rerender } = render(<StaffDeliberationsPanel {...props} onShowTestRequestsChange={onShow} />);
+  expect(await screen.findByText(/1 requests in this program/)).toBeInTheDocument();
+  expect(screen.queryByText(/#1002788/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
+  expect(onShow).toHaveBeenCalledWith(true);
+  rerender(<StaffDeliberationsPanel {...props} showTestRequests onShowTestRequestsChange={onShow} />);
+  expect(screen.getByText(/#1002788/)).toBeInTheDocument();
+  expect(screen.getByText(/2 requests in this program/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Hide test requests' })).toBeInTheDocument();
+});
+
+test('a list of only hidden test requests says so', async () => {
+  global.fetch.mockResolvedValue(response([row({ isTestRequest: true })], { requestCounts: { ordinary: 0, test: 1, total: 1 } }));
   render(<StaffDeliberationsPanel {...props} />);
-  expect(await screen.findByText(/1 requests in this program/)).toHaveTextContent('1 test requests also shown');
+  expect(await screen.findByText('Only test requests are here, and they are hidden.')).toBeInTheDocument();
 });
 
 
