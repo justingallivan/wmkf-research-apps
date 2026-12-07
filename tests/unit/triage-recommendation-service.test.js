@@ -83,6 +83,12 @@ describe('saveTriageRecommendation', () => {
     expect(insertCalls()).toHaveLength(0);
   });
 
+  test('a lead reassignment during admission refuses the formerly authorized writer', async () => {
+    beforeWrite.mockImplementation(() => getById.mockResolvedValue({ ...row, _wmkf_programdirector_value: other }));
+    await expect(saveTriageRecommendation({ beforeWrite, requestId, actor: lead, recommendation: 'save' })).rejects.toMatchObject({ httpStatus: 409 });
+    expect(insertCalls()).toHaveLength(0);
+  });
+
   test('a request with no lead PD refuses everyone with 403', async () => {
     getById.mockResolvedValue({ ...row, _wmkf_programdirector_value: null });
     await expect(saveTriageRecommendation({ beforeWrite, requestId, actor: lead, recommendation: 'save' })).rejects.toMatchObject({ httpStatus: 403 });

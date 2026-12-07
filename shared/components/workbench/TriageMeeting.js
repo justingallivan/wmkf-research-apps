@@ -254,7 +254,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
   // Eligibility is the server's classification (row.closeScope), not the TEST badge.
   const plan = useMemo(() => planCloseRows(snapshot, kind, scope), [snapshot, kind, scope]);
   // A new close replaces only an unfinished close in its own scope.
-  const replaces = openRuns.some((r) => r.scope === scope);
+  const [replacesRunId] = useState(() => openRuns.find((r) => r.scope === scope)?.runId ?? null);
 
   const run = async () => {
     setPhase('running');
@@ -263,7 +263,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
     for (let i = 0; i < 200; i += 1) {
       const body = runId
         ? { action: 'close-run', cycleCode, runId }
-        : { action: 'close-run', cycleCode, kind, scope, confirmed: plan.confirmed };
+        : { action: 'close-run', cycleCode, kind, scope, replacesRunId, confirmed: plan.confirmed };
       const envelope = await requestEnvelope(API, { method: 'POST', body })
         .catch(() => ({ ok: false, error: { message: 'The close stopped. Resume it from the meeting screen.' } }));
       if (!envelope.ok) {
@@ -336,7 +336,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
               </label>
             ))}
           </fieldset>
-          {replaces && (
+          {replacesRunId && (
             <p className="mt-2 text-sm text-amber-800">Starting this close replaces the unfinished close and skips its pending proposals. If a proposal is being closed, wait and resume the unfinished close first.</p>
           )}
           <p className="mt-3 text-sm font-semibold text-gray-900">

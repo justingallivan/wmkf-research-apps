@@ -306,7 +306,7 @@ test('the close confirms, then resumes its run by id alone until it finishes', a
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
   expect(batches).toBe(2);
   const [start, resume] = posts();
-  expect(start).toEqual({ action: 'close-run', cycleCode: 'J27', kind: 'ordinary', scope: 'real', confirmed: [{ requestId: 'id-2', key: 'abababababababab' }] });
+  expect(start).toEqual({ action: 'close-run', cycleCode: 'J27', kind: 'ordinary', scope: 'real', replacesRunId: null, confirmed: [{ requestId: 'id-2', key: 'abababababababab' }] });
   expect(resume).toEqual({ action: 'close-run', cycleCode: 'J27', runId: 'run-1' });
   // A failure means the close is not called simply "Closed."
   expect(screen.getByText(/^Closed with failures\. 1 marked Not Scored, 0 skipped, 1 failed/)).toBeInTheDocument();
@@ -326,7 +326,7 @@ test('the about-50 close lists Scored and Not Scored groups and sends both', asy
   expect(screen.getByText(/^1 Above the line will be marked Scored/)).toBeInTheDocument();
   expect(screen.getByText(/Already Scored, left unchanged: 1004, 1005/)).toBeInTheDocument();
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close: mark Scored and Not Scored' })); });
-  expect(posts()[0]).toEqual({ action: 'close-run', cycleCode: 'J27', kind: 'about-50', scope: 'real',
+  expect(posts()[0]).toEqual({ action: 'close-run', cycleCode: 'J27', kind: 'about-50', scope: 'real', replacesRunId: null,
     confirmed: [{ requestId: 'id-2', key: 'abababababababab' }, { requestId: 'id-3', key: 'cdcdcdcdcdcdcdcd' }] });
   expect(screen.getByText(/^Closed\./)).toBeInTheDocument();
 });
@@ -369,6 +369,9 @@ test('a fresh close says it replaces an unfinished close only in its own scope',
   await screen.findByText('Proposal 2');
   fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
   expect(screen.getByText(/replaces the unfinished close/)).toBeInTheDocument();
+  requestEnvelope.mockResolvedValue(ok({ success: true, finished: true, outcomes: [], remaining: 0 }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+  expect(posts()[0].replacesRunId).toBe('run-7');
 });
 
 test('a take-over or the batch cap ends in a stopped state, never "Closed."', async () => {
@@ -490,7 +493,7 @@ describe('test requests', () => {
     expect(screen.getByText(/Real proposals and their bands are left unchanged/)).toBeInTheDocument();
     expect(screen.getByText(/^1 Below the line will be marked Not Scored/)).toBeInTheDocument();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
-    expect(posts()[0]).toEqual({ action: 'close-run', cycleCode: 'J27', kind: 'ordinary', scope: 'rehearsal', confirmed: [{ requestId: 'id-7', key: 'test-close-key' }] });
+    expect(posts()[0]).toEqual({ action: 'close-run', cycleCode: 'J27', kind: 'ordinary', scope: 'rehearsal', replacesRunId: null, confirmed: [{ requestId: 'id-7', key: 'test-close-key' }] });
   });
 
   test('with test requests hidden, Close is real and never lists a test request', async () => {

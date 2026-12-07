@@ -65,6 +65,7 @@ function closeModel(q, p) {
     if (db.driver !== actor) return { rows: [{ started: 0 }] };
     for (const [rid, run] of db.runs) {
       if (run.host !== host || run.cycle !== cycle || run.scope !== scope || !run.has_manifest || run.finished) continue;
+      if (rid !== p[20]) return { rows: [{ mismatch: true, started: 0 }] };
       if (runItems(rid).some((it) => it.state === 'attempting')) return { rows: [{ blocked: true, started: 0 }] };
       Object.assign(run, { finished: true, superseded_by: runId });
       for (const it of runItems(rid)) {
@@ -127,8 +128,8 @@ function closeModel(q, p) {
     return { rows: r && r.host === p[1] && r.cycle === p[2] ? [{ ...r, finished_at: r.finished ? 'now' : null }] : [] };
   }
   if (q.includes('AS stored')) {
-    const run = db.runs.get(p[7]);
-    if (run.finished || db.driver !== p[2] || runItems(p[7]).some((it) => ['pending', 'attempting'].includes(it.state))) return { rows: [] };
+    const run = db.runs.get(p[6]);
+    if (run.finished || db.driver !== p[2] || runItems(p[6]).some((it) => ['pending', 'attempting'].includes(it.state))) return { rows: [] };
     run.finished = true;
     return { rows: [{ stored: p[3].length }] };
   }
@@ -302,7 +303,7 @@ describe('the manifest close (slice 2b)', () => {
     getById.mockImplementation(async (rid) => ({ ...live.find((r) => r.akoya_requestid === rid) }));
     updateById.mockImplementation(async (rid, patch) => { Object.assign(live.find((r) => r.akoya_requestid === rid), patch); });
   };
-  const start = (args) => startClose({ cycleCode: 'J27', kind: 'ordinary', scope: 'real', actor: DRIVER, actorName: 'Driver', ...args });
+  const start = (args) => startClose({ cycleCode: 'J27', kind: 'ordinary', scope: 'real', replacesRunId: null, actor: DRIVER, actorName: 'Driver', ...args });
   const resume = (runId) => resumeClose({ cycleCode: 'J27', runId, actor: DRIVER, actorName: 'Driver' });
   const writes = () => updateById.mock.calls.map(([rid, patch]) => [rid, patch]);
   const items = (runId) => [...db.items.values()].filter((i) => i.run_id === runId);
@@ -356,7 +357,7 @@ describe('the manifest close (slice 2b)', () => {
     expect(db.moveLog.map((m) => [m.requestId, m.action, m.fromBand])).toEqual([[id(1), 'close-confirmed', 'below'], [id(2), 'close-confirmed', 'below']]);
     expect(db.runs.get(out.runId)).toMatchObject({ kind: 'ordinary', has_manifest: true, finished: true });
     // Survivors (the Scored-Below and the Above proposal) keep their bands for the next meeting.
-    expect(queriesLike('unnest($4::uuid[], $5::text[]')[0][1].slice(3, 5)).toEqual([[id(3), id(4)], ['below', 'above']]);
+    expect(queriesLike('unnest($4::uuid[], $5::uuid[]')[0][1].slice(3, 5)).toEqual([[id(3), id(4)], [PD, PD]]);
   });
 
   test('about-50 close: Above unset → Scored (placement kept), Below → Not Scored, Scored and Bubble untouched', async () => {
@@ -477,6 +478,19 @@ describe('the manifest close (slice 2b)', () => {
     expect(writes().map(([rid]) => rid)).toEqual([id(4)]);
   });
 
+  test('a 412 whose target cannot be read retains the attempt and claim', async () => {
+    setup([request(1)], { [id(1)]: triage() });
+    updateById.mockImplementationOnce(() => {
+      getById.mockRejectedValueOnce(new Error('read unavailable'));
+      throw Object.assign(new Error('version changed'), { status: 412 });
+    });
+    const run = await start({ confirmed: [below(live[0])] });
+    expect(run).toMatchObject({ finished: false, uncertain: id(1), remaining: 1, outcomes: [] });
+    expect(items(run.runId)[0].state).toBe('attempting');
+    expect(queriesLike('SET closing_run = NULL')).toHaveLength(0);
+    expect(queriesLike('DELETE FROM triage_placements')).toHaveLength(0);
+  });
+
   test('a failure is an outcome: the close finishes and reports it', async () => {
     setup([request(1), request(2)], { [id(1)]: triage(), [id(2)]: triage() });
     updateById.mockImplementation(async (rid) => { if (rid === id(1)) throw Object.assign(new Error('x'), { status: 412 }); });
@@ -495,7 +509,7 @@ describe('the manifest close (slice 2b)', () => {
     db.failNextAcquire = id(1);
     const first = await start({ confirmed: [below(live[0]), below(live[1])] });
     // A new close replaces the unfinished one; its unprocessed proposals are not written.
-    const second = await start({ confirmed: [below(live[0]), below(live[1])] });
+    const second = await start({ replacesRunId: first.runId, confirmed: [below(live[0]), below(live[1])] });
     expect(second).toMatchObject({ finished: true });
     expect(items(first.runId).map((i) => [i.state, i.message])).toEqual([
       ['skipped', expect.stringMatching(/later close replaced/)], ['skipped', expect.stringMatching(/later close replaced/)],
@@ -582,7 +596,7 @@ describe('the manifest close (slice 2b)', () => {
       await expect(start({ scope: 'rehearsal', confirmed: [below(live[0]), below(live[1])] })).rejects.toMatchObject({ httpStatus: 409 });
       const rehearsal = await start({ scope: 'rehearsal', confirmed: [below(live[1])] });
       expect(items(rehearsal.runId).map((i) => i.request_id)).toEqual([id(2)]);
-      expect(queriesLike('unnest($4::uuid[], $5::text[]').at(-1)[1][3]).toEqual([]);
+      expect(queriesLike('unnest($4::uuid[], $5::uuid[]').at(-1)[1][3]).toEqual([]);
       const real = await start({ confirmed: [below(live[0])] });
       expect(items(real.runId).map((i) => i.request_id)).toEqual([id(1)]);
       expect(writes().map(([rid]) => rid)).toEqual([id(2), id(1)]);

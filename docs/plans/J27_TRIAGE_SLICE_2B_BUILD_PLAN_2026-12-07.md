@@ -388,14 +388,14 @@ additive only.
    save. These must not reach Production before the about-50 close.
 6. Rationale needed.
 
-### Slice 2 build (Session 716, branch `claude/triage-close-engine`)
+### Slice 2 build (Session 716, branch `claude/triage-close-engine`, not on `main`)
 
 Owner decisions made during the build (2026-12-07):
 - The about-50 close is refused while any proposal Above the line in its scope has no
   lead PD recommendation, and names each one, as the final close does. Above the line
   by default is not a decision.
 - An interrupted close offers Resume, which continues exactly the confirmed list.
-  A fresh close can replace the unfinished one once it has no attempting proposals.
+  A fresh close can replace the unfinished one once the screen has shown that run and it has no attempting proposals.
   Until then the driver must wait or Resume. Replacement is limited to the same scope (a
   rehearsal never replaces a real close, nor the reverse): its unprocessed
   proposals are recorded as not processed, and nothing is written for them.
@@ -406,12 +406,12 @@ restores that behaviour.
 
 Invariants (contract-reconcile, Mode B) and the tests that check them
 (`tests/unit/triage-meeting-service.test.js`, `tests/unit/workbench-triage-meeting.test.js`,
-`tests/unit/workbench-triage-meeting-route.test.js`):
+`tests/unit/workbench-triage-meeting-route.test.js`, `tests/unit/triage-recommendation-service.test.js` and `tests/integration/triage-close.pg.test.js`):
 
 | Invariant | Where | Verification |
 |---|---|---|
 | The close starts only if the server's fresh plan equals the confirmed list | `startClose`, `planClose` | missing, extra and changed-key lists → 409, no run |
-| A resume uses only the stored manifest | `resumeClose`; route rejects extra keys | a proposal joining after the start is not written; resume with `kind`, `scope` or `confirmed` → 400 |
+| A resume uses only the stored manifest | `resumeClose`; route rejects extra keys | a proposal joining after the start is not written; resume with `kind`, `scope`, `replacesRunId` or `confirmed` → 400 |
 | One outcome per proposal; a repeat delivery writes nothing | `closeItem` acquire and settle conditional on `attempts` | the finished run resumed → no PATCH |
 | A live attempt is never passed over | `processRun` breaks on it | stopped, remaining 2, no survivors stored |
 | A lapsed attempt whose write landed is not written twice | target-status check before `stillInMeeting` | one PATCH, outcome confirmed |
@@ -423,14 +423,14 @@ Invariants (contract-reconcile, Mode B) and the tests that check them
 | Runs from #714 or superseded runs cannot be resumed | `resumeClose` | 409 |
 | Rollback cannot reach an older handler | `close-run` action name | `close-scoped-batch` → 400 |
 | A rehearsal never supersedes a real close, nor the reverse | supersede `WHERE scope = $5`; `readOpenRuns` per scope | real Postgres: the real run stays open after a rehearsal |
-| The confirmed recommendation remains valid through claim (requirement 8) | Manifest value checked in both claim branches. Recommendation saves and claims serialize per request. | Pinned Above, Save → Triage during admission skips the proposal. Saving during PATCH returns 409. |
-| One open manifest per host, cycle and scope | Partial unique index and start conflict handling | Two Postgres connections attempt simultaneous starts. Only one succeeds. |
+| The confirmed recommendation remains valid through claim (requirement 8) | Manifest value checked in both claim branches. Recommendation saves and claims serialize per request. | Pinned Above, Save → Triage during admission skips the proposal. Saving during PATCH returns 409. After admission, a save re-reads decision and lead under the request lock. An ordinary close during admission preserves the original recommendation. |
+| One open manifest per host, cycle and scope | Partial unique index and locked comparison with the required `replacesRunId` (GUID or null) | Concurrent starts conflict. After manifest commit and before acquisition, replacement requires its exact id. |
 | Supersession preserves the outcome log | Start locks the prior items, refuses any attempt and logs each superseded pending item | An interrupted PATCH blocks replacement before and after lease expiry. A replaced pending item has one close-skipped log. |
 | Another run's live placement claim is retryable | Matching item returns to pending | Resume writes after the foreign claim expires. |
-| A take-over during admission prevents dispatch | Final claim checks the driver after admission | Driver changed during admission returns the item to pending. A take-over between claim commit and PATCH dispatch remains possible. |
-| Only the current attempt may clean up its claim | Placement ownership includes run and attempt. Recovery transfers ownership on acquisition. | Pause both PATCH deliveries. Completing the first leaves the second claim intact for both close targets. |
-| Ambiguous PATCH results remain attempting | Transport, unknown and 5xx failures stop the batch with the request id. A 4xx settles failed. | Lost response followed by Resume compares status, reason and Other notes before confirming or retrying. |
-| Only the active run stores survivors and finishes | One run-locked statement requires the driver and zero open items | Replace the run during the survivor read. The stale finalizer stores no bands and reports stopped. |
+| Take-over serializes with PATCH dispatch | Dispatch re-checks the driver under a shared host/cycle lock held through the response. Take-over needs the exclusive lock and times out with 409. | Postgres shows take-over waiting during PATCH preparation. A driver change after claim and before dispatch returns the item to pending. |
+| Only the current attempt may clean up its claim | Placement ownership includes run and attempt. Recovery transfers ownership on acquisition. | Pause both PATCH deliveries. Completing the first leaves the second claim intact for both targets. The second receives 412, confirms the earlier write and deletes or releases its own placement. |
+| Ambiguous PATCH results remain attempting | Transport, unknown and 5xx failures stop the batch with the request id. A 412 prompts a fresh target read. An exact match confirms, a mismatch fails, and a read error retains the claim. Other 4xx responses settle failed. | Lost response followed by Resume compares status, reason and Other notes before confirming or retrying. |
+| Only the active run stores survivors and finishes | The run-locked insert derives each unplaced survivor’s band and reason from its lead recommendation. | Replacement stops the stale finalizer. A Save → Triage commit before insert stores Below. A later commit flags the recommendation on the next meeting read. |
 | Recovery compares Other notes that were actually read | `meetingRequestQueryShape` selects `wmkf_denialnotes` | Dataverse fake returning only selected fields |
 
 The start, acquire, release, settle and supersede statements run against real Postgres

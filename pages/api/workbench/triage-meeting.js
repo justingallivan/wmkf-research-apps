@@ -7,7 +7,7 @@
  * GET  ?cycleCode=J27&versionOnly=1  → the polling version only (Postgres only).
  * POST { action: 'take-over', cycleCode }
  * POST { action: 'move', cycleCode, requestId, from, to, reason?, notes? }
- * POST { action: 'close-run', cycleCode, kind, scope, confirmed } → starts a close from a
+ * POST { action: 'close-run', cycleCode, kind, scope, replacesRunId, confirmed } → starts a close from a
  *      manifest the server plans and checks against the confirmed list: kind 'ordinary'
  *      (Below the line → Not Scored) or 'about-50' (also Above the line → Scored); scope
  *      'real' (ordinary proposals only) or 'rehearsal' (test requests only). Staff-
@@ -72,12 +72,15 @@ export default async function handler(req, res) {
           return res.status(503).json({ error: 'Staff-attributed saves are unavailable.' });
         }
         const resuming = body.runId !== undefined && body.runId !== null;
-        if (resuming && (body.kind !== undefined || body.scope !== undefined || body.confirmed !== undefined)) {
+        if (resuming && (body.kind !== undefined || body.scope !== undefined || body.confirmed !== undefined || body.replacesRunId !== undefined)) {
           return res.status(400).json({ error: 'A resumed close takes only its run id.' });
+        }
+        if (!resuming && body.replacesRunId !== null && !isGuid(body.replacesRunId)) {
+          return res.status(400).json({ error: 'replacesRunId must be a GUID or null.' });
         }
         const outcome = resuming
           ? await resumeClose({ cycleCode, runId: body.runId, actor, actorName })
-          : await startClose({ cycleCode, kind: body.kind, scope: body.scope, confirmed: body.confirmed, actor, actorName });
+          : await startClose({ cycleCode, kind: body.kind, scope: body.scope, confirmed: body.confirmed, replacesRunId: body.replacesRunId, actor, actorName });
         return res.status(200).json({ success: true, ...outcome });
       }
       return res.status(400).json({ error: 'Unknown action.' });

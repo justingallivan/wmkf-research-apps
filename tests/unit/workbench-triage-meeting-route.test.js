@@ -34,18 +34,23 @@ beforeEach(() => {
   requireAppAccess.mockResolvedValue({ session: { user: { dynamicsSystemuserId: ACTOR, name: 'Driver' } } });
 });
 
-test('a close without a run id starts one from kind, scope and the confirmed list', async () => {
+test.each([RUN, null])('a start forwards the reviewed run %s', async (replacesRunId) => {
   const confirmed = [{ requestId: RUN, key: 'abababababababab' }];
-  const res = await call({ action: 'close-run', cycleCode: 'J27', kind: 'about-50', scope: 'real', confirmed });
+  const res = await call({ action: 'close-run', cycleCode: 'J27', kind: 'about-50', scope: 'real', replacesRunId, confirmed });
   expect(res.statusCode).toBe(200);
-  expect(startClose).toHaveBeenCalledWith({ cycleCode: 'J27', kind: 'about-50', scope: 'real', confirmed, actor: ACTOR, actorName: 'Driver' });
+  expect(startClose).toHaveBeenCalledWith({ cycleCode: 'J27', kind: 'about-50', scope: 'real', replacesRunId, confirmed, actor: ACTOR, actorName: 'Driver' });
   expect(resumeClose).not.toHaveBeenCalled();
+});
+
+test.each([undefined, 'invalid', 42])('a start rejects invalid or missing replacesRunId %s', async (replacesRunId) => {
+  expect((await call({ action: 'close-run', cycleCode: 'J27', kind: 'ordinary', scope: 'real', confirmed: [], replacesRunId })).statusCode).toBe(400);
+  expect(startClose).not.toHaveBeenCalled();
 });
 
 test('a resume sends only its run id; anything else is refused before the service runs', async () => {
   expect((await call({ action: 'close-run', cycleCode: 'J27', runId: RUN })).statusCode).toBe(200);
   expect(resumeClose).toHaveBeenCalledWith({ cycleCode: 'J27', runId: RUN, actor: ACTOR, actorName: 'Driver' });
-  for (const extra of [{ kind: 'ordinary' }, { scope: 'rehearsal' }, { confirmed: [] }]) {
+  for (const extra of [{ kind: 'ordinary' }, { scope: 'rehearsal' }, { confirmed: [] }, { replacesRunId: null }]) {
     expect((await call({ action: 'close-run', cycleCode: 'J27', runId: RUN, ...extra })).statusCode).toBe(400);
   }
   expect(resumeClose).toHaveBeenCalledTimes(1);

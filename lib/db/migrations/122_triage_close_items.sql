@@ -48,6 +48,11 @@ CREATE TABLE IF NOT EXISTS triage_close_items (
 -- NULL remains valid for claims made by #714 after rollback.
 ALTER TABLE triage_placements ADD COLUMN IF NOT EXISTS closing_attempt INTEGER;
 
+-- Record the recommendation that supplied a survivor placement. A concurrent
+-- save can commit later with an earlier transaction timestamp.
+ALTER TABLE triage_placements ADD COLUMN IF NOT EXISTS survivor_recommendation TEXT
+  CHECK (survivor_recommendation IN ('save', 'triage', 'none'));
+
 CREATE UNIQUE INDEX IF NOT EXISTS triage_close_runs_open_idx ON triage_close_runs (target_host, cycle_code, scope)
   WHERE has_manifest AND finished_at IS NULL;
 
