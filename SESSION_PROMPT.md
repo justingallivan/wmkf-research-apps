@@ -44,21 +44,19 @@ for this work was: keep the UI simple and consistent (owner, 2026-12-06).
 1. **Watch the first live proposals** (from 2026-12-07) on the Workbench lists and the triage
    meeting; confirm ordinary proposals show and Connor's intake tests stay hidden.
 2. **Slice 2a rehearsal remainder** and **slice 2b** before the about-50 meeting. Evidence:
-   `docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md`. Slice 2b now also owns who sets
-   Scored for Above the line (Owner Decision 2).
+   `docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md`. Slice 2b decisions recorded
+   there (owner, 2026-12-06): both closes ship together in early January.
 3. Carried from Session 706, not rechecked: consultant-input label after the first triage meeting;
    ask-to-read (D83 (7)); Previous / Next on the recommendation block.
 
 ### Owner Decision Needed (after launch, owner 2026-12-06)
 
 1. **One vocabulary** for proposal status across the J27 screens (critique P1).
-2. **Initial Assessment layout**: the PD decision is buried and the Scoring select is disabled
-   (critique P1).
-3. **Who sets Scored for Above the line**: the meeting does not mark it, and
-   `AssessmentForm.js:111` says it does (critique P1; parked to slice 2b).
-4. Smaller: "← Back to Workbench" loses the view; Take over has no confirmation; Close sits among
+2. **Initial Assessment layout**: the PD decision is buried (critique P1). The disabled Scoring
+   select is replaced by a read-only line in slice 2b (owner, 2026-12-06).
+3. Smaller: "← Back to Workbench" loses the view; Take over has no confirmation; Close sits among
    the view filters; `ReviewerStatusIndicator.js:54` uses 10px text.
-5. Session 705 carryovers: J27 Find enablement, tracking summary approvals, offramped proposals in
+4. Session 705 carryovers: J27 Find enablement, tracking summary approvals, offramped proposals in
    Proposal Ranking, stage 9 review, keyword suggestions, Sonnet Find promotion.
 
 ### Blocked

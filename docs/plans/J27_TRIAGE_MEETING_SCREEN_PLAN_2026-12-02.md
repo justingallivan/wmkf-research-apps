@@ -206,8 +206,35 @@ recommendation yes/no and the integrity-screen fan-out); final-close rules
 (Bubble empty, every proposal recommended); Staff rationale reminders; where
 reasons for proposals 26–50 are stored.
 
+**Slice 2b decisions (owner, 2026-12-06, Session 715; not built):**
+
+1. **Timing.** Assume the about-50 and about-25 meetings are both done by the
+   end of January 2027, so the two closes ship together, early in January.
+2. **What a PD sees.** After the about-50 close, Initial Assessment shows one
+   read-only line ("Scored at the triage meeting, <date>", or "Not Scored:
+   <reason>"). The superuser-only Scoring select is removed. This answers the
+   open question below; D83 (18a) already settled that the about-50 close sets
+   Scored.
+3. **Reasons for about 26–50 go in Dataverse**: the same `wmkf_declinereason`
+   (and `wmkf_denialnotes` for Other) the Not Scored reason uses, written with
+   Chairs recommendation No at the about-25 close. [UNKNOWN] whether Dynamics
+   accepts a decline reason alongside the Chairs No status: check on a sandbox
+   factory request before building.
+4. **The about-25 close starts the integrity screens** (owner: "ok to start
+   the screens"): each Chairs Yes starts its automatic screen, about 25 at one
+   close. This means the Chairs recommendation must work on real proposals;
+   today the save needs `CHAIRS_RECOMMENDATION_ENABLED=on` and, outside the
+   Preview-only rehearsal ids (`j27-integrity-readiness.js:10-21`), refuses any
+   request that is not a sandbox factory test request
+   (`scoring-service.js:70-76`) [VERIFIED via source 2026-12-06].
+5. **Staff rationale reminders** go on the lead PD's Initial Assessment list:
+   a "Rationale needed" marker and filter beside the recommendation column.
+6. **Close confirmation.** About-50: lists what becomes Scored and what is
+   skipped as already Not Scored. About-25: lists the Yes group and the No
+   group and says the integrity screen starts for each Yes. May change later.
+
 **Open question for 2b: who records Scored, and what a PD sees** (owner,
-2026-12-06, parked to this build). Today a PD's Initial Assessment shows their
+2026-12-06, parked to this build; answered by decision 2 above). Today a PD's Initial Assessment shows their
 Save for now / Triage recommendation and, under it, a Scoring decision select
 that only superusers can change (`assessment-service.js` `canDecide`); the
 meeting close sets Not Scored for Below the line, and nothing sets Scored for
