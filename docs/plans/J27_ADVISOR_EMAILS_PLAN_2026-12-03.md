@@ -82,9 +82,12 @@ and I don't understand the workflow."
   1. Program directors tick who should read each proposal.
   2. You review each person's proposals and send them an email from here.
   3. Each link opens one proposal until the Board meeting, and stops early if the proposal is removed.
-- Two groups: **Needs an email** and **Up to date**. Each row: name, role, count of new proposals, the
+- Three groups (third added 2026-12-06, owner-chosen from the workflow review): **Needs an email**,
+  **Can’t send yet** (new proposals that cannot go: no roster email, no longer on the roster, or a
+  proposal not known to be real), and **Up to date**. Each row: name, role, count of new proposals, the
   last email date, and **Review and send**. An advisor who cannot be emailed shows why instead of the
-  button (no roster email, no longer on the roster, only unclassifiable proposals).
+  button (no roster email, no longer on the roster, only unclassifiable proposals). Cycles read as staff
+  say them ("June 2027"), and the browser tab reads **Share Proposals**.
 - The "Show test requests" link, the amber banner on this tab, and the `picksHidden` line go. Test
   proposals appear inline with a TEST label (since 2026-12-06 only when shown; see decision 8). A proposal whose kind cannot be decided shows "Cannot tell
   whether this is a test request, so it cannot be sent" and is never sendable.

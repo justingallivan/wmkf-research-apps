@@ -58,14 +58,14 @@ test('a create that finishes after a cycle switch reloads the cycle now shown', 
   await waitFor(() => expect(reads.at(-1)).toContain('cycle=D27'));
   expect(screen.getByText('DecemberPerson')).toBeInTheDocument();
   expect(screen.queryByText('JunePerson')).not.toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Lists for D27' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Lists for December 2027' })).toBeInTheDocument();
 });
 
 test('links read as active through the Board meeting day, not the day they end', async () => {
   // Meeting 2027-06-09; a link ends at midnight Pacific after it (2027-06-10T08:00Z).
   global.fetch = jest.fn(() => Promise.resolve(json(overview('J27', [link('JunePerson')]))));
   render(<ProposalLists />);
-  expect(await screen.findByText((_, el) => el?.tagName === 'P' && el.textContent === 'Links for J27 stay active through June 9, 2027, the Board meeting date.')).toBeInTheDocument();
+  expect(await screen.findByText((_, el) => el?.tagName === 'P' && el.textContent === 'Links for June 2027 stay active through June 9, 2027, the Board meeting date.')).toBeInTheDocument();
   expect(screen.getByText('Active through June 9, 2027')).toBeInTheDocument();
   expect(screen.queryByText(/June 10, 2027/)).not.toBeInTheDocument();
 });
@@ -144,8 +144,9 @@ describe('tabs', () => {
     global.fetch = fetchBoth();
     const { unmount } = render(<ProposalLists />);
     await screen.findByText('JunePerson');
+    expect(screen.getByRole('option', { name: 'December 2027' })).toHaveValue('D27');
     fireEvent.change(screen.getByLabelText('Cycle'), { target: { value: 'D27' } });
-    await screen.findByRole('heading', { name: 'Lists for D27' });
+    await screen.findByRole('heading', { name: 'Lists for December 2027' });
     unmount();
     mockQuery = { tab: 'advisors' };
     render(<ProposalLists />);

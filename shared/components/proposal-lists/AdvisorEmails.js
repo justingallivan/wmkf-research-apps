@@ -12,6 +12,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Card } from '../Layout';
 import { requestJson } from '../../utils/api-request';
+import { cycleCodeToLabel } from '../../../lib/utils/cycle-code';
+
+const cycleName = (code) => cycleCodeToLabel(code) || code;
 import TestRequestsToggle, { ONLY_HIDDEN_TESTS } from '../workbench/TestRequestsToggle';
 import { useShowTestRequests } from '../../utils/useShowTestRequests';
 
@@ -499,10 +502,18 @@ export default function AdvisorEmails({ cycle }) {
   const allAdvisors = overview?.advisors || [];
   const testCount = hideableTestCount(allAdvisors);
   const advisors = listedAdvisors(allAdvisors, showTestRequests);
-  const needsEmail = (a) => a.ordinary.newCount > 0 || a.test.newCount > 0 || a.ordinary.unresolved || a.test.unresolved;
+  // Needs an email: something new can go, or a send needs checking. Can't send yet: new proposals
+  // that cannot go (no roster email, off the roster, or not known to be real). Up to date: the rest.
+  // A test send goes to the signed-in staff member, so it needs only a roster entry, not an email.
+  const needsEmail = (a) => (a.ordinary.newCount > 0 && !blockedReason(a)) || (a.test.newCount > 0 && a.onRoster)
+    || a.ordinary.unresolved || a.test.unresolved;
+  const cantSend = (a) => !needsEmail(a)
+    && ((a.ordinary.newCount > 0 && blockedReason(a)) || (a.test.newCount > 0 && !a.onRoster)
+      || a.proposals.some((p) => p.status === 'unclassified'));
   const groups = [
     ['Needs an email', advisors.filter(needsEmail)],
-    ['Up to date', advisors.filter((a) => !needsEmail(a))],
+    ['Can’t send yet', advisors.filter(cantSend)],
+    ['Up to date', advisors.filter((a) => !needsEmail(a) && !cantSend(a))],
   ];
   // Only the people shown count as listed: anyone hidden with open links keeps Switch off in the section below.
   const listed = new Set(advisors.map((a) => a.rosterId));
@@ -538,7 +549,7 @@ export default function AdvisorEmails({ cycle }) {
           )}
           {advisors.length === 0 && (
             <p className="mt-3 text-sm text-gray-600">
-              {allAdvisors.length > 0 ? ONLY_HIDDEN_TESTS : `No proposals in ${cycle} have an advisor ticked.`}
+              {allAdvisors.length > 0 ? ONLY_HIDDEN_TESTS : `No proposals in ${cycleName(cycle)} have an advisor ticked.`}
             </p>
           )}
           {/* One list, so an advisor moving between groups after a send keeps its open review and notice. */}
