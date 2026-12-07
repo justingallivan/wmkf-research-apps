@@ -250,3 +250,29 @@ describe('AdvisorReview', () => {
     expect(options).toEqual(['', 'b']);
   });
 });
+
+describe('Can’t send yet', () => {
+  beforeEach(() => window.localStorage.clear());
+  const headings = () => screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+
+  test('advisors whose new proposals cannot go are grouped apart from Up to date', async () => {
+    routeFetch(overview({ advisors: [
+      advisor({ key: 'roster:1', rosterId: 1, name: 'Ready One' }),
+      advisor({ key: 'roster:2', rosterId: 2, name: 'No Email', email: null }),
+      advisor({ key: 'roster:3', rosterId: 3, name: 'Unknown Kind', proposals: [proposal('u', { kind: 'unclassified', status: 'unclassified' })], ordinary: kindState() }),
+      advisor({ key: 'roster:4', rosterId: 4, name: 'All Sent', proposals: [proposal('s', { status: 'sent', sentAt: '2026-12-02T00:00:00Z' })], ordinary: kindState({ total: 1 }) }),
+    ] }));
+    render(<AdvisorEmails cycle="J27" />);
+    await screen.findByText('Ready One');
+    expect(headings()).toEqual(['Needs an email', 'Can’t send yet', 'Up to date']);
+    const order = ['Ready One', 'No Email', 'Unknown Kind', 'All Sent'].map((name) => screen.getByText(name));
+    order.reduce((prev, node) => { expect(prev.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); return node; });
+    expect(screen.getByText('No email address on the roster.')).toBeInTheDocument();
+  });
+
+  test('the empty sentence names the cycle as staff say it', async () => {
+    routeFetch(overview({ advisors: [] }));
+    render(<AdvisorEmails cycle="J27" />);
+    expect(await screen.findByText('No proposals in June 2027 have an advisor ticked.')).toBeInTheDocument();
+  });
+});

@@ -16,8 +16,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import { Button, Card, PageHeader } from '../Layout';
 import { requestJson } from '../../utils/api-request';
-import { conventionalCycles } from '../../../lib/utils/cycle-code';
+import { conventionalCycles, cycleCodeToLabel } from '../../../lib/utils/cycle-code';
 import AdvisorEmails from './AdvisorEmails';
+
+/** A cycle as staff say it ("June 2027"), falling back to its code. */
+export function cycleName(code) {
+  return cycleCodeToLabel(code) || code;
+}
 
 const API = '/api/workbench/proposal-lists';
 const CYCLE_KEY = 'proposal-lists:cycle';
@@ -328,7 +333,7 @@ export default function ProposalLists() {
             >
               <option value="">Choose a cycle</option>
               {[...new Set([...(queryCycle ? [queryCycle] : []), ...(storedCycle ? [storedCycle] : []), ...cycles])].map((code) => (
-                <option key={code} value={code}>{code}</option>
+                <option key={code} value={code}>{cycleName(code)}</option>
               ))}
             </select>
           </label>
@@ -358,11 +363,11 @@ export default function ProposalLists() {
             <h2 className="text-base font-semibold text-gray-900">New list</h2>
             {!overview.meetingDate ? (
               <p className="mt-2 text-sm text-gray-700">
-                {cycle} has no Board meeting date. Links end on the Board meeting date, so set it on the cycle calendar first.
+                {cycleName(cycle)} has no Board meeting date. Links end on the Board meeting date, so set it on the cycle calendar first.
               </p>
             ) : (
               <>
-                <p className="mt-1 text-sm text-gray-600">Links for {cycle} stay active through {until}, the Board meeting date.</p>
+                <p className="mt-1 text-sm text-gray-600">Links for {cycleName(cycle)} stay active through {until}, the Board meeting date.</p>
                 {kind === 'test' ? (
                   <div className="mt-3">
                     <p className="text-sm text-gray-700">
@@ -405,7 +410,7 @@ export default function ProposalLists() {
           </Card>
 
           <Card hover={false}>
-            <h2 className="text-base font-semibold text-gray-900">Lists for {cycle}</h2>
+            <h2 className="text-base font-semibold text-gray-900">Lists for {cycleName(cycle)}</h2>
             {overview.links.length === 0 && <p className="mt-2 text-sm text-gray-600">No lists yet.</p>}
             <ul className="mt-2 divide-y divide-gray-100">
               {overview.links.map((link) => (
