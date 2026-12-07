@@ -1,15 +1,18 @@
 /**
- * API: /api/workbench/triage-meeting — J27 triage meeting screen, slice 2a
- * (docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md).
+ * API: /api/workbench/triage-meeting — J27 triage meeting screen
+ * (docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md; close: slice 2b,
+ * docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md).
  *
- * GET  ?cycleCode=J27                → meeting state (rows, bands, driver, version).
+ * GET  ?cycleCode=J27                → meeting state (rows, bands, driver, version, unfinished close).
  * GET  ?cycleCode=J27&versionOnly=1  → the polling version only (Postgres only).
  * POST { action: 'take-over', cycleCode }
  * POST { action: 'move', cycleCode, requestId, from, to, reason?, notes? }
- * POST { action: 'close-scoped-batch', cycleCode, confirmed, scope, runId? } → Below the line → Not Scored,
- *      staff-attributed (impersonation required). scope is 'real' (ordinary proposals only)
- *      or 'rehearsal' (test requests only). The first batch omits runId; the
- *      response's runId is sent with every later batch of the same close.
+ * POST { action: 'close-run', cycleCode, kind, scope, replacesRunId, confirmed } → starts a close from a
+ *      manifest the server plans and checks against the confirmed list: kind 'ordinary'
+ *      (Below the line → Not Scored) or 'about-50' (also Above the line → Scored); scope
+ *      'real' (ordinary proposals only) or 'rehearsal' (test requests only). Staff-
+ *      attributed (impersonation required).
+ * POST { action: 'close-run', cycleCode, runId } → resumes that close's stored manifest.
  *
  * A read-only Preview (resolvePreviewReadOnly) may read but never POST: Preview can
  * share Production Postgres, and the Dataverse interlock does not cover these rows.
@@ -24,10 +27,10 @@ import { ServiceHttpError } from '../../../lib/services/service-http-error';
 import { workbenchPhaseReleaseAdmitted } from '../../../lib/utils/workbench-phase-release';
 import { resolvePreviewReadOnly } from '../../../lib/services/workbench/preview-read-only';
 import {
-  closeMeetingBatch, getMeetingState, getMeetingVersion, moveProposal, takeOverMeeting,
+  getMeetingState, getMeetingVersion, moveProposal, resumeClose, startClose, takeOverMeeting,
 } from '../../../lib/services/workbench/triage-meeting-service';
 
-export const config = { api: { bodyParser: { sizeLimit: '256kb' } } };
+export const config = { api: { bodyParser: { sizeLimit: '256kb' } }, maxDuration: 300 };
 
 export default async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') {
@@ -60,14 +63,25 @@ export default async function handler(req, res) {
           reason: body.reason, notes: body.notes, actor, actorName });
         return res.status(200).json({ success: true });
       }
-      // A distinct action from slice 2a's unscoped 'close-batch', so a scoped close never
-      // reaches an older deployment's handler during a rollback (it answers 400 Unknown action).
-      if (action === 'close-scoped-batch') {
+      // The manifest close (slice 2b). A distinct action from #714's 'close-scoped-batch',
+      // so during a rollback an older deployment answers 400 Unknown action rather than
+      // running a close without a manifest. Start sends kind, scope and the confirmed
+      // list; resume sends only the run id, and the stored manifest drives it.
+      if (action === 'close-run') {
         if (process.env.DYNAMICS_IMPERSONATION_ENABLED !== 'true') {
           return res.status(503).json({ error: 'Staff-attributed saves are unavailable.' });
         }
-        return res.status(200).json({ success: true,
-          ...await closeMeetingBatch({ cycleCode, runId: body.runId, confirmed: body.confirmed, scope: body.scope, actor, actorName }) });
+        const resuming = body.runId !== undefined && body.runId !== null;
+        if (resuming && (body.kind !== undefined || body.scope !== undefined || body.confirmed !== undefined || body.replacesRunId !== undefined)) {
+          return res.status(400).json({ error: 'A resumed close takes only its run id.' });
+        }
+        if (!resuming && body.replacesRunId !== null && !isGuid(body.replacesRunId)) {
+          return res.status(400).json({ error: 'replacesRunId must be a GUID or null.' });
+        }
+        const outcome = resuming
+          ? await resumeClose({ cycleCode, runId: body.runId, actor, actorName })
+          : await startClose({ cycleCode, kind: body.kind, scope: body.scope, confirmed: body.confirmed, replacesRunId: body.replacesRunId, actor, actorName });
+        return res.status(200).json({ success: true, ...outcome });
       }
       return res.status(400).json({ error: 'Unknown action.' });
     } catch (error) {

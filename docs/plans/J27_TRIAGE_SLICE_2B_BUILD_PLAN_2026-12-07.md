@@ -18,10 +18,12 @@ related:
 
 # J27 triage meeting slice 2b: build plan (2026-12-07)
 
-**Status: draft plan, nothing built.** Owner questions are settled except Q10;
-contract-reconcile and a Codex plan review are folded in (section 8). Author: Claude
-(Session 716). Owner: Justin. Branch: `claude/triage-slice-2b-plan`. Next: code on a
-build branch, starting from section 8's requirements. Deadline: in Production before the first late meeting (triage meetings begin
+**Status: being built.** Build order item 1 (close scope) is on `main` (#714) and in
+Production. Item 2 (the manifest close: ordinary and about-50) is built on branch
+`claude/triage-close-engine` (PR #715), not on `main`; migration 122 was applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js` (section 8a).
+Items 3–6 are not built. Owner questions are settled except Q10; contract-reconcile and
+a Codex plan review are folded in (section 8). Author: Claude (Session 716). Owner:
+Justin. Deadline: in Production before the first late meeting (triage meetings begin
 about 2027-01-06; decision 1 assumes both late meetings are done by end of January
 2027).
 
@@ -213,14 +215,13 @@ Ask the owner whether that is enough.
 
 ### 5a. Close kinds (server)
 
-- `closeMeetingBatch` takes `kind` (`ordinary` | `about-50` | `final`). The first batch
+- The close takes `kind` (`ordinary` | `about-50` | `final`; built as `startClose` on the slice 2 branch, without `final`). The first batch
   binds the run id to that kind, and a later batch with a different kind is refused.
   The kind is stored in the log, so a re-run cannot switch it.
 - `closeKey` (`triage-meeting-service.js:99-102`) adds the target write (for example
   `scored`, `chairs-yes`, `chairs-no:<reason>`), so a proposal whose band or status
   changed since confirmation is skipped.
-- `claimForClose` is hard-wired to Below the line (`triage-meeting-service.js:425-459`).
-  It generalises to the confirmed band and keeps the one-statement driver check.
+- The manifest item records the confirmed band. Acquiring the item checks the driver under a shared row lock before the close reads Dataverse.
 - Final close: the server checks empty Bubble, every proposal recommended, and every
   proposal Above the line Scored (Q3) on a fresh read when the run starts, and again on the last batch before storing bands.
 - Re-run safety: a proposal already in its target status is skipped as done (Scored
@@ -377,12 +378,72 @@ additive only.
    The migration must be applied before that code deploys. Slice 2 extends the table
    into the full manifest.
 2. Close engine on the new tables: the ordinary close ported, then the about-50 close.
+   **Built on branch `claude/triage-close-engine` (Session 716; PR #715); not on `main`;
+   migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`.** Recorded in "Slice 2 build" below.
 3. Integrity for real requests: target helper, worker eligibility (real requests
    and Production Factory test requests), alerts, atomic reservation.
 4. The final close, joining 2 and 3.
 5. Retire both Scored / Not Scored writers, add the PD line and the Chairs No reason
    save. These must not reach Production before the about-50 close.
 6. Rationale needed.
+
+### Slice 2 build (Session 716, branch `claude/triage-close-engine`, not on `main`)
+
+Owner decisions made during the build (2026-12-07):
+- The about-50 close is refused while any proposal Above the line in its scope has no
+  lead PD recommendation, and names each one, as the final close does. Above the line
+  by default is not a decision.
+- An interrupted close offers Resume, which continues exactly the confirmed list.
+  A fresh close can replace the unfinished one once the screen has shown that run and it has no attempting proposals.
+  Until then the driver must wait or Resume. Replacement is limited to the same scope (a
+  rehearsal never replaces a real close, nor the reverse): its unprocessed
+  proposals are recorded as not processed, and nothing is written for them.
+
+Q1 now applies to the ordinary close too: a Scored proposal Below the line is never
+written, where the slice 2a and #714 close marked it Not Scored. Rolling back to #714
+restores that behaviour.
+
+Invariants (contract-reconcile, Mode B) and the tests that check them
+(`tests/unit/triage-meeting-service.test.js`, `tests/unit/workbench-triage-meeting.test.js`,
+`tests/unit/workbench-triage-meeting-route.test.js`, `tests/unit/triage-recommendation-service.test.js` and `tests/integration/triage-close.pg.test.js`):
+
+| Invariant | Where | Verification |
+|---|---|---|
+| The close starts only if the server's fresh plan equals the confirmed list | `startClose`, `planClose` | missing, extra and changed-key lists → 409, no run |
+| A resume uses only the stored manifest | `resumeClose`; route rejects extra keys | a proposal joining after the start is not written; resume with `kind`, `scope`, `replacesRunId` or `confirmed` → 400 |
+| One outcome per proposal; a repeat delivery writes nothing | `closeItem` acquire and settle conditional on `attempts` | the finished run resumed → no PATCH |
+| A live attempt is never passed over | `processRun` breaks on it | stopped, remaining 2, no survivors stored |
+| A lapsed attempt whose write landed is not written twice | target-status check before `stillInMeeting` | one PATCH, outcome confirmed |
+| Take-over and acquisition serialize on the driver row | Take-over locks the driver and checks for live attempts across both scopes | A live attempt refuses take-over (409). If take-over wins, the former driver cannot acquire the item. |
+| "Closed" only when every item is settled and nothing failed | `processRun` `finished`; `CloseFlow` | "Closed with failures." on a failure |
+| Scope covers the manifest, each write and the survivors | `planClose`, `closeItem`, `storeSurvivors` | a rehearsal manifest has only test requests |
+| About-50 preserves Above and removes the placement for a confirmed Below proposal | `closeItem` confirms under the request lock | Scored retains the placement or inserts Above. Not Scored deletes the placement. Bubble and previously Scored proposals receive no PATCH. |
+| About-50 refused while an Above proposal has no recommendation | `planClose`; `CloseFlow` button disabled | 409 naming 1001 |
+| Runs from #714 or superseded runs cannot be resumed | `resumeClose` | 409 |
+| Rollback cannot reach an older handler | `close-run` action name | `close-scoped-batch` → 400 |
+| A rehearsal never supersedes a real close, nor the reverse | same-scope open-run lookup; `readOpenRuns` per scope | real Postgres: the real run stays open after a rehearsal |
+| The confirmed recommendation remains valid through the write | Acquisition and recommendation saves serialize per request. The close compares the key after acquiring the lease. | Changing a pinned Above proposal's recommendation before acquisition skips it. A save during admission for the PATCH returns 409. |
+| One open manifest per host, cycle and scope | Partial unique index and locked comparison with the required `replacesRunId` (GUID or null) | Concurrent starts conflict. After manifest commit and before acquisition, replacement requires its exact id. |
+| Supersession preserves the outcome log | Start locks prior items in position order and then skips and logs every pending item in a fresh statement. | An attempting item blocks replacement even after expiry. A concurrent release to pending produces one close-skipped log. |
+| A live foreign attempt or #714 claim is retryable | Acquisition checks the host and request before taking the item | The item stays pending. Resume can acquire it after expiry. |
+| Only the current attempt may settle or change a placement | Settlement matches the run, request, attempt number and attempting state. Confirmation changes the placement and logs the outcome in that transaction. | A stale delivery stops on the first failed fence, without touching the next item. Recovery can confirm an earlier write exactly once. |
+| A PATCH requires fresh ownership | Immediately before dispatch, refresh the unexpired lease on the open run. Hold the request lock and driver row lock until the refresh commits. | A lease that lapses during admission prevents dispatch. A move or take-over racing the refresh sees the committed lease. |
+| Ambiguous writes remain recoverable | 408, 5xx and transport uncertainty preserve the attempt. An initial 429 releases it to pending. Recovery preserves the earlier uncertainty on 429. | Resume identifies the request by its stored proposal number, even after it disappears from the meeting list. |
+| A 412 never attributes an external write to a fresh attempt | Re-read the exact target, cycle and scope. Confirm a matching target only when recovering. | A fresh match is skipped. A mismatch fails. An unreadable result fails on a fresh attempt and remains uncertain on recovery. |
+| A save checks the decision across its Dataverse re-read | Check for a live close before the read. Under the request lock, check again for a live close or a confirmed Not Scored settlement since that first check. | A Not Scored close that finishes during the re-read refuses the save (409). Scored still permits a later save. |
+| Only the active run stores survivors and finishes | Acquire the survivor request locks in key order, check the driver and locked run, and insert missing placements from current lead recommendations. | Replacement stops the stale finalizer. Concurrent finishers both report finished. A prior Save → Triage stores Below. A later save flags the existing placement as changed. |
+| Dataverse and admission calls run outside database checkouts | Each transaction commits or rolls back and releases its client before a remote call | The unit and Postgres suites track checked-out clients at external call boundaries. |
+| A slow batch yields between proposals | A 25-second soft budget is checked after the first item, with up to 20 items per call and a 300-second route maximum | Resume processes the remaining items when the budget expires. |
+| Polling sees runs start and finish, even without a move | The meeting version includes the latest run start and finish | Changing either timestamp changes the version. |
+| Recovery compares Other notes | `meetingRequestQueryShape` selects `wmkf_denialnotes`. Target matching normalizes line endings. | Equivalent line endings confirm an earlier write. Different text skips the proposal. |
+
+The start, acquire, release, settle and supersede statements run against real Postgres
+in `tests/integration/triage-close.pg.test.js` (migrations 114–116, 121 and two passes of 122; skipped
+unless `TEST_REQUEST_LEDGER_TEST_URL` names a loopback database).
+
+Release: migration 122 must be applied to Production before the merge (as with 121); it was applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`.
+The about-50 close writes Scored on real requests, and whether Scored triggers anything
+outside the app is Q10, still open with Connor.
 
 ## 8. Codex plan review (Session 716): build requirements
 

@@ -12,12 +12,36 @@ import { OTHER_TRIAGE_REASON } from '../../shared/config/triageReasons';
 import { DATAVERSE_RECORD_NOT_FOUND_CODE } from '../../lib/dataverse/core/errors';
 import { TRIAGE_RECOMMENDATION_REASONS } from '../../shared/config/triageRecommendationReasons';
 
+let mockActiveClients = 0;
+let mockHttpClientCounts = [];
+
+// Keep the checkout assertion around one-off failures and replacement implementations too.
+function mockHttp(implementation) {
+  return new Proxy(jest.fn(implementation), {
+    apply(fn, receiver, args) {
+      mockHttpClientCounts.push(mockActiveClients);
+      expect(mockActiveClients).toBe(0);
+      return Reflect.apply(fn, receiver, args);
+    },
+  });
+}
+
+afterEach(() => {
+  expect(mockActiveClients).toBe(0);
+  // The service can catch a dependency failure, including an assertion inside its mock.
+  expect(mockHttpClientCounts.every((count) => count === 0)).toBe(true);
+  mockHttpClientCounts = [];
+});
+
 jest.mock('@vercel/postgres', () => {
   const sql = jest.fn();
   sql.query = jest.fn();
-  return { sql };
+  return { sql, db: { connect: async () => {
+    mockActiveClients += 1;
+    return { query: sql.query, release() { mockActiveClients -= 1; } };
+  } } };
 });
-jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ getById: jest.fn() }));
+jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ getById: mockHttp() }));
 jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({
   linkedCycleCode: (row) => row?.cycleCode,
   linkedCycleExpand: () => 'cycle',
@@ -34,7 +58,9 @@ let beforeWrite;
 
 /** The values bound into a tagged-template call. */
 const bound = (call) => call.slice(1);
-const insertCalls = () => sql.mock.calls.filter(([strings]) => strings.join('?').includes('INSERT INTO triage_recommendations'));
+const insertCalls = () => sql.query.mock.calls.filter(([text]) => text.includes('INSERT INTO triage_recommendations'));
+const checkedAt = '2026-12-07 01:02:03.123456+00';
+let guards;
 
 afterAll(() => {
   if (originalUrl === undefined) delete process.env.DYNAMICS_URL;
@@ -44,8 +70,17 @@ afterAll(() => {
 beforeEach(() => {
   jest.resetAllMocks();
   process.env.DYNAMICS_URL = 'https://OrgD9E66399.crm.dynamics.com/';
-  beforeWrite = jest.fn(async () => {});
+  beforeWrite = mockHttp(async () => {});
   getById.mockResolvedValue(row);
+  guards = { closing: false, closed_not_scored: false };
+  sql.query.mockImplementation(async (text) => {
+    if (text.includes('AS checked_at')) return { rows: [{ checked_at: checkedAt, closing: guards.closing }] };
+    if (text.includes('AS closed_not_scored')) return { rows: [guards] };
+    if (text.includes('INSERT INTO triage_recommendations')) {
+      return { rows: [{ recommendation: 'save', reason: null, notes: null, updated_at: '2026-12-02T00:00:00Z' }] };
+    }
+    return { rows: [] };
+  });
   sql.mockImplementation(async (strings) => (strings.join('?').includes('SELECT')
     ? { rows: [{ recommendation: 'save', reason: null, notes: null, updated_at: '2026-12-02T00:00:00Z' }] }
     : { rows: [] }));
@@ -55,19 +90,19 @@ describe('saveTriageRecommendation', () => {
   test('the lead PD (any case) saves Save for now with no reason or notes', async () => {
     const saved = await saveTriageRecommendation({ beforeWrite, requestId, actor: lead.toLowerCase(), recommendation: 'save' });
     expect(insertCalls()).toHaveLength(1);
-    expect(bound(insertCalls()[0])).toEqual([HOST, requestId, lead.toLowerCase(), 'save', null, null]);
+    expect(insertCalls()[0][1]).toEqual([HOST, requestId, lead.toLowerCase(), 'save', null, null]);
     expect(beforeWrite).toHaveBeenCalledTimes(1);
     expect(saved).toEqual({ recommendation: 'save', reason: null, notes: '', updatedAt: '2026-12-02T00:00:00Z' });
   });
 
   test('the lead PD saves Triage with a standard reason; notes are not stored', async () => {
     await saveTriageRecommendation({ beforeWrite, requestId, actor: lead, recommendation: 'triage', reason: STANDARD_REASON, notes: '' });
-    expect(bound(insertCalls()[0])).toEqual([HOST, requestId, lead.toLowerCase(), 'triage', STANDARD_REASON, null]);
+    expect(insertCalls()[0][1]).toEqual([HOST, requestId, lead.toLowerCase(), 'triage', STANDARD_REASON, null]);
   });
 
   test('Triage with Other stores the explanation trimmed', async () => {
     await saveTriageRecommendation({ beforeWrite, requestId, actor: lead, recommendation: 'triage', reason: OTHER_TRIAGE_REASON, notes: '  Overlaps a funded grant.\n' });
-    expect(bound(insertCalls()[0])).toEqual([HOST, requestId, lead.toLowerCase(), 'triage', OTHER_TRIAGE_REASON, 'Overlaps a funded grant.']);
+    expect(insertCalls()[0][1]).toEqual([HOST, requestId, lead.toLowerCase(), 'triage', OTHER_TRIAGE_REASON, 'Overlaps a funded grant.']);
   });
 
   test('Other at exactly the length limit is accepted', async () => {
@@ -80,6 +115,12 @@ describe('saveTriageRecommendation', () => {
     ['a missing actor', null],
   ])('refuses %s with 403 and writes nothing', async (_label, actor) => {
     await expect(saveTriageRecommendation({ beforeWrite, requestId, actor, recommendation: 'save' })).rejects.toMatchObject({ httpStatus: 403 });
+    expect(insertCalls()).toHaveLength(0);
+  });
+
+  test('a lead reassignment during admission refuses the formerly authorized writer', async () => {
+    beforeWrite.mockImplementation(() => getById.mockResolvedValue({ ...row, _wmkf_programdirector_value: other }));
+    await expect(saveTriageRecommendation({ beforeWrite, requestId, actor: lead, recommendation: 'save' })).rejects.toMatchObject({ httpStatus: 409 });
     expect(insertCalls()).toHaveLength(0);
   });
 
@@ -127,15 +168,37 @@ describe('saveTriageRecommendation', () => {
     expect(sql).not.toHaveBeenCalled();
   });
 
-  test('beforeWrite runs after the lead check and immediately before the upsert', async () => {
-    const order = [];
-    beforeWrite.mockImplementation(async () => { order.push('beforeWrite'); });
-    sql.mockImplementation(async (strings) => {
-      order.push(strings.join('?').includes('INSERT') ? 'insert' : 'select');
-      return { rows: [] };
-    });
+  test('phase admission precedes the pre-check, second read, and upsert', async () => {
     await saveTriageRecommendation({ beforeWrite, requestId, actor: lead, recommendation: 'save' });
-    expect(order).toEqual(['beforeWrite', 'insert', 'select']);
+    const queryOrder = (text) => sql.query.mock.invocationCallOrder[sql.query.mock.calls.findIndex(([q]) => q.includes(text))];
+    expect(beforeWrite.mock.invocationCallOrder[0]).toBeLessThan(queryOrder('AS checked_at'));
+    expect(queryOrder('AS checked_at')).toBeLessThan(getById.mock.invocationCallOrder[1]);
+    expect(getById.mock.invocationCallOrder[1]).toBeLessThan(queryOrder('INSERT INTO triage_recommendations'));
+  });
+
+  test('the pre-check refuses a live manifest attempt or legacy placement claim before the second read', async () => {
+    guards.closing = true;
+    await expect(saveTriageRecommendation({ beforeWrite, requestId, actor: lead, recommendation: 'save' }))
+      .rejects.toMatchObject({ httpStatus: 409 });
+    expect(getById).toHaveBeenCalledTimes(1);
+    expect(insertCalls()).toHaveLength(0);
+    const [query] = sql.query.mock.calls[0];
+    expect(query).toContain('triage_close_items');
+    expect(query).toContain('triage_placements');
+    expect(query).toMatch(/closing_at >= statement_timestamp\(\) - INTERVAL '5 minutes'/);
+  });
+
+  test.each(['closing', 'closed_not_scored'])('the locked recheck catches %s during the second read', async (guard) => {
+    getById.mockResolvedValueOnce(row).mockImplementationOnce(async () => {
+      guards[guard] = true;
+      return row;
+    });
+    await expect(saveTriageRecommendation({ beforeWrite, requestId, actor: lead, recommendation: 'save' }))
+      .rejects.toMatchObject({ httpStatus: 409 });
+    expect(insertCalls()).toHaveLength(0);
+    const [text, params] = sql.query.mock.calls.find(([q]) => q.includes('AS closed_not_scored'));
+    expect(text).toMatch(/settled_at >= \$3::timestamptz/);
+    expect(params).toEqual([HOST, requestId, checkedAt]);
   });
 
   test('a throwing beforeWrite prevents the write', async () => {
@@ -151,12 +214,12 @@ describe('saveTriageRecommendation', () => {
 
   test('the upsert keys and conflicts on target_host', async () => {
     await saveTriageRecommendation({ beforeWrite, requestId, actor: lead, recommendation: 'save' });
-    const text = insertCalls()[0][0].join('?');
-    expect(text).toMatch(/INSERT INTO triage_recommendations \(target_host, request_id, pd_systemuser_id/);
+    const text = insertCalls()[0][0].replace(/\s+/g, ' ');
+    expect(text).toMatch(/INSERT INTO triage_recommendations \(\s*target_host, request_id, pd_systemuser_id/);
     expect(text).toMatch(/ON CONFLICT \(target_host, request_id, pd_systemuser_id\)/);
-    const select = sql.mock.calls.find(([strings]) => strings.join('?').includes('SELECT'));
-    expect(select[0].join('?')).toMatch(/WHERE target_host = \?/);
-    expect(bound(select)[0]).toBe(HOST);
+    expect(text).toContain('statement_timestamp()');
+    expect(text).toContain("placed_at + INTERVAL '1 millisecond'");
+    expect(text).not.toMatch(/\bnow\(/i);
   });
 
   test.each([undefined, '', 'not a url'])('DYNAMICS_URL %p makes saves 503 without a write', async (url) => {

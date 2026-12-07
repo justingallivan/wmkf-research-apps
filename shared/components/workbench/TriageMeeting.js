@@ -1,7 +1,8 @@
 /**
- * J27 triage meeting screen, slice 2a (docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md).
- * Three bands, one driver, and the early-meeting close (Below the line →
- * Not Scored with its reason). The driver moves a proposal by sliding its card
+ * J27 triage meeting screen (docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md;
+ * slice 2b close: docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md).
+ * Three bands, one driver, and the close: ordinary (Below the line → Not Scored
+ * with its reason) or about-50 (also Above the line → Scored), resumable. The driver moves a proposal by sliding its card
  * into another band (the drag mechanism Proposal Ranking uses) or with the
  * card's "Move to" menu. Polls about every 5 seconds, paused during a drag.
  */
@@ -17,7 +18,7 @@ const API = '/api/workbench/triage-meeting';
 const POLL_MS = 5000;
 const FULL_REFRESH_MS = 60000;
 export const BANDS = [
-  { key: 'above', label: 'Above the line', hint: 'Staying in. Closing the meeting leaves these as they are.' },
+  { key: 'above', label: 'Above the line', hint: 'Staying in. The about-50 close marks these Scored; an ordinary close leaves them as they are.' },
   { key: 'bubble', label: 'Bubble', hint: 'Not decided yet. Discuss each one and move it up or down; any left here stay for the next meeting.' },
   { key: 'below', label: 'Below the line', hint: 'Marked Not Scored, with the triage reason, when the meeting closes.' },
 ];
@@ -211,59 +212,130 @@ function Breakdown({ rows }) {
   );
 }
 
-function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal = false }) {
-  const [phase, setPhase] = useState('confirm');
-  const [results, setResults] = useState([]);
+/**
+ * What a close will do with the rows shown, mirroring the server's plan
+ * (triage-meeting-service planClose): the server starts only if its own plan
+ * matches the list confirmed here.
+ */
+export function planCloseRows(rows, kind, scope) {
+  const inScope = rows.filter((r) => r.closeScope === scope);
+  const notScored = inScope.filter((r) => r.band === 'below' && !r.scored);
+  const scoredNow = kind === 'about-50' ? inScope.filter((r) => r.band === 'above' && !r.scored && !r.noRecommendation) : [];
+  const blockers = [
+    ...(kind === 'about-50' ? inScope.filter((r) => r.band === 'above' && r.noRecommendation) : []),
+    ...notScored.filter((r) => r.reason === null || r.reason === undefined),
+  ];
+  const blockerIds = new Set(blockers.map((r) => r.requestId));
+  const writes = [...notScored, ...scoredNow].filter((r) => !blockerIds.has(r.requestId));
+  return {
+    notScored: notScored.filter((r) => !blockerIds.has(r.requestId)),
+    scoredNow,
+    blockers,
+    // Scored Below the line is decided at the final meeting (Q1); Scored Above needs nothing.
+    leftScored: inScope.filter((r) => !blockerIds.has(r.requestId) && r.scored && (r.band === 'below' || (kind === 'about-50' && r.band === 'above'))),
+    unclassified: rows.filter((r) => !r.closeScope && (r.band === 'below' || (kind === 'about-50' && r.band === 'above'))).length,
+    confirmed: writes.map((r) => ({ requestId: r.requestId, key: r.closeKey })),
+  };
+}
+
+const KIND_LABEL = { ordinary: 'Ordinary close', 'about-50': 'Close as the about-50 meeting' };
+
+function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal = false, resumeRun = null, openRuns = [] }) {
+  const [phase, setPhase] = useState(resumeRun ? 'resume' : 'confirm');
+  const [outcomes, setOutcomes] = useState([]);
+  const [remaining, setRemaining] = useState(resumeRun ? resumeRun.remaining : null);
+  const [finished, setFinished] = useState(false);
   const [error, setError] = useState(null);
+  const [kind, setKind] = useState(resumeRun ? resumeRun.kind : 'ordinary');
   // Frozen when the panel opens: the list shown is exactly the list confirmed.
   // A rehearsal lists only test requests and a real close only ordinary proposals;
   // the server enforces the same scope on every write and on the stored bands.
-  const [scope] = useState(() => (rehearsal ? 'rehearsal' : 'real'));
+  const [scope] = useState(() => (resumeRun ? resumeRun.scope : rehearsal ? 'rehearsal' : 'real'));
+  const [snapshot] = useState(() => rows);
   // Eligibility is the server's classification (row.closeScope), not the TEST badge.
-  const [below] = useState(() => rows.filter((r) => r.band === 'below' && r.closeScope === scope));
-  const [unclassified] = useState(() => rows.filter((r) => r.band === 'below' && !r.closeScope).length);
-  const scored = below.filter((r) => r.scored);
+  const plan = useMemo(() => planCloseRows(snapshot, kind, scope), [snapshot, kind, scope]);
+  // A new close replaces only an unfinished close in its own scope.
+  const [replacesRunId] = useState(() => openRuns.find((r) => r.scope === scope)?.runId ?? null);
 
-  // What the driver confirmed: the server skips any proposal whose disposition changed since.
-  const confirmed = below.map((r) => ({ requestId: r.requestId, key: r.closeKey }));
+  const runningRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
   const run = async () => {
-    setPhase('running');
-    setError(null);
-    setResults([]);
-    let runId;
-    for (let i = 0; i < 200; i += 1) {
-      const envelope = await requestEnvelope(API, { method: 'POST', body: { action: 'close-scoped-batch', cycleCode, confirmed, scope, ...(runId ? { runId } : {}) } })
-        .catch(() => ({ ok: false, error: { message: 'The close stopped. Press Close again to resume.' } }));
-      if (!envelope.ok) {
-        setError(envelope.error?.message || 'The close stopped. Press Close again to resume.');
-        setPhase('stopped');
-        onDone();
-        return;
+    if (runningRef.current || !mountedRef.current) return;
+    runningRef.current = true;
+    const fallbackMessage = 'The close stopped. Resume it from the meeting screen.';
+    try {
+      setPhase('running');
+      setError(null);
+      let runId = resumeRun?.runId;
+      for (let i = 0; i < 200; i += 1) {
+        const body = runId
+          ? { action: 'close-run', cycleCode, runId }
+          : { action: 'close-run', cycleCode, kind, scope, replacesRunId, confirmed: plan.confirmed };
+        const envelope = await requestEnvelope(API, { method: 'POST', body, fallbackMessage })
+          .catch(() => ({ ok: false, error: { message: fallbackMessage } }));
+        if (!mountedRef.current) return;
+        if (!envelope.ok) {
+          setError(envelope.error?.message || fallbackMessage);
+          setPhase('stopped');
+          onDone();
+          return;
+        }
+        const data = envelope.data;
+        runId = data.runId;
+        setOutcomes(data.outcomes || []);
+        setRemaining(data.remaining);
+        if (data.stopped) {
+          const number = data.uncertainNumber || (data.uncertain && (snapshot.find((r) => r.requestId === data.uncertain)?.requestNumber || data.uncertain));
+          setError(number ? `${data.stopped} Proposal: ${number}.` : data.stopped);
+          setPhase('stopped');
+          onDone();
+          return;
+        }
+        if (data.finished) {
+          setFinished(true);
+          setPhase('done');
+          onDone();
+          return;
+        }
       }
-      runId = envelope.data.runId;
-      setResults((prev) => [...prev, ...envelope.data.results]);
-      if (envelope.data.stopped) {
-        setError(envelope.data.uncertain ? `${envelope.data.stopped} Proposal: ${numberOf(envelope.data.uncertain)}.` : envelope.data.stopped);
-        setPhase('stopped');
-        onDone();
-        return;
-      }
-      if (envelope.data.remaining === 0) {
-        setPhase('done');
-        onDone();
-        return;
-      }
+      setError('The close did not finish. Resume it from the meeting screen.');
+      setPhase('stopped');
+      onDone();
+    } finally {
+      runningRef.current = false;
     }
-    setError('The close did not finish. Press Close again to resume.');
-    setPhase('stopped');
-    onDone();
   };
 
-  const numberOf = (id) => below.find((r) => r.requestId === id)?.requestNumber || rows.find((r) => r.requestId === id)?.requestNumber || id;
-  const failed = results.filter((r) => r.result === 'failed');
+  const failed = outcomes.filter((o) => o.result === 'failed');
+  const confirmedBy = (target) => outcomes.filter((o) => o.result === 'confirmed' && o.target === target).length;
+  const list = (items, render) => (
+    <ul className="mt-1 max-h-48 overflow-auto text-sm text-gray-700">
+      {items.map((r) => <li key={r.requestId}>{render(r)}</li>)}
+    </ul>
+  );
+  const heading = scope === 'rehearsal' ? 'Rehearse the close (test requests only)' : 'Close this meeting';
   return (
     <section className="mb-6 rounded-xl border border-gray-300 bg-white p-5" aria-label={scope === 'rehearsal' ? 'Rehearse the close' : 'Close this meeting'}>
-      <h2 className="text-lg font-semibold text-gray-900">{scope === 'rehearsal' ? 'Rehearse the close (test requests only)' : 'Close this meeting'}</h2>
+      <h2 className="text-lg font-semibold text-gray-900">{heading}</h2>
+      {phase === 'resume' && (
+        <>
+          <p className="mt-2 text-sm text-gray-700">
+            An unfinished {KIND_LABEL[resumeRun.kind].toLowerCase()}{resumeRun.scope === 'rehearsal' ? ' (rehearsal, test requests only)' : ''}:
+            {' '}{resumeRun.remaining} of {resumeRun.total} proposal{resumeRun.total === 1 ? '' : 's'} left. Resuming continues exactly the list that was confirmed.
+          </p>
+          <div className="mt-4 flex gap-3">
+            {isDriver
+              ? <button type="button" className={PRIMARY} onClick={run}>Resume the close</button>
+              : <p className="text-sm text-gray-700">You are no longer driving.</p>}
+            <button type="button" className={SECONDARY} onClick={() => onDone(true)}>Cancel</button>
+          </div>
+        </>
+      )}
       {phase === 'confirm' && (
         <>
           {scope === 'rehearsal' && (
@@ -271,51 +343,72 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
               Only test requests are marked. Real proposals and their bands are left unchanged.
             </p>
           )}
-          <p className="mt-2 text-sm text-gray-700">
-            {below.length} proposal{below.length === 1 ? '' : 's'} Below the line will be marked Not Scored with the reasons shown.
-            Proposals already Not Scored are left unchanged.
-          </p>
-          {unclassified > 0 && (
-            <p className="mt-2 text-sm text-amber-800">
-              {unclassified} proposal{unclassified === 1 ? '' : 's'} Below the line {unclassified === 1 ? 'is' : 'are'} left out: whether {unclassified === 1 ? 'it is a test request' : 'they are test requests'} could not be read.
-            </p>
-          )}
-          {scored.length > 0 && (
-            <p className="mt-2 text-sm font-semibold text-amber-800">
-              Already Scored, will become Not Scored: {scored.map((r) => r.requestNumber).join(', ')}
-            </p>
-          )}
-          <ul className="mt-3 max-h-64 overflow-auto text-sm text-gray-700">
-            {below.map((r) => (
-              <li key={r.requestId}>
-                {r.requestNumber} · {r.title} · {reasonLabel(r.reason)}{r.reason === OTHER_REASON && r.notes ? `: ${r.notes}` : ''}
-              </li>
+          <fieldset className="mt-3">
+            <legend className="text-sm font-semibold text-gray-900">Which close</legend>
+            {Object.entries(KIND_LABEL).map(([value, label]) => (
+              <label key={value} className="mr-4 inline-flex items-center gap-2 text-sm text-gray-700">
+                <input type="radio" name="close-kind" value={value} checked={kind === value} onChange={() => setKind(value)} />
+                {label}
+              </label>
             ))}
-          </ul>
+          </fieldset>
+          {replacesRunId && (
+            <p className="mt-2 text-sm text-amber-800">Starting this close replaces the unfinished close and skips its pending proposals. If a proposal is being closed, wait and resume the unfinished close first.</p>
+          )}
+          <p className="mt-3 text-sm font-semibold text-gray-900">
+            {plan.notScored.length} Below the line will be marked Not Scored with the reasons shown.
+          </p>
+          {list(plan.notScored, (r) => `${r.requestNumber} · ${r.title} · ${reasonLabel(r.reason)}${r.reason === OTHER_REASON && r.notes ? `: ${r.notes}` : ''}`)}
+          {kind === 'about-50' && (
+            <>
+              <p className="mt-3 text-sm font-semibold text-gray-900">{plan.scoredNow.length} Above the line will be marked Scored.</p>
+              {list(plan.scoredNow, (r) => `${r.requestNumber} · ${r.title}`)}
+            </>
+          )}
+          {plan.leftScored.length > 0 && (
+            <p className="mt-3 text-sm text-gray-700">
+              Already Scored, left unchanged{kind === 'about-50' ? '' : ' (decided at the final meeting)'}: {plan.leftScored.map((r) => r.requestNumber).join(', ')}
+            </p>
+          )}
+          <p className="mt-2 text-sm text-gray-700">The Bubble carries over to the next meeting.</p>
+          {plan.unclassified > 0 && (
+            <p className="mt-2 text-sm text-amber-800">
+              {plan.unclassified} proposal{plan.unclassified === 1 ? '' : 's'} {plan.unclassified === 1 ? 'is' : 'are'} left out: whether {plan.unclassified === 1 ? 'it is a test request' : 'they are test requests'} could not be read.
+            </p>
+          )}
+          {plan.blockers.length > 0 && (
+            <p className="mt-3 text-sm font-semibold text-red-700" role="alert">
+              The close cannot start. Record a recommendation and reason, or move these proposals: {plan.blockers.map((r) => r.requestNumber).join(', ')}
+            </p>
+          )}
           <div className="mt-4 flex gap-3">
             {isDriver
-              ? <button type="button" className={PRIMARY} onClick={run}>Close and mark Not Scored</button>
+              ? <button type="button" className={PRIMARY} onClick={run} disabled={plan.blockers.length > 0}>
+                {kind === 'about-50' ? 'Close: mark Scored and Not Scored' : 'Close and mark Not Scored'}
+              </button>
               : <p className="text-sm text-gray-700">You are no longer driving.</p>}
             <button type="button" className={SECONDARY} onClick={() => onDone(true)}>Cancel</button>
           </div>
         </>
       )}
-      {phase !== 'confirm' && (
+      {phase !== 'confirm' && phase !== 'resume' && (
         <div className="mt-2 text-sm text-gray-700" aria-live="polite">
           <p>
-            {phase === 'running' ? 'Closing…' : phase === 'done' ? 'Closed.' : 'Stopped.'}{' '}
-            {results.filter((r) => r.result === 'confirmed').length} marked Not Scored,
-            {' '}{results.filter((r) => r.result === 'skipped').length} skipped, {failed.length} failed.
+            {phase === 'running' ? 'Closing…' : finished ? (failed.length ? 'Closed with failures.' : 'Closed.') : 'Stopped.'}{' '}
+            {confirmedBy('not-scored')} marked Not Scored,
+            {kind === 'about-50' ? ` ${confirmedBy('scored')} marked Scored,` : ''}
+            {' '}{outcomes.filter((o) => o.result === 'skipped').length} skipped, {failed.length} failed
+            {!finished && remaining ? `, ${remaining} not yet processed` : ''}.
           </p>
           {error && <p className="mt-1 text-red-700" role="alert">{error}</p>}
-          {results.filter((r) => r.result !== 'confirmed').length > 0 && (
+          {outcomes.filter((o) => o.result !== 'confirmed' || o.message).length > 0 && (
             <ul className="mt-2 list-disc pl-5">
-              {results.filter((r) => r.result !== 'confirmed').map((r) => (
-                <li key={r.requestId}>{numberOf(r.requestId)}: {r.message}</li>
+              {outcomes.filter((o) => o.result !== 'confirmed' || o.message).map((o) => (
+                <li key={o.requestId}>{o.requestNumber || o.requestId}: {o.message}</li>
               ))}
             </ul>
           )}
-          {failed.length > 0 && phase === 'done' && <p className="mt-2">Failed proposals stay Below the line. Close again to retry them.</p>}
+          {failed.length > 0 && finished && <p className="mt-2">Failed proposals stay where they are. Close again to retry them.</p>}
           {phase !== 'running' && (
             <div className="mt-3 flex gap-3">
               <button type="button" className={SECONDARY} onClick={() => onDone(true)}>Done</button>
@@ -510,8 +603,12 @@ export default function TriageMeeting({ cycleCode }) {
             <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={setShowTestRequests} disabled={locked} />
           </span>
         )}
+        {isDriver && !closing && (state.openRuns || []).map((open) => (
+          <button key={open.runId} type="button" className={SECONDARY} disabled={locked}
+            onClick={() => setClosing({ resume: open })}>{open.scope === 'rehearsal' ? 'Resume the rehearsal' : 'Resume the close'}</button>
+        ))}
         {isDriver && !closing && <button type="button" className={PRIMARY} disabled={locked}
-          onClick={() => setClosing(true)}>{showTestRequests && rehearsable ? 'Rehearse the close' : 'Close this meeting'}</button>}
+          onClick={() => setClosing({ resume: null })}>{showTestRequests && rehearsable ? 'Rehearse the close' : 'Close this meeting'}</button>}
       </div>
       {error && <p className="mb-3 text-sm text-amber-800" role="status">{error} Showing the last loaded state.</p>}
       {actionError && <p className="mb-3 text-sm text-red-700" role="alert">{actionError}</p>}
@@ -520,7 +617,7 @@ export default function TriageMeeting({ cycleCode }) {
         // All rows, not only the visible ones: the scope filter picks the list, and a hidden
         // row neither close may mark is still counted as left out.
         <CloseFlow rows={rows} cycleCode={cycleCode} reasonLabel={reasonLabel} isDriver={isDriver}
-          rehearsal={showTestRequests && rehearsable}
+          rehearsal={showTestRequests && rehearsable} resumeRun={closing.resume} openRuns={state.openRuns || []}
           onDone={(dismiss) => { if (dismiss) setClosing(false); load(); }} />
       )}
       <DragDropContext onDragStart={onDragStart} onDragEnd={onDragEnd}>
