@@ -211,12 +211,17 @@ function Breakdown({ rows }) {
   );
 }
 
-function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver }) {
+function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal = false }) {
   const [phase, setPhase] = useState('confirm');
   const [results, setResults] = useState([]);
   const [error, setError] = useState(null);
   // Frozen when the panel opens: the list shown is exactly the list confirmed.
-  const [below] = useState(() => rows.filter((r) => r.band === 'below'));
+  // A rehearsal lists only test requests and a real close only ordinary proposals;
+  // the server enforces the same scope on every write and on the stored bands.
+  const [scope] = useState(() => (rehearsal ? 'rehearsal' : 'real'));
+  // Eligibility is the server's classification (row.closeScope), not the TEST badge.
+  const [below] = useState(() => rows.filter((r) => r.band === 'below' && r.closeScope === scope));
+  const [unclassified] = useState(() => rows.filter((r) => r.band === 'below' && !r.closeScope).length);
   const scored = below.filter((r) => r.scored);
 
   // What the driver confirmed: the server skips any proposal whose disposition changed since.
@@ -227,7 +232,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver }) {
     setResults([]);
     let runId;
     for (let i = 0; i < 200; i += 1) {
-      const envelope = await requestEnvelope(API, { method: 'POST', body: { action: 'close-batch', cycleCode, confirmed, ...(runId ? { runId } : {}) } })
+      const envelope = await requestEnvelope(API, { method: 'POST', body: { action: 'close-scoped-batch', cycleCode, confirmed, scope, ...(runId ? { runId } : {}) } })
         .catch(() => ({ ok: false, error: { message: 'The close stopped. Press Close again to resume.' } }));
       if (!envelope.ok) {
         setError(envelope.error?.message || 'The close stopped. Press Close again to resume.');
@@ -257,14 +262,24 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver }) {
   const numberOf = (id) => below.find((r) => r.requestId === id)?.requestNumber || rows.find((r) => r.requestId === id)?.requestNumber || id;
   const failed = results.filter((r) => r.result === 'failed');
   return (
-    <section className="mb-6 rounded-xl border border-gray-300 bg-white p-5" aria-label="Close this meeting">
-      <h2 className="text-lg font-semibold text-gray-900">Close this meeting</h2>
+    <section className="mb-6 rounded-xl border border-gray-300 bg-white p-5" aria-label={scope === 'rehearsal' ? 'Rehearse the close' : 'Close this meeting'}>
+      <h2 className="text-lg font-semibold text-gray-900">{scope === 'rehearsal' ? 'Rehearse the close (test requests only)' : 'Close this meeting'}</h2>
       {phase === 'confirm' && (
         <>
+          {scope === 'rehearsal' && (
+            <p className="mt-2 text-sm font-semibold text-gray-900">
+              Only test requests are marked. Real proposals and their bands are left unchanged.
+            </p>
+          )}
           <p className="mt-2 text-sm text-gray-700">
             {below.length} proposal{below.length === 1 ? '' : 's'} Below the line will be marked Not Scored with the reasons shown.
             Proposals already Not Scored are left unchanged.
           </p>
+          {unclassified > 0 && (
+            <p className="mt-2 text-sm text-amber-800">
+              {unclassified} proposal{unclassified === 1 ? '' : 's'} Below the line {unclassified === 1 ? 'is' : 'are'} left out: whether {unclassified === 1 ? 'it is a test request' : 'they are test requests'} could not be read.
+            </p>
+          )}
           {scored.length > 0 && (
             <p className="mt-2 text-sm font-semibold text-amber-800">
               Already Scored, will become Not Scored: {scored.map((r) => r.requestNumber).join(', ')}
@@ -391,6 +406,8 @@ export default function TriageMeeting({ cycleCode }) {
   // Hidden rows are never dragged, moved or listed for Close, so Close cannot touch them.
   const [showTestRequests, setShowTestRequests] = useShowTestRequests();
   const testCount = useMemo(() => rows.filter(isTestRequestRow).length, [rows]);
+  // A rehearsal needs at least one request the server classifies as a test request.
+  const rehearsable = useMemo(() => rows.some((r) => r.closeScope === 'rehearsal'), [rows]);
   const visibleRows = useMemo(() => (showTestRequests ? rows : rows.filter((r) => !isTestRequestRow(r))), [rows, showTestRequests]);
   const shown = useMemo(() => visibleRows.map((r) => (pending[r.requestId] ? { ...r, band: pending[r.requestId] } : r)), [visibleRows, pending]);
   const byBand = useMemo(() => Object.fromEntries(BANDS.map((b) => [b.key, shown.filter((r) => r.band === b.key)])), [shown]);
@@ -494,13 +511,16 @@ export default function TriageMeeting({ cycleCode }) {
           </span>
         )}
         {isDriver && !closing && <button type="button" className={PRIMARY} disabled={locked}
-          onClick={() => setClosing(true)}>Close this meeting</button>}
+          onClick={() => setClosing(true)}>{showTestRequests && rehearsable ? 'Rehearse the close' : 'Close this meeting'}</button>}
       </div>
       {error && <p className="mb-3 text-sm text-amber-800" role="status">{error} Showing the last loaded state.</p>}
       {actionError && <p className="mb-3 text-sm text-red-700" role="alert">{actionError}</p>}
       {/* Stays mounted for whoever started it, so a take-over cannot hide the results. */}
       {closing && (
-        <CloseFlow rows={visibleRows} cycleCode={cycleCode} reasonLabel={reasonLabel} isDriver={isDriver}
+        // All rows, not only the visible ones: the scope filter picks the list, and a hidden
+        // row neither close may mark is still counted as left out.
+        <CloseFlow rows={rows} cycleCode={cycleCode} reasonLabel={reasonLabel} isDriver={isDriver}
+          rehearsal={showTestRequests && rehearsable}
           onDone={(dismiss) => { if (dismiss) setClosing(false); load(); }} />
       )}
       <DragDropContext onDragStart={onDragStart} onDragEnd={onDragEnd}>

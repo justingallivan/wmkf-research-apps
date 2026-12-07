@@ -6,8 +6,9 @@
  * GET  ?cycleCode=J27&versionOnly=1  → the polling version only (Postgres only).
  * POST { action: 'take-over', cycleCode }
  * POST { action: 'move', cycleCode, requestId, from, to, reason?, notes? }
- * POST { action: 'close-batch', cycleCode, confirmed, runId? } → Below the line → Not Scored,
- *      staff-attributed (impersonation required). The first batch omits runId; the
+ * POST { action: 'close-scoped-batch', cycleCode, confirmed, scope, runId? } → Below the line → Not Scored,
+ *      staff-attributed (impersonation required). scope is 'real' (ordinary proposals only)
+ *      or 'rehearsal' (test requests only). The first batch omits runId; the
  *      response's runId is sent with every later batch of the same close.
  *
  * A read-only Preview (resolvePreviewReadOnly) may read but never POST: Preview can
@@ -59,12 +60,14 @@ export default async function handler(req, res) {
           reason: body.reason, notes: body.notes, actor, actorName });
         return res.status(200).json({ success: true });
       }
-      if (action === 'close-batch') {
+      // A distinct action from slice 2a's unscoped 'close-batch', so a scoped close never
+      // reaches an older deployment's handler during a rollback (it answers 400 Unknown action).
+      if (action === 'close-scoped-batch') {
         if (process.env.DYNAMICS_IMPERSONATION_ENABLED !== 'true') {
           return res.status(503).json({ error: 'Staff-attributed saves are unavailable.' });
         }
         return res.status(200).json({ success: true,
-          ...await closeMeetingBatch({ cycleCode, runId: body.runId, confirmed: body.confirmed, actor, actorName }) });
+          ...await closeMeetingBatch({ cycleCode, runId: body.runId, confirmed: body.confirmed, scope: body.scope, actor, actorName }) });
       }
       return res.status(400).json({ error: 'Unknown action.' });
     } catch (error) {

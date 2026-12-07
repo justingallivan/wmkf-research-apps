@@ -1323,8 +1323,23 @@ reason, notes, message and the close's server-issued `run_id` (each close attemp
 `moveProposal` (driver check `FOR SHARE`, from-band check, placement upsert and log in one statement);
 `closeMeetingBatch` (per-request attempt log settled after the write, placement delete after a confirmed close
 or an already-Not-Scored skip, and after the last batch, while the caller still drives, a stored placement for
-every surviving row with none). **Readers:** the same route's GET (meeting state;
+every surviving row in the close's scope with none). **Close scope** (branch `claude/triage-close-scope`, Session 716;
+not on `main`): every close is `real` (writes and stored bands only for requests the test-request classifier calls
+ordinary) or `rehearsal` (only for synthetic test requests); anomalous or unreadable rows are skipped, and the close is
+refused while `TEST_REQUEST_ISOLATION` is not `on`. **Readers:** the same route's GET (meeting state;
 `versionOnly=1` polls the latest move id, driver and latest recommendation time). Dataverse is written only by
 the close (Not Scored with its reason, staff-attributed). Residual: a proposal later set back to Scored in the
 Assessment editor returns with its band derived from the recommendation, not where it was.
 
+
+### `triage_close_runs` (migration 121; branch `claude/triage-close-scope`, Session 716; not on `main`, not applied)
+
+One row per triage meeting close run (`docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md`, build order
+item 1). `run_id` (server-issued) → `target_host`, `cycle_code`, `scope` (`real` or `rehearsal`),
+`confirmed_hash` (sha256 of the confirmed `[request id, close key]` list in order), `confirmed_count`,
+`started_by`, `started_at`. **Writer:** `closeMeetingBatch` in `lib/services/workbench/triage-meeting-service.js`
+inserts it on a run's first batch, after the driver check and before any Dataverse write or stored band.
+**Reader:** the same function on every later batch: a run unknown for this host and cycle, or whose scope or
+list hash differs, is refused (409) before any write. Additive: the slice 2a close deployed before migration
+121 never reads it. Apply before deploying the code that writes it. Slice 2 extends this into the close
+manifest (`docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md`, section 8a).

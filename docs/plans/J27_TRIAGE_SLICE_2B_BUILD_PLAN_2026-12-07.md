@@ -370,7 +370,12 @@ additive only.
 1. **Close scope on the existing 2a close**: real only or test only, enforced by the
    server, including `storeSurvivors`. Unclassifiable rows fail closed. **Ships to
    Production on its own, ahead of the rest** (owner), so the 2a close can be
-   rehearsed safely before January.
+   rehearsed safely before January. Built on branch `claude/triage-close-scope`
+   (Session 716). After Codex's branch review it also adds the first close-run table,
+   `triage_close_runs` (migration 121). It binds each run to its scope and
+   confirmed-list hash, so a continuation cannot switch a rehearsal to a real close.
+   The migration must be applied before that code deploys. Slice 2 extends the table
+   into the full manifest.
 2. Close engine on the new tables: the ordinary close ported, then the about-50 close.
 3. Integrity for real requests: target helper, worker eligibility (real requests
    and Production Factory test requests), alerts, atomic reservation.
