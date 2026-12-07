@@ -483,8 +483,10 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
     const waiter = deferred();
     await release.query('BEGIN');
     try {
-      await release.query(`UPDATE triage_close_items SET state='pending',attempt_at=NULL
+      // The 408 must have left the item attempting; otherwise fail now rather than wait for a lock forever.
+      const released = await release.query(`UPDATE triage_close_items SET state='pending',attempt_at=NULL
         WHERE run_id=$1 AND state='attempting' AND attempts=1`, [first.runId]);
+      expect(released.rowCount).toBe(1);
       mockBeforeQuery = (text, client) => {
         if (/FROM triage_close_items/i.test(text) && /FOR UPDATE/i.test(text)) waiter.resolve(client.processID);
       };
