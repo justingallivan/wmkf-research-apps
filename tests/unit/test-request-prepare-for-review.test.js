@@ -288,7 +288,8 @@ describe('starts on its own when this page just created the test Request (owner,
       posts: { [READINESS]: [{ status: 409, body: { error: 'Copied package is incomplete.', code: 'readiness_refused' } }] },
     });
     render(<TestRequestStatusControl run={run} writeBlock="" getScope={scope} autoPrepare />);
-    await waitFor(() => expect(posts(calls)).toEqual(['readiness']));
+    expect(await screen.findByText(/Copied package is incomplete/)).toBeTruthy();
+    expect(posts(calls)).toEqual(['readiness']);
     expect(screen.queryByText(/is ready for review/)).toBeNull();
   });
 
@@ -335,15 +336,33 @@ describe('Mark ready at this phase (owner, 2026-12-07; branch claude/factory-rea
     expect(preparationState({ options: OPTIONS(), current: { phase1: null, phase2: null }, readiness: readiness(), changes: [open] }).readyBlocked).toMatch(/still open/);
   });
 
-  test('a readiness attempt sent at Phase I is confirmed first on Continue, before any phase is set', async () => {
+  test('a readiness attempt sent at Phase I resumes as readiness alone on Continue; no phase is set', async () => {
     const calls = serve({
-      status: [body({ r: readiness({ attemptStatus: 'dispatched' }) }), body({ r: readiness({ ready: true, attemptStatus: 'complete' }) }), body({ current: { phase1: INVITED, phase2: null }, r: readiness({ ready: true, attemptStatus: 'complete' }) }), body({ current: PAIR, r: readiness({ ready: true, attemptStatus: 'complete' }) })],
-      posts: { [READINESS]: [{ status: 200, body: { outcome: 'complete', ready: true, written: false } }], [STATUS]: [complete] },
+      status: [body({ r: readiness({ attemptStatus: 'dispatched' }) }), body({ r: readiness({ ready: true, attemptStatus: 'complete' }) })],
+      posts: { [READINESS]: [{ status: 200, body: { outcome: 'complete', ready: true, written: false } }] },
     });
     await renderControl();
+    expect(prepareButton().textContent).toBe('Continue');
     fireEvent.click(prepareButton());
-    fireEvent.click(screen.getByRole('button', { name: 'Yes, prepare it' }));
-    expect(await screen.findByText('Request 1003517 is ready for review. It now appears in the Workbench.')).toBeTruthy();
-    expect(posts(calls)).toEqual(['readiness', 'phase1:Invited', 'phase2:Phase II Pending Committee Review']);
+    expect(await screen.findByText('Request 1003517 is ready for review at its current phase. It now appears in the Workbench.')).toBeTruthy();
+    expect(posts(calls)).toEqual(['readiness']);
+  });
+
+  test('a 202 from the automatic readiness, then Continue: still readiness only', async () => {
+    const calls = serve({
+      status: [body(), body({ r: readiness({ attemptStatus: 'applied', ready: true }) }), body({ r: readiness({ ready: true, attemptStatus: 'complete' }) })],
+      posts: { [READINESS]: [{ status: 202, body: { outcome: 'jobs_open', message: 'Background jobs are still running.' } }, { status: 200, body: { outcome: 'complete', ready: true, written: false } }] },
+    });
+    render(<TestRequestStatusControl run={run} writeBlock="" getScope={scope} autoPrepare />);
+    expect(await screen.findByText(/Background jobs are still running\. Press Continue/)).toBeTruthy();
+    fireEvent.click(prepareButton());
+    expect(await screen.findByText('Request 1003517 is ready for review at its current phase. It now appears in the Workbench.')).toBeTruthy();
+    expect(posts(calls)).toEqual(['readiness', 'readiness']);
+  });
+
+  test('a clone at Phase I Invited only is still offered readiness at that phase', () => {
+    const view = preparationState({ options: OPTIONS(), current: { phase1: INVITED, phase2: null }, readiness: readiness(), changes: [] });
+    expect(view.readyBlocked).toBe('');
+    expect(view.done).toEqual([true, false, false]);
   });
 });

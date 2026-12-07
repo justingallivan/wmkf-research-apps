@@ -63,7 +63,7 @@ function fixture({ ready = false, entry = null, phase = 'advanced' } = {}) {
   const digest=crypto.createHash('sha256').update(bytes).digest('hex');
   const resources = [0,1,2].map(index => ({ step: 'copy_file', resourceKind: 'sharepoint_file', outcome: 'verified', copy: { destinationDriveId:'drive', destination:{filename:`Proposal_${index}.pdf`}, source:{mimeType:'application/pdf',size:bytes.length,contentHash:digest},item:{id:String(index),size:bytes.length,eTag:'W/"1"',versionId:'1'} } }));
   // Verify's own receipt: the landing Request Status digest (run-runner.js recordFoundationTransitionOutcome).
-  resources.push({ step: 'verify', resourceKind: 'foundation_transition', outcome: 'verified', readback: { kind: 'foundation_transition', outcome: 'not_refreshed', requestStatusSha256: digestOf(LANDING_STATUS) } });
+  resources.push({ step: 'verify', resourceKind: 'foundation_transition', outcome: 'planned', plannedIdentity: { kind: 'foundation_transition', outcome: 'not_refreshed', requestStatusSha256: digestOf(LANDING_STATUS) } });
   censusSince.mockImplementation(async () => ({ emails: [], tracking: [], payments: [], requestStatus: row.akoya_requeststatus }));
   const graph={getSiteId:async()=> 'site',getDriveId:async()=> 'drive',getFileMetadataById:jest.fn(async(_drive,id)=> ({name:`Proposal_${id}.pdf`,size:bytes.length,eTag:'W/"1"',versionId:'1'})),downloadFile:jest.fn(async()=>({buffer:bytes}))};
   const ledger = { getRun: jest.fn(async () => run), listStatusChanges: jest.fn(async () => (landing ? [] : ADVANCED_CHANGES())), listRunResources: jest.fn(async () => resources) };
@@ -258,7 +258,7 @@ describe('readiness at the phase the run left', () => {
     ['Request Status edited out of band', f => { f.row.akoya_requeststatus = 'Edited by hand'; }],
     ['Phase I set without the run', f => { f.row.wmkf_phaseistatus = 100000003; }],
     ['Phase II set without the run', f => { f.row.wmkf_phaseiistatus = 100000002; }],
-    ['no landing receipt (a run verified before this change)', f => { delete f.resources.at(-1).readback.requestStatusSha256; }],
+    ['no landing receipt (a run verified before this change)', f => { delete f.resources.at(-1).plannedIdentity.requestStatusSha256; }],
     ['two verify receipts', f => { f.resources.push({ ...f.resources.at(-1) }); }],
   ])('a Phase I clone with %s is refused before any PATCH', async (_label, spoil) => {
     const f = fixture({ phase: 'landing' }); spoil(f);
@@ -302,9 +302,13 @@ describe('expectedFixtureState', () => {
   test('changes fold in sequence order; the last complete change gives the digest', () => {
     expect(expectedFixtureState(ADVANCED_CHANGES().reverse(), null)).toEqual({ pair: { wmkf_phaseistatus: 100000003, wmkf_phaseiistatus: 100000002 }, statusSha256: statusHash });
   });
-  test('a change that does not follow on from the value before it refuses', () => {
-    const changes = ADVANCED_CHANGES(); changes[1].optionBefore = 100000005;
+  test('a second change to a field that does not follow on from the first refuses', () => {
+    const changes = [...ADVANCED_CHANGES(), { sequence: 3, status: 'complete', field: 'wmkf_phaseistatus', optionBefore: 100000000, optionAfter: 100000004, effects: { requestStatusSha256: statusHash } }];
     expect(() => expectedFixtureState(changes, landing)).toThrow('follow on');
+  });
+  test('a changed field starts from its first before-value, as on main (no landing-value check for it)', () => {
+    const changes = ADVANCED_CHANGES(); changes[0].optionBefore = 100000000;
+    expect(expectedFixtureState(changes, landing).pair).toEqual({ wmkf_phaseistatus: 100000003, wmkf_phaseiistatus: 100000002 });
   });
   test('an unknown field refuses', () => { expect(() => expectedFixtureState([{ sequence: 1, status: 'complete', field: 'akoya_requeststatus', optionBefore: null, optionAfter: 1, effects: { requestStatusSha256: landing } }], landing)).toThrow('follow on'); });
   test.each(['planned', 'dispatched', 'applied'])('an open (%s) change refuses', status => {

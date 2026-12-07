@@ -250,6 +250,8 @@ export default function TestRequestPrepareForReview({
   const unlessShown = (text) => (shownStop?.text === text ? null : text);
   // Ready at an earlier phase alone is not a started Prepare for review.
   const started = state.done[0] || state.done[1] || Boolean(state.openChange) || state.readinessResumable;
+  // A readiness attempt sent before any phase step resumes as readiness alone: Continue never advances the phases then.
+  const readyOnlyResume = state.readinessResumable && !state.done[0] && !state.done[1] && !state.openChange;
   const offerReadyHere = !state.done[2] && !state.readyBlocked && !state.readinessResumable;
   // From the server's state after a reload, not only from this mount: a step that was sent but not yet
   // confirmed never reads "Not started".
@@ -325,11 +327,11 @@ export default function TestRequestPrepareForReview({
             {...buttonProps(true)}
             disabled={Boolean(reason)}
             aria-describedby="factory-prepare-reason"
-            onClick={confirmed ? prepare : () => setConfirming('prepare')}
+            onClick={readyOnlyResume ? markReadyHere : (confirmed ? prepare : () => setConfirming('prepare'))}
           >
             {started ? 'Continue' : 'Prepare for review'}
           </button>
-          {offerReadyHere && !started ? (
+          {offerReadyHere ? (
             <button type="button" {...buttonProps(false)} disabled={Boolean(reason)} onClick={readyConfirmed ? markReadyHere : () => setConfirming('ready')}>
               Mark ready at this phase
             </button>

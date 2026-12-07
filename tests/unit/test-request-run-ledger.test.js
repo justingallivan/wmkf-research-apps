@@ -366,6 +366,8 @@ describe('MVP item 5: the production Foundation transition resources', () => {
   it.each([
     ['the fence_source baseline', 'fence_source', baseline],
     ['the verify outcome', 'verify', { kind: 'foundation_transition', outcome: 'not_refreshed' }],
+    // Branch claude/factory-ready-default: a prepared fixture's verify outcome also carries the landing Request Status digest.
+    ['the prepared verify outcome with its landing status digest', 'verify', { kind: 'foundation_transition', outcome: 'not_refreshed', requestStatusSha256: 'e'.repeat(64) }],
   ])('the real ledger journals %s', async (_label, step, plannedIdentity) => {
     const { db, calls, queueRows } = createFakeDb();
     queueRows([runRow({ lease_token: 'tok-1', lease_generation: 1, locked_until: new Date(Date.now() + 60000).toISOString(), lease_live: true })]);
