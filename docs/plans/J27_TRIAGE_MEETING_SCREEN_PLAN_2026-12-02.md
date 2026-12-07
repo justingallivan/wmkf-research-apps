@@ -233,6 +233,10 @@ reasons for proposals 26–50 are stored.
    skipped as already Not Scored. About-25: lists the Yes group and the No
    group and says the integrity screen starts for each Yes. May change later.
 
+**Build plan (draft, Session 716, 2026-12-07; not built):**
+`docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md`, with owner questions
+open.
+
 **Open question for 2b: who records Scored, and what a PD sees** (owner,
 2026-12-06, parked to this build; answered by decision 2 above). Today a PD's Initial Assessment shows their
 Save for now / Triage recommendation and, under it, a Scoring decision select
