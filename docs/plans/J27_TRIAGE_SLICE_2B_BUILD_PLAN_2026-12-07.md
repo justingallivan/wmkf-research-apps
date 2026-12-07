@@ -18,10 +18,12 @@ related:
 
 # J27 triage meeting slice 2b: build plan (2026-12-07)
 
-**Status: draft plan, nothing built.** Owner questions are settled except Q10;
-contract-reconcile and a Codex plan review are folded in (section 8). Author: Claude
-(Session 716). Owner: Justin. Branch: `claude/triage-slice-2b-plan`. Next: code on a
-build branch, starting from section 8's requirements. Deadline: in Production before the first late meeting (triage meetings begin
+**Status: being built.** Build order item 1 (close scope) is on `main` (#714) and in
+Production. Item 2 (the manifest close: ordinary and about-50) is built on branch
+`claude/triage-close-engine`, not on `main`, and migration 122 is not applied (section 8a).
+Items 3–6 are not built. Owner questions are settled except Q10; contract-reconcile and
+a Codex plan review are folded in (section 8). Author: Claude (Session 716). Owner:
+Justin. Deadline: in Production before the first late meeting (triage meetings begin
 about 2027-01-06; decision 1 assumes both late meetings are done by end of January
 2027).
 
@@ -213,7 +215,7 @@ Ask the owner whether that is enough.
 
 ### 5a. Close kinds (server)
 
-- `closeMeetingBatch` takes `kind` (`ordinary` | `about-50` | `final`). The first batch
+- The close takes `kind` (`ordinary` | `about-50` | `final`; built as `startClose` on the slice 2 branch, without `final`). The first batch
   binds the run id to that kind, and a later batch with a different kind is refused.
   The kind is stored in the log, so a re-run cannot switch it.
 - `closeKey` (`triage-meeting-service.js:99-102`) adds the target write (for example
@@ -377,12 +379,51 @@ additive only.
    The migration must be applied before that code deploys. Slice 2 extends the table
    into the full manifest.
 2. Close engine on the new tables: the ordinary close ported, then the about-50 close.
+   **Built on branch `claude/triage-close-engine` (Session 716); not on `main`; migration
+   122 not applied.** Recorded in "Slice 2 build" below.
 3. Integrity for real requests: target helper, worker eligibility (real requests
    and Production Factory test requests), alerts, atomic reservation.
 4. The final close, joining 2 and 3.
 5. Retire both Scored / Not Scored writers, add the PD line and the Chairs No reason
    save. These must not reach Production before the about-50 close.
 6. Rationale needed.
+
+### Slice 2 build (Session 716, branch `claude/triage-close-engine`)
+
+Owner decisions made during the build (2026-12-07):
+- The about-50 close is refused while any proposal Above the line in its scope has no
+  lead PD recommendation, and names each one, as the final close does. Above the line
+  by default is not a decision.
+- An interrupted close offers Resume, which continues exactly the confirmed list.
+  Starting a fresh close instead replaces the unfinished one: its unprocessed
+  proposals are recorded as not processed, and nothing is written for them.
+
+Q1 now applies to the ordinary close too: a Scored proposal Below the line is never
+written, where the slice 2a and #714 close marked it Not Scored. Rolling back to #714
+restores that behaviour.
+
+Invariants (contract-reconcile, Mode B) and the tests that check them
+(`tests/unit/triage-meeting-service.test.js`, `tests/unit/workbench-triage-meeting.test.js`,
+`tests/unit/workbench-triage-meeting-route.test.js`):
+
+| Invariant | Where | Verification |
+|---|---|---|
+| The close starts only if the server's fresh plan equals the confirmed list | `startClose`, `planClose` | missing, extra and changed-key lists → 409, no run |
+| A resume uses only the stored manifest | `resumeClose`; route rejects extra keys | a proposal joining after the start is not written; resume with `kind`, `scope` or `confirmed` → 400 |
+| One outcome per proposal; a repeat delivery writes nothing | `closeItem` acquire and settle conditional on `attempts` | the finished run resumed → no PATCH |
+| A live attempt is never passed over | `processRun` breaks on it | stopped, remaining 2, no survivors stored |
+| A lapsed attempt whose write landed is not written twice | target-status check before `stillInMeeting` | one PATCH, outcome confirmed |
+| A take-over hands the item back unwritten | `release()` | items back to `pending`, no PATCH |
+| "Closed" only when every item is settled and nothing failed | `processRun` `finished`; `CloseFlow` | "Closed with failures." on a failure |
+| Scope covers the manifest, each write and the survivors | `planClose`, `closeItem`, `storeSurvivors` | a rehearsal manifest has only test requests |
+| About-50: Above → Scored keeps its placement; Below → Not Scored deletes it | `closeItem` | claim released, not deleted |
+| About-50 refused while an Above proposal has no recommendation | `planClose`; `CloseFlow` button disabled | 409 naming 1001 |
+| Runs from #714 or superseded runs cannot be resumed | `resumeClose` | 409 |
+| Rollback cannot reach an older handler | `close-run` action name | `close-scoped-batch` → 400 |
+
+Release: migration 122 must be applied to Production before the merge (as with 121).
+The about-50 close writes Scored on real requests, and whether Scored triggers anything
+outside the app is Q10, still open with Connor.
 
 ## 8. Codex plan review (Session 716): build requirements
 

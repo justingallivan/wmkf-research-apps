@@ -288,30 +288,84 @@ test('a drop in the same band or outside any band changes nothing', async () => 
   expect(posts()).toEqual([]);
 });
 
-test('the close confirms, then runs batches until none remain', async () => {
+test('the close confirms, then resumes its run by id alone until it finishes', async () => {
   let batches = 0;
+  const first = { requestId: 'id-2', requestNumber: '1002', target: 'not-scored', result: 'confirmed', message: null };
   requestEnvelope.mockImplementation(async (url, init) => {
     if (init?.method !== 'POST') return ok(state());
     batches += 1;
-    return ok({ success: true, runId: 'run-1', remaining: batches === 1 ? 1 : 0,
-      results: [{ requestId: batches === 1 ? 'id-2' : 'id-9', result: batches === 1 ? 'confirmed' : 'failed', message: batches === 1 ? null : 'Nope.' }] });
+    return ok(batches === 1
+      ? { success: true, runId: 'run-1', remaining: 1, finished: false, outcomes: [first] }
+      : { success: true, runId: 'run-1', remaining: 0, finished: true,
+        outcomes: [first, { requestId: 'id-9', requestNumber: '1009', target: 'not-scored', result: 'failed', message: 'Nope.' }] });
   });
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
   fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
-  expect(screen.getByText(/1 proposal Below the line will be marked Not Scored/)).toBeInTheDocument();
+  expect(screen.getByText(/^1 Below the line will be marked Not Scored/)).toBeInTheDocument();
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
   expect(batches).toBe(2);
-  const [first, second] = posts();
-  expect(first).toEqual({ action: 'close-scoped-batch', cycleCode: 'J27', scope: 'real', confirmed: [{ requestId: 'id-2', key: 'abababababababab' }] });
-  expect(second).toMatchObject({ runId: 'run-1', confirmed: first.confirmed });
-  expect(screen.getByText(/1 marked Not Scored, 0 skipped, 1 failed/)).toBeInTheDocument();
-  expect(screen.getByText(/Nope\./)).toBeInTheDocument();
+  const [start, resume] = posts();
+  expect(start).toEqual({ action: 'close-run', cycleCode: 'J27', kind: 'ordinary', scope: 'real', confirmed: [{ requestId: 'id-2', key: 'abababababababab' }] });
+  expect(resume).toEqual({ action: 'close-run', cycleCode: 'J27', runId: 'run-1' });
+  // A failure means the close is not called simply "Closed."
+  expect(screen.getByText(/^Closed with failures\. 1 marked Not Scored, 0 skipped, 1 failed/)).toBeInTheDocument();
+  expect(screen.getByText(/1009: Nope\./)).toBeInTheDocument();
+});
+
+test('the about-50 close lists Scored and Not Scored groups and sends both', async () => {
+  const rows = [row(1, { band: 'bubble' }), row(2, { band: 'below', reason: 682090001, closeKey: 'abababababababab' }),
+    row(3, { closeKey: 'cdcdcdcdcdcdcdcd' }), row(4, { scored: true, closeKey: 'efefefefefefefef' }),
+    row(5, { band: 'below', reason: 682090001, scored: true, closeKey: 'dededededededede' })];
+  requestEnvelope.mockImplementation(async (url, init) => (init?.method === 'POST'
+    ? ok({ success: true, runId: 'r', remaining: 0, finished: true, outcomes: [] }) : ok(state({ rows }))));
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 2');
+  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Close as the about-50 meeting' }));
+  expect(screen.getByText(/^1 Above the line will be marked Scored/)).toBeInTheDocument();
+  expect(screen.getByText(/Already Scored, left unchanged: 1004, 1005/)).toBeInTheDocument();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close: mark Scored and Not Scored' })); });
+  expect(posts()[0]).toEqual({ action: 'close-run', cycleCode: 'J27', kind: 'about-50', scope: 'real',
+    confirmed: [{ requestId: 'id-2', key: 'abababababababab' }, { requestId: 'id-3', key: 'cdcdcdcdcdcdcdcd' }] });
+  expect(screen.getByText(/^Closed\./)).toBeInTheDocument();
+});
+
+test('the about-50 close is disabled while a proposal Above the line has no recommendation', async () => {
+  requestEnvelope.mockImplementation(async () => ok(state({ rows: [...state().rows, row(6, { noRecommendation: true })] })));
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 2');
+  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  expect(screen.getByRole('button', { name: 'Close and mark Not Scored' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('radio', { name: 'Close as the about-50 meeting' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('1006');
+  expect(screen.getByRole('button', { name: 'Close: mark Scored and Not Scored' })).toBeDisabled();
+});
+
+test('an unfinished close is offered for Resume, which sends only its run id', async () => {
+  const openRun = { runId: 'run-7', kind: 'about-50', scope: 'real', remaining: 3, total: 5 };
+  requestEnvelope.mockImplementation(async (url, init) => (init?.method === 'POST'
+    ? ok({ success: true, runId: 'run-7', remaining: 0, finished: true, outcomes: [] }) : ok(state({ openRun }))));
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 2');
+  fireEvent.click(screen.getByRole('button', { name: 'Resume the close' }));
+  expect(screen.getByText(/3 of 5 proposals left/)).toBeInTheDocument();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Resume the close' })); });
+  expect(posts()).toEqual([{ action: 'close-run', cycleCode: 'J27', runId: 'run-7' }]);
+  expect(screen.getByText(/^Closed\./)).toBeInTheDocument();
+});
+
+test('starting a fresh close while one is unfinished says it replaces it', async () => {
+  requestEnvelope.mockImplementation(async () => ok(state({ openRun: { runId: 'run-7', kind: 'ordinary', scope: 'real', remaining: 1, total: 2 } })));
+  render(<TriageMeeting cycleCode="J27" />);
+  await screen.findByText('Proposal 2');
+  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  expect(screen.getByText(/replaces the unfinished close/)).toBeInTheDocument();
 });
 
 test('a take-over or the batch cap ends in a stopped state, never "Closed."', async () => {
   requestEnvelope.mockImplementation(async (url, init) => (init?.method !== 'POST' ? ok(state())
-    : ok({ success: true, runId: 'r', remaining: 3, results: [], stopped: 'Someone else took over the meeting. The close stopped.' })));
+    : ok({ success: true, runId: 'r', remaining: 3, finished: false, outcomes: [], stopped: 'Someone else took over the meeting. The close stopped.' })));
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
   fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
@@ -335,7 +389,7 @@ test('the confirmation shows and submits the list frozen when it opened; no card
   jest.useFakeTimers();
   let call = 0;
   requestEnvelope.mockImplementation(async (url, init) => {
-    if (init?.method === 'POST') return ok({ success: true, runId: 'r', remaining: 0, results: [] });
+    if (init?.method === 'POST') return ok({ success: true, runId: 'r', remaining: 0, finished: true, outcomes: [] });
     call += 1;
     // A later refresh adds a second Below proposal; the open confirmation must not change.
     if (url.includes('versionOnly')) return ok({ version: '2::' });
@@ -351,17 +405,17 @@ test('the confirmation shows and submits the list frozen when it opened; no card
   await act(async () => { jest.advanceTimersByTime(5000); });
   jest.useRealTimers();
   expect(screen.getByText('Proposal 4')).toBeInTheDocument();
-  expect(screen.getByText(/1 proposal Below the line/)).toBeInTheDocument();
+  expect(screen.getByText(/^1 Below the line will be marked Not Scored/)).toBeInTheDocument();
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
-  expect(posts().find((body) => body.action === 'close-scoped-batch').confirmed).toEqual([{ requestId: 'id-2', key: 'abababababababab' }]);
+  expect(posts().find((body) => body.action === 'close-run').confirmed).toEqual([{ requestId: 'id-2', key: 'abababababababab' }]);
 });
 
 test('a take-over during the close keeps its results on the former driver\'s screen', async () => {
   let gets = 0;
   requestEnvelope.mockImplementation(async (url, init) => {
     if (init?.method === 'POST') {
-      return ok({ success: true, runId: 'r', remaining: 1, stopped: 'Someone else took over the meeting. The close stopped.',
-        results: [{ requestId: 'id-2', result: 'confirmed', message: null }] });
+      return ok({ success: true, runId: 'r', remaining: 1, finished: false, stopped: 'Someone else took over the meeting. The close stopped.',
+        outcomes: [{ requestId: 'id-2', requestNumber: '1002', target: 'not-scored', result: 'confirmed', message: null }] });
     }
     gets += 1;
     return ok(gets === 1 ? state() : state({ isDriver: false, driver: { id: 'other', name: 'Other Person' } }));
@@ -376,14 +430,14 @@ test('a take-over during the close keeps its results on the former driver\'s scr
 });
 
 describe('test requests', () => {
-  const TEST = row(7, { band: 'below', isTestRequest: true, countsAsOrdinary: false, closeScope: 'rehearsal', closeKey: 'test-close-key' });
+  const TEST = row(7, { band: 'below', reason: 682090001, isTestRequest: true, countsAsOrdinary: false, closeScope: 'rehearsal', closeKey: 'test-close-key' });
   // An anomalous row carries the TEST badge but neither close may mark it.
-  const ANOMALY = row(8, { band: 'below', isTestRequest: true, countsAsOrdinary: false, closeScope: null, closeKey: 'anomaly-close-key' });
+  const ANOMALY = row(8, { band: 'below', reason: 682090001, isTestRequest: true, countsAsOrdinary: false, closeScope: null, closeKey: 'anomaly-close-key' });
   const withTest = () => state({ rows: [...state().rows, TEST] });
   beforeEach(() => {
     window.localStorage.clear();
     requestEnvelope.mockImplementation(async (url, init) => (init?.method === 'POST'
-      ? ok({ success: true, runId: 'r', remaining: 0, results: [] }) : ok(withTest())));
+      ? ok({ success: true, runId: 'r', remaining: 0, finished: true, outcomes: [] }) : ok(withTest())));
   });
 
   test('are hidden by default and left out of the close', async () => {
@@ -426,9 +480,9 @@ describe('test requests', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rehearse the close' }));
     expect(screen.getByRole('heading', { name: 'Rehearse the close (test requests only)' })).toBeInTheDocument();
     expect(screen.getByText(/Real proposals and their bands are left unchanged/)).toBeInTheDocument();
-    expect(screen.getByText(/1 proposal Below the line will be marked Not Scored/)).toBeInTheDocument();
+    expect(screen.getByText(/^1 Below the line will be marked Not Scored/)).toBeInTheDocument();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
-    expect(posts()[0]).toEqual({ action: 'close-scoped-batch', cycleCode: 'J27', scope: 'rehearsal', confirmed: [{ requestId: 'id-7', key: 'test-close-key' }] });
+    expect(posts()[0]).toEqual({ action: 'close-run', cycleCode: 'J27', kind: 'ordinary', scope: 'rehearsal', confirmed: [{ requestId: 'id-7', key: 'test-close-key' }] });
   });
 
   test('with test requests hidden, Close is real and never lists a test request', async () => {
@@ -441,24 +495,24 @@ describe('test requests', () => {
 
   test('rows the server cannot place in either close are left out of the list and named as a count', async () => {
     requestEnvelope.mockImplementation(async (url, init) => (init?.method === 'POST'
-      ? ok({ success: true, runId: 'r', remaining: 0, results: [] }) : ok(state({ rows: [...state().rows, TEST, ANOMALY] }))));
+      ? ok({ success: true, runId: 'r', remaining: 0, finished: true, outcomes: [] }) : ok(state({ rows: [...state().rows, TEST, ANOMALY] }))));
     render(<TriageMeeting cycleCode="J27" />);
     await screen.findByText('Proposal 2');
     fireEvent.click(screen.getByRole('button', { name: '2 test requests hidden' }));
     fireEvent.click(screen.getByRole('button', { name: 'Rehearse the close' }));
-    expect(screen.getByText(/1 proposal Below the line is left out/)).toBeInTheDocument();
+    expect(screen.getByText(/1 proposal is left out/)).toBeInTheDocument();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
     expect(posts()[0].confirmed).toEqual([{ requestId: 'id-7', key: 'test-close-key' }]);
   });
 
   test('a real close counts a hidden row it cannot classify as left out, without listing or sending it', async () => {
     requestEnvelope.mockImplementation(async (url, init) => (init?.method === 'POST'
-      ? ok({ success: true, runId: 'r', remaining: 0, results: [] }) : ok(state({ rows: [...state().rows, ANOMALY] }))));
+      ? ok({ success: true, runId: 'r', remaining: 0, finished: true, outcomes: [] }) : ok(state({ rows: [...state().rows, ANOMALY] }))));
     render(<TriageMeeting cycleCode="J27" />);
     await screen.findByText('Proposal 2');
     expect(screen.queryByText('Proposal 8')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
-    expect(screen.getByText(/1 proposal Below the line is left out/)).toBeInTheDocument();
+    expect(screen.getByText(/1 proposal is left out/)).toBeInTheDocument();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
     expect(posts()[0]).toMatchObject({ scope: 'real', confirmed: [{ requestId: 'id-2', key: 'abababababababab' }] });
   });
