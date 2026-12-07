@@ -1322,7 +1322,7 @@ reason, notes, message and the close's server-issued `run_id` (on #714, each clo
 `moveProposal` (driver check `FOR SHARE`, from-band check, placement upsert and log in one statement);
 the close (on `main`: `closeMeetingBatch`, a per-request attempt log settled after the write, placement delete
 after a confirmed close or an already-Not-Scored skip, and after the last batch, while the caller still drives, a
-stored placement for every surviving row in the close's scope with none). **Manifest close** (branch `claude/triage-close-engine`, not on `main`, migration 122 not applied):
+stored placement for every surviving row in the close's scope with none). **Manifest close** (branch `claude/triage-close-engine`, not on `main`, PR #715; migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`):
 `startClose` and `resumeClose` record each settled item and its move log in one transaction. A confirmed
 Not Scored deletes the placement. A confirmed Scored preserves any existing placement or inserts Above.
 The close lease lives on the manifest item. Acquisition, moves and recommendation saves also respect live
@@ -1336,7 +1336,7 @@ the close (Not Scored with its reason, staff-attributed; on branch `claude/triag
 Assessment editor returns with its band derived from the recommendation, not where it was.
 
 
-### `triage_close_runs` (migration 121; on `main` via #714, Session 716; applied to Production 2026-12-07; migration 122 columns on branch `claude/triage-close-engine`, Session 716; not on `main`; migration 122 not applied)
+### `triage_close_runs` (migration 121; on `main` via #714, Session 716; applied to Production 2026-12-07; migration 122 columns on branch `claude/triage-close-engine`, Session 716; not on `main`; migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`)
 
 One row per triage meeting close run (`docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md`, build order
 item 1). `run_id` (server-issued) → `target_host`, `cycle_code`, `scope` (`real` or `rehearsal`),
@@ -1345,7 +1345,7 @@ item 1). `run_id` (server-issued) → `target_host`, `cycle_code`, `scope` (`rea
 inserts it on a run's first batch, after the driver check and before any Dataverse write or stored band.
 **Reader:** the same function on every later batch: a run unknown for this host and cycle, or whose scope or
 list hash differs, is refused (409) before any write. Additive: the slice 2a close deployed before migration
-121 never reads it. Apply before deploying the code that writes it. **Migration 122** (branch `claude/triage-close-engine`, Session 716; not on `main`; migration 122 not applied) adds
+121 never reads it. Apply before deploying the code that writes it. **Migration 122** (branch `claude/triage-close-engine`, Session 716; not on `main`; migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`) adds
 `kind` (`ordinary` | `about-50`, default `ordinary`), `has_manifest` (default false, so #714's runs are never
 resumed), `finished_at` (every item settled and the survivors stored, or superseded) and `superseded_by`.
 There, `startClose` inserts the run with `has_manifest` true in the same transaction as its items, while the caller
@@ -1355,7 +1355,7 @@ Finishing takes the surviving requests' locks in ascending key order, checks the
 manifest or superseded); `getMeetingState` reads the latest unfinished manifest run per scope (`openRuns`) so the
 screen can offer Resume.
 
-### `triage_close_items` (migration 122; branch `claude/triage-close-engine`, Session 716; not on `main`; migration 122 not applied)
+### `triage_close_items` (migration 122; branch `claude/triage-close-engine`, Session 716; not on `main`; migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`)
 
 One row per (`run_id`, `request_id`): a close run's frozen manifest and each proposal's single outcome
 (`docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md`, section 8 requirements 1, 6 and 7). Frozen at the

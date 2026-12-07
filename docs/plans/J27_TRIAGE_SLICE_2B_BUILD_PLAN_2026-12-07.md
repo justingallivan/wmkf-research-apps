@@ -20,7 +20,7 @@ related:
 
 **Status: being built.** Build order item 1 (close scope) is on `main` (#714) and in
 Production. Item 2 (the manifest close: ordinary and about-50) is built on branch
-`claude/triage-close-engine`, not on `main`, and migration 122 is not applied (section 8a).
+`claude/triage-close-engine` (PR #715), not on `main`; migration 122 was applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js` (section 8a).
 Items 3–6 are not built. Owner questions are settled except Q10; contract-reconcile and
 a Codex plan review are folded in (section 8). Author: Claude (Session 716). Owner:
 Justin. Deadline: in Production before the first late meeting (triage meetings begin
@@ -378,8 +378,8 @@ additive only.
    The migration must be applied before that code deploys. Slice 2 extends the table
    into the full manifest.
 2. Close engine on the new tables: the ordinary close ported, then the about-50 close.
-   **Built on branch `claude/triage-close-engine` (Session 716); not on `main`; migration
-   122 not applied.** Recorded in "Slice 2 build" below.
+   **Built on branch `claude/triage-close-engine` (Session 716; PR #715); not on `main`;
+   migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`.** Recorded in "Slice 2 build" below.
 3. Integrity for real requests: target helper, worker eligibility (real requests
    and Production Factory test requests), alerts, atomic reservation.
 4. The final close, joining 2 and 3.
@@ -441,7 +441,7 @@ The start, acquire, release, settle and supersede statements run against real Po
 in `tests/integration/triage-close.pg.test.js` (migrations 114–116, 121 and two passes of 122; skipped
 unless `TEST_REQUEST_LEDGER_TEST_URL` names a loopback database).
 
-Release: migration 122 must be applied to Production before the merge (as with 121).
+Release: migration 122 must be applied to Production before the merge (as with 121); it was applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`.
 The about-50 close writes Scored on real requests, and whether Scored triggers anything
 outside the app is Q10, still open with Connor.
 
