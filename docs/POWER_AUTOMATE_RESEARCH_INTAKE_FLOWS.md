@@ -257,10 +257,10 @@ from Dynamics audit history). Plan: `docs/plans/ONE_PAGE_SUMMARY_EDITING_PLAN_20
 | `wmkf_ai_fitassessment` | Choice | `682090000` Fit / `682090001` Not a Fit / `682090002` Unclear. | `intake.fit-assessment` [REPORTED by Connor in reply to the owner's 2026-11-27 email; both fields held values on test request 1003544, owner-run probe 2026-11-27, per `docs/atlas/dataverse-akoya-request.md`] |
 | `wmkf_ai_fitrationale` | Text | — | `intake.fit-assessment` [REPORTED, same reply] |
 
-Connor's map lists no step-3 prompt that writes `wmkf_ai_riskflags`, and no production Request has ever held a
-value in it [VERIFIED 2026-11-29 via `scripts/probe-riskflags-ever-written.cjs`:
-0 Requests with a value; an empty field means it was never written]. The
-workbook's intake "Flags" column is not stored in this field.
+Connor's map names no step-3 writer for `wmkf_ai_riskflags`. On November 29, 2026, zero Production
+Requests had a value in the field [VERIFIED via `scripts/probe-riskflags-ever-written.cjs`].
+Earlier writes remain unknown. Connor’s intake may populate the field as new proposals arrive.
+The workbook’s intake “Flags” column still has an open storage decision.
 
 ### Keyword table (`wmkf_programlevel3`)
 
