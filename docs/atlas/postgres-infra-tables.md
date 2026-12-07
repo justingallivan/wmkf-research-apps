@@ -1323,8 +1323,7 @@ reason, notes, message and the close's server-issued `run_id` (each close attemp
 `moveProposal` (driver check `FOR SHARE`, from-band check, placement upsert and log in one statement);
 `closeMeetingBatch` (per-request attempt log settled after the write, placement delete after a confirmed close
 or an already-Not-Scored skip, and after the last batch, while the caller still drives, a stored placement for
-every surviving row in the close's scope with none). **Close scope** (branch `claude/triage-close-scope`, Session 716;
-not on `main`): every close is `real` (writes and stored bands only for requests the test-request classifier calls
+every surviving row in the close's scope with none). **Close scope** (merged in #714 (`db3377ba6`), Session 716; migration 121 applied to Production 2026-12-07): every close is `real` (writes and stored bands only for requests the test-request classifier calls
 ordinary) or `rehearsal` (only for synthetic test requests); anomalous or unreadable rows are skipped, and the close is
 refused while `TEST_REQUEST_ISOLATION` is not `on`. **Readers:** the same route's GET (meeting state;
 `versionOnly=1` polls the latest move id, driver and latest recommendation time). Dataverse is written only by
@@ -1332,7 +1331,7 @@ the close (Not Scored with its reason, staff-attributed). Residual: a proposal l
 Assessment editor returns with its band derived from the recommendation, not where it was.
 
 
-### `triage_close_runs` (migration 121; branch `claude/triage-close-scope`, Session 716; not on `main`, not applied)
+### `triage_close_runs` (migration 121; on `main` via #714, Session 716; applied to Production 2026-12-07)
 
 One row per triage meeting close run (`docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md`, build order
 item 1). `run_id` (server-issued) → `target_host`, `cycle_code`, `scope` (`real` or `rehearsal`),

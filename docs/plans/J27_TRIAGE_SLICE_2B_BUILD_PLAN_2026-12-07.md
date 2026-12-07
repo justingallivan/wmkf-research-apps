@@ -371,7 +371,7 @@ additive only.
    server, including `storeSurvivors`. Unclassifiable rows fail closed. **Ships to
    Production on its own, ahead of the rest** (owner), so the 2a close can be
    rehearsed safely before January. Built on branch `claude/triage-close-scope`
-   (Session 716). After Codex's branch review it also adds the first close-run table,
+   (Session 716); merged in #714 (`db3377ba6`) and deployed to Production 2026-12-07. After Codex's branch review it also adds the first close-run table,
    `triage_close_runs` (migration 121). It binds each run to its scope and
    confirmed-list hash, so a continuation cannot switch a rehearsal to a real close.
    The migration must be applied before that code deploys. Slice 2 extends the table

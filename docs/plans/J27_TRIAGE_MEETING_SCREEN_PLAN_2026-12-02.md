@@ -181,7 +181,7 @@ were then removed on this branch.
 ## Route and security
 
 `/api/workbench/triage-meeting` (GET state; POST `take-over`, `move`,
-`close-batch`; `close-scoped-batch` with a real or rehearsal scope on branch `claude/triage-close-scope`). `requireAppAccess('reviewers')`, mapped session staff actor,
+`close-scoped-batch` with a real or rehearsal scope; it replaced `close-batch` in #714, Session 716). `requireAppAccess('reviewers')`, mapped session staff actor,
 J27 and phase admission as the Initial Assessment routes, trusted DAL context,
 GUID validation on request ids, impersonated Dataverse writes for the close.
 New rows in the API route security matrix and the Postgres Atlas.
@@ -200,15 +200,15 @@ The choice is remembered in the browser and shared with the Workbench J27
 lists. Hidden rows are not listed for Close, so Close never marks them; the
 switch is frozen while a move saves, a reason is open or Close is open.
 
-**Do not rehearse Close in Production now** (Session 716, 2026-12-07): showing test
-requests lists real rows too (`TriageMeeting.js:394`), and Close takes every row
-Below the line (`:219`). Since real proposals arrived on 2026-12-07, a rehearsal close
-would mark real proposals Not Scored. The fix is built on branch
-`claude/triage-close-scope` (slice 2b build order item 1; not on `main` yet). With test
+**Rehearse only with "Rehearse the close"** (Session 716, 2026-12-07): before the fix,
+showing test requests listed real rows too and Close took every row Below the line, so
+a rehearsal close would have marked real proposals Not Scored. The fix (slice 2b build
+order item 1) merged in #714 (`db3377ba6`) and deployed to Production on 2026-12-07,
+with migration 121 applied the same day. With test
 requests shown, Close becomes "Rehearse the close": it lists and marks only test
 requests, and stores next-meeting bands only for them. With them hidden it is a real
 close of ordinary proposals only. The server enforces the scope on every write and
-refuses a close it cannot classify. Keep not rehearsing in Production until it ships.
+refuses a close it cannot classify.
 
 ## Slice 2b (before the about-50 meeting)
 
