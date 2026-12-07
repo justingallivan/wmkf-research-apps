@@ -19,8 +19,8 @@ related:
 # J27 triage meeting slice 2b: build plan (2026-12-07)
 
 **Status: being built.** Build order item 1 (close scope) is on `main` (#714) and in
-Production. Item 2 (the manifest close: ordinary and about-50) is built on branch
-`claude/triage-close-engine` (PR #715), not on `main`; migration 122 was applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js` (section 8a).
+Production. Item 2 (the manifest close: ordinary and about-50) is merged to `main`
+(#715, `61425e03e`, 2026-12-07) and deployed (Vercel deploy succeeded; no Production close run yet); migration 122 was applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js` (section 8a).
 Items 3–6 are not built. Owner questions are settled except Q10; contract-reconcile and
 a Codex plan review are folded in (section 8). Author: Claude (Session 716). Owner:
 Justin. Deadline: in Production before the first late meeting (triage meetings begin
@@ -378,7 +378,7 @@ additive only.
    The migration must be applied before that code deploys. Slice 2 extends the table
    into the full manifest.
 2. Close engine on the new tables: the ordinary close ported, then the about-50 close.
-   **Built on branch `claude/triage-close-engine` (Session 716; PR #715); not on `main`;
+   **Merged to `main` 2026-12-07 (#715, `61425e03e`; Session 716), deploy succeeded;
    migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`.** Recorded in "Slice 2 build" below.
 3. Integrity for real requests: target helper, worker eligibility (real requests
    and Production Factory test requests), alerts, atomic reservation.
@@ -387,7 +387,7 @@ additive only.
    save. These must not reach Production before the about-50 close.
 6. Rationale needed.
 
-### Slice 2 build (Session 716, branch `claude/triage-close-engine`, not on `main`)
+### Slice 2 build (Session 716; merged to `main` 2026-12-07 as #715)
 
 Owner decisions made during the build (2026-12-07):
 - The about-50 close is refused while any proposal Above the line in its scope has no
@@ -443,7 +443,9 @@ unless `TEST_REQUEST_LEDGER_TEST_URL` names a loopback database).
 
 Release: migration 122 must be applied to Production before the merge (as with 121); it was applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`.
 The about-50 close writes Scored on real requests, and whether Scored triggers anything
-outside the app is Q10, still open with Connor.
+outside the app is Q10, still open with Connor. The owner merged without its answer
+(2026-12-07); run the about-50 close as a rehearsal on test requests and watch for
+downstream effects before using it on real proposals.
 
 ## 8. Codex plan review (Session 716): build requirements
 

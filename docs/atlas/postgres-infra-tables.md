@@ -1300,7 +1300,7 @@ owner, because Preview and Production can share this database): `recommendation`
 `shared/config/triageRecommendationReasons.js`), `notes` (Other explanation, at most 2000 characters),
 `updated_at`. Working state only: it never writes Dataverse; the triage meeting close records decisions. **Writer:** `saveTriageRecommendation` in `lib/services/workbench/triage-recommendation-service.js`,
 lead PD only and only while the recorded scoring decision is unset or Scored (a recorded Not Scored or later decision closes it, 409; Session 708), via `POST /api/workbench/initial-assessment-rationale` `mode: 'recommendation'`, with phase admission
-re-checked immediately before the upsert; upsert per PD, no history. On branch `claude/triage-close-engine`, not on `main`, the save checks for a live manifest attempt or #714 placement claim before re-reading the decision and lead PD in Dataverse. Under the request lock, it checks again for a live close and for a confirmed Not Scored item settled since the first check. Either condition returns 409. Scored still permits a recommendation. A save after placement sets `updated_at` at least one millisecond after `placed_at`, so the meeting can show that the lead's recommendation changed. A failed batch read leaves the row's standing
+re-checked immediately before the upsert; upsert per PD, no history. Since #715 (merged to `main` 2026-12-07), the save checks for a live manifest attempt or #714 placement claim before re-reading the decision and lead PD in Dataverse. Under the request lock, it checks again for a live close and for a confirmed Not Scored item settled since the first check. Either condition returns 409. Scored still permits a recommendation. A save after placement sets `updated_at` at least one millisecond after `placed_at`, so the meeting can show that the lead's recommendation changed. A failed batch read leaves the row's standing
 unknown (never "No recommendation yet") and adds no task. **Readers:** the same route's GET; `loadJ27Facts` (`lib/services/workbench/j27-read-model-inputs.js`)
 for the lead PD task (`record-scoring`, labelled "Recommend Save for now or Triage") and the Initial Assessment
 standing filter (No recommendation yet / Save for now / Triage). PDs who ask to read (D83 (7)) are not built;
@@ -1320,9 +1320,9 @@ reason, notes, message and the close's server-issued `run_id` (on #714, each clo
 "Interrupted…" before its Dataverse write and settled after it). **Writers:** `lib/services/workbench/triage-meeting-service.js` via
 `POST /api/workbench/triage-meeting`: on #714, `takeOverMeeting` (driver upsert and its log in one statement);
 `moveProposal` (driver check `FOR SHARE`, from-band check, placement upsert and log in one statement);
-the close (on `main`: `closeMeetingBatch`, a per-request attempt log settled after the write, placement delete
+the close (#714, superseded by #715: `closeMeetingBatch`, a per-request attempt log settled after the write, placement delete
 after a confirmed close or an already-Not-Scored skip, and after the last batch, while the caller still drives, a
-stored placement for every surviving row in the close's scope with none). **Manifest close** (branch `claude/triage-close-engine`, not on `main`, PR #715; migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`):
+stored placement for every surviving row in the close's scope with none). **Manifest close** (merged to `main` 2026-12-07 (#715, `61425e03e`), Vercel deploy succeeded; migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`):
 `startClose` and `resumeClose` record each settled item and its move log in one transaction. A confirmed
 Not Scored deletes the placement. A confirmed Scored preserves any existing placement or inserts Above.
 The close lease lives on the manifest item. Acquisition, moves and recommendation saves also respect live
@@ -1331,12 +1331,12 @@ Take-over locks the driver row and refuses a live manifest attempt in either sco
 **Close scope** (merged in #714 (`db3377ba6`), Session 716; migration 121 applied to Production 2026-12-07): every close is `real` (writes and stored bands only for requests the test-request classifier calls
 ordinary) or `rehearsal` (only for synthetic test requests); anomalous or unreadable rows are skipped, and the close is
 refused while `TEST_REQUEST_ISOLATION` is not `on`. **Readers:** the same route's GET (meeting state;
-`versionOnly=1` polls the latest move id, driver and latest recommendation time, plus manifest start and finish times on the branch). Dataverse is written only by
-the close (Not Scored with its reason, staff-attributed; on branch `claude/triage-close-engine`, the about-50 close also writes Scored). Residual: a proposal later set back to Scored in the
+`versionOnly=1` polls the latest move id, driver and latest recommendation time, plus manifest start and finish times). Dataverse is written only by
+the close (Not Scored with its reason, staff-attributed; since #715 the about-50 close also writes Scored). Residual: a proposal later set back to Scored in the
 Assessment editor returns with its band derived from the recommendation, not where it was.
 
 
-### `triage_close_runs` (migration 121; on `main` via #714, Session 716; applied to Production 2026-12-07; migration 122 columns on branch `claude/triage-close-engine`, Session 716; not on `main`; migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`)
+### `triage_close_runs` (migration 121; on `main` via #714, Session 716; applied to Production 2026-12-07; migration 122 columns merged to `main` 2026-12-07 (#715, `61425e03e`), Vercel deploy succeeded; migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`)
 
 One row per triage meeting close run (`docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md`, build order
 item 1). `run_id` (server-issued) → `target_host`, `cycle_code`, `scope` (`real` or `rehearsal`),
@@ -1345,7 +1345,7 @@ item 1). `run_id` (server-issued) → `target_host`, `cycle_code`, `scope` (`rea
 inserts it on a run's first batch, after the driver check and before any Dataverse write or stored band.
 **Reader:** the same function on every later batch: a run unknown for this host and cycle, or whose scope or
 list hash differs, is refused (409) before any write. Additive: the slice 2a close deployed before migration
-121 never reads it. Apply before deploying the code that writes it. **Migration 122** (branch `claude/triage-close-engine`, Session 716; not on `main`; migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`) adds
+121 never reads it. Apply before deploying the code that writes it. **Migration 122** (Session 716; merged to `main` 2026-12-07 (#715, `61425e03e`), Vercel deploy succeeded; migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`) adds
 `kind` (`ordinary` | `about-50`, default `ordinary`), `has_manifest` (default false, so #714's runs are never
 resumed), `finished_at` (every item settled and the survivors stored, or superseded) and `superseded_by`.
 There, `startClose` inserts the run with `has_manifest` true in the same transaction as its items, while the caller
@@ -1355,7 +1355,7 @@ Finishing takes the surviving requests' locks in ascending key order, checks the
 manifest or superseded); `getMeetingState` reads the latest unfinished manifest run per scope (`openRuns`) so the
 screen can offer Resume.
 
-### `triage_close_items` (migration 122; branch `claude/triage-close-engine`, Session 716; not on `main`; migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`)
+### `triage_close_items` (migration 122; Session 716; merged to `main` 2026-12-07 (#715, `61425e03e`), Vercel deploy succeeded; migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`)
 
 One row per (`run_id`, `request_id`): a close run's frozen manifest and each proposal's single outcome
 (`docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md`, section 8 requirements 1, 6 and 7). Frozen at the
