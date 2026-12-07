@@ -11,6 +11,7 @@ import { ChevronDown, ChevronRight, GripVertical } from 'lucide-react';
 import TestRequestBadge from '../TestRequestBadge';
 import { requestEnvelope } from '../../utils/api-request';
 import { isTestRequestRow, useShowTestRequests } from '../../utils/useShowTestRequests';
+import TestRequestsToggle from './TestRequestsToggle';
 
 const API = '/api/workbench/triage-meeting';
 const POLL_MS = 5000;
@@ -488,11 +489,9 @@ export default function TriageMeeting({ cycleCode }) {
         </label>
         {testCount > 0 && (
           // Frozen while a move saves, a reason is open or Close is open, so the list Close confirms never changes under it.
-          <label className="flex items-center gap-2 text-sm text-gray-700">
-            <input type="checkbox" className="rounded border-gray-300" checked={showTestRequests} disabled={locked}
-              onChange={(e) => setShowTestRequests(e.target.checked)} />
-            Show test requests ({testCount})
-          </label>
+          <span className="text-sm text-gray-600">
+            <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={setShowTestRequests} disabled={locked} />
+          </span>
         )}
         {isDriver && !closing && <button type="button" className={PRIMARY} disabled={locked}
           onClick={() => setClosing(true)}>Close this meeting</button>}

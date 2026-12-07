@@ -194,7 +194,7 @@ startup gates. Rehearsal on Production test requests (memory
 close, confirm Not Scored with reason, re-run the close.
 
 Test requests are hidden on the meeting screen by default (owner,
-2026-12-06): tick **Show test requests** in the header to rehearse on them.
+2026-12-06): select **N test requests hidden** in the header (the same link every list uses) to rehearse on them.
 The choice is remembered in the browser and shared with the Workbench J27
 lists. Hidden rows are not listed for Close, so Close never marks them; the
 switch is frozen while a move saves, a reason is open or Close is open.

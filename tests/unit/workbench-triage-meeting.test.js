@@ -387,10 +387,10 @@ describe('test requests', () => {
   test('Show puts them back, is remembered, and is frozen while closing', async () => {
     const { unmount } = render(<TriageMeeting cycleCode="J27" />);
     await screen.findByText('Proposal 2');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Show test requests (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
     expect(screen.getByText('Proposal 7')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
-    expect(screen.getByRole('checkbox', { name: 'Show test requests (1)' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Hide test requests' })).toBeDisabled();
     unmount();
     render(<TriageMeeting cycleCode="J27" />);
     expect(await screen.findByText('Proposal 7')).toBeInTheDocument();
@@ -402,7 +402,7 @@ describe('test requests', () => {
     await screen.findByText('Proposal 1');
     fireEvent.change(screen.getByRole('combobox', { name: 'Group by' }), { target: { value: 'requestNumber' } });
     expect(document.querySelectorAll('[data-droppable-id="below|"]')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Show test requests (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
     expect(document.querySelectorAll('[data-droppable-id="below|"]')).toHaveLength(1);
     expect(screen.getByText('Proposal 7')).toBeInTheDocument();
   });
@@ -411,6 +411,6 @@ describe('test requests', () => {
     requestEnvelope.mockImplementation(async () => ok(state()));
     render(<TriageMeeting cycleCode="J27" />);
     await screen.findByText('Proposal 2');
-    expect(screen.queryByRole('checkbox', { name: /Show test requests/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /test request/ })).not.toBeInTheDocument();
   });
 });
