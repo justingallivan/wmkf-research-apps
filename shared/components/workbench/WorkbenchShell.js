@@ -453,6 +453,8 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
           onSearchChange={(search) => navigate({ search })}
           onUncycledChange={(uncycled) => navigate({ uncycled }, { push: true })}
           onCycleChange={(code) => navigate({ cycleCode: code, uncycled: false }, { push: true })}
+          showTestRequests={showTestRequests}
+          onShowTestRequestsChange={setShowTestRequests}
         />
         </>
       ) : view === 'staff-deliberations' || view === 'deliberations' ? (

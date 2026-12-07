@@ -123,6 +123,8 @@ function Harness({ initial }) {
       onSearchChange={(search) => harness.set({ search })}
       onUncycledChange={(uncycled) => harness.set({ uncycled })}
       onCycleChange={(cycleCode) => harness.set({ cycleCode, uncycled: false })}
+      showTestRequests={state.showTestRequests === true}
+      onShowTestRequestsChange={(showTestRequests) => harness.set({ showTestRequests })}
     />
   );
 }
@@ -830,4 +832,37 @@ test.each(['program-director', 'leadership'])('%s keeps an edited review complet
   expect(screen.getByText(/^You reviewed version 1\.0 on .+\. The current version is 2\.0\.$/)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Mark reviewed|Sign off/ })).not.toBeInTheDocument();
   expect(global.fetch).toHaveBeenCalledTimes(1);
+});
+
+describe('test requests', () => {
+  test('are hidden by default across the queues; Show lists them', async () => {
+    const data = dashboard();
+    data.queues.open = [writeup(), writeup({ requestId: '11111111-1111-4111-8111-111111111119', requestNumber: '1009999', title: 'A test writeup', isTestRequest: true })];
+    global.fetch.mockResolvedValueOnce(response(data));
+    renderPanel();
+    expect(await screen.findByText(/Cellular repair after tissue injury/)).toBeInTheDocument();
+    expect(screen.queryByText(/A test writeup/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
+    expect(panelState().showTestRequests).toBe(true);
+    expect(screen.getByText(/A test writeup/)).toBeInTheDocument();
+  });
+
+  test('the coordinator matrix hides test rows and counts what it shows', async () => {
+    const matrixRow = (id, number, extra = {}) => ({ requestId: id, requestNumber: number, title: `Matrix ${number}`, cells: [], ...extra });
+    global.fetch.mockResolvedValueOnce(response(dashboard({ coordinatorMatrix: { mode: 'configured', groups: [{
+      grantProgramId: 'program-1', grantProgramName: 'Research', reviewers: [],
+      rows: [matrixRow('11111111-1111-4111-8111-111111111121', '2001'), matrixRow('11111111-1111-4111-8111-111111111122', '2002', { isTestRequest: true })],
+    }], unconfiguredRows: [] } })));
+    renderPanel();
+    expect(await screen.findByText(/Matrix 2001/)).toBeInTheDocument();
+    expect(screen.queryByText(/Matrix 2002/)).not.toBeInTheDocument();
+    expect(screen.getByText(/0 reviewers · 1 writeup$/)).toBeInTheDocument();
+  });
+
+  test('only hidden test writeups say so', async () => {
+    const test = (extra) => writeup({ isTestRequest: true, ...extra });
+    global.fetch.mockResolvedValueOnce(response(dashboard({ queues: { open: [test()], history: [], stewardship: [] }, counts: { total: 1, open: 1, history: 0, stewardship: 0 } })));
+    renderPanel();
+    expect(await screen.findByText('Only test requests are here, and they are hidden.')).toBeInTheDocument();
+  });
 });

@@ -587,3 +587,28 @@ test('the default export wraps the workspace in RequireAuth without crashing', a
   render(<ReviewPanelPage />);
   await waitFor(() => expect(screen.getByText('Review Panel')).toBeInTheDocument());
 });
+
+describe('test requests', () => {
+  const withTest = [...candidates, { requestId: 't', requestNumber: '199', title: 'Test one', isTestRequest: true }];
+  beforeEach(() => window.localStorage.clear());
+
+  test('a hidden test request is neither listed, counted, nor launched', async () => {
+    global.fetch = jest.fn(async (url, init = {}) => response(init.method === 'POST' ? { success: true } : pageResponse({ candidates: withTest })));
+    render(<ReviewPanelWorkspace />);
+    await waitFor(() => expect(screen.getAllByRole('checkbox').length).toBe(2));
+    expect(screen.queryByText(/Test one/)).not.toBeInTheDocument();
+    expect(screen.getByText(/^2 selected/)).toBeInTheDocument();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Launch' })); });
+    const post = global.fetch.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(post[1].body).selectedRequestIds.sort()).toEqual(['a', 'b']);
+  });
+
+  test('shown, it is listed, selected and counted', async () => {
+    global.fetch = jest.fn().mockResolvedValue(response(pageResponse({ candidates: withTest })));
+    render(<ReviewPanelWorkspace />);
+    await waitFor(() => expect(screen.getAllByRole('checkbox').length).toBe(2));
+    fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+    expect(screen.getByText(/^3 selected/)).toBeInTheDocument();
+  });
+});

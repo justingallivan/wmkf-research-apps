@@ -23,6 +23,19 @@ import { buildWorkbenchHref } from '../workbench/workbench-location';
 import { useUrlMirroredInput } from '../workbench/useUrlMirroredInput';
 import ViewFilterInput from '../workbench/ViewFilterInput';
 import TestRequestBadge from '../TestRequestBadge';
+import TestRequestsToggle, { ONLY_HIDDEN_TESTS } from '../workbench/TestRequestsToggle';
+import { isTestRequestRow } from '../../utils/useShowTestRequests';
+
+/** The coordinator matrix with test-request rows removed (writeup counts follow). */
+function matrixWithoutTests(matrix) {
+  if (!matrix) return matrix;
+  const keep = (rows) => (rows || []).filter((row) => !isTestRequestRow(row));
+  return {
+    ...matrix,
+    groups: (matrix.groups || []).map((group) => ({ ...group, rows: keep(group.rows) })),
+    unconfiguredRows: keep(matrix.unconfiguredRows),
+  };
+}
 
 const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
   month: 'short',
@@ -650,6 +663,8 @@ export function FinalWriteupsPanel({
   onSearchChange,
   onUncycledChange,
   onCycleChange,
+  showTestRequests = false,
+  onShowTestRequestsChange = () => {},
 }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -702,10 +717,27 @@ export function FinalWriteupsPanel({
     onWriteupsViewChange(isViewKey(key) ? key : DEFAULT_VIEW);
   }, [onWriteupsViewChange]);
 
-  const serverQueues = useMemo(
+  const loadedQueues = useMemo(
     () => data?.queues || { open: [], history: [], stewardship: [] },
     [data],
   );
+  // Test requests are hidden unless shown (the shell holds the remembered choice).
+  const testCount = useMemo(() => new Set([
+    ...Object.values(loadedQueues).flat(),
+    ...(data?.coordinatorMatrix?.groups || []).flatMap((group) => group.rows || []),
+    ...(data?.coordinatorMatrix?.unconfiguredRows || []),
+  ].filter(isTestRequestRow).map((row) => row.requestId)).size, [loadedQueues, data]);
+  const serverQueues = useMemo(() => (showTestRequests ? loadedQueues : Object.fromEntries(
+    Object.entries(loadedQueues).map(([key, value]) => [key, (value || []).filter((row) => !isTestRequestRow(row))]),
+  )), [loadedQueues, showTestRequests]);
+  const matrix = useMemo(
+    () => (showTestRequests ? data?.coordinatorMatrix : matrixWithoutTests(data?.coordinatorMatrix)),
+    [data, showTestRequests],
+  );
+  const onlyHiddenTests = testCount > 0 && !showTestRequests
+    && Object.values(serverQueues).every((rows) => rows.length === 0)
+    && (matrix?.groups || []).every((group) => group.rows.length === 0)
+    && (matrix?.unconfiguredRows || []).length === 0;
   const pdOptions = useMemo(() => programDirectorOptions(serverQueues), [serverQueues]);
   // Program Director-filtered, but not text-filtered: queue counts and the
   // lead sentence are computed from this so they hold still while typing.
@@ -771,6 +803,7 @@ export function FinalWriteupsPanel({
             {activeCountVerb && ` ${activeCountVerb}`}
             {cycleLabel && ` in ${cycleLabel}`}
             {pdName && pdName !== PD_ABSENT_LABEL && ` for ${pdName}`}
+            {testCount > 0 && <> · <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={onShowTestRequestsChange} /></>}
           </p>
           {uncycled && (
             <p className="mt-1">
@@ -812,6 +845,8 @@ export function FinalWriteupsPanel({
 
       {busy ? <LoadingSurface /> : error ? (
         <ErrorSurface message={error} onRetry={load} />
+      ) : onlyHiddenTests ? (
+        <div className="rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-700">{ONLY_HIDDEN_TESTS}</div>
       ) : cycleEmpty ? (
         <EmptyCycleNotice
           cycles={data.cycles}
@@ -822,7 +857,7 @@ export function FinalWriteupsPanel({
         />
       ) : (
         <div className="space-y-6">
-          <CoordinatorMatrix matrix={data.coordinatorMatrix} search={searchInput} pd={pdValue} />
+          <CoordinatorMatrix matrix={matrix} search={searchInput} pd={pdValue} />
           <QueueSection
             title={current.label}
             description={current.description}
