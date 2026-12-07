@@ -346,6 +346,27 @@ describe('test requests', () => {
     expect(onShow).toHaveBeenCalledWith(false);
   });
 
+  test('setting aside a shown test request leaves the ordinary personal count alone', async () => {
+    global.fetch
+      .mockResolvedValueOnce(response({ proposals: [row(), TEST], rollup: { total: 1, stages: { find: 1 } } }))
+      .mockResolvedValueOnce(response({ success: true }))
+      .mockResolvedValueOnce(response({ proposals: [row()], rollup: { total: 1, stages: { find: 1 } } }));
+    const patchCycleCounts = jest.fn();
+    renderPanel({ showTestRequests: true, patchCycleCounts });
+    await screen.findByRole('link', { name: '#1009' });
+    const selects = screen.getAllByTitle('Set triage status');
+    await act(async () => { fireEvent.change(selects[1], { target: { value: 'setAside' } }); });
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(3));
+    expect(patchCycleCounts).not.toHaveBeenCalled();
+  });
+
+  test('the count is the list: a row with an unreadable marker is counted', async () => {
+    global.fetch.mockResolvedValueOnce(response({ proposals: [row()], rollup: { total: 0, stages: {} } }));
+    renderPanel();
+    await screen.findByRole('link', { name: '#1001' });
+    expect(screen.getByText('1', { selector: 'span.font-semibold' }).parentElement).toHaveTextContent(/^1 request$/);
+  });
+
   test('a list of only hidden test requests says so', async () => {
     global.fetch.mockResolvedValueOnce(response({ proposals: [TEST], rollup: { total: 0, stages: {} } }));
     renderPanel();

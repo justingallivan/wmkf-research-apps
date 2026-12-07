@@ -271,7 +271,9 @@ export default function ReviewerFollowUpPanel({
     view: reviewersView,
     search: searchInput,
   }), [listedProposals, searchInput, reviewersView]);
-  const onlyHiddenTests = testCount > 0 && !showTestRequests && listedProposals.length === 0;
+  // Say the tests are hidden only when showing them would list something under the current filters.
+  const onlyHiddenTests = testCount > 0 && !showTestRequests && visibleProposals.length === 0
+    && filterReviewerFollowUpProposals(proposals, { view: reviewersView, search: searchInput }).length > 0;
   const summary = useMemo(() => summarizeReviewerFollowUp(
     proposals.filter((proposal) => !proposal.workbench?.setAside && proposal.workbench?.isTestRequest !== true),
   ), [proposals]);

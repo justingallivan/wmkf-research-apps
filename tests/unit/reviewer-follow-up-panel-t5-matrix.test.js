@@ -177,6 +177,13 @@ describe('test requests', () => {
     expect(screen.getByText('Assigned requests').nextSibling).toHaveTextContent('1');
   });
 
+  test('the hidden-tests sentence appears only when showing them would list something', async () => {
+    global.fetch = dashboard([TEST]);
+    renderPanel({ reviewersView: 'attention' });
+    expect(await screen.findByText('No reviewer follow-up needs attention.')).toBeInTheDocument();
+    expect(screen.queryByText('Only test requests are here, and they are hidden.')).not.toBeInTheDocument();
+  });
+
   test('a list of only hidden test requests says so', async () => {
     global.fetch = dashboard([TEST]);
     renderPanel({ reviewersView: 'all' });

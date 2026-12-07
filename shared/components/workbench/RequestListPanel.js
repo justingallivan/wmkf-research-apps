@@ -225,11 +225,10 @@ export default function RequestListPanel({
   currentKeyRef.current = currentKey;
   const hasCurrentSnapshot = loadedKey === currentKey;
   const loadedProposals = hasCurrentSnapshot ? proposals : [];
-  // Test requests are hidden unless shown. The server's total and personal
-  // count already leave them out; shown ones are added so the count matches.
+  // Test requests are hidden unless shown. The count line is the list itself;
+  // the server's personal count leaves tests out, so shown ones are added.
   const testCount = loadedProposals.filter(isTestRequestRow).length;
   const visibleProposals = showTestRequests ? loadedProposals : loadedProposals.filter((p) => !isTestRequestRow(p));
-  const shownTests = showTestRequests ? testCount : 0;
   const myShownTests = showTestRequests
     ? loadedProposals.filter((p) => isTestRequestRow(p) && p.isMine === true).length : 0;
   const visibleRollup = hasCurrentSnapshot ? rollup : null;
@@ -263,7 +262,8 @@ export default function RequestListPanel({
         tolerantBody: true,
       });
       const current = filtersRef.current;
-      if (proposal?.isMine === true && wasSetAside !== isSetAside && triageFilters.cycleCode) {
+      // The personal count is ordinary-only (the server leaves test requests out), so a test flip never patches it.
+      if (proposal?.isMine === true && !isTestRequestRow(proposal) && wasSetAside !== isSetAside && triageFilters.cycleCode) {
         patchCycleCounts(
           triageFilters.cycleCode,
           { myDelta: isSetAside ? -1 : 1, mySetAsideDelta: isSetAside ? 1 : -1 },
@@ -305,7 +305,7 @@ export default function RequestListPanel({
       {visibleRollup && (
         <div className="mb-6 text-sm">
           <p className="text-gray-900">
-            <span className="font-semibold">{visibleRollup.total + shownTests}</span> request{visibleRollup.total + shownTests === 1 ? '' : 's'}
+            <span className="font-semibold">{visibleProposals.length}</span> request{visibleProposals.length === 1 ? '' : 's'}
             {testCount > 0 && <span className="text-gray-600"> · <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={onShowTestRequestsChange} /></span>}
           </p>
           {describeStageCounts(visibleRollup.stages) && (
