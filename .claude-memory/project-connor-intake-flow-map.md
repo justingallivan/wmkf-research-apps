@@ -48,3 +48,10 @@ contract rules, "pipeline not deployed", compliance field "vestigial").
 Related: [[project-j27-review-workbook-reflects-cso-intent]],
 [[project-program-field-retired-use-grant-program]],
 [[project-j27-doc-capture-evolution]].
+
+## Ownership boundary (owner, 2026-12-06)
+Checks of Connor's flow output (for example, how the HTML intake prompts
+render in his generated Word document) are Connor's to run. Don't track them
+as our open items or handoff next steps. **Why:** the owner said it is his
+issue, not ours. **How to apply:** record the behavior our side ships; leave
+downstream verification of his flows to him.

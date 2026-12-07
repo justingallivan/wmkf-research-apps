@@ -46,9 +46,7 @@ for this work was: keep the UI simple and consistent (owner, 2026-12-06).
 2. **Slice 2a rehearsal remainder** and **slice 2b** before the about-50 meeting. Evidence:
    `docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md`. Slice 2b now also owns who sets
    Scored for Above the line (Owner Decision 2).
-3. **Connor's Word check** of the HTML intake prompts on the next Power Automate run. Evidence:
-   `docs/plans/STAFF_NARRATIVE_HTML_PLAN_2026-12-03.md`.
-4. Carried from Session 706, not rechecked: consultant-input label after the first triage meeting;
+3. Carried from Session 706, not rechecked: consultant-input label after the first triage meeting;
    ask-to-read (D83 (7)); Previous / Next on the recommendation block.
 
 ### Owner Decision Needed (after launch, owner 2026-12-06)
@@ -111,7 +109,7 @@ for this work was: keep the UI simple and consistent (owner, 2026-12-06).
 | Advisor emails (Claude) | `docs/plans/J27_ADVISOR_EMAILS_PLAN_2026-12-03.md` | Live; three groups since #711 |
 | J27 triage (D83) | `docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md` | Sliding cards, band hints, hidden tests live; slice 2b next |
 | J27 staff UI review (Claude) | `.impeccable/critique/2026-12-07T02-39-21Z__shared-components-workbench-workbenchshell-js.md` | #704–#712 live; after-launch decisions listed above |
-| Staff text formatting (Codex) | `docs/plans/STAFF_NARRATIVE_HTML_PLAN_2026-12-03.md` | HTML prompts live; Connor's Word check pending |
+| Staff text formatting (Codex) | `docs/plans/STAFF_NARRATIVE_HTML_PLAN_2026-12-03.md` | HTML prompts live; Word rendering is Connor's to check (owner 2026-12-06), not tracked here |
 | Find contact ownership / J27 pilot (Codex) | branch `codex/pre-j27-find-pdf-readiness` | Owner decision |
 | J27 self-service contact (Codex) | worktree `outputs/j27-staff-release` | Check with Codex first |
 
