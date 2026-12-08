@@ -481,7 +481,7 @@ each item's screen outcome and job version.
 Owner decisions during the build (2026-12-07):
 - **A screen job that timed out before any worker claimed it may be retried.** A queued job that expires unclaimed
   is marked `screen_never_claimed` (nothing was paid); the close's reservation recovers it. Applying the same rule
-  (retry what was never paid for), it also recovers a job the worker skipped as ineligible before any search. A job
+  (retry what was never paid for), it also recovers a job the worker skipped as ineligible before any search (owner confirmed this extension, 2026-12-07). A job
   that was claimed and then lapsed keeps `screen_completion_unconfirmed` and stays for staff. A completed screen
   counts as existing: the close writes Recommended Invite and starts no new screen.
 - **Proposals that join or change after the final close starts are named, not blocking.** The close finishes its
