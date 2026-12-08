@@ -383,6 +383,9 @@ lines 104-110) with one read-only line:
   Create SoCal Phase II Decision, Create Draft Ineligible Email); no decision-sent
   date on either request. The last two were not in the Q10 probe. The drafts and their
   recipients remain unverified until a request with request type 100000001 is closed.
+  Connor (via the owner, 2026-12-08): Dynamics only creates draft emails and never
+  sends one itself; a person reviews and sends each. So no further email rehearsal:
+  check the drafts at the first real final close.
 - Confusing for the driver (owner): band counts omit shown test cards; "could not be
   read" for hand-made test requests; the close defaults to Ordinary; several labels
   for one action; a drag snaps back silently while the close panel is open; a move
