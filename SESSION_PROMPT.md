@@ -1,31 +1,22 @@
-# Session 718 Prompt — J27 triage meeting UI/UX (the rehearsal's confusion points)
+# Session 719 Prompt — Workbench phase-list UI refinement (plan written, not started)
 
-## Session 717 summary (Claude, 2026-12-08)
+## Session 718 summary (Claude, 2026-12-08)
 
-Slice 2b is finished and both late closes were rehearsed on Production. The owner wants the next
-session on the triage meeting UI/UX (Verified Open item 3).
+Short session. The owner started the triage UI/UX work on the Workbench Initial Assessment tab list.
 
 ### What Was Completed
 
-1. **Slice 2b item 5** (#719): Scored / Not Scored writers retired; PD read-only status line;
-   Recommended Do Not Invite reason save.
-2. **Slice 2b item 6** (#720, `ad3b65d28`): "Rationale needed" marker and filter.
-3. **Production rehearsal** of the about-50 and final closes on clones 1004070, 1004090, 1004091
-   (plan section 6): all outcomes, four refusals, one paid screen.
-4. **`AUTOMATIC_INTEGRITY_SCREENING=on`** added to Vercel Production by CLI (it did not exist;
-   stored as a hidden Secret) and redeployed. Owner: leave it on for January.
-5. **#721** (`b5dd6e7e5`): Dynamics names in the lists ("Recommended Invite", "Recommended Do Not
-   Invite"); band headings read "(N + M test)" while tests are shown; read-only probe
-   `scripts/probe-j27-final-close-rehearsal.mjs`. Six Codex review rounds.
-6. **Email rehearsal** (#722, `5a3d4bfb1`) on fresh clones 1004092 and 1004093, with
-   `wmkf_request_type` and `wmkf_type` set by a one-off owner-authorized script: one unsent invite
-   and one decline draft, all recipients on icloud.com, screen ran on 1004092.
-   Factory runs were started from the Production admin page, so they wrote to the Production
-   ledger (`TEST_REQUEST_LEDGER_URL`); the host label and run ids were not read.
+1. **Impeccable critique** of the Initial Assessment list (`J27RequestList.js` and neighbours):
+   dual-agent, 24/40, 17 findings (0 P0, 3 P1). Detector 0 findings. Snapshot:
+   `.impeccable/critique/2026-12-08T22-04-26Z__shared-components-workbench-j27requestlist-js.md`.
+2. **Owner opinion:** too much on screen, no colour to guide the eye, too many text treatments.
+   Owner picked "numbers that disagree" first and the three P1s (F1 scope count, F2 tab badge,
+   F6 Scored idle line) as scope.
+3. **Plan written:** `docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md` (draft): A density cut,
+   B status colour, C four text roles, D counts that agree. No code changed.
 
-### Commits (merges on `main`)
-- #719 · `ad3b65d28` #720 · `b5dd6e7e5` #721 · `5a3d4bfb1` #722
-- This commit: DEVELOPMENT_LOG milestone, Session 718 prompt
+### Commits
+- This commit: plan, critique snapshot, pilot observation row, Session 719 prompt
 
 ## Next Items
 
@@ -38,13 +29,17 @@ session on the triage meeting UI/UX (Verified Open item 3).
 2. **Draft emails rehearsed 2026-12-08** on 1004092 (invite) and 1004093 (decline): one
    unsent draft each, all recipients test contacts on icloud.com (plan section 6). Clones
    need `wmkf_request_type` and `wmkf_type` set by hand for this. Body text not checked.
-3. **Driver confusion from the rehearsal (owner, 2026-12-08), not yet decided:** "could not be
+3. **Workbench phase-list UI plan** (`docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md`):
+   owner to answer its section 4 decisions (order of A–D; F1 count basis; F6 whether a Scored
+   request owes a staff step; whether one meta line honours the 2026-12-05 PI/PD decision), then
+   build on a branch. Runtime UI: Tier 1+, not direct to `main`.
+4. **Driver confusion from the rehearsal (owner, 2026-12-08), not yet decided:** "could not be
    read" for hand-made test requests; the close defaults to Ordinary; several labels for one
    action; a drag snaps back silently while the close panel is open; a move Below waits for a
    separate button and locks the board.
-4. Slice 2a rehearsal remainder: viewer mode, two-window conflict and the close re-run were not
+5. Slice 2a rehearsal remainder: viewer mode, two-window conflict and the close re-run were not
    exercised (the reason picker and Move to menu were used in the 2026-12-08 rehearsal).
-5. Carried from Session 706, not rechecked: consultant-input label; ask-to-read (D83 (7));
+6. Carried from Session 706, not rechecked: consultant-input label; ask-to-read (D83 (7));
    Previous / Next on the recommendation block.
 
 ### Owner Decision Needed
@@ -119,6 +114,7 @@ session on the triage meeting UI/UX (Verified Open item 3).
 
 | Stream | Owning reference | Resume boundary |
 |---|---|---|
+| Workbench phase-list UI (Claude) | `docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md` | Draft plan; owner decisions in section 4, then build |
 | J27 triage (D83) | `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md` | Slice 2b live (#714–#720); late closes and drafts rehearsed on Production 2026-12-08; UI/UX next |
 | J27 submission report (Codex) | [December 8 analysis and presentation handoff](docs/plans/J27_SUBMISSION_ANALYSIS_HANDOFF_2026-12-08.md) | Complete. Resume edits in the saved 11-slide Spaces deck. |
 | Test Request Factory J27 clones (Claude) | `docs/TEST_REQUEST_FACTORY_FORM_RUNBOOK.md` | Live; readiness at the clone's current phase (#716) |
@@ -128,7 +124,7 @@ session on the triage meeting UI/UX (Verified Open item 3).
 | Find contact ownership / J27 pilot (Codex) | branch `codex/pre-j27-find-pdf-readiness` | Owner decision |
 | J27 self-service contact (Codex) | worktree `outputs/j27-staff-release` | Check with Codex first |
 
-Previous handoff: `git show 5a3d4bfb1:SESSION_PROMPT.md`.
+Previous handoff: `git show 8c32eec06:SESSION_PROMPT.md`.
 
 ## Testing
 
