@@ -495,9 +495,13 @@ Dynamics instead (Q9 default).
 - **The PD line (5c)** uses the Dynamics labels the owner sees: "Scored at the triage
   meeting, <date>", "Not Scored: <reason>", "Recommended Invite at the triage meeting,
   <date>", "Recommended Do Not Invite: <reason>", and "Invited" / "Not Invited". The
-  date is the latest `confirmed` `triage_close_items` row on this host whose
-  `written_status` equals the current status, shown in Pacific time; with no match
-  (set by hand, or changed since) or an unreadable close log, the line has no date.
+  date is that of the latest `triage_close_items` row on this host that wrote the
+  request, shown in Pacific time, and only if what it wrote is the current status
+  (Codex review: an earlier close must not claim a status restored by hand after a
+  later close). With no such row or an unreadable close log, the line has no date.
+- **The form follows the page's status.** A Recommendation to Chairs saved on the same
+  page reloads a clean form; a form with unsaved drafts keeps them and asks for an
+  explicit reload (Codex review).
   Closes before migration 122 could only write Not Scored, which carries no date.
 - **Not replaced:** where the Initial Assessment form is not shown (the legacy layout,
   or the phase layout with the rationale editor off), the request page no longer shows

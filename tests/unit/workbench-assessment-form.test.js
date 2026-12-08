@@ -181,3 +181,36 @@ describe('the Staff rationale', () => {
     expect(screen.getByRole('button', { name: 'Save assessment' })).toBeDisabled();
   });
 });
+
+// Codex review (Session 717): a Recommendation to Chairs saved on the same page changes the status under the form.
+describe('when the page’s Phase I status changes', () => {
+  const gets = () => requestJson.mock.calls.filter(([, init]) => !init);
+  it('a clean form reloads and shows the new status and editors', async () => {
+    requestJson.mockResolvedValue(scored);
+    const view = render(<AssessmentForm requestId="request" canManage phaseIStatus={100000004} onSaved={onSaved} />);
+    await screen.findByText('Scored');
+    requestJson.mockResolvedValue(chairsNo);
+    view.rerender(<AssessmentForm requestId="request" canManage phaseIStatus={707510006} onSaved={onSaved} />);
+    expect(await screen.findByText(`Recommended Do Not Invite: ${savedLabel}`)).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Reason' })).toBeInTheDocument();
+    expect(gets()).toHaveLength(2);
+  });
+  it('a dirty form keeps its drafts and requires an explicit reload', async () => {
+    requestJson.mockResolvedValue(scored);
+    const view = render(<AssessmentForm requestId="request" canManage phaseIStatus={100000004} onSaved={onSaved} />);
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Staff rationale' }), { target: { value: 'My draft' } });
+    view.rerender(<AssessmentForm requestId="request" canManage phaseIStatus={707510006} onSaved={onSaved} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('status changed');
+    expect(screen.getByRole('textbox', { name: 'Staff rationale' })).toHaveValue('My draft');
+    expect(screen.getByRole('button', { name: 'Save assessment' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reload saved assessment' })).toBeInTheDocument();
+    expect(gets()).toHaveLength(1);
+  });
+  it('an unchanged status does not reload', async () => {
+    requestJson.mockResolvedValue(scored);
+    const view = render(<AssessmentForm requestId="request" canManage phaseIStatus={100000004} onSaved={onSaved} />);
+    await screen.findByText('Scored');
+    view.rerender(<AssessmentForm requestId="request" canManage phaseIStatus={100000004} onSaved={onSaved} />);
+    expect(gets()).toHaveLength(1);
+  });
+});

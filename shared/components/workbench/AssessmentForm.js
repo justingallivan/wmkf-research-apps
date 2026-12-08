@@ -16,7 +16,7 @@ const read = requestId => requestJson(`${endpoint}?mode=assessment&requestId=${e
 // Keyed by request and kept mounted across tabs. Choices only change local drafts.
 // The Staff rationale is the one-page Chairs rationale: the lead PD or a superuser
 // (canManage) edits it; others read it. claudeRationale is the intake draft.
-export default function AssessmentForm({ requestId, canManage, claudeRationale, onSaved }) {
+export default function AssessmentForm({ requestId, canManage, claudeRationale, phaseIStatus, onSaved }) {
   const [record, setRecord] = useState(null);
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -56,6 +56,20 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
   const reasonChanged = Boolean(record?.reasonEditable && draft && (draft.reason !== record.reason
     || (draft.reason === OTHER_TRIAGE_REASON && draft.notes !== record.notes)));
   const dirty = rationaleChanged || reasonChanged;
+  // The page's Phase I status changed (the Recommendation to Chairs saved on this
+  // page): a clean form reloads; a dirty one keeps its drafts and must be reloaded
+  // explicitly, as after a conflicting save.
+  const seenStatus = useRef(phaseIStatus);
+  useEffect(() => {
+    if (seenStatus.current === phaseIStatus) return;
+    seenStatus.current = phaseIStatus;
+    if (!dirty) { load(); return; }
+    setRecord(previous => previous ? { ...previous, version: null } : previous);
+    setSaved(false);
+    setError('This proposal’s status changed. Your unsaved drafts remain here; reload the saved assessment before saving again.');
+    // Only a status change triggers this; `dirty` is read as of that render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phaseIStatus]);
   const valid = (!rationaleChanged || (draft.rationale.length <= 10000 && !rationaleProblem))
     && (!reasonChanged || (record.options.some(option => option.value === draft.reason && option.available)
       && (draft.reason !== OTHER_TRIAGE_REASON || (draft.notes.trim() && draft.notes.length <= record.maxLength))));

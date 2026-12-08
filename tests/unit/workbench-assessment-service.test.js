@@ -40,14 +40,16 @@ describe('getAssessment', () => {
     expect(await getAssessment('request')).toMatchObject({ status: name, rationaleEditable, reasonEditable });
     expect(assessmentStatus(status)).toBe(name);
   });
-  it('dates the status from the close on this host that wrote it', async () => {
+  it('dates the status from the latest close on this host, only if it wrote that status', async () => {
     getById.mockResolvedValue({ ...row, wmkf_phaseistatus: SCORED });
-    sql.mockResolvedValue({ rows: [{ settled_at: new Date('2026-12-10T01:30:00Z') }] });
+    sql.mockResolvedValue({ rows: [{ settled_at: new Date('2026-12-10T01:30:00Z'), written_status: SCORED }] });
     expect(await getAssessment('request')).toMatchObject({ closedAt: '2026-12-10T01:30:00.000Z' });
-    const [, host, , status] = sql.mock.calls[0];
-    expect(host).toBe('wmkf.crm.dynamics.com');
-    expect(status).toBe(SCORED);
-    expect(sql.mock.calls[0][0].join('?')).toMatch(/state = 'confirmed' AND i\.written_status = \?/);
+    const [strings, host, requestId] = sql.mock.calls[0];
+    expect([host, requestId]).toEqual(['wmkf.crm.dynamics.com', 'request']);
+    expect(strings.join('?')).toMatch(/written_status IS NOT NULL\s+ORDER BY i\.settled_at DESC LIMIT 1/);
+    // The latest close wrote something else (the status was restored by hand since): no date.
+    sql.mockResolvedValue({ rows: [{ settled_at: new Date('2026-12-20T01:30:00Z'), written_status: CHAIRS_YES }] });
+    expect(await getAssessment('request')).toMatchObject({ closedAt: null });
   });
   it('has no date when no close wrote the status, when unset, or when the close log cannot be read', async () => {
     getById.mockResolvedValue({ ...row, wmkf_phaseistatus: SCORED });

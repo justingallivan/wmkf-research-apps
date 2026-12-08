@@ -545,7 +545,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
         <div hidden={!editingInitialRationale} className="mt-4">
           <AssessmentForm key={routeRequestId} requestId={routeRequestId}
             canManage={canManage && !previewReadOnly} claudeRationale={visibleContext?.intake?.rationale}
-            onSaved={refreshPhaseIStatus} />
+            phaseIStatus={visibleContext?.phaseIStatus} onSaved={refreshPhaseIStatus} />
         </div>
       )}
       {editingInitialRationale && (
