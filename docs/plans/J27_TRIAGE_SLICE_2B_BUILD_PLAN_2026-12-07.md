@@ -3,7 +3,7 @@ title: J27 triage meeting slice 2b build plan (about-50 and final closes)
 domain: workbench
 kind: plan
 status: draft
-summary: "Build plan for the about-50 close (Above the line → Scored), the final close (Chairs recommendation with integrity screens), the PD read-only line and Rationale needed. Draft; owner questions settled (Q10 answered 2026-12-07 by Production probes); contract-reconcile and Codex plan review folded in. Items 1–4 on main; item 5 built on branch claude/session-717, held until the about-50 close."
+summary: "Build plan for the about-50 close (Above the line → Scored), the final close (Chairs recommendation with integrity screens), the PD read-only line and Rationale needed. Draft; owner questions settled (Q10 answered 2026-12-07 by Production probes); contract-reconcile and Codex plan review folded in. Items 1–4 on main; item 5 built on branch claude/session-717, cleared by the owner to deploy before the about-50 close."
 canonical: false
 cataloged: 2026-12-07
 last_verified: 2026-12-08
@@ -409,8 +409,9 @@ additive only.
    2026-12-07 (#717, `306fb412a`).**
 4. The final close, joining 2 and 3. **Merged to `main` 2026-12-07 (#718, `cab2b4e54`); migration 123 applied to Production** ("Final close build" below).
 5. Retire both Scored / Not Scored writers, add the PD line and the Chairs No reason
-   save. These must not reach Production before the about-50 close. **Built on branch
-   `claude/session-717` (Session 717, 2026-12-08); not merged** ("Item 5 build" below).
+   save. Planned to wait for the about-50 close; **the owner cleared it to deploy
+   earlier (2026-12-08)**. Built on branch `claude/session-717` (Session 717); not yet
+   merged ("Item 5 build" below).
 6. Rationale needed.
 
 ### Slice 2 build (Session 716; merged to `main` 2026-12-07 as #715)
@@ -473,11 +474,12 @@ answered (2026-12-07). The about-50 close was then rehearsed on test request 100
 the same day ("1 marked Scored, 0 skipped, 0 failed"), and a Production read found no
 downstream effects (Q10, section 3).
 
-### Item 5 build (Session 717; branch `claude/session-717`, not merged)
+### Item 5 build (Session 717; branch `claude/session-717`, not yet merged)
 
-Hold the merge until the owner has run the about-50 close in Production: `main`
-auto-deploys, and the superuser select is the only in-app way to correct a status
-until then.
+**Release (owner, 2026-12-08): deploy without waiting for the about-50 close.** The
+wait was to keep the superuser select as the in-app way to correct a status or set
+Scored if the about-50 close misbehaved. The owner accepted correcting statuses in
+Dynamics instead (Q9 default).
 
 - **Writers retired.** `saveScoring` is removed. `/api/workbench/scoring` refuses a
   missing or `scoring` stage (400) before any read. `saveAssessment` never writes
