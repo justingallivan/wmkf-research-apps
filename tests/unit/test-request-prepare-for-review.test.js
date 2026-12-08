@@ -414,7 +414,8 @@ test('Phase II set before Phase I: Prepare is blocked, but Mark ready at this ph
 });
 
 test('an unsupported phase pair hides Mark ready and explains why', async () => {
-  serve({ status: [body({ current: { phase1: PCR1, phase2: null } })] });
+  // Scored (100000004) with Phase II unset has no proved Request Status.
+  serve({ status: [body({ current: { phase1: 100000004, phase2: null } })] });
   await renderControl();
   expect(screen.queryByRole('button', { name: 'Mark ready at this phase' })).toBeNull();
   expect(screen.getByText(/Readiness is unavailable for this combination/)).toBeTruthy();

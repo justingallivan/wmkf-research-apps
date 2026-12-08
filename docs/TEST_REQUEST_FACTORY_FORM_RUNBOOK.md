@@ -349,7 +349,10 @@ optional: readiness accepts a never-advanced clone whose statuses still match it
 landing state (Request Status digest on the verify receipt), or the end state of
 the run's own complete status changes, with the derived Request Status matching
 the last change's recorded census. With both phases unset, Request Status must be
-`Pending`. Invited alone requires `Proposal Invited`. Phase II Pending Committee
+`Pending` (the starting status; 1003680, never advanced, reads it). Phase I
+Pending Committee Review alone (the triage-meeting state) requires `Phase I Pending`
+(owner-observed on 1004070, 2026-12-07, after the Factory status setter). Invited
+alone requires `Proposal Invited`. Phase II Pending Committee
 Review with Phase I unset or Invited requires `Phase II Pending`. Every other
 pair refuses readiness. After this branch lands, pull `main` before running the
 local `--set-status` CLI. Older CLIs can start a status change while readiness

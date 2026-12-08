@@ -374,8 +374,17 @@ test('preview omits an open attempt watermark', async () => {
   await expect(finalizeReadiness(f)).resolves.toMatchObject({ effects: null });
 });
 
+test('a clone set to Phase I Pending Committee Review (triage state) becomes ready with Request Status Phase I Pending', async () => {
+  const f = fixture({ phase: 'landing' });
+  Object.assign(f.row, { wmkf_phaseistatus: 100000000, akoya_requeststatus: 'Phase I Pending' });
+  f.ledger.listStatusChanges.mockResolvedValue([{ ...ADVANCED_CHANGES()[0], optionAfter: 100000000, effects: { requestStatusSha256: digestOf('Phase I Pending') } }]);
+  await expect(finalizeReadiness({ ...f, confirm: true })).resolves.toMatchObject({ status: 'complete', written: true });
+  expect(f.client.patchWithOptions).toHaveBeenCalledTimes(1);
+});
+
 test.each([
   [100000003, 'Unrelated status'],
+  [100000000, 'Pending'],
   [100000000, 'Proposal Invited'],
 ])('matching digest cannot certify Phase I %i with Request Status %s', async (phase1, status) => {
   const f = fixture({ phase: 'landing' });
