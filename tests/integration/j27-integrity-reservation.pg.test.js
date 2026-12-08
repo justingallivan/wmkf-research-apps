@@ -2,6 +2,11 @@
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
+import { start } from 'workflow/api';
+import { scheduleJ27IntegrityScreen } from '../../lib/services/workbench/j27-integrity-dispatch';
+
+jest.mock('workflow/api', () => ({ start: jest.fn() }));
+jest.mock('../../lib/services/workbench/j27-integrity-workflow', () => ({ j27IntegrityWorkflow: jest.fn() }));
 import {
   claimJ27IntegrityScreen, confirmJ27IntegritySchedule, expireJ27IntegrityClaim, reserveJ27IntegrityScreen,
 } from '../../lib/services/workbench/j27-integrity-jobs';
@@ -103,6 +108,15 @@ if (!url && process.env.TEST_REQUEST_LEDGER_REQUIRE === '1') throw new Error('Mi
     const { rows } = await first.query('SELECT expected_version, actor_profile_id, failure_code FROM j27_integrity_jobs');
     expect(rows[0]).toEqual({ expected_version: 'old', actor_profile_id: 1,
       failure_code: outcome === 'failed' ? 'screen_completion_unconfirmed' : null });
+  });
+
+  test('a later Yes with a new ETag preserves an unconfirmed failure without starting a workflow', async () => {
+    await first.query("UPDATE j27_integrity_jobs SET available_at = NOW() - INTERVAL '2 minutes'");
+    await expireJ27IntegrityClaim(target, requestId, old.version);
+    expect(await scheduleJ27IntegrityScreen(next)).toBe('existing');
+    expect(start).not.toHaveBeenCalled();
+    const { rows } = await first.query('SELECT state, expected_version, failure_code FROM j27_integrity_jobs');
+    expect(rows).toEqual([{ state: 'failed', expected_version: 'old', failure_code: 'screen_completion_unconfirmed' }]);
   });
 
   test.each(['skipped', 'completed'])('preserves a %s job', async state => {

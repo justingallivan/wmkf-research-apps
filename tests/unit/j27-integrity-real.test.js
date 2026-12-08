@@ -1,11 +1,18 @@
 /** @jest-environment node */
 import { sql } from '@vercel/postgres';
+import { pgLedgerDb } from '../../lib/services/test-requests/run-ledger-db';
+import { runJ27IntegrityJob } from '../../lib/services/workbench/j27-integrity-worker';
+import { runWorkbenchIntegrityScreen } from '../../lib/services/workbench/integrity-service';
 import { findByIds, getById } from '../../lib/dataverse/adapters/grant-request';
 import { j27ChairsRecommendationEnabled, j27IntegrityTarget } from '../../lib/utils/j27-integrity-readiness';
 import {
   confirmJ27IntegrityEligibility, listJ27IntegrityAlerts, readLatestIntegrityStates, reserveJ27IntegrityScreen,
 } from '../../lib/services/workbench/j27-integrity-jobs';
 
+jest.mock('../../lib/services/test-requests/run-ledger-db', () => ({ pgLedgerDb: jest.fn() }));
+jest.mock('../../lib/dataverse/core/context', () => ({ withDalContext: (_label, fn) => fn() }));
+jest.mock('../../lib/services/model-override-loader', () => ({ loadModelOverrides: jest.fn() }));
+jest.mock('../../lib/services/workbench/integrity-service', () => ({ runWorkbenchIntegrityScreen: jest.fn() }));
 jest.mock('@vercel/postgres', () => ({ sql: jest.fn() }));
 jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ getById: jest.fn(), findByIds: jest.fn() }));
 jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({
@@ -14,7 +21,7 @@ jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({
 
 const prod = 'wmkf.crm.dynamics.com';
 const sandbox = 'orgd9e66399.crm.dynamics.com';
-const id = '11111111-1111-4111-8111-111111111111';
+const id = 'abcdef11-1111-4111-8111-111111111111';
 const runId = '22222222-2222-4222-8222-222222222222';
 const lead = '33333333-3333-4333-8333-333333333333';
 const ordinary = { akoya_requestid: id, cycle: 'J27', wmkf_phaseistatus: 707510005, wmkf_istestrequest: null, wmkf_testcreationrunid: null };
@@ -45,7 +52,7 @@ const eligible = (row, target = prod) => {
   return confirmJ27IntegrityEligibility({ request_id: id, target_host: target });
 };
 test.each([
-  [ordinary, true], [{ ...ordinary, wmkf_phaseistatus: 100000003 }, true], [synthetic, true],
+  [ordinary, true], [{ ...ordinary, wmkf_phaseistatus: 100000003 }, true],
   [{ ...ordinary, cycle: 'J26' }, false], [{ ...ordinary, wmkf_phaseistatus: 707510006 }, false],
   [{ ...ordinary, wmkf_istestrequest: true }, false], [{ cycle: 'J27', wmkf_phaseistatus: 707510005 }, false],
 ])('worker classifies the fresh Production projection %#', async (row, expected) => {
@@ -53,6 +60,54 @@ test.each([
   const fields = getById.mock.calls[0][1].select.split(',');
   expect(fields).toEqual(expect.arrayContaining(['wmkf_istestrequest', 'wmkf_testcreationrunid']));
   expect(sql).not.toHaveBeenCalled();
+});
+
+const readyRun = { status: 'ready', destination_request_id: id.toUpperCase(),
+  destination_environment: 'production', destination_dataverse_host: prod };
+
+test.each([
+  ['matching ready run', readyRun, true],
+  ['different request', { ...readyRun, destination_request_id: lead }, false],
+  ['unfinished run', { ...readyRun, status: 'running' }, false],
+  ['different environment', { ...readyRun, destination_environment: 'sandbox' }, false],
+  ['different host', { ...readyRun, destination_dataverse_host: sandbox }, false],
+  ['missing run', null, false],
+  ['lookup failure', new Error('unavailable'), false],
+])('Production synthetic eligibility checks the ledger: %s', async (_label, row, expected) => {
+  process.env.TEST_REQUEST_LEDGER_URL = 'postgres://tester@localhost:5433/ledger';
+  const query = row instanceof Error ? jest.fn().mockRejectedValue(row)
+    : jest.fn().mockResolvedValue({ rows: row ? [row] : [] });
+  const end = jest.fn();
+  pgLedgerDb.mockReturnValue({ query, end });
+  expect(await eligible(synthetic)).toBe(expected);
+  expect(pgLedgerDb).toHaveBeenCalledWith(process.env.TEST_REQUEST_LEDGER_URL, expect.any(Object));
+  expect(query).toHaveBeenCalledWith(expect.stringContaining('test_request_runs'), [runId]);
+  expect(end).toHaveBeenCalledTimes(1);
+  expect(sql).not.toHaveBeenCalled();
+});
+
+test('an unconfigured Production ledger rejects the synthetic marker', async () => {
+  delete process.env.TEST_REQUEST_LEDGER_URL;
+  expect(await eligible(synthetic)).toBe(false);
+  expect(pgLedgerDb).not.toHaveBeenCalled();
+  expect(sql).not.toHaveBeenCalled();
+});
+
+test('an ordinary sandbox Chairs Yes skips the provider and stays out of alerts', async () => {
+  Object.assign(process.env, { VERCEL_ENV: 'preview', DYNAMICS_URL: 'https://' + sandbox,
+    INITIAL_RATIONALE_SCHEMA_READY: 'on', AUTOMATIC_INTEGRITY_SCREENING: 'on' });
+  expect(j27IntegrityTarget()).toBe(sandbox);
+  getById.mockResolvedValue(ordinary);
+  sql.mockResolvedValueOnce({ rows: [{ target_host: sandbox, request_id: id, lease_token: 'lease' }] })
+    .mockResolvedValueOnce({ rows: [] });
+  expect(await runJ27IntegrityJob(sandbox, id, 'version')).toBe('done');
+  expect(sql.mock.calls[1].slice(1)).toContain('skipped');
+  expect(runWorkbenchIntegrityScreen).not.toHaveBeenCalled();
+
+  const fixture = { ...synthetic, akoya_requestid: lead };
+  sql.mockResolvedValueOnce({ rows: [ordinary, fixture].map(row => ({ request_id: row.akoya_requestid })) });
+  findByIds.mockResolvedValue({ records: [ordinary, fixture] });
+  expect((await listJ27IntegrityAlerts(lead)).map(alert => alert.requestId)).toEqual([lead]);
 });
 
 test.each([true, false])('sandbox synthetic eligibility follows the ready Factory binding (%s)', async ready => {

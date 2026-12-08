@@ -148,6 +148,17 @@ describe('sandbox recommendation to Chairs', () => {
     expect(confirmJ27IntegrityDecision).toHaveBeenCalledWith({ target, requestId, profileId: 7, version });
   });
 
+  test('a preserved screen job allows No to change to Yes without confirming another dispatch', async () => {
+    getById.mockResolvedValue({ ...factoryRow, wmkf_phaseistatus: 707510006 });
+    scheduleJ27IntegrityScreen.mockResolvedValue('existing');
+    await expect(saveChairsRecommendation(input)).resolves.toEqual({ success: true });
+    expect(scheduleJ27IntegrityScreen).toHaveBeenCalledWith({ target, requestId, profileId: 7, version });
+    expect(updateById).toHaveBeenCalledWith(requestId, { wmkf_phaseistatus: 707510005 }, {
+      ifMatch: version, actingUserSystemId: callerSystemId,
+    });
+    expect(confirmJ27IntegrityDecision).not.toHaveBeenCalled();
+  });
+
   test('a failed conditional write cannot authorize paid work', async () => {
     updateById.mockRejectedValue({ status: 412 });
     await expect(saveChairsRecommendation(input)).rejects.toMatchObject({ httpStatus: 409 });

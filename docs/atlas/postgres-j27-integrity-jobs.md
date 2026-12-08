@@ -29,7 +29,9 @@ successful conditional save confirms its reservation. An unconfirmed reservation
 cannot start screening. A dispatch or confirmation failure does not prevent
 the recommendation from saving. The UI reports the two outcomes separately. Repeated Yes submissions do not start
 another screen. A completed automatic screen stays in history if staff revise
-their recommendation.
+their recommendation. The per-request queue can reset a skipped row or replace
+a queued row on a different ETag. A failed row keeps its version and failure code
+for staff review. A later Yes saves without starting another workflow.
 
 The final-close reservation helper locks the job for the target and request in one
 statement. It inserts a missing job (`reserved`) or adopts the supplied actor and
@@ -43,8 +45,11 @@ The worker takes a six-minute lease before calling the existing request
 Integrity Screen. It rechecks the linked cycle and current affirmative status
 (Recommended Invite or Invited) before the designated simulation exception.
 Otherwise the fresh marker and run ID must classify as ordinary or synthetic.
-A synthetic row needs a matching ready sandbox Factory run or a registered
-Production target. An anomalous or incomplete projection is ineligible. A No or a
+Ordinary requests require a registered Production host. On Production, a
+synthetic request requires a ready run in the separate Production Factory
+ledger matching its run ID, request GUID, destination environment and target
+hostname. An unavailable ledger makes the request ineligible. Sandbox synthetic
+requests retain their matching ready sandbox Factory run requirement. An anomalous or incomplete projection is ineligible. A No or a
 withdrawal before the claim is processed skips paid work. A claim that
 might have called a provider is never automatically repeated. Expired
 reservations become visible failures and release the manual screen guard.
@@ -65,8 +70,8 @@ The linked Integrity view identifies the simulated finding.
 
 The Integrity page reads the job state alongside the existing screening
 history. Workbench requests alerts for its signed-in user, using the current
-Dataverse lead PD assignment and existing app grants. Alerts admit ordinary and
-synthetic projections and omit anomalous or unclassifiable rows. A latest automatic
+Dataverse lead PD assignment and existing app grants. Alerts admit ordinary projections only on registered
+Production hosts, admit synthetic projections on either target, and omit anomalous or unclassifiable rows. A latest automatic
 screen with findings remains visible until staff record an integrity review
 or a later screen supersedes it. News contributes a flag only when the
 analysis returns `flag_for_review` with identity and conduct excerpts
