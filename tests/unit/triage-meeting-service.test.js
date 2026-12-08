@@ -110,7 +110,6 @@ function closeModel(q, p) {
     return { rows: open ? [{ run_id: open[0] }] : [] };
   }
   if (q.startsWith('SELECT request_id, state FROM triage_close_items')) return { rows: runItems(p[0]) };
-  if (q.startsWith('SELECT request_id FROM triage_close_items WHERE run_id')) return { rows: runItems(p[0]) };
   if (q.startsWith('UPDATE triage_close_runs SET finished_at')) {
     Object.assign(db.runs.get(p[0]), { finished: true, superseded_by: p[1] ?? null });
     return { rows: [] };
@@ -826,7 +825,7 @@ describe('the manifest close (slice 2b)', () => {
       j27IntegrityTarget.mockReturnValue(HOST);
       j27IntegritySimulationRequestIds.mockReturnValue([]);
       isJ27IntegrityScreenable.mockResolvedValue(true);
-      reserveJ27IntegrityScreen.mockImplementation(async ({ requestId, version }) => { calls.push(['reserve', requestId, version]); return { outcome: 'reserved', version }; });
+      reserveJ27IntegrityScreen.mockImplementation(async ({ requestId, version }) => { calls.push(['reserve', requestId, version]); return { outcome: 'reserved', version, reservationToken: id(8) }; });
       startJ27IntegrityWorkflow.mockImplementation(async ({ requestId }) => { calls.push(['start', requestId]); return true; });
       confirmJ27IntegritySchedule.mockImplementation(async ({ requestId }) => { calls.push(['confirm', requestId]); return true; });
       releaseJ27IntegrityReservation.mockImplementation(async ({ requestId }) => { calls.push(['release', requestId]); return true; });
@@ -923,6 +922,44 @@ describe('the manifest close (slice 2b)', () => {
       expect(out.outcomes[0]).toMatchObject({ result: 'confirmed', screen: 'existing' });
     });
 
+    test('a screen skipped during the PATCH is recovered at the new version', async () => {
+      setup([scored(1)], { [id(1)]: save });
+      reserveJ27IntegrityScreen.mockResolvedValueOnce({ outcome: 'running', version: null })
+        .mockImplementationOnce(async ({ version }) => {
+          calls.push(['recover', version]);
+          return { outcome: 'recovered', version, reservationToken: id(8) };
+        });
+      updateById.mockImplementationOnce(async (rid, patch) => {
+        calls.push(['patch', rid]);
+        Object.assign(live[0], patch, { _etag: 'W/"2"' });
+      });
+      const out = await finalStart({ confirmed: [{ requestId: id(1), key: keyOf(live[0], { band: 'above' }) }] });
+      expect(calls).toEqual([['patch', id(1)], ['recover', 'W/"2"'], ['start', id(1)], ['confirm', id(1)]]);
+      expect(out.outcomes[0]).toMatchObject({ result: 'confirmed', screen: 'scheduled' });
+    });
+
+    test('an unreadable request after the PATCH records an unconfirmed screen', async () => {
+      setup([scored(1)], { [id(1)]: save });
+      reserveJ27IntegrityScreen.mockResolvedValueOnce({ outcome: 'confirmed_queued', version: null });
+      updateById.mockImplementationOnce(async (rid, patch) => {
+        Object.assign(live[0], patch);
+        getById.mockRejectedValueOnce(new Error('read unavailable'));
+      });
+      const out = await finalStart({ confirmed: [{ requestId: id(1), key: keyOf(live[0], { band: 'above' }) }] });
+      expect(out.outcomes[0]).toMatchObject({ result: 'confirmed', screen: 'unconfirmed', message: expect.stringMatching(/could not be confirmed/) });
+      expect(reserveJ27IntegrityScreen).toHaveBeenCalledTimes(1);
+    });
+
+    test('admission lost during dispatch releases the reservation before any write', async () => {
+      setup([scored(1)], { [id(1)]: save });
+      resolvePhaseAdmission.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      const out = await finalStart({ confirmed: [{ requestId: id(1), key: keyOf(live[0], { band: 'above' }) }] });
+      expect(calls.map(([action]) => action)).toEqual(['reserve', 'start', 'release']);
+      expect(releaseJ27IntegrityReservation).toHaveBeenCalledWith({ target: HOST, requestId: id(1), version: 'W/"1"', reservationToken: id(8) });
+      expect(updateById).not.toHaveBeenCalled();
+      expect(out.outcomes[0]).toMatchObject({ result: 'failed', message: 'The request is not open for Initial Assessment.' });
+    });
+
     // Skipped and never-claimed jobs are recovered by the reservation itself (real Postgres suite).
     test.each([['failed', /An earlier integrity screen for this request failed/], ['unknown', /unknown state/]])(
       'an earlier %s screen blocks the write, for staff', async (state, message) => {
@@ -939,7 +976,7 @@ describe('the manifest close (slice 2b)', () => {
       setup([scored(1)], { [id(1)]: save });
       const out = await finalStart({ confirmed: [{ requestId: id(1), key: keyOf(live[0], { band: 'above' }) }] });
       expect(updateById).not.toHaveBeenCalled();
-      expect(releaseJ27IntegrityReservation).toHaveBeenCalledWith({ target: HOST, requestId: id(1), version: 'W/"1"' });
+      expect(releaseJ27IntegrityReservation).toHaveBeenCalledWith({ target: HOST, reservationToken: id(8), requestId: id(1), version: 'W/"1"' });
       expect(out.outcomes[0]).toMatchObject({ result: 'failed', message: expect.stringMatching(/could not be started/) });
     });
 
@@ -957,7 +994,7 @@ describe('the manifest close (slice 2b)', () => {
       const taken = await finalStart({ confirmed: [{ requestId: id(2), key: keyOf(live[0], { band: 'above' }) }] });
       expect(taken.stopped).toMatch(/took over/);
       expect(updateById).toHaveBeenCalledTimes(1);
-      expect(releaseJ27IntegrityReservation).toHaveBeenCalledWith({ target: HOST, requestId: id(2), version: 'W/"2"' });
+      expect(releaseJ27IntegrityReservation).toHaveBeenCalledWith({ target: HOST, reservationToken: id(8), requestId: id(2), version: 'W/"2"' });
     });
 
     test('a written Recommended Invite whose screen confirmation fails is recorded, not hidden', async () => {
@@ -1005,6 +1042,16 @@ describe('the manifest close (slice 2b)', () => {
       expect(updateById).toHaveBeenCalledTimes(1);
       expect(calls).toEqual([['reserve', id(1), 'W/"1b"'], ['start', id(1)], ['confirm', id(1)]]);
       expect(out.outcomes[0]).toMatchObject({ result: 'confirmed', screen: 'scheduled', message: expect.stringMatching(/Already Recommended Invite \(an earlier attempt/) });
+    });
+
+    test('a confirmed proposal reversed in Dynamics appears among the undecided', async () => {
+      setup([scored(1)], { [id(1)]: save });
+      const out = await finalStart({ confirmed: [{ requestId: id(1), key: keyOf(live[0], { band: 'above' }) }] });
+      expect(out.outcomes[0].result).toBe('confirmed');
+      expect(out.undecided).toEqual([]);
+      live[0].wmkf_phaseistatus = SCORING_STATUS.yes;
+      const refreshed = await resumeClose({ cycleCode: 'J27', runId: out.runId, actor: DRIVER, actorName: 'Driver', profileId: 42 });
+      expect(refreshed.undecided).toEqual([{ requestId: id(1), requestNumber: '1001' }]);
     });
 
     test('a failed item of this run is reported as an outcome, not as undecided', async () => {

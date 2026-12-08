@@ -496,18 +496,20 @@ close", `tests/unit/workbench-triage-meeting.test.js`, `tests/unit/workbench-tri
 | Every proposal in scope is decided before the final close starts | `planClose` (`final`); `planFinalRows` mirrors it | Bubble, no recommendation, never-Scored Above → 409 naming each; the button is disabled with the same reasons |
 | No Recommended Invite without a screen that can run | `finalScreenBlockers` at start; `closeItem` re-checks the target and `isJ27IntegrityScreenable` per item | screening off → 409; an unscreenable proposal → 409; Preview simulation admits only its first id |
 | Reserve and start come before the PATCH; confirm after | `closeItem` | call order reserve → start → PATCH → confirm; real job row queued and confirmed at the item's ETag |
-| A clean abort leaves no reservation behind | `unreserve` on take-over, busy, 412, 429, other 4xx; release on a failed start | take-over during the start (unit and real Postgres) → no PATCH, no job row |
+| Cleanup releases only this reservation | Migration 123 gives each insert or recovery a fresh UUID required by release | Same ETag on Resume: the stale token leaves the row intact and the current token releases it |
+| Recommended Invite requires admission after dispatch | Recheck Initial Assessment before refreshing the lease | Admission changes during start → release, failed item, no PATCH |
+| An in-flight screen is checked after the PATCH | Re-dispatch at the new ETag for a previously running or confirmed queued job | Running → skipped → recovered: start and confirm after PATCH |
 | A screen that may have been paid for is never restarted | `reserveJ27IntegrityScreen` returns failed (claimed, or a screen error) / unknown | item failed, no PATCH; a claimed-then-lapsed job is not recovered |
-| A never-claimed timeout or a skipped job is retried, and an older version's workflow cannot touch the retry | `expireJ27IntegrityClaim` code split; reservation recovery adopts the new version | real Postgres: recovered; old-version confirm and expiry are no-ops (a same-version retry after a crash before the PATCH is not separately tested) |
+| A never-claimed timeout or a skipped job is retried, and an older version's workflow cannot touch the retry | `expireJ27IntegrityClaim` code split; reservation recovery adopts the new version | real Postgres: recovered; old-version confirm and expiry are no-ops |
 | A written Recommended Invite always reports its screen | `confirm` stores `screen_outcome`; the panel flags `unconfirmed` / `not-started` | confirmation false → confirmed with `unconfirmed` and a message |
 | An ambiguous Recommended Invite write is recovered with a screen, never written twice | recovery: `sameTarget` → `reconcileScreen` with the current ETag | lost response → Resume: one PATCH total, reserve at the new ETag, start, confirm |
 | A cleared decline reason is a failure, not a success | read-back after Recommended Do Not Invite | reason cleared → failed with written status 707510006 |
 | A recorded Recommended Invite or Do Not Invite is never overwritten | skip before the expected-status check | the other value set after confirmation → skipped, no reservation, no PATCH |
 | Placements survive a reversal in Dynamics | `confirm`: only Not Scored deletes | Recommended Invite pins Above; Do Not Invite keeps Below |
 | Profile identity comes from the session | route passes `access.profileId`; the service refuses without one | a body `profileId` is ignored; missing → 403 |
-| Late arrivals are visible | `finishedResult` reads the meeting after finishing, minus the run's manifest | a proposal added during the run is listed in `undecided`; this run's failed item is not |
+| Late arrivals and reversed confirmations are visible | `finishedResult` excludes only skipped and failed outcomes from living proposals | Added and reversed proposals appear in `undecided`. An unreadable list triggers a refresh warning. |
 | A recovered Do Not Invite with a cleared reason is named | recovery checks Recommended Do Not Invite before the never-overwrite skip | lost read-back → Resume → failed, did not keep its reason |
-| A save cannot slip in while the final close decides | `saveTriageRecommendation`'s locked recheck covers Not Scored and both Chairs targets | real Postgres: Recommended Invite / Do Not Invite confirmed during the save's re-read → 409; Scored → saved |
+| A save cannot slip in while the final close decides | `saveTriageRecommendation`'s locked recheck counts confirmed terminal targets and failed items with a written terminal status | Real Postgres: failed Recommended Do Not Invite with written status 707510006 → 409. Failed with NULL status or confirmed Scored → saved |
 
 Rollback: #715/#717 code cannot resume a `final` run (the server refuses it, and that code's Resume panel fails to
 render it), so finish or replace any final run before rolling back. Migration 123 must be applied before this code

@@ -377,6 +377,20 @@ test('an unfinished close is offered for Resume, which sends only its run id', a
   expect(screen.getByText(/^Closed\./)).toBeInTheDocument();
 });
 
+test.each([[{ undecided: null }, true], [{}, false], [{ undecided: [] }, false]])(
+  'a finished final close warns only for an explicit failed undecided check (%j)', async (result, warned) => {
+    const openRuns = [{ runId: 'run-7', kind: 'final', scope: 'real', remaining: 1, total: 1 }];
+    requestEnvelope.mockImplementation(async (_url, init) => (init?.method === 'POST'
+      ? ok({ runId: 'run-7', remaining: 0, finished: true, outcomes: [], ...result }) : ok(state({ openRuns }))));
+    render(<TriageMeeting cycleCode="J27" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume the close' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Resume the close' })); });
+    expect(screen.getByText(/^Closed\./)).toBeInTheDocument();
+    const warning = screen.queryByText('The close finished, but the remaining proposals could not be checked. Refresh the meeting to see what is still undecided.');
+    expect(Boolean(warning)).toBe(warned);
+  },
+);
+
 test('Resume identifies an uncertain proposal absent from the reloaded meeting by its manifest number', async () => {
   const uncertain = '11111111-1111-4111-8111-111111111111';
   const openRuns = [{ runId: 'run-7', kind: 'ordinary', scope: 'real', remaining: 1, total: 1 }];

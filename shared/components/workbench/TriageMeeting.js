@@ -280,7 +280,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
   const [outcomes, setOutcomes] = useState([]);
   const [remaining, setRemaining] = useState(resumeRun ? resumeRun.remaining : null);
   const [finished, setFinished] = useState(false);
-  const [undecided, setUndecided] = useState(null);
+  const [undecided, setUndecided] = useState();
   const [error, setError] = useState(null);
   const [kind, setKind] = useState(resumeRun ? resumeRun.kind : 'ordinary');
   // Frozen when the panel opens: the list shown is exactly the list confirmed.
@@ -334,7 +334,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
         }
         if (data.finished) {
           setFinished(true);
-          setUndecided(Array.isArray(data.undecided) ? data.undecided : null);
+          setUndecided(data.undecided);
           setPhase('done');
           onDone();
           return;
@@ -473,7 +473,10 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
             </ul>
           )}
           {failed.length > 0 && finished && <p className="mt-2">Failed proposals stay where they are. Close again to retry them.</p>}
-          {kind === 'final' && finished && undecided && undecided.length > 0 && (
+          {kind === 'final' && finished && undecided === null && (
+            <p className="mt-2 text-amber-800">The close finished, but the remaining proposals could not be checked. Refresh the meeting to see what is still undecided.</p>
+          )}
+          {kind === 'final' && finished && Array.isArray(undecided) && undecided.length > 0 && (
             <p className="mt-2 text-amber-800">
               Still undecided (joined or changed after this close started): {undecided.map((r) => r.requestNumber || r.requestId).join(', ')}. Run the final close again for these.
             </p>

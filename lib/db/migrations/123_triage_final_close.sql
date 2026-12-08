@@ -13,6 +13,8 @@
 -- it (its CLOSE_KINDS lacks it) and that code's Resume panel fails to render it.
 -- Replace it with a new close instead; finish or replace final runs before rolling back.
 
+ALTER TABLE j27_integrity_jobs ADD COLUMN IF NOT EXISTS reservation_token UUID;
+
 ALTER TABLE triage_close_runs DROP CONSTRAINT IF EXISTS triage_close_runs_kind_check;
 ALTER TABLE triage_close_runs ADD CONSTRAINT triage_close_runs_kind_check
   CHECK (kind IN ('ordinary', 'about-50', 'final'));

@@ -129,15 +129,15 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
     schema = `triage_close_${crypto.randomUUID().replaceAll('-', '')}`;
     await admin.query(`CREATE SCHEMA "${schema}"`);
     mockPool = new pg.Pool({ connectionString: url, application_name: schema, options: `-c search_path=${schema}` });
+    // The integrity jobs table (096) and the two tables it references, minimally.
+    await mockPool.query('CREATE TABLE user_profiles (id integer PRIMARY KEY); INSERT INTO user_profiles VALUES (42)');
+    await mockPool.query('CREATE TABLE integrity_screenings (id integer PRIMARY KEY)');
+    await mockPool.query(migration('096_j27_integrity_jobs.sql'));
     for (const name of ['114_triage_recommendations.sql', '115_triage_recommendations_target.sql', '116_triage_meeting.sql',
       '121_triage_close_runs.sql', '122_triage_close_items.sql', '122_triage_close_items.sql',
       '123_triage_final_close.sql', '123_triage_final_close.sql']) {
       await mockPool.query(migration(name)); // 122 and 123 twice: safe to replay
     }
-    // The integrity jobs table (096) and the two tables it references, minimally.
-    await mockPool.query('CREATE TABLE user_profiles (id integer PRIMARY KEY); INSERT INTO user_profiles VALUES (42)');
-    await mockPool.query('CREATE TABLE integrity_screenings (id integer PRIMARY KEY)');
-    await mockPool.query(migration('096_j27_integrity_jobs.sql'));
   });
   afterAll(async () => {
     await mockPool?.end();
@@ -745,16 +745,22 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
     expect((await mockPool.query('SELECT band,reason FROM triage_placements')).rows).toEqual([{ band: 'below', reason: REASON }]);
   });
 
-  test.each([['chairs-yes', 'above', null, true], ['chairs-no', 'below', REASON, true], ['scored', 'above', null, false]])(
-    'a %s confirmed during the save\'s Dataverse re-read refuses the save: %s', async (target, band, reason, refused) => {
+  test.each([
+    ['chairs-yes', 'confirmed', null, 'above', null, true],
+    ['chairs-no', 'confirmed', null, 'below', REASON, true],
+    ['scored', 'confirmed', null, 'above', null, false],
+    ['chairs-no', 'failed', 707510006, 'below', REASON, true],
+    ['chairs-no', 'failed', null, 'below', REASON, false],
+  ])(
+    'a %s settled as %s with written status %s during the save\'s Dataverse re-read', async (target, state, writtenStatus, band, reason, refused) => {
       await setup([request(1, { wmkf_phaseistatus: 100000004 })], { [id(1)]: 'save' });
       const runId = crypto.randomUUID();
-      // The save reads the request twice; the close confirms during the second read.
+      // The save reads the request twice; the close settles during the second read.
       getById.mockImplementationOnce(async () => ({ ...live[0] })).mockImplementationOnce(async () => {
         await mockPool.query(`INSERT INTO triage_close_runs (run_id, target_host, cycle_code, scope, kind, has_manifest, confirmed_hash, confirmed_count, started_by, finished_at)
           VALUES ($1, $2, 'J27', 'real', 'final', TRUE, $3, 1, $4, statement_timestamp())`, [runId, HOST, 'b'.repeat(64), DRIVER]);
-        await mockPool.query(`INSERT INTO triage_close_items (run_id, request_id, position, band, target, reason, close_key, state, attempts, settled_at)
-          VALUES ($1, $2, 0, $3, $4, $5, '0123456789abcdef', 'confirmed', 1, statement_timestamp())`, [runId, id(1), band, target, reason]);
+        await mockPool.query(`INSERT INTO triage_close_items (run_id, request_id, position, band, target, reason, close_key, state, written_status, attempts, settled_at)
+          VALUES ($1, $2, 0, $3, $4, $5, '0123456789abcdef', $6, $7, 1, statement_timestamp())`, [runId, id(1), band, target, reason, state, writtenStatus]);
         return { ...live[0] };
       });
       const saving = saveTriageRecommendation({ beforeWrite: async () => {}, requestId: id(1), actor: PD, recommendation: 'triage', reason: REASON });

@@ -89,8 +89,11 @@ attempt, a job the worker skipped as ineligible, and a never-claimed failure
 (owner, 2026-12-07: retry what was never paid for); the per-request editor's
 queue does not recover the failure. A completed screen counts as existing, so
 the close starts no new one.
-`releaseJ27IntegrityReservation` deletes only the exact unconfirmed queued
-attempt, after a close stops before writing. `isJ27IntegrityScreenable` is the
+Migration 123 gives each insert or recovery a fresh `reservation_token` UUID.
+Cleanup requires that token even when Resume uses the same ETag. Editor reservations use NULL.
+After dispatch, the close checks Initial Assessment admission again before refreshing the lease and writing.
+If the job was confirmed queued or running, the close checks it again at the post-write ETag
+so a worker that skipped the proposal while it was Scored can be restarted. `isJ27IntegrityScreenable` is the
 worker's eligibility rule, shared with the close's preflight.
 
 The table stores one bounded job row per target and request, with no person

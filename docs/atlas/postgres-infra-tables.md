@@ -1359,7 +1359,7 @@ not applied anywhere): widens the `kind` CHECK to `ordinary` | `about-50` | `fin
 driver's app profile (403 without it) and is refused (409) while any proposal in its scope is in the Bubble, has no
 lead PD recommendation, or is Above the line but not Scored, or when a planned Recommended Invite cannot get an
 integrity screen (screening off, or the worker's eligibility rule refuses it). A finished final close returns
-`undecided`: the proposals in its scope still in the meeting that were not in its manifest (owner, 2026-12-07).
+`undecided`: living proposals in scope, including reversed confirmations. Skipped and failed items already appear in the outcomes. A failed read returns null and the meeting displays a refresh warning.
 After a rollback, #715/#717 code cannot resume a `final` run (the server refuses it and that panel fails to render
 it); replace it with a new close.
 
@@ -1383,12 +1383,14 @@ After an ambiguous PATCH (including 408, transport errors and 5xx), the item sta
 707510006; Below, with a reason), by the replaced `triage_close_items_check`. New `screen_outcome` (`scheduled` |
 `existing` | `unconfirmed` | `not-started`, Recommended Invite only, by CHECK) and `screen_version` (the
 `j27_integrity_jobs.expected_version` it reserved). For Recommended Invite, `closeItem` reserves the screen job
-(`reserveJ27IntegrityScreen`) and starts its workflow after every other check, refreshes the lease, then PATCHes;
-a clean abort (take-over, 412, 429, other 4xx, failed start) deletes its own unconfirmed reservation; a job already
-queued and confirmed, running or completed is accepted as `existing` (unconfirmed, skipped and never-claimed jobs
-are recovered by the reservation); any other failure or an unknown state blocks the write (item failed, for staff). After the PATCH the job is confirmed; a failed confirmation is recorded as `unconfirmed`.
+(`reserveJ27IntegrityScreen`) and starts its workflow, rechecks Initial Assessment admission, refreshes the lease, then PATCHes.
+A clean abort releases its unconfirmed reservation by version and fresh `j27_integrity_jobs.reservation_token` UUID.
+After the PATCH, the close confirms a new job or rechecks a previously confirmed queue or running job at the new ETag.
+Skipped and never-claimed jobs can be recovered. Completed jobs count as existing. An unreadable recheck or failed confirmation records `unconfirmed`.
 Recovering a write that already landed re-dispatches the screen with the request's current ETag (no PATCH).
 Recommended Do Not Invite is read back; a cleared reason settles the item `failed` with the written status.
+The recommendation-save race guard counts both confirmed terminal targets and failed items with a written terminal status
+(100000005, 707510005, 707510006). A failed item with NULL written status permits the save.
 Not Scored deletes the placement; Scored and Recommended Invite keep Above; Recommended Do Not Invite keeps Below.
 
 **Readers:** `processRun` reads unsettled items in position order, stopping at a live attempt. Each call handles up to 20 items with a 25-second soft budget checked after the first item. `readRunOutcomes` supplies the settled items and remaining count. The stored proposal number identifies uncertain writes after reload. A run's items are its permanent record.
