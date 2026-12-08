@@ -21,6 +21,7 @@ jest.mock('../../lib/utils/workbench-field-readiness', () => ({
 }));
 jest.mock('../../lib/utils/j27-integrity-readiness', () => ({
   j27IntegrityTarget: () => process.env.TEST_INTEGRITY_TARGET || null,
+  currentDataverseHost: () => process.env.TEST_INTEGRITY_TARGET || null,
   j27ChairsRecommendationEnabled: () => process.env.TEST_SEMI === 'on',
 }));
 
@@ -94,7 +95,7 @@ describe('request input', () => {
 
 describe('batch facts', () => {
   // No reviewer-suggestion read: reviewer rows never set the phase (owner, 2026-12-05).
-  test('one integrity read and one recommendations read for the id list, integrity keyed by the configured target', async () => {
+  test('one integrity read and one recommendations read for the id list, integrity keyed by the deployment\'s Dataverse host', async () => {
     process.env.TEST_INTEGRITY_TARGET = 'orgd9e66399.crm.dynamics.com';
     readLatestIntegrityStates.mockResolvedValue(new Map());
     const recommendations = new Map([[REQ, new Map()]]);

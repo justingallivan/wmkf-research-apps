@@ -65,7 +65,7 @@ function dependenciesFor(peopleDeps, options = {}) {
     state.sqlCalls.push({ query, values });
     if (query.includes('INSERT INTO integrity_screening_reviews')) {
       if (state.staleAtAppend) state.runs = [state.staleAtAppend, ...state.runs];
-      const conditional = query.includes('WHERE ? = ( SELECT id FROM integrity_screenings WHERE request_id = ? ORDER BY created_at DESC, id DESC LIMIT 1 )');
+      const conditional = query.includes('WHERE ? = ( SELECT id FROM integrity_screenings WHERE request_id = ? AND NOT EXISTS (SELECT 1 FROM j27_integrity_jobs AS other_job WHERE other_job.screening_id = integrity_screenings.id AND other_job.target_host <> ?) ORDER BY created_at DESC, id DESC LIMIT 1 )');
       if (conditional) {
         const latest = state.runs.filter((run) => run.request_id === values[7])
           .sort((left, right) => right.created_at.localeCompare(left.created_at) || right.id - left.id)[0];
@@ -265,10 +265,12 @@ test('history cursor is scoped to the request and pages with the timestamp/id tu
   expect(result.history).toEqual([]);
   const cursorCall = calls.find((call) => call.query.includes('SELECT id, created_at FROM integrity_screenings'));
   expect(cursorCall.query).toContain('request_id = ? AND id = ?');
-  expect(cursorCall.values).toEqual([REQUEST_ID, 10]);
+  // Third value: this deployment's Dataverse host (none in unit tests), which
+  // hides other-host automatic screenings sharing the request GUID.
+  expect(cursorCall.values).toEqual([REQUEST_ID, 10, null]);
   const pageCall = calls.find((call) => call.query.includes('CROSS JOIN ( SELECT created_at, id'));
   expect(pageCall.query).toContain('(screening.created_at, screening.id) < (cursor.created_at, cursor.id)');
-  expect(pageCall.values).toEqual([REQUEST_ID, 10, REQUEST_ID, 21]);
+  expect(pageCall.values).toEqual([REQUEST_ID, 10, REQUEST_ID, null, 21]);
   expect(pageCall.values).not.toContain(RUN.created_at);
 });
 

@@ -2,9 +2,10 @@
 
 **[BRANCH-BUILT]** Migration 096 defines `j27_integrity_jobs`. It is applied to the
 Production app database [VERIFIED via owner-run `schema_migrations` read,
-2026-12-07: applied 2026-11-14]. The rehearsal is off by default and screening has no
-Production admission; no live screening is implied by the source. Planned Production
-use: `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md` (section 2).
+2026-12-07: applied 2026-11-14]. On branch `claude/triage-integrity-real`, the worker, job reads,
+read model and Workbench alerts use the Production-capable screening target.
+It requires rationale field readiness and the literal `AUTOMATIC_INTEGRITY_SCREENING=on`
+or the designated Preview simulation. The final close is build-order item 4.
 
 ## Write and read paths
 
@@ -19,7 +20,7 @@ Production request GUIDs. `CHAIRS_RECOMMENDATION_ENABLED=on` also requires the
 existing rationale and test-isolation gates. For a dropdown-only Preview,
 `CHAIRS_RECOMMENDATION_REHEARSAL_REQUEST_ID` admits exactly the designated sandbox
 request while `AUTOMATIC_INTEGRITY_SCREENING` is explicitly `off`. This path does
-not reach the Factory lookup or screen queue. The automatic path still
+not reach the Factory lookup or screen queue. The per-request automatic save still
 needs a verified connection to the separate sandbox Factory ledger.
 
 With `AUTOMATIC_INTEGRITY_SCREENING=on`, a changed Yes reserves a row keyed by target
@@ -28,11 +29,27 @@ successful conditional save confirms its reservation. An unconfirmed reservation
 cannot start screening. A dispatch or confirmation failure does not prevent
 the recommendation from saving. The UI reports the two outcomes separately. Repeated Yes submissions do not start
 another screen. A completed automatic screen stays in history if staff revise
-their recommendation.
+their recommendation. The per-request queue can reset a skipped row or replace
+a queued row on a different ETag. A failed row keeps its version and failure code
+for staff review. A later Yes saves without starting another workflow.
+
+The final-close reservation helper locks the job for the target and request in one
+statement. It inserts a missing job (`reserved`) or adopts the supplied actor and
+ETag for the locked, unconfirmed queued attempt (`recovered`). Only these outcomes
+carry the version for workflow start and confirmation. A confirmed queue returns
+`confirmed_queued`. Running, completed, skipped and failed jobs return their stored
+state. A competing insert outside the statement snapshot returns `unknown`.
+Reservation itself only writes Postgres. The per-request save uses its own queue helper.
 
 The worker takes a six-minute lease before calling the existing request
-Integrity Screen. It rechecks J27, the sandbox factory binding and the
-current affirmative status (Recommended Invite or Invited). A No or a
+Integrity Screen. It rechecks the linked cycle and current affirmative status
+(Recommended Invite or Invited) before the designated simulation exception.
+Otherwise the fresh marker and run ID must classify as ordinary or synthetic.
+Ordinary requests require a registered Production host. On Production, a
+synthetic request requires a ready run in the separate Production Factory
+ledger matching its run ID, request GUID, destination environment and target
+hostname. An unavailable ledger makes the request ineligible. Sandbox synthetic
+requests retain their matching ready sandbox Factory run requirement. An anomalous or incomplete projection is ineligible. A No or a
 withdrawal before the claim is processed skips paid work. A claim that
 might have called a provider is never automatically repeated. Expired
 reservations become visible failures and release the manual screen guard.
@@ -53,7 +70,8 @@ The linked Integrity view identifies the simulated finding.
 
 The Integrity page reads the job state alongside the existing screening
 history. Workbench requests alerts for its signed-in user, using the current
-Dataverse lead PD assignment and existing app grants. A latest automatic
+Dataverse lead PD assignment and existing app grants. Alerts admit ordinary projections only on registered
+Production hosts, admit synthetic projections on either target, and omit anomalous or unclassifiable rows. A latest automatic
 screen with findings remains visible until staff record an integrity review
 or a later screen supersedes it. News contributes a flag only when the
 analysis returns `flag_for_review` with identity and conduct excerpts
@@ -64,7 +82,16 @@ PubPeer remains manual. The automation does not send emails.
 
 The table stores one bounded job row per target and request, with no person
 or evidence data in the job itself. Screening data remains in
-`integrity_screenings`. Fresh installations apply the numbered migrations.
+`integrity_screenings`. `integrity_screenings` has no target column, so the
+job row is the only host record for an automatic screening. On branch
+`claude/triage-integrity-real`, every request-scoped screening read (the
+Integrity panel and its history, the disposition guard, the J27 read
+model's latest state, and the alert inbox's superseded-by-a-newer-screen
+check) excludes an automatic screening whose job ran against
+a Dataverse host other than this deployment's `DYNAMICS_URL` host, before
+choosing the latest run. Preview can share this Postgres with Production, so a
+copied request GUID cannot surface the other target's result. Manual screens
+have no job row and remain visible for the GUID, without a verified target. Fresh installations apply the numbered migrations.
 **[VERIFIED via sandbox workflow definitions and conditional Dataverse
 writes]** The sandbox invite-draft condition is `Invited` (100000003), and
 the decline-draft condition is `Not Invited` (100000002). On synthetic J27

@@ -3,7 +3,7 @@ title: J27 triage meeting slice 2b build plan (about-50 and final closes)
 domain: workbench
 kind: plan
 status: draft
-summary: "Build plan for the about-50 close (Above the line → Scored), the final close (Chairs recommendation with integrity screens), the PD read-only line and Rationale needed. Draft; owner questions settled (Q10 answered 2026-12-07 by Production probes); contract-reconcile and Codex plan review folded in; not built."
+summary: "Build plan for the about-50 close (Above the line → Scored), the final close (Chairs recommendation with integrity screens), the PD read-only line and Rationale needed. Draft; owner questions settled (Q10 answered 2026-12-07 by Production probes); contract-reconcile and Codex plan review folded in. Items 1–2 on main, item 3 built on branch."
 canonical: false
 cataloged: 2026-12-07
 last_verified: 2026-12-07
@@ -21,7 +21,7 @@ related:
 **Status: being built.** Build order item 1 (close scope) is on `main` (#714) and in
 Production. Item 2 (the manifest close: ordinary and about-50) is merged to `main`
 (#715, `61425e03e`, 2026-12-07) and deployed (Vercel deploy succeeded; no Production close run yet); migration 122 was applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js` (section 8a).
-Items 3–6 are not built. Owner questions are settled (Q10 answered 2026-12-07; section 3); contract-reconcile and
+Item 3 is built on branch `claude/triage-integrity-real`, not on main. Items 4–6 are not built. Owner questions are settled (Q10 answered 2026-12-07; section 3); contract-reconcile and
 a Codex plan review are folded in (section 8). Author: Claude (Session 716). Owner:
 Justin. Deadline: in Production before the first late meeting (triage meetings begin
 about 2027-01-06; decision 1 assumes both late meetings are done by end of January
@@ -70,7 +70,7 @@ admits only unset and Scored (`triage-meeting-service.js:62-67`, with
 Decision 4 needs the Chairs recommendation and the automatic integrity screen to work
 on real J27 requests in Production. Stages 1 and 3 of
 `docs/plans/J27_CHAIRS_RECOMMENDATION_PRODUCTION_PLAN_2026-11-18.md` cover this, and
-nothing there is built. Gates found [VERIFIED via source, 2026-12-07]:
+the gates below describe the pre-item-3 baseline. Gates found [VERIFIED via source, 2026-12-07]:
 
 1. `j27ChairsRecommendationEnabled()` (`lib/utils/j27-integrity-readiness.js:6-8`)
    requires `initialAssessmentRationaleEnabled()`, which is false on every Production
@@ -405,7 +405,8 @@ additive only.
    **Merged to `main` 2026-12-07 (#715, `61425e03e`; Session 716), deploy succeeded;
    migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`.** Recorded in "Slice 2 build" below.
 3. Integrity for real requests: target helper, worker eligibility (real requests
-   and Production Factory test requests), alerts, atomic reservation.
+   and Production Factory test requests), alerts, atomic reservation. **Built on branch
+   `claude/triage-integrity-real`, not on main.**
 4. The final close, joining 2 and 3.
 5. Retire both Scored / Not Scored writers, add the PD line and the Chairs No reason
    save. These must not reach Production before the about-50 close.
