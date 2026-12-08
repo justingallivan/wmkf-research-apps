@@ -115,7 +115,9 @@ async function main() {
         status: formatted(email, 'statuscode') || email.statuscode,
         outgoing: email.directioncode ?? null,
         createdOn: email.createdon,
-        recipients: (email.email_activity_parties || [])
+        // An absent or continued party expansion is not an empty recipient list.
+        recipientsComplete: Array.isArray(email.email_activity_parties) && !email['email_activity_parties@odata.nextLink'],
+        recipients: (Array.isArray(email.email_activity_parties) ? email.email_activity_parties : [])
           .filter((party) => [2, 3, 4].includes(party.participationtypemask))
           .map((party) => ({
             as: PARTY[party.participationtypemask] || party.participationtypemask,

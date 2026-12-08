@@ -361,7 +361,9 @@ lines 104-110) with one read-only line:
 **Run 2026-12-08 (owner drove; Claude read Production). Results:**
 - About-50 rehearsal: 1004090 marked Scored; 1004070 skipped (already Scored);
   1004091 carried over in the Bubble; hand-made tests untouched [VERIFIED via the probe].
-- Refusals, each with the button disabled and nothing written [VERIFIED via the probe]:
+- Refusals, each with the button disabled [observed by the owner, screenshots] and no
+  change to the three requests' Phase I status, reason, notes or modified time
+  [VERIFIED via the probe; Postgres close tables not read]:
   Bubble not empty; no recommendation (names the proposal); Above but not Scored
   (names it and says to close as the about-50 meeting first); screening off.
 - `AUTOMATIC_INTEGRITY_SCREENING=on` added to Vercel Production (it did not exist)
