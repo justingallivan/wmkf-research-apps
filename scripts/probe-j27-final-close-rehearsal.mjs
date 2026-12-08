@@ -102,11 +102,13 @@ async function main() {
       $orderby: 'createdon desc', $top: String(EMAIL_LIMIT + 1),
     });
     const emails = await get(`/emails?${emailParams}`);
-    const emailRows = Array.isArray(emails?.value) ? emails.value : [];
+    // An unreadable or continued email list is not evidence that no draft exists.
+    if (!Array.isArray(emails?.value)) throw new Error(`Email read for ${row.akoya_requestnum} returned no list.`);
+    const emailRows = emails.value;
     report.requests.push({
       ...requestView(row),
       // A full page means older emails were left out: say so rather than imply none exist.
-      emailsTruncated: emailRows.length > EMAIL_LIMIT,
+      emailsTruncated: emailRows.length > EMAIL_LIMIT || Boolean(emails['@odata.nextLink']),
       emails: emailRows.slice(0, EMAIL_LIMIT).map((email) => ({
         subject: email.subject,
         state: formatted(email, 'statecode') || email.statecode,
@@ -114,7 +116,7 @@ async function main() {
         outgoing: email.directioncode ?? null,
         createdOn: email.createdon,
         recipients: (email.email_activity_parties || [])
-          .filter((party) => party.participationtypemask !== 1)
+          .filter((party) => [2, 3, 4].includes(party.participationtypemask))
           .map((party) => ({
             as: PARTY[party.participationtypemask] || party.participationtypemask,
             name: formatted(party, '_partyid_value'),
