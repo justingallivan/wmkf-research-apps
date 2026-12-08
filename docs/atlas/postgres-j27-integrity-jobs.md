@@ -9,7 +9,7 @@ or the designated Preview simulation. The final close (#718, `cab2b4e54`) is the
 
 ## Write and read paths
 
-The J27 Initial Assessment dropdown calls `POST /api/workbench/scoring` with
+The J27 Recommendation to Chairs dropdown calls `POST /api/workbench/scoring` with
 stage `chairs-recommendation` (renamed 2026-11-09 from `first-cut` and
 `semi-finalist`), authenticated lead PD or superuser authority, and the
 current Dataverse ETag. The decision replaces the scoring decision in the same

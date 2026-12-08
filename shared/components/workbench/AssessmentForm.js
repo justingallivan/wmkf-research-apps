@@ -49,16 +49,16 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
   }, []);
   function change(key, value) {
     setDraft(previous => ({ ...previous, [key]: value })); setSaved(false);
-    // The editor remounts from the draft text when the decision changes back.
-    if (key === 'decision') setRationaleProblem(null);
   }
-  const rationaleChanged = draft && record && draft.rationale !== record.rationale;
-  const dirty = record && draft && (draft.decision !== record.decision || (draft.decision === 'yes'
-    ? rationaleChanged
-    : draft.reason !== record.reason || (draft.reason === OTHER_TRIAGE_REASON && draft.notes !== record.notes)));
-  const valid = draft?.decision === 'yes' ? draft.rationale.length <= 10000 && !rationaleProblem : draft?.decision === 'no'
-    && record.options.some(option => option.value === draft.reason && option.available)
-    && (draft.reason !== OTHER_TRIAGE_REASON || (draft.notes.trim() && draft.notes.length <= record.maxLength));
+  // Which editors show follows the recorded status, never a draft: Scored / Not
+  // Scored is written only by the triage meeting close (slice 2b, decision 2).
+  const rationaleChanged = Boolean(record?.rationaleEditable && draft && draft.rationale !== record.rationale);
+  const reasonChanged = Boolean(record?.reasonEditable && draft && (draft.reason !== record.reason
+    || (draft.reason === OTHER_TRIAGE_REASON && draft.notes !== record.notes)));
+  const dirty = rationaleChanged || reasonChanged;
+  const valid = (!rationaleChanged || (draft.rationale.length <= 10000 && !rationaleProblem))
+    && (!reasonChanged || (record.options.some(option => option.value === draft.reason && option.available)
+      && (draft.reason !== OTHER_TRIAGE_REASON || (draft.notes.trim() && draft.notes.length <= record.maxLength))));
   async function save(event) {
     event.preventDefault();
     if (inFlight.current || busy || !record?.version || !dirty || !valid) return;
@@ -67,9 +67,9 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
     setBusy(true); setError(''); setSaved(false);
     try {
       await requestJson(endpoint, { method: 'POST', body: {
-        requestId, mode: 'assessment', version: record.version, decision: draft.decision,
-        ...(draft.decision === 'yes' && rationaleChanged && { rationale: draft.rationale, format: STAFF_HTML_FORMAT }),
-        ...(draft.decision === 'no' && {
+        requestId, mode: 'assessment', version: record.version,
+        ...(rationaleChanged && { rationale: draft.rationale, format: STAFF_HTML_FORMAT }),
+        ...(reasonChanged && {
           reason: draft.reason, ...(draft.reason === OTHER_TRIAGE_REASON && { notes: draft.notes }),
         }),
       } });
@@ -79,8 +79,9 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
       if (current !== generation.current) return;
       // Retain hidden drafts, but never pair them silently with a newer conflicting ETag.
       const keys = ['rationale', 'reason', 'notes'];
-      const submitted = draft.decision === 'yes' ? (rationaleChanged ? ['rationale'] : []) : draft.reason === OTHER_TRIAGE_REASON ? ['reason', 'notes'] : ['reason'];
-      const conflict = updated.decision !== draft.decision || keys.some(key => {
+      const submitted = [...(rationaleChanged ? ['rationale'] : []),
+        ...(reasonChanged ? (draft.reason === OTHER_TRIAGE_REASON ? ['reason', 'notes'] : ['reason']) : [])];
+      const conflict = updated.status !== record.status || keys.some(key => {
         return submitted.includes(key) ? updated[key] !== draft[key] : draft[key] !== record[key] && updated[key] !== record[key];
       });
       setRecord({ ...updated, version: conflict ? null : updated.version });
@@ -101,15 +102,8 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
     <TriageRecommendation key={`recommendation:${requestId}`} requestId={requestId} onSaved={onSaved} />
     <h2 className="text-base font-semibold">Scoring</h2>
     {record && draft && <form className="mt-3 space-y-4" onSubmit={save}>
-      <label className="flex w-fit flex-col gap-1 text-sm font-medium">Scoring decision
-        <select className="min-h-10 rounded-lg border border-gray-300 bg-white px-3" value={draft.decision}
-          disabled={busy || !record.canDecide || !record.decisionEditable} onChange={event => change('decision', event.target.value)}>
-          <option value="" disabled>Select a decision</option><option value="yes">Scored</option><option value="no">Not Scored</option>
-        </select>
-      </label>
-      {!record.decisionEditable && <p className="text-sm text-gray-600">Scoring is closed.</p>}
-      {record.decisionEditable && !record.canDecide && <p className="text-sm text-gray-600">Scored / Not Scored is set when a triage meeting confirms it. Lead Program Directors recommend above.</p>}
-      {draft.decision === 'yes' && <section aria-label="Staff rationale" className="space-y-3">
+      <p className="text-sm text-gray-700">{statusLine(record)}</p>
+      {record.rationaleEditable && <section aria-label="Staff rationale" className="space-y-3">
         <h3 className="text-lg font-semibold">Staff rationale</h3>
         <p id="assessment-guidance" className="text-sm text-gray-600">Describe the strengths of this proposal and any questions staff should carry forward.</p>
         {canManage ? <>
@@ -125,12 +119,12 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
           <p className="text-sm text-gray-600">Only the lead Program Director or a superuser can edit the staff rationale.</p>
         </>}
       </section>}
-      {draft.decision === 'no' && <>
+      {record.reasonEditable && <>
         <NotScoredReasonFields reason={draft.reason} otherRationale={draft.notes} options={record.options} maxLength={record.maxLength}
           disabled={busy} onReasonChange={value => change('reason', value)} onOtherRationaleChange={value => change('notes', value)} />
         {draft.reason !== OTHER_TRIAGE_REASON && record.notes && <div className="text-sm"><h3 className="font-medium">Existing Invite/Decline Notes</h3><p className="whitespace-pre-wrap text-gray-700">{record.notes}</p></div>}
       </>}
-      <Button type="submit" size="sm" loading={busy} disabled={!record.version || !dirty || !valid}>Save assessment</Button>
+      {(record.rationaleEditable || record.reasonEditable) && <Button type="submit" size="sm" loading={busy} disabled={!record.version || !dirty || !valid}>Save assessment</Button>}
     </form>}
     {record && <AdvisorPicks key={requestId} requestId={requestId} />}
     {!record && busy && <p role="status">Loading assessment…</p>}
@@ -141,6 +135,30 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
       <Button type="button" size="sm" onClick={load}>Reload saved assessment</Button>
     </div>}
   </section>;
+}
+
+const pacificDate = iso => new Date(iso).toLocaleDateString('en-US', {
+  timeZone: 'America/Los_Angeles', year: 'numeric', month: 'long', day: 'numeric',
+});
+// The saved reason, by its label; Other shows its own text.
+function reasonText(record) {
+  if (record.reason === OTHER_TRIAGE_REASON) return record.notes.trim() || null;
+  return record.options.find(option => option.value === record.reason)?.label ?? null;
+}
+/** The read-only Phase I line (slice 2b plan, section 5c), in Dynamics labels. */
+export function statusLine(record) {
+  const dated = (label) => record.closedAt ? `${label} at the triage meeting, ${pacificDate(record.closedAt)}` : label;
+  const withReason = (label) => { const reason = reasonText(record); return reason ? `${label}: ${reason}` : label; };
+  switch (record.status) {
+    case 'unset': return 'Scored / Not Scored is set when a triage meeting confirms it. Lead Program Directors recommend above.';
+    case 'scored': return dated('Scored');
+    case 'not-scored': return withReason('Not Scored');
+    case 'chairs-yes': return dated('Recommended Invite');
+    case 'chairs-no': return withReason('Recommended Do Not Invite');
+    case 'invited': return 'Invited';
+    case 'not-invited': return 'Not Invited';
+    default: return 'This Phase I status is not shown here.';
+  }
 }
 
 function RationaleWordCount({ text }) {

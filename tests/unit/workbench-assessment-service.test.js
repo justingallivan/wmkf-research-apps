@@ -1,110 +1,152 @@
 /** @jest-environment node */
-import { getAssessment, saveAssessment } from '../../lib/services/workbench/assessment-service';
+import { getAssessment, saveAssessment, assessmentStatus } from '../../lib/services/workbench/assessment-service';
 import { getById, updateById } from '../../lib/dataverse/adapters/grant-request';
 import { getReasonMetadata } from '../../lib/services/workbench/not-scored-reason-service';
 import { getUserRole } from '../../lib/utils/auth';
+import { sql } from '@vercel/postgres';
 import { TRIAGE_REASONS, OTHER_TRIAGE_REASON } from '../../shared/config/triageReasons';
+jest.mock('@vercel/postgres', () => ({ sql: jest.fn() }));
 jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ getById: jest.fn(), updateById: jest.fn() }));
 jest.mock('../../lib/services/workbench/not-scored-reason-service', () => ({ getReasonMetadata: jest.fn() }));
 jest.mock('../../lib/utils/auth', () => ({ getUserRole: jest.fn() }));
 jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({ linkedCycleCode: r => r.cycleCode, linkedCycleExpand: () => 'cycle' }));
-const row = { akoya_requestid: 'request', cycleCode: 'J27', _etag: 'W/"1"', wmkf_phaseistatus: null,
+
+const UNSET = null; const SCORED = 100000004; const NOT_SCORED = 100000005;
+const CHAIRS_YES = 707510005; const CHAIRS_NO = 707510006;
+const row = { akoya_requestid: 'request', cycleCode: 'J27', _etag: 'W/"1"', wmkf_phaseistatus: NOT_SCORED,
   _wmkf_programdirector_value: 'lead', wmkf_initialassessmentrationale: 'Saved rationale', wmkf_declinereason: 682090000, wmkf_denialnotes: 'Existing notes' };
-const input = () => ({ requestId: 'request', decision: 'no', reason: 682090001, version: row._etag, actor: 'lead', profileId: 'profile', beforeWrite: jest.fn() });
+const input = () => ({ requestId: 'request', reason: 682090001, version: row._etag, actor: 'lead', profileId: 'profile', beforeWrite: jest.fn() });
+const previousUrl = process.env.DYNAMICS_URL;
 beforeEach(() => {
   jest.resetAllMocks(); getById.mockResolvedValue(row); getUserRole.mockResolvedValue('staff');
   getReasonMetadata.mockResolvedValue({ options: TRIAGE_REASONS.map(o => ({ ...o, available: true })), maxLength: 2000 });
+  sql.mockResolvedValue({ rows: [] });
+  process.env.DYNAMICS_URL = 'https://wmkf.crm.dynamics.com';
 });
-it('preloads both saved branches in one request read', async () => {
-  expect(await getAssessment('request')).toMatchObject({ rationale: 'Saved rationale', notes: 'Existing notes', reason: 682090000, decision: '', decisionEditable: true });
-  expect(getById).toHaveBeenCalledTimes(1);
-});
-it('reports canDecide only for a superuser', async () => {
-  expect(await getAssessment('request', { profileId: 'profile' })).toMatchObject({ canDecide: false });
-  getUserRole.mockResolvedValue('superuser');
-  expect(await getAssessment('request', { profileId: 'profile' })).toMatchObject({ canDecide: true });
-  expect(getUserRole).toHaveBeenLastCalledWith('profile');
-});
-it('refuses the lead PD changing the decision; lead PDs recommend instead (D83)', async () => {
-  await expect(saveAssessment(input())).rejects.toMatchObject({
-    httpStatus: 403, message: 'Only a superuser can change the scoring decision; lead Program Directors recommend instead.',
+afterAll(() => { if (previousUrl === undefined) delete process.env.DYNAMICS_URL; else process.env.DYNAMICS_URL = previousUrl; });
+
+describe('getAssessment', () => {
+  it('preloads both saved branches in one request read', async () => {
+    expect(await getAssessment('request')).toMatchObject({ rationale: 'Saved rationale', notes: 'Existing notes', reason: 682090000,
+      status: 'not-scored', rationaleEditable: false, reasonEditable: true });
+    expect(getById).toHaveBeenCalledTimes(1);
   });
-  expect(updateById).not.toHaveBeenCalled();
+  it.each([
+    [UNSET, 'unset', false, false], [100000000, 'unset', false, false], [SCORED, 'scored', true, false],
+    [NOT_SCORED, 'not-scored', false, true], [CHAIRS_YES, 'chairs-yes', true, false], [CHAIRS_NO, 'chairs-no', true, true],
+    [100000003, 'invited', true, false], [100000001, 'unmapped', false, false], [100000002, 'not-invited', true, false], [999, 'unmapped', false, false],
+  ])('status %s reads as %s (rationale %s, reason %s)', async (status, name, rationaleEditable, reasonEditable) => {
+    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: status });
+    expect(await getAssessment('request')).toMatchObject({ status: name, rationaleEditable, reasonEditable });
+    expect(assessmentStatus(status)).toBe(name);
+  });
+  it('dates the status from the close on this host that wrote it', async () => {
+    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: SCORED });
+    sql.mockResolvedValue({ rows: [{ settled_at: new Date('2026-12-10T01:30:00Z') }] });
+    expect(await getAssessment('request')).toMatchObject({ closedAt: '2026-12-10T01:30:00.000Z' });
+    const [, host, , status] = sql.mock.calls[0];
+    expect(host).toBe('wmkf.crm.dynamics.com');
+    expect(status).toBe(SCORED);
+    expect(sql.mock.calls[0][0].join('?')).toMatch(/state = 'confirmed' AND i\.written_status = \?/);
+  });
+  it('has no date when no close wrote the status, when unset, or when the close log cannot be read', async () => {
+    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: SCORED });
+    expect(await getAssessment('request')).toMatchObject({ closedAt: null });
+    sql.mockRejectedValue(new Error('down'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await getAssessment('request')).toMatchObject({ status: 'scored', closedAt: null });
+    sql.mockReset();
+    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: UNSET });
+    expect(await getAssessment('request')).toMatchObject({ closedAt: null });
+    expect(sql).not.toHaveBeenCalled();
+  });
 });
-it('saves decision and standard reason in exactly one conditional write, preserving both text fields', async () => {
-  getUserRole.mockResolvedValue('superuser');
-  const args = input(); await saveAssessment(args);
-  expect(updateById).toHaveBeenCalledTimes(1);
-  expect(updateById).toHaveBeenCalledWith('request', { wmkf_phaseistatus: 100000005, wmkf_declinereason: 682090001 }, { ifMatch: row._etag, actingUserSystemId: 'lead', noFallback: true });
-  expect(args.beforeWrite).toHaveBeenCalledTimes(1);
+
+describe('saveAssessment never writes the status (slice 2b, Q9)', () => {
+  it.each([UNSET, SCORED, NOT_SCORED, CHAIRS_YES, CHAIRS_NO])('refuses a superuser decision at status %s', async status => {
+    getUserRole.mockResolvedValue('superuser');
+    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: status });
+    for (const decision of ['yes', 'no']) {
+      await expect(saveAssessment({ ...input(), decision })).rejects.toMatchObject({ httpStatus: 400 });
+    }
+    expect(updateById).not.toHaveBeenCalled();
+  });
+  it.each([UNSET, SCORED, NOT_SCORED, CHAIRS_YES, CHAIRS_NO])('no allowed save at status %s carries the status field', async status => {
+    getUserRole.mockResolvedValue('superuser');
+    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: status });
+    await saveAssessment({ ...input(), reason: undefined, rationale: 'Revised' }).catch(() => {});
+    await saveAssessment(input()).catch(() => {});
+    for (const [, patch] of updateById.mock.calls) expect(patch).not.toHaveProperty('wmkf_phaseistatus');
+  });
 });
-it('writes Other notes with decision and reason atomically', async () => {
-  getUserRole.mockResolvedValue('superuser');
-  await saveAssessment({ ...input(), reason: OTHER_TRIAGE_REASON, notes: ' New notes\n' });
-  expect(updateById).toHaveBeenCalledTimes(1);
-  expect(updateById.mock.calls[0][1]).toEqual({ wmkf_phaseistatus: 100000005, wmkf_declinereason: OTHER_TRIAGE_REASON, wmkf_denialnotes: ' New notes\n' });
-});
-it('writes Scored and rationale without clearing the prior decline reason or notes', async () => {
-  getUserRole.mockResolvedValue('superuser');
-  getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 100000005 });
-  await saveAssessment({ ...input(), decision: 'yes', reason: undefined, rationale: ' Revised rationale ' });
-  expect(updateById.mock.calls[0][1]).toEqual({ wmkf_phaseistatus: 100000004, wmkf_initialassessmentrationale: 'Revised rationale' });
-});
-it('allows staff to edit details without permission to change the decision', async () => {
-  getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 100000005 });
-  await saveAssessment({ ...input(), actor: 'other-staff' });
-  expect(updateById.mock.calls[0][1]).toEqual({ wmkf_declinereason: 682090001 });
-});
-it('allows a superuser to change the decision', async () => {
-  getUserRole.mockResolvedValue('superuser');
-  await saveAssessment({ ...input(), actor: 'admin' }); expect(updateById).toHaveBeenCalledTimes(1);
-});
-it('preserves advanced status while the lead PD edits the scored rationale', async () => {
-  getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 707510005 });
-  await saveAssessment({ ...input(), decision: 'yes', reason: undefined, rationale: 'Revised' });
-  expect(updateById.mock.calls[0][1]).toEqual({ wmkf_initialassessmentrationale: 'Revised' });
-});
-it('refuses another staff member editing the scored rationale; a superuser may (owner, 2026-11-29)', async () => {
-  getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 100000004 });
-  const edit = { ...input(), decision: 'yes', actor: 'staff', reason: undefined, rationale: 'Revised' };
-  await expect(saveAssessment(edit)).rejects.toMatchObject({ httpStatus: 403 });
-  expect(updateById).not.toHaveBeenCalled();
-  getUserRole.mockResolvedValue('superuser');
-  await saveAssessment(edit);
-  expect(updateById.mock.calls[0][1]).toEqual({ wmkf_initialassessmentrationale: 'Revised' });
-});
-it('lets another staff member save an unchanged rationale (no rationale write, no refusal)', async () => {
-  getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 100000004 });
-  await saveAssessment({ ...input(), decision: 'yes', actor: 'staff', reason: undefined, rationale: ' Saved rationale ' });
-  expect(updateById).not.toHaveBeenCalled();
-});
-it.each([
-  ['unauthorized status change', { actor: 'other-staff' }], ['unknown decision', { decision: 'maybe' }],
-  ['unavailable reason', { reason: 42 }], ['stale version', { version: 'W/"0"' }],
-  ['notes on standard reason', { notes: 'erase' }], ['rationale on Not Scored', { rationale: 'erase' }],
-  ['blank Other', { reason: OTHER_TRIAGE_REASON, notes: ' ' }], ['oversize Other', { reason: OTHER_TRIAGE_REASON, notes: 'a'.repeat(2001) }],
-  ['oversize rationale', { decision: 'yes', reason: undefined, rationale: 'a'.repeat(10001) }],
-])('rejects %s without any write', async (_name, overrides) => {
-  await expect(saveAssessment({ ...input(), ...overrides })).rejects.toThrow(); expect(updateById).not.toHaveBeenCalled();
-});
-it.each([707510005, 999])('does not reopen closed or unknown status %s', async status => {
-  getById.mockResolvedValue({ ...row, wmkf_phaseistatus: status });
-  await expect(saveAssessment(input())).rejects.toThrow('closed'); expect(updateById).not.toHaveBeenCalled();
-});
-it('respects the admission recheck and ETag race', async () => {
-  getUserRole.mockResolvedValue('superuser');
-  await expect(saveAssessment({ ...input(), beforeWrite: async () => { throw new Error('Admission changed'); } })).rejects.toThrow('Admission');
-  expect(updateById).not.toHaveBeenCalled();
-  updateById.mockRejectedValue({ status: 412 });
-  await expect(saveAssessment(input())).rejects.toThrow('request changed'); expect(updateById).toHaveBeenCalledTimes(1);
-});
-it('does not write an identical assessment again', async () => {
-  getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 100000005 });
-  await saveAssessment({ ...input(), reason: row.wmkf_declinereason }); expect(updateById).not.toHaveBeenCalled();
-});
-it('preserves untouched legacy rationale byte-for-byte on a decision-only save', async () => {
-  getUserRole.mockResolvedValue('superuser');
-  getById.mockResolvedValue({ ...row, wmkf_initialassessmentrationale: '  *Legacy*\n' });
-  await saveAssessment({ ...input(), decision: 'yes', reason: undefined });
-  expect(updateById.mock.calls[0][1]).toEqual({ wmkf_phaseistatus: 100000004 });
+
+describe('saveAssessment by status', () => {
+  it('refuses an empty save', async () => {
+    await expect(saveAssessment({ ...input(), reason: undefined })).rejects.toMatchObject({ httpStatus: 400 });
+  });
+  it.each([UNSET, SCORED, CHAIRS_YES])('refuses a reason at status %s as a status change, without a write', async status => {
+    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: status });
+    await expect(saveAssessment(input())).rejects.toMatchObject({ httpStatus: 409 });
+    expect(updateById).not.toHaveBeenCalled();
+  });
+  it.each([UNSET, NOT_SCORED])('refuses a rationale at status %s as a status change, without a write', async status => {
+    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: status });
+    await expect(saveAssessment({ ...input(), reason: undefined, rationale: 'Revised' })).rejects.toMatchObject({ httpStatus: 409 });
+    expect(updateById).not.toHaveBeenCalled();
+  });
+  it('lets staff save a Not Scored reason in one conditional write, preserving both text fields', async () => {
+    const args = { ...input(), actor: 'other-staff' }; await saveAssessment(args);
+    expect(updateById).toHaveBeenCalledWith('request', { wmkf_declinereason: 682090001 }, { ifMatch: row._etag, actingUserSystemId: 'other-staff', noFallback: true });
+    expect(args.beforeWrite).toHaveBeenCalledTimes(1);
+  });
+  it('saves a Recommended Do Not Invite reason with Other notes (Q7)', async () => {
+    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: CHAIRS_NO });
+    await saveAssessment({ ...input(), reason: OTHER_TRIAGE_REASON, notes: ' New notes\n' });
+    expect(updateById.mock.calls[0][1]).toEqual({ wmkf_declinereason: OTHER_TRIAGE_REASON, wmkf_denialnotes: ' New notes\n' });
+  });
+  it('saves the rationale and reason together on Recommended Do Not Invite', async () => {
+    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: CHAIRS_NO });
+    await saveAssessment({ ...input(), rationale: ' Revised ' });
+    expect(updateById.mock.calls[0][1]).toEqual({ wmkf_initialassessmentrationale: 'Revised', wmkf_declinereason: 682090001 });
+  });
+  it.each([SCORED, CHAIRS_YES])('lets the lead PD edit the rationale at status %s without touching the status', async status => {
+    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: status });
+    await saveAssessment({ ...input(), reason: undefined, rationale: 'Revised' });
+    expect(updateById.mock.calls[0][1]).toEqual({ wmkf_initialassessmentrationale: 'Revised' });
+  });
+  it('refuses another staff member editing the rationale; a superuser may (owner, 2026-11-29)', async () => {
+    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: SCORED });
+    const edit = { ...input(), actor: 'staff', reason: undefined, rationale: 'Revised' };
+    await expect(saveAssessment(edit)).rejects.toMatchObject({ httpStatus: 403 });
+    expect(updateById).not.toHaveBeenCalled();
+    getUserRole.mockResolvedValue('superuser');
+    await saveAssessment(edit);
+    expect(updateById.mock.calls[0][1]).toEqual({ wmkf_initialassessmentrationale: 'Revised' });
+  });
+  it('lets another staff member save an unchanged rationale (no write, no refusal)', async () => {
+    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: SCORED });
+    await saveAssessment({ ...input(), actor: 'staff', reason: undefined, rationale: ' Saved rationale ' });
+    expect(updateById).not.toHaveBeenCalled();
+  });
+  it.each([
+    ['unavailable reason', { reason: 42 }], ['stale version', { version: 'W/"0"' }],
+    ['notes on standard reason', { notes: 'erase' }],
+    ['blank Other', { reason: OTHER_TRIAGE_REASON, notes: ' ' }], ['oversize Other', { reason: OTHER_TRIAGE_REASON, notes: 'a'.repeat(2001) }],
+  ])('rejects %s without any write', async (_name, overrides) => {
+    await expect(saveAssessment({ ...input(), ...overrides })).rejects.toThrow(); expect(updateById).not.toHaveBeenCalled();
+  });
+  it('rejects an oversize rationale without any write', async () => {
+    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: SCORED });
+    await expect(saveAssessment({ ...input(), reason: undefined, rationale: 'a'.repeat(10001) })).rejects.toMatchObject({ httpStatus: 400 });
+    expect(updateById).not.toHaveBeenCalled();
+  });
+  it('respects the admission recheck and ETag race', async () => {
+    await expect(saveAssessment({ ...input(), beforeWrite: async () => { throw new Error('Admission changed'); } })).rejects.toThrow('Admission');
+    expect(updateById).not.toHaveBeenCalled();
+    updateById.mockRejectedValue({ status: 412 });
+    await expect(saveAssessment(input())).rejects.toThrow('request changed'); expect(updateById).toHaveBeenCalledTimes(1);
+  });
+  it('does not write an identical assessment again', async () => {
+    await saveAssessment({ ...input(), reason: row.wmkf_declinereason }); expect(updateById).not.toHaveBeenCalled();
+  });
 });

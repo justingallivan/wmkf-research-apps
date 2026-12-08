@@ -285,7 +285,7 @@ test('J27 Initial Assessment hides the Word option and keeps the rationale draft
   });
   await act(async () => {
     pending.get('/api/workbench/initial-assessment-rationale?mode=assessment&requestId=0a0a0a0a-0000-4000-8000-00000000000a')({
-      ok: true, json: async () => ({ decision: 'yes', decisionEditable: true, notes: '', reason: null, options: [], rationale: 'Saved rationale', version: 'W/"123"' }),
+      ok: true, json: async () => ({ status: 'scored', closedAt: null, rationaleEditable: true, reasonEditable: false, notes: '', reason: null, options: [], rationale: 'Saved rationale', version: 'W/"123"' }),
     });
   });
 
@@ -356,13 +356,13 @@ test.each([null, 100000004, 100000005])('Initial Assessment selects the editor f
   }));
   if (phaseIStatus === 100000004) {
     await act(async () => pending.get('/api/workbench/initial-assessment-rationale?mode=assessment&requestId=0a0a0a0a-0000-4000-8000-00000000000a')({
-      ok: true, json: async () => ({ decision: 'yes', decisionEditable: true, notes: '', reason: null, options: [], rationale: 'Saved staff rationale', version: 'W/"1"' }),
+      ok: true, json: async () => ({ status: 'scored', closedAt: null, rationaleEditable: true, reasonEditable: false, notes: '', reason: null, options: [], rationale: 'Saved staff rationale', version: 'W/"1"' }),
     }));
     expect(screen.getByRole('textbox', { name: 'Staff rationale' })).toBeVisible();
     expect(screen.queryByRole('combobox', { name: 'Reason' })).toBeNull();
   } else if (phaseIStatus === 100000005) {
     await act(async () => pending.get('/api/workbench/initial-assessment-rationale?mode=assessment&requestId=0a0a0a0a-0000-4000-8000-00000000000a')({
-      ok: true, json: async () => ({ decision: 'no', decisionEditable: true, rationale: '', reason: 682090000, notes: 'Existing notes', version: 'W/"1"', editable: true,
+      ok: true, json: async () => ({ status: 'not-scored', closedAt: null, rationaleEditable: false, reasonEditable: true, rationale: '', reason: 682090000, notes: 'Existing notes', version: 'W/"1"', editable: true,
         maxLength: 2000, options: [{ value: 682090000, label: 'Limited impact', available: true }] }),
     }));
     expect(screen.getByRole('combobox', { name: 'Reason' })).toBeVisible();

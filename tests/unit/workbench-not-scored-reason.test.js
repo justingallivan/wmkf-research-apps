@@ -32,9 +32,16 @@ it.each([
   await expect(saveNotScoredReason({ ...input(), ...overrides })).rejects.toThrow();
   expect(updateById).not.toHaveBeenCalled();
 });
-it('rejects scored proposals even if client bypasses the UI', async () => {
-  getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 100000004 });
+it.each([100000004, 707510005, null])('rejects status %s even if client bypasses the UI', async (status) => {
+  getById.mockResolvedValue({ ...row, wmkf_phaseistatus: status });
   await expect(saveNotScoredReason(input())).rejects.toThrow('Not Scored'); expect(updateById).not.toHaveBeenCalled();
+  expect(await getNotScoredReason('request')).toMatchObject({ editable: false });
+});
+it('reads and saves a Recommended Do Not Invite reason (slice 2b, Q7)', async () => {
+  getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 707510006 });
+  expect(await getNotScoredReason('request')).toMatchObject({ editable: true });
+  await saveNotScoredReason(input());
+  expect(updateById.mock.calls[0][1]).toEqual({ wmkf_declinereason: 682090001 });
 });
 it('disables unprovisioned choices on read and refuses their writes', async () => {
   const data = schema(); data[0].OptionSet.Options = data[0].OptionSet.Options.filter(o => o.Value !== OTHER_TRIAGE_REASON);

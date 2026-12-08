@@ -24,7 +24,6 @@ import TestRequestBadge from '../../shared/components/TestRequestBadge';
 import J27StageStrip from '../../shared/components/workbench/J27StageStrip';
 import useReviewerProgress from '../../shared/components/workbench/useReviewerProgress';
 import { deriveJ27PageStage } from '../../shared/utils/j27PageStage';
-import { isJ27ScopeCycle } from '../../lib/services/workbench/j27-read-model';
 import { useAppAccess } from '../../shared/context/AppAccessContext';
 import { useProfile } from '../../shared/context/ProfileContext';
 import { readEmailSignaturePreference } from '../../shared/config/reviewerFinderPreferences';
@@ -463,19 +462,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
             )}
           </div>
         ) : (
-          <>
-            {isJ27ScopeCycle(visibleContext?.cycleCode) && (
-              <ScoringCard
-                key={`scoring:${routeRequestId}`}
-                context={visibleContext}
-                canManage={isSuperuser && !previewReadOnly}
-                previewReadOnly={previewReadOnly}
-                refresh={refreshPhaseIStatus}
-                explicitSave
-              />
-            )}
-            <ProposalTab key={routeRequestId || ''} context={visibleContext} requestId={routeRequestId || ''} />
-          </>
+          <ProposalTab key={routeRequestId || ''} context={visibleContext} requestId={routeRequestId || ''} />
         )
       ) : activeTab === 'integrity' ? (
         <IntegrityTab key={routeRequestId || ''} requestId={routeRequestId || ''} />
@@ -554,18 +541,6 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
         </Card>
       )}
 
-      {phaseLayout && !showInitialRationale && activeTab === 'proposal' && isJ27ScopeCycle(visibleContext?.cycleCode) && (
-        <div className="mt-4">
-          <ScoringCard
-            key={`scoring:${routeRequestId}`}
-            context={visibleContext}
-            canManage={isSuperuser && !previewReadOnly}
-            previewReadOnly={previewReadOnly}
-            refresh={refreshPhaseIStatus}
-            explicitSave={false}
-          />
-        </div>
-      )}
       {showInitialRationale && (editingInitialRationale || rationaleEditorRequestId === routeRequestId) && (
         <div hidden={!editingInitialRationale} className="mt-4">
           <AssessmentForm key={routeRequestId} requestId={routeRequestId}
@@ -585,7 +560,6 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
             context={visibleContext}
             canManage={canManage && !previewReadOnly}
             refresh={refreshPhaseIStatus}
-            chairsRecommendation
             automaticIntegrityEnabled={automaticIntegrityEnabled}
           />
         </div>

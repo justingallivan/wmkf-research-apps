@@ -3,10 +3,10 @@ title: J27 triage meeting slice 2b build plan (about-50 and final closes)
 domain: workbench
 kind: plan
 status: draft
-summary: "Build plan for the about-50 close (Above the line → Scored), the final close (Chairs recommendation with integrity screens), the PD read-only line and Rationale needed. Draft; owner questions settled (Q10 answered 2026-12-07 by Production probes); contract-reconcile and Codex plan review folded in. Items 1–2 on main, item 3 built on branch."
+summary: "Build plan for the about-50 close (Above the line → Scored), the final close (Chairs recommendation with integrity screens), the PD read-only line and Rationale needed. Draft; owner questions settled (Q10 answered 2026-12-07 by Production probes); contract-reconcile and Codex plan review folded in. Items 1–4 on main; item 5 built on branch claude/session-717, held until the about-50 close."
 canonical: false
 cataloged: 2026-12-07
-last_verified: 2026-12-07
+last_verified: 2026-12-08
 owner: product-engineering
 related:
   - docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md
@@ -409,7 +409,8 @@ additive only.
    2026-12-07 (#717, `306fb412a`).**
 4. The final close, joining 2 and 3. **Merged to `main` 2026-12-07 (#718, `cab2b4e54`); migration 123 applied to Production** ("Final close build" below).
 5. Retire both Scored / Not Scored writers, add the PD line and the Chairs No reason
-   save. These must not reach Production before the about-50 close.
+   save. These must not reach Production before the about-50 close. **Built on branch
+   `claude/session-717` (Session 717, 2026-12-08); not merged** ("Item 5 build" below).
 6. Rationale needed.
 
 ### Slice 2 build (Session 716; merged to `main` 2026-12-07 as #715)
@@ -471,6 +472,35 @@ The about-50 close writes Scored on real requests. The owner merged before Q10 w
 answered (2026-12-07). The about-50 close was then rehearsed on test request 1004070
 the same day ("1 marked Scored, 0 skipped, 0 failed"), and a Production read found no
 downstream effects (Q10, section 3).
+
+### Item 5 build (Session 717; branch `claude/session-717`, not merged)
+
+Hold the merge until the owner has run the about-50 close in Production: `main`
+auto-deploys, and the superuser select is the only in-app way to correct a status
+until then.
+
+- **Writers retired.** `saveScoring` is removed. `/api/workbench/scoring` refuses a
+  missing or `scoring` stage (400) before any read. `saveAssessment` never writes
+  `wmkf_phaseistatus` and refuses any posted `decision` (400). Both entry points are
+  tested with superuser POSTs across unset, Scored, Not Scored, Recommended Invite and
+  Recommended Do Not Invite. The two fallback `ScoringCard` mounts are removed;
+  `ScoringCard` is now the Recommendation to Chairs editor only.
+- **What saves follows the recorded status.** Staff rationale: Scored or past it
+  (as before). Reason and Other notes: Not Scored and Recommended Do Not Invite (Q7),
+  in `mode=assessment` and in the `not-scored` mode. Recommended Do Not Invite keeps
+  its rationale editor too, since it already saved one; both may save in one PATCH.
+  A field the status does not carry returns 409 with no write.
+- **The PD line (5c)** uses the Dynamics labels the owner sees: "Scored at the triage
+  meeting, <date>", "Not Scored: <reason>", "Recommended Invite at the triage meeting,
+  <date>", "Recommended Do Not Invite: <reason>", and "Invited" / "Not Invited". The
+  date is the latest `confirmed` `triage_close_items` row on this host whose
+  `written_status` equals the current status, shown in Pacific time; with no match
+  (set by hand, or changed since) or an unreadable close log, the line has no date.
+  Closes before migration 122 could only write Not Scored, which carries no date.
+- **Not replaced:** where the Initial Assessment form is not shown (the legacy layout,
+  or the phase layout with the rationale editor off), the request page no longer shows
+  a Scored / Not Scored card.
+- `AssessmentForm.js:111`'s sentence moved into the unset line.
 
 ### Final close build (Session 716; merged to `main` as #718, `cab2b4e54`)
 

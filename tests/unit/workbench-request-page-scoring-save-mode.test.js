@@ -1,9 +1,9 @@
 /**
  * @jest-environment jsdom
  *
- * Outside the J27 phase layout (Production before release), a 2027-or-later
- * request's Scoring card keeps the explicit Save button; the J27 layout saves on
- * change (rollout plan, "Admission to implement").
+ * Slice 2b item 5 (Q9): the request page has no Scored / Not Scored card in any
+ * layout; the triage meeting close writes that status. ScoringCard remains only
+ * as the Recommendation to Chairs editor, which these renders do not enable.
  */
 import { act, render, screen } from '@testing-library/react';
 
@@ -20,8 +20,8 @@ jest.mock('../../shared/context/ProfileContext', () => ({ useProfile: () => ({ p
 jest.mock('../../shared/config/reviewerFinderPreferences', () => ({ readEmailSignaturePreference: () => ({}) }));
 jest.mock('../../shared/components/reviewers/reviewer-modes', () => ({ computeCanManage: () => true }));
 jest.mock('../../lib/dataverse/core/interlock', () => ({ classifyTarget: () => 'sandbox' }));
-jest.mock('../../shared/components/workbench/ScoringCard', () => function ScoringStub({ explicitSave, chairsRecommendation }) {
-  return chairsRecommendation ? null : <div data-testid="scoring" data-explicit-save={String(explicitSave)} />;
+jest.mock('../../shared/components/workbench/ScoringCard', () => function ScoringStub() {
+  return <div data-testid="scoring" />;
 });
 jest.mock('../../shared/components/reviewers/ReviewersTab', () => function TabStub() { return <div />; });
 for (const name of ['OverviewTab', 'ReviewsTab', 'ProposalTab', 'StatusTab', 'AwardeeTab', 'InitialAssessmentTab', 'StaffDeliberationsTab', 'ReviewPanelTab', 'FinalWriteupTab', 'InitialAssessmentRationale']) {
@@ -42,29 +42,16 @@ beforeEach(() => {
   global.fetch = jest.fn((url) => new Promise((resolve) => pending.set(String(url), resolve)));
 });
 
-async function renderAndResolve(props) {
+test.each([
+  ['the legacy layout', { tab: 'proposal' }, { staffReviewSummary: false }, true],
+  ['the J27 phase layout without the rationale editor', { tab: 'initial-assessment', section: 'proposal' }, { staffReviewSummary: true }, true],
+  ['a 2027 request the server does not admit', { tab: 'proposal' }, { staffReviewSummary: true }, false],
+])('%s shows no Scored / Not Scored card', async (_name, query, props, phaseLayout) => {
+  routeQuery = { requestId: '0a0a0a0a-0000-4000-8000-00000000000a', ...query };
+  resolved = context(phaseLayout);
   render(<WorkbenchRequest {...props} />);
   await act(async () => { pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')(resolved); });
-  return screen.findByTestId('scoring');
-}
-
-test('the legacy layout keeps the explicit Save button for a 2027-or-later request', async () => {
-  routeQuery = { requestId: '0a0a0a0a-0000-4000-8000-00000000000a', tab: 'proposal' };
-  const card = await renderAndResolve({ staffReviewSummary: false });
-  expect(card).toHaveAttribute('data-explicit-save', 'true');
-});
-
-test('the J27 phase layout saves on change', async () => {
-  routeQuery = { requestId: '0a0a0a0a-0000-4000-8000-00000000000a', tab: 'initial-assessment', section: 'proposal' };
-  const card = await renderAndResolve({ staffReviewSummary: true });
-  expect(card).toHaveAttribute('data-explicit-save', 'false');
-});
-
-test('a 2027 request the server does not admit keeps the explicit Save button (rollout off)', async () => {
-  routeQuery = { requestId: '0a0a0a0a-0000-4000-8000-00000000000a', tab: 'proposal' };
-  resolved = context(false);
-  const card = await renderAndResolve({ staffReviewSummary: true });
-  expect(card).toHaveAttribute('data-explicit-save', 'true');
+  expect(screen.queryByTestId('scoring')).toBeNull();
 });
 
 test('the Initial Assessment section shows consultant and Board feedback beside the assessment', async () => {

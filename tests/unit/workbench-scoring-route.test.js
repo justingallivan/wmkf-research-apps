@@ -2,7 +2,7 @@
 
 import handler from '../../pages/api/workbench/scoring';
 import { requireAppAccess } from '../../lib/utils/auth';
-import { saveScoring, saveChairsRecommendation } from '../../lib/services/workbench/scoring-service';
+import { saveChairsRecommendation } from '../../lib/services/workbench/scoring-service';
 
 jest.mock('../../lib/utils/auth', () => ({
   requireAppAccess: jest.fn(),
@@ -12,7 +12,6 @@ jest.mock('../../lib/dataverse/core/context', () => ({
   withDalContext: (_name, fn) => fn(),
 }));
 jest.mock('../../lib/services/workbench/scoring-service', () => ({
-  saveScoring: jest.fn(),
   saveChairsRecommendation: jest.fn(),
 }));
 
@@ -29,15 +28,14 @@ function response() {
 beforeEach(() => {
   jest.clearAllMocks();
   requireAppAccess.mockResolvedValue({ profileId: 7, session: { actor: callerSystemId } });
-  saveScoring.mockResolvedValue({ success: true });
   saveChairsRecommendation.mockResolvedValue({ success: true });
 });
 
-test('a payload without a stage dispatches to scoring', async () => {
+// Slice 2b (Q9): a superuser's direct POST cannot set Scored / Not Scored.
+test.each([undefined, 'scoring'])('stage %s is refused before any read or write', async (stage) => {
   const res = response();
-  await handler({ method: 'POST', body }, res);
-  expect(res.status).toHaveBeenCalledWith(200);
-  expect(saveScoring).toHaveBeenCalledWith({ ...body, profileId: 7, callerSystemId });
+  await handler({ method: 'POST', body: { ...body, ...(stage && { stage }) } }, res);
+  expect(res.status).toHaveBeenCalledWith(400);
   expect(saveChairsRecommendation).not.toHaveBeenCalled();
 });
 
@@ -46,13 +44,11 @@ test('the recommendation stage dispatches with the authenticated actor', async (
   await handler({ method: 'POST', body: { ...body, stage: 'chairs-recommendation', callerSystemId: 'spoofed' } }, res);
   expect(res.status).toHaveBeenCalledWith(200);
   expect(saveChairsRecommendation).toHaveBeenCalledWith({ ...body, profileId: 7, callerSystemId });
-  expect(saveScoring).not.toHaveBeenCalled();
 });
 
 test('an unknown stage does not fall back to a scoring save', async () => {
   const res = response();
   await handler({ method: 'POST', body: { ...body, stage: 'final' } }, res);
   expect(res.status).toHaveBeenCalledWith(400);
-  expect(saveScoring).not.toHaveBeenCalled();
   expect(saveChairsRecommendation).not.toHaveBeenCalled();
 });
