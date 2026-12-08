@@ -163,6 +163,12 @@ test('a failed read stays unknown once that stage has relevant evidence', async 
 });
 
 
+test('a Recommended Do Not Invite request is headed with the Dynamics name', async () => {
+  renderOverview({ status: { phaseIStatus: CHAIRS_RECOMMENDATION_STATUS.no } });
+  expect(await screen.findByRole('heading', { name: 'Recommended Do Not Invite' })).toBeVisible();
+  expect(screen.queryByText(/Not recommended to Chairs/)).not.toBeInTheDocument();
+});
+
 test.each([
   [null, 'No decision recorded', '', 'No saved text'],
   [SCORING_STATUS.yes, 'Scored', 'Saved rationale', 'Saved'],

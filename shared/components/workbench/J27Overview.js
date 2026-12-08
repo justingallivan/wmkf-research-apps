@@ -18,7 +18,7 @@ function nextAction(context, handoff, progress, chairsRecommendationEnabled) {
       detail: 'Review the reason for this decision in Initial Assessment.' };
   }
   if (context.phaseIStatus === CHAIRS_RECOMMENDATION_STATUS.no) {
-    return { heading: 'Not recommended to Chairs',
+    return { heading: 'Recommended Do Not Invite',
       detail: 'The recommendation is in Initial Assessment.' };
   }
   if (handoff.visit) {
