@@ -86,7 +86,8 @@ Production branches from the Nov 13 release. The rest:
 - Make the queue and eligibility check accept Production requests: real J27 requests
   recommended Invite, and Production Factory test requests.
 - Turn on `AUTOMATIC_INTEGRITY_SCREENING=on` in Production only after the owner authorizes
-  the paid provider calls (search and model, per recommended request).
+  the paid provider calls (search and model, per recommended request). **Done 2026-12-08**
+  (owner authorized, Session 717; first screen ran on test request 1004070).
 
 ## Before building
 

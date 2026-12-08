@@ -61,8 +61,8 @@ From `wmkf_phaseistatus` only. Values: `SCORING_STATUS`, `CHAIRS_RECOMMENDATION_
 | unset / Pending Committee Review | unset | unset | pending | none |
 | Scored | scored | unset | pending | Scored |
 | Not Scored | not-scored | unset | pending | Not Scored (terminal) |
-| Recommended Do Not Invite | inferred-scored | no | pending | Not Recommended (terminal) |
-| Recommended Invite | inferred-scored | yes | pending | Recommended to Chairs, awaiting outcome |
+| Recommended Do Not Invite | inferred-scored | no | pending | Recommended Do Not Invite (terminal; shown as "Not Recommended" until 2026-12-08) |
+| Recommended Invite | inferred-scored | yes | pending | Recommended Invite, awaiting outcome (shown as "Recommended to Chairs" until 2026-12-08) |
 | Invited | inferred-scored | inferred-yes | invited | Invited for peer review |
 | Not Invited | inferred-scored | inferred-yes | not-invited | Not invited (terminal) |
 | other | unset | unset | pending | raw `phaseIStatusLabel`, `recorded.unmapped = true` |

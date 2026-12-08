@@ -42,21 +42,28 @@ Production by the owner. No Production about-50 or final close has run yet.
 
 ### Verified Open
 
-1. **Slice 2b item 5**: retire both Scored / Not Scored writers, add the PD read-only line and the
-   Recommended Do Not Invite reason save. Plan section 8a: "These must not reach Production before
-   the about-50 close." Also fix `AssessmentForm.js:111` (plan line ~312).
-2. **Slice 2b item 6**: the "Rationale needed" marker and filter.
-3. **Rehearse the about-50 and final closes** on Production test requests (rehearsal scope) before
-   triage meetings begin about 2027-01-06. Each test Recommended Invite runs a real paid screen.
-4. Slice 2a rehearsal remainder: reason picker, Move to menu, viewer mode, two-window conflict and
-   the close re-run were not reported on. Not rechecked.
+1. **Done in Session 717, do not repeat:** slice 2b items 5 (#719) and 6 (#720) are deployed, and
+   the about-50 and final closes were rehearsed on Production test requests 2026-12-08 (results in
+   `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md` section 6). Another rehearsal would
+   repeat Production writes, and a test Recommended Invite runs another paid screen.
+2. **At the first real final close:** check the draft invite and decline emails and their
+   recipients. Factory clones carry no request type, so the rehearsal could not test them;
+   Dynamics never sends a draft itself.
+3. **Driver confusion from the rehearsal (owner, 2026-12-08), not yet decided:** "could not be
+   read" for hand-made test requests; the close defaults to Ordinary; several labels for one
+   action; a drag snaps back silently while the close panel is open; a move Below waits for a
+   separate button and locks the board.
+4. Slice 2a rehearsal remainder: viewer mode, two-window conflict and the close re-run were not
+   exercised (the reason picker and Move to menu were used in the 2026-12-08 rehearsal).
 5. Carried from Session 706, not rechecked: consultant-input label; ask-to-read (D83 (7));
    Previous / Next on the recommendation block.
 
 ### Owner Decision Needed
 
-1. **Is `AUTOMATIC_INTEGRITY_SCREENING=on` in Production?** [UNKNOWN] The final close refuses to
-   start while it is off. Owner to check before the rehearsal.
+1. **`AUTOMATIC_INTEGRITY_SCREENING=on` in Production: resolved 2026-12-08 (Session 717).** It did
+   not exist (screening was off); it was added by CLI with the owner's go and Production redeployed.
+   The owner chose to leave it on for the January final close. See the rehearsal results in
+   `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md` section 6.
 2. After-launch J27 UI items (owner 2026-12-06): one status vocabulary; Initial Assessment layout;
    "← Back to Workbench" loses the view; Take over has no confirmation; Close among the view
    filters; `ReviewerStatusIndicator.js:54` 10px text.

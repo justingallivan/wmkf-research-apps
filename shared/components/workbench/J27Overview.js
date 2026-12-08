@@ -18,7 +18,7 @@ function nextAction(context, handoff, progress, chairsRecommendationEnabled) {
       detail: 'Review the reason for this decision in Initial Assessment.' };
   }
   if (context.phaseIStatus === CHAIRS_RECOMMENDATION_STATUS.no) {
-    return { heading: 'Not recommended to Chairs',
+    return { heading: 'Recommended Do Not Invite',
       detail: 'The recommendation is in Initial Assessment.' };
   }
   if (handoff.visit) {
@@ -38,7 +38,7 @@ function nextAction(context, handoff, progress, chairsRecommendationEnabled) {
       detail: 'Read the reports and record the staff interpretation.', reports: true };
   }
   if (context.phaseIStatus === CHAIRS_RECOMMENDATION_STATUS.yes) {
-    return { heading: 'Recommended to Chairs',
+    return { heading: 'Recommended Invite',
       detail: 'Check Initial Assessment for the recommendation and integrity findings.' };
   }
   if (context.phaseIStatus !== SCORING_STATUS.yes) {
@@ -58,8 +58,8 @@ function initialAssessmentDecision(context) {
   switch (context.phaseIStatus) {
     case SCORING_STATUS.yes: return 'Scored';
     case SCORING_STATUS.no: return 'Not Scored';
-    case CHAIRS_RECOMMENDATION_STATUS.yes: return 'Recommended to Chairs';
-    case CHAIRS_RECOMMENDATION_STATUS.no: return 'Not Recommended';
+    case CHAIRS_RECOMMENDATION_STATUS.yes: return 'Recommended Invite';
+    case CHAIRS_RECOMMENDATION_STATUS.no: return 'Recommended Do Not Invite';
     default:
       if (isScoringEditable(context.phaseIStatus)) return 'No decision recorded';
       return context.phaseIStatusLabel ? `Status · ${context.phaseIStatusLabel}` : 'Couldn’t check the decision';

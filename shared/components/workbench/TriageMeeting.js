@@ -697,6 +697,9 @@ export default function TriageMeeting({ cycleCode }) {
       {BANDS.filter((b) => !bubbleAndBelow || b.key !== 'above').map((band) => {
         const bandRows = byBand[band.key];
         const ordinary = bandRows.filter((r) => r.countsAsOrdinary !== false).length;
+        // The count is the meeting's real tally; shown test cards are named beside it (owner, 2026-12-08),
+        // by the toggle's own predicate. A row of unknown test status is in neither tally.
+        const tests = bandRows.filter(isTestRequestRow).length;
         const collapsed = band.key === 'above' && !aboveOpen;
         return (
           <section key={band.key} className="mb-6 rounded-xl border border-gray-200 bg-white p-4" aria-label={band.label}>
@@ -708,7 +711,7 @@ export default function TriageMeeting({ cycleCode }) {
                     {aboveOpen ? <ChevronDown className="h-5 w-5" aria-hidden /> : <ChevronRight className="h-5 w-5" aria-hidden />}
                   </button>
                 )}
-                {band.label} <span className="tabular-nums text-gray-600">({ordinary})</span>
+                {band.label} <span className="tabular-nums text-gray-600">({ordinary}{tests > 0 ? ` + ${tests} test` : ''})</span>
               </h2>
               <p className="mt-0.5 text-sm text-gray-600">{band.hint}</p>
               <Breakdown rows={bandRows} />

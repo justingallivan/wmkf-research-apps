@@ -5,7 +5,7 @@ Production app database [VERIFIED via owner-run `schema_migrations` read,
 2026-12-07: applied 2026-11-14]. Since #717 (`306fb412a`), the worker, job reads,
 read model and Workbench alerts use the Production-capable screening target.
 It requires rationale field readiness and the literal `AUTOMATIC_INTEGRITY_SCREENING=on`
-or the designated Preview simulation. The final close (#718, `cab2b4e54`) is the second writer. Whether `AUTOMATIC_INTEGRITY_SCREENING` is `on` in Production is [UNKNOWN]; the final close refuses to start while it is off.
+or the designated Preview simulation. The final close (#718, `cab2b4e54`) is the second writer. `AUTOMATIC_INTEGRITY_SCREENING=on` was added to Vercel Production on 2026-12-08 (Session 717; the variable did not exist before, so screening was off) and Production was redeployed [VERIFIED via `vercel env ls production` and the final-close rehearsal, whose screen ran on test request 1004070]. It is stored as a hidden Secret, so its value is not readable in the listing. The final close refuses to start while it is off.
 
 ## Write and read paths
 

@@ -3,7 +3,7 @@ title: J27 triage meeting slice 2b build plan (about-50 and final closes)
 domain: workbench
 kind: plan
 status: draft
-summary: "Build plan for the about-50 close (Above the line → Scored), the final close (Chairs recommendation with integrity screens), the PD read-only line and Rationale needed. Draft; owner questions settled (Q10 answered 2026-12-07 by Production probes); contract-reconcile and Codex plan review folded in. Items 1–4 on main; item 5 merged and deployed (#719, 2026-12-08); Rationale needed built on branch claude/session-717."
+summary: "Build plan for the about-50 close (Above the line → Scored), the final close (Chairs recommendation with integrity screens), the PD read-only line and Rationale needed. Draft; owner questions settled (Q10 answered 2026-12-07 by Production probes); contract-reconcile and Codex plan review folded in. Items 1–4 on main; item 5 merged and deployed (#719, 2026-12-08); Rationale needed merged and deployed (#720, 2026-12-08); final-close rehearsal planned (section 6)."
 canonical: false
 cataloged: 2026-12-07
 last_verified: 2026-12-08
@@ -356,6 +356,92 @@ lines 104-110) with one read-only line:
 - Tier 2 (`docs/CAMPAIGN_RELEASE_AND_DATAVERSE_TEST_STRATEGY.md`): build branch, Codex
   branch review, owner go before deploy.
 
+### Final-close rehearsal plan (owner decisions, 2026-12-08, Session 717)
+
+**Run 2026-12-08 (owner drove; Claude read Production). Results:**
+- About-50 rehearsal: 1004090 marked Scored; 1004070 skipped (already Scored);
+  1004091 carried over in the Bubble; hand-made tests untouched [VERIFIED via the probe].
+- Refusals, each with the button disabled [observed by the owner, screenshots] and no
+  change to the three requests' Phase I status, reason, notes or modified time
+  [VERIFIED via the probe; Postgres close tables not read]:
+  Bubble not empty; no recommendation (names the proposal); Above but not Scored
+  (names it and says to close as the about-50 meeting first); screening off.
+- `AUTOMATIC_INTEGRITY_SCREENING=on` added to Vercel Production (it did not exist)
+  and Production redeployed (stored as a hidden Secret by the project default).
+- Final rehearsal, about 10 seconds: "1 marked Recommended Invite, 1 marked
+  Recommended Do Not Invite, 1 marked Not Scored, 0 skipped, 0 failed". Production:
+  1004070 707510005; 1004090 707510006 with reason Other (682090007) and its notes,
+  unchanged two minutes later (**Other with Chairs No works in Production**); 1004091
+  100000005 with its reason.
+- The screen on 1004070 ran 36 seconds after the write, screened only the cast test
+  PI, no concerns; staff review pending. The one paid screen.
+- Rationale needed: 1004070 listed under Rationale needed (1) alongside Recommended
+  to Chairs (1); after a Staff rationale was saved, Rationale needed (0) with the
+  standing unchanged.
+- **Draft emails not tested.** Factory clones carry no `wmkf_request_type` or
+  `wmkf_type` (deliberately not copied, `lib/services/test-requests/intake-fields.js:7-12`), and the
+  workflows require request type 100000001. On 1004090 four background workflows ran
+  and succeeded with no effect (Phase II Not Invited Draft Email, Phase II Invite,
+  Create SoCal Phase II Decision, Create Draft Ineligible Email); no decision-sent
+  date on either request. The last two were not in the Q10 probe. The drafts and their
+  recipients remain unverified until a request with request type 100000001 is closed.
+  Connor (via the owner, 2026-12-08): Dynamics only creates draft emails and never
+  sends one itself; a person reviews and sends each. So no further email rehearsal:
+  check the drafts at the first real final close.
+- Confusing for the driver (owner): band counts omit shown test cards; "could not be
+  read" for hand-made test requests; the close defaults to Ordinary; several labels
+  for one action; a drag snaps back silently while the close panel is open; a move
+  Below waits for a separate button and locks the board. The first is fixed on
+  branch `claude/rehearsal-probe`, as is the owner's choice to show Dynamics' names
+  (Recommended Invite / Recommended Do Not Invite) on the list chips. The owner drives the meeting screen; Claude runs the read-only checks
+with `scripts/probe-j27-final-close-rehearsal.mjs` (owner authorized Production reads
+for this rehearsal). Owner decisions: one paid screen (1004070); two fresh Factory
+clones, X and Y; `AUTOMATIC_INTEGRITY_SCREENING` stays on after the rehearsal for the
+January final close; the owner presses Close.
+
+**Hard stop at every Close:** with test requests shown, the panel must read
+"Rehearse the close (test requests only)". "Close this meeting" is the real close
+(`TriageMeeting.js` passes `rehearsal={showTestRequests && rehearsable}`): stop.
+
+**Inventory (step 0) [VERIFIED via the probe, 2026-12-08T19:18Z]:** 24 J27 Research
+test requests. Only 1004070 is in rehearsal scope (Factory run, ready for review,
+Scored, no decline reason, no decision-sent date, no emails). Factory requests that
+are not ready for review (1003429, 1003430, 1003515, 1003516, 1003680) are not on the
+meeting (`isDiscoverableRequestRow`, `shared/config/workbenchVisibility.js:104-108`).
+Test requests made by hand (marked, no Factory run; three are Scored) classify as
+anomalies and are in neither close's scope (`inCloseScope`,
+`triage-meeting-service.js:163-166`; `planClose` checks only in-scope rows, `:511-512`).
+The screen searches the Project Leader and PI/Co-PI rows
+(`integrity-service.js:52-90`); on a Factory clone the Project Leader is the cast test
+PI (`basic-clone-steps.js:1674`).
+
+| Request | About-50 rehearsal | Final rehearsal | Tests |
+|---|---|---|---|
+| 1004070 (Scored) | Above (skipped, already Scored) | Above → Recommended Invite | the one paid screen, invite draft, Rationale needed |
+| Clone X | Above → Scored | Below → Recommended Do Not Invite, Other + notes | Other with Chairs No, never tested in Production |
+| Clone Y | Bubble (nothing written) | refusals, then Below → Not Scored + reason | Q3 refusal and Q4 |
+
+Steps:
+1. Make clones X and Y with the Test Request form; both must be ready for
+   review. **Done 2026-12-08:** X = 1004090, Y = 1004091 (both cloned from 1003546,
+   as 1004070 was; lead PD the owner; marked ready at their landing phase, Phase I
+   unset) [VERIFIED via the probe]. Give X a lead PD recommendation; leave Y without one.
+2. About-50 rehearsal with the bands above: X Scored, 1004070 skipped.
+3. Refusals, screening still off (each refuses and writes nothing): Y in Bubble →
+   Bubble not empty; Y Above with no recommendation → names Y; Y with a
+   recommendation, still Above → not Scored; Y Below → screening off.
+4. Owner: `AUTOMATIC_INTEGRITY_SCREENING=on` in Vercel Production, then redeploy
+   (env changes take effect only on a new deployment).
+5. Final rehearsal: 1004070 Recommended Invite with its screen, X Recommended Do Not
+   Invite, Y Not Scored. Record how long it takes (batch-size note, section 5a).
+6. Signed-in checks: status lines on all three; 1004070 under "Rationale needed (1)",
+   then save a rationale and the count drops to 0; X's reason editable; all three off
+   the meeting; the screen result on 1004070's page.
+7. Probe `--check 1004070 <X> <Y>`: statuses 707510005 / 707510006 / 100000005; X's
+   Other notes (again after a minute); draft invite and decline emails, recipients
+   test people only, not sent; decision-sent date stamped on 1004070 and X.
+8. Cleanup: none; these are marked test requests, and draft emails on them may stay.
+
 ## 7. Readers of the statuses, and documents affected
 
 Readers of the Phase I status, by
@@ -412,7 +498,7 @@ additive only.
    save. Planned to wait for the about-50 close; **the owner cleared it to deploy
    earlier (2026-12-08)**. Merged to `main` as #719 (`886f00439`) and deployed to
    Production 2026-12-08 ("Item 5 build" below).
-6. Rationale needed. **Built on branch `claude/session-717` (Session 717, 2026-12-08); not yet merged** ("Rationale needed build" below).
+6. Rationale needed. **Merged to `main` as #720 (`ad3b65d28`) and deployed to Production 2026-12-08** ("Rationale needed build" below).
 
 ### Slice 2 build (Session 716; merged to `main` 2026-12-07 as #715)
 
@@ -474,7 +560,7 @@ answered (2026-12-07). The about-50 close was then rehearsed on test request 100
 the same day ("1 marked Scored, 0 skipped, 0 failed"), and a Production read found no
 downstream effects (Q10, section 3).
 
-### Rationale needed build (Session 717; branch `claude/session-717`, not yet merged)
+### Rationale needed build (Session 717; merged to `main` as #720, `ad3b65d28`; deployed to Production 2026-12-08)
 
 - `record-rationale` now fires only for a non-terminal proposal recommended to the
   Chairs (Recommended Invite, or Invited) whose Staff rationale is positively absent

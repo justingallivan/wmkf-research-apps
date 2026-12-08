@@ -55,7 +55,7 @@ const ROWS = [
   { requestId: 'r1', requestNumber: '1009001', title: 'Mapping signalling lipids', institution: 'Northfield University', projectLeader: 'Alex Sample', programDirector: 'Jordan Example', workRemaining: 'find', j27: stage() },
   {
     requestId: 'r2', requestNumber: '1009014', title: 'Programmable lattices', institution: 'Lakeshore Institute', projectLeader: 'Morgan Placeholder', programDirector: 'Jordan Example', workRemaining: 'find',
-    j27: stage({ primaryTask: 'identify-reviewers', taskKeys: ['identify-reviewers', 'record-offramp'], blockerKeys: ['chairs-outcome-pending'], recorded: { scoring: 'inferred-scored', chairsRecommendation: 'yes', chairsOutcome: 'pending', label: 'Recommended to Chairs', unmapped: false } }),
+    j27: stage({ primaryTask: 'identify-reviewers', taskKeys: ['identify-reviewers', 'record-offramp'], blockerKeys: ['chairs-outcome-pending'], recorded: { scoring: 'inferred-scored', chairsRecommendation: 'yes', chairsOutcome: 'pending', label: 'Recommended Invite', unmapped: false } }),
   },
   {
     requestId: 'r3', requestNumber: '1009020', title: 'Deep-ocean carbon cycling', institution: 'Coastal Research University', projectLeader: 'Taylor Placeholder', programDirector: 'Jordan Example', workRemaining: 'invite',
@@ -116,7 +116,7 @@ test('a J27 Research cycle opens on All requests with the six tabs, one row per 
   // Standing chip and the line under it.
   expect(screen.getByText('No recommendation yet')).toBeInTheDocument();
   expect(screen.getByText('Next: Recommend Save for now or Triage')).toBeInTheDocument();
-  expect(screen.getByText('Recommended to Chairs')).toBeInTheDocument();
+  expect(screen.getByText('Recommended Invite')).toBeInTheDocument();
   expect(screen.getByText('Awaiting the Chairs’ outcome')).toBeInTheDocument();
   expect(screen.queryByText('Next: Identify reviewers')).not.toBeInTheDocument();
   expect(screen.getByText('Candidates not yet invited')).toBeInTheDocument();
@@ -359,7 +359,7 @@ test('Initial Assessment filters by standing; a standing with no requests is dis
   expect(standing.getByRole('button', { name: 'Scored (0)' })).toBeDisabled();
   // Its recommended row has no record-rationale task, so Rationale needed is empty.
   expect(standing.getByRole('button', { name: 'Rationale needed (0)' })).toBeDisabled();
-  fireEvent.click(standing.getByRole('button', { name: 'Recommended to Chairs (1)' }));
+  fireEvent.click(standing.getByRole('button', { name: 'Recommended Invite (1)' }));
   await waitFor(() => expect(screen.queryByText('Mapping signalling lipids')).not.toBeInTheDocument());
   expect(screen.getByText('Programmable lattices')).toBeInTheDocument();
   expect(routerState.query.standing).toBe('recommended');
