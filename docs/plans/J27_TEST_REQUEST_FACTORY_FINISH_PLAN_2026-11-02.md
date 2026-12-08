@@ -36,7 +36,7 @@ readiness through a named owner CLI operation. Internal run `ready` means clone
 provisioning is complete; staff readiness remains a separate Boolean. Never
 bundle the phase updates into an unguarded patch.
 
-**[Branch `claude/factory-ready-default`, not on `main`; owner decision 2026-12-07]**
+**[Merged to `main` 2026-12-07 (#716, `9ad58aa92`); owner decision 2026-12-07]**
 The table above is no longer the only state readiness accepts. A prepared clone
 still lands unready with derived status, and readiness is still the one
 journaled, last, true-only ETag PATCH after the package, Foundation and effects

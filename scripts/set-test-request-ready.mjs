@@ -21,7 +21,7 @@
  *
  * Caution: a prepared Factory fixture (every Production J27+ clone) stamps
  * readiness itself, last, through the readiness finalizer, which refuses a
- * request already set ready outside it. On branch claude/factory-ready-default
+ * request already set ready outside it. Since #716 (merged 2026-12-07)
  * (not on main) the form does that as soon as the clone verifies, at any phase.
  * Do not run this on a prepared fixture whose finalization is still pending;
  * it is for clones verified before that change, such as 1003700.

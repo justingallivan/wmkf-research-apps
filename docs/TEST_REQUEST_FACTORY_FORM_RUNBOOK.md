@@ -44,7 +44,7 @@ A variable change takes effect only in a new deployment. Details and rotation: `
    For prepared J27+ reviewer fixtures, Phase I Invited followed by Phase II
    Pending Committee Review and readiness finalization are required.
    Earlier-cycle clone behavior is unchanged.
-   **[Branch `claude/factory-ready-default`, not on `main`; owner 2026-12-07]**
+   **[Merged to `main` 2026-12-07 (#716, `9ad58aa92`); owner 2026-12-07]**
    Phase advancement is no longer required for readiness: a verified prepared
    clone can be marked ready at the phase it is in (see step 5).
 5. **Prepare for review** (prepared J27+ runs) [readiness route DEPLOYED 2bdf62b5d; one-button flow DEPLOYED 80cf7a628, 2026-11-15].
@@ -63,7 +63,7 @@ A variable change takes effect only in a new deployment. Details and rotation: `
    clean state: opening an existing run, or a run already begun or stopped, still
    waits for the button or **Continue**. Owner, 2026-11-18: Connor does not need
    unprepared Factory requests to test his intake flows.
-   **[Branch `claude/factory-ready-default`, not on `main`; owner 2026-12-07]**
+   **[Merged to `main` 2026-12-07 (#716, `9ad58aa92`); owner 2026-12-07]**
    What starts on its own is now readiness alone: the form marks the new clone
    ready at its landing phase (Phase I and Phase II unset), so a clone held for
    triage appears in the Workbench without being advanced. **Mark ready at this
@@ -172,7 +172,7 @@ The recheck's `ok` means this pass found no newly unrecorded effects and no open
 | `--run-recheck=<runId>` | Read-only: the Foundation account against the run's baseline. |
 | `--advance=<runId> --manifest=<file> --bundle=<file>` | Uses the same backend runner. The form may withhold Advance when diagnosis is uncertain; an owner CLI retry remains subject to runner checks and separate operational authorization. Needs the run's manifest and bundle as local files. |
 | `--set-status`, `--status-recheck`, `--status-abandon` | The status setter, its recheck, and closing a change stuck `dispatched`. |
-| `--finalize-readiness=<runId> --manifest=<file>` | Deployed owner-only prepared J27+ readiness preview; add `--confirm` for the single journaled true stamp after all checks. Requires migration 094 on the operational ledger. The admin form's **Prepare for review** calls the same finalizer with the stored manifest [DEPLOYED 2bdf62b5d]. On branch `claude/factory-ready-default` (not on `main`) phase advancement is not a prerequisite: the statuses must match what the run left. |
+| `--finalize-readiness=<runId> --manifest=<file>` | Deployed owner-only prepared J27+ readiness preview; add `--confirm` for the single journaled true stamp after all checks. Requires migration 094 on the operational ledger. The admin form's **Prepare for review** calls the same finalizer with the stored manifest [DEPLOYED 2bdf62b5d]. Since #716 (merged 2026-12-07), phase advancement is not a prerequisite: the statuses must match what the run left. |
 | `--recover-readiness=<runId> --manifest=<file>` | Read-only recovery preview; exact-destination confirmation can abandon only an unready attempt after all senders stop (procedure below). |
 | `--create-cast --cast-pi= --cast-liaison= --cast-reviewer= --cast-reviewer-2= … --cast-reviewer-5= --cast-org-leader= --cast-research-leader=` | Owner-run, once per environment: creates (or reuses) the test people. Prints the plan; writes only with `--confirm`. [`--cast-reviewer-2` to `-5` merged 2026-12-04; the owner created the four new Production reviewers 2026-12-04, all five verified.] |
 | `--bind-reviewer=<runId>`, `--bind-reviewer-slot=<runId>` | Owner cast suggestion binding and separate read-only slot preview; only exact Request confirmation enables the slot operation. |
@@ -344,7 +344,7 @@ so the form's readiness step needs no download; the CLI path still uses the loca
 the existing status setter for Phase I `Invited` and then Phase II `Phase II
 Pending Committee Review`, and inspect each result. Invited may create a draft
 email and GoApply tracking row. The bounded 2026-11-03 fixture had no unexpected provisioning effects; future runs still require observation. The derived Request Status must read `Phase II Pending`.
-**[Branch `claude/factory-ready-default`, not on `main`]** The phase steps are
+**[Merged to `main` 2026-12-07 (#716, `9ad58aa92`)]** The phase steps are
 optional: readiness accepts a never-advanced clone whose statuses still match its
 landing state (Request Status digest on the verify receipt), or the end state of
 the run's own complete status changes, with the derived Request Status matching
@@ -360,7 +360,7 @@ is being confirmed. A Phase I stamp has not yet run in Production.
 
 Preview `--finalize-readiness=<runId> --manifest=<local manifest>` read-only.
 Only an owner-authorized invocation with `--confirm` can stamp readiness true.
-It rechecks the run-owned test identity, cycle, phase/status journal (on branch `claude/factory-ready-default`: against what the run itself left), metadata,
+It rechecks the run-owned test identity, cycle, phase/status journal (Since #716 (merged 2026-12-07): against what the run itself left), metadata,
 saved source, Foundation isolation and copied destination files. Completed copies
 are not expired by the original export TTL or later edits to the real source. A dispatched result is reconciled
 by reading; it is never resent. Already-true readiness without this operation's
