@@ -386,8 +386,32 @@ lines 104-110) with one read-only line:
   date on either request. The last two were not in the Q10 probe. The drafts and their
   recipients remain unverified until a request with request type 100000001 is closed.
   Connor (via the owner, 2026-12-08): Dynamics only creates draft emails and never
-  sends one itself; a person reviews and sends each. So no further email rehearsal:
-  check the drafts at the first real final close.
+  sends one itself; a person reviews and sends each.
+- **Email rehearsal, same day (owner asked for it, 2026-12-08).** Two fresh clones of
+  1003546: 1004092 and 1004093. A one-off owner-authorized script (local, interlock
+  prod-write ack) set only `wmkf_request_type` = Request (100000001) and `wmkf_type` =
+  Program (the source's values) on each, then read them back. Lead PD recommendation
+  Save for now on both. About-50 rehearsal close: both Scored. 1004093 moved Below
+  (Limited impact or incremental). Final rehearsal close: "1 marked Recommended Invite,
+  1 marked Recommended Do Not Invite". Then [VERIFIED via the probe `--check` and an
+  `asyncoperations` read, 2026-12-08]:
+  - 1004092: Phase I 707510005, decision-sent date set (21:31:24Z), one **Draft**
+    "W. M. Keck Foundation - Invitation to Submit a Phase II Proposal": To the org
+    leader contact; Cc the Factory Liaison, Factory PI and research leader contact.
+  - 1004093: Phase I 707510006, reason 682090000, decision-sent date set (21:31:23Z),
+    one **Draft** "W. M. Keck Foundation - Phase I Status": To the Factory Liaison;
+    Cc the Factory PI.
+  - Every recipient is a contact whose address is on icloud.com (the owner's own);
+    each recipient list read complete. Both drafts unsent; request status still
+    Phase I Pending.
+  - Workflows on each: Phase II Not Invited Draft Email, Phase II Invite, Create SoCal
+    Phase II Decision (twice), Create Draft Ineligible Email, Research Advance to
+    Phase II; all Succeeded.
+  - Integrity screen on 1004092 ran at 1:31:43 PM (Pacific), screened the TEST Factory
+    PI only, no concerns [observed in the request's Integrity tab].
+  - Not checked: the drafts' body text, and whether a re-close creates a second draft.
+  The draft step is rehearsed; at the first real final close, staff still review each
+  draft before sending.
 - Confusing for the driver (owner): band counts omit shown test cards; "could not be
   read" for hand-made test requests; the close defaults to Ordinary; several labels
   for one action; a drag snaps back silently while the close panel is open; a move
