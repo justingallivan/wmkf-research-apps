@@ -358,7 +358,37 @@ lines 104-110) with one read-only line:
 
 ### Final-close rehearsal plan (owner decisions, 2026-12-08, Session 717)
 
-Not yet run. The owner drives the meeting screen; Claude runs the read-only checks
+**Run 2026-12-08 (owner drove; Claude read Production). Results:**
+- About-50 rehearsal: 1004090 marked Scored; 1004070 skipped (already Scored);
+  1004091 carried over in the Bubble; hand-made tests untouched [VERIFIED via the probe].
+- Refusals, each with the button disabled and nothing written [VERIFIED via the probe]:
+  Bubble not empty; no recommendation (names the proposal); Above but not Scored
+  (names it and says to close as the about-50 meeting first); screening off.
+- `AUTOMATIC_INTEGRITY_SCREENING=on` added to Vercel Production (it did not exist)
+  and Production redeployed (stored as a hidden Secret by the project default).
+- Final rehearsal, about 10 seconds: "1 marked Recommended Invite, 1 marked
+  Recommended Do Not Invite, 1 marked Not Scored, 0 skipped, 0 failed". Production:
+  1004070 707510005; 1004090 707510006 with reason Other (682090007) and its notes,
+  unchanged two minutes later (**Other with Chairs No works in Production**); 1004091
+  100000005 with its reason.
+- The screen on 1004070 ran 36 seconds after the write, screened only the cast test
+  PI, no concerns; staff review pending. The one paid screen.
+- Rationale needed: 1004070 listed under Rationale needed (1) alongside Recommended
+  to Chairs (1); after a Staff rationale was saved, Rationale needed (0) with the
+  standing unchanged.
+- **Draft emails not tested.** Factory clones carry no `wmkf_request_type` or
+  `wmkf_type` (deliberately not copied, `lib/services/test-requests/intake-fields.js:7-12`), and the
+  workflows require request type 100000001. On 1004090 four background workflows ran
+  and succeeded with no effect (Phase II Not Invited Draft Email, Phase II Invite,
+  Create SoCal Phase II Decision, Create Draft Ineligible Email); no decision-sent
+  date on either request. The last two were not in the Q10 probe. The drafts and their
+  recipients remain unverified until a request with request type 100000001 is closed.
+- Confusing for the driver (owner): band counts omit shown test cards; "could not be
+  read" for hand-made test requests; the close defaults to Ordinary; several labels
+  for one action; a drag snaps back silently while the close panel is open; a move
+  Below waits for a separate button and locks the board. The first is fixed on
+  branch `claude/rehearsal-probe`, as is the owner's choice to show Dynamics' names
+  (Recommended Invite / Recommended Do Not Invite) on the list chips. The owner drives the meeting screen; Claude runs the read-only checks
 with `scripts/probe-j27-final-close-rehearsal.mjs` (owner authorized Production reads
 for this rehearsal). Owner decisions: one paid screen (1004070); two fresh Factory
 clones, X and Y; `AUTOMATIC_INTEGRITY_SCREENING` stays on after the rehearsal for the
