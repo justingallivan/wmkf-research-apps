@@ -3,7 +3,7 @@ title: J27 triage meeting slice 2b build plan (about-50 and final closes)
 domain: workbench
 kind: plan
 status: draft
-summary: "Build plan for the about-50 close (Above the line → Scored), the final close (Chairs recommendation with integrity screens), the PD read-only line and Rationale needed. Draft; owner questions settled except Q10; contract-reconcile and Codex plan review folded in; not built."
+summary: "Build plan for the about-50 close (Above the line → Scored), the final close (Chairs recommendation with integrity screens), the PD read-only line and Rationale needed. Draft; owner questions settled (Q10 answered 2026-12-07 by Production probes); contract-reconcile and Codex plan review folded in; not built."
 canonical: false
 cataloged: 2026-12-07
 last_verified: 2026-12-07
@@ -21,7 +21,7 @@ related:
 **Status: being built.** Build order item 1 (close scope) is on `main` (#714) and in
 Production. Item 2 (the manifest close: ordinary and about-50) is merged to `main`
 (#715, `61425e03e`, 2026-12-07) and deployed (Vercel deploy succeeded; no Production close run yet); migration 122 was applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js` (section 8a).
-Items 3–6 are not built. Owner questions are settled except Q10; contract-reconcile and
+Items 3–6 are not built. Owner questions are settled (Q10 answered 2026-12-07; section 3); contract-reconcile and
 a Codex plan review are folded in (section 8). Author: Claude (Session 716). Owner:
 Justin. Deadline: in Production before the first late meeting (triage meetings begin
 about 2027-01-06; decision 1 assumes both late meetings are done by end of January
@@ -132,7 +132,8 @@ stays [UNKNOWN], and the owner will ask Connor. Q11 yes: the sandbox probe may r
 After explanations (same day): Q3 (b), the driver re-runs "Close as the about-50
 meeting" to Score such proposals, and the final close refuses while any proposal Above
 the line is not Scored. Q5, Q7 and Q9 defaults accepted. All questions are settled
-except Q10.
+except Q10. Later the same day, Q10 was answered by read-only Production probes
+(Q10 below): no question remains open.
 
 - **Q1. A Scored proposal Below the line at an ordinary or about-50 close.** 2a marks
   it Not Scored (slice 2a plan, review finding 4). After the about-50 close, Scored
@@ -175,15 +176,38 @@ except Q10.
   reverses them in Dynamics, and the server path for the select is removed in the
   same build. *Alternative:* keep a superuser-only "Reverse this close" that restores
   the prior status per proposal from the log.
-- **Q10. Effects outside the app [UNKNOWN].** D83 (18d) says Not Scored triggers nothing
-  outside the app. Nothing on record says the same for Scored, Chairs Yes or Chairs
-  No on a real request (a Dynamics rule, Power Automate flow or email). Does any of
-  them trigger something?
-  Partial evidence, sandbox only: sandbox workflow definitions draft emails at
-  Invited and Not Invited, and saving Recommended Invite / Do Not Invite on two
-  sandbox test requests created no emails
-  (`docs/atlas/postgres-j27-integrity-jobs.md`, last section). Production flows are
-  not checked; the owner is asking Connor (2026-12-07).
+- **Q10. Effects outside the app. ANSWERED 2026-12-07 (Session 716), nothing to build.**
+  D83 (18d) says Not Scored triggers nothing outside the app. Production probes,
+  read-only, owner-run:
+  - **Scored** [VERIFIED via a Production read of test request 1004070 after the
+    about-50 rehearsal]: no background jobs, emails, GoApply tracking rows,
+    payments, tasks or notes since the write; Request Status stayed `Phase I Pending`.
+    No email workflow names Scored.
+  - **Chairs Yes / Chairs No** [VERIFIED via the Production workflow definitions]:
+    the background workflows `WMKF_Research Phase II Invite` and
+    `WMKF_Research Phase II Not Invited Draft Email` run on a Phase I status change and
+    act when all hold: grant program Research; Phase I status `In` (Invited,
+    Recommended Invite) or (Not Invited, Recommended Do Not Invite) respectively;
+    `wmkf_phaseidecisionsent` empty; `wmkf_type` not Special Projects,
+    Discretionary, Miscellaneous, Special Grants, Office Visit or Site Visit;
+    `wmkf_request_type` 100000001. Each then creates a **draft** invite or decline
+    email (no send step) and stamps `wmkf_phaseidecisionsent` with the current time.
+    The business rule `WMKF_Set Request Status Program Phase I` relabels Request
+    Status for both Chairs values. No active cloud flow mentions a Phase I status
+    field or value (0 of 29).
+  - **Meaning (owner, 2026-12-07):** the final close's Chairs write leaves a draft
+    on each Research proposal; Sarah sends it when she sets the final Invited or
+    Not Invited by hand (already agreed). Her change creates no second draft,
+    because the decision-sent date is already stamped. Expected behaviour.
+  - **Edge cases:** the app writes each Chairs value once (one outcome per
+    proposal in the close log; Chairs rows leave the meeting). A mistaken close is
+    reversed by hand in Dynamics (Q9 default): the reverser also deletes the wrong
+    draft, since no new one is created. A rehearsal on a test clone creates a
+    draft (to test people, never sent) only the first time; re-rehearsing the same
+    clone shows no draft, so use a fresh clone to see the draft step.
+  - **Not covered:** code-based plug-ins (not readable this way) and the drafts'
+    recipients. The sandbox lacks this behaviour (two sandbox test requests created
+    no emails; `docs/atlas/postgres-j27-integrity-jobs.md`, last section).
 - **Q11. Sandbox probe (owner OK needed).** Section 4's probe is a sandbox write.
 
 ## 4. Decision 3: reason with Chairs No
@@ -203,7 +227,7 @@ then restored to Scored with no reason or notes, and that was read back too. Lim
   (682090007) and the other Production-added reasons are refused there ("outside the
   valid range"). So Other with Chairs No is untested, and sandbox rehearsal cannot use
   the Production reasons.
-- Production may have flows or rules the sandbox lacks (Q10).
+- Production has request workflows the sandbox lacks: the Chairs value creates a draft email there (Q10).
 
 The fallback below is kept only in case Production behaves differently.
 
@@ -442,10 +466,10 @@ in `tests/integration/triage-close.pg.test.js` (migrations 114–116, 121 and tw
 unless `TEST_REQUEST_LEDGER_TEST_URL` names a loopback database).
 
 Release: migration 122 must be applied to Production before the merge (as with 121); it was applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`.
-The about-50 close writes Scored on real requests, and whether Scored triggers anything
-outside the app is Q10, still open with Connor. The owner merged without its answer
-(2026-12-07); run the about-50 close as a rehearsal on test requests and watch for
-downstream effects before using it on real proposals.
+The about-50 close writes Scored on real requests. The owner merged before Q10 was
+answered (2026-12-07). The about-50 close was then rehearsed on test request 1004070
+the same day ("1 marked Scored, 0 skipped, 0 failed"), and a Production read found no
+downstream effects (Q10, section 3).
 
 ## 8. Codex plan review (Session 716): build requirements
 

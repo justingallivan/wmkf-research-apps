@@ -74,5 +74,9 @@ persisted both values. The request-linked background jobs completed and
 each request had zero email records after a 68-second observation. This
 test covered Dataverse in the sandbox. The Preview dropdown, screen
 dispatch, and Production workflow behavior require separate verification.
+**[VERIFIED 2026-12-07 via the Production workflow definitions]** Production
+differs: its invite and not-invited draft workflows also act on `Recommended Invite`
+and `Recommended Do Not Invite`, creating a draft email (never sent) and stamping
+`wmkf_phaseidecisionsent` (`docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md`, Q10).
 Production admission and treatment of historical direct-triage No values
 require separate review. Real provider use requires explicit authorization.

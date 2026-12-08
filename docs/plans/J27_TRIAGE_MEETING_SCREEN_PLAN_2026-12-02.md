@@ -246,7 +246,7 @@ reasons for proposals 26–50 are stored.
 
 **Build plan (draft, Session 716, 2026-12-07; not built):**
 `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md`. Owner questions are settled
-except Q10; contract-reconcile and a Codex plan review are folded in.
+(Q10 answered 2026-12-07: the Chairs value creates a draft email that Sarah sends); contract-reconcile and a Codex plan review are folded in.
 
 **Open question for 2b: who records Scored, and what a PD sees** (owner,
 2026-12-06, parked to this build; answered by decision 2 above). Today a PD's Initial Assessment shows their
