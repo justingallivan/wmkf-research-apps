@@ -8,7 +8,8 @@ import { scheduleJ27IntegrityScreen } from '../../lib/services/workbench/j27-int
 jest.mock('workflow/api', () => ({ start: jest.fn() }));
 jest.mock('../../lib/services/workbench/j27-integrity-workflow', () => ({ j27IntegrityWorkflow: jest.fn() }));
 import {
-  claimJ27IntegrityScreen, confirmJ27IntegritySchedule, expireJ27IntegrityClaim, reserveJ27IntegrityScreen,
+  claimJ27IntegrityScreen, confirmJ27IntegritySchedule, expireJ27IntegrityClaim, releaseJ27IntegrityReservation,
+  reserveJ27IntegrityScreen,
 } from '../../lib/services/workbench/j27-integrity-jobs';
 
 let mockClient;
@@ -90,13 +91,15 @@ if (!url && process.env.TEST_REQUEST_LEDGER_REQUIRE === '1') throw new Error('Mi
   });
 
   test.each(['confirmed_queued', 'running', 'failed'])('reservation respects concurrent transition to %s', async outcome => {
-    if (outcome === 'running') {
+    if (outcome === 'running' || outcome === 'failed') {
       expect(await confirmJ27IntegritySchedule(old)).toBe(true);
       await first.query('UPDATE j27_integrity_jobs SET available_at = NOW()');
     }
+    if (outcome === 'failed') expect(await claimJ27IntegrityScreen(target, requestId, old.version)).toBeTruthy();
     const observed = await race(async () => {
       if (outcome === 'failed') {
-        await first.query("UPDATE j27_integrity_jobs SET available_at = NOW() - INTERVAL '2 minutes'");
+        // A claimed job whose lease lapsed may have paid a provider: it stays for staff.
+        await first.query("UPDATE j27_integrity_jobs SET lease_until = NOW() - INTERVAL '1 second'");
         await expireJ27IntegrityClaim(target, requestId, old.version);
       } else if (outcome === 'running') {
         expect(await claimJ27IntegrityScreen(target, requestId, old.version)).toBeTruthy();
@@ -110,13 +113,42 @@ if (!url && process.env.TEST_REQUEST_LEDGER_REQUIRE === '1') throw new Error('Mi
       failure_code: outcome === 'failed' ? 'screen_completion_unconfirmed' : null });
   });
 
-  test('a later Yes with a new ETag preserves an unconfirmed failure without starting a workflow', async () => {
+  test('the per-request editor leaves a timed-out job failed and starts no workflow', async () => {
     await first.query("UPDATE j27_integrity_jobs SET available_at = NOW() - INTERVAL '2 minutes'");
     await expireJ27IntegrityClaim(target, requestId, old.version);
     expect(await scheduleJ27IntegrityScreen(next)).toBe('existing');
     expect(start).not.toHaveBeenCalled();
     const { rows } = await first.query('SELECT state, expected_version, failure_code FROM j27_integrity_jobs');
-    expect(rows).toEqual([{ state: 'failed', expected_version: 'old', failure_code: 'screen_completion_unconfirmed' }]);
+    expect(rows).toEqual([{ state: 'failed', expected_version: 'old', failure_code: 'screen_never_claimed' }]);
+  });
+
+  test('a job that timed out before any claim is retried by the final close; a claimed one is not', async () => {
+    expect(await confirmJ27IntegritySchedule(old)).toBe(true);
+    await first.query("UPDATE j27_integrity_jobs SET available_at = NOW() - INTERVAL '2 minutes'");
+    await expireJ27IntegrityClaim(target, requestId, old.version);
+    expect(await reserveJ27IntegrityScreen(next)).toEqual({ outcome: 'recovered', version: 'new' });
+    const { rows } = await first.query('SELECT state, expected_version, actor_profile_id, confirmed_at, failure_code FROM j27_integrity_jobs');
+    expect(rows).toEqual([{ state: 'queued', expected_version: 'new', actor_profile_id: 2, confirmed_at: null, failure_code: null }]);
+    // A stale workflow of the old version can neither confirm nor expire the retried job.
+    expect(await confirmJ27IntegritySchedule(old)).toBe(false);
+    await expireJ27IntegrityClaim(target, requestId, old.version);
+    expect((await first.query('SELECT state FROM j27_integrity_jobs')).rows).toEqual([{ state: 'queued' }]);
+
+    expect(await confirmJ27IntegritySchedule(next)).toBe(true);
+    await first.query('UPDATE j27_integrity_jobs SET available_at = NOW()');
+    expect(await claimJ27IntegrityScreen(target, requestId, next.version)).toBeTruthy();
+    await first.query("UPDATE j27_integrity_jobs SET lease_until = NOW() - INTERVAL '1 second'");
+    await expireJ27IntegrityClaim(target, requestId, next.version);
+    expect(await reserveJ27IntegrityScreen(old)).toEqual({ outcome: 'failed', version: null });
+  });
+
+  test('a clean abort releases only its own unconfirmed reservation', async () => {
+    expect(await releaseJ27IntegrityReservation(next)).toBe(false);
+    expect(await confirmJ27IntegritySchedule(old)).toBe(true);
+    expect(await releaseJ27IntegrityReservation(old)).toBe(false);
+    await first.query('UPDATE j27_integrity_jobs SET confirmed_at = NULL');
+    expect(await releaseJ27IntegrityReservation(old)).toBe(true);
+    expect((await first.query('SELECT count(*)::int AS n FROM j27_integrity_jobs')).rows).toEqual([{ n: 0 }]);
   });
 
   test.each(['skipped', 'completed'])('preserves a %s job', async state => {

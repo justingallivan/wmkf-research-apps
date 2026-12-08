@@ -80,6 +80,16 @@ does not create a findings alert. Inconclusive news remains visible as
 incomplete, and Retraction Watch can independently contribute a flag.
 PubPeer remains manual. The automation does not send emails.
 
+On branch `claude/triage-final-close` (slice 2b item 4, not on `main`), the
+final close is a second writer. A queued job that times out before any claim
+gets `failure_code = 'screen_never_claimed'` (no provider was called), while a
+lapsed claim keeps `screen_completion_unconfirmed`. `reserveJ27IntegrityScreen`
+recovers a never-claimed failure as well as an unconfirmed queued attempt
+(owner, 2026-12-07); the per-request editor's queue does not.
+`releaseJ27IntegrityReservation` deletes only the exact unconfirmed queued
+attempt, after a close stops before writing. `isJ27IntegrityScreenable` is the
+worker's eligibility rule, shared with the close's preflight.
+
 The table stores one bounded job row per target and request, with no person
 or evidence data in the job itself. Screening data remains in
 `integrity_screenings`. `integrity_screenings` has no target column, so the

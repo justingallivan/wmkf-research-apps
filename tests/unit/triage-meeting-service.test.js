@@ -13,6 +13,11 @@ import {
   CLOSE_BATCH_SIZE, CLOSE_BUDGET_MS, getMeetingVersion, closeKey, closeTarget, deriveBand, getMeetingState, isLivingRow, moveProposal, resumeClose, startClose, takeOverMeeting,
 } from '../../lib/services/workbench/triage-meeting-service';
 import { SCORING_STATUS, CHAIRS_RECOMMENDATION_STATUS } from '../../shared/config/j27Scoring';
+import { j27IntegrityTarget, j27IntegritySimulationRequestIds } from '../../lib/utils/j27-integrity-readiness';
+import {
+  confirmJ27IntegritySchedule, isJ27IntegrityScreenable, releaseJ27IntegrityReservation, reserveJ27IntegrityScreen,
+} from '../../lib/services/workbench/j27-integrity-jobs';
+import { startJ27IntegrityWorkflow } from '../../lib/services/workbench/j27-integrity-dispatch';
 import { OTHER_TRIAGE_REASON } from '../../shared/config/triageReasons';
 
 let mockActiveClients = 0;
@@ -57,6 +62,18 @@ jest.mock('../../lib/services/workbench/dashboard-service', () => ({
 }));
 jest.mock('../../lib/services/workbench/phase-admission', () => ({ loadPhaseAdmission: mockHttp(), resolvePhaseAdmission: mockHttp() }));
 jest.mock('../../lib/services/workbench/not-scored-reason-service', () => ({ getReasonMetadata: mockHttp() }));
+jest.mock('../../lib/utils/j27-integrity-readiness', () => ({
+  ...jest.requireActual('../../lib/utils/j27-integrity-readiness'),
+  j27IntegrityTarget: jest.fn(),
+  j27IntegritySimulationRequestIds: jest.fn(),
+}));
+jest.mock('../../lib/services/workbench/j27-integrity-jobs', () => ({
+  reserveJ27IntegrityScreen: jest.fn(),
+  releaseJ27IntegrityReservation: jest.fn(),
+  confirmJ27IntegritySchedule: jest.fn(),
+  isJ27IntegrityScreenable: jest.fn(),
+}));
+jest.mock('../../lib/services/workbench/j27-integrity-dispatch', () => ({ startJ27IntegrityWorkflow: jest.fn() }));
 jest.mock('../../lib/services/workbench/triage-recommendation-service', () => ({
   listLeadRecommendations: jest.fn(),
   targetHost: () => 'org.crm.dynamics.com',
@@ -145,7 +162,7 @@ function closeModel(q, p) {
     if (db.failAfterWrite === p[1]) { db.failAfterWrite = null; throw new Error('connection reset'); }
     const it = db.items.get(`${p[0]}|${p[1]}`);
     if (it?.attempts !== p[4] || it.state !== 'attempting') return { rows: [] };
-    Object.assign(it, { state: 'confirmed', message: p[2], written_status: p[3], settled_at: Date.now() });
+    Object.assign(it, { state: 'confirmed', message: p[2], written_status: p[3], screen_outcome: p[5] ?? null, screen_version: p[6] ?? null, settled_at: Date.now() });
     return { rows: [it] };
   }
   if (q.startsWith('INSERT INTO triage_moves') && q.includes("'close-confirmed'")) {
@@ -469,7 +486,7 @@ describe('the manifest close (slice 2b)', () => {
       await expect(start({ confirmed })).rejects.toMatchObject({ httpStatus: 409, message: expect.stringMatching(/changed since you opened Close/) });
     }
     await expect(start({ confirmed: [below(live[0]), { ...below(live[0]), requestId: ` ${id(1).toUpperCase()} ` }] })).rejects.toMatchObject({ httpStatus: 400 });
-    await expect(start({ kind: 'final', confirmed: [] })).rejects.toMatchObject({ httpStatus: 400 });
+    await expect(start({ kind: 'second-final', confirmed: [] })).rejects.toMatchObject({ httpStatus: 400 });
     await expect(start({ scope: undefined, confirmed: [] })).rejects.toMatchObject({ httpStatus: 400 });
     expect(db.runs.size).toBe(0);
     expect(updateById).not.toHaveBeenCalled();
@@ -795,6 +812,206 @@ describe('the manifest close (slice 2b)', () => {
       const out = await start({ confirmed: [below(live[0])] });
       expect(out.outcomes).toEqual([expect.objectContaining({ result: 'skipped', message: expect.stringMatching(/real close does not mark it/) })]);
       expect(updateById).not.toHaveBeenCalled();
+    });
+  });
+  describe('the final close (slice 2b item 4)', () => {
+    const YES = CHAIRS_RECOMMENDATION_STATUS.yes;
+    const NO = CHAIRS_RECOMMENDATION_STATUS.no;
+    const scored = (n, extra = {}) => request(n, { wmkf_phaseistatus: SCORING_STATUS.yes, ...extra });
+    const finalStart = (args) => start({ kind: 'final', profileId: 42, ...args });
+    const calls = [];
+    beforeEach(() => {
+      calls.length = 0;
+      j27IntegrityTarget.mockReturnValue(HOST);
+      j27IntegritySimulationRequestIds.mockReturnValue([]);
+      isJ27IntegrityScreenable.mockResolvedValue(true);
+      reserveJ27IntegrityScreen.mockImplementation(async ({ requestId, version }) => { calls.push(['reserve', requestId, version]); return { outcome: 'reserved', version }; });
+      startJ27IntegrityWorkflow.mockImplementation(async ({ requestId }) => { calls.push(['start', requestId]); return true; });
+      confirmJ27IntegritySchedule.mockImplementation(async ({ requestId }) => { calls.push(['confirm', requestId]); return true; });
+      releaseJ27IntegrityReservation.mockImplementation(async ({ requestId }) => { calls.push(['release', requestId]); return true; });
+    });
+    const tracePatches = () => {
+      const base = updateById.getMockImplementation();
+      updateById.mockImplementation(async (rid, patch, opts) => { calls.push(['patch', rid]); return base(rid, patch, opts); });
+    };
+
+    test('closeTarget: Scored Above → Recommended Invite, Scored Below → Recommended Do Not Invite, never-Scored Below → Not Scored', () => {
+      expect(closeTarget('final', 'above', SCORING_STATUS.yes)).toBe('chairs-yes');
+      expect(closeTarget('final', 'below', SCORING_STATUS.yes)).toBe('chairs-no');
+      expect(closeTarget('final', 'below', null)).toBe('not-scored');
+      expect(closeTarget('final', 'below', 100000000)).toBe('not-scored');
+      expect(closeTarget('final', 'above', null)).toBeNull();
+      expect(closeTarget('final', 'bubble', SCORING_STATUS.yes)).toBeNull();
+    });
+
+    test('refused while anything in scope is undecided, naming each proposal and why', async () => {
+      db.placements = [{ request_id: id(3), band: 'bubble', reason: null, notes: null, placed_at: '2026-12-02T00:00:00Z' }];
+      setup([scored(1), request(2), scored(3), scored(4)], { [id(1)]: save, [id(2)]: save, [id(3)]: save });
+      const err = await finalStart({ confirmed: [] }).catch((e) => e);
+      expect(err).toMatchObject({ httpStatus: 409 });
+      expect(err.message).toMatch(/1002 is Above the line but not Scored \(close as the about-50 meeting first\)/);
+      expect(err.message).toMatch(/1003 is in the Bubble/);
+      expect(err.message).toMatch(/1004 has no lead Program Director recommendation/);
+      expect(db.runs.size).toBe(0);
+      expect(reserveJ27IntegrityScreen).not.toHaveBeenCalled();
+    });
+
+    test('refused with screening off when a Recommended Invite is planned; allowed when none is', async () => {
+      j27IntegrityTarget.mockReturnValue(null);
+      setup([scored(1), request(2)], { [id(1)]: save, [id(2)]: triage() });
+      const yesKey = { requestId: id(1), key: keyOf(live[0], { band: 'above' }) };
+      await expect(finalStart({ confirmed: [yesKey, below(live[1])] }))
+        .rejects.toMatchObject({ httpStatus: 409, message: expect.stringMatching(/integrity screening is off/) });
+      expect(db.runs.size).toBe(0);
+      setup([request(2)], { [id(2)]: triage() });
+      await expect(finalStart({ confirmed: [below(live[0])] })).resolves.toMatchObject({ finished: true });
+    });
+
+    test('refused when a planned Recommended Invite cannot be screened, and in simulation unless it is the first designated id', async () => {
+      isJ27IntegrityScreenable.mockResolvedValue(false);
+      setup([scored(1)], { [id(1)]: save });
+      const yesKey = { requestId: id(1), key: keyOf(live[0], { band: 'above' }) };
+      await expect(finalStart({ confirmed: [yesKey] }))
+        .rejects.toMatchObject({ message: expect.stringMatching(/1001 cannot get an integrity screen here/) });
+      isJ27IntegrityScreenable.mockResolvedValue(true);
+      j27IntegritySimulationRequestIds.mockReturnValue([id(9), id(1)]);
+      await expect(finalStart({ confirmed: [yesKey] }))
+        .rejects.toMatchObject({ message: expect.stringMatching(/1001 cannot get an integrity screen here/) });
+      expect(db.runs.size).toBe(0);
+    });
+
+    test('a staff profile is required to start or resume it', async () => {
+      setup([scored(1)], { [id(1)]: save });
+      await expect(start({ kind: 'final', confirmed: [] })).rejects.toMatchObject({ httpStatus: 403 });
+    });
+
+    test('writes each target in order: reserve → start → PATCH → confirm for Recommended Invite; read-back for Do Not Invite', async () => {
+      setup([scored(1), scored(2), request(3)], { [id(1)]: save, [id(2)]: triage(), [id(3)]: triage() });
+      tracePatches();
+      const out = await finalStart({ confirmed: [
+        { requestId: id(1), key: keyOf(live[0], { band: 'above' }) },
+        { requestId: id(2), key: keyOf(live[1], { band: 'below', reason: REASON }) },
+        below(live[2]),
+      ] });
+      expect(out).toMatchObject({ kind: 'final', finished: true, undecided: [] });
+      expect(writes()).toEqual([
+        [id(1), { wmkf_phaseistatus: YES }],
+        [id(2), { wmkf_phaseistatus: NO, wmkf_declinereason: REASON }],
+        [id(3), { wmkf_phaseistatus: SCORING_STATUS.no, wmkf_declinereason: REASON }],
+      ]);
+      expect(calls.filter(([, rid]) => rid === id(1))).toEqual([
+        ['reserve', id(1), 'W/"1"'], ['start', id(1)], ['patch', id(1)], ['confirm', id(1)],
+      ]);
+      expect(reserveJ27IntegrityScreen).toHaveBeenCalledWith({ target: HOST, requestId: id(1), profileId: 42, version: 'W/"1"' });
+      expect(out.outcomes.map((o) => [o.requestId, o.target, o.result, o.screen])).toEqual([
+        [id(1), 'chairs-yes', 'confirmed', 'scheduled'], [id(2), 'chairs-no', 'confirmed', null], [id(3), 'not-scored', 'confirmed', null],
+      ]);
+      expect(items(out.runId).map((i) => i.written_status)).toEqual([YES, NO, SCORING_STATUS.no]);
+      // Only Not Scored deletes its placement; Recommended Invite pins Above.
+      expect(queriesLike('DELETE FROM triage_placements').map(([, p]) => p[1])).toEqual([id(3)]);
+      expect(releaseJ27IntegrityReservation).not.toHaveBeenCalled();
+    });
+
+    test('a compatible existing screen is accepted without starting another', async () => {
+      reserveJ27IntegrityScreen.mockResolvedValue({ outcome: 'completed', version: null });
+      setup([scored(1)], { [id(1)]: save });
+      const out = await finalStart({ confirmed: [{ requestId: id(1), key: keyOf(live[0], { band: 'above' }) }] });
+      expect(writes()).toEqual([[id(1), { wmkf_phaseistatus: YES }]]);
+      expect(startJ27IntegrityWorkflow).not.toHaveBeenCalled();
+      expect(confirmJ27IntegritySchedule).not.toHaveBeenCalled();
+      expect(out.outcomes[0]).toMatchObject({ result: 'confirmed', screen: 'existing' });
+    });
+
+    test.each([['failed', /An earlier integrity screen for this request failed/], ['skipped', /was skipped/], ['unknown', /unknown state/]])(
+      'an earlier %s screen blocks the write, for staff', async (state, message) => {
+        reserveJ27IntegrityScreen.mockResolvedValue({ outcome: state, version: null });
+        setup([scored(1)], { [id(1)]: save });
+        const out = await finalStart({ confirmed: [{ requestId: id(1), key: keyOf(live[0], { band: 'above' }) }] });
+        expect(updateById).not.toHaveBeenCalled();
+        expect(out.outcomes[0]).toMatchObject({ result: 'failed', message: expect.stringMatching(message) });
+      },
+    );
+
+    test('a workflow that cannot start releases its reservation and writes nothing', async () => {
+      startJ27IntegrityWorkflow.mockResolvedValue(false);
+      setup([scored(1)], { [id(1)]: save });
+      const out = await finalStart({ confirmed: [{ requestId: id(1), key: keyOf(live[0], { band: 'above' }) }] });
+      expect(updateById).not.toHaveBeenCalled();
+      expect(releaseJ27IntegrityReservation).toHaveBeenCalledWith({ target: HOST, requestId: id(1), version: 'W/"1"' });
+      expect(out.outcomes[0]).toMatchObject({ result: 'failed', message: expect.stringMatching(/could not be started/) });
+    });
+
+    test('a refused PATCH (412) releases the reservation; a take-over before the PATCH does too', async () => {
+      setup([scored(1)], { [id(1)]: save });
+      updateById.mockRejectedValueOnce(Object.assign(new Error('changed'), { status: 412 }));
+      const out = await finalStart({ confirmed: [{ requestId: id(1), key: keyOf(live[0], { band: 'above' }) }] });
+      expect(out.outcomes[0]).toMatchObject({ result: 'failed' });
+      expect(releaseJ27IntegrityReservation).toHaveBeenCalledTimes(1);
+
+      releaseJ27IntegrityReservation.mockClear();
+      setup([scored(2)], { [id(2)]: save });
+      // The driver changes while the screen starts: the lease refresh refuses.
+      startJ27IntegrityWorkflow.mockImplementation(async () => { db.driver = OTHER_USER; return true; });
+      const taken = await finalStart({ confirmed: [{ requestId: id(2), key: keyOf(live[0], { band: 'above' }) }] });
+      expect(taken.stopped).toMatch(/took over/);
+      expect(updateById).toHaveBeenCalledTimes(1);
+      expect(releaseJ27IntegrityReservation).toHaveBeenCalledWith({ target: HOST, requestId: id(2), version: 'W/"2"' });
+    });
+
+    test('a written Recommended Invite whose screen confirmation fails is recorded, not hidden', async () => {
+      confirmJ27IntegritySchedule.mockResolvedValue(false);
+      setup([scored(1)], { [id(1)]: save });
+      const out = await finalStart({ confirmed: [{ requestId: id(1), key: keyOf(live[0], { band: 'above' }) }] });
+      expect(out).toMatchObject({ finished: true });
+      expect(out.outcomes[0]).toMatchObject({ result: 'confirmed', screen: 'unconfirmed', message: expect.stringMatching(/could not be confirmed/) });
+    });
+
+    test('a Recommended Do Not Invite whose reason Dynamics cleared is a named failure', async () => {
+      setup([scored(2)], { [id(2)]: triage() });
+      updateById.mockImplementation(async (rid, patch) => { Object.assign(live[0], patch, { wmkf_declinereason: null }); });
+      const out = await finalStart({ confirmed: [{ requestId: id(2), key: keyOf(live[0], { band: 'below', reason: REASON }) }] });
+      expect(out.outcomes[0]).toMatchObject({ result: 'failed', message: expect.stringMatching(/did not keep its reason/) });
+      expect(items(out.runId)[0].written_status).toBe(NO);
+    });
+
+    test('a recorded Chairs recommendation is never overwritten', async () => {
+      setup([scored(1), scored(2)], { [id(1)]: save, [id(2)]: triage() });
+      const confirmed = [{ requestId: id(1), key: keyOf(live[0], { band: 'above' }) }, { requestId: id(2), key: keyOf(live[1], { band: 'below', reason: REASON }) }];
+      // Set in Dynamics after the close was confirmed, the other way round.
+      getById.mockImplementation(async (rid) => ({ ...live.find((r) => r.akoya_requestid === rid), wmkf_phaseistatus: rid === id(1) ? NO : YES }));
+      const out = await finalStart({ confirmed });
+      expect(updateById).not.toHaveBeenCalled();
+      expect(reserveJ27IntegrityScreen).not.toHaveBeenCalled();
+      expect(out.outcomes.map((o) => [o.result, o.message])).toEqual([
+        ['skipped', 'Already Recommended Do Not Invite; left unchanged.'], ['skipped', 'Already Recommended Invite; left unchanged.'],
+      ]);
+    });
+
+    test('recovering a Recommended Invite that already landed re-dispatches the screen with the current version, without a PATCH', async () => {
+      setup([scored(1)], { [id(1)]: save });
+      // The first delivery loses its Dataverse write response: the PATCH landed.
+      updateById.mockImplementationOnce(async (rid, patch) => {
+        Object.assign(live[0], patch, { _etag: 'W/"1b"' });
+        throw Object.assign(new Error('socket hang up'), { status: undefined });
+      });
+      const first = await finalStart({ confirmed: [{ requestId: id(1), key: keyOf(scored(1), { band: 'above' }) }] });
+      expect(first.uncertain).toBe(id(1));
+      expect(releaseJ27IntegrityReservation).not.toHaveBeenCalled();
+      items(first.runId)[0].attempt_at -= LEASE_MS + 1000;
+      calls.length = 0;
+      const out = await resumeClose({ cycleCode: 'J27', runId: first.runId, actor: DRIVER, actorName: 'Driver', profileId: 42 });
+      expect(updateById).toHaveBeenCalledTimes(1);
+      expect(calls).toEqual([['reserve', id(1), 'W/"1b"'], ['start', id(1)], ['confirm', id(1)]]);
+      expect(out.outcomes[0]).toMatchObject({ result: 'confirmed', screen: 'scheduled', message: expect.stringMatching(/Already Recommended Invite \(an earlier attempt/) });
+    });
+
+    test('a finished final close names proposals that joined after it started as undecided', async () => {
+      setup([request(2)], { [id(2)]: triage(), [id(7)]: save });
+      const late = request(7);
+      let reads = 0;
+      selectTriageMeetingRecords.mockImplementation(async () => { reads += 1; return [...live, ...(reads > 1 ? [late] : [])].map((r) => ({ ...r })); });
+      const out = await finalStart({ confirmed: [below(live[0])] });
+      expect(out).toMatchObject({ finished: true, undecided: [{ requestId: id(7), requestNumber: '1007' }] });
     });
   });
 });

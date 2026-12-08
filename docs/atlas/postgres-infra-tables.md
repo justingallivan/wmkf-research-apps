@@ -1354,6 +1354,13 @@ conflict (409). Start compares the locked open run to the required `replacesRunI
 Finishing takes the surviving requests' locks in ascending key order, checks the driver, locks the run and checks for unsettled items. It reads the committed lead recommendations, inserts missing in-scope placements and sets the finish time in the same transaction. A superseded finalizer stops. Concurrent finishers report the committed result. On this branch, `resumeClose` reads it by run, host and cycle (409 unknown, no
 manifest or superseded); `getMeetingState` reads the latest unfinished manifest run per scope (`openRuns`) so the
 screen can offer Resume.
+**Migration 123** (slice 2b item 4, the final close; built on branch `claude/triage-final-close`, not on `main`,
+not applied anywhere): widens the `kind` CHECK to `ordinary` | `about-50` | `final`. The final close needs the
+driver's app profile (403 without it) and is refused (409) while any proposal in its scope is in the Bubble, has no
+lead PD recommendation, or is Above the line but not Scored, or when a planned Recommended Invite cannot get an
+integrity screen (screening off, or the worker's eligibility rule refuses it). A finished final close returns
+`undecided`: the proposals in its scope still in the meeting (owner, 2026-12-07). #715/#717 code refuses to resume
+a `final` run.
 
 ### `triage_close_items` (migration 122; Session 716; merged to `main` 2026-12-07 (#715, `61425e03e`), Vercel deploy succeeded; migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`)
 
@@ -1369,5 +1376,18 @@ Above the line in its scope has no lead PD recommendation); superseding an older
 items `skipped` with their move log rows in the same statement. Any attempting item requires Resume first. `closeItem` acquires a pending item or takes over a lapsed attempt by incrementing `attempts` and setting `attempt_at`. Immediately before PATCH, the service checks the driver and refreshes the lease for the same open run and attempt number. If the check or refresh fails, the batch stops before dispatch. The same transaction resets a still-owned first attempt to `pending` and clears `attempt_at`. A recovered attempt stays `attempting` for Resume. Dataverse calls run outside Postgres transactions. A settlement matching the attempt records the outcome and move together. Losing ownership stops the batch before the next item.
 
 After an ambiguous PATCH (including 408, transport errors and 5xx), the item stays attempting. Resume checks the target status, reason and Other notes against Dataverse after lease expiry. On 412, an exact in-cycle, in-scope target match is skipped on a fresh attempt and confirmed on recovery. A failed re-read during recovery preserves uncertainty. On 429, a fresh attempt returns to pending and a recovering attempt retains its lease.
+
+**Migration 123** (branch `claude/triage-final-close`, not on `main`, not applied): `target` adds `chairs-yes`
+(Phase I status Recommended Invite, 707510005; Above, no reason) and `chairs-no` (Recommended Do Not Invite,
+707510006; Below, with a reason), by the replaced `triage_close_items_check`. New `screen_outcome` (`scheduled` |
+`existing` | `unconfirmed` | `not-started`, Recommended Invite only, by CHECK) and `screen_version` (the
+`j27_integrity_jobs.expected_version` it reserved). For Recommended Invite, `closeItem` reserves the screen job
+(`reserveJ27IntegrityScreen`) and starts its workflow after every other check, refreshes the lease, then PATCHes;
+a clean abort (take-over, 412, 429, other 4xx, failed start) deletes its own unconfirmed reservation; a job already
+queued and confirmed, running or completed is accepted as `existing`; failed, skipped or unknown blocks the write
+(item failed, for staff). After the PATCH the job is confirmed; a failed confirmation is recorded as `unconfirmed`.
+Recovering a write that already landed re-dispatches the screen with the request's current ETag (no PATCH).
+Recommended Do Not Invite is read back; a cleared reason settles the item `failed` with the written status.
+Not Scored deletes the placement; Scored and Recommended Invite keep Above; Recommended Do Not Invite keeps Below.
 
 **Readers:** `processRun` reads unsettled items in position order, stopping at a live attempt. Each call handles up to 20 items with a 25-second soft budget checked after the first item. `readRunOutcomes` supplies the settled items and remaining count. The stored proposal number identifies uncertain writes after reload. A run's items are its permanent record.

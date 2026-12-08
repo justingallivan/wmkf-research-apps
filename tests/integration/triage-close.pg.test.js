@@ -40,8 +40,26 @@ jest.mock('@vercel/postgres', () => ({
       };
     },
   },
-  sql: { query: (text, values) => mockPool.query(text, values) },
+  // Callable as a tagged template too (j27-integrity-jobs), and with .query (the close).
+  sql: Object.assign(
+    (strings, ...values) => mockPool.query(strings.reduce((text, part, i) => text + (i ? '$' + i : '') + part, ''), values),
+    { query: (text, values) => mockPool.query(text, values) },
+  ),
 }));
+jest.mock('../../lib/services/workbench/j27-integrity-simulation', () => ({ getJ27IntegritySimulationSql: () => null }));
+jest.mock('../../lib/utils/j27-integrity-readiness', () => ({
+  ...jest.requireActual('../../lib/utils/j27-integrity-readiness'),
+  j27IntegrityTarget: () => 'org.crm.dynamics.com',
+  j27IntegritySimulationRequestIds: () => [],
+}));
+// Real reservation, confirmation and release (migration 096); the eligibility
+// rule and the workflow start are faked.
+jest.mock('../../lib/services/workbench/j27-integrity-jobs', () => ({
+  ...jest.requireActual('../../lib/services/workbench/j27-integrity-jobs'),
+  isJ27IntegrityScreenable: jest.fn(async () => true),
+}));
+const mockStartWorkflow = jest.fn(async () => true);
+jest.mock('../../lib/services/workbench/j27-integrity-dispatch', () => ({ startJ27IntegrityWorkflow: (...args) => mockStartWorkflow(...args) }));
 const mockGet = jest.fn();
 const mockPatch = jest.fn();
 const mockSelect = jest.fn();
@@ -112,9 +130,14 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
     await admin.query(`CREATE SCHEMA "${schema}"`);
     mockPool = new pg.Pool({ connectionString: url, application_name: schema, options: `-c search_path=${schema}` });
     for (const name of ['114_triage_recommendations.sql', '115_triage_recommendations_target.sql', '116_triage_meeting.sql',
-      '121_triage_close_runs.sql', '122_triage_close_items.sql', '122_triage_close_items.sql']) {
-      await mockPool.query(migration(name)); // 122 twice: safe to replay
+      '121_triage_close_runs.sql', '122_triage_close_items.sql', '122_triage_close_items.sql',
+      '123_triage_final_close.sql', '123_triage_final_close.sql']) {
+      await mockPool.query(migration(name)); // 122 and 123 twice: safe to replay
     }
+    // The integrity jobs table (096) and the two tables it references, minimally.
+    await mockPool.query('CREATE TABLE user_profiles (id integer PRIMARY KEY); INSERT INTO user_profiles VALUES (42)');
+    await mockPool.query('CREATE TABLE integrity_screenings (id integer PRIMARY KEY)');
+    await mockPool.query(migration('096_j27_integrity_jobs.sql'));
   });
   afterAll(async () => {
     await mockPool?.end();
@@ -125,7 +148,7 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
     jest.clearAllMocks();
     mockBeforeQuery = mockAfterQuery = undefined;
     resolvePhaseAdmission.mockReset().mockResolvedValue(true);
-    for (const t of ['triage_close_items', 'triage_close_runs', 'triage_moves', 'triage_placements', 'triage_meeting_driver', 'triage_recommendations']) {
+    for (const t of ['triage_close_items', 'triage_close_runs', 'triage_moves', 'triage_placements', 'triage_meeting_driver', 'triage_recommendations', 'j27_integrity_jobs']) {
       await mockPool.query(`DELETE FROM ${t}`);
     }
     await mockPool.query("INSERT INTO triage_meeting_driver (target_host, cycle_code, driver_systemuser_id, driver_name) VALUES ($1, 'J27', $2, 'Driver')", [HOST, DRIVER]);
@@ -162,6 +185,50 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
   });
   const items = async (runId) => (await mockPool.query(
     'SELECT request_id, state, attempts, target, written_status, message FROM triage_close_items WHERE run_id = $1 ORDER BY position', [runId])).rows;
+
+  test('final: Recommended Invite reserves and confirms a real screen job, Do Not Invite keeps Below, the run is final', async () => {
+    const scored = (n) => request(n, { wmkf_phaseistatus: 100000004 });
+    await setup([scored(1), scored(2), request(3)], { [id(1)]: 'save', [id(2)]: 'triage', [id(3)]: 'triage' });
+    await mockPool.query("INSERT INTO triage_placements (target_host, request_id, cycle_code, band, reason) VALUES ($1, $2, 'J27', 'below', $3)", [HOST, id(2), REASON]);
+    const state = await getMeetingState({ cycleCode: 'J27', actor: DRIVER });
+    expect(state.screeningOn).toBe(true);
+    const confirmed = state.rows.filter((r) => r.closeScope === 'real').map((r) => ({ requestId: r.requestId, key: r.closeKey }));
+    const out = await startClose({ cycleCode: 'J27', kind: 'final', scope: 'real', replacesRunId: null, confirmed, actor: DRIVER, actorName: 'Driver', profileId: 42 });
+    expect(out).toMatchObject({ kind: 'final', finished: true, undecided: [] });
+    expect((await mockPool.query(
+      'SELECT request_id, state, target, written_status, screen_outcome, screen_version FROM triage_close_items WHERE run_id = $1 ORDER BY position', [out.runId])).rows).toEqual([
+      { request_id: id(1), state: 'confirmed', target: 'chairs-yes', written_status: 707510005, screen_outcome: 'scheduled', screen_version: 'W/"1"' },
+      { request_id: id(2), state: 'confirmed', target: 'chairs-no', written_status: 707510006, screen_outcome: null, screen_version: null },
+      { request_id: id(3), state: 'confirmed', target: 'not-scored', written_status: 100000005, screen_outcome: null, screen_version: null },
+    ]);
+    expect(mockStartWorkflow).toHaveBeenCalledWith({ target: HOST, requestId: id(1), version: 'W/"1"' });
+    const job = (await mockPool.query('SELECT state, expected_version, actor_profile_id, confirmed_at FROM j27_integrity_jobs')).rows;
+    expect(job).toEqual([{ state: 'queued', expected_version: 'W/"1"', actor_profile_id: 42, confirmed_at: expect.any(Date) }]);
+    const placements = (await mockPool.query('SELECT request_id, band FROM triage_placements ORDER BY request_id')).rows;
+    expect(placements).toEqual([{ request_id: id(1), band: 'above' }, { request_id: id(2), band: 'below' }]);
+    expect((await mockPool.query('SELECT kind FROM triage_close_runs WHERE run_id = $1', [out.runId])).rows[0].kind).toBe('final');
+    // The widened CHECK still ties each target to its band and reason.
+    await expect(mockPool.query(
+      "INSERT INTO triage_close_items (run_id, request_id, position, band, target, close_key) VALUES ($1, $2, 9, 'below', 'chairs-yes', '0123456789abcdef')",
+      [out.runId, id(9)])).rejects.toThrow(/triage_close_items_check/);
+    await expect(mockPool.query(
+      "UPDATE triage_close_items SET screen_outcome = 'scheduled' WHERE run_id = $1 AND request_id = $2", [out.runId, id(2)]))
+      .rejects.toThrow(/screen_outcome_check/);
+  });
+
+  test('final: a take-over while the screen starts releases the reservation and writes nothing', async () => {
+    await setup([request(1, { wmkf_phaseistatus: 100000004 })], { [id(1)]: 'save' });
+    const state = await getMeetingState({ cycleCode: 'J27', actor: DRIVER });
+    mockStartWorkflow.mockImplementationOnce(async () => {
+      await mockPool.query("UPDATE triage_meeting_driver SET driver_systemuser_id = $1", [PD]);
+      return true;
+    });
+    const out = await startClose({ cycleCode: 'J27', kind: 'final', scope: 'real', replacesRunId: null,
+      confirmed: state.rows.map((r) => ({ requestId: r.requestId, key: r.closeKey })), actor: DRIVER, actorName: 'Driver', profileId: 42 });
+    expect(out.stopped).toMatch(/took over/);
+    expect(updateById).not.toHaveBeenCalled();
+    expect((await mockPool.query('SELECT count(*)::int AS n FROM j27_integrity_jobs')).rows[0].n).toBe(0);
+  });
 
   test('about-50: the manifest, Scored and Not Scored writes, placements, log rows and the finished run', async () => {
     await setup([request(1), request(2), request(3)], { [id(1)]: 'save', [id(2)]: 'triage', [id(3)]: 'save' });

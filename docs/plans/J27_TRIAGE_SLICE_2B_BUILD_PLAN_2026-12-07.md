@@ -21,7 +21,7 @@ related:
 **Status: being built.** Build order item 1 (close scope) is on `main` (#714) and in
 Production. Item 2 (the manifest close: ordinary and about-50) is merged to `main`
 (#715, `61425e03e`, 2026-12-07) and deployed (Vercel deploy succeeded; no Production close run yet); migration 122 was applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js` (section 8a).
-Item 3 is built on branch `claude/triage-integrity-real`, not on main. Items 4–6 are not built. Owner questions are settled (Q10 answered 2026-12-07; section 3); contract-reconcile and
+Item 3 is built on branch `claude/triage-integrity-real` (pull request #717, open), not on main. Item 4 is built on branch `claude/triage-final-close`, stacked on item 3, not on main (migration 123, not applied). Items 5–6 are not built. Owner questions are settled (Q10 answered 2026-12-07; section 3); contract-reconcile and
 a Codex plan review are folded in (section 8). Author: Claude (Session 716). Owner:
 Justin. Deadline: in Production before the first late meeting (triage meetings begin
 about 2027-01-06; decision 1 assumes both late meetings are done by end of January
@@ -407,7 +407,7 @@ additive only.
 3. Integrity for real requests: target helper, worker eligibility (real requests
    and Production Factory test requests), alerts, atomic reservation. **Built on branch
    `claude/triage-integrity-real`, not on main.**
-4. The final close, joining 2 and 3.
+4. The final close, joining 2 and 3. **Built on branch `claude/triage-final-close`, not on main** ("Final close build" below).
 5. Retire both Scored / Not Scored writers, add the PD line and the Chairs No reason
    save. These must not reach Production before the about-50 close.
 6. Rationale needed.
@@ -471,6 +471,42 @@ The about-50 close writes Scored on real requests. The owner merged before Q10 w
 answered (2026-12-07). The about-50 close was then rehearsed on test request 1004070
 the same day ("1 marked Scored, 0 skipped, 0 failed"), and a Production read found no
 downstream effects (Q10, section 3).
+
+### Final close build (Session 716; branch `claude/triage-final-close`, not on main)
+
+The final close writes Phase I status **Recommended Invite** (707510005; plan shorthand "Chairs Yes") and
+**Recommended Do Not Invite** (707510006; "Chairs No"). Migration 123 adds the `final` kind, the two targets and
+each item's screen outcome and job version.
+
+Owner decisions during the build (2026-12-07):
+- **A screen job that timed out before any worker claimed it may be retried.** A queued job that expires unclaimed
+  is marked `screen_never_claimed` (nothing was paid); the close's reservation recovers it. A job that was claimed
+  and then lapsed keeps `screen_completion_unconfirmed` and stays for staff.
+- **Proposals that join or change after the final close starts are named, not blocking.** The close finishes its
+  confirmed list and returns the proposals in its scope still undecided; the driver runs the final close again.
+
+Invariants (contract-reconcile, Mode B) and their tests (`tests/unit/triage-meeting-service.test.js` "the final
+close", `tests/unit/workbench-triage-meeting.test.js`, `tests/unit/workbench-triage-meeting-route.test.js`,
+`tests/integration/triage-close.pg.test.js`, `tests/integration/j27-integrity-reservation.pg.test.js`):
+
+| Invariant | Where | Verification |
+|---|---|---|
+| Every proposal in scope is decided before the final close starts | `planClose` (`final`); `planFinalRows` mirrors it | Bubble, no recommendation, never-Scored Above → 409 naming each; the button is disabled with the same reasons |
+| No Recommended Invite without a screen that can run | `finalScreenBlockers` at start; `closeItem` re-checks the target and `isJ27IntegrityScreenable` per item | screening off → 409; an unscreenable proposal → 409; Preview simulation admits only its first id |
+| Reserve and start come before the PATCH; confirm after | `closeItem` | call order reserve → start → PATCH → confirm; real job row queued and confirmed at the item's ETag |
+| A clean abort leaves no reservation behind | `unreserve` on take-over, busy, 412, 429, other 4xx; release on a failed start | take-over during the start (unit and real Postgres) → no PATCH, no job row |
+| A screen that may have been paid for is never restarted | `reserveJ27IntegrityScreen` returns failed / skipped / unknown | item failed, no PATCH; a claimed-then-lapsed job is not recovered |
+| A never-claimed timeout is retried, and a stale workflow cannot touch the retry | `expireJ27IntegrityClaim` code split; reservation recovery adopts the new version | real Postgres: recovered; old-version confirm and expiry are no-ops |
+| A written Recommended Invite always reports its screen | `confirm` stores `screen_outcome`; the panel flags `unconfirmed` / `not-started` | confirmation false → confirmed with `unconfirmed` and a message |
+| An ambiguous Recommended Invite write is recovered with a screen, never written twice | recovery: `sameTarget` → `reconcileScreen` with the current ETag | lost response → Resume: one PATCH total, reserve at the new ETag, start, confirm |
+| A cleared decline reason is a failure, not a success | read-back after Recommended Do Not Invite | reason cleared → failed with written status 707510006 |
+| A recorded Recommended Invite or Do Not Invite is never overwritten | skip before the expected-status check | the other value set after confirmation → skipped, no reservation, no PATCH |
+| Placements survive a reversal in Dynamics | `confirm`: only Not Scored deletes | Recommended Invite pins Above; Do Not Invite keeps Below |
+| Profile identity comes from the session | route passes `access.profileId`; the service refuses without one | a body `profileId` is ignored; missing → 403 |
+| Late arrivals are visible | `finishedResult` reads the meeting after finishing | a proposal added during the run is listed in `undecided` |
+
+Rollback: #715/#717 code refuses to resume a `final` run (its kind list lacks it). Migration 123 must be applied
+before this code deploys. CI now runs `triage-close.pg.test.js` in the Postgres job.
 
 ## 8. Codex plan review (Session 716): build requirements
 

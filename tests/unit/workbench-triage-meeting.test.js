@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import TriageMeeting, { bandOfDroppable, breakdown, dropMove, groupRows } from '../../shared/components/workbench/TriageMeeting';
+import TriageMeeting, { bandOfDroppable, breakdown, dropMove, groupRows, planCloseRows } from '../../shared/components/workbench/TriageMeeting';
 import { requestEnvelope } from '../../shared/utils/api-request';
 import { TRIAGE_RECOMMENDATION_REASONS } from '../../shared/config/triageRecommendationReasons';
 
@@ -579,5 +579,31 @@ describe('test requests', () => {
     render(<TriageMeeting cycleCode="J27" />);
     await screen.findByText('Proposal 2');
     expect(screen.queryByRole('button', { name: /test request/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('planCloseRows: the final close', () => {
+  const row = (n, extra) => ({ requestId: `r${n}`, requestNumber: `100${n}`, closeKey: `k${n}`, closeScope: 'real',
+    band: 'above', scored: true, noRecommendation: false, reason: null, ...extra });
+  test('groups Recommended Invite, Recommended Do Not Invite and Not Scored, and confirms all three', () => {
+    const plan = planCloseRows([row(1), row(2, { band: 'below', reason: 5 }), row(3, { band: 'below', scored: false, reason: 5 }),
+      row(4, { closeScope: 'rehearsal' })], 'final', 'real');
+    expect(plan.chairsYes.map((r) => r.requestId)).toEqual(['r1']);
+    expect(plan.chairsNo.map((r) => r.requestId)).toEqual(['r2']);
+    expect(plan.notScored.map((r) => r.requestId)).toEqual(['r3']);
+    expect(plan.blockers).toEqual([]);
+    expect(plan.confirmed).toEqual([{ requestId: 'r1', key: 'k1' }, { requestId: 'r2', key: 'k2' }, { requestId: 'r3', key: 'k3' }]);
+  });
+  test('names each undecided proposal and why, as the server refuses them', () => {
+    const plan = planCloseRows([row(1, { band: 'bubble' }), row(2, { noRecommendation: true }), row(3, { scored: false }),
+      row(4, { band: 'below' })], 'final', 'real');
+    expect(plan.blockers.map((r) => [r.requestNumber, r.why])).toEqual([
+      ['1001', 'in the Bubble'], ['1002', 'no recommendation'], ['1003', 'Above the line but not Scored'], ['1004', 'no triage reason'],
+    ]);
+    expect(plan.confirmed).toEqual([]);
+  });
+  test('screening off blocks only when a Recommended Invite is planned', () => {
+    expect(planCloseRows([row(1)], 'final', 'real', { screeningOn: false }).screeningOff).toBe(true);
+    expect(planCloseRows([row(3, { band: 'below', scored: false, reason: 5 })], 'final', 'real', { screeningOn: false }).screeningOff).toBe(false);
   });
 });

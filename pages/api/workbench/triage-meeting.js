@@ -78,9 +78,11 @@ export default async function handler(req, res) {
         if (!resuming && body.replacesRunId !== null && !isGuid(body.replacesRunId)) {
           return res.status(400).json({ error: 'replacesRunId must be a GUID or null.' });
         }
+        // The final close reserves integrity screens in the driver's app profile.
+        const profileId = access.profileId ?? null;
         const outcome = resuming
-          ? await resumeClose({ cycleCode, runId: body.runId, actor, actorName })
-          : await startClose({ cycleCode, kind: body.kind, scope: body.scope, confirmed: body.confirmed, replacesRunId: body.replacesRunId, actor, actorName });
+          ? await resumeClose({ cycleCode, runId: body.runId, actor, actorName, profileId })
+          : await startClose({ cycleCode, kind: body.kind, scope: body.scope, confirmed: body.confirmed, replacesRunId: body.replacesRunId, actor, actorName, profileId });
         return res.status(200).json({ success: true, ...outcome });
       }
       return res.status(400).json({ error: 'Unknown action.' });
