@@ -97,7 +97,6 @@ async function main() {
   for (const row of rows) {
     const emailParams = new URLSearchParams({
       $select: 'activityid,subject,statecode,statuscode,directioncode,createdon,modifiedon',
-      $expand: 'email_activity_parties($select=participationtypemask,addressused,_partyid_value)',
       $filter: `_regardingobjectid_value eq ${row.akoya_requestid}`,
       $orderby: 'createdon desc', $top: String(EMAIL_LIMIT + 1),
     });
@@ -105,27 +104,37 @@ async function main() {
     // An unreadable or continued email list is not evidence that no draft exists.
     if (!Array.isArray(emails?.value)) throw new Error(`Email read for ${row.akoya_requestnum} returned no list.`);
     const emailRows = emails.value;
-    report.requests.push({
-      ...requestView(row),
-      // A full page means older emails were left out: say so rather than imply none exist.
-      emailsTruncated: emailRows.length > EMAIL_LIMIT || Boolean(emails['@odata.nextLink']),
-      emails: emailRows.slice(0, EMAIL_LIMIT).map((email) => ({
+    const listed = [];
+    for (const email of emailRows.slice(0, EMAIL_LIMIT)) {
+      // Read each email's recipients as their own collection: its top-level paging says whether
+      // the list is complete (a nested expansion can carry a continuation link even when it is).
+      const partyParams = new URLSearchParams({
+        $select: 'participationtypemask,addressused,_partyid_value',
+        $filter: `_activityid_value eq ${email.activityid} and (participationtypemask eq 2 or participationtypemask eq 3 or participationtypemask eq 4)`,
+        $top: '51',
+      });
+      const parties = await get(`/activityparties?${partyParams}`);
+      const partyRows = Array.isArray(parties?.value) ? parties.value : null;
+      listed.push({
         subject: email.subject,
         state: formatted(email, 'statecode') || email.statecode,
         status: formatted(email, 'statuscode') || email.statuscode,
         outgoing: email.directioncode ?? null,
         createdOn: email.createdon,
-        // An absent or continued party expansion is not an empty recipient list.
-        recipientsComplete: Array.isArray(email.email_activity_parties) && !email['email_activity_parties@odata.nextLink'],
-        recipients: (Array.isArray(email.email_activity_parties) ? email.email_activity_parties : [])
-          .filter((party) => [2, 3, 4].includes(party.participationtypemask))
-          .map((party) => ({
-            as: PARTY[party.participationtypemask] || party.participationtypemask,
-            name: formatted(party, '_partyid_value'),
-            type: party['_partyid_value@Microsoft.Dynamics.CRM.lookuplogicalname'] || null,
-            domain: domainOf(party.addressused),
-          })),
-      })),
+        recipientsComplete: Boolean(partyRows) && partyRows.length <= 50 && !parties['@odata.nextLink'],
+        recipients: (partyRows || []).slice(0, 50).map((party) => ({
+          as: PARTY[party.participationtypemask] || party.participationtypemask,
+          name: formatted(party, '_partyid_value'),
+          type: party['_partyid_value@Microsoft.Dynamics.CRM.lookuplogicalname'] || null,
+          domain: domainOf(party.addressused),
+        })),
+      });
+    }
+    report.requests.push({
+      ...requestView(row),
+      // A full page means older emails were left out: say so rather than imply none exist.
+      emailsTruncated: emailRows.length > EMAIL_LIMIT || Boolean(emails['@odata.nextLink']),
+      emails: listed,
     });
   }
   console.log(JSON.stringify(report, null, 2));
