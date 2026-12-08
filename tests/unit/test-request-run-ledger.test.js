@@ -942,11 +942,13 @@ describe('status setter journal (cast-and-status plan, slice C)', () => {
 
   it('plans a change with the next per-run sequence and maps the row', async () => {
     const { db, calls, queueRows } = createFakeDb();
+    queueRows([{ run_id: BASE_PLAN.runId }]);
     queueRows([row()]);
     const change = await createRunLedger(db).planStatusChange(plan());
     expect(change).toMatchObject({ changeId: CHANGE_ID, sequence: 1, field: 'wmkf_phaseiistatus', optionAfter: 100000002, status: 'planned' });
-    expect(calls[0].text).toContain('INSERT INTO test_request_status_changes');
-    expect(calls[0].text).toContain('COALESCE(MAX(sequence), 0) + 1');
+    expect(calls[0].text).toContain('FOR UPDATE');
+    expect(calls[1].text).toContain('INSERT INTO test_request_status_changes');
+    expect(calls[1].text).toContain('COALESCE(MAX(sequence), 0) + 1');
   });
 
   it.each([

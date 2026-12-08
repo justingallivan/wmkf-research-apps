@@ -6,7 +6,7 @@
  * (Phase I Invited → Phase II Pending Committee Review → ready), the general menus under More options,
  * a plain stop for a Request set in the wrong order, and Continue that resumes the same open change.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import TestRequestStatusControl from '../../shared/components/admin/TestRequestStatusControl';
 import { preparationState } from '../../shared/components/admin/TestRequestPrepareForReview';
 
@@ -357,6 +357,28 @@ describe('Mark ready at this phase (owner, 2026-12-07; branch claude/factory-rea
     expect(await screen.findByText(/Background jobs are still running\. Press Continue/)).toBeTruthy();
     fireEvent.click(prepareButton());
     expect(await screen.findByText('Request 1003517 is ready for review at its current phase. It now appears in the Workbench.')).toBeTruthy();
+    expect(posts(calls)).toEqual(['readiness', 'readiness']);
+  });
+
+  test.each([false, true])('jobs open at Invited resumes readiness alone after reload (Phase II blocked: %s)', async blocked => {
+    const current = { phase1: INVITED, phase2: null };
+    const state = (attemptStatus, ready) => {
+      const response = body({ current, r: readiness({ attemptStatus, ready }) });
+      if (blocked) response.body.options.phase2[0].blocked = 'Unavailable';
+      return response;
+    };
+    const calls = serve({
+      status: [state(null, false), state('applied', true), state('applied', true), state('complete', true)],
+      posts: { [READINESS]: [{ status: 202, body: { outcome: 'jobs_open', message: 'Jobs still open.' } }, complete] },
+    });
+    await renderControl();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark ready at this phase' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, mark it ready' }));
+    await screen.findByText(/Jobs still open\. Press Continue/);
+    cleanup();
+    await renderControl();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByText(/is ready for review at its current phase\. It now appears/);
     expect(posts(calls)).toEqual(['readiness', 'readiness']);
   });
 

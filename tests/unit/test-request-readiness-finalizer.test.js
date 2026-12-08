@@ -47,12 +47,12 @@ function fixture({ ready = false, entry = null, phase = 'advanced' } = {}) {
   Object.assign(row, { _akoya_applicantid_value: CYCLE, _wmkf_projectleader_value: CYCLE, _akoya_primarycontactid_value: CYCLE, _wmkf_researchleader_value: CYCLE });
   observe.mockImplementation(async () => ({ request: { ...row } }));
   const metadata = { LogicalName: 'wmkf_readyforreview', AttributeType: 'Boolean', IsValidForUpdate: true };
-  // Journal rows carry the database's created_at (readiness-journal.js); a test entry defaults to after the status history.
-  let journalRow = entry && !entry.created_at ? { created_at: '2026-11-02T00:00:00Z', ...entry } : entry;
+  const initialVersion = landing ? { sequence: 0, count: 0 } : { sequence: 2, count: 2 };
+  let journalRow = entry && { history_version: initialVersion, ...entry };
   const move = (from, to, more = {}) => { if (journalRow?.status !== from) return null; journalRow = { ...journalRow, status: to, ...more }; return { ...journalRow }; };
   const journal = {
     get: jest.fn(async () => journalRow),
-    plan: jest.fn(async (_runId, etag, before) => { if (!journalRow || journalRow.status === 'abandoned') journalRow = { status: 'planned', attempt: (journalRow?.attempt ?? 0) + 1, created_at: new Date().toISOString(), updated_at: '2026-11-02T00:00:00Z', etag_before: etag, ready_before: before }; return journalRow; }),
+    plan: jest.fn(async (_runId, etag, before, version) => { if (!journalRow || journalRow.status === 'abandoned') journalRow = { status: 'planned', attempt: (journalRow?.attempt ?? 0) + 1, history_version: version, updated_at: '2026-11-02T00:00:00Z', etag_before: etag, ready_before: before }; return journalRow; }),
     dispatch: jest.fn(async () => move('planned','dispatched',{ dispatched_at: '2026-11-02T00:00:00Z' })),
     applied: jest.fn(async () => move('dispatched','applied')), complete: jest.fn(async () => move('applied','complete')),
     attention: jest.fn(async () => (journalRow.status = 'needs_attention')),
@@ -89,7 +89,7 @@ test.each(['marker','owner','phase','cycle','metadata','package','legacy','true'
   await expect(finalizeReadiness({...f,confirm:true})).rejects.toThrow(); expect(f.client.patchWithOptions).not.toHaveBeenCalled();
 });
 test('stale file fails before journal intent and patch', async () => { const f=fixture(); f.graph.downloadFile.mockResolvedValueOnce({buffer:Buffer.from('changed')}); await expect(finalizeReadiness({...f,confirm:true})).rejects.toThrow('integrity'); expect(f.journal.plan).not.toHaveBeenCalled(); });
-test('a losing dispatcher cannot send', async () => { const f=fixture(); f.journal.dispatch.mockResolvedValue(null); await expect(finalizeReadiness({...f,confirm:true})).rejects.toThrow('Another dispatcher'); expect(f.client.patchWithOptions).not.toHaveBeenCalled(); });
+test('a losing dispatcher cannot send', async () => { const f=fixture(); f.journal.dispatch.mockResolvedValue(null); await expect(finalizeReadiness({...f,confirm:true})).rejects.toThrow('dispatch lost'); expect(f.client.patchWithOptions).not.toHaveBeenCalled(); });
 test('ETag drift cannot dispatch an old intent', async () => { const f=fixture({entry:{status:'planned',etag_before:'W/"99"',ready_before:false}}); await expect(finalizeReadiness({...f,confirm:true})).rejects.toThrow('precondition'); expect(f.journal.dispatch).not.toHaveBeenCalled(); });
 test('unexpected post-write effects remain needs-attention rather than complete', async () => { const f=fixture(); censusSince.mockResolvedValueOnce({emails:['present-email-id'],tracking:[],payments:[],requestStatus:'Phase II Pending'}); await expect(finalizeReadiness({...f,confirm:true})).rejects.toThrow('effects'); expect(f.journal.attention).toHaveBeenCalled(); expect(f.journal.complete).not.toHaveBeenCalled(); });
 
@@ -141,7 +141,7 @@ test('post-copy OOXML verification uses exact attested destination bytes without
 test('fresh ETag is read after the heavy copied-file checks', async () => {
   const f=fixture();f.graph.downloadFile.mockImplementation(async()=>{f.row['@odata.etag']='W/"200"';return {buffer:Buffer.from('copied proposal bytes')};});
   await finalizeReadiness({...f,confirm:true});
-  expect(f.journal.plan).toHaveBeenCalledWith(RUN,'W/"200"',false);
+  expect(f.journal.plan).toHaveBeenCalledWith(RUN,'W/"200"',false,{ count: 2, sequence: 2 });
   expect(f.client.patchWithOptions).toHaveBeenCalledWith(`/akoya_requests(${DEST})`,{wmkf_readyforreview:true},{'If-Match':'W/"200"'});
   expect(f.graph.downloadFile).toHaveBeenCalledTimes(3);
 });
@@ -278,6 +278,16 @@ describe('readiness at the phase the run left', () => {
     expect(f.journal.attention).toHaveBeenCalledWith(RUN, 'readiness_unexpected_effects', 1, expect.any(Object));
     expect(f.journal.complete).not.toHaveBeenCalled();
   });
+  test('an advanced clone with a corroborated edited Request Status refuses before dispatch', async () => {
+    const f = fixture();
+    f.row.akoya_requeststatus = 'Edited status';
+    const changes = ADVANCED_CHANGES();
+    changes[1].effects.requestStatusSha256 = digestOf(f.row.akoya_requeststatus);
+    f.ledger.listStatusChanges.mockResolvedValue(changes);
+    await expect(finalizeReadiness({ ...f, confirm: true })).rejects.toThrow('statuses');
+    expect(f.journal.plan).not.toHaveBeenCalled();
+    expect(f.client.patchWithOptions).not.toHaveBeenCalled();
+  });
   test('the Phase II path is unchanged: advanced clone finalizes once and completes with the Phase II Pending digest', async () => {
     const f = fixture();
     await expect(finalizeReadiness({ ...f, confirm: true })).resolves.toMatchObject({ status: 'complete', written: true });
@@ -333,9 +343,8 @@ describe('a status change after an open readiness attempt, and the verify receip
     await expect(finalizeReadiness({ ...f, confirm: true })).rejects.toMatchObject({ code: 'readiness_jobs_open' });
     expect(f.journal.applied).toHaveBeenCalled();
     // Prepare for review then completes Phase I Invited (a change made after the attempt began).
-    const later = new Date(Date.now() + 60_000).toISOString();
     Object.assign(f.row, { wmkf_phaseistatus: 100000003, akoya_requeststatus: 'Proposal Invited' });
-    f.ledger.listStatusChanges.mockResolvedValue([{ ...ADVANCED_CHANGES()[0], createdAt: later, completedAt: later }]);
+    f.ledger.listStatusChanges.mockResolvedValue([ADVANCED_CHANGES()[0]]);
     await expect(finalizeReadiness({ ...f, confirm: true })).rejects.toThrow('after this readiness attempt began');
     expect(f.client.patchWithOptions).toHaveBeenCalledTimes(1);
     expect(f.journal.complete).not.toHaveBeenCalled();
