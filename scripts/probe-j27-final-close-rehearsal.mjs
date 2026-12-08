@@ -13,6 +13,7 @@
  */
 import { createRequire } from 'node:module';
 import { PRODUCTION_HOSTS } from '../lib/dataverse/core/target-registry.js';
+import { classifyTestRequestSnapshot } from '../lib/services/test-requests/isolation.js';
 const require = createRequire(import.meta.url);
 const { loadEnvLocal, getAccessToken, createClient } = require('../lib/dataverse/client.js');
 
@@ -21,6 +22,9 @@ const STATUS = {
   707510006: 'Recommended Do Not Invite', 100000003: 'Invited', 100000002: 'Not Invited',
 };
 const PARTY = { 1: 'from', 2: 'to', 3: 'cc', 4: 'bcc' };
+// One past each limit, so a full page is reported as truncated rather than complete.
+const REQUEST_LIMIT = 200;
+const EMAIL_LIMIT = 20;
 const REQUEST_SELECT = [
   'akoya_requestid', 'akoya_requestnum', 'akoya_requeststatus', 'wmkf_phaseistatus', 'wmkf_readyforreview',
   'wmkf_istestrequest', 'wmkf_testcreationrunid', 'wmkf_declinereason', 'wmkf_denialnotes', 'wmkf_phaseidecisionsent', 'modifiedon',
@@ -39,6 +43,8 @@ function requestView(row) {
     phaseIValue: row.wmkf_phaseistatus ?? null,
     readyForReview: row.wmkf_readyforreview ?? null,
     factoryRun: Boolean(row.wmkf_testcreationrunid),
+    // The close's own classifier: only 'synthetic' is in a rehearsal's scope (inCloseScope).
+    closeClass: classifyTestRequestSnapshot(row).kind,
     declineReason: row.wmkf_declinereason == null ? null : `${row.wmkf_declinereason} ${formatted(row, 'wmkf_declinereason') || ''}`.trim(),
     otherNotes: row.wmkf_denialnotes ?? null,
     decisionSent: row.wmkf_phaseidecisionsent ?? null,
@@ -72,9 +78,10 @@ async function main() {
 
   const scope = `_wmkf_grantprogram_value eq ${programId} and wmkf_GrantCycle/wmkf_cyclecode eq 'J27' and wmkf_istestrequest eq true`;
   const filter = check ? `${scope} and (${numbers.map((n) => `akoya_requestnum eq '${n}'`).join(' or ')})` : scope;
-  const params = new URLSearchParams({ $select: REQUEST_SELECT, $filter: filter, $orderby: 'akoya_requestnum asc', $top: '200' });
+  const params = new URLSearchParams({ $select: REQUEST_SELECT, $filter: filter, $orderby: 'akoya_requestnum asc', $top: String(REQUEST_LIMIT + 1) });
   const body = await get(`/akoya_requests?${params}`);
   if (!Array.isArray(body?.value) || body['@odata.nextLink']) throw new Error('Incomplete request read.');
+  if (body.value.length > REQUEST_LIMIT) throw new Error(`More than ${REQUEST_LIMIT} J27 Research test requests; the inventory would be incomplete.`);
   const rows = body.value;
   const report = { checkedAt: new Date().toISOString(), readOnly: true, scope: 'J27 Research test requests', count: rows.length };
 
@@ -92,12 +99,15 @@ async function main() {
       $select: 'activityid,subject,statecode,statuscode,directioncode,createdon,modifiedon',
       $expand: 'email_activity_parties($select=participationtypemask,addressused,_partyid_value)',
       $filter: `_regardingobjectid_value eq ${row.akoya_requestid}`,
-      $orderby: 'createdon desc', $top: '20',
+      $orderby: 'createdon desc', $top: String(EMAIL_LIMIT + 1),
     });
     const emails = await get(`/emails?${emailParams}`);
+    const emailRows = Array.isArray(emails?.value) ? emails.value : [];
     report.requests.push({
       ...requestView(row),
-      emails: (emails?.value || []).map((email) => ({
+      // A full page means older emails were left out: say so rather than imply none exist.
+      emailsTruncated: emailRows.length > EMAIL_LIMIT,
+      emails: emailRows.slice(0, EMAIL_LIMIT).map((email) => ({
         subject: email.subject,
         state: formatted(email, 'statecode') || email.statecode,
         status: formatted(email, 'statuscode') || email.statuscode,

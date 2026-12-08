@@ -526,6 +526,16 @@ describe('test requests', () => {
     expect(await screen.findByText('Proposal 7')).toBeInTheDocument();
   });
 
+  test('a row of unknown test status is in neither tally, shown or hidden', async () => {
+    // Unknown status: not ordinary, but no TEST badge and not counted by the toggle.
+    const UNKNOWN = row(9, { band: 'below', reason: 682090001, isTestRequest: false, countsAsOrdinary: false, closeScope: null });
+    requestEnvelope.mockImplementation(async () => ok(state({ rows: [...state().rows, UNKNOWN] })));
+    render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 9');
+    expect(screen.getByRole('heading', { name: /Below the line \(1\)/ })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /test\)/ })).not.toBeInTheDocument();
+  });
+
   test('a band emptied by hiding has one drop target, in request number order too', async () => {
     requestEnvelope.mockImplementation(async () => ok(state({ rows: [row(1, { band: 'bubble' }), TEST] })));
     render(<TriageMeeting cycleCode="J27" />);

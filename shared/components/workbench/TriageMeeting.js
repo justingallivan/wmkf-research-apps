@@ -697,8 +697,9 @@ export default function TriageMeeting({ cycleCode }) {
       {BANDS.filter((b) => !bubbleAndBelow || b.key !== 'above').map((band) => {
         const bandRows = byBand[band.key];
         const ordinary = bandRows.filter((r) => r.countsAsOrdinary !== false).length;
-        // The count is the meeting's real tally; shown test cards are named beside it (owner, 2026-12-08).
-        const tests = bandRows.length - ordinary;
+        // The count is the meeting's real tally; shown test cards are named beside it (owner, 2026-12-08),
+        // by the toggle's own predicate. A row of unknown test status is in neither tally.
+        const tests = bandRows.filter(isTestRequestRow).length;
         const collapsed = band.key === 'above' && !aboveOpen;
         return (
           <section key={band.key} className="mb-6 rounded-xl border border-gray-200 bg-white p-4" aria-label={band.label}>
