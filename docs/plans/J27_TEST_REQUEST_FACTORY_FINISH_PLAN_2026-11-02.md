@@ -36,6 +36,19 @@ readiness through a named owner CLI operation. Internal run `ready` means clone
 provisioning is complete; staff readiness remains a separate Boolean. Never
 bundle the phase updates into an unguarded patch.
 
+**[Branch `claude/factory-ready-default`, not on `main`; owner decision 2026-12-07]**
+The table above is no longer the only state readiness accepts. A prepared clone
+still lands unready with derived status, and readiness is still the one
+journaled, last, true-only ETag PATCH after the package, Foundation and effects
+checks. It is now set as soon as the clone verifies, at whatever phase the run
+left: Phase I and Phase II unset with the landing Request Status (its digest is
+recorded on the run's verify receipt), or the end state of the run's own
+journaled status changes (Invited + Phase II Pending Committee Review when
+Prepare for review advanced it). A Request whose statuses differ from that is
+refused. A half-copied or unverified clone still never becomes ready. The admin
+form starts readiness alone when it has just finished a run; Prepare for review
+still advances the phases. Source: `readiness-finalizer.js` `expectedFixtureState`.
+
 ## Current evidence and invariants
 
 [VERIFIED via branch source and regression tests] The legacy compiler path still

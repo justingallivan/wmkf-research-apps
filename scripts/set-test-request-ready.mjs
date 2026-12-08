@@ -19,10 +19,12 @@
  * --execute also a same-UTC-day DATAVERSE_PROD_WRITE_ACK, checked before the
  * first Dataverse call.
  *
- * Caution: a prepared Phase II Factory fixture stamps readiness itself, last,
- * through the readiness finalizer, which refuses a request already set ready
- * outside it. Do not run this on a prepared fixture whose finalization is
- * still pending.
+ * Caution: a prepared Factory fixture (every Production J27+ clone) stamps
+ * readiness itself, last, through the readiness finalizer, which refuses a
+ * request already set ready outside it. On branch claude/factory-ready-default
+ * (not on main) the form does that as soon as the clone verifies, at any phase.
+ * Do not run this on a prepared fixture whose finalization is still pending;
+ * it is for clones verified before that change, such as 1003700.
  */
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';

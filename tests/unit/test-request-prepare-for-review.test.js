@@ -6,9 +6,9 @@
  * (Phase I Invited → Phase II Pending Committee Review → ready), the general menus under More options,
  * a plain stop for a Request set in the wrong order, and Continue that resumes the same open change.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import TestRequestStatusControl from '../../shared/components/admin/TestRequestStatusControl';
-import { preparationState } from '../../shared/components/admin/TestRequestPrepareForReview';
+import TestRequestPrepareForReview, { preparationState } from '../../shared/components/admin/TestRequestPrepareForReview';
 
 const RUN_ID = '11111111-1111-4111-8111-111111111111';
 const CHANGE_ID = '9a9a9a9a-9a9a-4a9a-8a9a-9a9a9a9a9a9a';
@@ -251,21 +251,53 @@ describe('a paused run reads from the server after a reload (1003518, 2026-11-15
   });
 });
 
-describe('starts on its own when this page just created the test Request (owner, 2026-11-18)', () => {
-  test('runs all three steps without the question and reports the Workbench', async () => {
+describe('starts on its own when this page just created the test Request (owner, 2026-11-18; readiness only since 2026-12-07)', () => {
+  // Branch claude/factory-ready-default: the clone is marked ready at its landing phase; phases wait for Prepare for review.
+  test('marks it ready at its landing phase without the question, and touches no phase', async () => {
     const calls = serve({
-      status: [
-        body(),
-        body({ current: { phase1: INVITED, phase2: null } }),
-        body({ current: PAIR }),
-        body({ current: PAIR, r: readiness({ ready: true, attemptStatus: 'complete' }) }),
-      ],
-      posts: { [STATUS]: [complete], [READINESS]: [{ status: 200, body: { outcome: 'complete', ready: true, written: true } }] },
+      status: [body(), body({ r: readiness({ ready: true, attemptStatus: 'complete' }) })],
+      posts: { [READINESS]: [{ status: 200, body: { outcome: 'complete', ready: true, written: true } }] },
     });
     render(<TestRequestStatusControl run={run} writeBlock="" getScope={scope} autoPrepare />);
+    expect(await screen.findByText('Request 1003517 is ready for review at its current phase. It now appears in the Workbench.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Yes, / })).toBeNull();
+    expect(posts(calls)).toEqual(['readiness']);
+    // Prepare for review is still offered, to advance the phases.
+    expect(prepareButton().textContent).toBe('Prepare for review');
+  });
+
+  test('then Prepare for review asks, advances both phases and does not send readiness again', async () => {
+    const ready = readiness({ ready: true, attemptStatus: 'complete' });
+    const calls = serve({
+      status: [body({ r: ready }), body({ current: { phase1: INVITED, phase2: null }, r: ready }), body({ current: PAIR, r: ready })],
+      posts: { [STATUS]: [complete] },
+    });
+    await renderControl();
+    expect(screen.getByText(/is ready for review at its current phase and appears in the Workbench/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Mark ready at this phase' })).toBeNull();
+    fireEvent.click(prepareButton());
+    expect(screen.getByText(/Setting Phase I to Invited may create a draft email/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, prepare it' }));
     expect(await screen.findByText('Request 1003517 is ready for review. It now appears in the Workbench.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Yes, prepare it' })).toBeNull();
-    expect(posts(calls)).toEqual(['phase1:Invited', 'phase2:Phase II Pending Committee Review', 'readiness']);
+    expect(posts(calls)).toEqual(['phase1:Invited', 'phase2:Phase II Pending Committee Review']);
+  });
+
+  test('a readiness refusal stops with the reason and sends nothing else', async () => {
+    const calls = serve({
+      status: [body()],
+      posts: { [READINESS]: [{ status: 409, body: { error: 'Copied package is incomplete.', code: 'readiness_refused' } }] },
+    });
+    render(<TestRequestStatusControl run={run} writeBlock="" getScope={scope} autoPrepare />);
+    expect(await screen.findByText(/Copied package is incomplete/)).toBeTruthy();
+    expect(posts(calls)).toEqual(['readiness']);
+    expect(screen.queryByText(/is ready for review/)).toBeNull();
+  });
+
+  test('stored files gone: nothing is sent on its own', async () => {
+    const calls = serve({ status: [body({ r: readiness({ manifestStored: false }) })] });
+    render(<TestRequestStatusControl run={run} writeBlock="" getScope={scope} autoPrepare />);
+    await screen.findByLabelText('Status field');
+    expect(posts(calls)).toEqual([]);
   });
 
   test('a run already begun sends nothing on its own and waits for Continue', async () => {
@@ -282,4 +314,157 @@ describe('starts on its own when this page just created the test Request (owner,
     await screen.findByLabelText('Status field');
     expect(posts(calls)).toEqual([]);
   });
+});
+
+describe('Mark ready at this phase (owner, 2026-12-07; branch claude/factory-ready-default)', () => {
+  test('asks once, sends readiness only, and leaves the phases alone', async () => {
+    const calls = serve({
+      status: [body(), body({ r: readiness({ ready: true, attemptStatus: 'complete' }) })],
+      posts: { [READINESS]: [{ status: 200, body: { outcome: 'complete', ready: true, written: true } }] },
+    });
+    await renderControl();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark ready at this phase' }));
+    expect(screen.getByText(/Its Phase I and Phase II statuses are not changed/)).toBeTruthy();
+    expect(posts(calls)).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, mark it ready' }));
+    expect(await screen.findByText('Request 1003517 is ready for review at its current phase. It now appears in the Workbench.')).toBeTruthy();
+    expect(posts(calls)).toEqual(['readiness']);
+  });
+
+  test('an open status change hides it; readiness waits for the change to finish', () => {
+    const open = { changeId: CHANGE_ID, sequence: 1, field: 'wmkf_phaseistatus', optionBefore: null, optionAfter: INVITED, status: 'dispatched' };
+    expect(preparationState({ options: OPTIONS(), current: { phase1: null, phase2: null }, readiness: readiness(), changes: [open] }).readyBlocked).toMatch(/still open/);
+  });
+
+  test('a readiness attempt sent at Phase I resumes as readiness alone on Continue; no phase is set', async () => {
+    const calls = serve({
+      status: [body({ r: readiness({ attemptStatus: 'dispatched' }) }), body({ r: readiness({ ready: true, attemptStatus: 'complete' }) })],
+      posts: { [READINESS]: [{ status: 200, body: { outcome: 'complete', ready: true, written: false } }] },
+    });
+    await renderControl();
+    expect(prepareButton().textContent).toBe('Continue');
+    fireEvent.click(prepareButton());
+    expect(await screen.findByText('Request 1003517 is ready for review at its current phase. It now appears in the Workbench.')).toBeTruthy();
+    expect(posts(calls)).toEqual(['readiness']);
+  });
+
+  test('a 202 from the automatic readiness, then Continue: still readiness only', async () => {
+    const calls = serve({
+      status: [body(), body({ r: readiness({ attemptStatus: 'applied', ready: true }) }), body({ r: readiness({ ready: true, attemptStatus: 'complete' }) })],
+      posts: { [READINESS]: [{ status: 202, body: { outcome: 'jobs_open', message: 'Background jobs are still running.' } }, { status: 200, body: { outcome: 'complete', ready: true, written: false } }] },
+    });
+    render(<TestRequestStatusControl run={run} writeBlock="" getScope={scope} autoPrepare />);
+    expect(await screen.findByText(/Background jobs are still running\. Press Continue/)).toBeTruthy();
+    fireEvent.click(prepareButton());
+    expect(await screen.findByText('Request 1003517 is ready for review at its current phase. It now appears in the Workbench.')).toBeTruthy();
+    expect(posts(calls)).toEqual(['readiness', 'readiness']);
+  });
+
+  test.each([false, true])('jobs open at Invited resumes readiness alone after reload (Phase II blocked: %s)', async blocked => {
+    const current = { phase1: INVITED, phase2: null };
+    const state = (attemptStatus, ready) => {
+      const response = body({ current, r: readiness({ attemptStatus, ready }) });
+      if (blocked) response.body.options.phase2[0].blocked = 'Unavailable';
+      return response;
+    };
+    const calls = serve({
+      status: [state(null, false), state('applied', true), state('applied', true), state('complete', true)],
+      posts: { [READINESS]: [{ status: 202, body: { outcome: 'jobs_open', message: 'Jobs still open.' } }, complete] },
+    });
+    await renderControl();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark ready at this phase' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, mark it ready' }));
+    await screen.findByText(/Jobs still open\. Press Continue/);
+    cleanup();
+    await renderControl();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    if (blocked) {
+      await waitFor(() => expect(screen.getByText('3. Mark ready for review').closest('li').textContent).toContain('Done'));
+      expect(screen.getByText(/Phase II can't be set/)).toBeTruthy();
+    } else {
+      await screen.findByText(/is ready for review at its current phase\. It now appears/);
+    }
+    expect(posts(calls)).toEqual(['readiness', 'readiness']);
+  });
+
+  test('a clone at Phase I Invited only is still offered readiness at that phase', () => {
+    const view = preparationState({ options: OPTIONS(), current: { phase1: INVITED, phase2: null }, readiness: readiness(), changes: [] });
+    expect(view.readyBlocked).toBe('');
+    expect(view.done).toEqual([true, false, false]);
+  });
+});
+
+// Codex review F6 (branch claude/factory-ready-default): a Prepare-for-review block does not hide readiness at this phase.
+test('Phase II set before Phase I: Prepare is blocked, but Mark ready at this phase still works and sends no status change', async () => {
+  const phase2First = { changeId: CHANGE_ID, sequence: 1, field: 'wmkf_phaseiistatus', optionBefore: null, optionAfter: PCR2, status: 'complete', dispatchedAt: '2026-11-15T23:00:00Z' };
+  const current = { phase1: null, phase2: PCR2 };
+  const calls = serve({
+    status: [body({ current, changes: [phase2First] }), body({ current, changes: [phase2First], r: readiness({ ready: true, attemptStatus: 'complete' }) })],
+    posts: { [READINESS]: [{ status: 200, body: { outcome: 'complete', ready: true, written: true } }] },
+  });
+  await renderControl();
+  expect(screen.getByText(/Phase II was set before Phase I was Invited/)).toBeTruthy();
+  expect(prepareButton()).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Mark ready at this phase' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, mark it ready' }));
+  await waitFor(() => expect(screen.getByText('3. Mark ready for review').closest('li').textContent).toContain('Done'));
+  expect(screen.getByText(/Phase II was set before Phase I was Invited/)).toBeTruthy();
+  expect(posts(calls)).toEqual(['readiness']);
+  expect(calls.some((c) => c.method === 'POST' && c.url === STATUS)).toBe(false);
+});
+
+test('an unsupported phase pair hides Mark ready and explains why', async () => {
+  // Scored (100000004) with Phase II unset has no proved Request Status.
+  serve({ status: [body({ current: { phase1: 100000004, phase2: null } })] });
+  await renderControl();
+  expect(screen.queryByRole('button', { name: 'Mark ready at this phase' })).toBeNull();
+  expect(screen.getByText(/Readiness is unavailable for this combination/)).toBeTruthy();
+});
+
+test('an unsent plan superseded by a completed change shows owner recovery and offers no send action', async () => {
+  serve({ status: [body({ r: readiness({ attemptStatus: 'planned', planSuperseded: true }) })] });
+  await renderControl();
+  expect(screen.getByText('3. Mark ready for review').closest('li').textContent).toContain('Planned, not sent');
+  expect(screen.getByText(/superseded the unsent readiness plan/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Mark ready at this phase' })).toBeNull();
+  expect(prepareButton()).toBeNull();
+});
+
+test('a phase advancement block leaves the readiness resume explanation visible', async () => {
+  serve({ status: [body({ current: { phase1: null, phase2: PCR2 }, r: readiness({ ready: true, attemptStatus: 'applied' }) })] });
+  await renderControl();
+  expect(screen.getByText(/last check was still waiting/)).toBeTruthy();
+  expect(prepareButton().textContent).toBe('Continue');
+});
+
+test('a completed reply with lagging readback sends readiness only once', async () => {
+  const calls = serve({ status: [body()], posts: { [READINESS]: [complete] } });
+  await renderControl();
+  fireEvent.click(screen.getByRole('button', { name: 'Mark ready at this phase' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, mark it ready' }));
+  await screen.findByText(/Stopped without finishing/);
+  expect(posts(calls)).toEqual(['readiness']);
+});
+
+test.each(['allDone', 'readyEarly'])('a retained %s success follows its own state across a status reload', async (initial) => {
+  const advanced = initial === 'allDone';
+  const current = advanced ? PAIR : { phase1: null, phase2: null };
+  const ready = readiness({ ready: true, attemptStatus: 'complete' });
+  const completed = body({ current, r: ready }).body;
+  serve({ posts: { [READINESS]: [complete] } });
+  const props = { run, liveScope: () => ({ alive: () => true }), reload: async () => completed, setBusy: jest.fn() };
+  const component = data => <TestRequestPrepareForReview {...props} data={data} autoStart={!advanced} />;
+  const { rerender } = render(component(body({ current }).body));
+  if (advanced) {
+    fireEvent.click(screen.getByRole('button', { name: 'Mark ready at this phase' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, mark it ready' }));
+  }
+  await waitFor(() => expect(props.setBusy).toHaveBeenCalledWith(false));
+  rerender(component(completed));
+  const success = advanced ? 'Request 1003517 is ready for review. It now appears in the Workbench.' : 'Request 1003517 is ready for review at its current phase. It now appears in the Workbench.';
+  expect(screen.getByText(success)).toBeTruthy();
+  const changes = advanced ? [] : [{ status: 'applied', field: 'wmkf_phaseistatus' }];
+  rerender(component(body({ current: { phase1: INVITED, phase2: null }, changes, r: ready }).body));
+  expect(screen.queryByText(success)).toBeNull();
+  expect(screen.getByText(advanced ? /Prepare for review advances it/ : /still being confirmed/)).toBeTruthy();
 });

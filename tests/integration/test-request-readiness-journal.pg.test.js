@@ -36,22 +36,42 @@ const PLAN = {
 };
 
 (url ? describe : describe.skip)('readiness journal PostgreSQL contract', () => {
-  let client, journal;
+  let client, peer, db, peerDb, journal;
+  const empty = { sequence: 0, count: 0 };
+  const firstChange = { sequence: 1, count: 1 };
+  function connection(client) {
+    const query = (...args) => client.query(...args);
+    return { query, transaction: async fn => {
+      await query('BEGIN');
+      try {
+        const value = await fn({ query });
+        await query('COMMIT');
+        return value;
+      } catch (error) {
+        await query('ROLLBACK');
+        throw error;
+      }
+    } };
+  }
   const schema='readiness_'+crypto.randomBytes(5).toString('hex');
   beforeAll(async () => {
     client=new Client({connectionString:url});await client.connect();await client.query(`CREATE SCHEMA ${schema}`);await client.query(`SET search_path TO ${schema}`);
     for(const file of listLedgerMigrationFiles())await client.query(fs.readFileSync(path.join(LEDGER_MIGRATIONS_DIR,file),'utf8'));
-    const db={query:(...args)=>client.query(...args), transaction: async fn=> { await client.query('BEGIN');try{const result=await fn(db);await client.query('COMMIT');return result;}catch(e){await client.query('ROLLBACK');throw e;} }};
+    db = connection(client);
+    peer = new Client({ connectionString: url });
+    await peer.connect();
+    await peer.query(`SET search_path TO ${schema}`);
+    peerDb = connection(peer);
     await createRunLedger(db).reserveRun({actorId:'cli:'+'a'.repeat(16),idempotencyKey:'readiness-test',plan:PLAN});
     journal=createReadinessJournal(db);
   });
-  afterAll(async()=>{if(client){await client.query('SET search_path TO public');await client.query(`DROP SCHEMA ${schema} CASCADE`);await client.end();}});
-  test('uncompleted runs cannot gain a readiness intent', async()=>{expect(await journal.plan(PLAN.runId,'W/"1"',false)).toBeNull();});
+  afterAll(async()=>{if(peer) await peer.end(); if(client){await client.query('SET search_path TO public');await client.query(`DROP SCHEMA ${schema} CASCADE`);await client.end();}});
+  test('uncompleted runs cannot gain a readiness intent', async()=>{expect(await journal.plan(PLAN.runId,'W/"1"',false,empty)).toBeNull();});
   test('ready run has one immutable intent; only one dispatcher wins',async()=>{
     await client.query("UPDATE test_request_runs SET status='ready', destination_request_number='900001', completed_at=NOW() WHERE run_id=$1",[PLAN.runId]);
-    const first=await journal.plan(PLAN.runId,'W/"1"',false);const retry=await journal.plan(PLAN.runId,'W/"2"',null);
+    const first=await journal.plan(PLAN.runId,'W/"1"',false,empty);const retry=await journal.plan(PLAN.runId,'W/"2"',null,empty);
     expect(retry.etag_before).toBe(first.etag_before);expect(retry.ready_before).toBe(false);
-    const results=await Promise.all([journal.dispatch(PLAN.runId),journal.dispatch(PLAN.runId)]);expect(results.filter(Boolean)).toHaveLength(1);
+    const results=await Promise.all([journal.dispatch(PLAN.runId),createReadinessJournal(peerDb).dispatch(PLAN.runId)]);expect(results.filter(Boolean)).toHaveLength(1);
     expect(await journal.dispatch(PLAN.runId)).toBeNull();
   });
   test('completion requires applied true readback and remains terminal',async()=>{
@@ -64,16 +84,98 @@ const PLAN = {
     await expect(client.query("UPDATE test_request_readiness_finalizations SET ready_after=FALSE WHERE run_id=$1",[PLAN.runId])).rejects.toThrow();
     await expect(client.query("UPDATE test_request_readiness_finalizations SET effects=$2::jsonb WHERE run_id=$1",[PLAN.runId,JSON.stringify({body:'not permitted'})])).rejects.toThrow();
   });
+  async function readyRun() {
+    const plan = { ...PLAN, runId: crypto.randomUUID(), destinationRequestId: crypto.randomUUID(), destinationLocationId: crypto.randomUUID() };
+    await createRunLedger(db).reserveRun({ actorId: 'cli:'+'c'.repeat(16), idempotencyKey: plan.runId, plan });
+    await client.query("UPDATE test_request_runs SET status='ready',destination_request_number='900003',completed_at=NOW() WHERE run_id=$1", [plan.runId]);
+    return plan.runId;
+  }
+  const change = runId => ({ runId, changeId: crypto.randomUUID(), field: 'wmkf_phaseistatus', optionBefore: null, optionAfter: 100000003, etagBefore: 'W/"20"' });
+
+  // Keep the winner's transaction open until PostgreSQL observes the peer waiting on it.
+  async function contend(first, second) {
+    await client.query('BEGIN');
+    const held = { query: db.query, transaction: fn => fn({ query: db.query }) };
+    let pending;
+    try {
+      expect(await first(held)).toBeTruthy();
+      pending = second(peerDb);
+      const deadline = Date.now() + 2500;
+      let waiting = false;
+      while (!waiting && Date.now() < deadline) {
+        waiting = (await client.query('SELECT pg_backend_pid() = ANY(pg_blocking_pids($1)) AS waiting', [peer.processID])).rows[0].waiting;
+        if (!waiting) await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      expect(waiting).toBe(true);
+      await client.query('COMMIT');
+      return await pending;
+    } finally {
+      await client.query('ROLLBACK');
+      await pending;
+    }
+  }
+
+  test('status planner wins: readiness waits, then rejects unresolved and stale terminal history', async () => {
+    const runId = await readyRun();
+    const input = change(runId);
+    const plan = (db, version) => createReadinessJournal(db).plan(runId, 'W/"20"', false, version);
+    expect(await contend(db => createRunLedger(db).planStatusChange(input), db => plan(db, empty))).toBeNull();
+    expect(await plan(db, firstChange)).toBeNull(); // correct version, unresolved status
+    await createRunLedger(db).markStatusChangeNeedsAttention({ changeId: input.changeId, error: 'The Request changed since it was read (412); nothing was written.' });
+    expect(await plan(db, firstChange)).toBeNull();
+    expect(await plan(db, empty)).toMatchObject({ status: 'planned', history_version: empty });
+    await client.query('UPDATE test_request_readiness_finalizations SET effects=NULL WHERE run_id=$1', [runId]);
+    expect((await journal.get(runId)).history_version).toEqual(empty);
+    expect(await journal.dispatch(runId)).toMatchObject({ status: 'dispatched' });
+  });
+  test('late effects on an older completed change preserve the legacy applied attempt watermark', async () => {
+    const runId = await readyRun();
+    const input = change(runId);
+    const ledger = createRunLedger(db);
+    await ledger.planStatusChange(input);
+    await ledger.markStatusChangeDispatched(input);
+    await ledger.markStatusChangeApplied(input);
+    await ledger.completeStatusChange({ ...input, effects: { count: 1 } });
+    expect(await journal.plan(runId, 'W/"20"', false, firstChange)).toMatchObject({ history_version: firstChange });
+    await journal.dispatch(runId);
+    await journal.applied(runId);
+    await client.query('UPDATE test_request_readiness_finalizations SET effects=NULL WHERE run_id=$1', [runId]);
+    await ledger.recordLateStatusChangeEffects({ changeId: input.changeId, effects: { count: 2 } });
+    expect(await journal.get(runId)).toMatchObject({ status: 'applied', history_version: firstChange });
+    expect(await journal.complete(runId, { kind: 'readiness_finalization' })).toMatchObject({ status: 'complete' });
+  });
+  test('dispatched readiness wins: a waiting status planner sees the dispatch and refuses until complete', async () => {
+    const runId = await readyRun();
+    const input = change(runId);
+    await journal.plan(runId, 'W/"20"', false, empty);
+    expect(await contend(db => createReadinessJournal(db).dispatch(runId), db => createRunLedger(db).planStatusChange(input))).toBeNull();
+    await journal.applied(runId);
+    expect(await createRunLedger(db).planStatusChange(input)).toBeNull();
+    await journal.complete(runId, { kind: 'readiness_finalization', outcome: 'complete' });
+    expect(await createRunLedger(db).planStatusChange(input)).toMatchObject({ status: 'planned' });
+  });
+  test('unsent readiness yields to a status plan; even after the change completes stale readiness cannot dispatch', async () => {
+    const runId = await readyRun();
+    const input = change(runId);
+    const ledger = createRunLedger(db);
+    await journal.plan(runId, 'W/"20"', false, empty);
+    expect(await contend(db => createRunLedger(db).planStatusChange(input), db => createReadinessJournal(db).dispatch(runId))).toBeNull();
+    await ledger.markStatusChangeDispatched(input);
+    await ledger.markStatusChangeApplied(input);
+    await ledger.completeStatusChange({ ...input, effects: { count: 1 } });
+    expect(await journal.dispatch(runId)).toBeNull();
+    expect((await journal.get(runId)).status).toBe('planned');
+  });
   test('owner recovery retains prior attempt and fences stale dispatchers',async()=>{
     const plan={...PLAN,runId:crypto.randomUUID(),destinationRequestId:crypto.randomUUID(),destinationLocationId:crypto.randomUUID()};
     const db={query:(...args)=>client.query(...args),transaction:async fn=>{await client.query('BEGIN');try{const value=await fn(db);await client.query('COMMIT');return value;}catch(e){await client.query('ROLLBACK');throw e;}}};
     await createRunLedger(db).reserveRun({actorId:'cli:'+'b'.repeat(16),idempotencyKey:'readiness-recovery',plan});
     await client.query("UPDATE test_request_runs SET status='ready',destination_request_number='900002',completed_at=NOW() WHERE run_id=$1",[plan.runId]);
-    const store=createReadinessJournal(db);await store.plan(plan.runId,'W/"10"',false);await store.dispatch(plan.runId,1);await store.attention(plan.runId,'readiness_etag_conflict',1);
+    const store=createReadinessJournal(db);await store.plan(plan.runId,'W/"10"',false,empty);await store.dispatch(plan.runId,1);await store.attention(plan.runId,'readiness_etag_conflict',1);
     const previous=await store.get(plan.runId);const abandoned=await store.recover(plan.runId,previous);
-    expect(abandoned).toMatchObject({attempt:1,status:'abandoned',error:'readiness_etag_conflict'});
+    expect(abandoned).toMatchObject({attempt:1,status:'abandoned',error:'readiness_etag_conflict',effects:null});
     expect((await client.query('SELECT count(*)::int AS count FROM test_request_readiness_finalizations WHERE run_id=$1',[plan.runId])).rows[0].count).toBe(1);
-    const next=await store.plan(plan.runId,'W/"11"',false);
+    const next=await store.plan(plan.runId,'W/"11"',false,empty);
     expect(next).toMatchObject({attempt:2,status:'planned',etag_before:'W/"11"'});
     expect(await store.recover(plan.runId,previous)).toBeNull();
     expect(await store.applied(plan.runId,1)).toBeNull();expect(await store.dispatch(plan.runId,1)).toBeNull();

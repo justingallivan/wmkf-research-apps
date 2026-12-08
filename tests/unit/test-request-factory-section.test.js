@@ -484,17 +484,19 @@ describe('advance loop', () => {
   };
   const statusPath = `${BASE}/${RUN_A}/status`;
 
-  test('finishing the run here starts Prepare for review on its own', async () => {
+  // Since 2026-12-07 (branch claude/factory-ready-default) only readiness starts on its own; phases wait for the button.
+  test('finishing the run here marks the test Request ready on its own, at its landing phase', async () => {
     const server = await setup();
     // The last step answers `advanced` with status ready; `ready` alone means it was already finished.
     server.on('POST', advancePath(), reply('advanced', { status: 'ready', currentStep: 'verify', stepIndex: 7, destinationRequestNumber: '1004000' }));
     server.on('GET', `${BASE}/${RUN_A}`, runBody(makeRun({ status: 'ready', currentStep: 'verify', stepIndex: 7, destinationRequestNumber: '1004000' })));
     server.on('GET', statusPath, prepareStatus);
-    server.on('POST', statusPath, { status: 202, body: { outcome: 'in_progress', message: 'Still waiting for background jobs.' } });
+    const readinessPath = `${BASE}/${RUN_A}/readiness`;
+    server.on('POST', readinessPath, { status: 202, body: { outcome: 'in_progress', message: 'Still waiting for background jobs.' } });
     start();
-    await waitFor(() => expect(server.count('POST', statusPath)).toBe(1));
-    expect(server.bodies('POST', statusPath)[0]).toEqual({ field: 'phase1', optionLabel: 'Invited' });
-    expect(screen.queryByRole('button', { name: 'Yes, prepare it' })).toBeNull();
+    await waitFor(() => expect(server.count('POST', readinessPath)).toBe(1));
+    expect(server.count('POST', statusPath)).toBe(0);
+    expect(screen.queryByRole('button', { name: /^Yes, / })).toBeNull();
   });
 
   test('Stop pressed during the last step withholds automatic preparation (Codex)', async () => {
@@ -840,7 +842,7 @@ describe('write target and consequence', () => {
       ? `Writes to ${where} Dataverse and SharePoint: creates the test Request in its Grant Cycle, sets its meeting date, makes its document folder and copies its documents.`
       : `The remaining steps write to ${where} Dataverse and SharePoint.`;
     expect(screen.getByText(line)).toBeTruthy();
-    const prepares = screen.queryByText(/the form then prepares the test Request for review/);
+    const prepares = screen.queryByText(/the form then marks the test Request ready for review/);
     expect(Boolean(prepares)).toBe(env === 'production');
   });
 

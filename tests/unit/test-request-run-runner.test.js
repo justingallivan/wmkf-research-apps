@@ -834,6 +834,35 @@ describe('advanceRun: production runs write only through the fence (MVP slice 2)
       expect(() => assertLedgerReceipt(outcomeRow.readback)).not.toThrow();
     });
 
+    // Codex adversarial review F3: only a status the create produced is certified as the landing status.
+    test.each([
+      ['the create plug-in rewrite (Pending) is recorded', 'Pending', true],
+      ['an operator edit before verify records no digest', 'Edited before verify', false],
+    ])('a prepared fixture with no body status: %s', async (_label, landed, recorded) => {
+      process.env.DYNAMICS_CLIENT_ID = APP_USER_ID.replace(/./, '0');
+      const after = foundation({ versionnumber: 140, akoya_goverifytrigger: nowIso(-30_000), akoya_dexempt: nowIso().slice(0, 10), akoya_countofrequests: 11 });
+      const grantCycleId = '16161616-1616-4161-8161-161616161616';
+      const setup = verifyFixture(after, { akoya_requeststatus: landed, _wmkf_grantcycle_value: grantCycleId, wmkf_readyforreview: false });
+      delete setup.manifest.createBody.akoya_requeststatus;
+      setup.manifest.createBody.wmkf_readyforreview = false;
+      setup.manifest.createBody['wmkf_GrantCycle@odata.bind'] = `/wmkf_grantcycles(${grantCycleId})`;
+      Object.assign(setup.manifest.values, { preparedFixture: 'j27-reviewer-fixture/v1', cycleCode: 'J27', grantCycleId });
+      setup.manifest.createBodySha256 = sha256(setup.manifest.createBody);
+      setup.run.createBodySha256 = setup.manifest.createBodySha256;
+      setup.run.planDigest = computeRunPlanDigest({ manifest: setup.manifest });
+      const { ledger, getResources } = createFakeLedger(setup.run);
+      await ledger.journalPlannedResource({ step: 'fence_source', resourceKind: 'foundation_transition', system: 'dataverse', plannedIdentity: baselineFor(foundation()) });
+      const result = await advance(setup, ledger);
+      expect(result.errorMessage).toBeUndefined();
+      expect(result.outcome).toBe('ready');
+      const outcomeRow = getResources().find((row) => row.step === 'verify' && row.resourceKind === 'foundation_transition');
+      const digest = require('node:crypto').createHash('sha256').update(landed).digest('hex');
+      expect(outcomeRow.readback).toEqual(outcomeRow.plannedIdentity);
+      expect(outcomeRow.plannedIdentity).toEqual(recorded
+        ? { kind: 'foundation_transition', outcome: 'refreshed', requestStatusSha256: digest }
+        : { kind: 'foundation_transition', outcome: 'refreshed' });
+    });
+
     // 2026-12-03: verify reads the copied intake fields back and compares them exactly.
     test.each([
       ['passes when the copied intake field reads back as sent', 'Executive summary', null],

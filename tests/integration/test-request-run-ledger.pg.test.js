@@ -36,6 +36,8 @@ const SLOT_MIGRATION_PATH = path.join(process.cwd(), 'lib/db/migrations/058_test
 // idempotent (CREATE OR REPLACE, DROP IF EXISTS then ADD). 119 added the J27
 // intake names, 099 the combined Narrative-Bibliography name, 098 the J27 destinations.
 const RECEIPT_MIGRATION_PATH = path.join(process.cwd(), 'lib/db/migrations/120_test_request_clone_people.sql');
+// 094 (idempotent): the readiness journal, which planStatusChange now consults (branch claude/factory-ready-default).
+const READINESS_MIGRATION_PATH = path.join(process.cwd(), 'lib/db/migrations/094_test_request_readiness_finalizations.sql');
 
 /** Fail loudly when the throwaway ledger schema predates the migration file (constraints are created only with the tables). */
 async function assertLedgerSchemaCurrent(db, migrationSql, receiptSql = migrationSql) {
@@ -100,6 +102,7 @@ describeIf('test_request_runs ledger (live Postgres proof)', () => {
     const migrationSql = fs.readFileSync(MIGRATION_PATH, 'utf8');
     if (!rows[0]?.reg) await db.query(migrationSql);
     await db.query(fs.readFileSync(SLOT_MIGRATION_PATH, 'utf8'));
+    await db.query(fs.readFileSync(READINESS_MIGRATION_PATH, 'utf8'));
     const receiptSql = fs.readFileSync(RECEIPT_MIGRATION_PATH, 'utf8');
     await db.query(receiptSql);
     await assertLedgerSchemaCurrent(db, migrationSql, receiptSql);

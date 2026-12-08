@@ -366,6 +366,8 @@ describe('MVP item 5: the production Foundation transition resources', () => {
   it.each([
     ['the fence_source baseline', 'fence_source', baseline],
     ['the verify outcome', 'verify', { kind: 'foundation_transition', outcome: 'not_refreshed' }],
+    // Branch claude/factory-ready-default: a prepared fixture's verify outcome also carries the landing Request Status digest.
+    ['the prepared verify outcome with its landing status digest', 'verify', { kind: 'foundation_transition', outcome: 'not_refreshed', requestStatusSha256: 'e'.repeat(64) }],
   ])('the real ledger journals %s', async (_label, step, plannedIdentity) => {
     const { db, calls, queueRows } = createFakeDb();
     queueRows([runRow({ lease_token: 'tok-1', lease_generation: 1, locked_until: new Date(Date.now() + 60000).toISOString(), lease_live: true })]);
@@ -940,11 +942,13 @@ describe('status setter journal (cast-and-status plan, slice C)', () => {
 
   it('plans a change with the next per-run sequence and maps the row', async () => {
     const { db, calls, queueRows } = createFakeDb();
+    queueRows([{ run_id: BASE_PLAN.runId }]);
     queueRows([row()]);
     const change = await createRunLedger(db).planStatusChange(plan());
     expect(change).toMatchObject({ changeId: CHANGE_ID, sequence: 1, field: 'wmkf_phaseiistatus', optionAfter: 100000002, status: 'planned' });
-    expect(calls[0].text).toContain('INSERT INTO test_request_status_changes');
-    expect(calls[0].text).toContain('COALESCE(MAX(sequence), 0) + 1');
+    expect(calls[0].text).toContain('FOR UPDATE');
+    expect(calls[1].text).toContain('INSERT INTO test_request_status_changes');
+    expect(calls[1].text).toContain('COALESCE(MAX(sequence), 0) + 1');
   });
 
   it.each([

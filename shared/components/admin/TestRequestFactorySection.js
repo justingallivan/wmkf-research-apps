@@ -63,8 +63,8 @@ export default function TestRequestFactorySection({ onTarget }) {
   const [recheck, setRecheck] = useState(IDLE_RECHECK);
   const [artifacts, setArtifacts] = useState(IDLE_ARTIFACTS);
   const [epoch, setEpoch] = useState(0);
-  // The run whose test Request this page just finished creating: its Prepare for review starts on its own
-  // (owner, 2026-11-18). Selecting or reopening a run never sets it, so an older run is never prepared unasked.
+  // The run whose test Request this page just finished creating: marking it ready (readiness only, at its
+  // landing phase, since 2026-12-07) starts on its own (owner, 2026-11-18). Selecting or reopening a run never sets it, so an older run is never prepared unasked.
   const [autoPrepareRunId, setAutoPrepareRunId] = useState(null);
   const scopeRef = useRef(null);
   const stopRef = useRef(false);
