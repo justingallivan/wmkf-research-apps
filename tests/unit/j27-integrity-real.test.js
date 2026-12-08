@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import { sql } from '@vercel/postgres';
 import { pgLedgerDb } from '../../lib/services/test-requests/run-ledger-db';
+import { getJ27IntegritySimulationSql } from '../../lib/services/workbench/j27-integrity-simulation';
 import { runJ27IntegrityJob } from '../../lib/services/workbench/j27-integrity-worker';
 import { runWorkbenchIntegrityScreen } from '../../lib/services/workbench/integrity-service';
 import { findByIds, getById } from '../../lib/dataverse/adapters/grant-request';
@@ -13,6 +14,7 @@ jest.mock('../../lib/services/test-requests/run-ledger-db', () => ({ pgLedgerDb:
 jest.mock('../../lib/dataverse/core/context', () => ({ withDalContext: (_label, fn) => fn() }));
 jest.mock('../../lib/services/model-override-loader', () => ({ loadModelOverrides: jest.fn() }));
 jest.mock('../../lib/services/workbench/integrity-service', () => ({ runWorkbenchIntegrityScreen: jest.fn() }));
+jest.mock('../../lib/services/workbench/j27-integrity-simulation', () => ({ getJ27IntegritySimulationSql: jest.fn() }));
 jest.mock('@vercel/postgres', () => ({ sql: jest.fn() }));
 jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ getById: jest.fn(), findByIds: jest.fn() }));
 jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({
@@ -124,6 +126,21 @@ test('Preview simulation admits only the configured pair to simulation', async (
   expect(await eligible({ cycle: 'J27', wmkf_phaseistatus: 707510005 }, sandbox)).toBe(true);
   process.env.INTEGRITY_SIMULATION_REQUEST_IDS = id;
   expect(j27IntegrityTarget()).toBeNull();
+});
+
+test('sandbox simulation alerts include designated J27 requests and exclude ordinary non-designated requests', async () => {
+  Object.assign(process.env, { VERCEL_ENV: 'preview', DYNAMICS_URL: 'https://' + sandbox,
+    AUTOMATIC_INTEGRITY_SCREENING: 'simulate', INITIAL_RATIONALE_SCHEMA_READY: 'on',
+    CHAIRS_RECOMMENDATION_ENABLED: 'on', TEST_REQUEST_ISOLATION: 'on', INTEGRITY_SIMULATION_REQUEST_IDS: id + ',' + runId });
+  const records = [
+    { akoya_requestid: id, cycle: 'J27' },
+    { ...ordinary, akoya_requestid: lead },
+    { ...ordinary, akoya_requestid: runId, cycle: 'J26' },
+  ];
+  const simulationSql = jest.fn().mockResolvedValue({ rows: records.map(row => ({ request_id: row.akoya_requestid })) });
+  getJ27IntegritySimulationSql.mockReturnValue(simulationSql);
+  findByIds.mockResolvedValue({ records });
+  expect((await listJ27IntegrityAlerts(lead)).map(alert => alert.requestId)).toEqual([id]);
 });
 
 test('a real flagged screen reaches the lead PD alert and the read model', async () => {

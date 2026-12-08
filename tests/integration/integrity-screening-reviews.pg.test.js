@@ -30,8 +30,9 @@ const sqlTag = (strings, ...values) => pg.client.query(
   values,
 );
 
-const [MIGRATION_056, MIGRATION_057] = ['056_integrity_screenings_request_id.sql', '057_integrity_screening_reviews.sql']
-  .map((file) => fs.readFileSync(path.join(process.cwd(), 'lib/db/migrations', file), 'utf8'));
+const [MIGRATION_056, MIGRATION_057, MIGRATION_096] = [
+  '056_integrity_screenings_request_id.sql', '057_integrity_screening_reviews.sql', '096_j27_integrity_jobs.sql',
+].map((file) => fs.readFileSync(path.join(process.cwd(), 'lib/db/migrations', file), 'utf8'));
 
 const REQUEST_ID = '11111111-1111-4111-8111-111111111111';
 const CONTACT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -115,6 +116,7 @@ describeIf('integrity screening reviews (live Postgres, migrations 056-057)', ()
     await pg.client.query(MIGRATION_056);
     await pg.client.query(MIGRATION_057);
     await pg.client.query(MIGRATION_057);
+    await pg.client.query(MIGRATION_096);
     service = await import('../../lib/services/workbench/integrity-service.js');
   });
 

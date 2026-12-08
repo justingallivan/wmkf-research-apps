@@ -113,6 +113,11 @@ if (!url && process.env.TEST_REQUEST_LEDGER_REQUIRE === '1') throw new Error('Mi
   });
 
   test('the J27 read model picks the same run as the panel', async () => {
+    await client.query(`INSERT INTO integrity_screening_reviews
+      (screening_id, request_id, reviewer_profile_id, reviewer_systemuser_id, decision, notes)
+      SELECT $1, $2, 1, $3, 'hold', 'check'
+      WHERE NOT EXISTS (SELECT 1 FROM integrity_screening_reviews WHERE screening_id = $1)`,
+    [LOCAL_AUTO, requestId, randomUUID()]);
     const states = await readLatestIntegrityStates(LOCAL, [requestId]);
     expect(states.get(requestId.toLowerCase())).toEqual({
       status: 'present', latest: { flagged: true, reviewed: true, provenance: 'automated' },
