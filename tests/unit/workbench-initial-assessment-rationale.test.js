@@ -28,7 +28,7 @@ const requestId = '11111111-1111-4111-8111-111111111111';
 const actor = '22222222-2222-4222-8222-222222222222';
 const version = 'W/"123"';
 const body = { requestId, version, format: 'html-1', rationale: '<p>Staff rationale.</p>' };
-const row = { akoya_requestid: requestId, cycleCode: 'J27', _etag: version, _wmkf_programdirector_value: actor.toUpperCase() };
+const row = { akoya_requestid: requestId, cycleCode: 'J27', _etag: version, _wmkf_programdirector_value: actor.toUpperCase(), wmkf_phaseistatus: 100000004 };
 const originalEnv = process.env;
 
 function response() {
@@ -159,6 +159,15 @@ test('unknown editor modes fail without writing', async () => {
   expect(updateById).not.toHaveBeenCalled();
 });
 
+// Codex review (Session 717): the default rationale mode follows the same status rule.
+test.each([null, 100000000, 100000005])('the default rationale mode refuses status %s without a write', async (status) => {
+  getUserRole.mockResolvedValue('superuser');
+  getById.mockResolvedValue({ ...row, wmkf_phaseistatus: status });
+  const res = response();
+  await handler({ method: 'POST', body }, res);
+  expect(res.status).toHaveBeenCalledWith(409);
+  expect(updateById).not.toHaveBeenCalled();
+});
 test('combined assessment saves the rationale with the session actor, never the status', async () => {
   getById.mockResolvedValue({ ...row, _wmkf_programdirector_value: actor, wmkf_phaseistatus: 100000004, wmkf_denialnotes: 'Preserve notes' });
   const res = response();

@@ -206,6 +206,16 @@ describe('when the page’s Phase I status changes', () => {
     expect(screen.getByRole('button', { name: 'Reload saved assessment' })).toBeInTheDocument();
     expect(gets()).toHaveLength(1);
   });
+  it('a failed reload leaves no obsolete form to save, only Reload', async () => {
+    requestJson.mockResolvedValue(scored);
+    const view = render(<AssessmentForm requestId="request" canManage phaseIStatus={100000004} onSaved={onSaved} />);
+    await screen.findByText('Scored');
+    requestJson.mockRejectedValue(new Error('Assessment could not be read.'));
+    view.rerender(<AssessmentForm requestId="request" canManage phaseIStatus={707510006} onSaved={onSaved} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be read');
+    expect(screen.getByRole('button', { name: 'Reload saved assessment' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save assessment' })).toBeDisabled();
+  });
   it('an unchanged status does not reload', async () => {
     requestJson.mockResolvedValue(scored);
     const view = render(<AssessmentForm requestId="request" canManage phaseIStatus={100000004} onSaved={onSaved} />);

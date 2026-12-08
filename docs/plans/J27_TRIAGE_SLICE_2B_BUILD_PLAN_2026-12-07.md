@@ -501,7 +501,15 @@ Dynamics instead (Q9 default).
   later close). With no such row or an unreadable close log, the line has no date.
 - **The form follows the page's status.** A Recommendation to Chairs saved on the same
   page reloads a clean form; a form with unsaved drafts keeps them and asks for an
-  explicit reload (Codex review).
+  explicit reload (Codex review). The old version is retired before the reload, so a
+  failed reload offers Reload instead of an obsolete form.
+- **The default `rationale` mode follows the same rule** (Codex re-review): it refuses
+  a rationale save unless the status is Scored or later (409, no write).
+- **Not changed (Codex re-review, declined):** a close that recovers an uncertain write
+  and finds its target already set records it as written (`triage-meeting-service.js`,
+  `confirm(true)`), so the line dates it to that meeting. Usually the close's own
+  earlier write landed; the alternative, a matching hand edit inside the few-minute
+  recovery window, is far less likely than losing the date in the common case.
   Closes before migration 122 could only write Not Scored, which carries no date.
 - **Not replaced:** where the Initial Assessment form is not shown (the legacy layout,
   or the phase layout with the rationale editor off), the request page no longer shows

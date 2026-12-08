@@ -63,7 +63,12 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
   useEffect(() => {
     if (seenStatus.current === phaseIStatus) return;
     seenStatus.current = phaseIStatus;
-    if (!dirty) { load(); return; }
+    if (!dirty) {
+      // Retire the old version first, so a failed reload offers Reload rather than an obsolete form.
+      setRecord(previous => previous ? { ...previous, version: null } : previous);
+      load();
+      return;
+    }
     setRecord(previous => previous ? { ...previous, version: null } : previous);
     setSaved(false);
     setError('This proposal’s status changed. Your unsaved drafts remain here; reload the saved assessment before saving again.');
