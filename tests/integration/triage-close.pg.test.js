@@ -256,6 +256,29 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
     expect((await mockPool.query("SELECT count(*)::int AS n FROM triage_moves WHERE action LIKE 'close-%'")).rows[0].n).toBe(2);
   });
 
+  // Slice 2b item 5: the Initial Assessment's status line dates the status from the close that wrote it.
+  test('the Initial Assessment dates a status only from the close on this host that wrote it', async () => {
+    await setup([request(1), request(2)], { [id(1)]: 'save', [id(2)]: 'triage' });
+    const out = await start('about-50');
+    const [scoredItem] = (await mockPool.query(
+      "SELECT settled_at FROM triage_close_items WHERE run_id = $1 AND target = 'scored' AND state = 'confirmed'", [out.runId])).rows;
+    const { getAssessment } = jest.requireActual('../../lib/services/workbench/assessment-service');
+    const read = async (status) => {
+      getById.mockImplementationOnce(async () => ({ ...request(1), wmkf_phaseistatus: status }));
+      return getAssessment(id(1));
+    };
+    expect(await read(100000004)).toMatchObject({ status: 'scored', closedAt: new Date(scoredItem.settled_at).toISOString() });
+    // Changed since (by hand) to a status no close wrote: no date.
+    expect(await read(707510005)).toMatchObject({ status: 'chairs-yes', closedAt: null });
+    // Another Dataverse host sharing this Postgres sees no close.
+    process.env.DYNAMICS_URL = 'https://other.crm.dynamics.com';
+    try {
+      expect(await read(100000004)).toMatchObject({ closedAt: null });
+    } finally {
+      process.env.DYNAMICS_URL = 'https://' + HOST;
+    }
+  });
+
   const resume = (runId) => resumeClose({ cycleCode: 'J27', runId, actor: DRIVER, actorName: 'Driver' });
   const lapse = (runId) => mockPool.query("UPDATE triage_close_items SET attempt_at = statement_timestamp() - INTERVAL '6 minutes' WHERE run_id = $1 AND state = 'attempting'", [runId]);
   const openRun = async () => (await mockPool.query('SELECT run_id FROM triage_close_runs WHERE has_manifest AND finished_at IS NULL')).rows[0].run_id;
