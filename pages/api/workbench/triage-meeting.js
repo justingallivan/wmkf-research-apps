@@ -1,3 +1,4 @@
+// model-override-warming:ignore reason=final-close-only-queues-the-integrity-workflow-and-does-not-resolve-an-LLM-model
 /**
  * API: /api/workbench/triage-meeting — J27 triage meeting screen
  * (docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md; close: slice 2b,
@@ -78,9 +79,11 @@ export default async function handler(req, res) {
         if (!resuming && body.replacesRunId !== null && !isGuid(body.replacesRunId)) {
           return res.status(400).json({ error: 'replacesRunId must be a GUID or null.' });
         }
+        // The final close reserves integrity screens in the driver's app profile.
+        const profileId = access.profileId ?? null;
         const outcome = resuming
-          ? await resumeClose({ cycleCode, runId: body.runId, actor, actorName })
-          : await startClose({ cycleCode, kind: body.kind, scope: body.scope, confirmed: body.confirmed, replacesRunId: body.replacesRunId, actor, actorName });
+          ? await resumeClose({ cycleCode, runId: body.runId, actor, actorName, profileId })
+          : await startClose({ cycleCode, kind: body.kind, scope: body.scope, confirmed: body.confirmed, replacesRunId: body.replacesRunId, actor, actorName, profileId });
         return res.status(200).json({ success: true, ...outcome });
       }
       return res.status(400).json({ error: 'Unknown action.' });

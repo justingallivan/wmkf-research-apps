@@ -38,8 +38,16 @@ test.each([RUN, null])('a start forwards the reviewed run %s', async (replacesRu
   const confirmed = [{ requestId: RUN, key: 'abababababababab' }];
   const res = await call({ action: 'close-run', cycleCode: 'J27', kind: 'about-50', scope: 'real', replacesRunId, confirmed });
   expect(res.statusCode).toBe(200);
-  expect(startClose).toHaveBeenCalledWith({ cycleCode: 'J27', kind: 'about-50', scope: 'real', replacesRunId, confirmed, actor: ACTOR, actorName: 'Driver' });
+  expect(startClose).toHaveBeenCalledWith({ cycleCode: 'J27', kind: 'about-50', scope: 'real', replacesRunId, confirmed, actor: ACTOR, actorName: 'Driver', profileId: null });
   expect(resumeClose).not.toHaveBeenCalled();
+});
+
+test('the final close receives the session\'s app profile, never one from the body', async () => {
+  requireAppAccess.mockResolvedValue({ profileId: 42, session: { user: { dynamicsSystemuserId: ACTOR, name: 'Driver' } } });
+  await call({ action: 'close-run', cycleCode: 'J27', kind: 'final', scope: 'real', replacesRunId: null, confirmed: [], profileId: 7 });
+  expect(startClose).toHaveBeenCalledWith(expect.objectContaining({ kind: 'final', profileId: 42 }));
+  await call({ action: 'close-run', cycleCode: 'J27', runId: RUN });
+  expect(resumeClose).toHaveBeenCalledWith(expect.objectContaining({ profileId: 42 }));
 });
 
 test.each([undefined, 'invalid', 42])('a start rejects invalid or missing replacesRunId %s', async (replacesRunId) => {
@@ -49,7 +57,7 @@ test.each([undefined, 'invalid', 42])('a start rejects invalid or missing replac
 
 test('a resume sends only its run id; anything else is refused before the service runs', async () => {
   expect((await call({ action: 'close-run', cycleCode: 'J27', runId: RUN })).statusCode).toBe(200);
-  expect(resumeClose).toHaveBeenCalledWith({ cycleCode: 'J27', runId: RUN, actor: ACTOR, actorName: 'Driver' });
+  expect(resumeClose).toHaveBeenCalledWith({ cycleCode: 'J27', runId: RUN, actor: ACTOR, actorName: 'Driver', profileId: null });
   for (const extra of [{ kind: 'ordinary' }, { scope: 'rehearsal' }, { confirmed: [] }, { replacesRunId: null }]) {
     expect((await call({ action: 'close-run', cycleCode: 'J27', runId: RUN, ...extra })).statusCode).toBe(400);
   }

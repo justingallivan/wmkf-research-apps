@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import TriageMeeting, { bandOfDroppable, breakdown, dropMove, groupRows } from '../../shared/components/workbench/TriageMeeting';
+import TriageMeeting, { bandOfDroppable, breakdown, dropMove, groupRows, planCloseRows } from '../../shared/components/workbench/TriageMeeting';
 import { requestEnvelope } from '../../shared/utils/api-request';
 import { TRIAGE_RECOMMENDATION_REASONS } from '../../shared/config/triageRecommendationReasons';
 
@@ -377,6 +377,20 @@ test('an unfinished close is offered for Resume, which sends only its run id', a
   expect(screen.getByText(/^Closed\./)).toBeInTheDocument();
 });
 
+test.each([[{ undecided: null }, true], [{}, false], [{ undecided: [] }, false]])(
+  'a finished final close warns only for an explicit failed undecided check (%j)', async (result, warned) => {
+    const openRuns = [{ runId: 'run-7', kind: 'final', scope: 'real', remaining: 1, total: 1 }];
+    requestEnvelope.mockImplementation(async (_url, init) => (init?.method === 'POST'
+      ? ok({ runId: 'run-7', remaining: 0, finished: true, outcomes: [], ...result }) : ok(state({ openRuns }))));
+    render(<TriageMeeting cycleCode="J27" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume the close' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Resume the close' })); });
+    expect(screen.getByText(/^Closed\./)).toBeInTheDocument();
+    const warning = screen.queryByText('The close finished, but the remaining proposals could not be checked. Refresh the meeting to see what is still undecided.');
+    expect(Boolean(warning)).toBe(warned);
+  },
+);
+
 test('Resume identifies an uncertain proposal absent from the reloaded meeting by its manifest number', async () => {
   const uncertain = '11111111-1111-4111-8111-111111111111';
   const openRuns = [{ runId: 'run-7', kind: 'ordinary', scope: 'real', remaining: 1, total: 1 }];
@@ -579,5 +593,31 @@ describe('test requests', () => {
     render(<TriageMeeting cycleCode="J27" />);
     await screen.findByText('Proposal 2');
     expect(screen.queryByRole('button', { name: /test request/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('planCloseRows: the final close', () => {
+  const row = (n, extra) => ({ requestId: `r${n}`, requestNumber: `100${n}`, closeKey: `k${n}`, closeScope: 'real',
+    band: 'above', scored: true, noRecommendation: false, reason: null, ...extra });
+  test('groups Recommended Invite, Recommended Do Not Invite and Not Scored, and confirms all three', () => {
+    const plan = planCloseRows([row(1), row(2, { band: 'below', reason: 5 }), row(3, { band: 'below', scored: false, reason: 5 }),
+      row(4, { closeScope: 'rehearsal' })], 'final', 'real');
+    expect(plan.chairsYes.map((r) => r.requestId)).toEqual(['r1']);
+    expect(plan.chairsNo.map((r) => r.requestId)).toEqual(['r2']);
+    expect(plan.notScored.map((r) => r.requestId)).toEqual(['r3']);
+    expect(plan.blockers).toEqual([]);
+    expect(plan.confirmed).toEqual([{ requestId: 'r1', key: 'k1' }, { requestId: 'r2', key: 'k2' }, { requestId: 'r3', key: 'k3' }]);
+  });
+  test('names each undecided proposal and why, as the server refuses them', () => {
+    const plan = planCloseRows([row(1, { band: 'bubble' }), row(2, { noRecommendation: true }), row(3, { scored: false }),
+      row(4, { band: 'below' })], 'final', 'real');
+    expect(plan.blockers.map((r) => [r.requestNumber, r.why])).toEqual([
+      ['1001', 'in the Bubble'], ['1002', 'no recommendation'], ['1003', 'Above the line but not Scored'], ['1004', 'no triage reason'],
+    ]);
+    expect(plan.confirmed).toEqual([]);
+  });
+  test('screening off blocks only when a Recommended Invite is planned', () => {
+    expect(planCloseRows([row(1)], 'final', 'real', { screeningOn: false }).screeningOff).toBe(true);
+    expect(planCloseRows([row(3, { band: 'below', scored: false, reason: 5 })], 'final', 'real', { screeningOn: false }).screeningOff).toBe(false);
   });
 });

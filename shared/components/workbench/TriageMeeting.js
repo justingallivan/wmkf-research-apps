@@ -2,7 +2,9 @@
  * J27 triage meeting screen (docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md;
  * slice 2b close: docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md).
  * Three bands, one driver, and the close: ordinary (Below the line → Not Scored
- * with its reason) or about-50 (also Above the line → Scored), resumable. The driver moves a proposal by sliding its card
+ * with its reason), about-50 (also Above the line → Scored) or final (Scored Above →
+ * Recommended Invite with an integrity screen, Scored Below → Recommended Do Not
+ * Invite with its reason, never-Scored Below → Not Scored), resumable. The driver moves a proposal by sliding its card
  * into another band (the drag mechanism Proposal Ranking uses) or with the
  * card's "Move to" menu. Polls about every 5 seconds, paused during a drag.
  */
@@ -217,8 +219,9 @@ function Breakdown({ rows }) {
  * (triage-meeting-service planClose): the server starts only if its own plan
  * matches the list confirmed here.
  */
-export function planCloseRows(rows, kind, scope) {
+export function planCloseRows(rows, kind, scope, { screeningOn = true } = {}) {
   const inScope = rows.filter((r) => r.closeScope === scope);
+  if (kind === 'final') return planFinalRows(rows, inScope, screeningOn);
   const notScored = inScope.filter((r) => r.band === 'below' && !r.scored);
   const scoredNow = kind === 'about-50' ? inScope.filter((r) => r.band === 'above' && !r.scored && !r.noRecommendation) : [];
   const blockers = [
@@ -238,13 +241,46 @@ export function planCloseRows(rows, kind, scope) {
   };
 }
 
-const KIND_LABEL = { ordinary: 'Ordinary close', 'about-50': 'Close as the about-50 meeting' };
+/**
+ * The final close (server: planClose with kind 'final' and finalScreenBlockers).
+ * Every proposal in scope must be decided: an empty Bubble, a lead PD
+ * recommendation on each, and everything Above the line Scored. Whether each
+ * Recommended Invite can be screened is checked by the server when it starts.
+ */
+function planFinalRows(rows, inScope, screeningOn) {
+  const why = new Map();
+  for (const r of inScope) {
+    if (r.band === 'bubble') why.set(r.requestId, 'in the Bubble');
+    else if (r.noRecommendation) why.set(r.requestId, 'no recommendation');
+    else if (r.band === 'above' && !r.scored) why.set(r.requestId, 'Above the line but not Scored');
+    else if (r.band === 'below' && (r.reason === null || r.reason === undefined)) why.set(r.requestId, 'no triage reason');
+  }
+  const open = inScope.filter((r) => !why.has(r.requestId));
+  const chairsYes = open.filter((r) => r.band === 'above');
+  const chairsNo = open.filter((r) => r.band === 'below' && r.scored);
+  const notScored = open.filter((r) => r.band === 'below' && !r.scored);
+  return {
+    notScored,
+    scoredNow: [],
+    chairsYes,
+    chairsNo,
+    blockers: inScope.filter((r) => why.has(r.requestId)).map((r) => ({ ...r, why: why.get(r.requestId) })),
+    screeningOff: chairsYes.length > 0 && !screeningOn,
+    leftScored: [],
+    unclassified: rows.filter((r) => !r.closeScope).length,
+    confirmed: [...chairsYes, ...chairsNo, ...notScored].map((r) => ({ requestId: r.requestId, key: r.closeKey })),
+  };
+}
 
-function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal = false, resumeRun = null, openRuns = [] }) {
+const KIND_LABEL = { ordinary: 'Ordinary close', 'about-50': 'Close as the about-50 meeting', final: 'Final close' };
+const SCREEN_PROBLEM = new Set(['unconfirmed', 'not-started']);
+
+function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal = false, resumeRun = null, openRuns = [], screeningOn = false }) {
   const [phase, setPhase] = useState(resumeRun ? 'resume' : 'confirm');
   const [outcomes, setOutcomes] = useState([]);
   const [remaining, setRemaining] = useState(resumeRun ? resumeRun.remaining : null);
   const [finished, setFinished] = useState(false);
+  const [undecided, setUndecided] = useState();
   const [error, setError] = useState(null);
   const [kind, setKind] = useState(resumeRun ? resumeRun.kind : 'ordinary');
   // Frozen when the panel opens: the list shown is exactly the list confirmed.
@@ -253,7 +289,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
   const [scope] = useState(() => (resumeRun ? resumeRun.scope : rehearsal ? 'rehearsal' : 'real'));
   const [snapshot] = useState(() => rows);
   // Eligibility is the server's classification (row.closeScope), not the TEST badge.
-  const plan = useMemo(() => planCloseRows(snapshot, kind, scope), [snapshot, kind, scope]);
+  const plan = useMemo(() => planCloseRows(snapshot, kind, scope, { screeningOn }), [snapshot, kind, scope, screeningOn]);
   // A new close replaces only an unfinished close in its own scope.
   const [replacesRunId] = useState(() => openRuns.find((r) => r.scope === scope)?.runId ?? null);
 
@@ -298,6 +334,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
         }
         if (data.finished) {
           setFinished(true);
+          setUndecided(data.undecided);
           setPhase('done');
           onDone();
           return;
@@ -312,6 +349,9 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
   };
 
   const failed = outcomes.filter((o) => o.result === 'failed');
+  // A Recommended Invite whose screen did not start or confirm is a problem, not a clean close.
+  const screenProblems = outcomes.filter((o) => o.result === 'confirmed' && SCREEN_PROBLEM.has(o.screen));
+  const blocked = plan.blockers.length > 0 || Boolean(plan.screeningOff);
   const confirmedBy = (target) => outcomes.filter((o) => o.result === 'confirmed' && o.target === target).length;
   const list = (items, render) => (
     <ul className="mt-1 max-h-48 overflow-auto text-sm text-gray-700">
@@ -325,7 +365,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
       {phase === 'resume' && (
         <>
           <p className="mt-2 text-sm text-gray-700">
-            An unfinished {KIND_LABEL[resumeRun.kind].toLowerCase()}{resumeRun.scope === 'rehearsal' ? ' (rehearsal, test requests only)' : ''}:
+            An unfinished {(KIND_LABEL[resumeRun.kind] || 'close').toLowerCase()}{resumeRun.scope === 'rehearsal' ? ' (rehearsal, test requests only)' : ''}:
             {' '}{resumeRun.remaining} of {resumeRun.total} proposal{resumeRun.total === 1 ? '' : 's'} left. Resuming continues exactly the list that was confirmed.
           </p>
           <div className="mt-4 flex gap-3">
@@ -355,8 +395,20 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
           {replacesRunId && (
             <p className="mt-2 text-sm text-amber-800">Starting this close replaces the unfinished close and skips its pending proposals. If a proposal is being closed, wait and resume the unfinished close first.</p>
           )}
+          {kind === 'final' && (
+            <>
+              <p className="mt-3 text-sm font-semibold text-gray-900">
+                {plan.chairsYes.length} Above the line will be marked Recommended Invite. The integrity screen starts for each.
+              </p>
+              {list(plan.chairsYes, (r) => `${r.requestNumber} · ${r.title}`)}
+              <p className="mt-3 text-sm font-semibold text-gray-900">
+                {plan.chairsNo.length} Scored Below the line will be marked Recommended Do Not Invite with the reasons shown.
+              </p>
+              {list(plan.chairsNo, (r) => `${r.requestNumber} · ${r.title} · ${reasonLabel(r.reason)}${r.reason === OTHER_REASON && r.notes ? `: ${r.notes}` : ''}`)}
+            </>
+          )}
           <p className="mt-3 text-sm font-semibold text-gray-900">
-            {plan.notScored.length} Below the line will be marked Not Scored with the reasons shown.
+            {plan.notScored.length} Below the line {kind === 'final' ? 'that were never Scored ' : ''}will be marked Not Scored with the reasons shown.
           </p>
           {list(plan.notScored, (r) => `${r.requestNumber} · ${r.title} · ${reasonLabel(r.reason)}${r.reason === OTHER_REASON && r.notes ? `: ${r.notes}` : ''}`)}
           {kind === 'about-50' && (
@@ -370,21 +422,32 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
               Already Scored, left unchanged{kind === 'about-50' ? '' : ' (decided at the final meeting)'}: {plan.leftScored.map((r) => r.requestNumber).join(', ')}
             </p>
           )}
-          <p className="mt-2 text-sm text-gray-700">The Bubble carries over to the next meeting.</p>
+          {kind !== 'final' && <p className="mt-2 text-sm text-gray-700">The Bubble carries over to the next meeting.</p>}
           {plan.unclassified > 0 && (
             <p className="mt-2 text-sm text-amber-800">
               {plan.unclassified} proposal{plan.unclassified === 1 ? '' : 's'} {plan.unclassified === 1 ? 'is' : 'are'} left out: whether {plan.unclassified === 1 ? 'it is a test request' : 'they are test requests'} could not be read.
             </p>
           )}
-          {plan.blockers.length > 0 && (
+          {plan.screeningOff && (
+            <p className="mt-3 text-sm font-semibold text-red-700" role="alert">
+              The final close cannot start: automatic integrity screening is off here, so Recommended Invite cannot be written. Ask an admin to turn it on.
+            </p>
+          )}
+          {plan.blockers.length > 0 && (kind === 'final' ? (
+            <p className="mt-3 text-sm font-semibold text-red-700" role="alert">
+              The final close cannot start until every proposal is decided: {plan.blockers.map((r) => `${r.requestNumber} (${r.why})`).join(', ')}.
+              {plan.blockers.some((r) => r.why === 'Above the line but not Scored') ? ' Close as the about-50 meeting first to mark those Scored.' : ''}
+            </p>
+          ) : (
             <p className="mt-3 text-sm font-semibold text-red-700" role="alert">
               The close cannot start. Record a recommendation and reason, or move these proposals: {plan.blockers.map((r) => r.requestNumber).join(', ')}
             </p>
-          )}
+          ))}
           <div className="mt-4 flex gap-3">
             {isDriver
-              ? <button type="button" className={PRIMARY} onClick={run} disabled={plan.blockers.length > 0}>
-                {kind === 'about-50' ? 'Close: mark Scored and Not Scored' : 'Close and mark Not Scored'}
+              ? <button type="button" className={PRIMARY} onClick={run} disabled={blocked}>
+                {kind === 'final' ? 'Final close: mark the recommendations'
+                  : kind === 'about-50' ? 'Close: mark Scored and Not Scored' : 'Close and mark Not Scored'}
               </button>
               : <p className="text-sm text-gray-700">You are no longer driving.</p>}
             <button type="button" className={SECONDARY} onClick={() => onDone(true)}>Cancel</button>
@@ -394,7 +457,8 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
       {phase !== 'confirm' && phase !== 'resume' && (
         <div className="mt-2 text-sm text-gray-700" aria-live="polite">
           <p>
-            {phase === 'running' ? 'Closing…' : finished ? (failed.length ? 'Closed with failures.' : 'Closed.') : 'Stopped.'}{' '}
+            {phase === 'running' ? 'Closing…' : finished ? (failed.length ? 'Closed with failures.' : screenProblems.length ? 'Closed, but some integrity screens need an admin.' : 'Closed.') : 'Stopped.'}{' '}
+            {kind === 'final' ? `${confirmedBy('chairs-yes')} marked Recommended Invite, ${confirmedBy('chairs-no')} marked Recommended Do Not Invite, ` : ''}
             {confirmedBy('not-scored')} marked Not Scored,
             {kind === 'about-50' ? ` ${confirmedBy('scored')} marked Scored,` : ''}
             {' '}{outcomes.filter((o) => o.result === 'skipped').length} skipped, {failed.length} failed
@@ -409,6 +473,14 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
             </ul>
           )}
           {failed.length > 0 && finished && <p className="mt-2">Failed proposals stay where they are. Close again to retry them.</p>}
+          {kind === 'final' && finished && undecided === null && (
+            <p className="mt-2 text-amber-800">The close finished, but the remaining proposals could not be checked. Refresh the meeting to see what is still undecided.</p>
+          )}
+          {kind === 'final' && finished && Array.isArray(undecided) && undecided.length > 0 && (
+            <p className="mt-2 text-amber-800">
+              Still undecided (joined or changed after this close started): {undecided.map((r) => r.requestNumber || r.requestId).join(', ')}. Run the final close again for these.
+            </p>
+          )}
           {phase !== 'running' && (
             <div className="mt-3 flex gap-3">
               <button type="button" className={SECONDARY} onClick={() => onDone(true)}>Done</button>
@@ -618,6 +690,7 @@ export default function TriageMeeting({ cycleCode }) {
         // row neither close may mark is still counted as left out.
         <CloseFlow rows={rows} cycleCode={cycleCode} reasonLabel={reasonLabel} isDriver={isDriver}
           rehearsal={showTestRequests && rehearsable} resumeRun={closing.resume} openRuns={state.openRuns || []}
+          screeningOn={Boolean(state.screeningOn)}
           onDone={(dismiss) => { if (dismiss) setClosing(false); load(); }} />
       )}
       <DragDropContext onDragStart={onDragStart} onDragEnd={onDragEnd}>
