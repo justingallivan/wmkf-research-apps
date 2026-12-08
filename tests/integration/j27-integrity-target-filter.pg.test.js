@@ -12,14 +12,20 @@ const query = (strings, ...values) => mockClient.query(
   strings.reduce((text, part, i) => text + (i ? '$' + i : '') + part, ''), values);
 jest.mock('@vercel/postgres', () => ({ sql: (...args) => query(...args) }));
 jest.mock('../../lib/services/workbench/j27-integrity-simulation', () => ({ getJ27IntegritySimulationSql: () => null }));
-jest.mock('../../lib/dataverse/adapters/grant-request', () => ({}));
+const mockFindByIds = jest.fn(async () => ({ records: [] }));
+jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ findByIds: (...args) => mockFindByIds(...args) }));
+jest.mock('../../lib/utils/j27-integrity-readiness', () => ({
+  ...jest.requireActual('../../lib/utils/j27-integrity-readiness'),
+  j27IntegrityTarget: () => 'local.invalid',
+}));
+jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({ linkedCycleCode: () => null, linkedCycleExpand: () => '' }));
 jest.mock('../../lib/dataverse/adapters/app-request-person', () => ({}));
 jest.mock('../../lib/dataverse/adapters/contact', () => ({}));
 
 import {
   getLatestRequestIntegrityRun, getWorkbenchIntegrityContext, recordWorkbenchIntegrityReview,
 } from '../../lib/services/workbench/integrity-service';
-import { readLatestIntegrityStates } from '../../lib/services/workbench/j27-integrity-jobs';
+import { listJ27IntegrityAlerts, readLatestIntegrityStates } from '../../lib/services/workbench/j27-integrity-jobs';
 
 const url = process.env.TEST_REQUEST_LEDGER_TEST_URL;
 if (url) {
@@ -90,6 +96,12 @@ if (!url && process.env.TEST_REQUEST_LEDGER_REQUIRE === '1') throw new Error('Mi
     expect(page.history.map(run => run.id)).toEqual([MANUAL_OLD]);
     await expect(getWorkbenchIntegrityContext({ requestId, beforeRunId: OTHER_AUTO }, deps()))
       .rejects.toMatchObject({ body: { code: 'invalid_history_cursor' } });
+  });
+
+  test('a newer other-host screening does not supersede the local flagged alert', async () => {
+    await listJ27IntegrityAlerts(randomUUID());
+    expect(mockFindByIds).toHaveBeenCalledTimes(1);
+    expect(mockFindByIds.mock.calls[0][0]).toEqual([requestId]);
   });
 
   test('the disposition guard accepts the local latest and refuses the other-host one', async () => {
