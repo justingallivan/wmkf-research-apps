@@ -1,42 +1,31 @@
-# Session 717 Prompt — Triage slice 2b items 5–6; rehearse the late closes
+# Session 718 Prompt — J27 triage meeting UI/UX (the rehearsal's confusion points)
 
-## Session 716 summary (Claude, 2026-12-07)
+## Session 717 summary (Claude, 2026-12-08)
 
-Launch day. The triage slice 2b build plan was written, reviewed and built through items 1–4. All
-four items are merged to `main` and deployed, and their migrations (121, 122, 123) were applied to
-Production by the owner. No Production about-50 or final close has run yet.
+Slice 2b is finished and both late closes were rehearsed on Production. The owner wants the next
+session on the triage meeting UI/UX (Verified Open item 3).
 
 ### What Was Completed
 
-1. **Slice 2b build plan** (`docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md`): drafted,
-   owner answers Q1–Q10 recorded, contract-reconcile and a Codex plan review folded in. Owner
-   decisions: rehearse on Production test requests (each test Recommended Invite runs a real paid
-   screen); build order in section 8a; close scope ships first.
-2. **Decline reason with Recommended Do Not Invite** [VERIFIED via sandbox probe, plan line ~221]:
-   resolved the previous handoff's open question.
-3. **Item 1, close scope** (#714, migration 121): real-only or test-only closes, enforced on the server.
-4. **Item 2, manifest close engine and the about-50 close** (#715, migration 122).
-5. **Factory readiness at the clone's current phase** (#716) and Q10 answered: the Chairs value
-   creates a draft email Sarah sends.
-6. **Item 3, integrity screening for real requests** (#717, `306fb412a`): real requests and
-   Production Factory test requests; every screening read is scoped to the screening target's host.
-7. **Item 4, the final close** (#718, `cab2b4e54`, migration 123): Scored + Above → Recommended
-   Invite (reserves and starts the integrity screen before writing); Scored + Below → Recommended
-   Do Not Invite with the reason, read back; never scored + Below → Not Scored. Refused while
-   anything in scope is in the Bubble, has no lead PD recommendation, is Above but not Scored, or
-   when screening is off. Two Codex review rounds; every safeguard mutation-checked.
-   Owner decisions (2026-12-07): retry a screen job that was never claimed **or was skipped**;
-   proposals that join after the final close starts are named as undecided, not blocking.
-8. **Owner-facing wording**: use the Dynamics labels (Recommended Invite / Recommended Do Not
-   Invite), never plan shorthand like "Chairs yes"
-   (`.claude-memory/feedback-no-item-codes-in-owner-facing-text.md`).
-9. **psql installed** on this Mac (Homebrew `libpq` 19, PATH in `~/.bash_profile`).
+1. **Slice 2b item 5** (#719): Scored / Not Scored writers retired; PD read-only status line;
+   Recommended Do Not Invite reason save.
+2. **Slice 2b item 6** (#720, `ad3b65d28`): "Rationale needed" marker and filter.
+3. **Production rehearsal** of the about-50 and final closes on clones 1004070, 1004090, 1004091
+   (plan section 6): all outcomes, four refusals, one paid screen.
+4. **`AUTOMATIC_INTEGRITY_SCREENING=on`** added to Vercel Production by CLI (it did not exist;
+   stored as a hidden Secret) and redeployed. Owner: leave it on for January.
+5. **#721** (`b5dd6e7e5`): Dynamics names in the lists ("Recommended Invite", "Recommended Do Not
+   Invite"); band headings read "(N + M test)" while tests are shown; read-only probe
+   `scripts/probe-j27-final-close-rehearsal.mjs`. Six Codex review rounds.
+6. **Email rehearsal** (#722, `5a3d4bfb1`) on fresh clones 1004092 and 1004093, with
+   `wmkf_request_type` and `wmkf_type` set by a one-off owner-authorized script: one unsent invite
+   and one decline draft, all recipients on icloud.com, screen ran on 1004092.
+   Factory runs were started from the Production admin page, so they wrote to the Production
+   ledger (`TEST_REQUEST_LEDGER_URL`); the host label and run ids were not read.
 
 ### Commits (merges on `main`)
-- `db3377ba6` #714 close scope · `61425e03e` #715 close engine · `9ad58aa92` #716 Factory readiness
-- `306fb412a` #717 integrity for real requests · `cab2b4e54` #718 final close
-- This commit: merge-status reconciliation (plan, Atlas, catalog, route matrix), DEVELOPMENT_LOG
-  milestone, claim-evidence pilot row, Session 717 prompt
+- #719 · `ad3b65d28` #720 · `b5dd6e7e5` #721 · `5a3d4bfb1` #722
+- This commit: DEVELOPMENT_LOG milestone, Session 718 prompt
 
 ## Next Items
 
@@ -60,14 +49,14 @@ Production by the owner. No Production about-50 or final close has run yet.
 
 ### Owner Decision Needed
 
-1. **`AUTOMATIC_INTEGRITY_SCREENING=on` in Production: resolved 2026-12-08 (Session 717).** It did
-   not exist (screening was off); it was added by CLI with the owner's go and Production redeployed.
-   The owner chose to leave it on for the January final close. See the rehearsal results in
-   `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md` section 6.
-2. After-launch J27 UI items (owner 2026-12-06): one status vocabulary; Initial Assessment layout;
+1. Optional: re-add `AUTOMATIC_INTEGRITY_SCREENING` as a readable (non-secret) Vercel variable so
+   its value is auditable, as `DATAVERSE_DAL_ENFORCEMENT` was (S414). It is on, stored hidden.
+2. Draft addressing differs: the invite goes To the org leader with three Cc; the decline goes To
+   the Liaison, Cc the PI. Owner or Connor to confirm in Dynamics.
+3. After-launch J27 UI items (owner 2026-12-06): one status vocabulary; Initial Assessment layout;
    "← Back to Workbench" loses the view; Take over has no confirmation; Close among the view
    filters; `ReviewerStatusIndicator.js:54` 10px text.
-3. Session 705 carryovers: J27 Find enablement, tracking summary approvals, offramped proposals in
+4. Session 705 carryovers: J27 Find enablement, tracking summary approvals, offramped proposals in
    Proposal Ranking, stage 9 review, keyword suggestions, Sonnet Find promotion.
 
 ### Verify Before Acting
@@ -85,7 +74,8 @@ Production by the owner. No Production about-50 or final close has run yet.
 
 ### Parked
 
-1. Dependabot #151 (glob): owner 2026-12-06, leave open, low risk.
+1. Dependabot #151 (glob): owner 2026-12-06, leave open, low risk. GitHub reported 2 open alerts
+   on `main` (1 high, 1 moderate) on 2026-12-08; not looked at.
 
 ### Blocked
 
@@ -117,7 +107,7 @@ Production by the owner. No Production about-50 or final close has run yet.
   (without the type condition it 403s).
 - Interlock env for owner-run Production scripts: `DATAVERSE_ALLOW_PROD_READS=yes`; writes also need
   `DATAVERSE_PROD_WRITE_ACK="<purpose> <UTC date>"`.
-- Codex plugin path is **1.0.6**; a Codex rescue delegation needs the "CODEX RESCUE HANDOFF"
+- Codex plugin path is **1.0.4** (`~/.claude/plugins/cache/openai-codex/codex/1.0.4/scripts/codex-companion.mjs review --wait --base main`); a Codex rescue delegation needs the "CODEX RESCUE HANDOFF"
   preface plus traced file:line evidence (a hook enforces it). Codex cannot commit.
 - Any `npm install` drops workflow's nested chokidar 5 / readdirp 5 from the lockfile (memory
   `project-ci-npm10-lockfile-parity`).
@@ -129,7 +119,7 @@ Production by the owner. No Production about-50 or final close has run yet.
 
 | Stream | Owning reference | Resume boundary |
 |---|---|---|
-| J27 triage (D83) | `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md` | Items 1–4 live (#714–#718); items 5–6 next; no Production late close yet |
+| J27 triage (D83) | `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md` | Slice 2b live (#714–#720); late closes and drafts rehearsed on Production 2026-12-08; UI/UX next |
 | J27 submission report (Codex) | [December 8 analysis and presentation handoff](docs/plans/J27_SUBMISSION_ANALYSIS_HANDOFF_2026-12-08.md) | Complete. Resume edits in the saved 11-slide Spaces deck. |
 | Test Request Factory J27 clones (Claude) | `docs/TEST_REQUEST_FACTORY_FORM_RUNBOOK.md` | Live; readiness at the clone's current phase (#716) |
 | Advisor emails (Claude) | `docs/plans/J27_ADVISOR_EMAILS_PLAN_2026-12-03.md` | Live; three groups since #711 |
@@ -138,7 +128,7 @@ Production by the owner. No Production about-50 or final close has run yet.
 | Find contact ownership / J27 pilot (Codex) | branch `codex/pre-j27-find-pdf-readiness` | Owner decision |
 | J27 self-service contact (Codex) | worktree `outputs/j27-staff-release` | Check with Codex first |
 
-Previous handoff: `git show dcbf57336:SESSION_PROMPT.md`.
+Previous handoff: `git show 5a3d4bfb1:SESSION_PROMPT.md`.
 
 ## Testing
 
