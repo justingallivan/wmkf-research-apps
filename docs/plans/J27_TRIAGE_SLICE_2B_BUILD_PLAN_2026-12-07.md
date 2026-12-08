@@ -21,7 +21,7 @@ related:
 **Status: being built.** Build order item 1 (close scope) is on `main` (#714) and in
 Production. Item 2 (the manifest close: ordinary and about-50) is merged to `main`
 (#715, `61425e03e`, 2026-12-07) and deployed (Vercel deploy succeeded; no Production close run yet); migration 122 was applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js` (section 8a).
-Item 3 is built on branch `claude/triage-integrity-real` (pull request #717, open), not on main. Item 4 is built on branch `claude/triage-final-close`, stacked on item 3, not on main (migration 123, not applied). Items 5–6 are not built. Owner questions are settled (Q10 answered 2026-12-07; section 3); contract-reconcile and
+Items 3 and 4 are merged to `main` 2026-12-07 (#717, `306fb412a`; #718, `cab2b4e54`) and deployed; migration 123 was applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`. No Production final close has run. Items 5–6 are not built. Owner questions are settled (Q10 answered 2026-12-07; section 3); contract-reconcile and
 a Codex plan review are folded in (section 8). Author: Claude (Session 716). Owner:
 Justin. Deadline: in Production before the first late meeting (triage meetings begin
 about 2027-01-06; decision 1 assumes both late meetings are done by end of January
@@ -405,9 +405,9 @@ additive only.
    **Merged to `main` 2026-12-07 (#715, `61425e03e`; Session 716), deploy succeeded;
    migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`.** Recorded in "Slice 2 build" below.
 3. Integrity for real requests: target helper, worker eligibility (real requests
-   and Production Factory test requests), alerts, atomic reservation. **Built on branch
-   `claude/triage-integrity-real`, not on main.**
-4. The final close, joining 2 and 3. **Built on branch `claude/triage-final-close`, not on main** ("Final close build" below).
+   and Production Factory test requests), alerts, atomic reservation. **Merged to `main`
+   2026-12-07 (#717, `306fb412a`).**
+4. The final close, joining 2 and 3. **Merged to `main` 2026-12-07 (#718, `cab2b4e54`); migration 123 applied to Production** ("Final close build" below).
 5. Retire both Scored / Not Scored writers, add the PD line and the Chairs No reason
    save. These must not reach Production before the about-50 close.
 6. Rationale needed.
@@ -472,7 +472,7 @@ answered (2026-12-07). The about-50 close was then rehearsed on test request 100
 the same day ("1 marked Scored, 0 skipped, 0 failed"), and a Production read found no
 downstream effects (Q10, section 3).
 
-### Final close build (Session 716; branch `claude/triage-final-close`, not on main)
+### Final close build (Session 716; merged to `main` as #718, `cab2b4e54`)
 
 The final close writes Phase I status **Recommended Invite** (707510005; plan shorthand "Chairs Yes") and
 **Recommended Do Not Invite** (707510006; "Chairs No"). Migration 123 adds the `final` kind, the two targets and
@@ -512,7 +512,7 @@ close", `tests/unit/workbench-triage-meeting.test.js`, `tests/unit/workbench-tri
 | A save cannot slip in while the final close decides | `saveTriageRecommendation`'s locked recheck counts confirmed terminal targets and failed items with a written terminal status | Real Postgres: failed Recommended Do Not Invite with written status 707510006 → 409. Failed with NULL status or confirmed Scored → saved |
 
 Rollback: #715/#717 code cannot resume a `final` run (the server refuses it, and that code's Resume panel fails to
-render it), so finish or replace any final run before rolling back. Migration 123 must be applied before this code
+render it), so finish or replace any final run before rolling back. Migration 123 (applied to Production 2026-12-07) had to be applied before this code
 deploys. CI now runs `triage-close.pg.test.js` in the Postgres job.
 
 ## 8. Codex plan review (Session 716): build requirements

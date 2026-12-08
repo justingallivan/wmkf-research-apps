@@ -1354,8 +1354,8 @@ conflict (409). Start compares the locked open run to the required `replacesRunI
 Finishing takes the surviving requests' locks in ascending key order, checks the driver, locks the run and checks for unsettled items. It reads the committed lead recommendations, inserts missing in-scope placements and sets the finish time in the same transaction. A superseded finalizer stops. Concurrent finishers report the committed result. On this branch, `resumeClose` reads it by run, host and cycle (409 unknown, no
 manifest or superseded); `getMeetingState` reads the latest unfinished manifest run per scope (`openRuns`) so the
 screen can offer Resume.
-**Migration 123** (slice 2b item 4, the final close; built on branch `claude/triage-final-close`, not on `main`,
-not applied anywhere): widens the `kind` CHECK to `ordinary` | `about-50` | `final`. The final close needs the
+**Migration 123** (slice 2b item 4, the final close; merged to `main` 2026-12-07 as #718 `cab2b4e54`;
+applied to Production 2026-12-07 by the owner): widens the `kind` CHECK to `ordinary` | `about-50` | `final`. The final close needs the
 driver's app profile (403 without it) and is refused (409) while any proposal in its scope is in the Bubble, has no
 lead PD recommendation, or is Above the line but not Scored, or when a planned Recommended Invite cannot get an
 integrity screen (screening off, or the worker's eligibility rule refuses it). A finished final close returns
@@ -1378,7 +1378,7 @@ items `skipped` with their move log rows in the same statement. Any attempting i
 
 After an ambiguous PATCH (including 408, transport errors and 5xx), the item stays attempting. Resume checks the target status, reason and Other notes against Dataverse after lease expiry. On 412, an exact in-cycle, in-scope target match is skipped on a fresh attempt and confirmed on recovery. A failed re-read during recovery preserves uncertainty. On 429, a fresh attempt returns to pending and a recovering attempt retains its lease.
 
-**Migration 123** (branch `claude/triage-final-close`, not on `main`, not applied): `target` adds `chairs-yes`
+**Migration 123** (on `main` since #718; applied to Production 2026-12-07): `target` adds `chairs-yes`
 (Phase I status Recommended Invite, 707510005; Above, no reason) and `chairs-no` (Recommended Do Not Invite,
 707510006; Below, with a reason), by the replaced `triage_close_items_check`. New `screen_outcome` (`scheduled` |
 `existing` | `unconfirmed` | `not-started`, Recommended Invite only, by CHECK) and `screen_version` (the

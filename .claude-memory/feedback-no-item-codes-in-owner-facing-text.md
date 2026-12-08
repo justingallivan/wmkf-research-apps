@@ -7,7 +7,7 @@ metadata:
   status: active
   scope: communication
   originSessionId: ff9324df-8252-4a8d-b5f8-467cc602927b
-  modified: 2026-10-30T03:47:42.136Z
+  modified: 2026-12-08T03:30:28.326Z
 ---
 
 ## Recall Rule
@@ -21,5 +21,7 @@ Do not: use codes like A1, B1 Q3, C4, R2, X2, F1, D7 as the item's name in chat,
 **Also (owner, 2026-10-29):** never label planned build steps "PR 0", "PR 1"… — "PR" means a GitHub pull request and collides with other initialisms. Name each step by what it does ("sandbox setup", "cycle lookup and Research screens"); say "pull request #552" only for a real one. Same for labels coined mid-conversation ("DC1", "Q3", "8a"): name the item.
 
 **Also (owner, 2026-11-30):** Connor's intake flow-map step numbers ("step 3", "step 5") are the same kind of label: "He's not going to remember what 'step 3' is. Neither do I." Name the flow by what it does ("the AI review that runs after documents are saved and writes the summary, fit and PD scores"; "the staff-version PDF build"), with the step number last in parentheses at most.
+
+**Also (owner, 2026-12-07):** plan shorthand for Dynamics values is the same kind of label. Asked mid-design "You keep saying 'Chairs yes'. What does that mean?" Use the Dynamics option labels the owner sees: Phase I status **Recommended Invite** (707510005, plan shorthand "Chairs Yes") and **Recommended Do Not Invite** (707510006, "Chairs No"); likewise Scored / Not Scored as Dynamics shows them.
 
 **How to apply:** codes may stay inside the alignment log and other internal docs as stable row ids; owner- and colleague-facing text uses plain names. Related: [[feedback-staff-ui-never-shows-internal-ids]], [[feedback-user-facing-error-copy-voice]].

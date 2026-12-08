@@ -10,6 +10,20 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — J27 triage meeting closes and real-request integrity screening (Session 716)
+
+**Milestone:** The triage meeting can run all three closes, and its final close writes Recommended Invite / Recommended Do Not Invite and starts integrity screens for real proposals.
+**Sessions:** Claude and Justin, December 7, 2026 (Codex plan and branch reviews).
+**Ship state:**
+
+- Close scope (#714, migration 121) and the manifest close engine with the about-50 close (#715, migration 122).
+- Integrity screening for real requests and Production Factory test requests, scoped to the screening target's host (#717).
+- Final close (#718, migration 123): Recommended Invite reserves and starts a screen before writing; Recommended Do Not Invite saves the reason and reads it back; never-scored Below proposals get Not Scored.
+- All three migrations applied to Production by the owner on 2026-12-07; no Production about-50 or final close has run yet.
+
+**Why it matters:** The late triage meetings (from about 2027-01-06) can record Chairs decisions in Dynamics and screen every invited proposal without manual steps.
+**Pointers:** [Slice 2b build plan](docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md), merges `db3377ba6`, `61425e03e`, `306fb412a`, `cab2b4e54`.
+
 ## December 2026 — Factory clones of J27 requests, proven live (Session 712)
 
 **Milestone:** The Test Request Factory form makes J27-shaped test Requests in Production.

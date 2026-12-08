@@ -1,11 +1,11 @@
 # J27 automatic Integrity Screen jobs
 
-**[BRANCH-BUILT]** Migration 096 defines `j27_integrity_jobs`. It is applied to the
+**[MERGED TO MAIN 2026-12-07]** Migration 096 defines `j27_integrity_jobs`. It is applied to the
 Production app database [VERIFIED via owner-run `schema_migrations` read,
-2026-12-07: applied 2026-11-14]. On branch `claude/triage-integrity-real`, the worker, job reads,
+2026-12-07: applied 2026-11-14]. Since #717 (`306fb412a`), the worker, job reads,
 read model and Workbench alerts use the Production-capable screening target.
 It requires rationale field readiness and the literal `AUTOMATIC_INTEGRITY_SCREENING=on`
-or the designated Preview simulation. The final close is build-order item 4.
+or the designated Preview simulation. The final close (#718, `cab2b4e54`) is the second writer. Whether `AUTOMATIC_INTEGRITY_SCREENING` is `on` in Production is [UNKNOWN]; the final close refuses to start while it is off.
 
 ## Write and read paths
 
@@ -80,7 +80,7 @@ does not create a findings alert. Inconclusive news remains visible as
 incomplete, and Retraction Watch can independently contribute a flag.
 PubPeer remains manual. The automation does not send emails.
 
-On branch `claude/triage-final-close` (slice 2b item 4, not on `main`), the
+Since #718 (slice 2b item 4), the
 final close is a second writer. A queued job that times out before any claim
 gets `failure_code = 'screen_never_claimed'` (no provider was called), while a
 lapsed claim keeps `screen_completion_unconfirmed`. `reserveJ27IntegrityScreen`
@@ -99,8 +99,8 @@ worker's eligibility rule, shared with the close's preflight.
 The table stores one bounded job row per target and request, with no person
 or evidence data in the job itself. Screening data remains in
 `integrity_screenings`. `integrity_screenings` has no target column, so the
-job row is the only host record for an automatic screening. On branch
-`claude/triage-integrity-real`, every request-scoped screening read (the
+job row is the only host record for an automatic screening. Since
+#717, every request-scoped screening read (the
 Integrity panel and its history, the disposition guard, the J27 read
 model's latest state, and the alert inbox's superseded-by-a-newer-screen
 check) excludes an automatic screening whose job ran against
