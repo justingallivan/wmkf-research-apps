@@ -1,3 +1,4 @@
+// model-override-warming:ignore reason=final-close-only-queues-the-integrity-workflow-and-does-not-resolve-an-LLM-model
 /**
  * API: /api/workbench/triage-meeting — J27 triage meeting screen
  * (docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md; close: slice 2b,
