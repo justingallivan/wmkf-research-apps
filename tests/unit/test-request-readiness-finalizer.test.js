@@ -9,8 +9,7 @@ const ADVANCED_CHANGES = () => [
   { sequence: 1, status: 'complete', field: 'wmkf_phaseistatus', optionBefore: null, optionAfter: 100000003, effects: { requestStatusSha256: digestOf('Proposal Invited') }, createdAt: '2026-11-01T00:00:00Z', completedAt: '2026-11-01T00:05:00Z' },
   { sequence: 2, status: 'complete', field: 'wmkf_phaseiistatus', optionBefore: null, optionAfter: 100000002, effects: { requestStatusSha256: statusHash }, createdAt: '2026-11-01T00:10:00Z', completedAt: '2026-11-01T00:15:00Z' },
 ];
-// Synthetic landing status: the real derived value is not probed; only its digest is compared.
-const LANDING_STATUS = 'Synthetic landing status';
+const LANDING_STATUS = 'Pending';
 jest.mock('../../lib/services/test-requests/basic-clone-steps.js', () => ({
   bodyOrThrow: (_label, r) => { if (!r.ok) throw Error('read failed'); return r.body; },
   guidEqual: (a,b) => Boolean(a && b && a.toLowerCase() === b.toLowerCase()),
@@ -127,7 +126,8 @@ test('readiness already true cannot be reset even with exact owner confirmation'
 });
 test('a historical definitive no-write status 412 does not block a later complete transition', async () => {
   const f=fixture();f.ledger.listStatusChanges.mockResolvedValue([{sequence:3,status:'needs_attention',field:'wmkf_phaseiistatus',optionBefore:null,optionAfter:100000002,error:'The Request changed since it was read (412); nothing was written.'},...ADVANCED_CHANGES()]);
-  await expect(finalizeReadiness(f)).resolves.toMatchObject({written:false});
+  await expect(finalizeReadiness({ ...f, confirm: true })).resolves.toMatchObject({ status: 'complete' });
+  expect(f.journal.plan).toHaveBeenCalledWith(RUN, 'W/"100"', false, { sequence: 2, count: 2 });
 });
 test('post-copy OOXML verification uses exact attested destination bytes without reading a real source', async () => {
   const f=fixture();const copy=f.resources[0].copy;
@@ -317,9 +317,9 @@ describe('expectedFixtureState', () => {
     const changes = [...ADVANCED_CHANGES(), { sequence: 3, status: 'complete', field: 'wmkf_phaseistatus', optionBefore: 100000000, optionAfter: 100000004, effects: { requestStatusSha256: statusHash } }];
     expect(() => expectedFixtureState(changes, landing)).toThrow('follow on');
   });
-  test('a changed field starts from its first before-value, as on main (no landing-value check for it)', () => {
-    const changes = ADVANCED_CHANGES(); changes[0].optionBefore = 100000000;
-    expect(expectedFixtureState(changes, landing).pair).toEqual({ wmkf_phaseistatus: 100000003, wmkf_phaseiistatus: 100000002 });
+  test.each([0, 1])('the first change of either field must start at null (index %i)', index => {
+    const changes = ADVANCED_CHANGES(); changes[index].optionBefore = 100000000;
+    expect(() => expectedFixtureState(changes, landing)).toThrow('follow on');
   });
   test('an unknown field refuses', () => { expect(() => expectedFixtureState([{ sequence: 1, status: 'complete', field: 'akoya_requeststatus', optionBefore: null, optionAfter: 1, effects: { requestStatusSha256: landing } }], landing)).toThrow('follow on'); });
   test.each(['planned', 'dispatched', 'applied'])('an open (%s) change refuses', status => {
@@ -367,4 +367,20 @@ describe('a status change after an open readiness attempt, and the verify receip
     const f = fixture(); delete f.resources.at(-1).plannedIdentity.requestStatusSha256;
     await expect(finalizeReadiness({ ...f, confirm: true })).resolves.toMatchObject({ status: 'complete', written: true });
   });
+});
+
+test('preview omits an open attempt watermark', async () => {
+  const f = fixture({ entry: { status: 'planned', effects: { sequence: 2, count: 2 } } });
+  await expect(finalizeReadiness(f)).resolves.toMatchObject({ effects: null });
+});
+
+test.each([
+  [100000003, 'Unrelated status'],
+  [100000000, 'Proposal Invited'],
+])('matching digest cannot certify Phase I %i with Request Status %s', async (phase1, status) => {
+  const f = fixture({ phase: 'landing' });
+  Object.assign(f.row, { wmkf_phaseistatus: phase1, akoya_requeststatus: status });
+  f.ledger.listStatusChanges.mockResolvedValue([{ ...ADVANCED_CHANGES()[0], optionAfter: phase1, effects: { requestStatusSha256: digestOf(status) } }]);
+  await expect(finalizeReadiness({ ...f, confirm: true })).rejects.toThrow('statuses');
+  expect(f.client.patchWithOptions).not.toHaveBeenCalled();
 });

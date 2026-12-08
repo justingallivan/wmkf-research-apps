@@ -122,8 +122,27 @@ const PLAN = {
     expect(await contend(db => createRunLedger(db).planStatusChange(input), db => plan(db, empty))).toBeNull();
     expect(await plan(db, firstChange)).toBeNull(); // correct version, unresolved status
     await createRunLedger(db).markStatusChangeNeedsAttention({ changeId: input.changeId, error: 'The Request changed since it was read (412); nothing was written.' });
-    expect(await plan(db, empty)).toBeNull(); // resolved, but absent from the fixture checks
-    expect(await plan(db, firstChange)).toMatchObject({ status: 'planned', effects: firstChange });
+    expect(await plan(db, firstChange)).toBeNull();
+    expect(await plan(db, empty)).toMatchObject({ status: 'planned', history_version: empty });
+    await client.query('UPDATE test_request_readiness_finalizations SET effects=NULL WHERE run_id=$1', [runId]);
+    expect((await journal.get(runId)).history_version).toEqual(empty);
+    expect(await journal.dispatch(runId)).toMatchObject({ status: 'dispatched' });
+  });
+  test('late effects on an older completed change preserve the legacy applied attempt watermark', async () => {
+    const runId = await readyRun();
+    const input = change(runId);
+    const ledger = createRunLedger(db);
+    await ledger.planStatusChange(input);
+    await ledger.markStatusChangeDispatched(input);
+    await ledger.markStatusChangeApplied(input);
+    await ledger.completeStatusChange({ ...input, effects: { count: 1 } });
+    expect(await journal.plan(runId, 'W/"20"', false, firstChange)).toMatchObject({ history_version: firstChange });
+    await journal.dispatch(runId);
+    await journal.applied(runId);
+    await client.query('UPDATE test_request_readiness_finalizations SET effects=NULL WHERE run_id=$1', [runId]);
+    await ledger.recordLateStatusChangeEffects({ changeId: input.changeId, effects: { count: 2 } });
+    expect(await journal.get(runId)).toMatchObject({ status: 'applied', history_version: firstChange });
+    expect(await journal.complete(runId, { kind: 'readiness_finalization' })).toMatchObject({ status: 'complete' });
   });
   test('dispatched readiness wins: a waiting status planner sees the dispatch and refuses until complete', async () => {
     const runId = await readyRun();
@@ -154,7 +173,7 @@ const PLAN = {
     await client.query("UPDATE test_request_runs SET status='ready',destination_request_number='900002',completed_at=NOW() WHERE run_id=$1",[plan.runId]);
     const store=createReadinessJournal(db);await store.plan(plan.runId,'W/"10"',false,empty);await store.dispatch(plan.runId,1);await store.attention(plan.runId,'readiness_etag_conflict',1);
     const previous=await store.get(plan.runId);const abandoned=await store.recover(plan.runId,previous);
-    expect(abandoned).toMatchObject({attempt:1,status:'abandoned',error:'readiness_etag_conflict'});
+    expect(abandoned).toMatchObject({attempt:1,status:'abandoned',error:'readiness_etag_conflict',effects:null});
     expect((await client.query('SELECT count(*)::int AS count FROM test_request_readiness_finalizations WHERE run_id=$1',[plan.runId])).rows[0].count).toBe(1);
     const next=await store.plan(plan.runId,'W/"11"',false,empty);
     expect(next).toMatchObject({attempt:2,status:'planned',etag_before:'W/"11"'});

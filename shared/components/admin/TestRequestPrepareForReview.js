@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { readinessRequestStatus } from '../../../lib/services/test-requests/status-transitions';
 import { requestJson } from '../../utils/api-request';
 import { OPEN_CHANGE_STATUSES, STATUS_FIELDS } from '../../config/testRequestFactory';
 import { StatusChip } from './AdminWorkspaceNavigation';
@@ -34,6 +35,7 @@ import { buttonProps, focusAndShow } from './test-request-factory-ui';
 const STEP_LABELS = ['Set Phase I to Invited', 'Set Phase II to Phase II Pending Committee Review', 'Mark ready for review'];
 // The one status failure readiness tolerates (readiness-finalizer.js): a 412 that wrote nothing.
 const NO_WRITE_412 = 'The Request changed since it was read (412); nothing was written.';
+const UNSUPPORTED_PAIR = 'Readiness is unavailable for this combination of Phase I and Phase II statuses.';
 const STOP_TONES = {
   green: 'border-green-200 bg-green-50 text-green-900',
   amber: 'border-amber-200 bg-amber-50 text-amber-900',
@@ -54,9 +56,14 @@ export function preparationState(data) {
   const openChange = (data?.changes || []).find((change) => OPEN_CHANGE_STATUSES.includes(change.status)) || null;
 
   const statusAttention = (data?.changes || []).some((change) => change.status === 'needs_attention' && change.error !== NO_WRITE_412);
+  const planned = readiness?.attemptStatus === 'planned';
+  const superseded = planned && readiness.planSuperseded;
+  const unsupportedPair = !readyDone && readinessRequestStatus(current.phase1, current.phase2) === null;
   let blocked = '';
   if (statusAttention) {
     blocked = 'A status change on this Request needs the owner to inspect it (background jobs failed or something unexpected appeared). Nothing more can be sent from here; see the history under More options.';
+  } else if (superseded) {
+    blocked = 'A later status change superseded the unsent readiness plan. Ask the owner to recover it with the command-line tool.';
   } else if (readiness?.attemptStatus === 'needs_attention') {
     blocked = 'The last readiness attempt needs the owner to inspect it from the command-line tool. Nothing more can be sent from here.';
   } else if (readiness?.ready === true && !readyDone && !['dispatched', 'applied'].includes(readiness?.attemptStatus)) {
@@ -73,13 +80,15 @@ export function preparationState(data) {
   // Marking ready at the current phase needs none of the phase checks; an open status change must finish first
   // (the finalizer refuses unresolved changes).
   let readyBlocked = '';
-  if (statusAttention || readiness?.attemptStatus === 'needs_attention'
+  if (superseded || statusAttention || readiness?.attemptStatus === 'needs_attention'
       || (readiness?.ready === true && !readyDone && !['dispatched', 'applied'].includes(readiness?.attemptStatus))) {
     readyBlocked = blocked;
   } else if (!readyDone && !readiness?.manifestStored) {
     readyBlocked = "This run's stored files are gone, so the form can't mark it ready. The owner can do that from the command-line tool with the downloaded manifest.";
   } else if (openChange) {
     readyBlocked = 'A status change on this Request is still open. Finish it first.';
+  } else if (unsupportedPair) {
+    readyBlocked = UNSUPPORTED_PAIR;
   }
   // Nothing is left to send once it is ready AND advanced; a later open or failed status change (from More
   // options) keeps it from reading as finished. Ready at an earlier phase still lets Prepare for review advance it.
@@ -90,9 +99,9 @@ export function preparationState(data) {
     done: [phaseIDone, phaseIIDone, readyDone],
     allDone: readyDone && phaseIIDone && !openChange && !blocked,
     finished,
-    readyBlocked,
+    readyBlocked, planned,
     // Ready at a phase before Phase II (a Phase I clone held for triage): in the Workbench, not advanced.
-    readyEarly: readyDone && !phaseIIDone,
+    readyEarly: readyDone && !phaseIIDone && !openChange && !blocked,
     laterChange,
     invited, pending, openChange, blocked,
     readinessResumable: ['dispatched', 'applied'].includes(readiness?.attemptStatus),
@@ -126,7 +135,7 @@ export default function TestRequestPrepareForReview({
   async function sendStep(scope, fresh, view) {
     const base = `/api/admin/test-requests/runs/${run.runId}`;
     // A readiness attempt already sent is confirmed first, before any phase is touched.
-    if (view.readinessResumable && !view.openChange) {
+    if ((view.readinessResumable || view.planned) && !view.openChange) {
       setWorking(2);
       return requestJson(`${base}/readiness`, { method: 'POST', signal: scope.signal, fallbackMessage: 'The readiness change could not be sent.' });
     }
@@ -165,7 +174,7 @@ export default function TestRequestPrepareForReview({
         const view = preparationState(fresh);
         if (view.blocked) { setStop({ tone: 'amber', text: view.blocked }); return; }
         if (view.allDone) {
-          setStop({ tone: 'green', text: `${requestName} is ready for review. It now appears in the Workbench.` });
+          setStop({ tone: 'green', scope: 'allDone', text: `${requestName} is ready for review. It now appears in the Workbench.` });
           return;
         }
         if (view.finished) { setStop({ tone: 'amber', text: view.laterChange || `${requestName} is already marked ready; its statuses were changed afterwards. Check them under More options.` }); return; }
@@ -191,35 +200,30 @@ export default function TestRequestPrepareForReview({
     }
   }
 
-  // Readiness only, at the phase the clone is in (owner, 2026-12-07): one call, plus one resume.
+  // Readiness only, at the phase the clone is in (owner, 2026-12-07): one call per press.
   async function markReadyHere() {
     setConfirming(false);
     setReadyConfirmed(true);
     const scope = liveScope();
     setBusy(true);
     setStop(null);
-    let fresh = data;
     try {
-      for (let calls = 0; calls < 2; calls += 1) {
-        const view = preparationState(fresh);
-        if (view.done[2]) {
-          setStop({ tone: 'green', text: view.allDone ? `${requestName} is ready for review. It now appears in the Workbench.` : `${requestName} is ready for review at its current phase. It now appears in the Workbench.` });
-          return;
-        }
-        if (view.readyBlocked) { setStop({ tone: 'amber', text: view.readyBlocked }); return; }
-        setWorking(2);
-        const reply = await requestJson(`/api/admin/test-requests/runs/${run.runId}/readiness`, { method: 'POST', signal: scope.signal, fallbackMessage: 'The readiness change could not be sent.' });
-        if (!scope.alive()) return;
-        fresh = await reload(scope);
-        if (!scope.alive() || !fresh) return;
-        if (reply?.outcome !== 'complete') {
-          setStop({ tone: 'amber', text: `${reply?.message || 'This step is not finished yet.'} Press Continue to pick up from here.` });
-          return;
-        }
-      }
+      if (state.readyBlocked || state.done[2]) return;
+      setWorking(2);
+      const reply = await requestJson(`/api/admin/test-requests/runs/${run.runId}/readiness`, { method: 'POST', signal: scope.signal, fallbackMessage: 'The readiness change could not be sent.' });
+      if (!scope.alive()) return;
+      const fresh = await reload(scope);
+      if (!scope.alive() || !fresh) return;
       const view = preparationState(fresh);
-      if (view.done[2]) setStop({ tone: 'green', text: `${requestName} is ready for review at its current phase. It now appears in the Workbench.` });
-      else setStop({ tone: 'amber', text: 'Stopped without finishing. Reload the run and check its status.' });
+      if (reply?.outcome !== 'complete') {
+        setStop({ tone: 'amber', text: `${reply?.message || 'This step is not finished yet.'} Press Continue to pick up from here.` });
+      } else if (view.allDone) {
+        setStop({ tone: 'green', scope: 'allDone', text: `${requestName} is ready for review. It now appears in the Workbench.` });
+      } else if (view.readyEarly) {
+        setStop({ tone: 'green', scope: 'readyEarly', text: `${requestName} is ready for review at its current phase. It now appears in the Workbench.` });
+      } else if (!view.done[2]) {
+        setStop({ tone: 'amber', text: 'Stopped without finishing. Reload the run and check its status.' });
+      }
     } catch (error) {
       if (!scope.alive() || error?.name === 'AbortError') return;
       setStop({ tone: 'red', text: messageFor(error) });
@@ -246,7 +250,7 @@ export default function TestRequestPrepareForReview({
     return '';
   })();
   // A retained success never outlives the state it described; current state messages always show (Codex round 3).
-  const shownStop = stop && !(stop.tone === 'green' && !state.allDone && !state.readyEarly) ? stop : null;
+  const shownStop = stop?.scope && !state[stop.scope] ? null : stop;
   const unlessShown = (text) => (shownStop?.text === text ? null : text);
   // Ready at an earlier phase alone is not a started Prepare for review.
   const started = state.done[0] || state.done[1] || Boolean(state.openChange) || state.readinessResumable;
@@ -261,11 +265,12 @@ export default function TestRequestPrepareForReview({
     if (working === index) return <StatusChip tone="blue">In progress</StatusChip>;
     // A planned change is journaled but not yet sent: Continue sends it (status-change-runner.js resumes it).
     if (sentStep === index) return <StatusChip tone="blue">{state.openChange?.status === 'planned' ? 'Planned, not sent' : 'Sent, not confirmed'}</StatusChip>;
+    if (index === 2 && state.planned) return <StatusChip tone="blue">Planned, not sent</StatusChip>;
     return <StatusChip tone="gray">Not started</StatusChip>;
   };
   // Where a paused run stands, from the server's state, for when no reply from this mount is on screen.
   const pausedNote = (() => {
-    if (busy || shownStop || state.blocked || state.finished) return '';
+    if (busy || shownStop || (state.blocked && !readyOnlyResume) || state.finished) return '';
     if (state.openChange?.status === 'planned') return 'A status change was saved but not sent yet. Press Continue to send it and carry on.';
     if (state.openChange) return 'A status change was sent and is still being confirmed. Press Continue to check it; it is not sent again.';
     if (state.readinessApplied) return `Ready for review is set, so ${requestName} already appears in the Workbench. The last check was still waiting for Dynamics' background jobs. Press Continue to finish it; nothing is sent again.`;
@@ -305,6 +310,7 @@ export default function TestRequestPrepareForReview({
           </li>
         ))}
       </ol>
+      {state.readyBlocked === UNSUPPORTED_PAIR ? <p className="text-sm text-gray-600">{state.readyBlocked}</p> : null}
       {pausedNote ? <p role="status" className="text-sm leading-6 text-gray-800">{pausedNote}</p> : null}
       {shownStop ? (
         <div ref={stopRef} tabIndex={-1} role={shownStop.tone === 'red' ? 'alert' : 'status'} className={`rounded-lg border px-4 py-3 text-sm leading-6 focus:outline-none ${STOP_TONES[shownStop.tone]}`}>{shownStop.text}</div>
@@ -316,7 +322,7 @@ export default function TestRequestPrepareForReview({
         <>
           {unlessShown(state.blocked) ? <p role="status" className={`rounded-lg border px-4 py-3 text-sm leading-6 ${STOP_TONES.amber}`}>{state.blocked}</p> : null}
           {/* Readiness at this phase has its own, narrower checks (readyBlocked); a Prepare-for-review block does not hide it (Codex review F6). */}
-          {confirming === 'ready' ? readyConfirm : (offerReadyHere || readyOnlyResume) ? (
+          {confirming === 'ready' && offerReadyHere ? readyConfirm : (offerReadyHere || readyOnlyResume) ? (
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               {readyOnlyResume
                 ? <button type="button" {...buttonProps(true)} disabled={Boolean(reason)} onClick={markReadyHere}>Continue</button>
@@ -329,7 +335,7 @@ export default function TestRequestPrepareForReview({
         shownStop?.tone === 'green' ? null : <p className="text-sm text-gray-800">{requestName} is ready for review and appears in the Workbench.</p>
       ) : state.finished ? (
         <p role="status" className={`rounded-lg border px-4 py-3 text-sm leading-6 ${STOP_TONES.amber}`}>{state.laterChange || `${requestName} is marked ready for review, but its statuses were changed afterwards. Check them under More options.`}</p>
-      ) : confirming === 'ready' ? readyConfirm : confirming ? (
+      ) : confirming === 'ready' && offerReadyHere ? readyConfirm : confirming ? (
         <div role="group" aria-label="Confirm Prepare for review" className="rounded-xl border border-gray-300 bg-gray-50 px-4 py-4 text-sm leading-6 text-gray-900">
           <p ref={questionRef} tabIndex={-1} className="font-semibold focus:outline-none">Prepare {requestName} for review on Production?</p>
           <p className="mt-1">Setting Phase I to Invited may create a draft email and a GoApply tracking row. Marking it ready can&apos;t be undone: readiness can&apos;t be set back from here or the command-line tool.</p>
