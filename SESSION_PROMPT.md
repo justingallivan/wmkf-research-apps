@@ -55,8 +55,10 @@ Production by the owner. No Production about-50 or final close has run yet.
 
 ### Owner Decision Needed
 
-1. **Is `AUTOMATIC_INTEGRITY_SCREENING=on` in Production?** [UNKNOWN] The final close refuses to
-   start while it is off. Owner to check before the rehearsal.
+1. **`AUTOMATIC_INTEGRITY_SCREENING=on` in Production: resolved 2026-12-08 (Session 717).** It did
+   not exist (screening was off); it was added by CLI with the owner's go and Production redeployed.
+   The owner chose to leave it on for the January final close. See the rehearsal results in
+   `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md` section 6.
 2. After-launch J27 UI items (owner 2026-12-06): one status vocabulary; Initial Assessment layout;
    "← Back to Workbench" loses the view; Take over has no confirmation; Close among the view
    filters; `ReviewerStatusIndicator.js:54` 10px text.
