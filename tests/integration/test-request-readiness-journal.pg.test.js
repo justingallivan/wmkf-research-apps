@@ -64,6 +64,24 @@ const PLAN = {
     await expect(client.query("UPDATE test_request_readiness_finalizations SET ready_after=FALSE WHERE run_id=$1",[PLAN.runId])).rejects.toThrow();
     await expect(client.query("UPDATE test_request_readiness_finalizations SET effects=$2::jsonb WHERE run_id=$1",[PLAN.runId,JSON.stringify({body:'not permitted'})])).rejects.toThrow();
   });
+  // Codex review F4 (branch claude/factory-ready-default): no status change is planned while a readiness attempt is open.
+  test('the status planner plans nothing while a readiness attempt is planned, dispatched or applied', async()=>{
+    const plan={...PLAN,runId:crypto.randomUUID(),destinationRequestId:crypto.randomUUID(),destinationLocationId:crypto.randomUUID()};
+    const db={query:(...args)=>client.query(...args),transaction:async fn=>{await client.query('BEGIN');try{const value=await fn(db);await client.query('COMMIT');return value;}catch(e){await client.query('ROLLBACK');throw e;}}};
+    const ledger=createRunLedger(db);
+    await ledger.reserveRun({actorId:'cli:'+'c'.repeat(16),idempotencyKey:'readiness-status-fence',plan});
+    await client.query("UPDATE test_request_runs SET status='ready',destination_request_number='900003',completed_at=NOW() WHERE run_id=$1",[plan.runId]);
+    const change=()=>({runId:plan.runId,changeId:crypto.randomUUID(),field:'wmkf_phaseistatus',optionBefore:null,optionAfter:100000003,etagBefore:'W/"20"'});
+    const store=createReadinessJournal(db);
+    await store.plan(plan.runId,'W/"20"',false);
+    expect(await ledger.planStatusChange(change())).toBeNull();
+    await store.dispatch(plan.runId,1);
+    expect(await ledger.planStatusChange(change())).toBeNull();
+    await store.applied(plan.runId,1);
+    expect(await ledger.planStatusChange(change())).toBeNull();
+    await store.complete(plan.runId,{kind:'readiness_finalization',outcome:'complete'},1);
+    expect(await ledger.planStatusChange(change())).toMatchObject({sequence:1,status:'planned'});
+  });
   test('owner recovery retains prior attempt and fences stale dispatchers',async()=>{
     const plan={...PLAN,runId:crypto.randomUUID(),destinationRequestId:crypto.randomUUID(),destinationLocationId:crypto.randomUUID()};
     const db={query:(...args)=>client.query(...args),transaction:async fn=>{await client.query('BEGIN');try{const value=await fn(db);await client.query('COMMIT');return value;}catch(e){await client.query('ROLLBACK');throw e;}}};

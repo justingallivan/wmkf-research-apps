@@ -282,6 +282,15 @@ describe('exactly one PATCH per change', () => {
     expect(ledger.rows[0].status).toBe('complete');
   });
 
+  // Codex review F4 (branch claude/factory-ready-default): the ledger plans nothing while a readiness attempt is open.
+  test('a plan refused because a readiness attempt is open sends nothing and says why', async () => {
+    const client = fakeClient();
+    const ledger = memoryLedger(READY_RUN);
+    ledger.planStatusChange = async () => null;
+    await expect(change(client, ledger)).rejects.toMatchObject({ code: 'status_change_refused', message: expect.stringMatching(/ready-for-review attempt/) });
+    expect(client.patches).toHaveLength(0);
+  });
+
   test('a stale planned snapshot of a dispatched change, Request at the target: refuses with no ledger write', async () => {
     const client = fakeClient({ request: { wmkf_phaseiistatus: 100000002, '@odata.etag': 'W/"101"' } });
     const ledger = memoryLedger(READY_RUN, [journaled('dispatched')]);

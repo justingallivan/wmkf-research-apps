@@ -6,8 +6,8 @@ const digestOf = v => crypto.createHash('sha256').update(String(v ?? '')).digest
 const statusHash = digestOf('Phase II Pending');
 // The Phase I -> Invited -> Phase II path the run's own status setter journals (1003456 receipt shape).
 const ADVANCED_CHANGES = () => [
-  { sequence: 1, status: 'complete', field: 'wmkf_phaseistatus', optionBefore: null, optionAfter: 100000003, effects: { requestStatusSha256: digestOf('Proposal Invited') } },
-  { sequence: 2, status: 'complete', field: 'wmkf_phaseiistatus', optionBefore: null, optionAfter: 100000002, effects: { requestStatusSha256: statusHash } },
+  { sequence: 1, status: 'complete', field: 'wmkf_phaseistatus', optionBefore: null, optionAfter: 100000003, effects: { requestStatusSha256: digestOf('Proposal Invited') }, createdAt: '2026-11-01T00:00:00Z', completedAt: '2026-11-01T00:05:00Z' },
+  { sequence: 2, status: 'complete', field: 'wmkf_phaseiistatus', optionBefore: null, optionAfter: 100000002, effects: { requestStatusSha256: statusHash }, createdAt: '2026-11-01T00:10:00Z', completedAt: '2026-11-01T00:15:00Z' },
 ];
 // Synthetic landing status: the real derived value is not probed; only its digest is compared.
 const LANDING_STATUS = 'Synthetic landing status';
@@ -47,11 +47,12 @@ function fixture({ ready = false, entry = null, phase = 'advanced' } = {}) {
   Object.assign(row, { _akoya_applicantid_value: CYCLE, _wmkf_projectleader_value: CYCLE, _akoya_primarycontactid_value: CYCLE, _wmkf_researchleader_value: CYCLE });
   observe.mockImplementation(async () => ({ request: { ...row } }));
   const metadata = { LogicalName: 'wmkf_readyforreview', AttributeType: 'Boolean', IsValidForUpdate: true };
-  let journalRow = entry;
+  // Journal rows carry the database's created_at (readiness-journal.js); a test entry defaults to after the status history.
+  let journalRow = entry && !entry.created_at ? { created_at: '2026-11-02T00:00:00Z', ...entry } : entry;
   const move = (from, to, more = {}) => { if (journalRow?.status !== from) return null; journalRow = { ...journalRow, status: to, ...more }; return { ...journalRow }; };
   const journal = {
     get: jest.fn(async () => journalRow),
-    plan: jest.fn(async (_runId, etag, before) => { if (!journalRow || journalRow.status === 'abandoned') journalRow = { status: 'planned', attempt: (journalRow?.attempt ?? 0) + 1, updated_at: '2026-11-02T00:00:00Z', etag_before: etag, ready_before: before }; return journalRow; }),
+    plan: jest.fn(async (_runId, etag, before) => { if (!journalRow || journalRow.status === 'abandoned') journalRow = { status: 'planned', attempt: (journalRow?.attempt ?? 0) + 1, created_at: new Date().toISOString(), updated_at: '2026-11-02T00:00:00Z', etag_before: etag, ready_before: before }; return journalRow; }),
     dispatch: jest.fn(async () => move('planned','dispatched',{ dispatched_at: '2026-11-02T00:00:00Z' })),
     applied: jest.fn(async () => move('dispatched','applied')), complete: jest.fn(async () => move('applied','complete')),
     attention: jest.fn(async () => (journalRow.status = 'needs_attention')),
@@ -320,5 +321,41 @@ describe('expectedFixtureState', () => {
   test('a complete change with no digest refuses', () => {
     const changes = ADVANCED_CHANGES(); delete changes[1].effects;
     expect(() => expectedFixtureState(changes, landing)).toThrow('corroboration');
+  });
+});
+
+// Codex adversarial review (branch claude/factory-ready-default): F4 and F5.
+describe('a status change after an open readiness attempt, and the verify receipt count', () => {
+  test('F4: readiness applied with jobs open, then a completed phase change, then resume: refused, no second PATCH, not complete', async () => {
+    const f = fixture({ phase: 'landing' });
+    const { awaitJobs } = require('../../lib/services/test-requests/status-change-runner.js');
+    awaitJobs.mockResolvedValueOnce({ jobs: [], failed: [], open: ['job-1'] });
+    await expect(finalizeReadiness({ ...f, confirm: true })).rejects.toMatchObject({ code: 'readiness_jobs_open' });
+    expect(f.journal.applied).toHaveBeenCalled();
+    // Prepare for review then completes Phase I Invited (a change made after the attempt began).
+    const later = new Date(Date.now() + 60_000).toISOString();
+    Object.assign(f.row, { wmkf_phaseistatus: 100000003, akoya_requeststatus: 'Proposal Invited' });
+    f.ledger.listStatusChanges.mockResolvedValue([{ ...ADVANCED_CHANGES()[0], createdAt: later, completedAt: later }]);
+    await expect(finalizeReadiness({ ...f, confirm: true })).rejects.toThrow('after this readiness attempt began');
+    expect(f.client.patchWithOptions).toHaveBeenCalledTimes(1);
+    expect(f.journal.complete).not.toHaveBeenCalled();
+  });
+  test('F4: a status change older than the attempt does not block its resume', async () => {
+    const f = fixture({ entry: { status: 'dispatched', attempt: 1, etag_before: 'W/"100"', ready_before: false, dispatched_at: '2026-11-02T00:00:00Z' } });
+    f.row.wmkf_readyforreview = true;
+    await expect(finalizeReadiness({ ...f, confirm: true })).resolves.toMatchObject({ status: 'complete', written: false });
+    expect(f.client.patchWithOptions).not.toHaveBeenCalled();
+  });
+  test.each([
+    ['missing', f => f.resources.pop()],
+    ['duplicated', f => f.resources.push({ ...f.resources.at(-1) })],
+  ])('F5: a %s verify receipt refuses even when a completed status change supplies the end state', async (_label, spoil) => {
+    const f = fixture(); spoil(f);
+    await expect(finalizeReadiness({ ...f, confirm: true })).rejects.toThrow('exactly one verify receipt');
+    expect(f.journal.plan).not.toHaveBeenCalled(); expect(f.client.patchWithOptions).not.toHaveBeenCalled();
+  });
+  test('F5: an advanced run whose single verify receipt has no landing digest still finalizes', async () => {
+    const f = fixture(); delete f.resources.at(-1).plannedIdentity.requestStatusSha256;
+    await expect(finalizeReadiness({ ...f, confirm: true })).resolves.toMatchObject({ status: 'complete', written: true });
   });
 });

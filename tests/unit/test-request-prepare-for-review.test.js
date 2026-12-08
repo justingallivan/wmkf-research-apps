@@ -366,3 +366,21 @@ describe('Mark ready at this phase (owner, 2026-12-07; branch claude/factory-rea
     expect(view.done).toEqual([true, false, false]);
   });
 });
+
+// Codex review F6 (branch claude/factory-ready-default): a Prepare-for-review block does not hide readiness at this phase.
+test('Phase II set before Phase I: Prepare is blocked, but Mark ready at this phase still works and sends no status change', async () => {
+  const phase2First = { changeId: CHANGE_ID, sequence: 1, field: 'wmkf_phaseiistatus', optionBefore: null, optionAfter: PCR2, status: 'complete', dispatchedAt: '2026-11-15T23:00:00Z' };
+  const current = { phase1: null, phase2: PCR2 };
+  const calls = serve({
+    status: [body({ current, changes: [phase2First] }), body({ current, changes: [phase2First], r: readiness({ ready: true, attemptStatus: 'complete' }) })],
+    posts: { [READINESS]: [{ status: 200, body: { outcome: 'complete', ready: true, written: true } }] },
+  });
+  await renderControl();
+  expect(screen.getByText(/Phase II was set before Phase I was Invited/)).toBeTruthy();
+  expect(prepareButton()).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Mark ready at this phase' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, mark it ready' }));
+  expect(await screen.findByText('Request 1003517 is ready for review at its current phase. It now appears in the Workbench.')).toBeTruthy();
+  expect(posts(calls)).toEqual(['readiness']);
+  expect(calls.some((c) => c.method === 'POST' && c.url === STATUS)).toBe(false);
+});

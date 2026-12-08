@@ -273,6 +273,22 @@ export default function TestRequestPrepareForReview({
     return '';
   })();
 
+  const readyConfirm = (
+    <div role="group" aria-label="Confirm Mark ready at this phase" className="rounded-xl border border-gray-300 bg-gray-50 px-4 py-4 text-sm leading-6 text-gray-900">
+      <p ref={questionRef} tabIndex={-1} className="font-semibold focus:outline-none">Mark {requestName} ready for review on Production, at its current phase?</p>
+      <p className="mt-1">Its Phase I and Phase II statuses are not changed. Marking it ready can&apos;t be undone: readiness can&apos;t be set back from here or the command-line tool.</p>
+      <div className="mt-3 flex flex-wrap gap-3">
+        <button type="button" {...buttonProps(true)} disabled={Boolean(reason)} onClick={markReadyHere}>Yes, mark it ready</button>
+        <button type="button" {...buttonProps(false)} onClick={() => setConfirming(false)}>Cancel</button>
+      </div>
+    </div>
+  );
+  const readyButton = (
+    <button type="button" {...buttonProps(false)} disabled={Boolean(reason)} onClick={readyConfirmed ? markReadyHere : () => setConfirming('ready')}>
+      Mark ready at this phase
+    </button>
+  );
+
   return (
     <section aria-labelledby="factory-prepare-heading" className="space-y-4">
       <div>
@@ -297,21 +313,23 @@ export default function TestRequestPrepareForReview({
         <p role="status" className="text-sm leading-6 text-gray-800">{requestName} is ready for review at its current phase and appears in the Workbench. Prepare for review advances it to Phase II.</p>
       ) : null}
       {state.blocked ? (
-        unlessShown(state.blocked) ? <p role="status" className={`rounded-lg border px-4 py-3 text-sm leading-6 ${STOP_TONES.amber}`}>{state.blocked}</p> : null
+        <>
+          {unlessShown(state.blocked) ? <p role="status" className={`rounded-lg border px-4 py-3 text-sm leading-6 ${STOP_TONES.amber}`}>{state.blocked}</p> : null}
+          {/* Readiness at this phase has its own, narrower checks (readyBlocked); a Prepare-for-review block does not hide it (Codex review F6). */}
+          {confirming === 'ready' ? readyConfirm : (offerReadyHere || readyOnlyResume) ? (
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              {readyOnlyResume
+                ? <button type="button" {...buttonProps(true)} disabled={Boolean(reason)} onClick={markReadyHere}>Continue</button>
+                : readyButton}
+              {reason ? <p className="text-sm text-gray-600">{reason}</p> : null}
+            </div>
+          ) : null}
+        </>
       ) : state.allDone ? (
         shownStop?.tone === 'green' ? null : <p className="text-sm text-gray-800">{requestName} is ready for review and appears in the Workbench.</p>
       ) : state.finished ? (
         <p role="status" className={`rounded-lg border px-4 py-3 text-sm leading-6 ${STOP_TONES.amber}`}>{state.laterChange || `${requestName} is marked ready for review, but its statuses were changed afterwards. Check them under More options.`}</p>
-      ) : confirming === 'ready' ? (
-        <div role="group" aria-label="Confirm Mark ready at this phase" className="rounded-xl border border-gray-300 bg-gray-50 px-4 py-4 text-sm leading-6 text-gray-900">
-          <p ref={questionRef} tabIndex={-1} className="font-semibold focus:outline-none">Mark {requestName} ready for review on Production, at its current phase?</p>
-          <p className="mt-1">Its Phase I and Phase II statuses are not changed. Marking it ready can&apos;t be undone: readiness can&apos;t be set back from here or the command-line tool.</p>
-          <div className="mt-3 flex flex-wrap gap-3">
-            <button type="button" {...buttonProps(true)} disabled={Boolean(reason)} onClick={markReadyHere}>Yes, mark it ready</button>
-            <button type="button" {...buttonProps(false)} onClick={() => setConfirming(false)}>Cancel</button>
-          </div>
-        </div>
-      ) : confirming ? (
+      ) : confirming === 'ready' ? readyConfirm : confirming ? (
         <div role="group" aria-label="Confirm Prepare for review" className="rounded-xl border border-gray-300 bg-gray-50 px-4 py-4 text-sm leading-6 text-gray-900">
           <p ref={questionRef} tabIndex={-1} className="font-semibold focus:outline-none">Prepare {requestName} for review on Production?</p>
           <p className="mt-1">Setting Phase I to Invited may create a draft email and a GoApply tracking row. Marking it ready can&apos;t be undone: readiness can&apos;t be set back from here or the command-line tool.</p>
@@ -331,11 +349,7 @@ export default function TestRequestPrepareForReview({
           >
             {started ? 'Continue' : 'Prepare for review'}
           </button>
-          {offerReadyHere ? (
-            <button type="button" {...buttonProps(false)} disabled={Boolean(reason)} onClick={readyConfirmed ? markReadyHere : () => setConfirming('ready')}>
-              Mark ready at this phase
-            </button>
-          ) : null}
+          {offerReadyHere ? readyButton : null}
           {reason ? <p id="factory-prepare-reason" className="text-sm text-gray-600">{reason}</p> : null}
         </div>
       )}
