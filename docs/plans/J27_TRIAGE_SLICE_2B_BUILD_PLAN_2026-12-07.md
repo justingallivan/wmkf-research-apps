@@ -387,8 +387,10 @@ PI (`basic-clone-steps.js:1674`).
 | Clone Y | Bubble (nothing written) | refusals, then Below → Not Scored + reason | Q3 refusal and Q4 |
 
 Steps:
-1. Owner: make clones X and Y with the Test Request form; both must be ready for
-   review. Give X a lead PD recommendation; leave Y without one.
+1. Make clones X and Y with the Test Request form; both must be ready for
+   review. **Done 2026-12-08:** X = 1004090, Y = 1004091 (both cloned from 1003546,
+   as 1004070 was; lead PD the owner; marked ready at their landing phase, Phase I
+   unset) [VERIFIED via the probe]. Give X a lead PD recommendation; leave Y without one.
 2. About-50 rehearsal with the bands above: X Scored, 1004070 skipped.
 3. Refusals, screening still off (each refuses and writes nothing): Y in Bubble →
    Bubble not empty; Y Above with no recommendation → names Y; Y with a
