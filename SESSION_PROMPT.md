@@ -65,12 +65,12 @@ session on the triage meeting UI/UX (Verified Open item 3).
    a ready sandbox factory request). The final close writes the Chairs values itself; check the plan
    before treating the dropdown as something to open.
 2. **Watch the first live proposals** on the Workbench lists and the triage meeting. Not rechecked
-   this session; a Codex submission-report prompt covers the counts (table below).
+   this session; the December 8 submission analysis covers the counts (table below).
 3. **Worktree and branch cleanup** (preservation preflight first): merged
    `.claude/worktrees/triage-integrity-real` (branch `claude/triage-final-close`); remote branches
    `claude/triage-integrity-real`, `claude/triage-final-close`; the older Claude worktrees listed in
    `git worktree list`; many prunable `/private/tmp/wmkf-*` Codex worktrees. Keep
-   `outputs/j27-staff-release` and `/private/tmp/wmkf-j27-count-dec07` (active Codex work).
+   `outputs/j27-staff-release` (active Codex work).
 
 ### Parked
 
@@ -120,7 +120,7 @@ session on the triage meeting UI/UX (Verified Open item 3).
 | Stream | Owning reference | Resume boundary |
 |---|---|---|
 | J27 triage (D83) | `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md` | Slice 2b live (#714–#720); late closes and drafts rehearsed on Production 2026-12-08; UI/UX next |
-| J27 submission report (Codex) | `docs/plans/J27_MORNING_REANALYSIS_PROMPT_2026-12-08.md`; worktree `/private/tmp/wmkf-j27-count-dec07` | Morning refresh prompt written 2026-12-07 |
+| J27 submission report (Codex) | [December 8 analysis and presentation handoff](docs/plans/J27_SUBMISSION_ANALYSIS_HANDOFF_2026-12-08.md) | Complete. Resume edits in the saved 11-slide Spaces deck. |
 | Test Request Factory J27 clones (Claude) | `docs/TEST_REQUEST_FACTORY_FORM_RUNBOOK.md` | Live; readiness at the clone's current phase (#716) |
 | Advisor emails (Claude) | `docs/plans/J27_ADVISOR_EMAILS_PLAN_2026-12-03.md` | Live; three groups since #711 |
 | J27 staff UI review (Claude) | `.impeccable/critique/2026-12-07T02-39-21Z__shared-components-workbench-workbenchshell-js.md` | #704–#712 live; after-launch decisions listed above |
