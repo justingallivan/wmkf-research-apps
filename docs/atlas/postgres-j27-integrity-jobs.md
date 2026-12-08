@@ -82,7 +82,15 @@ PubPeer remains manual. The automation does not send emails.
 
 The table stores one bounded job row per target and request, with no person
 or evidence data in the job itself. Screening data remains in
-`integrity_screenings`. Fresh installations apply the numbered migrations.
+`integrity_screenings`. `integrity_screenings` has no target column, so the
+job row is the only host record for an automatic screening. On branch
+`claude/triage-integrity-real`, every request-scoped screening read (the
+Integrity panel and its history, the disposition guard, and the J27 read
+model's latest state) excludes an automatic screening whose job ran against
+a Dataverse host other than this deployment's `DYNAMICS_URL` host, before
+choosing the latest run. Preview can share this Postgres with Production, so a
+copied request GUID cannot surface the other target's result. Manual screens
+have no job row and remain visible for the GUID, without a verified target. Fresh installations apply the numbered migrations.
 **[VERIFIED via sandbox workflow definitions and conditional Dataverse
 writes]** The sandbox invite-draft condition is `Invited` (100000003), and
 the decline-draft condition is `Not Invited` (100000002). On synthetic J27

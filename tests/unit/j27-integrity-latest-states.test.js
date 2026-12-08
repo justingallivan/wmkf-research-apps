@@ -2,8 +2,9 @@
  * @jest-environment node
  *
  * j27-integrity-jobs — `readLatestIntegrityStates` (J27 read model, plan C1
- * `integrity`): global-latest winner, provenance by job association, target
- * applied after selection, the writer's flag predicate over results.
+ * `integrity`): latest winner after excluding other-host automatic screenings
+ * (same predicate as integrity-service.js), provenance by job association,
+ * the writer's flag predicate over results.
  */
 const mockSql = jest.fn();
 const simulationSql = jest.fn();
@@ -53,12 +54,14 @@ test('provenance, flag, review and target posture per winner', async () => {
   expect(out.get(B)).toEqual({ status: 'present', latest: { flagged: false, reviewed: true, provenance: 'manual-unverified-target' } });
 });
 
-test('an automated winner from another target is unavailable; a null target accepts it', async () => {
-  const rows = [{ request_id: A, results: [{ matchCount: 2 }], job_target_host: 'other.crm.dynamics.com', automated: true, reviewed: false }];
-  mockSql.mockResolvedValue({ rows });
-  expect((await readLatestIntegrityStates(TARGET, [A])).get(A)).toEqual({ status: 'unavailable', detail: 'other-target-latest' });
-  mockSql.mockResolvedValue({ rows });
-  expect((await readLatestIntegrityStates(null, [A])).get(A)).toEqual({ status: 'present', latest: { flagged: true, reviewed: false, provenance: 'automated' } });
+test('other-host automatic screenings are excluded in SQL, before the winner is chosen', async () => {
+  mockSql.mockResolvedValue({ rows: [] });
+  await readLatestIntegrityStates(TARGET, [A]);
+  const [strings, ...values] = mockSql.mock.calls[0];
+  const text = strings.join('?').replace(/\s+/g, ' ');
+  expect(text).toContain('NOT EXISTS (SELECT 1 FROM j27_integrity_jobs AS other_job WHERE other_job.screening_id = screening.id AND other_job.target_host <> ?)');
+  expect(text.indexOf('NOT EXISTS')).toBeLessThan(text.indexOf('ORDER BY'));
+  expect(values).toEqual([[A], TARGET]);
 });
 
 test('a failed query marks every request of that partition unavailable instead of throwing', async () => {
