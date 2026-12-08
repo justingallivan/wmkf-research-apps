@@ -46,9 +46,9 @@ Production by the owner. No Production about-50 or final close has run yet.
    the about-50 and final closes were rehearsed on Production test requests 2026-12-08 (results in
    `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md` section 6). Another rehearsal would
    repeat Production writes, and a test Recommended Invite runs another paid screen.
-2. **At the first real final close:** check the draft invite and decline emails and their
-   recipients. Factory clones carry no request type, so the rehearsal could not test them;
-   Dynamics never sends a draft itself.
+2. **Draft emails rehearsed 2026-12-08** on 1004092 (invite) and 1004093 (decline): one
+   unsent draft each, all recipients test contacts on icloud.com (plan section 6). Clones
+   need `wmkf_request_type` and `wmkf_type` set by hand for this. Body text not checked.
 3. **Driver confusion from the rehearsal (owner, 2026-12-08), not yet decided:** "could not be
    read" for hand-made test requests; the close defaults to Ordinary; several labels for one
    action; a drag snaps back silently while the close panel is open; a move Below waits for a
