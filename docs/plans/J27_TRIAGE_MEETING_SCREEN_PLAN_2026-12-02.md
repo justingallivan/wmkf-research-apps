@@ -217,7 +217,7 @@ recommendation yes/no and the integrity-screen fan-out); final-close rules
 (Bubble empty, every proposal recommended); Staff rationale reminders; where
 reasons for proposals 26–50 are stored.
 
-**Slice 2b decisions (owner, 2026-12-06, Session 715; not built):**
+**Slice 2b decisions (owner, 2026-12-06, Session 715).** Build status lives in `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md` (section 8a): the closes are on `main` (#714–#718); the read-only line and writer retirement are on branch `claude/session-717`, cleared by the owner to deploy (2026-12-08); Rationale needed is not built.
 
 1. **Timing.** Assume the about-50 and about-25 meetings are both done by the
    end of January 2027, so the two closes ship together, early in January.

@@ -21,13 +21,14 @@ jest.mock('../../lib/utils/auth', () => ({ requireAppAccess: jest.fn(), getUserR
 jest.mock('../../lib/services/workbench/triage-recommendation-service', () => ({
   getTriageRecommendation: jest.fn(), saveTriageRecommendation: jest.fn(),
 }));
+jest.mock('@vercel/postgres', () => ({ sql: jest.fn(async () => ({ rows: [] })) }));
 jest.mock('../../lib/dataverse/core/context', () => ({ withDalContext: (_name, callback) => callback() }));
 
 const requestId = '11111111-1111-4111-8111-111111111111';
 const actor = '22222222-2222-4222-8222-222222222222';
 const version = 'W/"123"';
 const body = { requestId, version, format: 'html-1', rationale: '<p>Staff rationale.</p>' };
-const row = { akoya_requestid: requestId, cycleCode: 'J27', _etag: version, _wmkf_programdirector_value: actor.toUpperCase() };
+const row = { akoya_requestid: requestId, cycleCode: 'J27', _etag: version, _wmkf_programdirector_value: actor.toUpperCase(), wmkf_phaseistatus: 100000004 };
 const originalEnv = process.env;
 
 function response() {
@@ -158,41 +159,47 @@ test('unknown editor modes fail without writing', async () => {
   expect(updateById).not.toHaveBeenCalled();
 });
 
-test('combined assessment saves status and rationale with the session actor in one write', async () => {
+// Codex review (Session 717): the default rationale mode follows the same status rule.
+test.each([null, 100000000, 100000005])('the default rationale mode refuses status %s without a write', async (status) => {
   getUserRole.mockResolvedValue('superuser');
-  getById.mockResolvedValue({ ...row, _wmkf_programdirector_value: actor, wmkf_phaseistatus: null, wmkf_denialnotes: 'Preserve notes' });
+  getById.mockResolvedValue({ ...row, wmkf_phaseistatus: status });
   const res = response();
-  await handler({ method: 'POST', body: { ...body, mode: 'assessment', decision: 'yes', actor: 'spoofed' } }, res);
-  expect(res.status).toHaveBeenCalledWith(200);
-  expect(updateById).toHaveBeenCalledTimes(1);
-  expect(updateById).toHaveBeenCalledWith(requestId, { wmkf_phaseistatus: 100000004, wmkf_initialassessmentrationale: body.rationale },
-    { ifMatch: version, actingUserSystemId: actor, noFallback: true });
-});
-test('combined assessment refuses the lead PD changing the decision (D83: lead PDs recommend)', async () => {
-  getById.mockResolvedValue({ ...row, _wmkf_programdirector_value: actor, wmkf_phaseistatus: null });
-  const res = response();
-  await handler({ method: 'POST', body: { ...body, mode: 'assessment', decision: 'yes' } }, res);
-  expect(res.status).toHaveBeenCalledWith(403);
+  await handler({ method: 'POST', body }, res);
+  expect(res.status).toHaveBeenCalledWith(409);
   expect(updateById).not.toHaveBeenCalled();
 });
-test('combined assessment GET reports canDecide from the session profile', async () => {
-  getById.mockResolvedValue({ ...row, wmkf_phaseistatus: null });
-  getMetadataBatch.mockResolvedValue([{ OptionSet: { Options: [] } }, { MaxLength: 2000 }]);
+test('combined assessment saves the rationale with the session actor, never the status', async () => {
+  getById.mockResolvedValue({ ...row, _wmkf_programdirector_value: actor, wmkf_phaseistatus: 100000004, wmkf_denialnotes: 'Preserve notes' });
+  const res = response();
+  await handler({ method: 'POST', body: { ...body, mode: 'assessment', actor: 'spoofed' } }, res);
+  expect(res.status).toHaveBeenCalledWith(200);
+  expect(updateById).toHaveBeenCalledTimes(1);
+  expect(updateById).toHaveBeenCalledWith(requestId, { wmkf_initialassessmentrationale: body.rationale },
+    { ifMatch: version, actingUserSystemId: actor, noFallback: true });
+});
+// Slice 2b (Q9): the triage meeting close is the only writer of Scored / Not Scored.
+test.each([null, 100000004, 100000005])('combined assessment refuses a superuser decision at status %s without writing', async (status) => {
   getUserRole.mockResolvedValue('superuser');
+  getById.mockResolvedValue({ ...row, _wmkf_programdirector_value: actor, wmkf_phaseistatus: status });
+  for (const decision of ['yes', 'no', 'unknown']) {
+    const res = response();
+    await handler({ method: 'POST', body: { ...body, mode: 'assessment', decision } }, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+  }
+  expect(updateById).not.toHaveBeenCalled();
+});
+test('combined assessment GET reports the recorded status and which editors apply', async () => {
+  getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 707510006 });
+  getMetadataBatch.mockResolvedValue([{ OptionSet: { Options: [] } }, { MaxLength: 2000 }]);
   const res = response();
   await handler({ method: 'GET', query: { requestId, mode: 'assessment' } }, res);
   expect(res.status).toHaveBeenCalledWith(200);
-  expect(getUserRole).toHaveBeenCalledWith(7);
-  expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ canDecide: true }));
-});
-test('combined assessment rejects unknown decisions without writing', async () => {
-  const res = response();
-  await handler({ method: 'POST', body: { ...body, mode: 'assessment', decision: 'unknown' } }, res);
-  expect(res.status).toHaveBeenCalledWith(400); expect(updateById).not.toHaveBeenCalled();
+  expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ status: 'chairs-no', rationaleEditable: true, reasonEditable: true, closedAt: null }));
+  expect(res.json.mock.calls[0][0]).not.toHaveProperty('canDecide');
 });
 test('combined assessment validates version before entering its service', async () => {
   const res = response();
-  await handler({ method: 'POST', body: { ...body, mode: 'assessment', decision: 'yes', version: '*' } }, res);
+  await handler({ method: 'POST', body: { ...body, mode: 'assessment', version: '*' } }, res);
   expect(res.status).toHaveBeenCalledWith(400); expect(updateById).not.toHaveBeenCalled();
 });
 
@@ -265,7 +272,7 @@ describe('recommendation mode (Postgres only, D83 slice 1)', () => {
 });
 test.each(['assessment', 'rationale'])('rejects an unversioned rationale edit in %s mode', async mode => {
   const res = response();
-  await handler({ method: 'POST', body: { ...body, mode, decision: 'yes', format: undefined } }, res);
+  await handler({ method: 'POST', body: { ...body, mode, format: undefined } }, res);
   expect(res.status).toHaveBeenCalledWith(409);
   expect(updateById).not.toHaveBeenCalled();
 });
@@ -276,7 +283,7 @@ test.each(['assessment', 'rationale'])('round-trips formatted rationale through 
   getMetadataBatch.mockResolvedValue([{ OptionSet: { Options: [] } }, { MaxLength: 2000 }]);
   updateById.mockImplementation(async (_id, patch) => { stored = { ...stored, ...patch, _etag: 'W/"124"' }; });
   const write = response();
-  await handler({ method: 'POST', body: { ...body, mode, decision: 'yes', rationale } }, write);
+  await handler({ method: 'POST', body: { ...body, mode, rationale } }, write);
   expect(write.status).toHaveBeenCalledWith(200);
   expect(stored.wmkf_initialassessmentrationale).toBe(rationale);
   const read = response();

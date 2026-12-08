@@ -1,6 +1,7 @@
 /** @jest-environment node */
 
-import { saveScoring, saveChairsRecommendation } from '../../lib/services/workbench/scoring-service';
+import * as scoringService from '../../lib/services/workbench/scoring-service';
+import { saveChairsRecommendation } from '../../lib/services/workbench/scoring-service';
 import { getById, updateById } from '../../lib/dataverse/adapters/grant-request';
 import { processAnnotations } from '../../lib/services/dynamics/annotations';
 import { getUserRole } from '../../lib/utils/auth';
@@ -47,69 +48,9 @@ beforeEach(() => {
   getUserRole.mockResolvedValue('read_only');
 });
 
-test.each([
-  [null, 'yes', 100000004],
-  [100000000, 'no', 100000005],
-  [100000004, 'no', 100000005],
-  [100000005, 'yes', 100000004],
-])('a superuser may edit from %s to %s', async (current, decision, status) => {
-  getUserRole.mockResolvedValue('superuser');
-  getById.mockResolvedValue({ ...row, wmkf_phaseistatus: current });
-  await expect(saveScoring({ ...input, decision })).resolves.toEqual({ success: true });
-  expect(updateById).toHaveBeenCalledWith(requestId, { wmkf_phaseistatus: status }, {
-    ifMatch: version, actingUserSystemId: callerSystemId,
-  });
-});
-
-test('the lead PD cannot save the scoring decision; lead PDs recommend instead (D83)', async () => {
-  await expect(saveScoring(input)).rejects.toMatchObject({
-    httpStatus: 403,
-    message: 'Only a superuser can save the scoring decision; lead Program Directors recommend instead.',
-  });
-  expect(updateById).not.toHaveBeenCalled();
-});
-
-test.each([707510005, 707510006, 100000003, 100000002, 707510004, 100000001, 707510001, 707510002, 707510003, 682090001, 999])(
-  'refuses locked or unknown status %s', async (status) => {
-    getUserRole.mockResolvedValue('superuser');
-    getById.mockResolvedValue({ ...row, wmkf_phaseistatus: status });
-    await expect(saveScoring(input)).rejects.toMatchObject({ httpStatus: 409 });
-    expect(updateById).not.toHaveBeenCalled();
-  },
-);
-
-test('superuser can edit an unassigned request; other staff cannot', async () => {
-  getById.mockResolvedValue({ ...row, _wmkf_programdirector_value: null });
-  await expect(saveScoring(input)).rejects.toMatchObject({ httpStatus: 403 });
-  expect(updateById).not.toHaveBeenCalled();
-  getUserRole.mockResolvedValue('superuser');
-  await expect(saveScoring(input)).resolves.toEqual({ success: true });
-});
-
-test.each([
-  { wmkf_GrantCycle: { wmkf_cyclecode: 'D26' } },
-  { wmkf_GrantCycle: null },
-  { _etag: 'W/"124"' },
-  { _etag: undefined },
-])('rejects an ineligible cycle or stale/missing version: %o', async (changes) => {
-  getUserRole.mockResolvedValue('superuser');
-  getById.mockResolvedValue({ ...row, ...changes });
-  await expect(saveScoring(input)).rejects.toMatchObject({ httpStatus: 409 });
-  expect(updateById).not.toHaveBeenCalled();
-});
-
-test('maps a concurrent Dataverse edit to a conflict without retrying', async () => {
-  getUserRole.mockResolvedValue('superuser');
-  updateById.mockRejectedValue({ status: 412 });
-  await expect(saveScoring(input)).rejects.toMatchObject({ httpStatus: 409 });
-  expect(updateById).toHaveBeenCalledTimes(1);
-});
-
-test('saving the same decision skips the PATCH', async () => {
-  getUserRole.mockResolvedValue('superuser');
-  getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 100000004 });
-  await expect(saveScoring(input)).resolves.toEqual({ success: true });
-  expect(updateById).not.toHaveBeenCalled();
+// Slice 2b (Q9): Scored / Not Scored is written only by the triage meeting close.
+test('the Scored / Not Scored writer is retired', () => {
+  expect(scoringService.saveScoring).toBeUndefined();
 });
 
 describe('sandbox recommendation to Chairs', () => {
@@ -207,11 +148,30 @@ describe('sandbox recommendation to Chairs', () => {
     expect(scheduleJ27IntegrityScreen).not.toHaveBeenCalled();
     expect(updateById).not.toHaveBeenCalled();
   });
-});
 
-// The step belongs to every cycle from J27 on, not to the cycle named J27.
-test.each(['D27', 'J28'])('a later cycle (%s) is scored like J27', async (code) => {
-  getUserRole.mockResolvedValue('superuser');
-  getById.mockResolvedValue({ ...row, wmkf_GrantCycle: { wmkf_cyclecode: code } });
-  await expect(saveScoring(input)).resolves.toEqual({ success: true });
+  test('the lead PD or a superuser may save; other staff and an unassigned request refuse others', async () => {
+    getUserRole.mockResolvedValue('read_only');
+    getById.mockResolvedValue({ ...factoryRow, _wmkf_programdirector_value: null });
+    await expect(saveChairsRecommendation(input)).rejects.toMatchObject({ httpStatus: 403 });
+    expect(updateById).not.toHaveBeenCalled();
+    getUserRole.mockResolvedValue('superuser');
+    await expect(saveChairsRecommendation(input)).resolves.toMatchObject({ success: true });
+  });
+
+  test.each([
+    { wmkf_GrantCycle: { wmkf_cyclecode: 'D26' } },
+    { wmkf_GrantCycle: null },
+    { _etag: 'W/"124"' },
+    { _etag: undefined },
+  ])('rejects an ineligible cycle or stale/missing version: %o', async (changes) => {
+    getById.mockResolvedValue({ ...factoryRow, ...changes });
+    await expect(saveChairsRecommendation(input)).rejects.toMatchObject({ httpStatus: 409 });
+    expect(updateById).not.toHaveBeenCalled();
+  });
+
+  // The step belongs to every cycle from J27 on, not to the cycle named J27.
+  test.each(['D27', 'J28'])('a later cycle (%s) is saved like J27', async (code) => {
+    getById.mockResolvedValue({ ...factoryRow, wmkf_GrantCycle: { wmkf_cyclecode: code } });
+    await expect(saveChairsRecommendation(input)).resolves.toMatchObject({ success: true });
+  });
 });

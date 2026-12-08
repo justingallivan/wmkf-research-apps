@@ -48,7 +48,7 @@ export default async function handler(req, res) {
           beforeWrite: async () => { if (!(await admitted())) throw new ServiceHttpError(UNAVAILABLE, { httpStatus: 404 }); } });
         return res.status(200).json({ success: true, recommendation: saved });
       }
-      if (req.method === 'GET' && mode === 'assessment') return res.status(200).json(await getAssessment(requestId, { profileId: access.profileId }));
+      if (req.method === 'GET' && mode === 'assessment') return res.status(200).json(await getAssessment(requestId));
       if (req.method === 'GET') return res.status(200).json(await (mode === 'not-scored' ? getNotScoredReason(requestId) : getInitialAssessmentRationale(requestId)));
       const actor = actorRefFromSession(access.session);
       if (!isGuid(actor)) return res.status(403).json({ error: 'A mapped staff identity is required.' });

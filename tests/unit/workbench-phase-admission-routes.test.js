@@ -57,7 +57,7 @@ beforeEach(() => {
     WORKBENCH_PRODUCTION_SCHEMA_READY: 'on', WORKBENCH_PHASE_RELEASE: 'on', DYNAMICS_IMPERSONATION_ENABLED: 'true' };
   requireAppAccess.mockResolvedValue({ session: { user: { dynamicsSystemuserId: actor } } });
   // The actor is the lead PD: the Staff rationale is the lead PD's or a superuser's.
-  getById.mockResolvedValue({ akoya_requestid: requestId, cycleCode: 'J27', _etag: version, _wmkf_programdirector_value: actor });
+  getById.mockResolvedValue({ akoya_requestid: requestId, cycleCode: 'J27', _etag: version, _wmkf_programdirector_value: actor, wmkf_phaseistatus: 100000004 });
   getReviewers.mockResolvedValue({ proposals: [{ staffReviewEvidenceHash: evidenceHash }] });
 });
 

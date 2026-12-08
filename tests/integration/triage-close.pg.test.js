@@ -256,6 +256,40 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
     expect((await mockPool.query("SELECT count(*)::int AS n FROM triage_moves WHERE action LIKE 'close-%'")).rows[0].n).toBe(2);
   });
 
+  // Slice 2b item 5: the Initial Assessment's status line dates the status from the close that wrote it.
+  test('the Initial Assessment dates a status only from the close on this host that wrote it', async () => {
+    await setup([request(1), request(2)], { [id(1)]: 'save', [id(2)]: 'triage' });
+    const out = await start('about-50');
+    const [scoredItem] = (await mockPool.query(
+      "SELECT settled_at FROM triage_close_items WHERE run_id = $1 AND target = 'scored' AND state = 'confirmed'", [out.runId])).rows;
+    const { getAssessment } = jest.requireActual('../../lib/services/workbench/assessment-service');
+    const read = async (status) => {
+      getById.mockImplementationOnce(async () => ({ ...request(1), wmkf_phaseistatus: status }));
+      return getAssessment(id(1));
+    };
+    expect(await read(100000004)).toMatchObject({ status: 'scored', closedAt: new Date(scoredItem.settled_at).toISOString() });
+    // Changed since (by hand) to a status no close wrote: no date.
+    expect(await read(707510005)).toMatchObject({ status: 'chairs-yes', closedAt: null });
+    // Another Dataverse host sharing this Postgres sees no close.
+    process.env.DYNAMICS_URL = 'https://other.crm.dynamics.com';
+    try {
+      expect(await read(100000004)).toMatchObject({ closedAt: null });
+    } finally {
+      process.env.DYNAMICS_URL = 'https://' + HOST;
+    }
+    // A later close writes Recommended Invite; Scored restored by hand is not dated to the about-50 close.
+    const later = (await mockPool.query(
+      `INSERT INTO triage_close_runs (run_id, target_host, cycle_code, scope, confirmed_hash, confirmed_count, started_by, kind, has_manifest, finished_at)
+       SELECT $2, target_host, cycle_code, scope, confirmed_hash, confirmed_count, started_by, 'final', true, statement_timestamp()
+         FROM triage_close_runs WHERE run_id = $1 RETURNING run_id`, [out.runId, crypto.randomUUID()])).rows[0].run_id;
+    await mockPool.query(
+      `INSERT INTO triage_close_items (run_id, request_id, position, request_number, band, expected_status, target, close_key, state, attempts, written_status, settled_at)
+       SELECT $2, request_id, position, request_number, band, 100000004, 'chairs-yes', close_key, 'confirmed', 1, 707510005, settled_at + INTERVAL '1 day'
+         FROM triage_close_items WHERE run_id = $1 AND target = 'scored'`, [out.runId, later]);
+    expect(await read(100000004)).toMatchObject({ status: 'scored', closedAt: null });
+    expect(await read(707510005)).toMatchObject({ status: 'chairs-yes', closedAt: expect.any(String) });
+  });
+
   const resume = (runId) => resumeClose({ cycleCode: 'J27', runId, actor: DRIVER, actorName: 'Driver' });
   const lapse = (runId) => mockPool.query("UPDATE triage_close_items SET attempt_at = statement_timestamp() - INTERVAL '6 minutes' WHERE run_id = $1 AND state = 'attempting'", [runId]);
   const openRun = async () => (await mockPool.query('SELECT run_id FROM triage_close_runs WHERE has_manifest AND finished_at IS NULL')).rows[0].run_id;
