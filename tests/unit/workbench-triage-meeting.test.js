@@ -514,8 +514,11 @@ describe('test requests', () => {
   test('Show puts them back, is remembered, and is frozen while closing', async () => {
     const { unmount } = render(<TriageMeeting cycleCode="J27" />);
     await screen.findByText('Proposal 2');
+    expect(screen.getByRole('heading', { name: /Below the line \(1\)/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
     expect(screen.getByText('Proposal 7')).toBeInTheDocument();
+    // The real tally stays the count; the shown test card is named beside it.
+    expect(screen.getByRole('heading', { name: /Below the line \(1 \+ 1 test\)/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Rehearse the close' }));
     expect(screen.getByRole('button', { name: 'Hide test requests' })).toBeDisabled();
     unmount();
