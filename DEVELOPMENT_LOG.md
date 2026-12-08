@@ -10,6 +10,21 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — J27 late closes rehearsed on Production; integrity screening on (Session 717)
+
+**Milestone:** Both late triage closes ran end to end on Production test requests, and automatic integrity screening is enabled in Production for the January final close.
+**Sessions:** Claude and Justin, December 8, 2026 (Codex branch reviews).
+**Ship state:**
+
+- Scored / Not Scored writers retired and the PD status line added (#719); "Rationale needed" marker and filter (#720).
+- `AUTOMATIC_INTEGRITY_SCREENING=on` added to Vercel Production (it did not exist) and redeployed; owner chose to leave it on.
+- About-50 and final closes rehearsed on Factory clones: Recommended Invite with a paid screen, Recommended Do Not Invite with its reason, Not Scored, and four refusals.
+- Email rehearsal: with request type and type set, the final close produced one unsent invite and one decline draft, recipients test contacts only.
+- Lists use the Dynamics names; band headings count shown test cards; read-only rehearsal probe (#721).
+
+**Why it matters:** The first real triage meetings (from about 2027-01-06) run on closes, screens and draft emails already exercised in Production.
+**Pointers:** [Slice 2b build plan](docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md) section 6, merges #719, `ad3b65d28` (#720), `b5dd6e7e5` (#721), `5a3d4bfb1` (#722).
+
 ## December 2026 — J27 triage meeting closes and real-request integrity screening (Session 716)
 
 **Milestone:** The triage meeting can run all three closes, and its final close writes Recommended Invite / Recommended Do Not Invite and starts integrity screens for real proposals.
