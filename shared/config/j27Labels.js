@@ -63,6 +63,9 @@ export const J27_STANDING_LABEL = {
   triage: 'Triage',
   scored: 'Scored',
   recommended: 'Recommended to Chairs',
+  // Not a standing of its own: an overlapping filter over Recommended to Chairs rows
+  // that still owe the Staff rationale (slice 2b "Rationale needed", D83 (18b)).
+  'rationale-needed': 'Rationale needed',
 };
 
 /**

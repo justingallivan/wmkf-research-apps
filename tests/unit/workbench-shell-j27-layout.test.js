@@ -357,11 +357,21 @@ test('Initial Assessment filters by standing; a standing with no requests is dis
   expect(standing.getByRole('button', { name: 'Save for now (0)' })).toBeDisabled();
   expect(standing.getByRole('button', { name: 'Triage (0)' })).toBeDisabled();
   expect(standing.getByRole('button', { name: 'Scored (0)' })).toBeDisabled();
+  // Its recommended row has no record-rationale task, so Rationale needed is empty.
+  expect(standing.getByRole('button', { name: 'Rationale needed (0)' })).toBeDisabled();
   fireEvent.click(standing.getByRole('button', { name: 'Recommended to Chairs (1)' }));
   await waitFor(() => expect(screen.queryByText('Mapping signalling lipids')).not.toBeInTheDocument());
   expect(screen.getByText('Programmable lattices')).toBeInTheDocument();
   expect(routerState.query.standing).toBe('recommended');
   expect(screen.queryByRole('group', { name: 'Standing' })).toBeInTheDocument();
+});
+
+test('a Rationale needed link with no such request says so and keeps the filter', async () => {
+  open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&standing=rationale-needed`);
+  expect(await screen.findByText('No requests in Initial Assessment need a Staff rationale.')).toBeInTheDocument();
+  expect(screen.queryByText('Programmable lattices')).not.toBeInTheDocument();
+  expect(within(screen.getByRole('group', { name: 'Standing' })).getByRole('button', { name: 'Rationale needed (0)' }))
+    .toHaveAttribute('aria-pressed', 'true');
 });
 
 test('reviewer progress appears on Peer Review rows and nowhere else; a later request says a review is outstanding', async () => {

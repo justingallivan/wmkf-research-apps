@@ -77,6 +77,18 @@ export function standingKey(row) {
 }
 
 /**
+ * An open Initial Assessment row that still owes the Staff rationale: the read
+ * model raises `record-rationale` only for a proposal recommended to the Chairs
+ * with a rationale positively absent (slice 2b "Rationale needed"). It overlaps
+ * the Recommended to Chairs standing rather than replacing it.
+ */
+export function needsRationale(row) {
+  const stage = stageOf(row);
+  if (!stage || stage.phase !== 'initial-assessment' || isClosedRow(row)) return false;
+  return Array.isArray(stage.taskKeys) && stage.taskKeys.includes('record-rationale');
+}
+
+/**
  * The chip: where the request stands. `kind` lets the row pick a tone without
  * knowing the vocabulary. Returns null when the row carries no stage.
  */
@@ -206,6 +218,7 @@ export function matchesShowing(row, showing = 'open') {
  * Assessment a chosen standing lists just the open rows that stand there.
  */
 export function matchesPhaseFilters(row, { showClosed = false, standing = '' } = {}) {
+  if (standing === 'rationale-needed') return needsRationale(row);
   if (standing) return standingKey(row) === standing;
   return showClosed || !isClosedRow(row);
 }
@@ -223,6 +236,7 @@ export function standingCounts(rows) {
   for (const row of rowsForTab(rows, 'initial-assessment')) {
     const key = standingKey(row);
     if (key) counts[key] += 1;
+    if (needsRationale(row)) counts['rationale-needed'] += 1;
   }
   return counts;
 }

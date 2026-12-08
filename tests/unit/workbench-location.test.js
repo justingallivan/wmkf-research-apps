@@ -56,6 +56,12 @@ describe('J27 Research layout keys', () => {
     expect(readWorkbenchQuery(new URL(href, 'http://x').searchParams)).toEqual(state);
   });
 
+  test('the Rationale needed filter round-trips through the address', () => {
+    const state = readWorkbenchQuery({ view: 'initial-assessment', standing: 'rationale-needed' });
+    expect(state.standing).toBe('rationale-needed');
+    expect(buildWorkbenchHref(state)).toBe('/workbench?view=initial-assessment&standing=rationale-needed');
+  });
+
   test('no scope in the address means no choice was made; unknown filter values fall back to defaults', () => {
     expect(readWorkbenchQuery({ view: 'initial-assessment' })).toMatchObject({ view: 'initial-assessment', scope: 'my', scopeSet: false });
     expect(readWorkbenchQuery({ scope: 'my' })).toMatchObject({ scope: 'my', scopeSet: true });

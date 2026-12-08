@@ -7,7 +7,7 @@ import {
 } from '../../shared/config/j27Labels';
 import {
   isClosedRow, standingKey, rowChip, rowLine, rowNotes, outstandingReviews, matchesPhaseFilters, matchesSearch, matchesShowing, rowsForTab,
-  standingCounts, tabCounts, degradedEverywhere, earlierTaskKeys, J27_SHOWING_KEYS, J27_SHOWING_LABEL,
+  standingCounts, needsRationale, tabCounts, degradedEverywhere, earlierTaskKeys, J27_SHOWING_KEYS, J27_SHOWING_LABEL,
 } from '../../shared/utils/j27CycleRows';
 
 const INVITED = 100000003;
@@ -58,6 +58,30 @@ describe('label coverage', () => {
   });
 });
 
+// Slice 2b "Rationale needed": an overlapping filter over Recommended to Chairs rows.
+describe('Rationale needed', () => {
+  const owes = recommended({ rationale: { status: 'absent' } });
+  const written = recommended();
+  const unread = recommended({ rationale: { status: 'unavailable' } });
+  const scoredNoRationale = row({ phaseIStatus: SCORING_STATUS.yes }, { rationale: { status: 'absent' } });
+  test('marks only a recommended row whose rationale is known to be missing', () => {
+    expect([owes, written, unread, scoredNoRationale].map(needsRationale)).toEqual([true, false, false, false]);
+    expect(rowLine(owes)).toMatchObject({ kind: 'next', key: 'record-rationale' });
+  });
+  test('overlaps Recommended to Chairs: both filters and both counts include the row', () => {
+    expect(standingKey(owes)).toBe('recommended');
+    expect(matchesPhaseFilters(owes, { standing: 'rationale-needed' })).toBe(true);
+    expect(matchesPhaseFilters(owes, { standing: 'recommended' })).toBe(true);
+    expect(matchesPhaseFilters(written, { standing: 'rationale-needed' })).toBe(false);
+    expect(standingCounts([owes, written, unread, scoredNoRationale])).toMatchObject({ recommended: 3, scored: 1, 'rationale-needed': 1 });
+  });
+  test('an Invited row that still owes it is not on Initial Assessment, so not in the filter', () => {
+    const r = invited({}, { rationale: { status: 'absent' } });
+    expect(r.j27.taskKeys).toContain('record-rationale');
+    expect(needsRationale(r)).toBe(false);
+  });
+});
+
 describe('the four January samples (build plan finding 1)', () => {
   test('not yet scored: chip and the scoring task', () => {
     const r = notScored();
@@ -81,7 +105,7 @@ describe('the four January samples (build plan finding 1)', () => {
     expect(standingKey(r)).toBeNull();
     expect(rowChip(r)).toMatchObject({ kind: 'phase', key: 'initial-assessment' });
     expect(r.j27.taskKeys).not.toContain('record-scoring');
-    expect(standingCounts([r])).toEqual({ 'no-recommendation': 0, 'save-for-now': 0, triage: 0, scored: 0, recommended: 0 });
+    expect(standingCounts([r])).toEqual({ 'no-recommendation': 0, 'save-for-now': 0, triage: 0, scored: 0, recommended: 0, 'rationale-needed': 0 });
   });
   test('an older payload without triageRecommendation has no standing', () => {
     const r = notScored();
@@ -212,10 +236,17 @@ describe('work left over from an earlier phase (owner, 2026-11-11)', () => {
     expect(tabCounts([r])['peer-review']).toBe(0);
   });
   test('an Initial Assessment request still leads with its own rationale task', () => {
-    const r = row({ phaseIStatus: SCORING_STATUS.yes }, { rationale: { status: 'absent' } });
+    const r = row({ phaseIStatus: CHAIRS_RECOMMENDATION_STATUS.yes }, { rationale: { status: 'absent' } });
     expect(r.j27.phase).toBe('initial-assessment');
     expect(rowLine(r)).toMatchObject({ kind: 'next', key: 'record-rationale' });
     expect(earlierTaskKeys(r)).toEqual([]);
+  });
+  // D83 (18b): only the proposals recommended to the Chairs need the written rationale.
+  test.each([
+    ['Scored', SCORING_STATUS.yes], ['Recommended Do Not Invite', CHAIRS_RECOMMENDATION_STATUS.no],
+  ])('a %s request with no rationale owes no rationale task', (_name, phaseIStatus) => {
+    const r = row({ phaseIStatus }, { rationale: { status: 'absent' } });
+    expect(r.j27.taskKeys).not.toContain('record-rationale');
   });
   test('a Deliberations row before its presentation shows neither the line nor the leftover', () => {
     const r = invited({ requestStatus: 'Phase II Pending' }, {
@@ -342,9 +373,9 @@ describe('notes, search, tabs and counts', () => {
     expect(rowsForTab(rows, 'requests')).toHaveLength(5);
     expect(rowsForTab(rows, 'initial-assessment')).toHaveLength(4);
     expect(rowsForTab(rows, 'peer-review')).toHaveLength(1);
-    expect(standingCounts(rows)).toEqual({ 'no-recommendation': 1, 'save-for-now': 0, triage: 0, scored: 1, recommended: 1 });
+    expect(standingCounts(rows)).toEqual({ 'no-recommendation': 1, 'save-for-now': 0, triage: 0, scored: 1, recommended: 1, 'rationale-needed': 0 });
     expect(standingCounts([...rows, leadRecommends('save'), leadRecommends('triage'), leadRecommends('triage')]))
-      .toEqual({ 'no-recommendation': 1, 'save-for-now': 1, triage: 2, scored: 1, recommended: 1 });
+      .toEqual({ 'no-recommendation': 1, 'save-for-now': 1, triage: 2, scored: 1, recommended: 1, 'rationale-needed': 0 });
   });
   test('a tab count is the number of rows of that phase with a Next line', () => {
     const rows = [notScored(), scored(), recommended(), invited(), row({ phaseIStatus: SCORING_STATUS.no })];
