@@ -58,7 +58,7 @@ describe('label coverage', () => {
   });
 });
 
-// Slice 2b "Rationale needed": an overlapping filter over Recommended to Chairs rows.
+// Slice 2b "Rationale needed": an overlapping filter over Recommended Invite rows.
 describe('Rationale needed', () => {
   const owes = recommended({ rationale: { status: 'absent' } });
   const written = recommended();
@@ -68,7 +68,7 @@ describe('Rationale needed', () => {
     expect([owes, written, unread, scoredNoRationale].map(needsRationale)).toEqual([true, false, false, false]);
     expect(rowLine(owes)).toMatchObject({ kind: 'next', key: 'record-rationale' });
   });
-  test('overlaps Recommended to Chairs: both filters and both counts include the row', () => {
+  test('overlaps Recommended Invite: both filters and both counts include the row', () => {
     expect(standingKey(owes)).toBe('recommended');
     expect(matchesPhaseFilters(owes, { standing: 'rationale-needed' })).toBe(true);
     expect(matchesPhaseFilters(owes, { standing: 'recommended' })).toBe(true);
@@ -281,7 +281,7 @@ describe('closed rows', () => {
   test('each recorded ending closes the row and shows no line', () => {
     const cases = [
       [row({ phaseIStatus: SCORING_STATUS.no }), 'not-scored', 'Not Scored'],
-      [row({ phaseIStatus: CHAIRS_RECOMMENDATION_STATUS.no }), 'not-recommended', 'Not Recommended'],
+      [row({ phaseIStatus: CHAIRS_RECOMMENDATION_STATUS.no }), 'not-recommended', 'Recommended Do Not Invite'],
       [row({ phaseIStatus: NOT_INVITED }), 'not-invited', 'Not Invited'],
       [invited({ phaseIIStatus: 682090001 }), 'offramped', 'Offramped'],
       [invited({ statusClass: 'DECIDED_AWARD' }), 'decided-award', 'Awarded'],

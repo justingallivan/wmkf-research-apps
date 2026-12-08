@@ -80,7 +80,7 @@ export function standingKey(row) {
  * An open Initial Assessment row that still owes the Staff rationale: the read
  * model raises `record-rationale` only for a proposal recommended to the Chairs
  * with a rationale positively absent (slice 2b "Rationale needed"). It overlaps
- * the Recommended to Chairs standing rather than replacing it.
+ * the Recommended Invite standing rather than replacing it.
  */
 export function needsRationale(row) {
   const stage = stageOf(row);

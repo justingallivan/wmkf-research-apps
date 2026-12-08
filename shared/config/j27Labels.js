@@ -47,7 +47,7 @@ export const J27_BLOCKER_LABEL = {
 export const J27_OUTCOME_LABEL = {
   none: null,
   'not-scored': 'Not Scored',
-  'not-recommended': 'Not Recommended',
+  'not-recommended': 'Recommended Do Not Invite',
   'not-invited': 'Not Invited',
   offramped: 'Offramped',
   'decided-award': 'Awarded',
@@ -62,8 +62,9 @@ export const J27_STANDING_LABEL = {
   'save-for-now': 'Save for now',
   triage: 'Triage',
   scored: 'Scored',
-  recommended: 'Recommended to Chairs',
-  // Not a standing of its own: an overlapping filter over Recommended to Chairs rows
+  // Dynamics' own labels for the Chairs values (owner, 2026-12-08).
+  recommended: 'Recommended Invite',
+  // Not a standing of its own: an overlapping filter over Recommended Invite rows
   // that still owe the Staff rationale (slice 2b "Rationale needed", D83 (18b)).
   'rationale-needed': 'Rationale needed',
 };

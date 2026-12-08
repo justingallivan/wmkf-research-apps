@@ -166,7 +166,7 @@ test('a failed read stays unknown once that stage has relevant evidence', async 
 test.each([
   [null, 'No decision recorded', '', 'No saved text'],
   [SCORING_STATUS.yes, 'Scored', 'Saved rationale', 'Saved'],
-  [CHAIRS_RECOMMENDATION_STATUS.yes, 'Recommended to Chairs', 'Saved rationale', 'Saved'],
+  [CHAIRS_RECOMMENDATION_STATUS.yes, 'Recommended Invite', 'Saved rationale', 'Saved'],
 ])('keeps the Initial Assessment checkpoint after peer review (%s)', async (phaseIStatus, decision, rationale, rationaleStatus) => {
   renderOverview({ status: { phaseIStatus }, reads: { 'initial-assessment-rationale': { rationale } } });
   expect(await screen.findByRole('heading', { name: 'Staff review summary saved' })).toBeVisible();
