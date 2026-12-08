@@ -151,12 +151,19 @@ if (!url && process.env.TEST_REQUEST_LEDGER_REQUIRE === '1') throw new Error('Mi
     expect((await first.query('SELECT count(*)::int AS n FROM j27_integrity_jobs')).rows).toEqual([{ n: 0 }]);
   });
 
-  test.each(['skipped', 'completed'])('preserves a %s job', async state => {
-    await first.query('UPDATE j27_integrity_jobs SET state=$1, screening_id=$2', [state, state === 'completed' ? 1 : null]);
+  test('preserves a completed job', async () => {
+    await first.query("UPDATE j27_integrity_jobs SET state='completed', screening_id=1");
     const read = async () => (await first.query('SELECT * FROM j27_integrity_jobs')).rows;
     const before = await read();
-    expect(await reserveJ27IntegrityScreen(next)).toEqual({ outcome: state, version: null });
+    expect(await reserveJ27IntegrityScreen(next)).toEqual({ outcome: 'completed', version: null });
     expect(await read()).toEqual(before);
+  });
+
+  test('recovers a job the worker skipped before any search', async () => {
+    await first.query("UPDATE j27_integrity_jobs SET state='skipped'");
+    expect(await reserveJ27IntegrityScreen(next)).toEqual({ outcome: 'recovered', version: 'new' });
+    expect((await first.query('SELECT state, expected_version, confirmed_at FROM j27_integrity_jobs')).rows)
+      .toEqual([{ state: 'queued', expected_version: 'new', confirmed_at: null }]);
   });
 
   test('competing insert outside the snapshot returns unknown', async () => {

@@ -8,9 +8,10 @@
 -- screen; the item records that screen's outcome and the job version it used.
 --
 -- Additive and replay-safe. The CHECKs replaced here are the auto-named inline
--- CHECKs of migration 122 (names read from pg_constraint). Code from #715/#717
--- refuses to resume a 'final' run (its CLOSE_KINDS lacks it), so rollback keeps
--- working; such a run is replaced by a new close.
+-- CHECKs of migration 122 (names read from pg_constraint). After a rollback to
+-- #715/#717 code, an unfinished 'final' run cannot be resumed: the server refuses
+-- it (its CLOSE_KINDS lacks it) and that code's Resume panel fails to render it.
+-- Replace it with a new close instead; finish or replace final runs before rolling back.
 
 ALTER TABLE triage_close_runs DROP CONSTRAINT IF EXISTS triage_close_runs_kind_check;
 ALTER TABLE triage_close_runs ADD CONSTRAINT triage_close_runs_kind_check

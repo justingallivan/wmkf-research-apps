@@ -365,7 +365,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
       {phase === 'resume' && (
         <>
           <p className="mt-2 text-sm text-gray-700">
-            An unfinished {KIND_LABEL[resumeRun.kind].toLowerCase()}{resumeRun.scope === 'rehearsal' ? ' (rehearsal, test requests only)' : ''}:
+            An unfinished {(KIND_LABEL[resumeRun.kind] || 'close').toLowerCase()}{resumeRun.scope === 'rehearsal' ? ' (rehearsal, test requests only)' : ''}:
             {' '}{resumeRun.remaining} of {resumeRun.total} proposal{resumeRun.total === 1 ? '' : 's'} left. Resuming continues exactly the list that was confirmed.
           </p>
           <div className="mt-4 flex gap-3">

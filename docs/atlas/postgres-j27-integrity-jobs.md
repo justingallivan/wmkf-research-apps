@@ -84,8 +84,11 @@ On branch `claude/triage-final-close` (slice 2b item 4, not on `main`), the
 final close is a second writer. A queued job that times out before any claim
 gets `failure_code = 'screen_never_claimed'` (no provider was called), while a
 lapsed claim keeps `screen_completion_unconfirmed`. `reserveJ27IntegrityScreen`
-recovers a never-claimed failure as well as an unconfirmed queued attempt
-(owner, 2026-12-07); the per-request editor's queue does not.
+recovers every state in which no provider was called: an unconfirmed queued
+attempt, a job the worker skipped as ineligible, and a never-claimed failure
+(owner, 2026-12-07: retry what was never paid for); the per-request editor's
+queue does not recover the failure. A completed screen counts as existing, so
+the close starts no new one.
 `releaseJ27IntegrityReservation` deletes only the exact unconfirmed queued
 attempt, after a close stops before writing. `isJ27IntegrityScreenable` is the
 worker's eligibility rule, shared with the close's preflight.

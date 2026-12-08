@@ -110,6 +110,7 @@ function closeModel(q, p) {
     return { rows: open ? [{ run_id: open[0] }] : [] };
   }
   if (q.startsWith('SELECT request_id, state FROM triage_close_items')) return { rows: runItems(p[0]) };
+  if (q.startsWith('SELECT request_id FROM triage_close_items WHERE run_id')) return { rows: runItems(p[0]) };
   if (q.startsWith('UPDATE triage_close_runs SET finished_at')) {
     Object.assign(db.runs.get(p[0]), { finished: true, superseded_by: p[1] ?? null });
     return { rows: [] };
@@ -922,7 +923,8 @@ describe('the manifest close (slice 2b)', () => {
       expect(out.outcomes[0]).toMatchObject({ result: 'confirmed', screen: 'existing' });
     });
 
-    test.each([['failed', /An earlier integrity screen for this request failed/], ['skipped', /was skipped/], ['unknown', /unknown state/]])(
+    // Skipped and never-claimed jobs are recovered by the reservation itself (real Postgres suite).
+    test.each([['failed', /An earlier integrity screen for this request failed/], ['unknown', /unknown state/]])(
       'an earlier %s screen blocks the write, for staff', async (state, message) => {
         reserveJ27IntegrityScreen.mockResolvedValue({ outcome: state, version: null });
         setup([scored(1)], { [id(1)]: save });
@@ -1003,6 +1005,28 @@ describe('the manifest close (slice 2b)', () => {
       expect(updateById).toHaveBeenCalledTimes(1);
       expect(calls).toEqual([['reserve', id(1), 'W/"1b"'], ['start', id(1)], ['confirm', id(1)]]);
       expect(out.outcomes[0]).toMatchObject({ result: 'confirmed', screen: 'scheduled', message: expect.stringMatching(/Already Recommended Invite \(an earlier attempt/) });
+    });
+
+    test('a failed item of this run is reported as an outcome, not as undecided', async () => {
+      setup([request(2)], { [id(2)]: triage() });
+      updateById.mockRejectedValueOnce(Object.assign(new Error('bad'), { status: 400 }));
+      const out = await finalStart({ confirmed: [below(live[0])] });
+      expect(out).toMatchObject({ finished: true, undecided: [] });
+      expect(out.outcomes[0]).toMatchObject({ result: 'failed' });
+    });
+
+    test('recovering a Do Not Invite whose read-back never arrived names a cleared reason as the failure', async () => {
+      setup([scored(2)], { [id(2)]: triage() });
+      updateById.mockImplementationOnce(async (rid, patch) => {
+        Object.assign(live[0], patch, { wmkf_declinereason: null });
+        throw Object.assign(new Error('socket hang up'), { status: undefined });
+      });
+      const first = await finalStart({ confirmed: [{ requestId: id(2), key: keyOf(scored(2), { band: 'below', reason: REASON }) }] });
+      expect(first.uncertain).toBe(id(2));
+      items(first.runId)[0].attempt_at -= LEASE_MS + 1000;
+      const out = await resumeClose({ cycleCode: 'J27', runId: first.runId, actor: DRIVER, actorName: 'Driver', profileId: 42 });
+      expect(out.outcomes[0]).toMatchObject({ result: 'failed', message: expect.stringMatching(/did not keep its reason/) });
+      expect(updateById).toHaveBeenCalledTimes(1);
     });
 
     test('a finished final close names proposals that joined after it started as undecided', async () => {

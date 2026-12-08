@@ -1359,8 +1359,9 @@ not applied anywhere): widens the `kind` CHECK to `ordinary` | `about-50` | `fin
 driver's app profile (403 without it) and is refused (409) while any proposal in its scope is in the Bubble, has no
 lead PD recommendation, or is Above the line but not Scored, or when a planned Recommended Invite cannot get an
 integrity screen (screening off, or the worker's eligibility rule refuses it). A finished final close returns
-`undecided`: the proposals in its scope still in the meeting (owner, 2026-12-07). #715/#717 code refuses to resume
-a `final` run.
+`undecided`: the proposals in its scope still in the meeting that were not in its manifest (owner, 2026-12-07).
+After a rollback, #715/#717 code cannot resume a `final` run (the server refuses it and that panel fails to render
+it); replace it with a new close.
 
 ### `triage_close_items` (migration 122; Session 716; merged to `main` 2026-12-07 (#715, `61425e03e`), Vercel deploy succeeded; migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`)
 
@@ -1384,8 +1385,8 @@ After an ambiguous PATCH (including 408, transport errors and 5xx), the item sta
 `j27_integrity_jobs.expected_version` it reserved). For Recommended Invite, `closeItem` reserves the screen job
 (`reserveJ27IntegrityScreen`) and starts its workflow after every other check, refreshes the lease, then PATCHes;
 a clean abort (take-over, 412, 429, other 4xx, failed start) deletes its own unconfirmed reservation; a job already
-queued and confirmed, running or completed is accepted as `existing`; failed, skipped or unknown blocks the write
-(item failed, for staff). After the PATCH the job is confirmed; a failed confirmation is recorded as `unconfirmed`.
+queued and confirmed, running or completed is accepted as `existing` (unconfirmed, skipped and never-claimed jobs
+are recovered by the reservation); any other failure or an unknown state blocks the write (item failed, for staff). After the PATCH the job is confirmed; a failed confirmation is recorded as `unconfirmed`.
 Recovering a write that already landed re-dispatches the screen with the request's current ETag (no PATCH).
 Recommended Do Not Invite is read back; a cleared reason settles the item `failed` with the written status.
 Not Scored deletes the placement; Scored and Recommended Invite keep Above; Recommended Do Not Invite keeps Below.

@@ -745,6 +745,24 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
     expect((await mockPool.query('SELECT band,reason FROM triage_placements')).rows).toEqual([{ band: 'below', reason: REASON }]);
   });
 
+  test.each([['chairs-yes', 'above', null, true], ['chairs-no', 'below', REASON, true], ['scored', 'above', null, false]])(
+    'a %s confirmed during the save\'s Dataverse re-read refuses the save: %s', async (target, band, reason, refused) => {
+      await setup([request(1, { wmkf_phaseistatus: 100000004 })], { [id(1)]: 'save' });
+      const runId = crypto.randomUUID();
+      // The save reads the request twice; the close confirms during the second read.
+      getById.mockImplementationOnce(async () => ({ ...live[0] })).mockImplementationOnce(async () => {
+        await mockPool.query(`INSERT INTO triage_close_runs (run_id, target_host, cycle_code, scope, kind, has_manifest, confirmed_hash, confirmed_count, started_by, finished_at)
+          VALUES ($1, $2, 'J27', 'real', 'final', TRUE, $3, 1, $4, statement_timestamp())`, [runId, HOST, 'b'.repeat(64), DRIVER]);
+        await mockPool.query(`INSERT INTO triage_close_items (run_id, request_id, position, band, target, reason, close_key, state, attempts, settled_at)
+          VALUES ($1, $2, 0, $3, $4, $5, '0123456789abcdef', 'confirmed', 1, statement_timestamp())`, [runId, id(1), band, target, reason]);
+        return { ...live[0] };
+      });
+      const saving = saveTriageRecommendation({ beforeWrite: async () => {}, requestId: id(1), actor: PD, recommendation: 'triage', reason: REASON });
+      if (refused) await expect(saving).rejects.toMatchObject({ httpStatus: 409, message: expect.stringMatching(/decision is recorded/) });
+      else await expect(saving).resolves.toBeTruthy();
+    },
+  );
+
   test('#714 inserts a run and claims and releases a placement alongside an open manifest', async () => {
     await setup([request(1)], { [id(1)]: 'triage' });
     await seedRun(id(89));
