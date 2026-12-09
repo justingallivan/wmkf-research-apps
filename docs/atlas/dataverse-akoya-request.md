@@ -74,7 +74,7 @@ People (lookups):
 - `wmkf_grantprogram`, `wmkf_programareaserved` → vendor program entities. `wmkf_programareaserved` is the request's
   primary (Discipline) keyword in the Keywords table `wmkf_programlevel3s`; two readers place a request by the keyword's
   discipline branch and group: the proposal-list snapshot (`lib/services/proposal-lists/list-snapshot-service.js`) and,
-  on branch `claude/j27-group-by-discipline` (not merged), the Workbench J27 list (`dashboard-service.js`
+  since #731 (merged 2026-12-09), the Workbench J27 list (`dashboard-service.js`
   `loadDisciplineIndex` / `disciplineFor`, one table read per staged list, read-only; a failed read leaves every
   row `discipline: 'unknown'` and the list ungrouped).
 - `wmkf_type` → vendor type entity
