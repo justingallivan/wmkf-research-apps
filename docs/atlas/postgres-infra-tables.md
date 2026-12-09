@@ -202,7 +202,7 @@ lookup. The Workbench integrity service reads the request's PI/Co-PI identities
 from Dataverse and saves completed runs with this request ID. GET returns the
 latest linked run plus newest-first history pages of 20, with an optional
 request-scoped `beforeRunId` cursor. Each history row includes append-only PD
-review decisions from `integrity_screening_reviews`. **[LIVE since 2026-09-30: PR #366 merged as `fdaec0b1f` and deployed to Production; migrations 056–057 applied and schema-verified the same day; production read-only smoke passed (S552)]**
+review decisions from `integrity_screening_reviews` (also read, latest decision on the latest screening only, by `readJ27IntegrityDetails` for the Workbench list and request page; see `docs/atlas/postgres-j27-integrity-jobs.md`; ask model PR 1, on branch, not merged). **[LIVE since 2026-09-30: PR #366 merged as `fdaec0b1f` and deployed to Production; migrations 056–057 applied and schema-verified the same day; production read-only smoke passed (S552)]**
 Existing standalone/manual runs remain
 request-unlinked. The standalone screener's history, detail, status-update and
 dismiss paths (`lib/services/integrity-service.js`) filter to
@@ -1303,7 +1303,9 @@ lead PD only and only while the recorded scoring decision is unset or Scored (a 
 re-checked immediately before the upsert; upsert per PD, no history. Since #715 (merged to `main` 2026-12-07), the save checks for a live manifest attempt or #714 placement claim before re-reading the decision and lead PD in Dataverse. Under the request lock, it checks again for a live close and for a confirmed Not Scored item settled since the first check. Either condition returns 409. Scored still permits a recommendation. A save after placement sets `updated_at` at least one millisecond after `placed_at`, so the meeting can show that the lead's recommendation changed. A failed batch read leaves the row's standing
 unknown (never "No recommendation yet") and adds no task. **Readers:** the same route's GET; `loadJ27Facts` (`lib/services/workbench/j27-read-model-inputs.js`)
 for the lead PD task (`record-scoring`, labelled "Recommend Save for now or Triage") and the Initial Assessment
-standing filter (No recommendation yet / Save for now / Triage). PDs who ask to read (D83 (7)) are not built;
+standing filter (No recommendation yet / Save for now / Triage). **[Ask model PR 1, on branch `claude/j27-ask-model-pr1`, not merged; display only, not rendered until PR 2]** the same read also feeds the ask
+model's `recommendationHistory` key: the current lead's value, reason and date, and the most recent other PD's
+("Previous lead"), with no PD ids. PDs who ask to read (D83 (7)) are not built;
 the key already allows their rows. No foreign keys; no cleanup.
 ### `triage_meeting_driver`, `triage_placements`, `triage_moves` (migration 116, applied to Production 2026-12-02 by the owner via `scripts/apply-migrations.js`; code merged to `main` 2026-12-02 (`f9b60882b`), Vercel deploy succeeded; Production rehearsal in part: the owner reports test request 1003528 was marked Not Scored with "Unclear basic science question" by the meeting close (2026-12-02); the close re-run was not reported)
 
@@ -1334,6 +1336,10 @@ refused while `TEST_REQUEST_ISOLATION` is not `on`. **Readers:** the same route'
 `versionOnly=1` polls the latest move id, driver and latest recommendation time, plus manifest start and finish times). Dataverse is written only by
 the close (Not Scored with its reason, staff-attributed; since #715 the about-50 close also writes Scored). Residual: a proposal later set back to Scored in the
 Assessment editor returns with its band derived from the recommendation, not where it was.
+**[Ask model PR 1, on branch `claude/j27-ask-model-pr1`, not merged; display only, not rendered until PR 2]** `listTriagePlacementsByRequest` (`lib/services/workbench/triage-recommendation-service.js`), called by
+`loadJ27Facts`, reads `band`, `reason`, `notes` and `placed_at` (not `placed_by`) for the Workbench list and request page,
+filtered by `target_host`. The band follows `deriveBand`; a failed read, or no placement with a failed recommendation read,
+leaves the band unknown and never derives Above or Below.
 
 
 ### `triage_close_runs` (migration 121; on `main` via #714, Session 716; applied to Production 2026-12-07; migration 122 columns merged to `main` 2026-12-07 (#715, `61425e03e`), Vercel deploy succeeded; migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`)

@@ -142,7 +142,7 @@ function listView(body) {
 const NEW_BODY_KEYS = ['viewer'];
 const NEW_ROW_KEYS = ['viewerIsLead'];
 const NEW_DTO_KEYS = ['ask'];
-const NEW_INPUT_KEYS = ['band', 'dropReason', 'integrityJob', 'recommendationHistory'];
+const NEW_INPUT_KEYS = ['band', 'dropReason', 'integrityJob', 'recommendationHistory', 'lead', 'admission'];
 const NEW_STAGE_KEYS = ['ask'];
 const without = (obj, keys) => Object.fromEntries(Object.entries(obj).filter(([k]) => !keys.includes(k)));
 function oldBody(body) {
@@ -220,8 +220,78 @@ describe.each(Object.entries(SCENARIOS))('%s', (_name, arrange) => {
   });
   test.each([80, 82, 84, 85, 86, 88, 89, 91])('the request page for %s looks exactly as before', async (n) => {
     arrange();
-    const body = await resolveWorkbenchRequest({ requestId: id(n), requestNumber: '', today: new Date('2026-12-14T12:00:00Z') });
+    const body = await resolveWorkbenchRequest({ requestId: id(n), requestNumber: '', caller: { profileId: 1, callerSystemId: LEAD }, today: new Date('2026-12-14T12:00:00Z') });
+    expect(body.viewer).toEqual(expect.objectContaining({ mapped: true }));
     expect(oldResolve(body)).toMatchSnapshot('resolve body');
     expect(pageView(body)).toMatchSnapshot('page stage');
+  });
+});
+
+// Parity alone would pass with empty new fields; these pin that the new fields carry
+// the facts, and that a failed read marks only what depends on it.
+describe('the new fields carry the facts', () => {
+  const ask = async () => Object.fromEntries((await loadDashboard(dashboardArgs)).proposals.map((p) => [p.requestNumber, p]));
+  test('every read succeeds', async () => {
+    const byNumber = await ask();
+    const summary = (n) => {
+      const a = byNumber[n].j27.ask;
+      return a && { standing: a.standing.key, group: a.group, waiting: a.waiting, headline: a.headline,
+        keys: a.obligations.map((o) => `${o.key}${o.gate ? `/${o.gate}` : ''}${o.cannotTell ? '/?' : ''}`) };
+    };
+    expect(summary('1000380')).toEqual({ standing: 'unscored', group: 'owed', waiting: null, headline: 'recommend', keys: ['recommend'] });
+    expect(summary('1000381')).toEqual({ standing: 'unscored', group: 'waiting', waiting: 'triage-meeting', headline: null, keys: [] });
+    expect(byNumber['1000381'].j27.ask.band).toEqual({ band: 'bubble', reason: null, placed: true, recommendationChanged: true });
+    expect(byNumber['1000382'].j27.ask.band).toEqual({ band: 'below', reason: 682090001, placed: true, recommendationChanged: false });
+    expect(summary('1000383')).toEqual({ standing: 'not-scored', group: 'owed', waiting: null, headline: 'record-drop-reason', keys: ['record-drop-reason'] });
+    expect(summary('1000384')).toEqual({ standing: 'recommended-invite', group: 'owed', waiting: null, headline: 'write-rationale', keys: ['write-rationale', 'review-integrity'] });
+    expect(summary('1000385')).toMatchObject({ group: 'waiting', waiting: 'chairs' });
+    expect(summary('1000386')).toMatchObject({ standing: 'not-recommended', group: 'closed', keys: [] });
+    expect(summary('1000387')).toMatchObject({ standing: 'closed-in-dynamics', group: 'closed' });
+    expect(byNumber['1000387'].j27.ask.standing).toMatchObject({ phaseIStatus: 707510004, phaseIStatusLabel: 'Incomplete' });
+    expect(summary('1000388')).toMatchObject({ standing: 'not-recognised', group: 'cannot-tell', keys: [] });
+    expect(summary('1000389')).toEqual({ standing: 'unscored', group: 'owed', waiting: null, headline: 'assign-lead', keys: ['assign-lead', 'recommend/needs-lead'] });
+    // Reassigned: the new lead owes the recommendation; the previous lead's is shown without a name or id.
+    expect(summary('1000390')).toMatchObject({ headline: 'recommend' });
+    expect(byNumber['1000390'].j27.ask.previousLead).toEqual({ value: 'triage', reason: 682090001, updatedAt: '2026-12-10T18:00:00Z' });
+    expect(byNumber['1000390'].viewerIsLead).toBe(false);
+    expect(byNumber['1000380'].viewerIsLead).toBe(true);
+    expect(byNumber['1000391'].j27.ask).toBeNull();
+  });
+  test('the response-wide viewer carries no id', async () => {
+    const body = await loadDashboard(dashboardArgs);
+    expect(body.viewer).toEqual({ superuser: false, mapped: true, integrityScreener: true, rationaleFieldReady: true, impersonation: false });
+    expect(JSON.stringify(body.viewer)).not.toMatch(/[0-9a-f]{8}-/i);
+  });
+  test('a failed placement read leaves the band unknown and makes nothing up', async () => {
+    listTriagePlacementsByRequest.mockRejectedValue(new Error('down'));
+    const byNumber = await ask();
+    expect(byNumber['1000380'].j27.ask.band).toBe('unknown');
+    expect(byNumber['1000380'].j27.ask.headline).toBe('recommend');
+    expect(byNumber['1000386'].j27.ask.band).toBeNull();
+  });
+  test('no placement and a failed recommendation read: band unknown, recommend cannot tell, drop reason still owed', async () => {
+    listRecommendationsByRequest.mockRejectedValue(new Error('down'));
+    const byNumber = await ask();
+    expect(byNumber['1000380'].j27.ask.band).toBe('unknown');
+    expect(byNumber['1000380'].j27.ask).toMatchObject({ group: 'cannot-tell', recommendation: 'unknown' });
+    expect(byNumber['1000383'].j27.ask).toMatchObject({ group: 'owed', headline: 'record-drop-reason' });
+  });
+  test('a failed drop reason read marks only the drop reason', async () => {
+    findByIds.mockRejectedValue(new Error('down'));
+    const byNumber = await ask();
+    expect(byNumber['1000383'].j27.ask).toMatchObject({ group: 'cannot-tell', headline: null });
+    expect(byNumber['1000383'].j27.ask.obligations).toEqual([expect.objectContaining({ key: 'record-drop-reason', cannotTell: true })]);
+    expect(byNumber['1000380'].j27.ask).toMatchObject({ group: 'owed', headline: 'recommend' });
+  });
+  test('a failed integrity detail read hides no obligation', async () => {
+    readJ27IntegrityDetails.mockRejectedValue(new Error('down'));
+    const byNumber = await ask();
+    expect(byNumber['1000384'].j27.ask.headline).toBe('write-rationale');
+    expect(byNumber['1000380'].j27.ask.headline).toBe('recommend');
+  });
+  test('a failed grant read leaves integrity access unknown, not false', async () => {
+    listAppKeysForUser.mockRejectedValue(new Error('down'));
+    const body = await loadDashboard(dashboardArgs);
+    expect(body.viewer.integrityScreener).toBeNull();
   });
 });

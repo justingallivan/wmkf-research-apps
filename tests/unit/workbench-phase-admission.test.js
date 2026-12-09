@@ -191,3 +191,37 @@ describe('loadPhaseAdmission (one read per server read)', () => {
     expect(admits(A, 'J27')).toBe(false);
   });
 });
+
+describe('the admission diagnostic (ask model PR 1; display only)', () => {
+  test('admitted, off, and cannot-tell come from the same single read; the predicate is unchanged', async () => {
+    const value = JSON.stringify({ mode: 'pilot', requestIds: [A] });
+    const d = deps({ getSettingStrict: jest.fn(async () => ({ found: true, value })) });
+    const admits = await loadPhaseAdmission(d);
+    expect(admits.diagnose(A, 'J27')).toBe('admitted');
+    expect(admits.diagnose(B, 'J27')).toBe('off');
+    expect(admits.diagnose(A, 'D26')).toBe('off');
+    expect(d.getSettingStrict).toHaveBeenCalledTimes(1);
+  });
+  test('a failed or timed-out read is cannot-tell for an in-scope request, while the predicate still refuses', async () => {
+    const admits = await loadPhaseAdmission(deps({ getSettingStrict: async () => { throw new Error('setting read timed out'); } }));
+    expect(admits(A, 'J27')).toBe(false);
+    expect(admits.diagnose(A, 'J27')).toBe('cannot-tell');
+    expect(admits.diagnose(A, 'D26')).toBe('off');
+  });
+  test('an unrecognised stored value is off, not cannot-tell: the read succeeded', async () => {
+    const admits = await loadPhaseAdmission(deps({ getSettingStrict: async () => ({ found: true, value: 'nonsense' }) }));
+    expect(admits.diagnose(A, 'J27')).toBe('off');
+  });
+  test.each([
+    ['the cycle page release is off', { workbenchPhaseReleaseAdmitted: () => false }],
+    ['the fields are not ready', { reviewSummaryFieldsReady: () => false }],
+  ])('off without reading when %s', async (_label, overrides) => {
+    const d = deps(overrides);
+    const admits = await loadPhaseAdmission(d);
+    expect(admits.diagnose(A, 'J27')).toBe('off');
+    expect(d.getSettingStrict).not.toHaveBeenCalled();
+  });
+  test('readPhaseRollout still resolves a failure to off', async () => {
+    expect((await readPhaseRollout(deps({ getSettingStrict: async () => { throw new Error('down'); } }))).mode).toBe('off');
+  });
+});

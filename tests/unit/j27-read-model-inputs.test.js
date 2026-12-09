@@ -105,7 +105,8 @@ describe('batch facts', () => {
     expect(listRecommendationsByRequest).toHaveBeenCalledWith([REQ, 'other']);
     expect(loaded.recommendations).toBe(recommendations);
     expect(readLatestIntegrityStates).toHaveBeenCalledWith('orgd9e66399.crm.dynamics.com', [REQ, 'other']);
-    expect(Object.keys(loaded).sort()).toEqual(['integrity', 'recommendations']);
+    // Plus the ask model's three reads (PR 1), each isolated: unmocked here, so each is null.
+    expect(Object.keys(loaded).sort()).toEqual(['dropReasons', 'integrity', 'integrityDetails', 'placements', 'recommendations']);
   });
   test('each failed read yields null independently', async () => {
     readLatestIntegrityStates.mockResolvedValue(new Map([[REQ, { status: 'present', latest: null }]]));
@@ -166,7 +167,10 @@ describe('composition', () => {
     expect(j27DashboardDto(stage)).toEqual({
       phase: 'initial-assessment', basis: 'partial', primaryTask: 'record-scoring', taskKeys: ['record-scoring'],
       blockerKeys: [], recorded: stage.recorded, outcome: 'none', timing: null, review: null, triageRecommendation: null,
+      // Ask model PR 1, not rendered yet (shape pinned in j27-obligations.test.js).
+      ask: stage.ask,
     });
+    expect(stage.ask).toMatchObject({ standing: { key: 'unscored' } });
   });
 });
 
