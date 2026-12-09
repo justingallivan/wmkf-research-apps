@@ -422,7 +422,9 @@ lines 104-110) with one read-only line:
   requests without a matching Factory run (such as those made by hand) separately; the
   close preselects no kind; the board says why moves are paused (close panel open,
   saving); a card waiting Below for its reason no longer locks the board, and several
-  may wait at once. PR #727. "Several labels for one action" is awaiting the owner. The owner drives the meeting screen; Claude runs the read-only checks
+  may wait at once; the meetings are named Triage, Semifinal and Final (owner wording
+  for ordinary, about-50 and final). PR #727. The other label proposals (counted start
+  buttons, "Save reason") were not taken up. The owner drives the meeting screen; Claude runs the read-only checks
 with `scripts/probe-j27-final-close-rehearsal.mjs` (owner authorized Production reads
 for this rehearsal). Owner decisions: one paid screen (1004070); two fresh Factory
 clones, X and Y; `AUTOMATIC_INTEGRITY_SCREENING` stays on after the rehearsal for the

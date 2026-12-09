@@ -23,7 +23,7 @@ const moveTo = (n, band) => act(async () => {
 /** Open the close panel and choose the ordinary close (nothing is preselected, owner 2026-12-09). */
 function openClose(name = 'Close this meeting') {
   fireEvent.click(screen.getByRole('button', { name }));
-  fireEvent.click(screen.getByRole('radio', { name: 'Ordinary close' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Triage' }));
 }
 
 const API = '/api/workbench/triage-meeting';
@@ -347,7 +347,7 @@ test('the about-50 close lists Scored and Not Scored groups and sends both', asy
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
   openClose();
-  fireEvent.click(screen.getByRole('radio', { name: 'Close as the about-50 meeting' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Semifinal' }));
   expect(screen.getByText(/^1 Above the line will be marked Scored/)).toBeInTheDocument();
   expect(screen.getByText(/Already Scored, left unchanged: 1004, 1005/)).toBeInTheDocument();
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close: mark Scored and Not Scored' })); });
@@ -362,7 +362,7 @@ test('the about-50 close is disabled while a proposal Above the line has no reco
   await screen.findByText('Proposal 2');
   openClose();
   expect(screen.getByRole('button', { name: 'Close and mark Not Scored' })).toBeEnabled();
-  fireEvent.click(screen.getByRole('radio', { name: 'Close as the about-50 meeting' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Semifinal' }));
   expect(screen.getByRole('alert')).toHaveTextContent('1006');
   expect(screen.getByRole('alert')).toHaveTextContent('1007');
   expect(screen.getByText(/Already Scored, left unchanged:/)).toHaveTextContent('Already Scored, left unchanged: 1008');
@@ -651,10 +651,11 @@ describe('driver fixes after the rehearsal', () => {
     render(<TriageMeeting cycleCode="J27" />);
     await screen.findByText('Proposal 2');
     fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+    expect(screen.getAllByRole('radio').map((r) => r.closest('label').textContent)).toEqual(['Triage', 'Semifinal', 'Final']);
     expect(screen.getAllByRole('radio').some((r) => r.checked)).toBe(false);
-    expect(screen.getByRole('button', { name: 'Choose which close first' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Choose the meeting first' })).toBeDisabled();
     expect(screen.queryByText(/will be marked Not Scored/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('radio', { name: 'Ordinary close' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Triage' }));
     expect(screen.getByRole('button', { name: 'Close and mark Not Scored' })).toBeEnabled();
   });
 

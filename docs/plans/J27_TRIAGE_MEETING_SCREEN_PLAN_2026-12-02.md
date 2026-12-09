@@ -51,6 +51,9 @@ facilitator machinery are not reused; D83 (19) asks for simple).
   enabled. A card waiting Below for its reason no longer locks the board: other cards
   keep moving and several cards may wait at once; Close, Resume and the test switch
   wait until every open reason is saved or cancelled.
+  **Meeting names (owner, 2026-12-09):** the screen calls the three closes Triage
+  (the ordinary close), Semifinal (the about-50 close) and Final. Code keys and these
+  plans keep `ordinary`, `about-50` and `final`.
 - Driver banner: "Driving: <name> · Take over". Non-drivers see no move
   buttons. Every screen refreshes by polling about every 5 seconds (no live
   socket; Proposal Ranking has no periodic refresh either [VERIFIED via grep

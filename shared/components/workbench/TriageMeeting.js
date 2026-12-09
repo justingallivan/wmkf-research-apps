@@ -20,7 +20,7 @@ const API = '/api/workbench/triage-meeting';
 const POLL_MS = 5000;
 const FULL_REFRESH_MS = 60000;
 export const BANDS = [
-  { key: 'above', label: 'Above the line', hint: 'Staying in. The about-50 close marks these Scored; an ordinary close leaves them as they are.' },
+  { key: 'above', label: 'Above the line', hint: 'Staying in. The Semifinal close marks these Scored; a Triage close leaves them as they are.' },
   { key: 'bubble', label: 'Bubble', hint: 'Not decided yet. Discuss each one and move it up or down; any left here stay for the next meeting.' },
   { key: 'below', label: 'Below the line', hint: 'Marked Not Scored, with the triage reason, when the meeting closes.' },
 ];
@@ -281,7 +281,8 @@ function planFinalRows(rows, inScope, screeningOn) {
   };
 }
 
-const KIND_LABEL = { ordinary: 'Ordinary close', 'about-50': 'Close as the about-50 meeting', final: 'Final close' };
+// Meeting names (owner, 2026-12-09); the keys stay the server's close kinds.
+const KIND_LABEL = { ordinary: 'Triage', 'about-50': 'Semifinal', final: 'Final' };
 const SCREEN_PROBLEM = new Set(['unconfirmed', 'not-started']);
 
 function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal = false, resumeRun = null, openRuns = [], screeningOn = false }) {
@@ -375,7 +376,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
       {phase === 'resume' && (
         <>
           <p className="mt-2 text-sm text-gray-700">
-            An unfinished {(KIND_LABEL[resumeRun.kind] || 'close').toLowerCase()}{resumeRun.scope === 'rehearsal' ? ' (rehearsal, test requests only)' : ''}:
+            An unfinished {KIND_LABEL[resumeRun.kind] ? `${KIND_LABEL[resumeRun.kind]} meeting close` : 'close'}{resumeRun.scope === 'rehearsal' ? ' (rehearsal, test requests only)' : ''}:
             {' '}{resumeRun.remaining} of {resumeRun.total} proposal{resumeRun.total === 1 ? '' : 's'} left. Resuming continues exactly the list that was confirmed.
           </p>
           <div className="mt-4 flex gap-3">
@@ -394,7 +395,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
             </p>
           )}
           <fieldset className="mt-3">
-            <legend className="text-sm font-semibold text-gray-900">Which close</legend>
+            <legend className="text-sm font-semibold text-gray-900">Which meeting is this?</legend>
             {Object.entries(KIND_LABEL).map(([value, label]) => (
               <label key={value} className="mr-4 inline-flex items-center gap-2 text-sm text-gray-700">
                 <input type="radio" name="close-kind" value={value} checked={kind === value} onChange={() => setKind(value)} />
@@ -402,7 +403,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
               </label>
             ))}
           </fieldset>
-          {!kind && <p className="mt-2 text-sm text-gray-700">Choose which close this meeting is. Nothing is selected for you.</p>}
+          {!kind && <p className="mt-2 text-sm text-gray-700">Choose Triage, Semifinal or Final. Nothing is selected for you.</p>}
           {replacesRunId && (
             <p className="mt-2 text-sm text-amber-800">Starting this close replaces the unfinished close and skips its pending proposals. If a proposal is being closed, wait and resume the unfinished close first.</p>
           )}
@@ -446,13 +447,13 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
           )}
           {kind && plan.screeningOff && (
             <p className="mt-3 text-sm font-semibold text-red-700" role="alert">
-              The final close cannot start: automatic integrity screening is off here, so Recommended Invite cannot be written. Ask an admin to turn it on.
+              The Final close cannot start: automatic integrity screening is off here, so Recommended Invite cannot be written. Ask an admin to turn it on.
             </p>
           )}
           {kind && plan.blockers.length > 0 && (kind === 'final' ? (
             <p className="mt-3 text-sm font-semibold text-red-700" role="alert">
-              The final close cannot start until every proposal is decided: {plan.blockers.map((r) => `${r.requestNumber} (${r.why})`).join(', ')}.
-              {plan.blockers.some((r) => r.why === 'Above the line but not Scored') ? ' Close as the about-50 meeting first to mark those Scored.' : ''}
+              The Final close cannot start until every proposal is decided: {plan.blockers.map((r) => `${r.requestNumber} (${r.why})`).join(', ')}.
+              {plan.blockers.some((r) => r.why === 'Above the line but not Scored') ? ' Close the Semifinal meeting first to mark those Scored.' : ''}
             </p>
           ) : (
             <p className="mt-3 text-sm font-semibold text-red-700" role="alert">
@@ -462,7 +463,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
           <div className="mt-4 flex gap-3">
             {isDriver
               ? <button type="button" className={PRIMARY} onClick={run} disabled={blocked}>
-                {!kind ? 'Choose which close first'
+                {!kind ? 'Choose the meeting first'
                   : kind === 'final' ? 'Final close: mark the recommendations'
                   : kind === 'about-50' ? 'Close: mark Scored and Not Scored' : 'Close and mark Not Scored'}
               </button>
@@ -495,7 +496,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
           )}
           {kind === 'final' && finished && Array.isArray(undecided) && undecided.length > 0 && (
             <p className="mt-2 text-amber-800">
-              Still undecided (joined or changed after this close started): {undecided.map((r) => r.requestNumber || r.requestId).join(', ')}. Run the final close again for these.
+              Still undecided (joined or changed after this close started): {undecided.map((r) => r.requestNumber || r.requestId).join(', ')}. Run the Final close again for these.
             </p>
           )}
           {phase !== 'running' && (

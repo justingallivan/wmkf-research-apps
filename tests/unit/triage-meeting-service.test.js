@@ -856,7 +856,7 @@ describe('the manifest close (slice 2b)', () => {
       setup([scored(1), request(2), scored(3), scored(4)], { [id(1)]: save, [id(2)]: save, [id(3)]: save });
       const err = await finalStart({ confirmed: [] }).catch((e) => e);
       expect(err).toMatchObject({ httpStatus: 409 });
-      expect(err.message).toMatch(/1002 is Above the line but not Scored \(close as the about-50 meeting first\)/);
+      expect(err.message).toMatch(/1002 is Above the line but not Scored \(close the Semifinal meeting first\)/);
       expect(err.message).toMatch(/1003 is in the Bubble/);
       expect(err.message).toMatch(/1004 has no lead Program Director recommendation/);
       expect(db.runs.size).toBe(0);
