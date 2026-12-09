@@ -55,7 +55,7 @@ unless it carries a `[VERIFIED via file:line]` label, which describes source on 
 on 2026-12-08 (source only: no database, Dataverse or deployment was probed).
 `[ASSUMED]` marks a claim that was not checked.
 Update 2026-12-09: PR #724 merged to `main` as an interim fix, so D86 and the
-phase-list plan's corrected Scored rule are on `main`; PR #725 is unmerged. Source citations
+phase-list plan's corrected Scored rule are on `main`; PR #725 (the new reason) and PR #726 (a failed recommendation read degrades the basis) merged the same day. Source citations
 below were not re-read after that merge.
 
 Read coverage. These cited sources were read in part only, by the drafting subagent:
@@ -237,7 +237,7 @@ Invite 707510006, Invited 100000003, Not Invited 100000002; unset is null or 100
   "Closed" (`j27CycleRows.js:98-102`).
 - A lead PD picks from five reasons
   [VERIFIED via `shared/config/triageRecommendationReasons.js:11-17`]; Other needs an
-  explanation. PR #725 proposes a sixth, "Solid not spectacular" (owner wording 2026-12-09), with no explanation.
+  explanation. PR #725 (merged 2026-12-09) adds a sixth, "Solid not spectacular" (owner wording), with no explanation, offered once the Dataverse option exists.
 
 ### 2.2 Obligations
 

@@ -132,8 +132,8 @@ Four roles, used everywhere on the list:
      rationale owes one", then "Scored + Save without a rationale owes one". Both asked PDs for
      rationales on proposals likely to drop (see commit `48ea25677`, which narrowed the task per
      D83 (18b)).
-   - Related owner proposal, waiting on the CSO: a "Solid not spectacular" triage reason with no
-     explanation (owner wording 2026-12-09, first proposed as "Good but not great"; PR #725), so a meeting of about 75 proposals does not need typed reasons (built separately).
+   - Related owner decision: a "Solid not spectacular" triage reason with no
+     explanation (owner wording 2026-12-09, first proposed as "Good but not great"; PR #725, merged 2026-12-09, offered once the Dataverse option exists), so a meeting of about 75 proposals does not need typed reasons (built separately).
 
 ## 4. Open owner decisions
 
@@ -187,7 +187,7 @@ always follows the tab; "All in program (M)" carries a count only while it is se
   recommendation read fails, a row a triage meeting still places (unscored, or Scored in Initial
   Assessment) shows no line, on the list and the request page, because nothing backs "nothing
   owed": the failed read makes the stage basis `degraded` (owner, 2026-12-09; PR
-  `claude/recommendation-read-basis`, replacing the list-only guard added before #724 merged).
+  #726, merged 2026-12-09, replacing the list-only guard added before #724 merged).
 - The scope count ignores Show closed while a standing chip is selected, as the list does.
 - Verified: `npm run test:ci`, `npm run build`, every check step in `.github/workflows/test.yml`.
   `npm run lint` is red locally only from the untracked `outputs/j27-staff-release` worktree;
