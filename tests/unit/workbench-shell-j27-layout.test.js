@@ -141,10 +141,27 @@ test('a J27 Research cycle opens on All requests with the six tabs, one row per 
   expect(screen.getByRole('link', { name: /Peer Review/ })).toHaveTextContent('Peer Review1');
 });
 
-test('rows link to the request page on the request’s phase', async () => {
+test('rows link to the request page: Overview until this browser opens it, then its phase', async () => {
+  // Real, mixed-case record ids (first-visit plan, Codex review).
+  const A = 'AAAAAAAA-1111-4111-8111-111111111111';
+  const B = 'bbbbbbbb-2222-4222-8222-222222222222';
+  const rows = [{ ...ROWS[2], requestId: A }, { ...ROWS[0], requestId: B }];
+  mockFetch({ rows });
+  const first = open('/workbench');
+  expect(await screen.findByRole('link', { name: '#1009020' })).toHaveAttribute('href', `/workbench/${A}?tab=overview&n=1009020`);
+  expect(screen.getByRole('link', { name: '#1009001' })).toHaveAttribute('href', `/workbench/${B}?tab=overview&n=1009001`);
+  first.unmount();
+
+  window.localStorage.setItem('wmkf.openedRequests', JSON.stringify([A.toLowerCase()]));
+  open('/workbench');
+  expect(await screen.findByRole('link', { name: '#1009020' })).toHaveAttribute('href', `/workbench/${A}?tab=peer-review&n=1009020`);
+  expect(screen.getByRole('link', { name: '#1009001' })).toHaveAttribute('href', `/workbench/${B}?tab=overview&n=1009001`);
+});
+
+test('unusable browser storage keeps today’s phase links', async () => {
+  window.localStorage.setItem('wmkf.openedRequests', '{"not":"a list"}');
   open('/workbench');
   expect(await screen.findByRole('link', { name: '#1009020' })).toHaveAttribute('href', '/workbench/r3?tab=peer-review&n=1009020');
-  expect(screen.getByRole('link', { name: '#1009001' })).toHaveAttribute('href', '/workbench/r1?tab=initial-assessment&n=1009001');
 });
 
 test('search filters the loaded rows and offers to clear when nothing matches', async () => {

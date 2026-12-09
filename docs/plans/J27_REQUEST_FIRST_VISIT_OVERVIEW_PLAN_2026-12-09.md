@@ -3,7 +3,7 @@ title: J27 request link — first visit opens Overview
 domain: workbench
 kind: plan
 status: active
-summary: "Plan: a request opened from a J27 cycle list for the first time in this browser lands on Overview; later opens land on its current phase tab, as today. Remembered in localStorage (owner, 2026-12-09). Revised after a Codex review (approve with changes, section 6); one owner question (section 7); not built."
+summary: "Plan: a request opened from a J27 cycle list for the first time in this browser lands on Overview; later opens land on its current phase tab, as today. Remembered in localStorage (owner, 2026-12-09). Revised after a Codex review (approve with changes, section 6); owner chose the recommendation (any successful open counts, section 7); built on branch claude/j27-first-visit-overview (section 8), not merged."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -15,7 +15,7 @@ related:
 
 # J27 request link: first visit opens Overview
 
-**Status:** revised after Codex review (section 6); one owner question (section 7). Not built. Tier 1 (UI only, no server or data change).
+**Status:** built on branch `claude/j27-first-visit-overview`, not merged (section 8). Tier 1 (UI only, no server or data change).
 
 ## Owner ask (2026-12-09)
 
@@ -158,4 +158,17 @@ still land on Overview?
   simpler design above.
 - **Yes:** only opens that start from the list count. That needs the list to mark its links and
   the page to record only those visits.
+
+**Owner answer (2026-12-09):** No. Any successful open counts.
+
+## 8. Build record (2026-12-09)
+
+- `shared/utils/useOpenedRequests.js`: `readOpened`, `openedSet`, `recordOpened`, `useOpenedRequests`.
+- `J27RequestList.js`: `j27RequestHref(row, opened)`; the list reads the set once.
+- `pages/workbench/[requestId].js`: one effect on `visibleContext?.requestId`.
+- **Tests:**
+  - `tests/unit/j27-opened-requests.test.js`: record once, cap, wrong-shape, unreadable and unwritable storage, the link, the hook and `storage` events;
+  - `workbench-shell-j27-layout.test.js`: real mixed-case ids, fresh then seeded storage, and unusable storage;
+  - `workbench-request-page-context.test.js`: stale and denied loads, a typed number, and a first-load failure then Retry on `tab=overview`.
+- **Verified:** all 47 `test.yml` npm steps pass (`test:ci`: 29,807 tests), and lint shows no new warnings.
 

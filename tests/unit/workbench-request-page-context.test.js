@@ -63,7 +63,11 @@ beforeEach(() => {
   tabName = 'overview';
   pending.clear();
   global.fetch = jest.fn((url) => new Promise((resolve) => pending.set(String(url), resolve)));
+  window.localStorage.clear();
 });
+
+// First visit opens Overview (plan J27_REQUEST_FIRST_VISIT_OVERVIEW_PLAN_2026-12-09.md 2.2).
+const opened = () => JSON.parse(window.localStorage.getItem('wmkf.openedRequests') || '[]');
 
 test('hides the prior request context synchronously when the route changes', async () => {
   const view = render(<WorkbenchRequest />);
@@ -123,6 +127,8 @@ test('does not publish a stale request response after navigation', async () => {
     resolveA({ ok: true, json: async () => ({ success: true, requestId: '0a0a0a0a-0000-4000-8000-00000000000a', title: 'Stale A' }) });
   });
   expect(screen.getByTestId('overview')).toHaveAttribute('data-context', '0b0b0b0b-0000-4000-8000-00000000000b');
+  // Only the request whose context showed is remembered; the stale A response is not.
+  expect(opened()).toEqual(['0b0b0b0b-0000-4000-8000-00000000000b']);
 });
 
 test('does not resurrect A after A→B→A when the latest A load is denied', async () => {
@@ -140,6 +146,14 @@ test('does not resurrect A after A→B→A when the latest A load is denied', as
     pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')({ ok: false, json: async () => ({ error: 'Denied' }) });
   });
   expect(screen.getByTestId('overview')).toHaveAttribute('data-context', '');
+  // A was remembered by its first successful load, lower-cased, once; the denial adds nothing.
+  expect(opened()).toEqual(['0a0a0a0a-0000-4000-8000-00000000000a']);
+});
+
+test('a typed request number remembers nothing', () => {
+  routeId = '1003544';
+  render(<WorkbenchRequest />);
+  expect(window.localStorage.getItem('wmkf.openedRequests')).toBeNull();
 });
 
 test('suppresses a mismatched successful response', async () => {
@@ -372,4 +386,22 @@ test.each([null, 100000004, 100000005])('Initial Assessment selects the editor f
     expect(screen.queryByRole('textbox', { name: 'Staff rationale' })).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'Reason' })).toBeNull();
   }
+});
+
+test('an unseen list link (tab=overview) keeps the loading card and Retry when the first load fails', async () => {
+  tabName = 'overview';
+  render(<WorkbenchRequest staffReviewSummary />);
+  expect(screen.getByText('Loading request details…')).toBeInTheDocument();
+  await act(async () => {
+    pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')({ ok: false, status: 500, json: async () => ({ error: 'Down' }) });
+  });
+  expect(screen.getByText('Request details are required to open this phase.')).toBeInTheDocument();
+  expect(opened()).toEqual([]);
+  pending.clear();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await act(async () => {
+    pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')({ ok: true, json: async () => ({ success: true, requestId: '0a0a0a0a-0000-4000-8000-00000000000a', title: 'A' }) });
+  });
+  await waitFor(() => expect(screen.getByTestId('overview')).toHaveAttribute('data-context', '0a0a0a0a-0000-4000-8000-00000000000a'));
+  expect(opened()).toEqual(['0a0a0a0a-0000-4000-8000-00000000000a']);
 });

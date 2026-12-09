@@ -46,6 +46,7 @@ import { computeCanManage } from '../../shared/components/reviewers/reviewer-mod
 import { requestEnvelope } from '../../shared/utils/api-request';
 import { classifyTarget } from '../../lib/dataverse/core/interlock';
 import { isGuid } from '../../lib/utils/guid';
+import { recordOpened } from '../../shared/utils/useOpenedRequests';
 
 // Implemented tabs: Overview, Proposal, Initial Assessment, Reviewers, Reviews,
 // Review Panel (S511; visible only with the `review-panel` app grant — `gate`),
@@ -129,6 +130,10 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     && typeof ctx?.requestId === 'string'
     && ctx.requestId.toLowerCase() === routeRequestId.toLowerCase();
   const visibleContext = contextMatchesRoute && ctxOwnerGeneration === routeGeneration ? ctx : null;
+  // First visit opens Overview (owner, 2026-12-09): remember this request once its
+  // context has loaded for this route. Stale, denied and failed loads record nothing.
+  const openedRequestId = visibleContext?.requestId || null;
+  useEffect(() => { if (openedRequestId) recordOpened(openedRequestId); }, [openedRequestId]);
   // The strip needs reviewer counts on whichever tab the request opens on (a Peer
   // Review list row links to the Peer Review tab), so a 2027-or-later page loads the
   // rollup here and the Overview reads this state (C7 amendment, 2026-11-12).
