@@ -45,6 +45,7 @@ function input({ phaseI = null, statusClass = 'IN_FLIGHT', lead = true, history,
     dropReason: dropReason || { status: 'present', value: null },
     integrityJob: integrityJob || { status: 'present', jobState: null, latestDecision: null },
     admission: admission || { status: 'present', value: 'admitted' },
+    integrityRehearsal: { status: 'present', value: false },
     ...rest,
   };
 }
@@ -78,6 +79,13 @@ describe('2.1 standing', () => {
   });
   test('an outcome outranks a closed status, as the built precedence does', () => {
     expect(deriveJ27Standing({ phaseIStatus: 707510004, statusClass: 'WITHDRAWN' }).key).toBe('withdrawn');
+  });
+  test('a missing request status (a sparse row) is not recognised, never a confident standing', () => {
+    expect(deriveJ27Standing({ phaseIStatus: null, statusClass: null })).toMatchObject({ key: 'not-recognised', closed: false });
+    expect(ask(input({ statusClass: null }))).toMatchObject({ group: 'cannot-tell', obligations: [], headline: null });
+    // An outcome or an approved closed value still wins over a missing status.
+    expect(deriveJ27Standing({ phaseIStatus: 100000005, statusClass: null }).key).toBe('not-scored');
+    expect(deriveJ27Standing({ phaseIStatus: 707510004, statusClass: null }).key).toBe('closed-in-dynamics');
   });
   test('a not-recognised row raises nothing and is cannot-tell', () => {
     expect(ask(input({ phaseI: 999 }))).toMatchObject({ group: 'cannot-tell', obligations: [], headline: null });
@@ -203,6 +211,13 @@ describe('2.3 waiting states', () => {
       expect(ask(input({ phaseI: 707510005, rationale: { status: 'present' }, integrityJob: { status: 'present', jobState, latestDecision: null } })).waiting).toBe('chairs');
     }
   });
+  test('a failed job read leaves the waiting reason unknown, never the next one in line', () => {
+    expect(ask(input({ phaseI: 707510005, rationale: { status: 'present' }, integrityJob: { status: 'unavailable' } })))
+      .toMatchObject({ group: 'waiting', waiting: 'cannot-tell' });
+    expect(ask(input({ phaseI: 100000004, history: LEAD_REC, integrityJob: { status: 'unavailable' } })).waiting).toBe('cannot-tell');
+    // No integrity target on this deployment: no job can exist, so the next state is named.
+    expect(ask(input({ history: LEAD_REC, integrityJob: { status: 'present', jobState: 'not-provisioned', latestDecision: null } })).waiting).toBe('triage-meeting');
+  });
   test('no waiting state while something is owed or cannot be told', () => {
     expect(ask(input()).waiting).toBeNull();
     expect(ask(input({ history: { status: 'unavailable' } })).waiting).toBeNull();
@@ -249,6 +264,15 @@ describe('capability: mirrors the server guards (plan section 2)', () => {
     expect(cap('review-integrity', { v: { integrityScreener: false } })).toMatchObject({ can: false, reason: 'no-integrity-access' });
     expect(cap('review-integrity', { v: { integrityScreener: null } })).toMatchObject({ can: false, cannotTell: true });
     expect(cap('review-integrity', { v: { isLead: false } })).toMatchObject({ can: false, reason: 'not-lead' });
+  });
+  test('integrity: an unmapped superuser may not (the service needs a mapped system user)', () => {
+    expect(cap('review-integrity', { v: { isLead: false, superuser: true, mapped: false } })).toMatchObject({ can: false, reason: 'not-mapped' });
+  });
+  test('integrity: a designated rehearsal request is refused here, as the review route does (409)', () => {
+    expect(cap('review-integrity', { i: { integrityRehearsal: { status: 'present', value: true } } })).toMatchObject({ can: false, blockedHere: true, reason: 'rehearsal-request' });
+    const missing = input(); delete missing.integrityRehearsal;
+    expect(j27Capability('review-integrity', { input: missing, standing: deriveJ27Standing(missing.request), viewer: { isLead: true, mapped: true, integrityScreener: true } }))
+      .toMatchObject({ can: false, cannotTell: true });
   });
   test('assign-lead is outside the app', () => {
     expect(cap('assign-lead')).toMatchObject({ can: false, reason: 'outside-app' });

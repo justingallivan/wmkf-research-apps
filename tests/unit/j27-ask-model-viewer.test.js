@@ -68,7 +68,7 @@ describe('useJ27CycleRows keeps the viewer in the row snapshot', () => {
     expect(result.current.rows).toHaveLength(1);
   });
   test('a missing or malformed viewer (an older server) is null and the rows still show', async () => {
-    for (const viewer of [undefined, 'yes', [1]]) {
+    for (const viewer of [undefined, 'yes', [1], {}, { superuser: 'false', mapped: true, integrityScreener: null, rationaleFieldReady: true, impersonation: true }]) {
       global.fetch = jest.fn(async () => respond(body(viewer === undefined ? {} : { viewer })));
       const { result, unmount } = renderHook(() => useJ27CycleRows(props));
       await waitFor(() => expect(result.current.hasSnapshot).toBe(true));
@@ -78,7 +78,7 @@ describe('useJ27CycleRows keeps the viewer in the row snapshot', () => {
     }
   });
   test('a failed refresh keeps the previous rows and their viewer together', async () => {
-    const viewer = { superuser: true };
+    const viewer = { superuser: true, mapped: true, integrityScreener: true, rationaleFieldReady: true, impersonation: false };
     global.fetch = jest.fn(async () => respond(body({ viewer })));
     const { result } = renderHook(() => useJ27CycleRows(props));
     await waitFor(() => expect(result.current.viewer).toEqual(viewer));
@@ -89,7 +89,7 @@ describe('useJ27CycleRows keeps the viewer in the row snapshot', () => {
     expect(result.current.rows).toHaveLength(1);
   });
   test('denied access clears rows and viewer together', async () => {
-    global.fetch = jest.fn(async () => respond(body({ viewer: { superuser: true } })));
+    global.fetch = jest.fn(async () => respond(body({ viewer: { superuser: true, mapped: true, integrityScreener: null, rationaleFieldReady: false, impersonation: false } })));
     const { result } = renderHook(() => useJ27CycleRows(props));
     await waitFor(() => expect(result.current.viewer).toBeTruthy());
     global.fetch = jest.fn(async () => respond({ error: 'no' }, 403));

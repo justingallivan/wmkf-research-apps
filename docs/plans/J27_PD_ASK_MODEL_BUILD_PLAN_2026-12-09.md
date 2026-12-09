@@ -384,11 +384,30 @@ the integrity plan. This resolves section 3's "every row of 2.1–2.3" against s
 - The grant read is not cached (`requireAppAccess` caches for two minutes): one extra
   Dataverse read per list load. For PR 2's reload-on-focus.
 
+**Codex review, 2026-12-09, read-only, at `16539fbd2`.** Verdict: required changes. The
+author re-read every cited line; all eight findings were accepted and fixed:
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 (P1) | Resolve sent the latest integrity disposition (hold, approved) to callers without the integrity-screener grant, which the Integrity GET requires | The resolve service replaces it with `withheld` unless the viewer is known to hold the grant |
+| 2 | A new read that never answers could hold up the whole response | Each optional read, and the grant lookup, has a 3000 ms deadline; past it the fact is unavailable (the whole fact, not completed chunks) |
+| 3 | The integrity capability said yes for an unmapped superuser and on a designated rehearsal request | Requires a mapped identity; a per-request `integrityRehearsal` input key makes a rehearsal request `blockedHere` |
+| 4 | A failed job read named a definite waiting state | The waiting reason is `cannot-tell` when the job read failed |
+| 5 | A missing request status gave a confident standing and could raise `recommend` | No status class is "not recognised", after the outcome and closed-value rules |
+| 6 | A throwing simulation connection failed ordinary requests' integrity details too | Each partition opens its connection inside its own `try` (the existing `readLatestIntegrityStates` has the same shape; not changed here) |
+| 7 | The parity test stripped the new fields before the display helpers | The helpers now get the full response; a request page after the page's own merge was added, its baseline recorded on unchanged `main` (the 90 earlier snapshots regenerated identically there) |
+| 8 | The hook accepted malformed viewers | `validJ27Viewer` checks each field's type; anything else is `null` |
+
+Codex also noted that the resolve body already sends `programDirectorId` (an existing field
+the request page uses), so section 2's "the browser is never sent a system user id" holds for
+what PR 1 adds, not for the response as a whole.
+
 **Invariant table (`/contract-reconcile` Mode B).**
 
 | Invariant | Files | Proof |
 |---|---|---|
-| Every screen looks as before, with each new read succeeding or failing | read-model inputs, dashboard, resolve, page stage | `tests/unit/j27-ask-model-parity.test.js`: snapshot recorded at `44b66e779` before the change, unchanged since; five scenarios |
+| Every screen looks as before, with each new read succeeding, failing or never answering | read-model inputs, dashboard, resolve, page stage | `tests/unit/j27-ask-model-parity.test.js`: 90 snapshots recorded at `44b66e779` before the change, plus 40 for the page after its merge recorded on `main`; the display helpers get the full response |
+| The integrity disposition reaches only a caller with the grant | `resolve-request-service.js` | parity "Codex review fixes" block |
 | `deriveJ27Stage` output is unchanged; new facts are new keys it never reads | `j27-read-model-inputs.js` | parity snapshots (page stage and list body) |
 | A failed new read marks only its own key, including a synchronous throw | `loadJ27Facts` | parity "new fields carry the facts"; `j27-read-model-inputs.test.js` |
 | The band is never made up | `bandInput` | `j27-obligations.test.js` band section: parity with `deriveBand`, failure cases |

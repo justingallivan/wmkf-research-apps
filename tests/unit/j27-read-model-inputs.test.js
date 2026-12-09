@@ -23,6 +23,7 @@ jest.mock('../../lib/utils/j27-integrity-readiness', () => ({
   j27IntegrityTarget: () => process.env.TEST_INTEGRITY_TARGET || null,
   currentDataverseHost: () => process.env.TEST_INTEGRITY_TARGET || null,
   j27ChairsRecommendationEnabled: () => process.env.TEST_SEMI === 'on',
+  isJ27IntegritySimulationRequest: () => false,
 }));
 
 import {

@@ -1112,6 +1112,60 @@ exports[`every new read succeeds the request page for 80 looks exactly as before
 }
 `;
 
+exports[`every new read succeeds the request page for 80 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "record-scoring",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": null,
+    "scoring": "unset",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "record-scoring",
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "record-scoring",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
 exports[`every new read succeeds the request page for 80 looks exactly as before: resolve body 1`] = `
 {
   "aiContent": {
@@ -1309,6 +1363,54 @@ exports[`every new read succeeds the request page for 82 looks exactly as before
   "taskKeys": [],
   "tasks": [],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`every new read succeeds the request page for 82 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "read-reports",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": "Scored",
+    "scoring": "scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;
@@ -1542,6 +1644,86 @@ exports[`every new read succeeds the request page for 84 looks exactly as before
     },
   ],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`every new read succeeds the request page for 84 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "chairs-outcome-pending",
+    "integrity-unreviewed",
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "send-invitations",
+      ],
+      "key": "chairs-outcome-pending",
+    },
+    {
+      "blocks": [
+        "send-invitations",
+        "schedule-presentation",
+      ],
+      "key": "integrity-unreviewed",
+    },
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "review-integrity",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "yes",
+    "label": "Recommended Invite",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "review-integrity",
+    "identify-reviewers",
+    "read-reports",
+    "record-offramp",
+  ],
+  "tasks": [
+    {
+      "key": "review-integrity",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+    {
+      "detail": {
+        "pastOfframpDate": false,
+        "received": 1,
+      },
+      "key": "record-offramp",
+      "owner": "lead-pd",
+      "phase": "deliberations",
+      "secondary": true,
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;
@@ -1803,6 +1985,72 @@ exports[`every new read succeeds the request page for 85 looks exactly as before
 }
 `;
 
+exports[`every new read succeeds the request page for 85 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "chairs-outcome-pending",
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "send-invitations",
+      ],
+      "key": "chairs-outcome-pending",
+    },
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "read-reports",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "yes",
+    "label": "Recommended Invite",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "identify-reviewers",
+    "read-reports",
+    "record-offramp",
+  ],
+  "tasks": [
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+    {
+      "detail": {
+        "pastOfframpDate": false,
+        "received": 1,
+      },
+      "key": "record-offramp",
+      "owner": "lead-pd",
+      "phase": "deliberations",
+      "secondary": true,
+    },
+  ],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
 exports[`every new read succeeds the request page for 85 looks exactly as before: resolve body 1`] = `
 {
   "aiContent": {
@@ -1988,6 +2236,39 @@ exports[`every new read succeeds the request page for 85 looks exactly as before
 `;
 
 exports[`every new read succeeds the request page for 86 looks exactly as before: page stage 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "not-recommended",
+  "phase": "initial-assessment",
+  "primaryTask": null,
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "no",
+    "label": "Recommended Do Not Invite",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [],
+  "tasks": [],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`every new read succeeds the request page for 86 looks exactly as before: page stage after the page merge 1`] = `
 {
   "basis": "full",
   "blockerKeys": [
@@ -2221,6 +2502,60 @@ exports[`every new read succeeds the request page for 88 looks exactly as before
 }
 `;
 
+exports[`every new read succeeds the request page for 88 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "record-scoring",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": "Something new",
+    "scoring": "unset",
+    "unmapped": true,
+  },
+  "review": null,
+  "taskKeys": [
+    "record-scoring",
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "record-scoring",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
 exports[`every new read succeeds the request page for 88 looks exactly as before: resolve body 1`] = `
 {
   "aiContent": {
@@ -2426,6 +2761,60 @@ exports[`every new read succeeds the request page for 89 looks exactly as before
     },
   ],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`every new read succeeds the request page for 89 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "record-scoring",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": null,
+    "scoring": "unset",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "record-scoring",
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "record-scoring",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;
@@ -2646,6 +3035,71 @@ exports[`every new read succeeds the request page for 91 looks exactly as before
     },
   ],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`every new read succeeds the request page for 91 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "peer-review",
+  "primaryTask": "send-invitations",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "invited",
+    "chairsRecommendation": "inferred-yes",
+    "label": "Invited",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "identify-reviewers",
+    "send-invitations",
+    "read-reports",
+    "record-offramp",
+  ],
+  "tasks": [
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "send-invitations",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+    {
+      "detail": {
+        "pastOfframpDate": false,
+        "received": 1,
+      },
+      "key": "record-offramp",
+      "owner": "lead-pd",
+      "phase": "deliberations",
+      "secondary": true,
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;
@@ -3941,6 +4395,60 @@ exports[`the app access read fails the request page for 80 looks exactly as befo
 }
 `;
 
+exports[`the app access read fails the request page for 80 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "record-scoring",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": null,
+    "scoring": "unset",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "record-scoring",
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "record-scoring",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
 exports[`the app access read fails the request page for 80 looks exactly as before: resolve body 1`] = `
 {
   "aiContent": {
@@ -4138,6 +4646,54 @@ exports[`the app access read fails the request page for 82 looks exactly as befo
   "taskKeys": [],
   "tasks": [],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the app access read fails the request page for 82 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "read-reports",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": "Scored",
+    "scoring": "scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;
@@ -4371,6 +4927,86 @@ exports[`the app access read fails the request page for 84 looks exactly as befo
     },
   ],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the app access read fails the request page for 84 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "chairs-outcome-pending",
+    "integrity-unreviewed",
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "send-invitations",
+      ],
+      "key": "chairs-outcome-pending",
+    },
+    {
+      "blocks": [
+        "send-invitations",
+        "schedule-presentation",
+      ],
+      "key": "integrity-unreviewed",
+    },
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "review-integrity",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "yes",
+    "label": "Recommended Invite",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "review-integrity",
+    "identify-reviewers",
+    "read-reports",
+    "record-offramp",
+  ],
+  "tasks": [
+    {
+      "key": "review-integrity",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+    {
+      "detail": {
+        "pastOfframpDate": false,
+        "received": 1,
+      },
+      "key": "record-offramp",
+      "owner": "lead-pd",
+      "phase": "deliberations",
+      "secondary": true,
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;
@@ -4632,6 +5268,72 @@ exports[`the app access read fails the request page for 85 looks exactly as befo
 }
 `;
 
+exports[`the app access read fails the request page for 85 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "chairs-outcome-pending",
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "send-invitations",
+      ],
+      "key": "chairs-outcome-pending",
+    },
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "read-reports",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "yes",
+    "label": "Recommended Invite",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "identify-reviewers",
+    "read-reports",
+    "record-offramp",
+  ],
+  "tasks": [
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+    {
+      "detail": {
+        "pastOfframpDate": false,
+        "received": 1,
+      },
+      "key": "record-offramp",
+      "owner": "lead-pd",
+      "phase": "deliberations",
+      "secondary": true,
+    },
+  ],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
 exports[`the app access read fails the request page for 85 looks exactly as before: resolve body 1`] = `
 {
   "aiContent": {
@@ -4817,6 +5519,39 @@ exports[`the app access read fails the request page for 85 looks exactly as befo
 `;
 
 exports[`the app access read fails the request page for 86 looks exactly as before: page stage 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "not-recommended",
+  "phase": "initial-assessment",
+  "primaryTask": null,
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "no",
+    "label": "Recommended Do Not Invite",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [],
+  "tasks": [],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the app access read fails the request page for 86 looks exactly as before: page stage after the page merge 1`] = `
 {
   "basis": "full",
   "blockerKeys": [
@@ -5050,6 +5785,60 @@ exports[`the app access read fails the request page for 88 looks exactly as befo
 }
 `;
 
+exports[`the app access read fails the request page for 88 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "record-scoring",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": "Something new",
+    "scoring": "unset",
+    "unmapped": true,
+  },
+  "review": null,
+  "taskKeys": [
+    "record-scoring",
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "record-scoring",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
 exports[`the app access read fails the request page for 88 looks exactly as before: resolve body 1`] = `
 {
   "aiContent": {
@@ -5255,6 +6044,60 @@ exports[`the app access read fails the request page for 89 looks exactly as befo
     },
   ],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the app access read fails the request page for 89 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "record-scoring",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": null,
+    "scoring": "unset",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "record-scoring",
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "record-scoring",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;
@@ -5475,6 +6318,71 @@ exports[`the app access read fails the request page for 91 looks exactly as befo
     },
   ],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the app access read fails the request page for 91 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "peer-review",
+  "primaryTask": "send-invitations",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "invited",
+    "chairsRecommendation": "inferred-yes",
+    "label": "Invited",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "identify-reviewers",
+    "send-invitations",
+    "read-reports",
+    "record-offramp",
+  ],
+  "tasks": [
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "send-invitations",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+    {
+      "detail": {
+        "pastOfframpDate": false,
+        "received": 1,
+      },
+      "key": "record-offramp",
+      "owner": "lead-pd",
+      "phase": "deliberations",
+      "secondary": true,
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;
@@ -6770,6 +7678,60 @@ exports[`the drop reason read fails the request page for 80 looks exactly as bef
 }
 `;
 
+exports[`the drop reason read fails the request page for 80 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "record-scoring",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": null,
+    "scoring": "unset",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "record-scoring",
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "record-scoring",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
 exports[`the drop reason read fails the request page for 80 looks exactly as before: resolve body 1`] = `
 {
   "aiContent": {
@@ -6967,6 +7929,54 @@ exports[`the drop reason read fails the request page for 82 looks exactly as bef
   "taskKeys": [],
   "tasks": [],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the drop reason read fails the request page for 82 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "read-reports",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": "Scored",
+    "scoring": "scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;
@@ -7200,6 +8210,86 @@ exports[`the drop reason read fails the request page for 84 looks exactly as bef
     },
   ],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the drop reason read fails the request page for 84 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "chairs-outcome-pending",
+    "integrity-unreviewed",
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "send-invitations",
+      ],
+      "key": "chairs-outcome-pending",
+    },
+    {
+      "blocks": [
+        "send-invitations",
+        "schedule-presentation",
+      ],
+      "key": "integrity-unreviewed",
+    },
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "review-integrity",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "yes",
+    "label": "Recommended Invite",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "review-integrity",
+    "identify-reviewers",
+    "read-reports",
+    "record-offramp",
+  ],
+  "tasks": [
+    {
+      "key": "review-integrity",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+    {
+      "detail": {
+        "pastOfframpDate": false,
+        "received": 1,
+      },
+      "key": "record-offramp",
+      "owner": "lead-pd",
+      "phase": "deliberations",
+      "secondary": true,
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;
@@ -7461,6 +8551,72 @@ exports[`the drop reason read fails the request page for 85 looks exactly as bef
 }
 `;
 
+exports[`the drop reason read fails the request page for 85 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "chairs-outcome-pending",
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "send-invitations",
+      ],
+      "key": "chairs-outcome-pending",
+    },
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "read-reports",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "yes",
+    "label": "Recommended Invite",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "identify-reviewers",
+    "read-reports",
+    "record-offramp",
+  ],
+  "tasks": [
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+    {
+      "detail": {
+        "pastOfframpDate": false,
+        "received": 1,
+      },
+      "key": "record-offramp",
+      "owner": "lead-pd",
+      "phase": "deliberations",
+      "secondary": true,
+    },
+  ],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
 exports[`the drop reason read fails the request page for 85 looks exactly as before: resolve body 1`] = `
 {
   "aiContent": {
@@ -7646,6 +8802,39 @@ exports[`the drop reason read fails the request page for 85 looks exactly as bef
 `;
 
 exports[`the drop reason read fails the request page for 86 looks exactly as before: page stage 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "not-recommended",
+  "phase": "initial-assessment",
+  "primaryTask": null,
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "no",
+    "label": "Recommended Do Not Invite",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [],
+  "tasks": [],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the drop reason read fails the request page for 86 looks exactly as before: page stage after the page merge 1`] = `
 {
   "basis": "full",
   "blockerKeys": [
@@ -7879,6 +9068,60 @@ exports[`the drop reason read fails the request page for 88 looks exactly as bef
 }
 `;
 
+exports[`the drop reason read fails the request page for 88 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "record-scoring",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": "Something new",
+    "scoring": "unset",
+    "unmapped": true,
+  },
+  "review": null,
+  "taskKeys": [
+    "record-scoring",
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "record-scoring",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
 exports[`the drop reason read fails the request page for 88 looks exactly as before: resolve body 1`] = `
 {
   "aiContent": {
@@ -8084,6 +9327,60 @@ exports[`the drop reason read fails the request page for 89 looks exactly as bef
     },
   ],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the drop reason read fails the request page for 89 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "record-scoring",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": null,
+    "scoring": "unset",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "record-scoring",
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "record-scoring",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;
@@ -8304,6 +9601,71 @@ exports[`the drop reason read fails the request page for 91 looks exactly as bef
     },
   ],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the drop reason read fails the request page for 91 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "peer-review",
+  "primaryTask": "send-invitations",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "invited",
+    "chairsRecommendation": "inferred-yes",
+    "label": "Invited",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "identify-reviewers",
+    "send-invitations",
+    "read-reports",
+    "record-offramp",
+  ],
+  "tasks": [
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "send-invitations",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+    {
+      "detail": {
+        "pastOfframpDate": false,
+        "received": 1,
+      },
+      "key": "record-offramp",
+      "owner": "lead-pd",
+      "phase": "deliberations",
+      "secondary": true,
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;
@@ -9599,6 +10961,60 @@ exports[`the integrity detail read fails the request page for 80 looks exactly a
 }
 `;
 
+exports[`the integrity detail read fails the request page for 80 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "record-scoring",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": null,
+    "scoring": "unset",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "record-scoring",
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "record-scoring",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
 exports[`the integrity detail read fails the request page for 80 looks exactly as before: resolve body 1`] = `
 {
   "aiContent": {
@@ -9796,6 +11212,54 @@ exports[`the integrity detail read fails the request page for 82 looks exactly a
   "taskKeys": [],
   "tasks": [],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the integrity detail read fails the request page for 82 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "read-reports",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": "Scored",
+    "scoring": "scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;
@@ -10029,6 +11493,86 @@ exports[`the integrity detail read fails the request page for 84 looks exactly a
     },
   ],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the integrity detail read fails the request page for 84 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "chairs-outcome-pending",
+    "integrity-unreviewed",
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "send-invitations",
+      ],
+      "key": "chairs-outcome-pending",
+    },
+    {
+      "blocks": [
+        "send-invitations",
+        "schedule-presentation",
+      ],
+      "key": "integrity-unreviewed",
+    },
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "review-integrity",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "yes",
+    "label": "Recommended Invite",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "review-integrity",
+    "identify-reviewers",
+    "read-reports",
+    "record-offramp",
+  ],
+  "tasks": [
+    {
+      "key": "review-integrity",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+    {
+      "detail": {
+        "pastOfframpDate": false,
+        "received": 1,
+      },
+      "key": "record-offramp",
+      "owner": "lead-pd",
+      "phase": "deliberations",
+      "secondary": true,
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;
@@ -10290,6 +11834,72 @@ exports[`the integrity detail read fails the request page for 85 looks exactly a
 }
 `;
 
+exports[`the integrity detail read fails the request page for 85 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "chairs-outcome-pending",
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "send-invitations",
+      ],
+      "key": "chairs-outcome-pending",
+    },
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "read-reports",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "yes",
+    "label": "Recommended Invite",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "identify-reviewers",
+    "read-reports",
+    "record-offramp",
+  ],
+  "tasks": [
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+    {
+      "detail": {
+        "pastOfframpDate": false,
+        "received": 1,
+      },
+      "key": "record-offramp",
+      "owner": "lead-pd",
+      "phase": "deliberations",
+      "secondary": true,
+    },
+  ],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
 exports[`the integrity detail read fails the request page for 85 looks exactly as before: resolve body 1`] = `
 {
   "aiContent": {
@@ -10475,6 +12085,39 @@ exports[`the integrity detail read fails the request page for 85 looks exactly a
 `;
 
 exports[`the integrity detail read fails the request page for 86 looks exactly as before: page stage 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "not-recommended",
+  "phase": "initial-assessment",
+  "primaryTask": null,
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "no",
+    "label": "Recommended Do Not Invite",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [],
+  "tasks": [],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the integrity detail read fails the request page for 86 looks exactly as before: page stage after the page merge 1`] = `
 {
   "basis": "full",
   "blockerKeys": [
@@ -10708,6 +12351,60 @@ exports[`the integrity detail read fails the request page for 88 looks exactly a
 }
 `;
 
+exports[`the integrity detail read fails the request page for 88 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "record-scoring",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": "Something new",
+    "scoring": "unset",
+    "unmapped": true,
+  },
+  "review": null,
+  "taskKeys": [
+    "record-scoring",
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "record-scoring",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
 exports[`the integrity detail read fails the request page for 88 looks exactly as before: resolve body 1`] = `
 {
   "aiContent": {
@@ -10913,6 +12610,60 @@ exports[`the integrity detail read fails the request page for 89 looks exactly a
     },
   ],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the integrity detail read fails the request page for 89 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "record-scoring",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": null,
+    "scoring": "unset",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "record-scoring",
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "record-scoring",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;
@@ -11133,6 +12884,71 @@ exports[`the integrity detail read fails the request page for 91 looks exactly a
     },
   ],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the integrity detail read fails the request page for 91 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "peer-review",
+  "primaryTask": "send-invitations",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "invited",
+    "chairsRecommendation": "inferred-yes",
+    "label": "Invited",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "identify-reviewers",
+    "send-invitations",
+    "read-reports",
+    "record-offramp",
+  ],
+  "tasks": [
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "send-invitations",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+    {
+      "detail": {
+        "pastOfframpDate": false,
+        "received": 1,
+      },
+      "key": "record-offramp",
+      "owner": "lead-pd",
+      "phase": "deliberations",
+      "secondary": true,
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;
@@ -12428,6 +14244,60 @@ exports[`the placement read fails the request page for 80 looks exactly as befor
 }
 `;
 
+exports[`the placement read fails the request page for 80 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "record-scoring",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": null,
+    "scoring": "unset",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "record-scoring",
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "record-scoring",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
 exports[`the placement read fails the request page for 80 looks exactly as before: resolve body 1`] = `
 {
   "aiContent": {
@@ -12625,6 +14495,54 @@ exports[`the placement read fails the request page for 82 looks exactly as befor
   "taskKeys": [],
   "tasks": [],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the placement read fails the request page for 82 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "read-reports",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": "Scored",
+    "scoring": "scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;
@@ -12858,6 +14776,86 @@ exports[`the placement read fails the request page for 84 looks exactly as befor
     },
   ],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the placement read fails the request page for 84 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "chairs-outcome-pending",
+    "integrity-unreviewed",
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "send-invitations",
+      ],
+      "key": "chairs-outcome-pending",
+    },
+    {
+      "blocks": [
+        "send-invitations",
+        "schedule-presentation",
+      ],
+      "key": "integrity-unreviewed",
+    },
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "review-integrity",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "yes",
+    "label": "Recommended Invite",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "review-integrity",
+    "identify-reviewers",
+    "read-reports",
+    "record-offramp",
+  ],
+  "tasks": [
+    {
+      "key": "review-integrity",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+    {
+      "detail": {
+        "pastOfframpDate": false,
+        "received": 1,
+      },
+      "key": "record-offramp",
+      "owner": "lead-pd",
+      "phase": "deliberations",
+      "secondary": true,
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;
@@ -13119,6 +15117,72 @@ exports[`the placement read fails the request page for 85 looks exactly as befor
 }
 `;
 
+exports[`the placement read fails the request page for 85 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "chairs-outcome-pending",
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "send-invitations",
+      ],
+      "key": "chairs-outcome-pending",
+    },
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "read-reports",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "yes",
+    "label": "Recommended Invite",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "identify-reviewers",
+    "read-reports",
+    "record-offramp",
+  ],
+  "tasks": [
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+    {
+      "detail": {
+        "pastOfframpDate": false,
+        "received": 1,
+      },
+      "key": "record-offramp",
+      "owner": "lead-pd",
+      "phase": "deliberations",
+      "secondary": true,
+    },
+  ],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
 exports[`the placement read fails the request page for 85 looks exactly as before: resolve body 1`] = `
 {
   "aiContent": {
@@ -13304,6 +15368,39 @@ exports[`the placement read fails the request page for 85 looks exactly as befor
 `;
 
 exports[`the placement read fails the request page for 86 looks exactly as before: page stage 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "not-recommended",
+  "phase": "initial-assessment",
+  "primaryTask": null,
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "no",
+    "label": "Recommended Do Not Invite",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [],
+  "tasks": [],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the placement read fails the request page for 86 looks exactly as before: page stage after the page merge 1`] = `
 {
   "basis": "full",
   "blockerKeys": [
@@ -13537,6 +15634,60 @@ exports[`the placement read fails the request page for 88 looks exactly as befor
 }
 `;
 
+exports[`the placement read fails the request page for 88 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "record-scoring",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": "Something new",
+    "scoring": "unset",
+    "unmapped": true,
+  },
+  "review": null,
+  "taskKeys": [
+    "record-scoring",
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "record-scoring",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
+  "timing": "not-scheduled",
+}
+`;
+
 exports[`the placement read fails the request page for 88 looks exactly as before: resolve body 1`] = `
 {
   "aiContent": {
@@ -13742,6 +15893,60 @@ exports[`the placement read fails the request page for 89 looks exactly as befor
     },
   ],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the placement read fails the request page for 89 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "initial-assessment",
+  "primaryTask": "record-scoring",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "pending",
+    "chairsRecommendation": "unset",
+    "label": null,
+    "scoring": "unset",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "record-scoring",
+    "identify-reviewers",
+    "read-reports",
+  ],
+  "tasks": [
+    {
+      "key": "record-scoring",
+      "owner": "lead-pd",
+      "phase": "initial-assessment",
+    },
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;
@@ -13962,6 +16167,71 @@ exports[`the placement read fails the request page for 91 looks exactly as befor
     },
   ],
   "tasksBasis": "partial",
+  "timing": "not-scheduled",
+}
+`;
+
+exports[`the placement read fails the request page for 91 looks exactly as before: page stage after the page merge 1`] = `
+{
+  "basis": "full",
+  "blockerKeys": [
+    "presentation-end-unverified",
+  ],
+  "blockers": [
+    {
+      "blocks": [
+        "start-group-review",
+      ],
+      "key": "presentation-end-unverified",
+    },
+  ],
+  "outcome": "none",
+  "phase": "peer-review",
+  "primaryTask": "send-invitations",
+  "readOnly": false,
+  "recorded": {
+    "chairsOutcome": "invited",
+    "chairsRecommendation": "inferred-yes",
+    "label": "Invited",
+    "scoring": "inferred-scored",
+    "unmapped": false,
+  },
+  "review": null,
+  "taskKeys": [
+    "identify-reviewers",
+    "send-invitations",
+    "read-reports",
+    "record-offramp",
+  ],
+  "tasks": [
+    {
+      "key": "identify-reviewers",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+      "secondary": true,
+    },
+    {
+      "key": "send-invitations",
+      "owner": "lead-pd",
+      "phase": "peer-review",
+    },
+    {
+      "key": "read-reports",
+      "owner": "staff",
+      "phase": "peer-review",
+    },
+    {
+      "detail": {
+        "pastOfframpDate": false,
+        "received": 1,
+      },
+      "key": "record-offramp",
+      "owner": "lead-pd",
+      "phase": "deliberations",
+      "secondary": true,
+    },
+  ],
+  "tasksBasis": "full",
   "timing": "not-scheduled",
 }
 `;

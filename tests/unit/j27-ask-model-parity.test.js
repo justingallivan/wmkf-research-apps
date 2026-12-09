@@ -142,7 +142,7 @@ function listView(body) {
 const NEW_BODY_KEYS = ['viewer'];
 const NEW_ROW_KEYS = ['viewerIsLead'];
 const NEW_DTO_KEYS = ['ask'];
-const NEW_INPUT_KEYS = ['band', 'dropReason', 'integrityJob', 'recommendationHistory', 'lead', 'admission'];
+const NEW_INPUT_KEYS = ['band', 'dropReason', 'integrityJob', 'recommendationHistory', 'lead', 'admission', 'integrityRehearsal'];
 const NEW_STAGE_KEYS = ['ask'];
 const without = (obj, keys) => Object.fromEntries(Object.entries(obj).filter(([k]) => !keys.includes(k)));
 function oldBody(body) {
@@ -163,9 +163,14 @@ function oldResolve(body) {
   }
   return out;
 }
-const pageView = (body) => {
-  const stage = deriveJ27PageStage(oldResolve(body).j27.input, {});
-  return without(stage, NEW_STAGE_KEYS);
+// The display consumers get the full response, new fields included, as the page will;
+// only their own new output (`ask`) is set aside before comparing with the baseline.
+const pageView = (body, facts = {}) => without(deriveJ27PageStage(body.j27.input, facts), NEW_STAGE_KEYS);
+// The page's own reads landing on top of the server input (j27PageStage.js merge).
+const PAGE_FACTS = {
+  overview: { rationale: true, review: false, visit: false, meeting: { presentation: false } },
+  progress: { status: 'ready', data: { counts: { candidates: 2, invited: 1, accepted: 1, received: 1, completed: 0 } } },
+  order: { overview: 1 },
 };
 
 const SCENARIOS = {
@@ -193,11 +198,14 @@ beforeEach(() => {
     [id(81), { band: 'bubble', reason: null, notes: '', placedAt: '2026-12-11T18:00:00Z' }],
     [id(82), { band: 'below', reason: 682090001, notes: '', placedAt: '2026-12-13T18:00:00Z' }],
   ]));
-  readJ27IntegrityDetails.mockResolvedValue(new Map([
+  // As the real read: an entry for every valid id.
+  const details = new Map([
     [id(84), { status: 'present', jobState: 'completed', latestDecision: null }],
     [id(85), { status: 'present', jobState: 'completed', latestDecision: 'hold' }],
     [id(91), { status: 'present', jobState: 'queued', latestDecision: null }],
-  ]));
+  ]);
+  readJ27IntegrityDetails.mockImplementation(async (_host, ids) => new Map(ids.map((i) => [i.toLowerCase(),
+    details.get(i.toLowerCase()) || { status: 'present', jobState: null, latestDecision: null }])));
   findByIds.mockImplementation(async (ids) => ({
     records: ids.map((i) => ({ akoya_requestid: i, wmkf_declinereason: i === id(86) ? 682090001 : null })),
   }));
@@ -215,7 +223,7 @@ describe.each(Object.entries(SCENARIOS))('%s', (_name, arrange) => {
   test('the list looks exactly as before', async () => {
     arrange();
     const body = await loadDashboard(dashboardArgs);
-    expect(listView(oldBody(body))).toMatchSnapshot('list view');
+    expect(listView(body)).toMatchSnapshot('list view');
     expect(oldBody(body)).toMatchSnapshot('list body');
   });
   test.each([80, 82, 84, 85, 86, 88, 89, 91])('the request page for %s looks exactly as before', async (n) => {
@@ -224,6 +232,7 @@ describe.each(Object.entries(SCENARIOS))('%s', (_name, arrange) => {
     expect(body.viewer).toEqual(expect.objectContaining({ mapped: true }));
     expect(oldResolve(body)).toMatchSnapshot('resolve body');
     expect(pageView(body)).toMatchSnapshot('page stage');
+    expect(pageView(body, PAGE_FACTS)).toMatchSnapshot('page stage after the page merge');
   });
 });
 
@@ -295,3 +304,48 @@ describe('the new fields carry the facts', () => {
     expect(body.viewer.integrityScreener).toBeNull();
   });
 });
+
+describe('Codex review fixes', () => {
+  const resolve = (n) => resolveWorkbenchRequest({ requestId: id(n), requestNumber: '', caller: { profileId: 1, callerSystemId: LEAD }, today: new Date('2026-12-14T12:00:00Z') });
+  test('the integrity disposition reaches only a caller who holds the integrity-screener grant', async () => {
+    expect((await resolve(85)).j27.input.integrityJob).toEqual({ status: 'present', jobState: 'completed', latestDecision: 'hold' });
+    listAppKeysForUser.mockResolvedValue(['reviewers']);
+    expect((await resolve(85)).j27.input.integrityJob).toEqual({ status: 'present', jobState: 'completed', latestDecision: 'withheld' });
+    listAppKeysForUser.mockRejectedValue(new Error('down'));
+    expect((await resolve(85)).j27.input.integrityJob.latestDecision).toBe('withheld');
+    const noCaller = await resolveWorkbenchRequest({ requestId: id(85), requestNumber: '', today: new Date('2026-12-14T12:00:00Z') });
+    expect(noCaller.j27.input.integrityJob.latestDecision).toBe('withheld');
+    expect(JSON.stringify(noCaller)).not.toContain('"hold"');
+  });
+  test('a read that never answers is unavailable after the deadline; the list still returns', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+    try {
+      listTriagePlacementsByRequest.mockReturnValue(new Promise(() => {}));
+      readJ27IntegrityDetails.mockReturnValue(new Promise(() => {}));
+      findByIds.mockReturnValue(new Promise(() => {}));
+      listAppKeysForUser.mockReturnValue(new Promise(() => {}));
+      let body = null;
+      const pending = loadDashboard(dashboardArgs).then((b) => { body = b; });
+      await jest.advanceTimersByTimeAsync(2999);
+      expect(body).toBeNull();
+      await jest.advanceTimersByTimeAsync(1);
+      await pending;
+      const byNumber = Object.fromEntries(body.proposals.map((p) => [p.requestNumber, p]));
+      expect(byNumber['1000380'].j27.ask.band).toBe('unknown');
+      expect(byNumber['1000383'].j27.ask.group).toBe('cannot-tell');
+      expect(body.viewer.integrityScreener).toBeNull();
+      // Today's screens are unchanged (the snapshot recorded before PR 1).
+      expect(listView(body)).toEqual(listView((await (async () => {
+        jest.useRealTimers();
+        listTriagePlacementsByRequest.mockRejectedValue(new Error('x'));
+        readJ27IntegrityDetails.mockRejectedValue(new Error('x'));
+        findByIds.mockRejectedValue(new Error('x'));
+        listAppKeysForUser.mockRejectedValue(new Error('x'));
+        return loadDashboard(dashboardArgs);
+      })())));
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+

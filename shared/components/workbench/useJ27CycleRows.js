@@ -13,6 +13,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestEnvelope } from '../../utils/api-request';
 
+const BOOLEAN_FIELDS = ['mapped', 'rationaleFieldReady', 'impersonation'];
+const NULLABLE_BOOLEAN_FIELDS = ['superuser', 'integrityScreener'];
+/** The ask model's viewer facts (PR 1) when every field has its type; anything else is null. */
+export function validJ27Viewer(viewer) {
+  if (!viewer || typeof viewer !== 'object' || Array.isArray(viewer)) return null;
+  if (!BOOLEAN_FIELDS.every((field) => typeof viewer[field] === 'boolean')) return null;
+  if (!NULLABLE_BOOLEAN_FIELDS.every((field) => viewer[field] === null || typeof viewer[field] === 'boolean')) return null;
+  return viewer;
+}
+
 const keyOf = (programId, cycleCode, scope) => JSON.stringify([String(programId || '').toLowerCase(), cycleCode || '', scope || '']);
 
 export function useJ27CycleRows({ enabled, programId, cycleCode, scope }) {
@@ -48,7 +58,7 @@ export function useJ27CycleRows({ enabled, programId, cycleCode, scope }) {
       // The ask model's viewer facts (PR 1) ride the same snapshot as the rows. A
       // missing or malformed viewer (an older server during a deploy) is null and
       // never fails the match above.
-      const viewer = body.viewer && typeof body.viewer === 'object' && !Array.isArray(body.viewer) ? body.viewer : null;
+      const viewer = validJ27Viewer(body.viewer);
       setState({ key: loadKey, rows: body.proposals, viewer, error: null, errorKey: null });
     } catch (error) {
       if (requestRef.current !== request) return;
