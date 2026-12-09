@@ -167,7 +167,7 @@ const CARD = 'rounded-lg border border-gray-200 bg-white px-3 py-2';
  * One droppable list of cards. Without a driver it is a plain list, so
  * viewers get no drag handles or focus stops.
  */
-function CardList({ droppableId, rows, isDriver, busy, dragFrom, reduced, renderRow, empty }) {
+function CardList({ droppableId, rows, isDriver, busy, waiting = {}, dragFrom, reduced, renderRow, empty }) {
   if (!isDriver) {
     return rows.length ? <ul className="space-y-2">{rows.map((row) => <li key={row.requestId} className={CARD}>{renderRow(row, null)}</li>)}</ul> : empty;
   }
@@ -177,7 +177,7 @@ function CardList({ droppableId, rows, isDriver, busy, dragFrom, reduced, render
         <ul ref={drop.innerRef} {...drop.droppableProps}
           className={`min-h-[2.5rem] space-y-2 rounded-lg ${dropState.isDraggingOver ? 'bg-gray-100 ring-2 ring-gray-400' : ''}`}>
           {rows.map((row, index) => (
-            <Draggable key={row.requestId} draggableId={row.requestId} index={index} isDragDisabled={busy}>
+            <Draggable key={row.requestId} draggableId={row.requestId} index={index} isDragDisabled={busy || Object.hasOwn(waiting, row.requestId)}>
               {(drag, dragState) => (
                 <li ref={drag.innerRef} {...drag.draggableProps}
                   style={{
@@ -517,9 +517,10 @@ export default function TriageMeeting({ cycleCode }) {
   const [groupBy, setGroupBy] = useState('primaryField');
   const [bubbleAndBelow, setBubbleAndBelow] = useState(false);
   const [aboveOpen, setAboveOpen] = useState(false);
-  // A card sent Below the line, waiting for its reason: { requestId, from } (from = its band on the server then).
-  const [draft, setDraft] = useState(null);
-  const picking = draft?.requestId ?? null;
+  // Cards sent Below the line, waiting for their reasons: requestId → its band on the server then.
+  // Several may wait at once and the rest of the board stays movable (owner, 2026-12-09).
+  const [drafts, setDrafts] = useState({});
+  const waitingCount = Object.keys(drafts).length;
   // State, not a ref: when a save ends the check below must run again on the state that save loaded.
   const [savingDraft, setSavingDraft] = useState(null);
   const [closing, setClosing] = useState(false);
@@ -596,14 +597,19 @@ export default function TriageMeeting({ cycleCode }) {
   // Each load checks a waiting card against the server: it is dropped if the proposal left the meeting,
   // this screen stopped driving, or someone else moved the proposal (nothing is saved in any case).
   useEffect(() => {
-    if (!draft || !state || savingDraft === draft.requestId) return;
-    const row = rows.find((r) => r.requestId === draft.requestId);
+    if (!state) return;
     const driving = state.isDriver && !state.readOnly;
-    if (row && driving && row.band === draft.from) return;
-    setDraft(null);
-    setPending((p) => { const next = { ...p }; delete next[draft.requestId]; return next; });
-    if (row && driving) setActionError(`Someone else moved ${row.requestNumber} while you were choosing a reason. Nothing was saved.`);
-  }, [draft, rows, state, savingDraft]);
+    const dropped = Object.entries(drafts).filter(([requestId, from]) => {
+      if (savingDraft === requestId) return false;
+      const row = rows.find((r) => r.requestId === requestId);
+      return !(row && driving && row.band === from);
+    }).map(([requestId]) => requestId);
+    if (!dropped.length) return;
+    setDrafts((d) => { const next = { ...d }; for (const id of dropped) delete next[id]; return next; });
+    setPending((p) => { const next = { ...p }; for (const id of dropped) delete next[id]; return next; });
+    const moved = dropped.map((id) => rows.find((r) => r.requestId === id)).filter(Boolean);
+    if (driving && moved.length) setActionError(`Someone else moved ${moved.map((r) => r.requestNumber).join(', ')} while you were choosing a reason. Nothing was saved.`);
+  }, [drafts, rows, state, savingDraft]);
 
   if (error && !state) return <p className="rounded-xl border border-gray-200 bg-white p-5 text-sm text-gray-800" role="alert">{error}</p>;
   if (!state) return <p className="text-sm text-gray-600" role="status">Loading…</p>;
@@ -612,28 +618,34 @@ export default function TriageMeeting({ cycleCode }) {
   const isDriver = state.isDriver && !state.readOnly;
   const clearPending = (requestId) => setPending((p) => { const next = { ...p }; delete next[requestId]; return next; });
   const move = async (row, to, reason, notes) => {
-    const isDraft = draft?.requestId === row.requestId;
+    const isDraft = Object.hasOwn(drafts, row.requestId);
     // `from` is the band the server had when the move began, never the band shown while a reason is chosen,
     // so the server refuses the move if someone else moved the proposal meanwhile.
-    const from = isDraft ? draft.from : rows.find((r) => r.requestId === row.requestId)?.band || row.band;
+    const from = isDraft ? drafts[row.requestId] : rows.find((r) => r.requestId === row.requestId)?.band || row.band;
     if (isDraft) setSavingDraft(row.requestId);
     setPending((p) => ({ ...p, [row.requestId]: to }));
     const ok = await post({ action: 'move', requestId: row.requestId, from, to, reason, notes });
     if (isDraft) setSavingDraft(null);
     // A failed reason save keeps the card waiting Below with its picker, to retry or cancel.
     if (ok || !isDraft) clearPending(row.requestId);
-    if (ok && isDraft) setDraft(null);
+    if (ok && isDraft) setDrafts((d) => { const next = { ...d }; delete next[row.requestId]; return next; });
   };
   // A card headed Below the line waits there, with the reason picker open, until saved or cancelled.
   const pickReason = (row) => {
     const from = rows.find((r) => r.requestId === row.requestId)?.band || row.band;
     setPending((p) => ({ ...p, [row.requestId]: 'below' }));
-    setDraft({ requestId: row.requestId, from });
+    setDrafts((d) => ({ ...d, [row.requestId]: from }));
   };
-  const cancelPick = () => { if (picking) clearPending(picking); setDraft(null); };
-  // No new move while one is saving or a reason is being chosen.
-  // Nor while the close panel is open: it confirms the list frozen when it opened.
-  const locked = busy || closing || picking !== null || Object.keys(pending).length > 0;
+  const cancelPick = (requestId) => {
+    clearPending(requestId);
+    setDrafts((d) => { const next = { ...d }; delete next[requestId]; return next; });
+  };
+  // No new move while one is saving, nor while the close panel is open: it confirms the
+  // list frozen when it opened. A card waiting for its reason does not lock the board.
+  const saving = Object.keys(pending).some((id) => !Object.hasOwn(drafts, id) || savingDraft === id);
+  const locked = busy || closing || saving;
+  // Close, Resume and the test switch also wait for every open reason to be saved or cancelled.
+  const closeLocked = locked || waitingCount > 0;
   const onDragStart = ({ draggableId }) => {
     const band = shown.find((r) => r.requestId === draggableId)?.band || null;
     dragStart.current = { band };
@@ -656,12 +668,12 @@ export default function TriageMeeting({ cycleCode }) {
     else move(target.row, target.to);
   };
   const renderRow = (row, handleProps) => (
-    <Row row={row} isDriver={isDriver} reasonLabel={reasonLabel} busy={locked} handleProps={handleProps}
-      picking={picking === row.requestId}
+    <Row row={row} isDriver={isDriver} reasonLabel={reasonLabel} busy={locked || Object.hasOwn(drafts, row.requestId)} handleProps={handleProps}
+      picking={Object.hasOwn(drafts, row.requestId)}
       onMove={(r, to) => move(r, to)}
       onPick={pickReason}
       pickerProps={{ reasons: state.reasons, notesMaxLength: state.notesMaxLength, busy: busy || savingDraft !== null,
-        onCancel: cancelPick,
+        onCancel: () => cancelPick(row.requestId),
         onSave: (reason, notes) => move(row, 'below', reason, notes) }} />
   );
   const noProposals = <p className="mt-2 text-sm text-gray-600">No proposals.</p>;
@@ -689,24 +701,24 @@ export default function TriageMeeting({ cycleCode }) {
         {testCount > 0 && (
           // Frozen while a move saves, a reason is open or Close is open, so the list Close confirms never changes under it.
           <span className="text-sm text-gray-600">
-            <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={setShowTestRequests} disabled={locked} />
+            <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={setShowTestRequests} disabled={closeLocked} />
           </span>
         )}
         {isDriver && !closing && (state.openRuns || []).map((open) => (
-          <button key={open.runId} type="button" className={SECONDARY} disabled={locked}
+          <button key={open.runId} type="button" className={SECONDARY} disabled={closeLocked}
             onClick={() => setClosing({ resume: open })}>{open.scope === 'rehearsal' ? 'Resume the rehearsal' : 'Resume the close'}</button>
         ))}
-        {isDriver && !closing && <button type="button" className={PRIMARY} disabled={locked}
+        {isDriver && !closing && <button type="button" className={PRIMARY} disabled={closeLocked}
           onClick={() => setClosing({ resume: null })}>{showTestRequests && rehearsable ? 'Rehearse the close' : 'Close this meeting'}</button>}
       </div>
       {error && <p className="mb-3 text-sm text-amber-800" role="status">{error} Showing the last loaded state.</p>}
       {actionError && <p className="mb-3 text-sm text-red-700" role="alert">{actionError}</p>}
-      {isDriver && locked && (
+      {isDriver && (locked || waitingCount > 0) && (
         // The board freezes on purpose; say why, so a drag that will not start is not a mystery.
         <p className="mb-3 text-sm text-gray-700" role="status">
           {closing ? 'Moves are paused while the close panel is open. Press Cancel or Done in the panel to move proposals again.'
-            : picking !== null ? 'Choose a reason or cancel before moving another proposal.'
-              : 'Saving the move…'}
+            : locked ? 'Saving the move…'
+              : `${waitingCount} ${waitingCount === 1 ? 'card is' : 'cards are'} waiting Below the line for a reason. Close waits until each is saved or cancelled.`}
         </p>
       )}
       {/* Stays mounted for whoever started it, so a take-over cannot hide the results. */}
@@ -750,7 +762,7 @@ export default function TriageMeeting({ cycleCode }) {
             {!collapsed && groupRows(bandRows, groupBy).map(([group, groupRowsList]) => (
               <div key={group} className="mt-3">
                 {group && <h3 className="mb-2 text-sm font-semibold text-gray-700">{group}</h3>}
-                <CardList droppableId={`${band.key}|${group}`} rows={groupRowsList} isDriver={isDriver} busy={locked}
+                <CardList droppableId={`${band.key}|${group}`} rows={groupRowsList} isDriver={isDriver} busy={locked} waiting={drafts}
                   dragFrom={dragFrom} reduced={reduced} renderRow={renderRow} empty={null} />
               </div>
             ))}

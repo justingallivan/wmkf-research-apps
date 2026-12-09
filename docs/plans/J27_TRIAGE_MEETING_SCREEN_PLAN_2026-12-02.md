@@ -48,7 +48,9 @@ facilitator machinery are not reused; D83 (19) asks for simple).
   lead PD's reason when they recommended Triage; the driver may change it.
   **Revised 2026-12-09 (owner, after the 2026-12-08 rehearsal):** the close panel
   preselects no kind: the driver chooses Ordinary, About-50 or Final before Close is
-  enabled. How a move Below should avoid locking the board is with the owner.
+  enabled. A card waiting Below for its reason no longer locks the board: other cards
+  keep moving and several cards may wait at once; Close, Resume and the test switch
+  wait until every open reason is saved or cancelled.
 - Driver banner: "Driving: <name> · Take over". Non-drivers see no move
   buttons. Every screen refreshes by polling about every 5 seconds (no live
   socket; Proposal Ranking has no periodic refresh either [VERIFIED via grep
@@ -280,8 +282,10 @@ within a band is not stored. A drop in the card's own band, or outside any
 band, does nothing. Collapsed Above the line shows a drop zone; an empty band
 accepts drops. A card sent Below the line (by drop or menu) waits there with
 the reason picker open and focused; nothing is saved until the reason is, and
-Cancel sends the card back. While the board is frozen (a close panel open, a reason
-being chosen, a move saving) a line above the bands says why. The save names the band the card had on the server
+Cancel sends the card back. Since 2026-12-09 the rest of the board stays movable
+while cards wait (each waiting card is itself fixed until saved or cancelled), and
+Close waits for every open reason. While the board is frozen (a close panel open, a
+move saving) or cards are waiting, a line above the bands says why. The save names the band the card had on the server
 when it was sent, so the server refuses it if someone else moved the proposal
 meanwhile. A refresh drops the waiting card (nothing saved) if someone else
 moved the proposal (with a message), if this screen stopped driving, or if the

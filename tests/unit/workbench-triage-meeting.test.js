@@ -658,15 +658,47 @@ describe('driver fixes after the rehearsal', () => {
     expect(screen.getByRole('button', { name: 'Close and mark Not Scored' })).toBeEnabled();
   });
 
-  test('the board says why moves are paused while the close panel is open or a reason is open', async () => {
+  test('the board says why moves are paused while the close panel is open', async () => {
     render(<TriageMeeting cycleCode="J27" />);
     await screen.findByText('Proposal 1');
     expect(screen.queryByText(/Moves are paused/)).not.toBeInTheDocument();
-    await slide('id-1', 'below|Chemistry');
-    expect(screen.getByText('Choose a reason or cancel before moving another proposal.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
     expect(screen.getByText(/Moves are paused while the close panel is open/)).toBeInTheDocument();
+  });
+
+  test('a card waiting for its reason does not lock the board: another card moves meanwhile', async () => {
+    render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 1');
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Above the line' }));
+    await slide('id-1', 'below|Chemistry');
+    expect(screen.getByText(/1 card is waiting Below the line for a reason/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close this meeting' })).toBeDisabled();
+    // The waiting card itself cannot be moved again; the others can.
+    expect(screen.getByRole('combobox', { name: 'Move 1001 to' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Move 1003 to' })).toBeEnabled();
+    await moveTo('1002', 'bubble');
+    expect(posts()).toEqual([{ cycleCode: 'J27', action: 'move', requestId: 'id-2', from: 'below', to: 'bubble', reason: undefined, notes: undefined }]);
+    expect(screen.getByRole('combobox', { name: 'Triage reason' })).toBeInTheDocument();
+  });
+
+  test('two cards can wait at once; each saves or cancels on its own, then Close is enabled', async () => {
+    render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 1');
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Above the line' }));
+    await slide('id-1', 'below|Chemistry');
+    await moveTo('1003', 'below');
+    expect(screen.getAllByRole('combobox', { name: 'Triage reason' })).toHaveLength(2);
+    expect(screen.getByText(/2 cards are waiting Below the line for a reason/)).toBeInTheDocument();
+    const [first, second] = screen.getAllByRole('combobox', { name: 'Triage reason' });
+    fireEvent.change(second, { target: { value: '682090004' } });
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Move Below the line' })[1]); });
+    expect(posts()).toEqual([{ cycleCode: 'J27', action: 'move', requestId: 'id-3', from: 'above', to: 'below', reason: 682090004, notes: undefined }]);
+    expect(first).toBeInTheDocument();
+    expect(screen.getAllByRole('combobox', { name: 'Triage reason' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('combobox', { name: 'Triage reason' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close this meeting' })).toBeEnabled();
+    expect(posts()).toHaveLength(1);
   });
 
   test('a row whose test status cannot be read is still named as unreadable, apart from hand-made tests', async () => {
