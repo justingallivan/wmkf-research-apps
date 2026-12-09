@@ -7,7 +7,7 @@ import { sql } from '@vercel/postgres';
 import { getById, updateById } from '../../lib/dataverse/adapters/grant-request';
 import { selectTriageMeetingRecords, isTriageMeetingRow } from '../../lib/services/workbench/dashboard-service';
 import { loadPhaseAdmission, resolvePhaseAdmission } from '../../lib/services/workbench/phase-admission';
-import { getReasonMetadata } from '../../lib/services/workbench/not-scored-reason-service';
+import { getReasonMetadata, liveTriageReasonValues } from '../../lib/services/workbench/not-scored-reason-service';
 import { listLeadRecommendations } from '../../lib/services/workbench/triage-recommendation-service';
 import {
   CLOSE_BATCH_SIZE, CLOSE_BUDGET_MS, getMeetingVersion, closeKey, closeTarget, deriveBand, getMeetingState, isLivingRow, moveProposal, resumeClose, startClose, takeOverMeeting,
@@ -18,7 +18,7 @@ import {
   confirmJ27IntegritySchedule, isJ27IntegrityScreenable, releaseJ27IntegrityReservation, reserveJ27IntegrityScreen,
 } from '../../lib/services/workbench/j27-integrity-jobs';
 import { startJ27IntegrityWorkflow } from '../../lib/services/workbench/j27-integrity-dispatch';
-import { OTHER_TRIAGE_REASON } from '../../shared/config/triageReasons';
+import { OTHER_TRIAGE_REASON, SOLID_NOT_SPECTACULAR_TRIAGE_REASON } from '../../shared/config/triageReasons';
 
 let mockActiveClients = 0;
 let mockHttpClientCounts = [];
@@ -61,7 +61,8 @@ jest.mock('../../lib/services/workbench/dashboard-service', () => ({
   proposalListQueryShape: () => ({ select: 'list-fields', expand: 'cycle' }),
 }));
 jest.mock('../../lib/services/workbench/phase-admission', () => ({ loadPhaseAdmission: mockHttp(), resolvePhaseAdmission: mockHttp() }));
-jest.mock('../../lib/services/workbench/not-scored-reason-service', () => ({ getReasonMetadata: mockHttp() }));
+// liveTriageReasonValues resets to undefined: no live-only reason is offered unless a test says so.
+jest.mock('../../lib/services/workbench/not-scored-reason-service', () => ({ getReasonMetadata: mockHttp(), liveTriageReasonValues: jest.fn() }));
 jest.mock('../../lib/utils/j27-integrity-readiness', () => ({
   ...jest.requireActual('../../lib/utils/j27-integrity-readiness'),
   j27IntegrityTarget: jest.fn(),
@@ -325,6 +326,12 @@ describe('moveProposal', () => {
     expect(queriesLike('FOR SHARE')).toHaveLength(1);
     expect(q).toContain('WHERE triage_placements.band = $6');
     expect(params).toEqual([HOST, 'J27', DRIVER, id(1), PD, 'bubble', 'below', REASON, null, 'Driver']);
+  });
+  test('Solid not spectacular is offered and accepted only once Dataverse has it, with no explanation', async () => {
+    await expect(move({ from: 'bubble', to: 'below', reason: SOLID_NOT_SPECTACULAR_TRIAGE_REASON })).rejects.toMatchObject({ httpStatus: 400 });
+    liveTriageReasonValues.mockResolvedValue(new Set([SOLID_NOT_SPECTACULAR_TRIAGE_REASON]));
+    await move({ from: 'bubble', to: 'below', reason: SOLID_NOT_SPECTACULAR_TRIAGE_REASON });
+    expect(queriesLike('AS moved')[0][1][8]).toBeNull();
   });
   test('Other needs an explanation; other bands take no reason; only the five reasons', async () => {
     await expect(move({ from: 'bubble', to: 'below', reason: OTHER_TRIAGE_REASON })).rejects.toMatchObject({ httpStatus: 400 });
