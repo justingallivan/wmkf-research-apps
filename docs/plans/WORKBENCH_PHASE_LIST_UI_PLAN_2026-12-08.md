@@ -125,8 +125,7 @@ Four roles, used everywhere on the list:
      - *Dropped at a meeting:* always has a reason; the meeting refuses a move Below without one
        [VERIFIED via `triage-meeting-service.js:357`], and the close writes it.
      - *Recommended Invite:* owes the rationale, unchanged from Session 717 (D83 (18b)).
-     - Otherwise a Scored row shows the grey "Waiting for the triage meeting to set the Chairs
-       recommendation" line instead of the idle line; on the request page it waits for a full basis,
+     - Otherwise a Scored row shows the grey "Waiting for the next triage meeting" line instead of the idle line; on the request page it waits for a full basis,
        as idle does.
    - Two rejected drafts, both built and reverted the same day: "every Scored proposal without a
      rationale owes one", then "Scored + Save without a rationale owes one". Both asked PDs for
