@@ -1,87 +1,103 @@
-# Session 719 Prompt — Workbench phase-list UI refinement (plan written, not started)
+# Session 720 Prompt — J27 PD ask model: owner questions, then decide how PRs #724/#725 fit
 
-## Session 718 summary (Claude, 2026-12-08)
+## Session 719 summary (Claude, 2026-12-08)
 
-Short session. The owner started the triage UI/UX work on the Workbench Initial Assessment tab list.
+The owner went through the phase-list UI plan's questions, Claude built part D and the
+"Good but not great" reason on branches, and then, at the owner's request, stepped back
+from row-by-row patching to a whole model of what each request asks of a PD.
 
 ### What Was Completed
 
-1. **Impeccable critique** of the Initial Assessment list (`J27RequestList.js` and neighbours):
-   dual-agent, 24/40, 17 findings (0 P0, 3 P1). Detector 0 findings. Snapshot:
-   `.impeccable/critique/2026-12-08T22-04-26Z__shared-components-workbench-j27requestlist-js.md`.
-2. **Owner opinion:** too much on screen, no colour to guide the eye, too many text treatments.
-   Owner picked "numbers that disagree" first and the three P1s (F1 scope count, F2 tab badge,
-   F6 Scored idle line) as scope.
-3. **Plan written:** `docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md` (draft): A density cut,
-   B status colour, C four text roles, D counts that agree. No code changed.
+1. **Phase-list UI plan decisions** recorded on `main` (`bac2d70a9`): order D, then A+C, then B;
+   scope counts follow the tab ("All in program" counted only while selected); one labelled PI/PD line.
+2. **PR #724** (`claude/phase-list-counts`, unmerged, CI green): plan part D. Per-tab scope counts;
+   badge reads "N need(s) a staff step"; a Scored proposal in Initial Assessment with no lead-PD
+   recommendation owes `record-scoring` ("Recommend Save for now or Triage"); a Scored proposal with
+   one shows "Waiting for the next triage meeting". The rationale stays owed only for Recommended
+   Invite. D86 added to the alignment log **on that branch only**.
+3. **PR #725** (`claude/good-not-great-reason`, unmerged, CI green): triage reason "Good but not
+   great" (682090008), offered only once the Dataverse option exists (5-minute cache, 60 s on failure).
+   Owner emailed the CSO about the option and its wording.
+4. **Preview for #724** repointed to `wmkfresearchapps-preview.vercel.app`, with a branch-scoped
+   `DATAVERSE_ALLOW_PROD_READS=yes` (owner-authorized). **Still in place; see Verify Before Acting.**
+5. **J27 PD ask model** (`docs/plans/J27_PD_ASK_MODEL_2026-12-08.md`, `b7f5c186d`, draft): Fable
+   drafted; Codex and Neon reviewed adversarially in two rounds; three revisions. Three layers:
+   standing (Dynamics + meeting band), owned obligations (who, what, before which event, who may act,
+   gate, completion), viewer projection (mine amber, others muted, site limits stated). No separate
+   "needs sorting out" group; recovery is ordinary obligations clearing from live state. Owner summary
+   at the top. Review outputs were in the session scratchpad and are not durable.
+6. **Neon reviewer memory** (`f3601c2f4`, `a99fbbd48`).
 
 ### Commits
-- This commit: plan, critique snapshot, pilot observation row, Session 719 prompt
+- `bac2d70a9` phase-list plan owner decisions
+- `f3601c2f4`, `a99fbbd48` Neon reviewer memory
+- `b7f5c186d` J27 PD ask model, draft revision 3
+- This commit: Session 720 prompt, pilot observation row
 
 ## Next Items
 
-### Verified Open
+### Owner Decision Needed (ask these first; recommendations from the ask model)
 
-1. **Done in Session 717, do not repeat:** slice 2b items 5 (#719) and 6 (#720) are deployed, and
-   the about-50 and final closes were rehearsed on Production test requests 2026-12-08 (results in
-   `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md` section 6). Another rehearsal would
-   repeat Production writes, and a test Recommended Invite runs another paid screen.
-2. **Draft emails rehearsed 2026-12-08** on 1004092 (invite) and 1004093 (decline): one
-   unsent draft each, all recipients test contacts on icloud.com (plan section 6). Clones
-   need `wmkf_request_type` and `wmkf_type` set by hand for this. Body text not checked.
-3. **Workbench phase-list UI plan** (`docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md`):
-   owner answered section 4 on 2026-12-08 (order D, then A+C, then B; scope counts follow the tab;
-   a Scored request without a stored rationale owes a step; one labelled PI/PD meta line). Build on
-   a branch. Runtime UI: Tier 1+, not direct to `main`.
-4. **Driver confusion from the rehearsal (owner, 2026-12-08), not yet decided:** "could not be
-   read" for hand-made test requests; the close defaults to Ordinary; several labels for one
-   action; a drag snaps back silently while the close panel is open; a move Below waits for a
-   separate button and locks the board.
-5. Slice 2a rehearsal remainder: viewer mode, two-window conflict and the close re-run were not
-   exercised (the reason picker and Move to menu were used in the 2026-12-08 rehearsal).
-6. Carried from Session 706, not rechecked: consultant-input label; ask-to-read (D83 (7));
-   Previous / Next on the recommendation block.
-
-### Owner Decision Needed
-
-1. Optional: re-add `AUTOMATIC_INTEGRITY_SCREENING` as a readable (non-secret) Vercel variable so
-   its value is auditable, as `DATAVERSE_DAL_ENFORCEMENT` was (S414). It is on, stored hidden.
-2. Draft addressing differs: the invite goes To the org leader with three Cc; the decline goes To
-   the Liaison, Cc the PI. Owner or Connor to confirm in Dynamics.
-3. After-launch J27 UI items (owner 2026-12-06): one status vocabulary; Initial Assessment layout;
-   "← Back to Workbench" loses the view; Take over has no confirmation; Close among the view
-   filters; `ReviewerStatusIndicator.js:54` 10px text.
-4. Session 705 carryovers: J27 Find enablement, tracking summary approvals, offramped proposals in
-   Proposal Ranking, stage 9 review, keyword suggestions, Sonnet Find promotion.
+1. **Does a PD's recommendation carry across meetings** (including the about-50 and final closes,
+   and a lead reassigned back)? *Recommend: yes, shown with its date.* The model depends on this most.
+2. **Does the personal badge count only what the viewer can act on, on this site?** *Recommend: yes.*
+3. **Who owns "record the drop reason" and "start the integrity screen"?** *Recommend: the lead PD.*
+4. **Is an integrity disposition owed only on flagged screens?** *Recommend: yes, as today.*
+5. **Confirm the six closed Phase I statuses;** any other value shows as "cannot tell". *Recommend: yes.*
+6. **Should a Deliberations row before its presentation name what is still open?** Reverses D65.
+   *Recommend: yes.*
+7. **Can wait for the build:** an integrity hold blocking new invitations on the server; when
+   Peer Review follow-up becomes owed; who owns the staff review summary; a received / ready / on the
+   agenda / closed reconciliation; marking the phase-list plan's "Scored owes a rationale" item superseded.
+   Evidence for all: `docs/plans/J27_PD_ASK_MODEL_2026-12-08.md` owner summary and section 7.
+8. **How #724 and #725 relate to the ask model:** merge #724 as an interim fix, or rebuild part D on
+   the model. #725 waits on the CSO's wording. Also open: the F2 "Needs a step" filter (fold into
+   part A?), and whether to run `/contract-reconcile` on #724/#725 before merge.
 
 ### Verify Before Acting
 
-1. **Chairs dropdown save is still sandbox-only** (`scoring-service.js:74-76` refuses anything but
-   a ready sandbox factory request). The final close writes the Chairs values itself; check the plan
-   before treating the dropdown as something to open.
-2. **Watch the first live proposals** on the Workbench lists and the triage meeting. Not rechecked
-   this session; the December 8 submission analysis covers the counts (table below).
-3. **Worktree and branch cleanup** (preservation preflight first): merged
-   `.claude/worktrees/triage-integrity-real` (branch `claude/triage-final-close`); remote branches
-   `claude/triage-integrity-real`, `claude/triage-final-close`; the older Claude worktrees listed in
-   `git worktree list`; many prunable `/private/tmp/wmkf-*` Codex worktrees. Keep
-   `outputs/j27-staff-release` (active Codex work).
+1. **Preview cleanup when the owner is done with it:** remove the branch-scoped
+   `DATAVERSE_ALLOW_PROD_READS` (Preview, `claude/phase-list-counts`); restore the alias with
+   `vercel alias set wmkfresearchapps-azx58jr3q-justin-gallivans-projects.vercel.app wmkfresearchapps-preview.vercel.app`
+   (prior target `dpl_8C5J3QpUy5uaPA1VLPAk12FprrRX`); check with `vercel inspect`.
+2. **Stale F6 rule on `main`:** `docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md:118` still
+   records "a Scored request with no staff rationale owes a step". The #724 branch replaces it; it lands
+   on merge. Do not build from the `main` text.
+3. Carried from Session 718 (not rechecked): Chairs dropdown save is sandbox-only
+   (`scoring-service.js:74-76`); watch the first live proposals; worktree and branch cleanup with the
+   preservation preflight (keep `outputs/j27-staff-release`).
+
+### Verified Open (carried from Session 718, not rechecked)
+
+1. Driver confusion from the 2026-12-08 rehearsal: "could not be read" on hand-made test requests;
+   close defaults to Ordinary; several labels for one action; silent drag snap-back while the close
+   panel is open; a move Below locks the board.
+2. Slice 2a rehearsal remainder: viewer mode, two-window conflict, close re-run.
+3. Carried from Session 706: consultant-input label; ask-to-read (D83 (7)); Previous / Next on the
+   recommendation block.
+4. **Do not repeat:** slice 2b late closes and draft emails were rehearsed on Production 2026-12-08.
+
+### Owner Decision Needed (older)
+
+1. Optional: make `AUTOMATIC_INTEGRITY_SCREENING` a readable Vercel variable.
+2. Draft addressing differs between invite and decline; owner or Connor to confirm in Dynamics.
+3. After-launch J27 UI items (owner 2026-12-06), and Session 705 carryovers (see `git show 25e30e63b:SESSION_PROMPT.md`).
 
 ### Parked
 
-1. Dependabot #151 (glob): owner 2026-12-06, leave open, low risk. GitHub reported 2 open alerts
-   on `main` (1 high, 1 moderate) on 2026-12-08; not looked at.
+1. Dependabot #151 (glob), owner 2026-12-06: leave open. 2 open alerts on `main` not looked at.
 
 ### Blocked
 
-1. Discipline editor (`origin/claude/discipline-editor-on-main`) waits on Connor's
-   `prvAppendTowmkf_ProgramLevel3`. Not rechecked.
+1. Discipline editor waits on Connor's `prvAppendTowmkf_ProgramLevel3`. Not rechecked.
 
 ### Do Not Reopen Without New Decision
 
-1. Retrying a skipped integrity screen at the final close (owner confirmed, 2026-12-07).
-2. Connor's Word check of the HTML intake prompts: his to run (owner, 2026-12-06).
+1. Retrying a skipped integrity screen at the final close (owner, 2026-12-07).
+2. Connor's Word check of the HTML intake prompts (owner, 2026-12-06).
 3. Board lists tab keeps its own test mode (owner, 2026-12-06).
+4. F6 as decided 2026-12-08: the rationale is owed only for Recommended Invite; a Scored proposal
+   owes a recommendation (D86, on the #724 branch).
 
 ## Gotchas
 
@@ -102,19 +118,23 @@ Short session. The owner started the triage UI/UX work on the Workbench Initial 
   (without the type condition it 403s).
 - Interlock env for owner-run Production scripts: `DATAVERSE_ALLOW_PROD_READS=yes`; writes also need
   `DATAVERSE_PROD_WRITE_ACK="<purpose> <UTC date>"`.
-- Codex plugin path is **1.0.4** (`~/.claude/plugins/cache/openai-codex/codex/1.0.4/scripts/codex-companion.mjs review --wait --base main`); a Codex rescue delegation needs the "CODEX RESCUE HANDOFF"
+- Codex plugin path is **1.0.6** (`~/.claude/plugins/cache/openai-codex/codex/1.0.6/scripts/codex-companion.mjs`; `task --fresh --effort high "<brief>"` for a read-only review, `review --wait --base main` for a diff review); a Codex rescue delegation needs the "CODEX RESCUE HANDOFF"
   preface plus traced file:line evidence (a hook enforces it). Codex cannot commit.
 - Any `npm install` drops workflow's nested chokidar 5 / readdirp 5 from the lockfile (memory
   `project-ci-npm10-lockfile-parity`).
 - The git stash list is shared with other agents; use a temporary commit.
 - Hidden test requests: a new staff list must use `useShowTestRequests` + `TestRequestsToggle`.
+- Neon (Gemini 4 Neon in Antigravity, `agy`) reviews read-only only with the inline command allowlist and `--sandbox`, not `--mode plan`: `.claude-memory/reference-antigravity-neon-reviewer.md`.
+- The Preview of #724 reads Production but shows no `record-scoring` step there: `rationaleFieldReady()` is false on a Preview reading Production, so the status is `not-provisioned`.
 - Memory router routes working norms through `.claude-memory/reference-working-norms.md`.
 
 ## Concurrent Workstreams
 
 | Stream | Owning reference | Resume boundary |
 |---|---|---|
-| Workbench phase-list UI (Claude) | `docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md` | Plan approved 2026-12-08; build D first |
+| Workbench phase-list UI (Claude) | `docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md` | Part D built in PR #724 (unmerged, CI green); A+C and B not started; may be reshaped by the ask model |
+| J27 PD ask model (Claude) | `docs/plans/J27_PD_ASK_MODEL_2026-12-08.md` | Draft revision 3 on `main` (`b7f5c186d`); owner questions below; nothing built |
+| Triage "Good but not great" reason (Claude) | PR #725 | Unmerged, CI green; waits on the CSO's wording reply and the Dataverse option |
 | J27 triage (D83) | `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md` | Slice 2b live (#714–#720); late closes and drafts rehearsed on Production 2026-12-08; UI/UX next |
 | J27 submission report (Codex) | [December 8 analysis and presentation handoff](docs/plans/J27_SUBMISSION_ANALYSIS_HANDOFF_2026-12-08.md) | Complete. Resume edits in the saved 11-slide Spaces deck. |
 | Test Request Factory J27 clones (Claude) | `docs/TEST_REQUEST_FACTORY_FORM_RUNBOOK.md` | Live; readiness at the clone's current phase (#716) |
@@ -124,7 +144,7 @@ Short session. The owner started the triage UI/UX work on the Workbench Initial 
 | Find contact ownership / J27 pilot (Codex) | branch `codex/pre-j27-find-pdf-readiness` | Owner decision |
 | J27 self-service contact (Codex) | worktree `outputs/j27-staff-release` | Check with Codex first |
 
-Previous handoff: `git show 8c32eec06:SESSION_PROMPT.md`.
+Previous handoff: `git show b7f5c186d:SESSION_PROMPT.md`.
 
 ## Testing
 
