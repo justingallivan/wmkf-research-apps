@@ -162,10 +162,12 @@ export default function WorkbenchViewsNav({ activeKey, cycleCode, programId = ''
               {view.label}
               {/* The badge counts rows owing a staff step ("Next:"), so say so to
                   screen readers and on hover (owner, 2026-12-08, plan D.2). */}
-              {Number.isFinite(count) && count > 0 && (
+              {/* A personal badge (countLabels) shows a known zero, so a kept zero can be
+                  marked not current (ask model B12); no count at all shows nothing. */}
+              {Number.isFinite(count) && (count > 0 || (count === 0 && countLabels[view.key])) && (
                 <span
                   title={words}
-                  className={`inline-flex min-w-6 items-center justify-center rounded-full px-1.5 py-0.5 text-xs tabular-nums ${stale ? 'bg-gray-100 text-gray-500' : 'bg-amber-50 text-amber-900'}`}
+                  className={`inline-flex min-w-6 items-center justify-center rounded-full px-1.5 py-0.5 text-xs tabular-nums ${stale || count === 0 ? 'bg-gray-100 text-gray-500' : 'bg-amber-50 text-amber-900'}`}
                 >
                   <span aria-hidden="true">{count}</span><span className="sr-only">{`, ${words}`}</span>
                 </span>

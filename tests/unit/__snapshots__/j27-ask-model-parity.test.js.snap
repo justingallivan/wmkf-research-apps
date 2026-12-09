@@ -4447,7 +4447,7 @@ exports[`the app access read fails the list looks exactly as before: list view 1
     },
     {
       "askView": {
-        "attention": false,
+        "attention": true,
         "band": null,
         "chip": {
           "kind": "standing",
@@ -4774,7 +4774,7 @@ exports[`the app access read fails the list looks exactly as before: list view 1
     },
   ],
   "standingCounts": {
-    "needs-attention": 3,
+    "needs-attention": 4,
     "needs-step": 1,
     "no-recommendation": 3,
     "rationale-needed": 1,
@@ -11331,7 +11331,7 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
     },
     {
       "askView": {
-        "attention": false,
+        "attention": true,
         "band": null,
         "chip": {
           "kind": "band",
@@ -11373,7 +11373,7 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
     },
     {
       "askView": {
-        "attention": false,
+        "attention": true,
         "band": "Below: Too applied or translational",
         "chip": {
           "kind": "standing",
@@ -11501,7 +11501,7 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
     },
     {
       "askView": {
-        "attention": false,
+        "attention": true,
         "band": null,
         "chip": {
           "kind": "standing",
@@ -11782,7 +11782,7 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
     },
   ],
   "standingCounts": {
-    "needs-attention": 3,
+    "needs-attention": 6,
     "needs-step": 2,
     "no-recommendation": 3,
     "rationale-needed": 1,

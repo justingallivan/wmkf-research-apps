@@ -287,7 +287,13 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   }, [requestId, routeIsRecordId, loadCtx]);
 
   const refreshPhaseIStatus = () => {
-    if (routeStateRef.current.generation === routeGeneration) return loadCtx(routeRequestId);
+    if (routeStateRef.current.generation !== routeGeneration) return undefined;
+    // A save on this page makes the Overview's earlier memo reads stale: drop them so
+    // the reloaded server context decides the strip (Codex PR 2 review).
+    setJ27Facts((prev) => (prev.overview
+      ? { ...prev, overview: { ...prev.overview, rationale: undefined, review: undefined, visit: undefined } }
+      : prev));
+    return loadCtx(routeRequestId);
   };
 
   const selectTab = async (key, nextSection) => {

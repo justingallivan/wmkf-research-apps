@@ -504,3 +504,22 @@ follow-up with the review fixes.
 
 **Not yet seen in a browser.** A Preview reading Production shows recommend as blocked (field, impersonation and admission are off there). The amber, counted rows can be checked only on Production after merge.
 
+**Codex review, 2026-12-09, read-only, at `33f7a7610`.** Verdict: request changes (one
+blocker, six should-fix, one nit). Each finding was checked against the code.
+
+| Finding | Severity | Outcome |
+|---|---|---|
+| A closed request with no lead lost its drop reason: every `unassigned` obligation rendered as "No lead PD" | Blocker | Fixed: an unassigned obligation keeps its own name, "Record the drop reason (no lead PD)" |
+| "Needs attention" left out rows that show "Cannot tell" (an obligation, a capability or the waiting state) | Should-fix | Fixed: all three now count |
+| With no viewer, a saved "Needs a step" view said "(0)" and "Nothing … needs a step from you" | Should-fix | Fixed: the count is unavailable (`null`); the chip shows no count; the empty state says the steps cannot be worked out |
+| A known zero had no badge, so a kept zero could not be marked "not current" (B12) | Should-fix | Fixed: the personal badge shows a muted "0 need you"; no count still shows nothing |
+| The site-wide note could name the wrong actions (a rehearsal request's integrity block was folded into it) | Should-fix | Fixed: only site-wide reasons (field not ready, not admitted, no impersonation) are said once; the note reads "The steps below cannot be recorded on this site." |
+| The request strip kept an Overview memo read after a save on the page | Should-fix | Fixed for saves: `refreshPhaseIStatus` drops the Overview's memo facts before reloading the context. **Not fixed:** an integrity decision made in the Integrity tab does not refresh the strip until the page reloads (the tab has no save callback; it predates PR 2) |
+| The degraded note could sit above healthy Initial Assessment rows | Should-fix | Fixed: computed over the tab's own rows, and never over ask rows |
+| Two focus events before a render could start two reads | Nit | Fixed: an in-flight ref set at load entry, cleared by the current generation |
+
+**Provenance, corrected:** the list projects the server's `ask`; the request page derives
+`ask` in the browser (`deriveJ27PageStage`) after merging page facts, as section 4 says.
+The parity snapshots cover the list only; the strip is covered by
+`workbench-request-page-j27-strip.test.js`.
+

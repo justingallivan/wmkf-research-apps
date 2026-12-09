@@ -192,7 +192,11 @@ export const J27_ASK_HELP_FALLBACK = 'you cannot record it here';
 
 /** A site-level block: said once above the list when it applies to every row. */
 export const J27_ASK_BLOCKED_CLAUSE = 'cannot be recorded on this site';
-export const J27_ASK_BLOCKED_LIST_NOTE = 'Recommendations, rationales and drop reasons cannot be recorded on this site.';
+export const J27_ASK_BLOCKED_LIST_NOTE = 'The steps below cannot be recorded on this site.';
+/** "Needs a step" with no viewer facts: the steps cannot be counted for you. */
+export const J27_NEEDS_STEP_UNAVAILABLE = 'Your steps cannot be worked out right now. Reload to try again.';
+/** An obligation owed with no lead PD set (a closed row's drop reason). */
+export const J27_ASK_NO_LEAD_CLAUSE = 'no lead PD';
 export const J27_ASK_BEING_CLOSED_CLAUSE = 'being closed, try again shortly';
 /** A capability fact could not be read (rollout, integrity access): retryable, never a "no". */
 export const J27_ASK_CAPABILITY_UNKNOWN = 'cannot tell whether it can be recorded here';

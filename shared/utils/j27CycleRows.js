@@ -223,7 +223,9 @@ export function rowNotes(row, { suppressDegraded = false } = {}) {
  * sandbox Preview, 2026-11-09).
  */
 export function degradedEverywhere(rows) {
-  const staged = (Array.isArray(rows) ? rows : []).filter((row) => stageOf(row) && !isClosedRow(row) && !askOf(row));
+  const staged = (Array.isArray(rows) ? rows : []).filter((row) => stageOf(row) && !isClosedRow(row));
+  // An ask row says what it cannot tell on its own line, so the note never covers it.
+  if (staged.some((row) => askOf(row))) return false;
   return staged.length > 1 && staged.every((row) => stageOf(row).basis === 'degraded');
 }
 
@@ -272,6 +274,8 @@ export function standingCounts(rows, viewer = null) {
     if (view?.counted) counts['needs-step'] += 1;
     if (view?.attention) counts['needs-attention'] += 1;
   }
+  // With no viewer, nothing can be counted for you: unavailable, not zero.
+  if (!viewer) counts['needs-step'] = null;
   return counts;
 }
 

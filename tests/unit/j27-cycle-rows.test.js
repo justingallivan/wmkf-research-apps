@@ -145,7 +145,7 @@ describe('the four January samples (build plan finding 1)', () => {
     expect(standingKey(r)).toBeNull();
     expect(rowChip(r)).toMatchObject({ kind: 'phase', key: 'initial-assessment' });
     expect(r.j27.taskKeys).not.toContain('record-scoring');
-    expect(standingCounts([r])).toEqual({ 'needs-step': 0, 'needs-attention': 0, 'no-recommendation': 0, 'save-for-now': 0, triage: 0, scored: 0, recommended: 0, 'rationale-needed': 0 });
+    expect(standingCounts([r])).toEqual({ 'needs-step': null, 'needs-attention': 0, 'no-recommendation': 0, 'save-for-now': 0, triage: 0, scored: 0, recommended: 0, 'rationale-needed': 0 });
   });
   test('an older payload without triageRecommendation has no standing', () => {
     const r = notScored();
@@ -419,9 +419,9 @@ describe('notes, search, tabs and counts', () => {
     expect(rowsForTab(rows, 'requests')).toHaveLength(5);
     expect(rowsForTab(rows, 'initial-assessment')).toHaveLength(4);
     expect(rowsForTab(rows, 'peer-review')).toHaveLength(1);
-    expect(standingCounts(rows)).toEqual({ 'needs-step': 0, 'needs-attention': 0, 'no-recommendation': 1, 'save-for-now': 0, triage: 0, scored: 1, recommended: 1, 'rationale-needed': 0 });
+    expect(standingCounts(rows)).toEqual({ 'needs-step': null, 'needs-attention': 0, 'no-recommendation': 1, 'save-for-now': 0, triage: 0, scored: 1, recommended: 1, 'rationale-needed': 0 });
     expect(standingCounts([...rows, leadRecommends('save'), leadRecommends('triage'), leadRecommends('triage')]))
-      .toEqual({ 'needs-step': 0, 'needs-attention': 0, 'no-recommendation': 1, 'save-for-now': 1, triage: 2, scored: 1, recommended: 1, 'rationale-needed': 0 });
+      .toEqual({ 'needs-step': null, 'needs-attention': 0, 'no-recommendation': 1, 'save-for-now': 1, triage: 2, scored: 1, recommended: 1, 'rationale-needed': 0 });
   });
   test('a tab count is the number of rows of that phase with a Next line', () => {
     const rows = [notScored(), scored(), recommended(), invited(), row({ phaseIStatus: SCORING_STATUS.no })];

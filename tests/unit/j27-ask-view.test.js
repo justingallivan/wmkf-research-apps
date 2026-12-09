@@ -9,7 +9,7 @@ import { deriveJ27Stage } from '../../lib/services/workbench/j27-read-model';
 import { deriveJ27Obligations } from '../../lib/services/workbench/j27-obligations';
 import { j27AskRowView, needYouCount, shortDate } from '../../shared/utils/j27AskView';
 import {
-  isClosedRow, isHiddenClosedRow, matchesPhaseFilters, matchesShowing, standingCounts, tabCounts, earlierTaskKeys, rowLine,
+  degradedEverywhere, isClosedRow, isHiddenClosedRow, matchesPhaseFilters, matchesShowing, standingCounts, tabCounts, earlierTaskKeys, rowLine,
 } from '../../shared/utils/j27CycleRows';
 import { needYouLabel } from '../../shared/config/j27Labels';
 
@@ -237,5 +237,40 @@ describe('B5: the Chairs’ recommendation is not a PD step', () => {
     const later = { j27: { phase: 'peer-review', outcome: 'none', basis: 'full', taskKeys: ['record-chairs-recommendation', 'identify-reviewers'], blockerKeys: [], primaryTask: 'record-chairs-recommendation' } };
     expect(earlierTaskKeys(later)).toEqual([]);
     expect(rowLine(later)).toMatchObject({ kind: 'next', key: 'identify-reviewers' });
+  });
+});
+
+describe('Codex PR 2 review fixes', () => {
+  test('a Not Scored request with no lead names the drop reason it still owes', () => {
+    const v = view(row({ phaseI: 100000005, lead: false }));
+    const texts = [v.headline?.text, ...v.tags.map((t) => t.text)];
+    expect(texts).toContain('Record the drop reason (no lead PD)');
+    expect(v.attention).toBe(true);
+    expect(v.counted).toBe(false);
+  });
+  test('"Needs attention" includes every row that shows "Cannot tell"', () => {
+    // A known obligation beside an unreadable integrity screening.
+    expect(view(row({ phaseI: 707510005, rationale: { status: 'absent' }, integrity: { status: 'unavailable' } })).attention).toBe(true);
+    // An unreadable admission (capability cannot tell).
+    expect(view(row({ admission: { status: 'present', value: 'cannot-tell' } })).attention).toBe(true);
+    // A plain recommendation owed is not attention.
+    expect(view(row()).attention).toBe(false);
+  });
+  test('only a site-wide block is said once; a rehearsal request keeps its clause', () => {
+    const rehearsal = row({ phaseI: 707510005, rationale: { status: 'present' }, integrity: { status: 'present', latest: { flagged: true, reviewed: false, provenance: 'automated' } }, integrityRehearsal: { status: 'present', value: true } });
+    const v = view(rehearsal, ME, { siteBlockSaidOnce: true });
+    expect(v.siteBlocked).toBe(false);
+    const integrityTexts = [v.headline?.text, ...v.tags.map((t) => t.text)].filter((t) => /integrity/i.test(t || ''));
+    expect(integrityTexts).toHaveLength(1);
+    expect(integrityTexts[0]).toMatch(/cannot be recorded on this site/);
+  });
+  test('with no viewer, "Needs a step" is unavailable, not zero', () => {
+    expect(standingCounts([row()], null)['needs-step']).toBeNull();
+    expect(standingCounts([row()], ME)['needs-step']).toBe(1);
+  });
+  test('the degraded note never covers healthy ask rows listed beside degraded rows', () => {
+    const degraded = (id) => ({ requestId: id, j27: { phase: 'peer-review', basis: 'degraded', outcome: null, taskKeys: [], blockerKeys: [] } });
+    expect(degradedEverywhere([degraded('d1'), degraded('d2')])).toBe(true);
+    expect(degradedEverywhere([degraded('d1'), degraded('d2'), row()])).toBe(false);
   });
 });

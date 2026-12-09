@@ -96,7 +96,7 @@ test('a Not Scored request owing its drop reason stays listed; closed hidden cou
 
 test('a site-level block is said once above the list, not on every row', () => {
   render(<List rowsState={state([row({}), row({})], { ...ME, rationaleFieldReady: false })} />);
-  expect(screen.getByText('Recommendations, rationales and drop reasons cannot be recorded on this site.')).toBeInTheDocument();
+  expect(screen.getByText('The steps below cannot be recorded on this site.')).toBeInTheDocument();
   expect(screen.getAllByText('Recommend Save or Triage')).toHaveLength(2);
   expect(screen.queryByText(/\(cannot be recorded on this site\)/)).toBeNull();
 });
@@ -109,4 +109,23 @@ test('the Initial Assessment badge says "need you", and is muted and "not curren
   rerender(<WorkbenchViewsNav activeKey="requests" cycleCode="J27" layout="j27" counts={{ 'initial-assessment': 3 }} countLabels={{ 'initial-assessment': needYouLabel }} stale />);
   const badge = within(nav).getByTitle('3 need you (not current)');
   expect(badge.className).toContain('text-gray-500');
+});
+
+test('a known zero shows on the personal badge (muted) and can be marked not current; no count shows nothing', () => {
+  const { rerender } = render(<WorkbenchViewsNav activeKey="requests" cycleCode="J27" layout="j27" counts={{ 'initial-assessment': 0, 'peer-review': 0 }} countLabels={{ 'initial-assessment': needYouLabel }} />);
+  const nav = screen.getByRole('navigation', { name: 'Workbench views' });
+  expect(within(nav).getByTitle('0 need you').className).toContain('text-gray-500');
+  expect(within(nav).queryByTitle(/need a staff step/)).toBeNull();
+  rerender(<WorkbenchViewsNav activeKey="requests" cycleCode="J27" layout="j27" counts={{ 'initial-assessment': 0 }} countLabels={{ 'initial-assessment': needYouLabel }} stale />);
+  expect(within(nav).getByTitle('0 need you (not current)')).toBeInTheDocument();
+  rerender(<WorkbenchViewsNav activeKey="requests" cycleCode="J27" layout="j27" counts={{ 'initial-assessment': null }} countLabels={{ 'initial-assessment': needYouLabel }} />);
+  expect(within(nav).queryByTitle(/need you/)).toBeNull();
+});
+
+test('a saved "Needs a step" view with no viewer says the steps cannot be worked out, not zero', () => {
+  render(<List rowsState={state([row({})], null)} standing="needs-step" />);
+  const standing = within(screen.getByRole('group', { name: 'Standing' }));
+  expect(standing.getByRole('button', { name: 'Needs a step' })).toHaveAttribute('aria-pressed', 'true');
+  expect(standing.queryByRole('button', { name: /Needs a step \(/ })).toBeNull();
+  expect(screen.getByText('Your steps cannot be worked out right now. Reload to try again.')).toBeInTheDocument();
 });

@@ -15,7 +15,8 @@
 import { projectJ27Obligation } from '../../lib/services/workbench/j27-obligations';
 import { TRIAGE_REASONS } from '../config/triageReasons';
 import {
-  J27_ASK_BEING_CLOSED_CLAUSE, J27_ASK_BLOCKED_CLAUSE, J27_ASK_CAPABILITY_UNKNOWN, J27_ASK_CAPABILITY_UNKNOWN_SENTENCE, J27_ASK_CANNOT_TELL_LABEL, J27_ASK_HELP_FALLBACK, J27_ASK_HELP_LABEL,
+  J27_ASK_BEING_CLOSED_CLAUSE, J27_ASK_BLOCKED_CLAUSE, J27_ASK_CAPABILITY_UNKNOWN, J27_ASK_CAPABILITY_UNKNOWN_SENTENCE,
+  J27_ASK_NO_LEAD_CLAUSE, J27_ASK_CANNOT_TELL_LABEL, J27_ASK_HELP_FALLBACK, J27_ASK_HELP_LABEL,
   J27_ASK_OTHER_LABEL, J27_ASK_OTHER_SENTENCE, J27_ASK_OWN_LABEL, J27_ASK_OWN_SENTENCE, J27_ASK_STANDING_LABEL,
   J27_ASK_WAITING_LABEL, J27_BAND_LABEL, J27_BAND_UNKNOWN_LABEL, J27_OUTCOME_LABEL, J27_RECOMMENDATION_LABEL,
 } from '../config/j27Labels';
@@ -73,6 +74,10 @@ export function projectAsk(ask, { viewer, viewerIsLead }) {
 }
 
 const live = (p) => !p.obligation.gate && !p.obligation.cannotTell;
+// Blocks that hold for this whole site, not one request: the only ones said once
+// above the list (a rehearsal request or a close in progress stay on their row).
+const SITE_WIDE_REASONS = new Set(['field-not-ready', 'not-admitted', 'no-impersonation']);
+const siteWide = (capability) => SITE_WIDE_REASONS.has(capability?.reason);
 const MINE = ['owedByMe', 'owedByMeNeedsHelp'];
 
 function helpText(capability) {
@@ -92,8 +97,15 @@ export function obligationText(projected, { leadName, siteBlockSaidOnce = false 
   const own = J27_ASK_OWN_LABEL[key] || key;
   const other = `${name}: ${J27_ASK_OTHER_LABEL[key] || key}`;
   const otherSentence = `Waiting on ${name} (lead PD) to ${J27_ASK_OTHER_SENTENCE[key] || key}`;
-  if (key === 'assign-lead' || projection === 'unassigned') {
+  if (key === 'assign-lead') {
     return { tone: 'muted', text: J27_ASK_OWN_LABEL['assign-lead'], sentence: J27_ASK_OWN_SENTENCE['assign-lead'] };
+  }
+  if (projection === 'unassigned') {
+    // Owed with no lead PD (a closed row's drop reason): keep the step's own name.
+    return {
+      tone: 'muted', text: `${own} (${J27_ASK_NO_LEAD_CLAUSE})`,
+      sentence: `${J27_ASK_OWN_SENTENCE[key] || own}. ${J27_ASK_OWN_SENTENCE['assign-lead']}`,
+    };
   }
   if (projection === 'owedByMe') return { tone: 'mine', text: own, sentence: J27_ASK_OWN_SENTENCE[key] || own };
   if (projection === 'owedByMeNeedsHelp' && capability?.cannotTell) {
@@ -113,7 +125,7 @@ export function obligationText(projected, { leadName, siteBlockSaidOnce = false 
     const text = mine ? own : other;
     return {
       tone: 'muted',
-      text: siteBlockSaidOnce && clause === J27_ASK_BLOCKED_CLAUSE ? text : `${text} (${clause})`,
+      text: siteBlockSaidOnce && siteWide(capability) ? text : `${text} (${clause})`,
       sentence: `${mine ? (J27_ASK_OWN_SENTENCE[key] || own) : otherSentence}. It ${clause}.`,
     };
   }
@@ -244,12 +256,14 @@ export function j27AskRowView(row, viewer, { siteBlockSaidOnce = false } = {}) {
     // B9/B10: counts in the personal badge and lists under "Needs a step".
     counted: projected.some((p) => p.counted),
     // B11: no lead PD, a drop reason owed (or unreadable), anything that cannot be told.
+    // Also any obligation, capability or waiting state the row shows as "Cannot tell".
     attention: keys.has('assign-lead') || keys.has('record-drop-reason') || ask.group === 'cannot-tell'
-      || ask.standing.key === 'not-recognised',
+      || ask.standing.key === 'not-recognised' || ask.waiting === 'cannot-tell'
+      || projected.some((p) => p.obligation.cannotTell || p.capability?.cannotTell),
     // B14/B15: hidden with "closed hidden" only when closed with nothing open.
     closedHidden: ask.standing.closed === true && ask.group === 'closed',
     // The site cannot record this row's headline (said once above the list when every row agrees).
-    siteBlocked: headlineProjected?.projection === 'blockedHere' && headlineProjected.capability?.reason !== 'being-closed',
+    siteBlocked: headlineProjected?.projection === 'blockedHere' && siteWide(headlineProjected.capability),
   };
 }
 

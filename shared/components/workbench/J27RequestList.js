@@ -19,6 +19,7 @@ import ReviewerStatusIndicator from './ReviewerStatusIndicator';
 import { isTestRequestRow } from '../../utils/useShowTestRequests';
 import {
   J27_ASK_BLOCKED_LIST_NOTE, J27_ASK_FILTER_LABEL, J27_DEGRADED_LIST_NOTE, J27_PHASE_LABEL, J27_STANDING_LABEL,
+  J27_NEEDS_STEP_UNAVAILABLE,
 } from '../../config/j27Labels';
 import {
   J27_ASK_FILTER_KEYS, J27_SHOWING_KEYS, J27_SHOWING_LABEL, J27_STANDING_KEYS, degradedEverywhere, isHiddenClosedRow, matchesPhaseFilters,
@@ -249,7 +250,8 @@ export default function J27RequestList({
   const phaseRows = rowsForTab(rows, tab);
   const testCount = phaseRows.filter(isTestRequestRow).length;
   const tabRows = showTestRequests ? phaseRows : phaseRows.filter((row) => !isTestRequestRow(row));
-  const allDegraded = degradedEverywhere(showTestRequests ? rows : rows.filter((row) => !isTestRequestRow(row)));
+  // Over this tab's rows only, so a note never describes rows another tab lists (Codex PR 2 review).
+  const allDegraded = degradedEverywhere(tabRows);
   // B14/B15: one "listed by default" rule; a closed row that still owes a drop reason stays listed.
   const closedCount = tabRows.filter(isHiddenClosedRow).length;
   const query = allRequests ? searchInput : '';
@@ -335,7 +337,8 @@ export default function J27RequestList({
                 const count = key ? byStanding[key] : null;
                 const selected = standingFilter === key;
                 // Phase-list plan part A: a chip with nothing to list is hidden, unless selected.
-                if (key && count === 0 && !selected) return null;
+                // A count that cannot be computed (no viewer) is hidden the same way, never shown as 0.
+                if (key && (count === 0 || count === null) && !selected) return null;
                 return (
                   <button
                     key={key || 'all'}
@@ -347,7 +350,7 @@ export default function J27RequestList({
                       selected ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
                     }`}
                   >
-                    {key ? `${J27_ASK_FILTER_LABEL[key] || J27_STANDING_LABEL[key]} (${count})` : 'All'}
+                    {key ? `${J27_ASK_FILTER_LABEL[key] || J27_STANDING_LABEL[key]}${count === null ? '' : ` (${count})`}` : 'All'}
                   </button>
                 );
               })}
@@ -393,7 +396,9 @@ export default function J27RequestList({
                   : `No requests ended as ${J27_SHOWING_LABEL[showing]}.`)
                 : standingFilter
                   ? (standingFilter === 'needs-step'
-                    ? `Nothing in ${J27_PHASE_LABEL[tab]} needs a step from you.`
+                    ? (byStanding?.['needs-step'] === null
+                      ? J27_NEEDS_STEP_UNAVAILABLE
+                      : `Nothing in ${J27_PHASE_LABEL[tab]} needs a step from you.`)
                     : standingFilter === 'needs-attention'
                     ? `No requests in ${J27_PHASE_LABEL[tab]} need attention.`
                     : standingFilter === 'rationale-needed'
