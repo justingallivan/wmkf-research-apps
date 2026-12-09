@@ -3,7 +3,7 @@ title: J27 PD ask model — build plan
 domain: workbench
 kind: plan
 status: approved
-summary: "Draft build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review; approved by the owner 2026-12-09 (alignment log D88). Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together, between two triage meetings. Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Approved. PR 1 built 2026-12-09 on branch claude/j27-ask-model-pr1 (draft PR, not merged; Tier 2 checks pending, section 9); PR 2 not started."
+summary: "Draft build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review; approved by the owner 2026-12-09 (alignment log D88). Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together, between two triage meetings. Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Approved. PR 1 built 2026-12-09 on branch claude/j27-ask-model-pr1 (draft PR, not merged; Preview check done, owner's go pending, section 9); PR 2 not started."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -419,11 +419,34 @@ what PR 1 adds, not for the response as a whole.
 | The hook keeps `viewer` with its rows and tolerates it missing | `useJ27CycleRows.js` | `j27-ask-model-viewer.test.js` hook block |
 | Capability mirrors each server guard, negatives included | `j27Capability` | `j27-obligations.test.js` capability block |
 
-**Tier 2 before merge (open).** A Preview check that inspects the responses, not only the
-screens: the resolve body's `j27.input.dropReason`, `band` and `integrityJob` read
-`present`; a dashboard row's `ask.band` is not `unknown` on an unscored row; no
-`[j27-read-model] … read failed` line in the logs. Load once as a non-superuser, because a
-superuser skips the grant read. Unverified against real Dataverse until then: the
-`wmkf_declinereason` batch select and the grant lookup under the route's DAL context. Also
-open: the last good Production deployment (from Vercel), the data mode, and the owner's go.
+**Tier 2 Preview check (done 2026-12-09, owner signed in).** Deployment
+`dpl_HcBj5FFJ7BZiWS4aPrE2jr9GyZpb`, a redeploy of commit `f6207922d`. Data mode: Production
+Dataverse, read-only, through `DATAVERSE_ALLOW_PROD_READS=yes` scoped to Preview and this
+branch (the interlock still refuses writes). Served on the stable alias per
+`docs/AUTHENTICATION_SETUP.md` Step 2.4. Afterwards the alias went back to
+`dpl_8C5J3QpUy5uaPA1VLPAk12FprrRX` (verified) and the branch variable was removed (verified).
+
+- **New reads, J27 Research list, 520 rows (about 5.7 s), all present:**
+  - 515 rows carry `ask`; the other 5 are past Initial Assessment.
+  - Band known on every row (506 Above, 1 Bubble, 1 Below, 7 not placed); none `unknown`.
+  - The 5 closed rows read their drop reason, so the `wmkf_declinereason` batch select works.
+  - `ask.recommendation` agrees with `triageRecommendation` on all 515.
+  - `viewer` present, with no ids.
+- **Request page, four requests (unscored, Scored, Recommended Invite, Not Scored):**
+  - All seven new input keys present.
+  - `viewer` returned, about 0.6–0.9 s each.
+- **Logs:** no `read failed` lines, interlock denials or errors.
+- **Not covered:**
+  - The non-superuser grant lookup. Only a superuser loaded the pages, and a superuser skips that lookup.
+  - The rendered layout, compared by eye.
+- **Production and the Preview, same list, compared by field:** every existing field matched except three differences, each from an environment setting set only on Production:
+  - test-request isolation: Production flags 18 test requests and its rollup counts 502;
+  - the later-phase settings: Production places one request in Deliberations;
+  - the rationale-field readiness: Production adds `record-scoring` and `record-rationale` tasks.
+
+  So this check cannot reproduce Production's screens exactly. The parity tests cover the wave on and off.
+- **Planned after merge:** compare the same per-field fingerprints of Production's list before and after the deploy (same site, same settings).
+
+**Still open before merge:** the last good Production deployment, recorded just before
+merge (`wmkfresearchapps-fdwqylzn1` on 2026-12-09), and the owner's go.
 
