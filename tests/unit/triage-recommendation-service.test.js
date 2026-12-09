@@ -10,7 +10,9 @@ import {
 } from '../../lib/services/workbench/triage-recommendation-service';
 import { OTHER_TRIAGE_REASON } from '../../shared/config/triageReasons';
 import { DATAVERSE_RECORD_NOT_FOUND_CODE } from '../../lib/dataverse/core/errors';
-import { TRIAGE_RECOMMENDATION_REASONS } from '../../shared/config/triageRecommendationReasons';
+import { TRIAGE_RECOMMENDATION_REASONS, offeredTriageRecommendationReasons } from '../../shared/config/triageRecommendationReasons';
+import { GOOD_NOT_GREAT_TRIAGE_REASON } from '../../shared/config/triageReasons';
+import { liveTriageReasonValues } from '../../lib/services/workbench/not-scored-reason-service';
 
 let mockActiveClients = 0;
 let mockHttpClientCounts = [];
@@ -42,6 +44,8 @@ jest.mock('@vercel/postgres', () => {
   } } };
 });
 jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ getById: mockHttp() }));
+// Reset to undefined each test: no live-only reason is offered unless a test says so.
+jest.mock('../../lib/services/workbench/not-scored-reason-service', () => ({ liveTriageReasonValues: jest.fn() }));
 jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({
   linkedCycleCode: (row) => row?.cycleCode,
   linkedCycleExpand: () => 'cycle',
@@ -230,16 +234,29 @@ describe('saveTriageRecommendation', () => {
     expect(sql).not.toHaveBeenCalled();
   });
 
-  test('the reasons offered are the five recommendation reasons, ending with Other', () => {
-    expect(TRIAGE_RECOMMENDATION_REASONS).toHaveLength(5);
+  test('the reasons offered are the five recommendation reasons, ending with Other, until Good but not great is live', () => {
+    expect(offeredTriageRecommendationReasons(new Set())).toHaveLength(5);
+    expect(offeredTriageRecommendationReasons(undefined)).toHaveLength(5);
     expect(TRIAGE_RECOMMENDATION_REASONS.at(-1).value).toBe(OTHER_TRIAGE_REASON);
+    const live = offeredTriageRecommendationReasons(new Set([GOOD_NOT_GREAT_TRIAGE_REASON]));
+    expect(live.map((option) => option.label)).toEqual([
+      'Too applied or translational', 'Limited impact or incremental', 'Unclear basic science question', 'Feasibility', 'Good but not great', 'Other',
+    ]);
+  });
+  test('Good but not great is refused until Dataverse has it, then saved without an explanation', async () => {
+    const save = () => saveTriageRecommendation({ requestId, actor: lead.toLowerCase(), recommendation: 'triage', reason: GOOD_NOT_GREAT_TRIAGE_REASON, beforeWrite });
+    await expect(save()).rejects.toMatchObject({ httpStatus: 400 });
+    expect(beforeWrite).not.toHaveBeenCalled();
+    liveTriageReasonValues.mockResolvedValue(new Set([GOOD_NOT_GREAT_TRIAGE_REASON]));
+    await expect(save()).resolves.toBeTruthy();
+    expect(beforeWrite).toHaveBeenCalled();
   });
 });
 
 describe('getTriageRecommendation', () => {
   test('the lead PD can recommend and reads the lead row', async () => {
     const result = await getTriageRecommendation({ requestId, actor: lead.toLowerCase() });
-    expect(result).toMatchObject({ hasLeadPd: true, canRecommend: true, notesMaxLength: 2000, reasons: TRIAGE_RECOMMENDATION_REASONS });
+    expect(result).toMatchObject({ hasLeadPd: true, canRecommend: true, notesMaxLength: 2000, reasons: offeredTriageRecommendationReasons(new Set()) });
     expect(result.recommendation).toMatchObject({ recommendation: 'save' });
     expect(bound(sql.mock.calls[0])).toEqual([HOST, requestId, lead.toLowerCase()]);
   });
