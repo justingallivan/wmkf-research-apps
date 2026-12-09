@@ -3,7 +3,7 @@ title: J27 PD ask model — build plan
 domain: workbench
 kind: plan
 status: approved
-summary: "Draft build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review; approved by the owner 2026-12-09 (alignment log D88). Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together, between two triage meetings. Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Approved. PR 1 built 2026-12-09 on branch claude/j27-ask-model-pr1 (draft PR, not merged; Preview check done, owner's go pending, section 9); PR 2 not started."
+summary: "Draft build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review; approved by the owner 2026-12-09 (alignment log D88). Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together, between two triage meetings. Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Approved. PR 1 built 2026-12-09 on branch claude/j27-ask-model-pr1 (merged 2026-12-09 as 180ccb1fe, PR #728; post-merge Production check passed, section 9); PR 2 not started."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -447,6 +447,17 @@ branch (the interlock still refuses writes). Served on the stable alias per
   So this check cannot reproduce Production's screens exactly. The parity tests cover the wave on and off.
 - **Planned after merge:** compare the same per-field fingerprints of Production's list before and after the deploy (same site, same settings).
 
-**Still open before merge:** the last good Production deployment, recorded just before
-merge (`wmkfresearchapps-fdwqylzn1` on 2026-12-09), and the owner's go.
+**Merged 2026-12-09** as `180ccb1fe` (PR #728), with the owner's go. Last good Production
+deployment before merge: `wmkfresearchapps-fdwqylzn1`; the merge deployed as
+`wmkfresearchapps-7wctjr62u`.
+
+**Post-merge check on Production (same site, same settings).** Per-field fingerprints of the
+J27 Research list, taken just before merge, were compared after the deploy:
+- **New request:** one request (`1003974`, Initial Assessment, not a test) had been added in between; it was set aside.
+- **The other 520 rows:** every field matched except `triageRecommendation`, `taskKeys` and `primaryTask`. Counts trace those to one row whose lead PD recorded a Triage recommendation in between: recommendations went from 6 to 7, and `record-scoring` from 508 to 507. Dropping that task is today's rule, so this is a data change.
+- **Four request pages:** stage, tasks, blockers, primary task and recorded facts are unchanged.
+- **New fields:** present, and the viewer reads Production's settings (rationale field ready, saves in the PD's name on).
+- **Logs:** no read failures or errors.
+
+PR 1 changed nothing visible. Still not run on real data: a non-superuser's grant lookup.
 
