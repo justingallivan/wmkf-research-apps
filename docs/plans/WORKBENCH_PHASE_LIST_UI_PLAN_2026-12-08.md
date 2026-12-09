@@ -2,8 +2,8 @@
 title: Workbench phase-tab list UI plan (density, colour, type)
 domain: workbench
 kind: plan
-status: built-in-branch
-summary: "Approved refinement plan for the Workbench phase-tab request list (Initial Assessment first): cut the control band, use status colour, collapse text to four roles, and fix the scope-count and tab-badge mismatches. Owner decisions 2026-12-08 (section 4): build D first, then A and C, then B; part D built on branch `claude/phase-list-counts`, not merged."
+status: active
+summary: "Approved refinement plan for the Workbench phase-tab request list (Initial Assessment first): cut the control band, use status colour, collapse text to four roles, and fix the scope-count and tab-badge mismatches. Owner decisions 2026-12-08 (section 4): build D first, then A and C, then B; part D merged to main 2026-12-09 (PR #724); A, B and C not started."
 canonical: false
 cataloged: 2026-12-08
 last_verified: 2026-12-08
@@ -15,8 +15,9 @@ related:
 
 # Workbench phase-tab list UI plan
 
-Status: approved 2026-12-08 (decisions in section 4). Part D built on branch
-`claude/phase-list-counts` (section 7), not merged; A, B and C not started. This refines the list within the current design system (DESIGN.md); it
+Status: approved 2026-12-08 (decisions in section 4). Part D merged to main
+2026-12-09 (PR #724, section 7); A, B and C not started. The J27 PD ask model
+(`J27_PD_ASK_MODEL_2026-12-08.md`) will later rebuild part D's internals; #724 is the interim fix (owner, 2026-12-09). This refines the list within the current design system (DESIGN.md); it
 is not a new look. It is a runtime UI change, so build it on a branch (Tier 1+ per
 `docs/CAMPAIGN_RELEASE_AND_DATAVERSE_TEST_STRATEGY.md`). The page needs a login, so the owner checks
 it locally or on a Preview deploy.
@@ -131,8 +132,8 @@ Four roles, used everywhere on the list:
      rationale owes one", then "Scored + Save without a rationale owes one". Both asked PDs for
      rationales on proposals likely to drop (see commit `48ea25677`, which narrowed the task per
      D83 (18b)).
-   - Related owner proposal, waiting on the CSO: a "Good but not great" triage reason with no
-     explanation, so a meeting of about 75 proposals does not need typed reasons (built separately).
+   - Related owner proposal, waiting on the CSO: a "Solid not spectacular" triage reason with no
+     explanation (owner wording 2026-12-09, first proposed as "Good but not great"; PR #725), so a meeting of about 75 proposals does not need typed reasons (built separately).
 
 ## 4. Open owner decisions
 
@@ -171,17 +172,20 @@ always follows the tab; "All in program (M)" carries a count only while it is se
 - Run every `npm run` step in `.github/workflows/test.yml` before the PR.
 - Re-run `/impeccable critique` on `J27RequestList.js` afterwards to compare against 24/40.
 
-## 7. Part D as built (branch `claude/phase-list-counts`)
+## 7. Part D as built (PR #724, merged 2026-12-09)
 
 - **F1:** `J27RequestList.js` counts the scope from the tab's rows (test filter applied; closed rows
   only with Show closed) and passes `allCount` to `ScopeSegment.js`. All requests keeps the shell's
   cycle-wide count. No count shows on a phase tab before its rows load.
 - **F2:** the tab badge has a tooltip and screen-reader text ("3 need a staff step"). The
-  "Needs a step" filter is not built; proposed for part A (owner to confirm).
+  "Needs a step" filter is not built. Owner, 2026-12-09: build it in part A, matched to the ask
+  model's personal badge (only what the viewer can act on here).
 - **F6:** `j27-read-model.js` raises `record-scoring` for a Scored request still in Initial
   Assessment with no lead PD recommendation (after a successful read, and only where the editor can
   show). A Scored row with nothing owed shows the grey wait line `triage-meeting-pending`
-  (`j27Labels.js`) instead of the idle line. `record-rationale` is unchanged.
+  (`j27Labels.js`) instead of the idle line. `record-rationale` is unchanged. When the
+  recommendation read fails (`triageRecommendation` is `unknown`), a Scored row shows no line,
+  because nothing backs "nothing owed" (added 2026-12-09 before merge).
 - The scope count ignores Show closed while a standing chip is selected, as the list does.
 - Verified: `npm run test:ci`, `npm run build`, every check step in `.github/workflows/test.yml`.
   `npm run lint` is red locally only from the untracked `outputs/j27-staff-release` worktree;

@@ -3,10 +3,10 @@ title: J27 Workbench ask model (standing, obligations, viewer projection)
 domain: workbench
 kind: plan
 status: draft
-summary: "Draft product model, revision 3 after two rounds of adversarial review; not built and not approved. Each J27 Research request is described in three layers by one pure function used by the list and the request page: a standing read from the authoritative stores, a set of owned obligations that clear from live state, and a viewer projection. One headline per row, other open obligations named, badge counts what the viewer can act on. Initial Assessment in full; Peer Review as action contracts; later phases sketched. For owner review."
+summary: "Draft product model, revision 3 after two rounds of adversarial review; not built and not approved. Each J27 Research request is described in three layers by one pure function used by the list and the request page: a standing read from the authoritative stores, a set of owned obligations that clear from live state, and a viewer projection. One headline per row, other open obligations named, badge counts what the viewer can act on. Initial Assessment in full; Peer Review as action contracts; later phases sketched. Owner answered questions 1-6 on 2026-12-09 (alignment log D87); questions 7-10 wait for the build."
 canonical: false
 cataloged: 2026-12-08
-last_verified: 2026-12-08
+last_verified: 2026-12-09
 owner: product-engineering
 related:
   - docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md
@@ -37,16 +37,16 @@ shows the meeting band. A Scored proposal owes a recommendation, not a rationale
 integrity hold stays visible. A site that cannot record something says so; it no longer
 hides the work. A closed proposal with no drop reason stays on the list.
 
-**Open questions, in priority order** (detail in section 7):
+**Owner answers, 2026-12-09** (alignment log D87; detail in section 7):
 
-1. Does a recommendation carry across meetings? *Recommend: yes, shown with its date.*
-2. Badge counts only what I can act on here? *Recommend: yes.*
-3. Who owns "record the drop reason" and "start the integrity screen"? *Recommend: lead PD.*
-4. Integrity disposition owed only on flagged screens? *Recommend: yes, as today.*
-5. Confirm the six closed statuses. *Recommend: yes; anything else shows as "cannot tell".*
-6. Should a Deliberations row before its presentation name open work (reverses D65)? *Yes.*
-7. The rest (integrity hold blocking invitations, follow-up, reassignment, summary owner,
-   not-ready reconciliation, superseding the UI plan item) can wait for the build.
+1. A recommendation carries across meetings, shown with its date. **Yes.**
+2. The badge counts only what I can act on here. **Yes.**
+3. The lead PD owns "record the drop reason" and "start the integrity screen". **Yes.**
+4. An integrity disposition is owed only on flagged screens, as today. **Yes.**
+5. The six closed statuses are confirmed; anything else shows as "cannot tell". **Yes.**
+6. A Deliberations row before its presentation names open work, reversing D65. **Yes.**
+7. The rest (integrity hold blocking invitations, follow-up, summary owner, not-ready
+   reconciliation) waits for the build. PR #724 merged as the interim fix (2026-12-09).
 
 ---
 
@@ -54,8 +54,9 @@ Status: draft, revision 3 (2026-12-08). Nothing here is built. Everything is a p
 unless it carries a `[VERIFIED via file:line]` label, which describes source on `main` as read
 on 2026-12-08 (source only: no database, Dataverse or deployment was probed).
 `[ASSUMED]` marks a claim that was not checked.
-PR #724 and PR #725 are unmerged and are cited only as proposals. D86 exists only on the
-PR #724 branch.
+Update 2026-12-09: PR #724 merged to `main` as an interim fix, so D86 and the
+phase-list plan's corrected Scored rule are on `main`; PR #725 is unmerged. Source citations
+below were not re-read after that merge.
 
 Read coverage. These cited sources were read in part only, by the drafting subagent:
 
@@ -85,7 +86,7 @@ not the rationale. That is how the three Scored rules of 2026-12-08 fall out.
 Limit of the rule: only the final close, and the about-50 close for Above-the-line proposals,
 refuse a missing recommendation [VERIFIED via
 `lib/services/workbench/triage-meeting-service.js:524-526`]. An ordinary close accepts one.
-"Owed before every meeting" is owner intent (D83 (2); D86 (1) on the unmerged branch).
+"Owed before every meeting" is owner intent (D83 (2); D86 (1)).
 
 ## 1. The model: three layers, one function
 
@@ -236,7 +237,7 @@ Invite 707510006, Invited 100000003, Not Invited 100000002; unset is null or 100
   "Closed" (`j27CycleRows.js:98-102`).
 - A lead PD picks from five reasons
   [VERIFIED via `shared/config/triageRecommendationReasons.js:11-17`]; Other needs an
-  explanation. PR #725 proposes a sixth, "Good but not great", with no explanation.
+  explanation. PR #725 proposes a sixth, "Solid not spectacular" (owner wording 2026-12-09), with no explanation.
 
 ### 2.2 Obligations
 
@@ -247,10 +248,10 @@ All clear from live state. None reads a log.
 | `assign-lead` | The CSO or a delegate, in AkoyaGO (D76). The Workbench has no assignment control. | Outside the app | None | The request is open and `_wmkf_programdirector_value` is null | The field is set. |
 | `recommend` | Lead PD | Lead PD only; a superuser is refused too (`lib/services/workbench/triage-recommendation-service.js:143-145`) | A lead PD is assigned | Status is unset or Scored, and the current lead has no recommendation row | A recommendation row exists for the current lead. |
 | `write-rationale` | Lead PD | Lead PD or superuser [VERIFIED via `lib/services/workbench/assessment-service.js:24,97`] | A lead PD is assigned; status is Recommended Invite or Invited | The rationale is empty | The rationale has text. |
-| `screen-needed` | Lead PD (question 3) | A holder of the integrity-screener grant [ASSUMED from the second review; the run endpoint was not read] | Status is Recommended Invite or Invited | No screening is stored and no integrity job is queued or running | A screening exists, or a job is queued or running. |
-| `integrity-disposition` | Lead PD | Lead PD or superuser [VERIFIED via `integrity-service.js:205-213,609-611`], who also holds the integrity-screener grant (the review endpoint requires it at its lines 19-22) | A screening exists | The latest screening is flagged and has no disposition (today's flagged-only trigger, `j27-read-model.js:237-238`; question 4) | A disposition is recorded on the latest screening. |
+| `screen-needed` | Lead PD (D87 (3)) | A holder of the integrity-screener grant [ASSUMED from the second review; the run endpoint was not read] | Status is Recommended Invite or Invited | No screening is stored and no integrity job is queued or running | A screening exists, or a job is queued or running. |
+| `integrity-disposition` | Lead PD | Lead PD or superuser [VERIFIED via `integrity-service.js:205-213,609-611`], who also holds the integrity-screener grant (the review endpoint requires it at its lines 19-22) | A screening exists | The latest screening is flagged and has no disposition (today's flagged-only trigger, `j27-read-model.js:237-238`; D87 (4)) | A disposition is recorded on the latest screening. |
 | `integrity-hold` | Lead PD | Same | None | The latest disposition is hold (`integrity-service.js:410-412`) | An approved disposition on the latest screening. The row carries "Integrity on hold" until then. |
-| `record-drop-reason` | Lead PD (question 3) | Any staff: the reason editor is open to staff for Not Scored and Recommended Do Not Invite (`assessment-service.js:20-21,38`) | None | Status is Not Scored or Recommended Do Not Invite and `wmkf_declinereason` is empty | The reason has a value. |
+| `record-drop-reason` | Lead PD (D87 (3)) | Any staff: the reason editor is open to staff for Not Scored and Recommended Do Not Invite (`assessment-service.js:20-21,38`) | None | Status is Not Scored or Recommended Do Not Invite and `wmkf_declinereason` is empty | The reason has a value. |
 
 - `record-drop-reason` is owed **although the request is closed**. A closed row with an open
   obligation is always listed; "Show closed" does not hide it. This is the case a close can
@@ -298,13 +299,14 @@ invite first, it stays open and named on the Peer Review row.
 
 Conflict to clear before any build: the phase-list UI plan on `main` still records "a Scored
 request with no staff rationale owes a step" as an owner decision (its section 3, part D,
-item 3). D86 (3) on the unmerged branch rejects that. This document follows D86.
+item 3). D86 (3) rejects that. Resolved 2026-12-09: PR #724 merged and replaced the
+phase-list plan's item on `main`.
 
 ### 2.5 Recommendations across meetings, reassignment, readers
 
 | Case | Today | Proposed |
 |---|---|---|
-| Saved before an earlier meeting | Not cleared by any code found (a grep of `lib`, `scripts` and `pages` finds no delete on `triage_recommendations`); it satisfies every later close | It stands, always shown with its date. Question 1. |
+| Saved before an earlier meeting | Not cleared by any code found (a grep of `lib`, `scripts` and `pages` finds no delete on `triage_recommendations`); it satisfies every later close | It stands, always shown with its date (D87 (1)). |
 | Differs from the stored band | The band wins; the meeting shows the marker | The same marker on the row. The row never says what the meeting "will" do. |
 | Lead PD reassigned | The list uses the current lead's row (`j27-read-model-inputs.js:140-141`); other PDs' rows stay stored | `recommend` is open for the new lead. The row shows "Previous lead: Triage, Dec 12", without a name: the table stores only the PD's id. |
 | Reassigned back to an earlier lead | That PD's old row satisfies `recommend` again | It stands, shown with its date. |
@@ -402,7 +404,7 @@ still needs an action contract before it is built. None is invented here.
 
 Closed requests keep only `record-drop-reason`. D65 conflict: today a Deliberations row shows
 no line until its presentation has ended [VERIFIED via `j27CycleRows.js:132-135`]. Naming
-every open obligation would end that (question 6).
+every open obligation would end that; the owner decided it should (D87 (6), 2026-12-09).
 
 ## 6. Migration note
 
@@ -429,25 +431,25 @@ No code is written here.
 New list reads: placements, the latest integrity disposition, the integrity job state,
 `wmkf_declinereason`, and the recommendation's date. No read of close items.
 
-## 7. Open questions for the owner
+## 7. Owner questions (1-6 answered 2026-12-09, D87)
 
 1. **Does a recommendation carry across meetings, including the about-50 and final closes?**
    Recommendation: yes, always shown with its date. Asking for reaffirmation of every
    survivor before each meeting would bury the real work. The same answer covers a request
-   reassigned back to an earlier lead.
+   reassigned back to an earlier lead. **Owner: yes.**
 2. **Does the personal badge count only what the viewer can act on here?** Recommendation:
    yes. Work the site cannot record, or that needs a grant the viewer lacks, is shown and
-   named but not counted.
+   named but not counted. **Owner: yes.**
 3. **Who is accountable for `record-drop-reason` and `screen-needed`?** Recommendation: the
-   lead PD for both, with anyone permitted able to do it.
+   lead PD for both, with anyone permitted able to do it. **Owner: the lead PD.**
 4. **Is an integrity disposition owed on every screened request, or only a flagged one?**
-   Recommendation: flagged only, as today.
+   Recommendation: flagged only, as today. **Owner: yes, flagged only.**
 5. **Confirm the six closed statuses** (Incomplete, Ineligible, Proposal Late, Rescinded
    Grant, Request Withdrawn, Deferred), and that any other value shows as "cannot tell" in
-   the open list. Recommendation: yes.
+   the open list. Recommendation: yes. **Owner: yes.**
 6. **Should a Deliberations row before its presentation name what is still open?** This
    reverses D65. Recommendation: yes; a blank row is where a missing rationale or an
-   integrity hold gets lost.
+   integrity hold gets lost. **Owner: yes.**
 7. **Should an integrity hold block new reviewer invitations on the server?** The second
    review found no server check. Recommendation: yes, in the same hold as D85.
 8. **When does Peer Review "follow up" become owed?** Recommendation: when a report is past
@@ -457,4 +459,5 @@ New list reads: placements, the latest integrity disposition, the integrity job 
 10. **Proposals not yet marked ready are outside the Workbench.** Should the cycle page
     reconcile received, ready, on the agenda and closed? Recommendation: yes, one line.
 11. **Mark the phase-list UI plan's "Scored owes a rationale" item superseded** (section
-    2.4). Recommendation: yes, with D86 landing on `main`.
+    2.4). Recommendation: yes, with D86 landing on `main`. **Done 2026-12-09:** PR #724 merged
+    and replaced the item.
