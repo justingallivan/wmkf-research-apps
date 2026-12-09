@@ -18,6 +18,7 @@ import { useUrlMirroredInput } from './useUrlMirroredInput';
 import ReviewerStatusIndicator from './ReviewerStatusIndicator';
 import { isTestRequestRow } from '../../utils/useShowTestRequests';
 import { useGroupByDiscipline } from '../../utils/useGroupByDiscipline';
+import { useOpenedRequests } from '../../utils/useOpenedRequests';
 import {
   J27_ASK_BLOCKED_LIST_NOTE, J27_ASK_FILTER_LABEL, J27_DEGRADED_LIST_NOTE, J27_PHASE_LABEL, J27_STANDING_LABEL,
   J27_NEEDS_STEP_UNAVAILABLE,
@@ -35,10 +36,17 @@ const chipTone = (chip) => toneClass(chipToneKey(chip));
 
 const PHASES_WITH_A_PAGE_TAB = new Set(['initial-assessment', 'peer-review', 'deliberations', 'final-assessment']);
 
-/** The request page, on the request's current phase. */
-export function j27RequestHref(row) {
+/**
+ * The request page: on its Overview when this browser has not opened it before
+ * (`opened` is the set from useOpenedRequests), otherwise on its current phase.
+ * With no usable set (`null`), the phase, as before (first-visit plan 2.3).
+ */
+export function j27RequestHref(row, opened = null) {
   const params = new URLSearchParams();
-  if (PHASES_WITH_A_PAGE_TAB.has(row.j27?.phase)) params.set('tab', row.j27.phase);
+  const unseen = opened instanceof Set && !opened.has(String(row.requestId || '').trim().toLowerCase());
+  // Explicit Overview, so the page keeps its loading card and Retry (plan 2.3).
+  if (unseen) params.set('tab', 'overview');
+  else if (PHASES_WITH_A_PAGE_TAB.has(row.j27?.phase)) params.set('tab', row.j27.phase);
   if (row.requestNumber) params.set('n', row.requestNumber);
   const query = params.toString();
   return `/workbench/${row.requestId}${query ? `?${query}` : ''}`;
@@ -90,7 +98,7 @@ function AskColumn({ view }) {
   );
 }
 
-function RequestRow({ row, showReviewers, suppressDegraded, view }) {
+function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null }) {
   const chip = view ? null : rowChip(row);
   const line = view ? { kind: 'none' } : rowLine(row);
   const notes = rowNotes(row, { suppressDegraded });
@@ -107,7 +115,7 @@ function RequestRow({ row, showReviewers, suppressDegraded, view }) {
           {/* Stretched link: the whole row opens the request, and it is a real
               link (new tab, copy address). */}
           <Link
-            href={j27RequestHref(row)}
+            href={j27RequestHref(row, opened)}
             className="shrink-0 font-semibold tabular-nums text-gray-900 after:absolute after:inset-0 after:content-[''] focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-gray-500"
           >
             #{row.requestNumber}
@@ -281,6 +289,8 @@ export default function J27RequestList({
   );
   // Group by discipline (owner, 2026-12-09): phase tabs only, remembered in this browser.
   const [groupedChoice, setGrouped] = useGroupByDiscipline();
+  // First visit opens Overview (owner, 2026-12-09): requests this browser has opened.
+  const opened = useOpenedRequests();
   const grouping = !allRequests && groupedChoice ? groupByDiscipline(visible) : null;
   const groupToggle = !allRequests && hasSnapshot && (
     grouping && !grouping.available ? (
@@ -316,6 +326,7 @@ export default function J27RequestList({
           showReviewers={tab === 'peer-review'}
           suppressDegraded={allDegraded}
           view={askViews.get(row.requestId) ? j27AskRowView(row, viewer, { siteBlockSaidOnce }) : null}
+          opened={opened}
         />
       ))}
     </ul>
