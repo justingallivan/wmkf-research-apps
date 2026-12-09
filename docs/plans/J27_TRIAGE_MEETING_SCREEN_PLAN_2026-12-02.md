@@ -46,6 +46,17 @@ facilitator machinery are not reused; D83 (19) asks for simple).
   uses the card's "Move to" menu. Moving a row to Below the line asks for a
   reason from the five-reason dropdown (Other opens text), prefilled with the
   lead PD's reason when they recommended Triage; the driver may change it.
+  **Revised 2026-12-09 (owner, after the 2026-12-08 rehearsal):** the close panel
+  preselects no kind: the driver chooses Ordinary, About-50 or Final before Close is
+  enabled. A card waiting Below for its reason no longer locks the board: other cards
+  keep moving and several cards may wait at once; Close, Resume and the test switch
+  wait until every open reason is saved or cancelled.
+  **Meeting names (owner, 2026-12-09):** the screen calls the three closes Triage
+  (the ordinary close), Semifinal (the about-50 close) and Final. Code keys and these
+  plans keep `ordinary`, `about-50` and `final`. A close of test requests only (scope
+  `rehearsal` in code) is called a test close: "Close test requests", "Resume the test
+  close". The start button counts what one click writes ("Close: mark 12 Scored and
+  4 Not Scored"), and the reason picker's button reads "Save reason".
 - Driver banner: "Driving: <name> · Take over". Non-drivers see no move
   buttons. Every screen refreshes by polling about every 5 seconds (no live
   socket; Proposal Ranking has no periodic refresh either [VERIFIED via grep
@@ -205,7 +216,9 @@ showing test requests listed real rows too and Close took every row Below the li
 a rehearsal close would have marked real proposals Not Scored. The fix (slice 2b build
 order item 1) merged in #714 (`db3377ba6`) and deployed to Production on 2026-12-07,
 with migration 121 applied the same day. With test
-requests shown, Close becomes "Rehearse the close": it lists and marks only test
+requests shown, Close becomes "Close test requests" (named "Rehearse the close" until
+2026-12-09, when the owner renamed it; an amber "Test mode" line on the board says so):
+it lists and marks only test
 requests, and stores next-meeting bands only for them. With them hidden it is a real
 close of ordinary proposals only. The server enforces the scope on every write and
 refuses a close it cannot classify.
@@ -277,7 +290,10 @@ within a band is not stored. A drop in the card's own band, or outside any
 band, does nothing. Collapsed Above the line shows a drop zone; an empty band
 accepts drops. A card sent Below the line (by drop or menu) waits there with
 the reason picker open and focused; nothing is saved until the reason is, and
-Cancel sends the card back. The save names the band the card had on the server
+Cancel sends the card back. Since 2026-12-09 the rest of the board stays movable
+while cards wait (each waiting card is itself fixed until saved or cancelled), and
+Close waits for every open reason. While the board is frozen (a close panel open, a
+move saving) or cards are waiting, a line above the bands says why. The save names the band the card had on the server
 when it was sent, so the server refuses it if someone else moved the proposal
 meanwhile. A refresh drops the waiting card (nothing saved) if someone else
 moved the proposal (with a message), if this screen stopped driving, or if the
