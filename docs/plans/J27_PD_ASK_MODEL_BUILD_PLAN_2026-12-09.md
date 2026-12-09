@@ -236,8 +236,8 @@ Atlas records readers), plus the full CI set.
 ## 4. PR 2 — the Initial Assessment switch (Tier 1; visible; ships when built, D89)
 
 **Timing (D89, 2026-12-09).** No PD but the owner uses the app yet, so PR 2 ships as soon
-as it is built rather than between two meetings. Proposed, not yet confirmed by the owner:
-the note to PDs goes with their onboarding.
+as it is built rather than between two meetings. The note to PDs is dropped (owner,
+2026-12-09, D89).
 
 Every visible change, by screen. Anything not listed must not change.
 
@@ -284,8 +284,7 @@ work section are unchanged in PR 2.
 Tests: update the characterization test for Initial Assessment rows and the strip
 only; every other phase's rows, chips, counts and the Overview must not change.
 
-Before merge: the owner's go. The note to PDs (what the list shows and what the badge
-counts): proposed to go with their onboarding, not yet confirmed (D89).
+Before merge: the owner's go. No note to PDs (dropped by the owner, 2026-12-09, D89).
 
 **Viewing it.** A Preview reading Production shows "cannot be recorded on this site"
 for recommend, because the rationale field is not ready there [ASSUMED from the

@@ -11,7 +11,7 @@ PDs have not been onboarded. The owner wants J27 ask-model work done as soon as 
 
 **Why:** Release rules written to avoid changing screens under working PDs (for example
 "ship between two triage meetings", a note to PDs before merge) protect no one yet. D89 in
-`docs/plans/J27_ALIGNMENT_LOG_2026-10-24.md` dropped that timing for ask model PR 2.
+`docs/plans/J27_ALIGNMENT_LOG_2026-10-24.md` dropped that timing and the note for ask model PR 2.
 
 **How to apply:** Don't delay visible Workbench changes for PD-facing timing alone; keep
 the tier rules (branch, Preview, owner's go). Re-check this fact before relying on it:
