@@ -218,7 +218,8 @@ export default function J27RequestList({
   // (owner, 2026-12-08, plan D.1). Only the selected scope's rows are loaded, so
   // "All in program" is counted only while it is selected; rows carry isMine in
   // either scope. All requests keeps the shell's cycle-wide count.
-  const scopeBasis = allRequests || !hasSnapshot ? null : tabRows.filter((row) => showClosed || !isClosedRow(row));
+  // A standing chip lists open rows only, whatever Show closed says (matchesPhaseFilters).
+  const scopeBasis = allRequests || !hasSnapshot ? null : tabRows.filter((row) => (showClosed && !standingFilter) || !isClosedRow(row));
   const scopeMyCount = scopeBasis ? (scope === 'all' ? scopeBasis.filter((row) => row.isMine).length : scopeBasis.length) : (allRequests ? myCount : undefined);
   const scopeAllCount = scopeBasis && scope === 'all' ? scopeBasis.length : undefined;
   const searching = query.trim().length > 0;

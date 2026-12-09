@@ -89,7 +89,7 @@ A row's `basis` is `full` when every input a higher row consults, plus on a non-
 
 | Key | Present when (all operands confirmed, never `not-loaded`/`unavailable`) | Owner | Phase |
 |---|---|---|---|
-| record-rationale | `rationale.absent`, `chairsRecommendation` yes or inferred-yes, no terminal outcome (narrowed 2026-12-08 from any Scored or later: triage slice 2b "Rationale needed", D83 (18b)) | existing edit rule | initial-assessment |
+| record-rationale | `rationale.absent`, no terminal outcome, and `chairsRecommendation` yes or inferred-yes, or Scored with the lead PD's recommendation Save for now (narrowed 2026-12-08 from any Scored or later: triage slice 2b "Rationale needed", D83 (18b); Scored + Save added 2026-12-08, Workbench phase-list UI plan D.3) | existing edit rule | initial-assessment |
 | record-scoring | `scoring === 'unset'` | lead PD / superuser | initial-assessment |
 | record-chairs-recommendation | `scoring === 'scored'`, `chairsRecommendation === 'unset'`, `chairsRecommendationEnabled` | lead PD / superuser | initial-assessment |
 | review-integrity | `integrity.latest.flagged && !reviewed` | lead PD | initial-assessment |

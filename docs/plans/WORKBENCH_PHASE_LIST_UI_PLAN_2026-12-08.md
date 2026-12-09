@@ -116,15 +116,19 @@ Four roles, used everywhere on the list:
    - The Production value is not checked [ASSUMED unknown].
    - The final close writes the Chairs values itself (Session 717 handoff), so the idle line may be
      correct.
-   - **Owner decision 2026-12-08:** a Scored request with no staff rationale stored owes a step
-     ("Next: Write the staff rationale"): amber, counted in the tab badge, so the PD has work while
-     waiting for the meeting. A Scored request with a rationale shows a grey waiting line naming
-     the triage meeting (e.g. "Waiting for the triage meeting to set the Chairs recommendation"),
-     not counted in the badge.
-   - This changes row semantics. Today `record-rationale` is raised only once the Chairs
-     recommendation is yes or inferred-yes (`lib/services/workbench/j27-read-model.js:267`,
-     D83 (18b)). Widen it to Scored-without-rationale, and check the request page's Next strip and
-     the triage meeting's "Rationale needed" for knock-on changes.
+   - **Owner decision 2026-12-08 (refined the same day):** every Scored proposal needs a
+     disposition before the final meeting: the lead PD's Triage recommendation with its reason
+     (the close writes that reason), or Save for now with the written staff rationale. So a Scored
+     request owes "Record the staff rationale (Save for now recommended)" only when its lead PD
+     recommends Save and no rationale is stored: amber, counted in the badge and in "Rationale
+     needed". D83 (18b) holds: no PD is asked for a rationale on a proposal they expect to drop.
+   - A Scored request with its disposition complete shows the grey "Waiting for the triage meeting
+     to set the Chairs recommendation" line instead of the idle line. On the request page that
+     line, like idle, waits for a full basis.
+   - First built as "every Scored without a rationale"; reverted after the owner was shown commit
+     `48ea25677` (Session 717 narrowed the task to Recommended Invite per D83 (18b)).
+   - The triage meeting does not read `record-rationale` [VERIFIED via grep of
+     `triage-meeting-service.js` and `TriageMeeting.js`].
 
 ## 4. Open owner decisions
 
@@ -135,7 +139,8 @@ Answered by the owner on 2026-12-08:
    the loaded phase rows on the list's open/test basis. The cycle-wide `myCount` stays only for
    choosing the opening scope (`WorkbenchShell.js:229-231`), so a tab never jumps to "All" just
    because none of the caller's requests are in that phase.
-3. **F6:** yes, when no staff rationale is stored (see D.3 above); otherwise a grey waiting line.
+3. **F6:** yes when the lead PD recommends Save for now and no rationale is stored (see D.3
+   above); otherwise a grey waiting line.
 4. **PI/PD:** C's single labelled meta line is approved. It supersedes the 2026-12-05 "one line
    each" layout. That decision's purpose holds: no "·" or other separator characters, only
    labels and spacing.
@@ -168,11 +173,12 @@ always follows the tab; "All in program (M)" carries a count only while it is se
   only with Show closed) and passes `allCount` to `ScopeSegment.js`. All requests keeps the shell's
   cycle-wide count. No count shows on a phase tab before its rows load.
 - **F2:** the tab badge has a tooltip and screen-reader text ("3 need a staff step"). The
-  "Needs a step" filter moves to part A, which reworks the control row anyway.
-- **F6:** `j27-read-model.js` raises `record-rationale` for a Scored request with no rationale, so it
-  leads the row and request page, joins the "Rationale needed" chip and counts in the badge. A Scored
-  row with nothing owed shows the grey wait line `triage-meeting-pending` (`j27Labels.js`) instead of
-  the idle line.
+  "Needs a step" filter is not built; proposed for part A (owner to confirm).
+- **F6:** `j27-read-model.js` raises `record-rationale` for a Scored request whose lead PD recommends
+  Save for now with no rationale, so it leads the row and request page, joins the "Rationale needed"
+  chip and counts in the badge. A Scored row with nothing owed shows the grey wait line
+  `triage-meeting-pending` (`j27Labels.js`) instead of the idle line.
+- The scope count ignores Show closed while a standing chip is selected, as the list does.
 - Verified: `npm run test:ci`, `npm run build`, every check step in `.github/workflows/test.yml`.
   `npm run lint` is red locally only from the untracked `outputs/j27-staff-release` worktree;
   the changed files lint clean.

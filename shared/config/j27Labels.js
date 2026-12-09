@@ -122,6 +122,8 @@ export const J27_MISSING_STEP_LABEL = {
 };
 
 export const J27_IDLE_LABEL = 'Nothing is waiting on staff right now.';
+/** "Next" on a Scored row whose lead PD recommends Save for now without a rationale (owner, 2026-12-08). */
+export const J27_SCORED_RATIONALE_LABEL = 'Record the staff rationale (Save for now recommended)';
 export const J27_DEGRADED_NOTE = 'Some details could not be read.';
 /** Shown once above the list when every request is affected, in place of the note on each row. */
 export const J27_DEGRADED_LIST_NOTE = 'Some details could not be read for these requests.';

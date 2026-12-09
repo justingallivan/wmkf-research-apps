@@ -160,7 +160,7 @@ export default function WorkbenchViewsNav({ activeKey, cycleCode, programId = ''
                   title={stepCountLabel(count)}
                   className="inline-flex min-w-6 items-center justify-center rounded-full bg-amber-50 px-1.5 py-0.5 text-xs tabular-nums text-amber-900"
                 >
-                  {count}<span className="sr-only"> {count === 1 ? 'needs' : 'need'} a staff step</span>
+                  <span aria-hidden="true">{count}</span><span className="sr-only">{`, ${stepCountLabel(count)}`}</span>
                 </span>
               )}
             </Link>
