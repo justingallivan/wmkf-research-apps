@@ -9,7 +9,7 @@ import { deriveJ27Stage } from '../../lib/services/workbench/j27-read-model';
 import { deriveJ27Obligations } from '../../lib/services/workbench/j27-obligations';
 import { j27AskRowView, needYouCount, shortDate } from '../../shared/utils/j27AskView';
 import {
-  degradedEverywhere, isClosedRow, isHiddenClosedRow, matchesPhaseFilters, matchesShowing, standingCounts, tabCounts, earlierTaskKeys, rowLine,
+  chipToneKey, degradedEverywhere, isClosedRow, isHiddenClosedRow, matchesPhaseFilters, matchesShowing, standingCounts, tabCounts, earlierTaskKeys, rowLine,
 } from '../../shared/utils/j27CycleRows';
 import { needYouLabel } from '../../shared/config/j27Labels';
 
@@ -58,13 +58,17 @@ const LEAD_SAVE = { status: 'present', lead: { value: 'save', reason: null, upda
 
 describe('headline, tone and the personal count (B1, B6, B9)', () => {
   test('my own recommendation is amber and counted', () => {
-    const v = view(row());
+    // The list leaves it to the yellow chip (owner, 2026-12-09); the request page strip keeps the sentence.
+    expect(view(row()).headline).toBeNull();
+    expect(view(row()).chip).toMatchObject({ label: 'No recommendation yet', tone: 'work' });
+    const v = view(row(), ME, { keepRepeated: true });
     expect(v.headline).toMatchObject({ kind: 'owed', key: 'recommend', tone: 'mine', text: 'Recommend Save or Triage' });
     expect(v.headline.sentence).toBe('To do: Recommend Save for now or Triage, before the next triage meeting');
     expect(v.counted).toBe(true);
   });
   test('another lead’s recommendation is muted, names them and is not counted', () => {
-    const v = view(row({}, { viewerIsLead: false }));
+    expect(view(row({}, { viewerIsLead: false })).headline).toBeNull();
+    const v = view(row({}, { viewerIsLead: false }), ME, { keepRepeated: true });
     expect(v.headline).toMatchObject({ tone: 'muted', text: 'Pat Lee: recommend' });
     expect(v.headline.sentence).toBe('Waiting on Pat Lee (lead PD) to recommend Save for now or Triage');
     expect(v.counted).toBe(false);
@@ -76,7 +80,8 @@ describe('headline, tone and the personal count (B1, B6, B9)', () => {
   });
   test('no viewer (missing or malformed): nothing coloured or counted; the badge is unknown', () => {
     const r = row();
-    expect(view(r, null).headline).toMatchObject({ tone: 'neutral', text: 'Recommend Save or Triage' });
+    expect(view(r, null).headline).toBeNull();
+    expect(view(r, null, { keepRepeated: true }).headline).toMatchObject({ tone: 'neutral', text: 'Recommend Save or Triage' });
     expect(view(r, null).counted).toBe(false);
     expect(needYouCount([r], null)).toBeNull();
     expect(tabCounts([r], null)['initial-assessment']).toBeNull();
@@ -140,7 +145,7 @@ describe('cannot tell, per obligation (B4)', () => {
 describe('standing chip, band and the recommendation line (B2)', () => {
   test('unscored, not placed: the lead’s recommendation and its date; no duplicate', () => {
     const v = view(row({ history: LEAD_SAVE }));
-    expect(v.chip).toEqual({ kind: 'recommendation', label: 'Save for now' });
+    expect(v.chip).toEqual({ kind: 'recommendation', label: 'Save for now', tone: 'go' });
     expect(v.lines).toEqual([`Recommended ${shortDate(at(12))}`]);
     expect(v.headline).toMatchObject({ kind: 'waiting', text: 'Waiting for the next meeting' });
   });
@@ -152,7 +157,7 @@ describe('standing chip, band and the recommendation line (B2)', () => {
     };
     const band = { status: 'present', band: 'below', reason: 682090004, placed: true, recommendationChanged: true };
     const v = view(row({ history, band }));
-    expect(v.chip).toEqual({ kind: 'band', label: 'Below: Feasibility' });
+    expect(v.chip).toEqual({ kind: 'band', label: 'Below: Feasibility', tone: 'out' });
     expect(v.lines).toEqual([
       `Lead PD: Save for now, ${shortDate(at(14))}`,
       'Recommendation changed since placed',
@@ -177,7 +182,7 @@ describe('closed rows and the listed-by-default rule (B14, B15, B11)', () => {
   test('Not Scored with no drop reason stays listed, owes the reason and needs attention', () => {
     const r = row({ phaseI: 100000005 });
     const v = view(r);
-    expect(v.chip).toEqual({ kind: 'closed', label: 'Not Scored' });
+    expect(v.chip).toEqual({ kind: 'closed', label: 'Not Scored', tone: 'out' });
     expect(v.headline).toMatchObject({ key: 'record-drop-reason', tone: 'mine' });
     expect(v.attention).toBe(true);
     expect(isClosedRow(r)).toBe(true);
@@ -195,13 +200,13 @@ describe('closed rows and the listed-by-default rule (B14, B15, B11)', () => {
   });
   test('one of the six closed statuses is closed with its Dynamics label', () => {
     const r = row({ phaseI: 707510004, phaseILabel: 'Incomplete' });
-    expect(view(r).chip).toEqual({ kind: 'closed', label: 'Incomplete' });
+    expect(view(r).chip).toEqual({ kind: 'closed', label: 'Incomplete', tone: 'neutral' });
     expect(isHiddenClosedRow(r)).toBe(true);
   });
   test('any other unmapped status is not recognised: open, named with its raw label, needs attention', () => {
     const r = row({ phaseI: 999999999, phaseILabel: 'Something new' });
     const v = view(r);
-    expect(v.chip).toEqual({ kind: 'cannot-tell', label: 'Status not recognised: Something new' });
+    expect(v.chip).toEqual({ kind: 'cannot-tell', label: 'Status not recognised: Something new', tone: 'work' });
     expect(v.headline.text).toBe('Cannot tell: status');
     expect(v.attention).toBe(true);
     expect(isClosedRow(r)).toBe(false);
@@ -272,5 +277,37 @@ describe('Codex PR 2 review fixes', () => {
     const degraded = (id) => ({ requestId: id, j27: { phase: 'peer-review', basis: 'degraded', outcome: null, taskKeys: [], blockerKeys: [] } });
     expect(degradedEverywhere([degraded('d1'), degraded('d2')])).toBe(true);
     expect(degradedEverywhere([degraded('d1'), degraded('d2'), row()])).toBe(false);
+  });
+});
+
+describe('chip colour (owner, 2026-12-09)', () => {
+  test('green moving on, red out or done, yellow needs work or undecided, grey otherwise', () => {
+    const tone = (over) => view(row(over)).chip.tone;
+    expect(tone({})).toBe('work'); // No recommendation yet
+    expect(tone({ history: LEAD_SAVE })).toBe('go');
+    expect(tone({ history: { status: 'present', lead: { value: 'triage', reason: 682090004, updatedAt: at(12) }, previousLead: null } })).toBe('out');
+    const placed = (band) => ({ history: LEAD_SAVE, band: { status: 'present', band, reason: null, placed: true, recommendationChanged: false } });
+    expect(tone(placed('above'))).toBe('go');
+    expect(tone(placed('bubble'))).toBe('work');
+    expect(tone(placed('below'))).toBe('out');
+    expect(tone({ phaseI: 100000004, history: LEAD_SAVE })).toBe('go'); // Scored
+    expect(view(row({ phaseI: 100000004, ...placed('bubble') })).bandTone).toBe('work');
+    expect(tone({ phaseI: 707510005, rationale: { status: 'present' } })).toBe('go'); // Recommended Invite
+    expect(tone({ phaseI: 100000005, dropReason: { status: 'present', value: 682090004 } })).toBe('out'); // Not Scored
+  });
+  test('a recommendation that is blocked here keeps its line', () => {
+    const v = view(row(), { ...ME, rationaleFieldReady: false });
+    expect(v.headline.text).toBe('Recommend Save or Triage (cannot be recorded on this site)');
+  });
+  test('the other tabs: reviewer stage, timing, review and outcomes', () => {
+    expect(chipToneKey({ kind: 'reviewer-stage', key: 'find' })).toBe('work');
+    expect(chipToneKey({ kind: 'reviewer-stage', key: 'done' })).toBe('go');
+    expect(chipToneKey({ kind: 'timing', key: 'not-scheduled' })).toBe('work');
+    expect(chipToneKey({ kind: 'timing', key: 'before' })).toBe('go');
+    expect(chipToneKey({ kind: 'review', key: 'board-draft' })).toBe('work');
+    expect(chipToneKey({ kind: 'closed', key: 'decided-award' })).toBe('go');
+    expect(chipToneKey({ kind: 'closed', key: 'not-invited' })).toBe('out');
+    expect(chipToneKey({ kind: 'closed', key: 'withdrawn' })).toBe('neutral');
+    expect(chipToneKey({ kind: 'phase', key: 'peer-review' })).toBe('neutral');
   });
 });

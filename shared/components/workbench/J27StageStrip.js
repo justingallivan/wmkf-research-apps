@@ -12,7 +12,7 @@ import { J27_BLOCKERS, J27_OUTCOMES, J27_PHASES, J27_TASKS } from '../../../lib/
 
 import { J27_BLOCKER_LABEL, J27_DEGRADED_NOTE, J27_OUTCOME_LABEL, J27_PHASE_LABEL, J27_TASK_LABEL } from '../../config/j27Labels';
 import { earlierTaskKeys, rowLine } from '../../utils/j27CycleRows';
-import { j27AskRowView } from '../../utils/j27AskView';
+import { J27_CHIP_TONE_CLASS, j27AskRowView } from '../../utils/j27AskView';
 
 const ASK_SENTENCE_TONE = { mine: 'font-medium text-amber-900', help: 'text-amber-900', muted: 'text-gray-600', neutral: 'text-gray-900' };
 
@@ -49,14 +49,14 @@ export default function J27StageStrip({ stage, viewer = null, viewerIsLead = fal
   const blockers = visibleBlockerKeys(stage.blockerKeys, stage.phase);
   const note = BASIS_NOTE[stage.basis];
   // Ask model PR 2: an Initial Assessment request reads as it does on the list, in full sentences.
-  const askView = j27AskRowView({ j27: stage, viewerIsLead, programDirector: leadName }, viewer);
+  const askView = j27AskRowView({ j27: stage, viewerIsLead, programDirector: leadName }, viewer, { keepRepeated: true });
   if (askView) {
     return (
       <section aria-label="Where this request stands" className="mb-6 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-800">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className="font-semibold text-gray-900">{J27_PHASE_LABEL[stage.phase] || stage.phase}</span>
-          <span className="rounded-md bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-800">{askView.chip.label}</span>
-          {askView.band && <span className="rounded-md bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-800">{askView.band}</span>}
+          <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${J27_CHIP_TONE_CLASS[askView.chip.tone] || J27_CHIP_TONE_CLASS.neutral}`}>{askView.chip.label}</span>
+          {askView.band && <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${J27_CHIP_TONE_CLASS[askView.bandTone] || J27_CHIP_TONE_CLASS.neutral}`}>{askView.band}</span>}
           {askView.headline?.sentence && (
             <span className={ASK_SENTENCE_TONE[askView.headline.tone] || ASK_SENTENCE_TONE.muted}>{askView.headline.sentence}</span>
           )}

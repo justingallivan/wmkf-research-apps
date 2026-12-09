@@ -52,16 +52,20 @@ function List(props) {
   return <J27RequestList tab="initial-assessment" scope="all" onScopeChange={() => {}} {...props} />;
 }
 
-test('rows show the headline, my work amber and others muted with their name; no "Next:"', () => {
+test('rows show the chip colour and no repeated recommend line; no "Next:"', () => {
   const rows = [
     row({}, { title: 'Mine to recommend' }),
     row({}, { mine: false, title: 'Theirs to recommend' }),
     row({ history: { status: 'present', lead: { value: 'save', reason: null, updatedAt: at(12) }, previousLead: null } }, { title: 'Recommended' }),
   ];
   render(<List rowsState={state(rows)} />);
-  const mine = screen.getByText('Recommend Save or Triage');
-  expect(mine.className).toContain('text-amber-900');
-  expect(screen.getByText('Pat Lee: recommend').className).toContain('text-gray-600');
+  // Owner, 2026-12-09: the yellow chip says a recommendation is owed; the line is not repeated.
+  const owed = screen.getAllByText('No recommendation yet');
+  expect(owed).toHaveLength(2);
+  for (const chip of owed) expect(chip.className).toContain('bg-yellow-100');
+  expect(screen.queryByText('Recommend Save or Triage')).toBeNull();
+  expect(screen.queryByText('Pat Lee: recommend')).toBeNull();
+  expect(screen.getByText('Save for now').className).toContain('bg-green-100');
   expect(screen.getByText('Waiting for the next meeting')).toBeInTheDocument();
   expect(screen.queryByText(/^Next:/)).toBeNull();
   expect(screen.queryByText('Nothing is waiting on staff right now.')).toBeNull();

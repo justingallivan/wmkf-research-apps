@@ -49,6 +49,20 @@ function recommendationLabel(fact) {
   return reason ? `${base}: ${reason}` : base;
 }
 
+/**
+ * Chip colour (owner, 2026-12-09, phase-list plan part B as revised): green when the
+ * request is moving on, red when it is out or done, yellow when it needs work or is
+ * undecided, grey otherwise. The chip keeps its words, so colour is never the only signal.
+ */
+export const J27_CHIP_TONE_CLASS = {
+  go: 'bg-green-100 text-green-800',
+  out: 'bg-rose-100 text-rose-800',
+  work: 'bg-yellow-100 text-yellow-900',
+  neutral: 'bg-gray-100 text-gray-700',
+};
+const BAND_TONE = { above: 'go', bubble: 'work', below: 'out' };
+const bandTone = (band) => (band && typeof band === 'object' ? BAND_TONE[band.band] || 'neutral' : 'neutral');
+
 /** "Above the line", "Bubble", "Below: Feasibility". */
 function bandLabel(band) {
   if (band === 'unknown') return J27_BAND_UNKNOWN_LABEL;
@@ -145,23 +159,29 @@ function standingChip(ask) {
   const key = standing.key;
   if (key === 'unscored') {
     // Placed by a meeting: the band. Not yet placed: the lead's recommendation.
-    if (ask.band && typeof ask.band === 'object' && ask.band.placed) return { kind: 'band', label: bandLabel(ask.band) };
-    if (ask.recommendation === 'unknown') return { kind: 'standing', label: J27_ASK_STANDING_LABEL.unscored };
-    return { kind: 'recommendation', label: recommendationLabel(ask.recommendation) || 'No recommendation yet' };
+    if (ask.band && typeof ask.band === 'object' && ask.band.placed) return { kind: 'band', label: bandLabel(ask.band), tone: bandTone(ask.band) };
+    if (ask.recommendation === 'unknown') return { kind: 'standing', label: J27_ASK_STANDING_LABEL.unscored, tone: 'neutral' };
+    const rec = ask.recommendation && typeof ask.recommendation === 'object' ? ask.recommendation.value : null;
+    return {
+      kind: 'recommendation',
+      label: recommendationLabel(ask.recommendation) || 'No recommendation yet',
+      tone: rec === 'save' ? 'go' : rec === 'triage' ? 'out' : 'work',
+    };
   }
   if (key === 'not-scored' || key === 'not-recommended') {
     const reason = reasonLabel(ask.dropReason);
     const base = J27_ASK_STANDING_LABEL[key];
-    return { kind: 'closed', label: reason ? `${base}: ${reason}` : base };
+    return { kind: 'closed', label: reason ? `${base}: ${reason}` : base, tone: 'out' };
   }
-  if (key === 'closed-in-dynamics') return { kind: 'closed', label: standing.phaseIStatusLabel || 'Closed' };
+  if (key === 'closed-in-dynamics') return { kind: 'closed', label: standing.phaseIStatusLabel || 'Closed', tone: 'neutral' };
   if (key === 'not-recognised') {
     // Ask model 2.1: the raw value and label, so whoever maintains the status can fix it.
     const raw = standing.phaseIStatusLabel || (standing.phaseIStatus != null ? String(standing.phaseIStatus) : null);
-    return { kind: 'cannot-tell', label: raw ? `${J27_ASK_STANDING_LABEL['not-recognised']}: ${raw}` : J27_ASK_STANDING_LABEL['not-recognised'] };
+    return { kind: 'cannot-tell', label: raw ? `${J27_ASK_STANDING_LABEL['not-recognised']}: ${raw}` : J27_ASK_STANDING_LABEL['not-recognised'], tone: 'work' };
   }
-  if (standing.closed) return { kind: 'closed', label: J27_ASK_STANDING_LABEL[key] || J27_OUTCOME_LABEL[key] || 'Closed' };
-  return { kind: 'standing', label: J27_ASK_STANDING_LABEL[key] || key };
+  if (standing.closed) return { kind: 'closed', label: J27_ASK_STANDING_LABEL[key] || J27_OUTCOME_LABEL[key] || 'Closed', tone: 'out' };
+  // Scored, Recommended Invite, Invited: moving on.
+  return { kind: 'standing', label: J27_ASK_STANDING_LABEL[key] || key, tone: ['scored', 'recommended-invite', 'invited'].includes(key) ? 'go' : 'neutral' };
 }
 
 /** The lead's recommendation with its date, the placed marker and the previous lead (B2). */
@@ -202,7 +222,7 @@ function recommendationLines(ask, chip) {
  *   counted: boolean, attention: boolean, closedHidden: boolean, siteBlocked: boolean,
  * }}
  */
-export function j27AskRowView(row, viewer, { siteBlockSaidOnce = false } = {}) {
+export function j27AskRowView(row, viewer, { siteBlockSaidOnce = false, keepRepeated = false } = {}) {
   const ask = askOf(row);
   if (!ask) return null;
   const leadName = row.programDirector || null;
@@ -220,8 +240,17 @@ export function j27AskRowView(row, viewer, { siteBlockSaidOnce = false } = {}) {
   // says so rather than reading as not yet placed.
   const band = ask.standing.key === 'scored' ? bandLabel(ask.band)
     : (ask.standing.key === 'unscored' && ask.band === 'unknown' ? bandLabel('unknown') : null);
+  const bandToneKey = band ? bandTone(ask.band) : null;
+  // Owner, 2026-12-09: a yellow "No recommendation yet" chip already says the
+  // recommendation is owed, so the row does not repeat it. Kept when it adds
+  // something: help or a block here, which the chip cannot show.
+  // The request page strip passes `keepRepeated`: it speaks in full sentences.
+  const repeatsChip = (p) => !keepRepeated && p.obligation.key === 'recommend' && chip.kind === 'recommendation' && chip.tone === 'work'
+    && ['owedByMe', 'owedByOther', 'canActForOther', 'unknown'].includes(p.projection);
   let headline = null;
-  if (headlineProjected) {
+  if (headlineProjected && repeatsChip(headlineProjected)) {
+    headline = null;
+  } else if (headlineProjected) {
     headline = { kind: 'owed', key: headlineProjected.obligation.key, ...obligationText(headlineProjected, { leadName, siteBlockSaidOnce }) };
   } else if (ask.group === 'cannot-tell') {
     const unknown = projected.find((p) => p.obligation.cannotTell);
@@ -236,6 +265,7 @@ export function j27AskRowView(row, viewer, { siteBlockSaidOnce = false } = {}) {
   const tags = [];
   for (const p of projected) {
     if (headlineProjected && p === headlineProjected) continue;
+    if (repeatsChip(p)) continue;
     if (p.obligation.gate) continue;
     if (p.obligation.cannotTell) {
       if (headline?.kind === 'cannot-tell' && headline.text === cannotTellText(p.obligation.key).text) continue;
@@ -250,6 +280,7 @@ export function j27AskRowView(row, viewer, { siteBlockSaidOnce = false } = {}) {
   return {
     chip,
     band,
+    bandTone: bandToneKey,
     headline,
     tags,
     lines: recommendationLines(ask, chip),
