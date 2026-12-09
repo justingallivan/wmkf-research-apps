@@ -140,12 +140,13 @@ describe('C8.1 Factory scenario end states (sandbox batch owner-j27-2026-11-09)'
     expect(keys(r)).toEqual({ phase: 'initial-assessment', basis: 'partial', outcome: 'not-scored', tasks: [], primary: null, blockers: ALWAYS });
     expect(r.recorded.label).toBe('Not Scored');
   });
+  // Owner, 2026-12-08: later meetings still place a Scored proposal, so it owes the lead PD's recommendation.
   test('S4 Scored, recommendation unset', () => {
-    expect(keys(deriveJ27Stage(tier1({ phaseIStatus: SCORING_STATUS.yes }, { rationale: PRESENT })))).toEqual({ phase: 'initial-assessment', basis: 'partial', outcome: 'none', tasks: ['record-chairs-recommendation'], primary: 'record-chairs-recommendation', blockers: ALWAYS });
+    expect(keys(deriveJ27Stage(tier1({ phaseIStatus: SCORING_STATUS.yes }, { rationale: PRESENT })))).toEqual({ phase: 'initial-assessment', basis: 'partial', outcome: 'none', tasks: ['record-scoring', 'record-chairs-recommendation'], primary: 'record-scoring', blockers: ALWAYS });
   });
-  test('S4 with the recommendation feature off shows no recording task', () => {
+  test('S4 with the recommendation feature off shows only the triage recommendation task', () => {
     const r = deriveJ27Stage(tier1({ phaseIStatus: SCORING_STATUS.yes }, { rationale: PRESENT, features: { status: 'present', chairsRecommendationEnabled: false } }));
-    expect(r.taskKeys).toEqual([]);
+    expect(r.taskKeys).toEqual(['record-scoring']);
   });
   test('S5 Recommended Do Not Invite is terminal', () => {
     expect(keys(deriveJ27Stage(tier1({ phaseIStatus: CHAIRS_RECOMMENDATION_STATUS.no }, { rationale: PRESENT })))).toEqual({ phase: 'initial-assessment', basis: 'partial', outcome: 'not-recommended', tasks: [], primary: null, blockers: ALWAYS });
@@ -492,7 +493,8 @@ describe('lead PD triage recommendation and the scoring task (D83 slice 1)', () 
     expect(basis(UNAVAILABLE)).toBe(basis(NO_RECOMMENDATION));
     expect(basis({ status: 'present', recorded: true, value: 'save' })).toBe(basis(NO_RECOMMENDATION));
   });
-  test('a recorded scoring decision never adds record-scoring regardless of the recommendation', () => {
-    expect(deriveJ27Stage(tier1({ phaseIStatus: SCORING_STATUS.yes }, { rationale: PRESENT })).taskKeys).not.toContain('record-scoring');
+  test('Not Scored never adds record-scoring; Scored adds it only while Initial Assessment still places it', () => {
+    expect(deriveJ27Stage(tier1({ phaseIStatus: SCORING_STATUS.no }, { rationale: PRESENT })).taskKeys).not.toContain('record-scoring');
+    expect(deriveJ27Stage(tier1({ phaseIStatus: SCORING_STATUS.yes }, { rationale: PRESENT })).taskKeys).toContain('record-scoring');
   });
 });

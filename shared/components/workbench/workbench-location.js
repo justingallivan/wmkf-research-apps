@@ -24,7 +24,7 @@
  *             (Peer Review: Reviewers; Deliberations: Drafts; Final Assessment: Writeup review)
  *   showing   everything | <ending>        — All requests menu (default: open requests)
  *   standing  no-recommendation | save-for-now | triage | scored | recommended | rationale-needed — Initial Assessment filter
- *             (rationale-needed overlaps recommended and scored: the rows that still owe the Staff rationale)
+ *             (rationale-needed overlaps recommended: the rows that still owe the Staff rationale)
  *   closed    1                            — phase tabs list closed requests too
  * An old view key opened in the new layout, or a new one opened in today's
  * layout, is mapped at render time by `resolveWorkbenchView`; the address is

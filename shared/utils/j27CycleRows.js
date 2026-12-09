@@ -9,7 +9,7 @@
  */
 import { J27_PHASES, J27_TASKS } from '../../lib/services/workbench/j27-read-model';
 import {
-  J27_DEGRADED_NOTE, J27_IDLE_LABEL, J27_MISSING_STEP_LABEL, J27_OUTCOME_LABEL, J27_PHASE_LABEL, J27_REVIEWER_STAGE_LABEL, J27_SCORED_RATIONALE_LABEL,
+  J27_DEGRADED_NOTE, J27_IDLE_LABEL, J27_MISSING_STEP_LABEL, J27_OUTCOME_LABEL, J27_PHASE_LABEL, J27_REVIEWER_STAGE_LABEL,
   J27_REVIEW_STANDING_LABEL, J27_STANDING_LABEL, J27_TASK_LABEL, J27_TIMING_LABEL, J27_WAIT_LABEL,
 } from '../config/j27Labels';
 
@@ -78,10 +78,9 @@ export function standingKey(row) {
 
 /**
  * An open Initial Assessment row that still owes the Staff rationale: the read
- * model raises `record-rationale` for a proposal recommended to the Chairs, or a
- * Scored one whose lead PD recommends Save for now, with a rationale positively
- * absent (slice 2b "Rationale needed"; Scored + Save added 2026-12-08). It
- * overlaps those standings rather than replacing them.
+ * model raises `record-rationale` only for a proposal recommended to the Chairs
+ * with a rationale positively absent (slice 2b "Rationale needed"). It overlaps
+ * the Recommended Invite standing rather than replacing it.
  */
 export function needsRationale(row) {
   const stage = stageOf(row);
@@ -140,9 +139,6 @@ export function rowLine(row) {
   const leads = (key) => key && !OPTIONAL_TASKS.has(key) && !earlier.has(key);
   // The model's primary task is the first main task when one exists; an earlier phase's is a note instead.
   const main = leads(stage.primaryTask) ? stage.primaryTask : taskKeys.find(leads) || null;
-  if (main === 'record-rationale' && standingKey(row) === 'scored') {
-    return { kind: 'next', key: main, text: J27_SCORED_RATIONALE_LABEL };
-  }
   if (main) return { kind: 'next', key: main, text: J27_TASK_LABEL[main] || main };
   if (blockerKeys.includes('chairs-outcome-pending')) {
     return { kind: 'wait', key: 'chairs-outcome-pending', text: J27_WAIT_LABEL['chairs-outcome-pending'] };

@@ -116,19 +116,24 @@ Four roles, used everywhere on the list:
    - The Production value is not checked [ASSUMED unknown].
    - The final close writes the Chairs values itself (Session 717 handoff), so the idle line may be
      correct.
-   - **Owner decision 2026-12-08 (refined the same day):** every Scored proposal needs a
-     disposition before the final meeting: the lead PD's Triage recommendation with its reason
-     (the close writes that reason), or Save for now with the written staff rationale. So a Scored
-     request owes "Record the staff rationale (Save for now recommended)" only when its lead PD
-     recommends Save and no rationale is stored: amber, counted in the badge and in "Rationale
-     needed". D83 (18b) holds: no PD is asked for a rationale on a proposal they expect to drop.
-   - A Scored request with its disposition complete shows the grey "Waiting for the triage meeting
-     to set the Chairs recommendation" line instead of the idle line. On the request page that
-     line, like idle, waits for a full basis.
-   - First built as "every Scored without a rationale"; reverted after the owner was shown commit
-     `48ea25677` (Session 717 narrowed the task to Recommended Invite per D83 (18b)).
-   - The triage meeting does not read `record-rationale` [VERIFIED via grep of
-     `triage-meeting-service.js` and `TriageMeeting.js`].
+   - **Owner decision 2026-12-08 (settled after discussion):** there is no fixed number of triage
+     meetings, and proposals fall out by attrition (the PD recommends Triage before a meeting, or the
+     meeting moves them Below). Nothing may get lost:
+     - *Going into every meeting:* each open proposal, Scored or not, needs its lead PD's Save for
+       now / Triage recommendation. A Scored proposal in Initial Assessment without one owes
+       `record-scoring` ("Recommend Save for now or Triage"): amber, counted in the badge.
+     - *Dropped at a meeting:* always has a reason; the meeting refuses a move Below without one
+       [VERIFIED via `triage-meeting-service.js:357`], and the close writes it.
+     - *Recommended Invite:* owes the rationale, unchanged from Session 717 (D83 (18b)).
+     - Otherwise a Scored row shows the grey "Waiting for the triage meeting to set the Chairs
+       recommendation" line instead of the idle line; on the request page it waits for a full basis,
+       as idle does.
+   - Two rejected drafts, both built and reverted the same day: "every Scored proposal without a
+     rationale owes one", then "Scored + Save without a rationale owes one". Both asked PDs for
+     rationales on proposals likely to drop (see commit `48ea25677`, which narrowed the task per
+     D83 (18b)).
+   - Related owner proposal, waiting on the CSO: a "Good but not great" triage reason with no
+     explanation, so a meeting of about 75 proposals does not need typed reasons (built separately).
 
 ## 4. Open owner decisions
 
@@ -139,8 +144,8 @@ Answered by the owner on 2026-12-08:
    the loaded phase rows on the list's open/test basis. The cycle-wide `myCount` stays only for
    choosing the opening scope (`WorkbenchShell.js:229-231`), so a tab never jumps to "All" just
    because none of the caller's requests are in that phase.
-3. **F6:** yes when the lead PD recommends Save for now and no rationale is stored (see D.3
-   above); otherwise a grey waiting line.
+3. **F6:** a Scored proposal owes its lead PD's recommendation before each meeting, not a
+   rationale (see D.3 above); otherwise a grey waiting line.
 4. **PI/PD:** C's single labelled meta line is approved. It supersedes the 2026-12-05 "one line
    each" layout. That decision's purpose holds: no "·" or other separator characters, only
    labels and spacing.
@@ -154,7 +159,7 @@ always follows the tab; "All in program (M)" carries a count only while it is se
 
 ## 5. Not in scope
 
-- Row semantics, except the F6 rationale step (D.3).
+- Row semantics, except the F6 recommendation step (D.3).
 - Filter logic beyond F2 and F5.
 - The triage meeting screen itself.
 - The other critique findings (F12 row link names, F15 shared button), unless folded in
@@ -174,10 +179,10 @@ always follows the tab; "All in program (M)" carries a count only while it is se
   cycle-wide count. No count shows on a phase tab before its rows load.
 - **F2:** the tab badge has a tooltip and screen-reader text ("3 need a staff step"). The
   "Needs a step" filter is not built; proposed for part A (owner to confirm).
-- **F6:** `j27-read-model.js` raises `record-rationale` for a Scored request whose lead PD recommends
-  Save for now with no rationale, so it leads the row and request page, joins the "Rationale needed"
-  chip and counts in the badge. A Scored row with nothing owed shows the grey wait line
-  `triage-meeting-pending` (`j27Labels.js`) instead of the idle line.
+- **F6:** `j27-read-model.js` raises `record-scoring` for a Scored request still in Initial
+  Assessment with no lead PD recommendation (after a successful read, and only where the editor can
+  show). A Scored row with nothing owed shows the grey wait line `triage-meeting-pending`
+  (`j27Labels.js`) instead of the idle line. `record-rationale` is unchanged.
 - The scope count ignores Show closed while a standing chip is selected, as the list does.
 - Verified: `npm run test:ci`, `npm run build`, every check step in `.github/workflows/test.yml`.
   `npm run lint` is red locally only from the untracked `outputs/j27-staff-release` worktree;
