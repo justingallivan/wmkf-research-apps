@@ -3,7 +3,7 @@ title: J27 PD ask model — build plan
 domain: workbench
 kind: plan
 status: approved
-summary: "Draft build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review; approved by the owner 2026-12-09 (alignment log D88). Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together, between two triage meetings. Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Approved; nothing built yet."
+summary: "Draft build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review; approved by the owner 2026-12-09 (alignment log D88). Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together, between two triage meetings. Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Approved. PR 1 built 2026-12-09 on branch claude/j27-ask-model-pr1 (draft PR, not merged; Tier 2 checks pending, section 9); PR 2 not started."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -19,7 +19,8 @@ related:
 # J27 PD ask model — build plan
 
 Status: approved by the owner, 2026-12-09 (Session 720; alignment log D88). Revision 2,
-after one Codex review (section 8). Nothing here is built yet. Source of the product rules:
+after one Codex review (section 8). PR 1 is built on branch `claude/j27-ask-model-pr1`
+(Session 721), not merged; its build record is section 9. PR 2 is not started. Source of the product rules:
 `docs/plans/J27_PD_ASK_MODEL_2026-12-08.md` (the "ask model") and the owner's answers in
 alignment log D87. Where this plan departs from the ask model, it says so.
 
@@ -356,3 +357,54 @@ The author read every line the review cited before accepting it.
 | B15 might narrow the owner's rule | It matches ask model 2.2; no new question |
 
 Owner approval: 2026-12-09 (D88).
+
+## 9. PR 1 build record (Session 721, 2026-12-09)
+
+Branch `claude/j27-ask-model-pr1`, draft PR, not merged. Nothing renders the new fields.
+
+**Owner decision, 2026-12-09 (Session 721).** PR 1's function produces only `assign-lead`,
+`recommend`, `write-rationale` and `record-drop-reason`, plus today's single integrity tag
+(`review-integrity`, flagged and unreviewed). Screen-needed, disposition and hold wait for
+the integrity plan. This resolves section 3's "every row of 2.1–2.3" against section 5.
+
+**Departures from sections 2–3, as built.**
+- `viewer` carries `mapped` and `impersonation` as well as superuser, integrity-screener
+  access and field readiness: the rationale and drop-reason guards need them.
+- The admission diagnostic and lead presence ride the read-model input as `admission` and
+  `lead` keys (per request), not on `viewer`.
+- A running close: `j27Capability` returns "being closed" when given `closing`, tested at
+  function level only; nothing reads a running close (section 2: accepted, not hidden).
+- `record-drop-reason` has no gate (ask model 2.2): a closed request with no lead still owes
+  it, with no one accountable.
+- A held integrity screen still reads "waiting on the Chairs", as today's `reviewed` bit
+  does; `latestDecision` is read beside it for the integrity plan.
+- A write-rationale need whose column was not read for the row (not admitted, or the field
+  not provisioned) is "cannot tell", never "owed".
+- `viewerIsLead` requires a mapped (GUID) identity, as the recommend guard does.
+- The grant read is not cached (`requireAppAccess` caches for two minutes): one extra
+  Dataverse read per list load. For PR 2's reload-on-focus.
+
+**Invariant table (`/contract-reconcile` Mode B).**
+
+| Invariant | Files | Proof |
+|---|---|---|
+| Every screen looks as before, with each new read succeeding or failing | read-model inputs, dashboard, resolve, page stage | `tests/unit/j27-ask-model-parity.test.js`: snapshot recorded at `44b66e779` before the change, unchanged since; five scenarios |
+| `deriveJ27Stage` output is unchanged; new facts are new keys it never reads | `j27-read-model-inputs.js` | parity snapshots (page stage and list body) |
+| A failed new read marks only its own key, including a synchronous throw | `loadJ27Facts` | parity "new fields carry the facts"; `j27-read-model-inputs.test.js` |
+| The band is never made up | `bandInput` | `j27-obligations.test.js` band section: parity with `deriveBand`, failure cases |
+| No ids in new input keys or `viewer` | inputs, `j27-viewer.js` | id-pattern assertions in both test files |
+| `j27-obligations.js` is browser-safe | new module | imported by `shared/utils/j27PageStage.js`; build passes |
+| The integrity detail read picks the same latest screening; `reviewed` unchanged | `j27-integrity-jobs.js` | `tests/integration/j27-integrity-details.pg.test.js` (real Postgres; added to CI) |
+| Admission predicate unchanged; diagnostic costs no extra read | `phase-admission.js` | `workbench-phase-admission.test.js` diagnostic block |
+| A new viewer read never fails a response | `j27-viewer.js` | `j27-ask-model-viewer.test.js`; parity "app access read fails" scenario |
+| The hook keeps `viewer` with its rows and tolerates it missing | `useJ27CycleRows.js` | `j27-ask-model-viewer.test.js` hook block |
+| Capability mirrors each server guard, negatives included | `j27Capability` | `j27-obligations.test.js` capability block |
+
+**Tier 2 before merge (open).** A Preview check that inspects the responses, not only the
+screens: the resolve body's `j27.input.dropReason`, `band` and `integrityJob` read
+`present`; a dashboard row's `ask.band` is not `unknown` on an unscored row; no
+`[j27-read-model] … read failed` line in the logs. Load once as a non-superuser, because a
+superuser skips the grant read. Unverified against real Dataverse until then: the
+`wmkf_declinereason` batch select and the grant lookup under the route's DAL context. Also
+open: the last good Production deployment (from Vercel), the data mode, and the owner's go.
+

@@ -8,12 +8,17 @@
  * parity with the meeting's own deriveBand.
  */
 jest.mock('@vercel/postgres', () => ({ sql: Object.assign(jest.fn(), { query: jest.fn() }) }));
+const findByIds = jest.fn();
+jest.mock('../../lib/dataverse/adapters/grant-request', () => ({
+  ...jest.requireActual('../../lib/dataverse/adapters/grant-request'),
+  findByIds: (...a) => findByIds(...a),
+}));
 
 import { deriveJ27Stage } from '../../lib/services/workbench/j27-read-model';
 import {
   deriveJ27Obligations, deriveJ27Standing, j27Capability, projectJ27Obligation, J27_CLOSED_PHASE_I,
 } from '../../lib/services/workbench/j27-obligations';
-import { composeJ27Tier1 } from '../../lib/services/workbench/j27-read-model-inputs';
+import { composeJ27Tier1, loadJ27DropReasons } from '../../lib/services/workbench/j27-read-model-inputs';
 import { deriveBand } from '../../lib/services/workbench/triage-meeting-service';
 import { deriveJ27PageStage } from '../../shared/utils/j27PageStage';
 
@@ -133,8 +138,11 @@ describe('2.2 obligations', () => {
     expect(a.obligations[0]).toMatchObject({ accountable: 'assigner', countable: false });
     expect(a.obligations[1]).toMatchObject({ accountable: null });
   });
-  test('assign-lead: not on a closed request; the drop reason is still named, gated', () => {
-    expect(keys(ask(input({ lead: false, phaseI: 100000005 })))).toEqual(['record-drop-reason/needs-lead']);
+  test('assign-lead: not on a closed request; the drop reason is owed with no gate, unassigned (ask model 2.2)', () => {
+    const a = ask(input({ lead: false, phaseI: 100000005 }));
+    expect(keys(a)).toEqual(['record-drop-reason']);
+    expect(a).toMatchObject({ group: 'owed', headline: 'record-drop-reason' });
+    expect(a.obligations[0]).toMatchObject({ accountable: null, gate: null });
   });
   test('review-integrity: today’s flagged-and-unreviewed tag, unchanged', () => {
     const flagged = (reviewed) => ({ status: 'present', latest: { flagged: true, reviewed, provenance: 'automated' } });
@@ -333,5 +341,30 @@ describe('the request page derives the same ask after its merge', () => {
     expect(deriveJ27PageStage(server, {}).ask.headline).toBe('write-rationale');
     // The Overview's rationale read lands: the page's merge clears the obligation.
     expect(deriveJ27PageStage(server, { overview: { rationale: true } }).ask).toMatchObject({ group: 'waiting', waiting: 'chairs' });
+  });
+});
+
+describe('loadJ27DropReasons: chunks of 25, at most four in flight, a failed chunk marks only its own', () => {
+  test('110 requests: five chunks, one failing', async () => {
+    const ids = Array.from({ length: 110 }, (_, i) => `eeeeeeee-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    let inFlight = 0; let peak = 0;
+    findByIds.mockImplementation(async (chunk, { select }) => {
+      expect(select).toBe('akoya_requestid,wmkf_declinereason');
+      inFlight += 1; peak = Math.max(peak, inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight -= 1;
+      if (chunk.includes(ids[30])) throw new Error('down');
+      return { records: chunk.map((id) => ({ akoya_requestid: id.toUpperCase(), wmkf_declinereason: id === ids[0] ? 682090001 : null })) };
+    });
+    const out = await loadJ27DropReasons([...ids, 'not-a-guid']);
+    expect(findByIds).toHaveBeenCalledTimes(5);
+    expect(findByIds.mock.calls.every(([chunk]) => chunk.length <= 25)).toBe(true);
+    expect(peak).toBeLessThanOrEqual(4);
+    expect(out.size).toBe(110);
+    expect(out.get(ids[0])).toEqual({ status: 'present', value: 682090001 });
+    expect(out.get(ids[1])).toEqual({ status: 'present', value: null });
+    expect(out.get(ids[30])).toEqual({ status: 'unavailable' });
+    expect(out.get(ids[49])).toEqual({ status: 'unavailable' });
+    expect(out.get(ids[50])).toEqual({ status: 'present', value: null });
   });
 });
