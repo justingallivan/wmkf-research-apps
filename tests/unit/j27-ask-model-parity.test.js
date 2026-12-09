@@ -1,0 +1,227 @@
+/**
+ * @jest-environment node
+ *
+ * Ask model PR 1 (docs/plans/J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md, section 3):
+ * integration parity. The real dashboard and resolve paths run over a fixed set of
+ * Initial Assessment rows, and everything a screen shows today is computed from the
+ * response with the shared row and strip helpers. The snapshot was recorded against
+ * the code before PR 1. Each scenario (every new read succeeding with awkward values,
+ * then each new read failing) must reproduce it exactly once the new fields are
+ * removed: PR 1 adds fields and changes nothing visible.
+ */
+
+const queryAllRequests = jest.fn();
+const findByIds = jest.fn();
+const getById = jest.fn();
+jest.mock('../../lib/dataverse/adapters/grant-request', () => ({
+  queryAllRequests: (...a) => queryAllRequests(...a),
+  findByIds: (...a) => findByIds(...a),
+  getById: (...a) => getById(...a),
+  findByRequestNumber: jest.fn(),
+}));
+const getCycleDatesById = jest.fn();
+jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({
+  ...jest.requireActual('../../lib/dataverse/adapters/operations-grant-cycle'),
+  getCycleDatesById: (...a) => getCycleDatesById(...a),
+}));
+const readLatestIntegrityStates = jest.fn();
+const readJ27IntegrityDetails = jest.fn();
+jest.mock('../../lib/services/workbench/j27-integrity-jobs', () => ({
+  readLatestIntegrityStates: (...a) => readLatestIntegrityStates(...a),
+  readJ27IntegrityDetails: (...a) => readJ27IntegrityDetails(...a),
+}));
+const listRecommendationsByRequest = jest.fn();
+const listTriagePlacementsByRequest = jest.fn();
+jest.mock('../../lib/services/workbench/triage-recommendation-service', () => ({
+  listRecommendationsByRequest: (...a) => listRecommendationsByRequest(...a),
+  listTriagePlacementsByRequest: (...a) => listTriagePlacementsByRequest(...a),
+}));
+const admits = jest.fn(() => true);
+jest.mock('../../lib/services/workbench/phase-admission', () => ({
+  loadPhaseAdmission: jest.fn(async () => admits),
+}));
+jest.mock('../../lib/services/workbench/j27-later-facts', () => ({
+  ...jest.requireActual('../../lib/services/workbench/j27-later-facts'),
+  loadJ27LaterFacts: jest.fn(async (rows) => new Map(rows.map((r) => [String(r.akoya_requestid).toLowerCase(), {
+    presentation: { status: 'present', exists: false, id: null, ended: null, legacyException: false },
+    roster: { status: 'absent' },
+    boardDraft: { status: 'present', exists: false },
+    transition: { status: 'present', phase: null },
+  }]))),
+}));
+const RESEARCH = '94cab30b-958f-ee11-8179-000d3a341e8f';
+jest.mock('../../lib/services/workbench/program-scope-service.js', () => ({
+  resolveWorkbenchProgramScope: jest.fn(async () => ({
+    programs: [{ programId: '94cab30b-958f-ee11-8179-000d3a341e8f', name: 'Research' }],
+    discoveryScope: { readinessOnlyProgramIds: ['94cab30b-958f-ee11-8179-000d3a341e8f'] },
+    defaultProgramId: '94cab30b-958f-ee11-8179-000d3a341e8f',
+    programId: '94cab30b-958f-ee11-8179-000d3a341e8f',
+    programName: 'Research',
+  })),
+  resolveDiscoveryScope: jest.fn(async () => ({ readinessOnlyProgramIds: ['94cab30b-958f-ee11-8179-000d3a341e8f'] })),
+  buildProgramScopeFilter: jest.fn(() => '(_akoya_programid_value eq 94cab30b-958f-ee11-8179-000d3a341e8f)'),
+}));
+jest.mock('../../lib/services/landing-cycle-service.js', () => ({ getLandingCycle: jest.fn(async () => ({ code: null })) }));
+jest.mock('../../lib/services/program-director-resolver', () => ({
+  resolveByEmail: jest.fn(async () => ({ systemuserid: 'aaaaaaaa-0000-4000-8000-000000000001', fullName: 'Dr. Lead' })),
+}));
+const getUserRole = jest.fn(async () => 'read_only');
+jest.mock('../../lib/utils/auth', () => ({ getUserRole: (...a) => getUserRole(...a) }));
+const listAppKeysForUser = jest.fn(async () => ['reviewers']);
+jest.mock('../../lib/services/app-access-service', () => ({ listAppKeysForUser: (...a) => listAppKeysForUser(...a) }));
+jest.mock('../../lib/services/reviewer-rollup', () => ({
+  fetchReviewerRollup: jest.fn(async () => ({})),
+  deriveWorkRemaining: jest.fn(() => 'find'),
+  emptyCounts: () => ({ candidates: 0, invited: 0, accepted: 0, declined: 0, held: 0, received: 0, completed: 0, progress: {} }),
+  REVIEWERS_NEEDED: 3,
+}));
+jest.mock('../../lib/services/proposal-participants', () => ({ fetchCoPIs: jest.fn(async () => []) }));
+
+import { loadDashboard } from '../../lib/services/workbench/dashboard-service';
+import { resolveWorkbenchRequest } from '../../lib/services/workbench/resolve-request-service';
+import { DynamicsService } from '../../lib/services/dynamics-service';
+import {
+  rowChip, rowLine, rowNotes, isClosedRow, standingKey, needsRationale, earlierTaskKeys,
+  matchesShowing, tabCounts, standingCounts, degradedEverywhere,
+} from '../../shared/utils/j27CycleRows';
+import { deriveJ27PageStage } from '../../shared/utils/j27PageStage';
+
+const LEAD = 'aaaaaaaa-0000-4000-8000-000000000001';
+const OTHER = 'aaaaaaaa-0000-4000-8000-000000000002';
+const id = (n) => `bbbbbbbb-0000-4000-8000-0000000000${n}`;
+const row = (n, over = {}) => ({
+  akoya_requestid: id(n), akoya_requestnum: `10003${n}`, akoya_title: `Request ${n}`,
+  _wmkf_grantcycle_value: 'cccccccc-0000-4000-8000-000000000027', wmkf_GrantCycle: { wmkf_cyclecode: 'J27' },
+  akoya_requeststatus: 'Phase I Pending', wmkf_readyforreview: true,
+  _wmkf_programdirector_value: LEAD, _wmkf_programdirector_value_formatted: 'Dr. Lead',
+  _wmkf_grantprogram_value: RESEARCH, wmkf_initialassessmentrationale: null, ...over,
+});
+// Initial Assessment rows covering ask model 2.1: every standing, a reassigned lead,
+// no lead, a closed-in-Dynamics status and a value the model does not know.
+const ROWS = [
+  row(80),
+  row(81),
+  row(82, { wmkf_phaseistatus: 100000004 }),
+  row(83, { wmkf_phaseistatus: 100000005 }),
+  row(84, { wmkf_phaseistatus: 707510005 }),
+  row(85, { wmkf_phaseistatus: 707510005, wmkf_initialassessmentrationale: '<p>Strong.</p>' }),
+  row(86, { wmkf_phaseistatus: 707510006 }),
+  row(87, { wmkf_phaseistatus: 707510004, wmkf_phaseistatus_formatted: 'Incomplete' }),
+  row(88, { wmkf_phaseistatus: 999, wmkf_phaseistatus_formatted: 'Something new' }),
+  row(89, { _wmkf_programdirector_value: null, _wmkf_programdirector_value_formatted: null }),
+  row(90, { _wmkf_programdirector_value: OTHER, _wmkf_programdirector_value_formatted: 'Dr. Other' }),
+  row(91, { wmkf_phaseistatus: 100000003, akoya_requeststatus: 'Phase II Pending' }),
+  row(92, { akoya_requeststatus: 'Withdrawn' }),
+];
+const rec = (recommendation, updatedAt, reason = null) => ({ recommendation, reason, notes: '', updatedAt });
+const RECOMMENDATIONS = () => new Map([
+  [id(81), new Map([[LEAD, rec('triage', '2026-12-12T18:00:00Z', 682090001)]])],
+  [id(82), new Map([[LEAD, rec('save', '2026-12-12T18:00:00Z')]])],
+  [id(90), new Map([[LEAD, rec('triage', '2026-12-10T18:00:00Z', 682090001)]])],
+]);
+const INTEGRITY = () => new Map([
+  [id(84), { status: 'present', latest: { flagged: true, reviewed: false, provenance: 'automated' } }],
+  [id(85), { status: 'present', latest: { flagged: true, reviewed: true, provenance: 'automated' } }],
+]);
+
+// Today's visible output, from the response alone.
+function listView(body) {
+  const rows = body.proposals;
+  return {
+    rows: rows.map((p) => ({
+      number: p.requestNumber,
+      chip: rowChip(p), line: rowLine(p), notes: rowNotes(p), closed: isClosedRow(p),
+      standing: standingKey(p), rationale: needsRationale(p), earlier: earlierTaskKeys(p),
+      open: matchesShowing(p, 'open'), canManage: p.canManage, isMine: p.isMine,
+    })),
+    tabCounts: tabCounts(rows), standingCounts: standingCounts(rows), degraded: degradedEverywhere(rows),
+  };
+}
+
+// The response minus the fields PR 1 adds, so the rest must equal today's.
+const NEW_BODY_KEYS = ['viewer'];
+const NEW_ROW_KEYS = ['viewerIsLead'];
+const NEW_DTO_KEYS = ['ask'];
+const NEW_INPUT_KEYS = ['band', 'dropReason', 'integrityJob', 'recommendationHistory'];
+const NEW_STAGE_KEYS = ['ask'];
+const without = (obj, keys) => Object.fromEntries(Object.entries(obj).filter(([k]) => !keys.includes(k)));
+function oldBody(body) {
+  return {
+    ...without(body, NEW_BODY_KEYS),
+    proposals: body.proposals.map((p) => {
+      const out = without(p, NEW_ROW_KEYS);
+      if (p.j27) out.j27 = without(p.j27, NEW_DTO_KEYS);
+      return out;
+    }),
+  };
+}
+function oldResolve(body) {
+  const out = without(body, [...NEW_BODY_KEYS, ...NEW_ROW_KEYS]);
+  if (body.j27) {
+    out.j27 = without(body.j27, NEW_STAGE_KEYS);
+    out.j27.input = without(body.j27.input, NEW_INPUT_KEYS);
+  }
+  return out;
+}
+const pageView = (body) => {
+  const stage = deriveJ27PageStage(oldResolve(body).j27.input, {});
+  return without(stage, NEW_STAGE_KEYS);
+};
+
+const SCENARIOS = {
+  'every new read succeeds': () => {},
+  'the placement read fails': () => listTriagePlacementsByRequest.mockRejectedValue(new Error('placements down')),
+  'the drop reason read fails': () => findByIds.mockRejectedValue(new Error('dataverse down')),
+  'the integrity detail read fails': () => readJ27IntegrityDetails.mockRejectedValue(new Error('pg down')),
+  'the app access read fails': () => listAppKeysForUser.mockRejectedValue(new Error('grants down')),
+};
+
+let env;
+beforeEach(() => {
+  jest.clearAllMocks();
+  env = jest.replaceProperty(process, 'env', {
+    ...process.env, INITIAL_RATIONALE_SCHEMA_READY: 'on', DYNAMICS_URL: 'https://orgd9e66399.crm.dynamics.com',
+  });
+  jest.spyOn(DynamicsService, 'checkRestriction').mockImplementation(() => {});
+  queryAllRequests.mockResolvedValue({ capped: false, records: ROWS });
+  getCycleDatesById.mockResolvedValue({ wmkf_grantcycleid: 'c', wmkf_cyclecode: 'J27', wmkf_researchofframpmeetingdate: '2027-03-15' });
+  readLatestIntegrityStates.mockResolvedValue(INTEGRITY());
+  listRecommendationsByRequest.mockResolvedValue(RECOMMENDATIONS());
+  // Awkward values for the new reads: a placement older than the recommendation, a held
+  // screen, a queued job with no screening, and drop reasons on one closed row only.
+  listTriagePlacementsByRequest.mockResolvedValue(new Map([
+    [id(81), { band: 'bubble', reason: null, notes: '', placedAt: '2026-12-11T18:00:00Z' }],
+    [id(82), { band: 'below', reason: 682090001, notes: '', placedAt: '2026-12-13T18:00:00Z' }],
+  ]));
+  readJ27IntegrityDetails.mockResolvedValue(new Map([
+    [id(84), { status: 'present', jobState: 'completed', latestDecision: null }],
+    [id(85), { status: 'present', jobState: 'completed', latestDecision: 'hold' }],
+    [id(91), { status: 'present', jobState: 'queued', latestDecision: null }],
+  ]));
+  findByIds.mockImplementation(async (ids) => ({
+    records: ids.map((i) => ({ akoya_requestid: i, wmkf_declinereason: i === id(86) ? 682090001 : null })),
+  }));
+  listAppKeysForUser.mockResolvedValue(['reviewers', 'integrity-screener']);
+  getById.mockImplementation(async (requestId) => {
+    const found = ROWS.find((r) => r.akoya_requestid === requestId);
+    return found ? { ...found } : null;
+  });
+});
+afterEach(() => env.restore());
+
+const dashboardArgs = { azureEmail: 'lead@example.org', profileId: 1, callerSystemId: LEAD, cycleCode: 'J27', scope: 'all', includeSetAside: false, today: new Date('2026-12-14T12:00:00Z') };
+
+describe.each(Object.entries(SCENARIOS))('%s', (_name, arrange) => {
+  test('the list looks exactly as before', async () => {
+    arrange();
+    const body = await loadDashboard(dashboardArgs);
+    expect(listView(oldBody(body))).toMatchSnapshot('list view');
+    expect(oldBody(body)).toMatchSnapshot('list body');
+  });
+  test.each([80, 82, 84, 85, 86, 88, 89, 91])('the request page for %s looks exactly as before', async (n) => {
+    arrange();
+    const body = await resolveWorkbenchRequest({ requestId: id(n), requestNumber: '', today: new Date('2026-12-14T12:00:00Z') });
+    expect(oldResolve(body)).toMatchSnapshot('resolve body');
+    expect(pageView(body)).toMatchSnapshot('page stage');
+  });
+});
