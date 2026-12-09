@@ -3,7 +3,7 @@ title: J27 PD ask model — build plan
 domain: workbench
 kind: plan
 status: approved
-summary: "Draft build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review; approved by the owner 2026-12-09 (alignment log D88). Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together, between two triage meetings. Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Approved. PR 1 built 2026-12-09 on branch claude/j27-ask-model-pr1 (merged 2026-12-09 as 180ccb1fe, PR #728; post-merge Production check passed, section 9); PR 2 not started."
+summary: "Draft build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review; approved by the owner 2026-12-09 (alignment log D88). Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together; it ships as soon as it is built (D89; first planned between two triage meetings). Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Approved. PR 1 built 2026-12-09 on branch claude/j27-ask-model-pr1 (merged 2026-12-09 as 180ccb1fe, PR #728; post-merge Production check passed, section 9); PR 2 in progress on branch claude/j27-ask-model-pr2."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -41,8 +41,8 @@ cannot say who owes it or why.
    recommendation date on each row, one headline, named tags, "Waiting for the next
    meeting", a badge that counts only what you can act on, a "Needs a step" filter,
    your work amber and other people's muted, and the closed-row rules. The request
-   page's headline for an Initial Assessment request changes with it. Ships between two
-   triage meetings with a short note to PDs.
+   page's headline for an Initial Assessment request changes with it. Ships as soon as it
+   is built (D89): no PD but the owner uses the app yet.
 
 **Everything else stays as it is for now:** integrity steps, Peer Review, Deliberations
 (including D87 (6)), Final Assessment, the Overview panel and the triage meeting cards.
@@ -52,7 +52,8 @@ removed only when every screen that uses it has a replacement.
 **Owner decisions, 2026-12-09 (plan approved, D88):**
 
 1. Timing: PR 1 ships any time; PR 2 ships during the triage season, between two
-   meetings, with a short note to PDs.
+   meetings, with a short note to PDs. *Superseded by D89 (2026-12-09): PR 2 ships when
+   built.*
 2. The waiting phrase is "Waiting for the next meeting".
 
 3. Every request has a lead PD set in AkoyaGO; the Workbench does not track who
@@ -232,7 +233,11 @@ the list as a reader of `triage_placements`, `triage_recommendations`,
 `integrity_screening_reviews`, `j27_integrity_jobs` and `wmkf_declinereason` where the
 Atlas records readers), plus the full CI set.
 
-## 4. PR 2 — the Initial Assessment switch (Tier 1; visible; between two meetings)
+## 4. PR 2 — the Initial Assessment switch (Tier 1; visible; ships when built, D89)
+
+**Timing (D89, 2026-12-09).** No PD but the owner uses the app yet, so PR 2 ships as soon
+as it is built rather than between two meetings. Proposed, not yet confirmed by the owner:
+the note to PDs goes with their onboarding.
 
 Every visible change, by screen. Anything not listed must not change.
 
@@ -279,8 +284,8 @@ work section are unchanged in PR 2.
 Tests: update the characterization test for Initial Assessment rows and the strip
 only; every other phase's rows, chips, counts and the Overview must not change.
 
-Before merge: a short note to PDs (what changed on the list and what the badge now
-counts), and the owner's go.
+Before merge: the owner's go. The note to PDs (what the list shows and what the badge
+counts): proposed to go with their onboarding, not yet confirmed (D89).
 
 **Viewing it.** A Preview reading Production shows "cannot be recorded on this site"
 for recommend, because the rationale field is not ready there [ASSUMED from the
