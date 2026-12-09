@@ -55,7 +55,8 @@ facilitator machinery are not reused; D83 (19) asks for simple).
   (the ordinary close), Semifinal (the about-50 close) and Final. Code keys and these
   plans keep `ordinary`, `about-50` and `final`. A close of test requests only (scope
   `rehearsal` in code) is called a test close: "Close test requests", "Resume the test
-  close".
+  close". The start button counts what one click writes ("Close: mark 12 Scored and
+  4 Not Scored"), and the reason picker's button reads "Save reason".
 - Driver banner: "Driving: <name> · Take over". Non-drivers see no move
   buttons. Every screen refreshes by polling about every 5 seconds (no live
   socket; Proposal Ranking has no periodic refresh either [VERIFIED via grep

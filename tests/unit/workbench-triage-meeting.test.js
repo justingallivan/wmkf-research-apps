@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import TriageMeeting, { bandOfDroppable, breakdown, dropMove, groupRows, planCloseRows } from '../../shared/components/workbench/TriageMeeting';
+import TriageMeeting, { bandOfDroppable, breakdown, dropMove, groupRows, planCloseRows, startLabel } from '../../shared/components/workbench/TriageMeeting';
 import { requestEnvelope } from '../../shared/utils/api-request';
 import { TRIAGE_RECOMMENDATION_REASONS } from '../../shared/config/triageRecommendationReasons';
 
@@ -102,7 +102,7 @@ test('moving to Below the line asks for a reason, prefilled from the recommendat
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 1');
   await moveTo('1001', 'below');
-  const save = screen.getByRole('button', { name: 'Move Below the line' });
+  const save = screen.getByRole('button', { name: 'Save reason' });
   expect(save).toBeDisabled();
   fireEvent.change(screen.getByRole('combobox', { name: 'Triage reason' }), { target: { value: '682090004' } });
   await act(async () => { fireEvent.click(save); });
@@ -156,11 +156,11 @@ test('sliding a card Below the line asks for a reason first; Cancel leaves it wh
   expect(posts()).toEqual([]);
   expect(screen.getByRole('button', { name: 'Close this meeting' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-  expect(screen.queryByRole('button', { name: 'Move Below the line' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Save reason' })).not.toBeInTheDocument();
   expect(posts()).toEqual([]);
   await slide('id-1', 'below|Chemistry');
   fireEvent.change(screen.getByRole('combobox', { name: 'Triage reason' }), { target: { value: '682090004' } });
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Move Below the line' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save reason' })); });
   expect(posts()).toEqual([{ cycleCode: 'J27', action: 'move', requestId: 'id-1', from: 'bubble', to: 'below', reason: 682090004, notes: undefined }]);
 });
 
@@ -217,7 +217,7 @@ async function pollTo(next) {
   render(<TriageMeeting cycleCode="J27" />);
   await act(async () => {});
   await slide('id-1', 'below|Chemistry');
-  expect(screen.getByRole('button', { name: 'Move Below the line' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Save reason' })).toBeInTheDocument();
   await act(async () => { jest.advanceTimersByTime(5000); });
 }
 
@@ -225,7 +225,7 @@ test('a waiting card is dropped, with a message, when someone else moves the pro
   jest.useFakeTimers();
   try {
     await pollTo(state({ version: '2::', rows: [row(1, { band: 'above' }), state().rows[1], row(3)] }));
-    expect(screen.queryByRole('button', { name: 'Move Below the line' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save reason' })).not.toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Someone else moved 1001 while you were choosing a reason. Nothing was saved.');
     expect(screen.getByRole('heading', { name: /Below the line \(1\)/ })).toBeInTheDocument();
     expect(posts()).toEqual([]);
@@ -238,7 +238,7 @@ test('a waiting card is dropped when this screen stops driving', async () => {
   jest.useFakeTimers();
   try {
     await pollTo(state({ version: '2::', isDriver: false, driver: { id: 'other', name: 'Other Person' } }));
-    expect(screen.queryByRole('button', { name: 'Move Below the line' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save reason' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Bubble \(1\)/ })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Below the line \(1\)/ })).toBeInTheDocument();
   } finally {
@@ -255,7 +255,7 @@ test('a failed reason save keeps the card waiting Below to retry or cancel', asy
   await slide('id-1', 'below|Chemistry');
   fireEvent.change(screen.getByRole('combobox', { name: 'Triage reason' }), { target: { value: '682090007' } });
   fireEvent.change(screen.getByRole('textbox', { name: 'Explain Other' }), { target: { value: 'keep me' } });
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Move Below the line' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save reason' })); });
   expect(posts()).toEqual([{ cycleCode: 'J27', action: 'move', requestId: 'id-1', from: 'bubble', to: 'below', reason: 682090007, notes: 'keep me' }]);
   expect(screen.getByRole('alert')).toHaveTextContent('could not be saved');
   expect(screen.getByRole('textbox', { name: 'Explain Other' })).toHaveValue('keep me');
@@ -278,11 +278,11 @@ test('the reason picker stays disabled until its save has finished refreshing', 
   await screen.findByText('Proposal 1');
   await slide('id-1', 'below|Chemistry');
   fireEvent.change(screen.getByRole('combobox', { name: 'Triage reason' }), { target: { value: '682090004' } });
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Move Below the line' })); });
-  expect(screen.getByRole('button', { name: 'Move Below the line' })).toBeDisabled();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save reason' })); });
+  expect(screen.getByRole('button', { name: 'Save reason' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
   await act(async () => { releaseGet(); });
-  expect(screen.queryByRole('button', { name: 'Move Below the line' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Save reason' })).not.toBeInTheDocument();
   expect(posts().filter((b) => b.action === 'move')).toHaveLength(1);
 });
 
@@ -309,7 +309,7 @@ test('the close confirms, then resumes its run by id alone until it finishes', a
   await screen.findByText('Proposal 2');
   openClose();
   expect(screen.getByText(/^1 Below the line will be marked Not Scored/)).toBeInTheDocument();
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Close: / })); });
   expect(batches).toBe(2);
   const [start, resume] = posts();
   expect(start).toEqual({ action: 'close-run', cycleCode: 'J27', kind: 'ordinary', scope: 'real', replacesRunId: null, confirmed: [{ requestId: 'id-2', key: 'abababababababab' }] });
@@ -327,7 +327,7 @@ test('two close clicks before render send one POST, and unmount stops the next b
   const panel = render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
   openClose();
-  const confirm = screen.getByRole('button', { name: 'Close and mark Not Scored' });
+  const confirm = screen.getByRole('button', { name: /^Close: / });
   act(() => {
     confirm.click();
     confirm.click();
@@ -350,7 +350,7 @@ test('the about-50 close lists Scored and Not Scored groups and sends both', asy
   fireEvent.click(screen.getByRole('radio', { name: 'Semifinal' }));
   expect(screen.getByText(/^1 Above the line will be marked Scored/)).toBeInTheDocument();
   expect(screen.getByText(/Already Scored, left unchanged: 1004, 1005/)).toBeInTheDocument();
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close: mark Scored and Not Scored' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Close: / })); });
   expect(posts()[0]).toEqual({ action: 'close-run', cycleCode: 'J27', kind: 'about-50', scope: 'real', replacesRunId: null,
     confirmed: [{ requestId: 'id-2', key: 'abababababababab' }, { requestId: 'id-3', key: 'cdcdcdcdcdcdcdcd' }] });
   expect(screen.getByText(/^Closed\./)).toBeInTheDocument();
@@ -361,13 +361,13 @@ test('the about-50 close is disabled while a proposal Above the line has no reco
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
   openClose();
-  expect(screen.getByRole('button', { name: 'Close and mark Not Scored' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: /^Close: / })).toBeEnabled();
   fireEvent.click(screen.getByRole('radio', { name: 'Semifinal' }));
   expect(screen.getByRole('alert')).toHaveTextContent('1006');
   expect(screen.getByRole('alert')).toHaveTextContent('1007');
   expect(screen.getByText(/Already Scored, left unchanged:/)).toHaveTextContent('Already Scored, left unchanged: 1008');
   expect(screen.getByText(/Already Scored, left unchanged:/)).not.toHaveTextContent('1007');
-  expect(screen.getByRole('button', { name: 'Close: mark Scored and Not Scored' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: /^Close: / })).toBeDisabled();
 });
 
 test('an unfinished close is offered for Resume, which sends only its run id', async () => {
@@ -426,7 +426,7 @@ test('a fresh close says it replaces an unfinished close only in its own scope',
   openClose();
   expect(screen.getByText(/replaces the unfinished close/)).toBeInTheDocument();
   requestEnvelope.mockResolvedValue(ok({ success: true, finished: true, outcomes: [], remaining: 0 }));
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Close: / })); });
   expect(posts()[0].replacesRunId).toBe('run-7');
 });
 
@@ -436,7 +436,7 @@ test('a take-over or the batch cap ends in a stopped state, never "Closed."', as
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
   openClose();
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Close: / })); });
   expect(screen.getByText(/^Stopped\./)).toBeInTheDocument();
   expect(screen.getByRole('alert')).toHaveTextContent('took over');
 });
@@ -473,7 +473,7 @@ test('the confirmation shows and submits the list frozen when it opened; no card
   jest.useRealTimers();
   expect(screen.getByText('Proposal 4')).toBeInTheDocument();
   expect(screen.getByText(/^1 Below the line will be marked Not Scored/)).toBeInTheDocument();
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Close: / })); });
   expect(posts().find((body) => body.action === 'close-run').confirmed).toEqual([{ requestId: 'id-2', key: 'abababababababab' }]);
 });
 
@@ -490,7 +490,7 @@ test('a take-over during the close keeps its results on the former driver\'s scr
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
   openClose();
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Close: / })); });
   expect(await screen.findByText(/Other Person/)).toBeInTheDocument();
   expect(screen.getByText(/1 marked Not Scored/)).toBeInTheDocument();
   expect(screen.getByRole('alert')).toHaveTextContent('took over');
@@ -513,7 +513,7 @@ describe('test requests', () => {
     expect(screen.queryByText('Proposal 7')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Below the line \(1\)/ })).toBeInTheDocument();
     openClose();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Close: / })); });
     expect(posts()[0].confirmed).toEqual([{ requestId: 'id-2', key: state().rows[1].closeKey }]);
   });
 
@@ -562,7 +562,7 @@ describe('test requests', () => {
     expect(screen.getByRole('heading', { name: 'Close test requests' })).toBeInTheDocument();
     expect(screen.getByText(/Real proposals and their bands are left unchanged/)).toBeInTheDocument();
     expect(screen.getByText(/^1 Below the line will be marked Not Scored/)).toBeInTheDocument();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Close: / })); });
     expect(posts()[0]).toEqual({ action: 'close-run', cycleCode: 'J27', kind: 'ordinary', scope: 'rehearsal', replacesRunId: null, confirmed: [{ requestId: 'id-7', key: 'test-close-key' }] });
   });
 
@@ -570,7 +570,7 @@ describe('test requests', () => {
     render(<TriageMeeting cycleCode="J27" />);
     await screen.findByText('Proposal 2');
     openClose();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Close: / })); });
     expect(posts()[0]).toMatchObject({ scope: 'real', confirmed: [{ requestId: 'id-2', key: 'abababababababab' }] });
   });
 
@@ -583,7 +583,7 @@ describe('test requests', () => {
     openClose('Close test requests');
     expect(screen.getByText(/1 test request is left out: neither close marks a test request without a matching Test Request Factory run/)).toBeInTheDocument();
     expect(screen.queryByText(/could not be read/)).not.toBeInTheDocument();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Close: / })); });
     expect(posts()[0].confirmed).toEqual([{ requestId: 'id-7', key: 'test-close-key' }]);
   });
 
@@ -596,7 +596,7 @@ describe('test requests', () => {
     openClose();
     expect(screen.getByText(/1 test request is left out: neither close marks a test request without a matching Test Request Factory run/)).toBeInTheDocument();
     expect(screen.queryByText(/could not be read/)).not.toBeInTheDocument();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Close: / })); });
     expect(posts()[0]).toMatchObject({ scope: 'real', confirmed: [{ requestId: 'id-2', key: 'abababababababab' }] });
   });
 
@@ -658,7 +658,7 @@ describe('driver fixes after the rehearsal', () => {
     expect(screen.getByRole('button', { name: 'Choose the meeting first' })).toBeDisabled();
     expect(screen.queryByText(/will be marked Not Scored/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: 'Triage' }));
-    expect(screen.getByRole('button', { name: 'Close and mark Not Scored' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Close: mark 1 Not Scored' })).toBeEnabled();
   });
 
   test('the board says why moves are paused while the close panel is open', async () => {
@@ -694,7 +694,7 @@ describe('driver fixes after the rehearsal', () => {
     expect(screen.getByText(/2 cards are waiting Below the line for a reason/)).toBeInTheDocument();
     const [first, second] = screen.getAllByRole('combobox', { name: 'Triage reason' });
     fireEvent.change(second, { target: { value: '682090004' } });
-    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Move Below the line' })[1]); });
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Save reason' })[1]); });
     expect(posts()).toEqual([{ cycleCode: 'J27', action: 'move', requestId: 'id-3', from: 'above', to: 'below', reason: 682090004, notes: undefined }]);
     expect(first).toBeInTheDocument();
     expect(screen.getAllByRole('combobox', { name: 'Triage reason' })).toHaveLength(1);
@@ -711,5 +711,18 @@ describe('driver fixes after the rehearsal', () => {
     openClose();
     expect(screen.getByText(/1 proposal is left out: whether it is a test request could not be read/)).toBeInTheDocument();
     expect(screen.queryByText(/Test Request Factory run/)).not.toBeInTheDocument();
+  });
+});
+
+describe('startLabel: the start button names what one click writes', () => {
+  const r = (n) => Array.from({ length: n }, (_, i) => ({ requestId: `x${i}` }));
+  test('each meeting counts its own writes and leaves out empty groups', () => {
+    expect(startLabel('ordinary', { notScored: r(4) })).toBe('Close: mark 4 Not Scored');
+    expect(startLabel('about-50', { scoredNow: r(12), notScored: r(4) })).toBe('Close: mark 12 Scored and 4 Not Scored');
+    expect(startLabel('about-50', { scoredNow: r(12), notScored: [] })).toBe('Close: mark 12 Scored');
+    expect(startLabel('final', { chairsYes: r(25), chairsNo: r(9), notScored: r(2) }))
+      .toBe('Close: mark 25 Recommended Invite, 9 Recommended Do Not Invite and 2 Not Scored');
+    expect(startLabel('final', { chairsYes: r(25), chairsNo: r(9), notScored: [] })).toBe('Close: mark 25 Recommended Invite and 9 Recommended Do Not Invite');
+    expect(startLabel('ordinary', { notScored: [] })).toBe('Close: nothing to mark');
   });
 });

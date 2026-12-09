@@ -424,8 +424,9 @@ lines 104-110) with one read-only line:
   saving); a card waiting Below for its reason no longer locks the board, and several
   may wait at once; the meetings are named Triage, Semifinal and Final (owner wording
   for ordinary, about-50 and final); "rehearse" became "test" (Close test requests,
-  Resume the test close, a Test mode line on the board). PR #727. The other label proposals (counted start
-  buttons, "Save reason") were not taken up. The owner drives the meeting screen; Claude runs the read-only checks
+  Resume the test close, a Test mode line on the board). The start button counts what it
+  writes ("Close: mark 12 Scored and 4 Not Scored"), and the reason picker's button reads
+  "Save reason". PR #727. The owner drives the meeting screen; Claude runs the read-only checks
 with `scripts/probe-j27-final-close-rehearsal.mjs` (owner authorized Production reads
 for this rehearsal). Owner decisions: one paid screen (1004070); two fresh Factory
 clones, X and Y; `AUTOMATIC_INTEGRITY_SCREENING` stays on after the rehearsal for the

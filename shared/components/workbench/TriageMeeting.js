@@ -89,7 +89,7 @@ function ReasonPicker({ reasons, notesMaxLength, initialReason, initialNotes, on
         </label>
       )}
       <button type="button" className={PRIMARY} disabled={!valid || busy}
-        onClick={() => onSave(Number(reason), isOther ? notes : undefined)}>Move Below the line</button>
+        onClick={() => onSave(Number(reason), isOther ? notes : undefined)}>Save reason</button>
       <button type="button" className={SECONDARY} onClick={onCancel} disabled={busy}>Cancel</button>
     </div>
   );
@@ -282,6 +282,19 @@ function planFinalRows(rows, inScope, screeningOn) {
 }
 
 // Meeting names (owner, 2026-12-09); the keys stay the server's close kinds.
+/**
+ * The start button says what one click writes, with counts (owner, 2026-12-09):
+ * "Close: mark 12 Scored and 4 Not Scored". Groups with nothing to mark are left out.
+ */
+export function startLabel(kind, plan) {
+  const groups = kind === 'final'
+    ? [[plan.chairsYes, 'Recommended Invite'], [plan.chairsNo, 'Recommended Do Not Invite'], [plan.notScored, 'Not Scored']]
+    : kind === 'about-50' ? [[plan.scoredNow, 'Scored'], [plan.notScored, 'Not Scored']] : [[plan.notScored, 'Not Scored']];
+  const parts = groups.filter(([rows]) => rows?.length > 0).map(([rows, label]) => `${rows.length} ${label}`);
+  if (!parts.length) return 'Close: nothing to mark';
+  return `Close: mark ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}`;
+}
+
 const KIND_LABEL = { ordinary: 'Triage', 'about-50': 'Semifinal', final: 'Final' };
 const SCREEN_PROBLEM = new Set(['unconfirmed', 'not-started']);
 
@@ -464,9 +477,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
           <div className="mt-4 flex gap-3">
             {isDriver
               ? <button type="button" className={PRIMARY} onClick={run} disabled={blocked}>
-                {!kind ? 'Choose the meeting first'
-                  : kind === 'final' ? 'Final close: mark the recommendations'
-                  : kind === 'about-50' ? 'Close: mark Scored and Not Scored' : 'Close and mark Not Scored'}
+                {!kind ? 'Choose the meeting first' : startLabel(kind, plan)}
               </button>
               : <p className="text-sm text-gray-700">You are no longer driving.</p>}
             <button type="button" className={SECONDARY} onClick={() => onDone(true)}>Cancel</button>
