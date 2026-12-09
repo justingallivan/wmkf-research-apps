@@ -13,10 +13,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestEnvelope } from '../../utils/api-request';
 
+const BOOLEAN_FIELDS = ['mapped', 'rationaleFieldReady', 'impersonation'];
+const NULLABLE_BOOLEAN_FIELDS = ['superuser', 'integrityScreener'];
+/** The ask model's viewer facts (PR 1) when every field has its type; anything else is null. */
+export function validJ27Viewer(viewer) {
+  if (!viewer || typeof viewer !== 'object' || Array.isArray(viewer)) return null;
+  if (!BOOLEAN_FIELDS.every((field) => typeof viewer[field] === 'boolean')) return null;
+  if (!NULLABLE_BOOLEAN_FIELDS.every((field) => viewer[field] === null || typeof viewer[field] === 'boolean')) return null;
+  return viewer;
+}
+
 const keyOf = (programId, cycleCode, scope) => JSON.stringify([String(programId || '').toLowerCase(), cycleCode || '', scope || '']);
 
 export function useJ27CycleRows({ enabled, programId, cycleCode, scope }) {
-  const [state, setState] = useState({ key: null, rows: [], error: null, errorKey: null });
+  const [state, setState] = useState({ key: null, rows: [], viewer: null, error: null, errorKey: null });
   const [loading, setLoading] = useState(false);
   const requestRef = useRef(0);
   const currentKey = enabled && programId && cycleCode ? keyOf(programId, cycleCode, scope) : null;
@@ -45,13 +55,18 @@ export function useJ27CycleRows({ enabled, programId, cycleCode, scope }) {
         error.clearSnapshot = true;
         throw error;
       }
-      setState({ key: loadKey, rows: body.proposals, error: null, errorKey: null });
+      // The ask model's viewer facts (PR 1) ride the same snapshot as the rows. A
+      // missing or malformed viewer (an older server during a deploy) is null and
+      // never fails the match above.
+      const viewer = validJ27Viewer(body.viewer);
+      setState({ key: loadKey, rows: body.proposals, viewer, error: null, errorKey: null });
     } catch (error) {
       if (requestRef.current !== request) return;
       const clear = error.status === 401 || error.status === 403 || error.clearSnapshot === true;
       setState((previous) => ({
         key: clear ? loadKey : previous.key,
         rows: clear ? [] : previous.rows,
+        viewer: clear ? null : previous.viewer,
         error: error.message,
         errorKey: loadKey,
       }));
@@ -77,6 +92,7 @@ export function useJ27CycleRows({ enabled, programId, cycleCode, scope }) {
 
   return {
     rows: hasSnapshot ? state.rows : [],
+    viewer: hasSnapshot ? state.viewer : null,
     hasSnapshot,
     loading: currentKey !== null && loading,
     error: currentKey !== null && state.errorKey === currentKey ? state.error : null,

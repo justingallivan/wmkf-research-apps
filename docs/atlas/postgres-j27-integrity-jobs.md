@@ -78,6 +78,13 @@ analysis returns `flag_for_review` with identity and conduct excerpts
 validated against the cited search result. Clear or inconclusive news
 does not create a findings alert. Inconclusive news remains visible as
 incomplete, and Retraction Watch can independently contribute a flag.
+
+**[Ask model PR 1, on branch `claude/j27-ask-model-pr1`, not merged; display only, not rendered until PR 2]** `readJ27IntegrityDetails` (`lib/services/workbench/j27-integrity-jobs.js`),
+called by `loadJ27Facts` for the Workbench list and request page, reads each request's job state
+(an expired lease or a queue more than 15 minutes overdue reads as failed, as the run route does;
+`not-provisioned` without an integrity target) and the latest disposition from `integrity_screening_reviews` on the
+latest screening chosen as `readLatestIntegrityStates` chooses it. It is driven by request ids, so a
+queued job with no screening is found. A failed read marks only that fact unavailable.
 PubPeer remains manual. The automation does not send emails.
 
 Since #718 (slice 2b item 4), the

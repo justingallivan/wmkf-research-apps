@@ -516,7 +516,11 @@ describe('J27 read model on the proposal list (plan C7)', () => {
       taskKeys: ['identify-reviewers'], blockerKeys: ['presentation-end-unverified'],
       recorded: { scoring: 'unset', chairsRecommendation: 'unset', chairsOutcome: 'pending', label: null, unmapped: false }, outcome: 'none',
       timing: 'not-scheduled', review: null, triageRecommendation: null,
+      // Ask model PR 1 (not rendered yet; covered in j27-ask-model-parity.test.js).
+      ask: expect.objectContaining({ standing: expect.objectContaining({ key: 'unscored' }) }),
     });
+    // The fixture caller 'pd-1' is not a mapped (GUID) identity, so it is never the lead for the ask model.
+    expect(byNumber['1000380'].viewerIsLead).toBe(false);
     // Recommended Invite with a reviewer candidate: still Initial Assessment until the Chairs invite (owner, 2026-12-05).
     expect(byNumber['1000385'].j27).toMatchObject({
       phase: 'initial-assessment', primaryTask: 'review-integrity',

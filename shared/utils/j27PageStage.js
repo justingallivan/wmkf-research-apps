@@ -12,6 +12,7 @@
  * their own: ended stays `null` (unknown) until the schedule check says so.
  */
 import { deriveJ27Stage, j27ListStanding } from '../../lib/services/workbench/j27-read-model';
+import { deriveJ27Obligations } from '../../lib/services/workbench/j27-obligations';
 
 const DRAFT_NEEDED_CODES = new Set(['final_writeup_source_missing', 'final_writeup_source_ineligible']);
 const LEGACY_REASONS = new Set(['legacy_complete_review_without_schedule', 'legacy_review_schedule_unverified']);
@@ -132,5 +133,9 @@ export function deriveJ27PageStage(serverInput, facts) {
   const input = composeJ27PageInput(serverInput, facts);
   // Timing and review by the list's rule, so the strip's next-step line follows
   // the same Deliberations rule as a list row (Codex build review 3, round 2).
-  return input ? { ...deriveJ27Stage(input), ...j27ListStanding(input) } : null;
+  if (!input) return null;
+  // The ask model's obligations run after the merge, so the page and the list
+  // derive them from the same function and the page never loses them (PR 1; not rendered yet).
+  const stage = deriveJ27Stage(input);
+  return { ...stage, ...j27ListStanding(input), ask: deriveJ27Obligations(input, stage) };
 }

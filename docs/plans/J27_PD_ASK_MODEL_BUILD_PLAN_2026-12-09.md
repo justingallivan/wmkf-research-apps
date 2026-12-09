@@ -3,7 +3,7 @@ title: J27 PD ask model — build plan
 domain: workbench
 kind: plan
 status: approved
-summary: "Draft build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review; approved by the owner 2026-12-09 (alignment log D88). Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together, between two triage meetings. Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Approved; nothing built yet."
+summary: "Draft build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review; approved by the owner 2026-12-09 (alignment log D88). Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together, between two triage meetings. Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Approved. PR 1 built 2026-12-09 on branch claude/j27-ask-model-pr1 (draft PR, not merged; Preview check done, owner's go pending, section 9); PR 2 not started."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -19,7 +19,8 @@ related:
 # J27 PD ask model — build plan
 
 Status: approved by the owner, 2026-12-09 (Session 720; alignment log D88). Revision 2,
-after one Codex review (section 8). Nothing here is built yet. Source of the product rules:
+after one Codex review (section 8). PR 1 is built on branch `claude/j27-ask-model-pr1`
+(Session 721), not merged; its build record is section 9. PR 2 is not started. Source of the product rules:
 `docs/plans/J27_PD_ASK_MODEL_2026-12-08.md` (the "ask model") and the owner's answers in
 alignment log D87. Where this plan departs from the ask model, it says so.
 
@@ -356,3 +357,96 @@ The author read every line the review cited before accepting it.
 | B15 might narrow the owner's rule | It matches ask model 2.2; no new question |
 
 Owner approval: 2026-12-09 (D88).
+
+## 9. PR 1 build record (Session 721, 2026-12-09)
+
+Branch `claude/j27-ask-model-pr1`, draft PR, not merged. Nothing renders the new fields.
+
+**Owner decision, 2026-12-09 (Session 721).** PR 1's function produces only `assign-lead`,
+`recommend`, `write-rationale` and `record-drop-reason`, plus today's single integrity tag
+(`review-integrity`, flagged and unreviewed). Screen-needed, disposition and hold wait for
+the integrity plan. This resolves section 3's "every row of 2.1–2.3" against section 5.
+
+**Departures from sections 2–3, as built.**
+- `viewer` carries `mapped` and `impersonation` as well as superuser, integrity-screener
+  access and field readiness: the rationale and drop-reason guards need them.
+- The admission diagnostic and lead presence ride the read-model input as `admission` and
+  `lead` keys (per request), not on `viewer`.
+- A running close: `j27Capability` returns "being closed" when given `closing`, tested at
+  function level only; nothing reads a running close (section 2: accepted, not hidden).
+- `record-drop-reason` has no gate (ask model 2.2): a closed request with no lead still owes
+  it, with no one accountable.
+- A held integrity screen still reads "waiting on the Chairs", as today's `reviewed` bit
+  does; `latestDecision` is read beside it for the integrity plan.
+- A write-rationale need whose column was not read for the row (not admitted, or the field
+  not provisioned) is "cannot tell", never "owed".
+- `viewerIsLead` requires a mapped (GUID) identity, as the recommend guard does.
+- The grant read is not cached (`requireAppAccess` caches for two minutes): one extra
+  Dataverse read per list load. For PR 2's reload-on-focus.
+
+**Codex review, 2026-12-09, read-only, at `16539fbd2`.** Verdict: required changes. The
+author re-read every cited line; all eight findings were accepted and fixed:
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 (P1) | Resolve sent the latest integrity disposition (hold, approved) to callers without the integrity-screener grant, which the Integrity GET requires | The resolve service replaces it with `withheld` unless the viewer is known to hold the grant |
+| 2 | A new read that never answers could hold up the whole response | Each optional read, and the grant lookup, has a 3000 ms deadline; past it the fact is unavailable (the whole fact, not completed chunks) |
+| 3 | The integrity capability said yes for an unmapped superuser and on a designated rehearsal request | Requires a mapped identity; a per-request `integrityRehearsal` input key makes a rehearsal request `blockedHere` |
+| 4 | A failed job read named a definite waiting state | The waiting reason is `cannot-tell` when the job read failed |
+| 5 | A missing request status gave a confident standing and could raise `recommend` | No status class is "not recognised", after the outcome and closed-value rules |
+| 6 | A throwing simulation connection failed ordinary requests' integrity details too | Each partition opens its connection inside its own `try` (the existing `readLatestIntegrityStates` has the same shape; not changed here) |
+| 7 | The parity test stripped the new fields before the display helpers | The helpers now get the full response; a request page after the page's own merge was added, its baseline recorded on unchanged `main` (the 90 earlier snapshots regenerated identically there) |
+| 8 | The hook accepted malformed viewers | `validJ27Viewer` checks each field's type; anything else is `null` |
+
+Codex also noted that the resolve body already sends `programDirectorId` (an existing field
+the request page uses), so section 2's "the browser is never sent a system user id" holds for
+what PR 1 adds, not for the response as a whole.
+
+**Invariant table (`/contract-reconcile` Mode B).**
+
+| Invariant | Files | Proof |
+|---|---|---|
+| Every screen looks as before, with each new read succeeding, failing or never answering | read-model inputs, dashboard, resolve, page stage | `tests/unit/j27-ask-model-parity.test.js`: 90 snapshots recorded at `44b66e779` before the change, plus 40 for the page after its merge recorded on `main`; the display helpers get the full response |
+| The integrity disposition reaches only a caller with the grant | `resolve-request-service.js` | parity "Codex review fixes" block |
+| `deriveJ27Stage` output is unchanged; new facts are new keys it never reads | `j27-read-model-inputs.js` | parity snapshots (page stage and list body) |
+| A failed new read marks only its own key, including a synchronous throw | `loadJ27Facts` | parity "new fields carry the facts"; `j27-read-model-inputs.test.js` |
+| The band is never made up | `bandInput` | `j27-obligations.test.js` band section: parity with `deriveBand`, failure cases |
+| No ids in new input keys or `viewer` | inputs, `j27-viewer.js` | id-pattern assertions in both test files |
+| `j27-obligations.js` is browser-safe | new module | imported by `shared/utils/j27PageStage.js`; build passes |
+| The integrity detail read picks the same latest screening; `reviewed` unchanged | `j27-integrity-jobs.js` | `tests/integration/j27-integrity-details.pg.test.js` (real Postgres; added to CI) |
+| Admission predicate unchanged; diagnostic costs no extra read | `phase-admission.js` | `workbench-phase-admission.test.js` diagnostic block |
+| A new viewer read never fails a response | `j27-viewer.js` | `j27-ask-model-viewer.test.js`; parity "app access read fails" scenario |
+| The hook keeps `viewer` with its rows and tolerates it missing | `useJ27CycleRows.js` | `j27-ask-model-viewer.test.js` hook block |
+| Capability mirrors each server guard, negatives included | `j27Capability` | `j27-obligations.test.js` capability block |
+
+**Tier 2 Preview check (done 2026-12-09, owner signed in).** Deployment
+`dpl_HcBj5FFJ7BZiWS4aPrE2jr9GyZpb`, a redeploy of commit `f6207922d`. Data mode: Production
+Dataverse, read-only, through `DATAVERSE_ALLOW_PROD_READS=yes` scoped to Preview and this
+branch (the interlock still refuses writes). Served on the stable alias per
+`docs/AUTHENTICATION_SETUP.md` Step 2.4. Afterwards the alias went back to
+`dpl_8C5J3QpUy5uaPA1VLPAk12FprrRX` (verified) and the branch variable was removed (verified).
+
+- **New reads, J27 Research list, 520 rows (about 5.7 s), all present:**
+  - 515 rows carry `ask`; the other 5 are past Initial Assessment.
+  - Band known on every row (506 Above, 1 Bubble, 1 Below, 7 not placed); none `unknown`.
+  - The 5 closed rows read their drop reason, so the `wmkf_declinereason` batch select works.
+  - `ask.recommendation` agrees with `triageRecommendation` on all 515.
+  - `viewer` present, with no ids.
+- **Request page, four requests (unscored, Scored, Recommended Invite, Not Scored):**
+  - All seven new input keys present.
+  - `viewer` returned, about 0.6–0.9 s each.
+- **Logs:** no `read failed` lines, interlock denials or errors.
+- **Not covered:**
+  - The non-superuser grant lookup. Only a superuser loaded the pages, and a superuser skips that lookup.
+  - The rendered layout, compared by eye.
+- **Production and the Preview, same list, compared by field:** every existing field matched except three differences, each from an environment setting set only on Production:
+  - test-request isolation: Production flags 18 test requests and its rollup counts 502;
+  - the later-phase settings: Production places one request in Deliberations;
+  - the rationale-field readiness: Production adds `record-scoring` and `record-rationale` tasks.
+
+  So this check cannot reproduce Production's screens exactly. The parity tests cover the wave on and off.
+- **Planned after merge:** compare the same per-field fingerprints of Production's list before and after the deploy (same site, same settings).
+
+**Still open before merge:** the last good Production deployment, recorded just before
+merge (`wmkfresearchapps-fdwqylzn1` on 2026-12-09), and the owner's go.
+

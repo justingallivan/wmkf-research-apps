@@ -13,6 +13,7 @@
  */
 
 import { requireAppAccess } from '../../../lib/utils/auth';
+import { actorRefFromSession } from '../../../lib/utils/actor-ref';
 import { withDalContext } from '../../../lib/dataverse/core/context';
 import { ServiceHttpError } from '../../../lib/services/service-http-error';
 import { resolveWorkbenchRequest } from '../../../lib/services/workbench/resolve-request-service';
@@ -46,7 +47,10 @@ export default async function handler(req, res) {
 
   return withDalContext('workbench-resolve-request', async () => {
     try {
-      const body = await resolveWorkbenchRequest({ requestId, requestNumber });
+      // The caller's identity from the authenticated session only (never request input),
+      // for the ask model's server-computed viewer flags (PR 1).
+      const caller = { profileId: access.profileId ?? null, callerSystemId: actorRefFromSession(access.session) };
+      const body = await resolveWorkbenchRequest({ requestId, requestNumber, caller });
       return res.status(200).json(body);
     } catch (err) {
       if (err instanceof ServiceHttpError) {
