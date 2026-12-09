@@ -287,12 +287,13 @@ export default function J27RequestList({
       Hide closed requests
     </button>
   );
-  // Group by discipline (owner, 2026-12-09): phase tabs only, remembered in this browser.
+  // Group by discipline (owner, 2026-12-09): every J27 list tab, All requests included
+  // (owner, same day), remembered in this browser.
   const [groupedChoice, setGrouped] = useGroupByDiscipline();
   // First visit opens Overview (owner, 2026-12-09): requests this browser has opened.
   const opened = useOpenedRequests();
-  const grouping = !allRequests && groupedChoice ? groupByDiscipline(visible) : null;
-  const groupToggle = !allRequests && hasSnapshot && (
+  const grouping = groupedChoice ? groupByDiscipline(visible) : null;
+  const groupToggle = hasSnapshot && (
     grouping && !grouping.available ? (
       <>
         <span>Grouping by discipline is unavailable right now</span>

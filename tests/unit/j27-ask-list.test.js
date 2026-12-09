@@ -193,8 +193,11 @@ describe('group by discipline', () => {
     expect(screen.queryByRole('heading', { name: /No discipline keyword/ })).toBeNull();
   });
 
-  test('the All requests tab has no grouping control', () => {
-    render(<J27RequestList tab="requests" scope="all" onScopeChange={() => {}} rowsState={state([withDiscipline(row({}), life('Neuroscience'))])} />);
-    expect(screen.queryByRole('button', { name: 'Group by discipline' })).toBeNull();
+  test('the All requests tab groups too, sharing the remembered choice', () => {
+    render(<J27RequestList tab="requests" scope="all" onScopeChange={() => {}} rowsState={state([withDiscipline(row({}, { title: 'Brain work' }), life('Neuroscience'))])} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Group by discipline' }));
+    expect(screen.getByRole('heading', { name: 'Life Sciences (1)' })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Life Sciences' })).getByText('Brain work')).toBeInTheDocument();
+    expect(window.localStorage.getItem('wmkf.groupByDiscipline')).toBe('1');
   });
 });
