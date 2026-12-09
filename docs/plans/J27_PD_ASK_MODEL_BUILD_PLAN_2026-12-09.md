@@ -32,7 +32,7 @@ cannot say who owes it or why.
 
 **How it gets built: Initial Assessment first, in two PRs.**
 
-1. **PR 1, invisible.** The new "who owes what" logic, the facts the list is missing
+1. **PR 1, invisible (Tier 2: cross-layer, writes nothing).** The new "who owes what" logic, the facts the list is missing
    (meeting band, drop reason, integrity decision, screen job state), who is looking,
    and what each person may do on this site. Tests prove every screen looks exactly as
    it does today, including when a read fails.
@@ -84,8 +84,7 @@ catalogue `J27_TASKS` has twelve keys with a coarse `owner` [VERIFIED via `:38-5
   access from `useAppAccess` [VERIFIED via `pages/workbench/[requestId].js:83`].
 - Overview: `J27Overview.js` has its own `nextAction`, and also feeds the page's
   re-derivation and the Open Reports button [VERIFIED via
-  `shared/components/workbench/J27Overview.js:12-55,99-104,123-131`, as reported by
-  the Codex review; lines 12-55 read by the author].
+  `shared/components/workbench/J27Overview.js:12-55,97-104,123-131`].
 
 **Who reads the stage.** A repo grep for `deriveJ27Stage`, `deriveJ27ForRow`,
 `j27DashboardDto`, `J27_TASKS`, `J27_BLOCKERS`, `taskKeys`, `primaryTask`,
@@ -119,8 +118,7 @@ service (section 2).
 `docs/atlas/dataverse-akoya-request.md:267-271`]. Today `isClosedRow` treats a request
 as closed if it has an outcome (award, withdrawal, offramp, Not Scored, Recommended Do
 Not Invite, Not Invited) **or** any unmapped Phase I status [VERIFIED via
-`shared/utils/j27CycleRows.js:57-63` and `j27-read-model.js:133-142`, as reported by
-the Codex review]. The slim DTO does not carry the raw Phase I value.
+`shared/utils/j27CycleRows.js:57-63` and `j27-read-model.js:133-142`]. The slim DTO does not carry the raw Phase I value.
 
 ## 2. Approach
 
@@ -134,15 +132,23 @@ new file `lib/services/workbench/j27-obligations.js`) returns standing, obligati
 `deriveJ27ForRow` **and** in `deriveJ27PageStage` after the page merges its facts, so
 the page never loses it.
 
-**The viewer.** Identity comes only from the authenticated session, never from
-request input.
-- List: the dashboard response carries a `viewer` object (system user id, superuser,
-  integrity-screener access) built from the session the service already receives
-  [VERIFIED via `dashboard-service.js:95-104`]. `useJ27CycleRows` validates it and keeps
-  it in the same snapshot as the rows, so rows and viewer never come from different
-  loads.
-- Page: the page builds the same object from its existing `useAppAccess` and session;
-  the resolve route is not changed.
+**The viewer, computed on the server.** Identity comes only from the authenticated
+session, never from request input, and the browser is never sent a system user id.
+- Per row, the server adds `viewerIsLead`, as it already computes `canManage` (lead or
+  superuser) from the session's `callerSystemId` [VERIFIED via
+  `dashboard-service.js:414-419`]. Rows already carry the lead PD's name
+  (`programDirector`) for "others' muted with their name" [VERIFIED via
+  `dashboard-service.js:437`].
+- Per response, a small `viewer` object carries only response-wide facts: superuser,
+  integrity-screener access, rationale field ready. `useJ27CycleRows` keeps it in the
+  same snapshot as the rows. If it is missing or malformed (for example during a
+  deploy), rows still show and the badge shows "not current"; it never fails the
+  snapshot match.
+- Request page: the resolve route passes the caller's mapped identity from its
+  `requireAppAccess` session (`actorRefFromSession`, as the rationale route does at
+  `initial-assessment-rationale.js:43,53`) to the service, which adds the same flags. Today
+  the route passes only the request id and number [VERIFIED via
+  `resolve-request.js:49`], so the route changes.
 
 **What you may do here: one capability rule per action, mirroring the server guard.**
 The projection only colours and counts; every write keeps its own server checks
@@ -151,15 +157,22 @@ negative cases.
 
 | Action | The capability rule must include | Server guard |
 |---|---|---|
-| Recommend | current lead, mapped; status unset or Scored in Initial Assessment; field ready; request admitted; "try again shortly" while a close is running | `pages/api/workbench/initial-assessment-rationale.js:26`; `triage-recommendation-service.js:90-98,155` |
-| Write rationale | lead or superuser; Scored or past it; mapped actor; impersonation on; field ready; admitted | `initial-assessment-rationale.js:53`; `assessment-service.js:37,88` |
-| Record drop reason | staff; status Not Scored or Recommended Do Not Invite only | `assessment-service.js:38` (`reasonAllowed`) |
-| Integrity run, disposition | `reviewers` and `integrity-screener` access, not a simulation request; disposition also lead or superuser on the latest screen. Integrity keeps today's display in PR 2; full rules go in the integrity plan | `pages/api/workbench/integrity/[requestId]/review.js:19-29`, `run.js:22-34`; `integrity-service.js:205,609` |
+| Recommend | current lead, mapped; no decision recorded; field ready; request admitted. No impersonation (Postgres only) | `pages/api/workbench/initial-assessment-rationale.js:26-36,43-46`; `triage-recommendation-service.js:96,155-160` |
+| Write rationale | lead or superuser (to change it); Scored or past it; mapped actor; impersonation on; field ready; admitted | `initial-assessment-rationale.js:53-57`; `assessment-service.js:37,86-96` |
+| Record drop reason | staff; status Not Scored or Recommended Do Not Invite; mapped actor; impersonation on; field ready; admitted | `initial-assessment-rationale.js:53-57`; `assessment-service.js:38,90` |
+| Integrity run, disposition | `reviewers` and `integrity-screener` access, not a simulation request; disposition also lead or superuser on the latest screen. Integrity keeps today's tag in PR 2; full rules go in the integrity plan | `pages/api/workbench/integrity/[requestId]/review.js:19-29`, `run.js:22-34`; `integrity-service.js:205-210` |
 
-Admission gets a diagnostic result for display (admitted, off, could not check), so a
-timeout shows "cannot tell" instead of "not on this site"; writes stay fail-closed
-[timeout-to-off at `lib/services/workbench/phase-admission.js:91`, as reported by the
-Codex review].
+Not read for display, by choice: **a running close.** A close takes seconds; the
+recommend write already refuses with "This proposal is being closed. Wait before
+changing its recommendation." [VERIFIED via `triage-recommendation-service.js:155`]. The
+badge may count a request during those seconds. Accepted, not hidden.
+
+**Admission.** `loadPhaseAdmission` already runs on every list load [VERIFIED via
+`phase-admission.js:123-127`], but a failed rollout read is treated as off
+[VERIFIED via `phase-admission.js:86-97`]. PR 1 adds a diagnostic beside it (admitted,
+off, could not check), so a timeout shows "cannot tell" instead of "not on this site";
+writes stay fail-closed. **Field readiness** (`rationaleFieldReady()`) is one value per
+response, carried on `viewer`.
 
 **New reads fail on their own.** Each new fact is a separate batch read keyed by the
 page's request ids, failing to `unavailable` for its own key only:
@@ -176,7 +189,14 @@ page's request ids, failing to `unavailable` for its own key only:
 degrades the basis) into the `recommend` obligation, so one failed read no longer hides
 every other line.
 
-## 3. PR 1 — foundation, no visible change (Tier 1)
+## 3. PR 1 — foundation, no visible change (Tier 2)
+
+Tier 2, not Tier 1: it is a cross-layer change (a new Dataverse read, new Postgres
+queries, a route change, and a DTO across service, hook and page), which the release
+strategy lists as Tier 2. It writes nothing. Before merge: the characterization and
+integration parity tests below, a Preview check that the list and request page look
+unchanged, the last good Production deployment recorded for rollback, and the owner's
+go.
 
 Files:
 - `lib/services/workbench/j27-obligations.js` (new): the function, the capability
@@ -186,8 +206,11 @@ Files:
   (current lead record with date and reason; the most recent other-PD row for the
   "Previous lead" line); `obligations` and the raw Phase I value and label on the DTO.
 - `j27-integrity-jobs.js`: the new request-id-driven integrity query.
-- `dashboard-service.js`: the `viewer` object.
-- `useJ27CycleRows.js`: keep `viewer` in the snapshot.
+- `dashboard-service.js`: `viewerIsLead` per row; the `viewer` object.
+- `pages/api/workbench/resolve-request.js` and `resolve-request-service.js`: pass the
+  caller's mapped identity; the same flags on the page.
+- `phase-admission.js`: the admission diagnostic beside today's predicate.
+- `useJ27CycleRows.js`: keep `viewer` in the snapshot; tolerate it missing.
 - `j27PageStage.js`: call the obligations function after the merge.
 
 Tests:
@@ -222,7 +245,7 @@ Every visible change, by screen. Anything not listed must not change.
 | B4 | A failed read marks only the obligation that depends on it as "cannot tell" | Ask model 1.2; replaces #726 |
 | B5 | `record-chairs-recommendation` is no longer shown as a PD step | Ask model 6 |
 | B6 | Headline is your own open obligation first; your work amber, others' muted with their name | Ask model 1.2, 1.3 |
-| B7 | Integrity keeps today's single tag until the integrity plan | Deferral |
+| B7 | Integrity keeps today's single tag until the integrity plan. It counts in the badge only for the lead with integrity-screener access (the review route's guard); today it counts for anyone | Deferral; `review.js:19-22` |
 | B8 | Phase-list part C: one labelled PI/PD line | Phase-list plan |
 
 **Badge and filters** (`WorkbenchShell.js`, `WorkbenchViewsNav.js`, `J27RequestList.js`):
@@ -241,7 +264,7 @@ Every visible change, by screen. Anything not listed must not change.
 | # | Change | Source |
 |---|---|---|
 | B14 | Precedence: an outcome (award, withdrawal, offramp, Not Scored, Recommended Do Not Invite, Not Invited) is closed as today; otherwise the six statuses are closed; any other Phase I value, or a request status the classifier cannot place, is "cannot tell" and stays in the open list | D87 (5) |
-| B15 | Not Scored or Recommended Do Not Invite with no drop reason stays listed and owes `record-drop-reason` (lead PD accountable, staff permitted). Incomplete and the other four never owe one | D87 (3); `assessment-service.js:38` |
+| B15 | Not Scored or Recommended Do Not Invite with no drop reason stays listed and owes `record-drop-reason` (lead PD accountable, staff permitted). Incomplete and the other four never owe one, as ask model 2.2 already says | D87 (3); ask model 2.2; `assessment-service.js:38` |
 
 **All requests tab.** It shares the row renderer, so B1–B6 and B14–B15 apply to its
 Initial Assessment rows; its other rows keep today's lines.
@@ -317,9 +340,18 @@ before the first visible slice. Findings and disposition:
 | 10 | Integrity keys shown before their slice; retirement without replacements | Accepted: integrity keeps today's tag in PR 2; retirement needs a replacement table (section 5) |
 | — | Simpler delivery: two PRs for Initial Assessment, later phases on today's contracts | Adopted as this revision's structure |
 
-The author spot-checked findings 1, 2 and 7 in source before accepting them
-(`useJ27CycleRows.js:39-46`, `resolve-request.js:49`, `assessment-service.js:37-38`,
-`triage-recommendation-service.js:186-190`, `[requestId].js:83`, and both integrity
-routes).
+The author read every line the review cited before accepting it.
 
-Not yet done: `/contract-reconcile` Mode A on revision 2, and the owner's approval.
+**Author's second pass, 2026-12-09** (with an advisor review; this stands in for
+`/contract-reconcile` Mode A, which was not run separately):
+
+| Gap | Fix |
+|---|---|
+| Who is the lead, as seen by the page and the list, was unsupplied | Per-row flags computed on the server; resolve route passes the caller's mapped identity (section 2) |
+| The capability table named facts PR 1 never read | Admission diagnostic and field readiness added; a running close accepted as a brief over-count |
+| The integrity tag's place in the new badge was unstated | B7: counted for the lead with integrity-screener access |
+| Some citations rested on the review's report | All re-read; one corrected (`phase-admission.js:86-97`) |
+| PR 1 was called Tier 1 | Tier 2 (cross-layer) |
+| B15 might narrow the owner's rule | It matches ask model 2.2; no new question |
+
+Not yet done: the owner's approval.
