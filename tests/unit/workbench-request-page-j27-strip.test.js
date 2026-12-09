@@ -47,6 +47,12 @@ const input = {
   calendar: { status: 'present', offrampMeetingDate: '2027-03-15', reviewsDueDate: '2027-03-01', today: '2026-11-09' },
   capabilities: { status: 'present', readOnly: false }, features: { status: 'present', chairsRecommendationEnabled: true },
   presentation: NL, roster: NL, boardDraft: NL, transition: NL,
+  // Ask model PR 1 keys, as the resolve route sends them.
+  lead: { status: 'present', assigned: true },
+  recommendationHistory: { status: 'present', lead: null, previousLead: null },
+  band: { status: 'absent' }, dropReason: { status: 'present', value: null },
+  integrityJob: { status: 'present', jobState: null, latestDecision: null },
+  admission: { status: 'present', value: 'admitted' }, integrityRehearsal: { status: 'present', value: false },
 };
 // An invited request with invitations open: no line until reviewer counts load, then "Send reviewer invitations".
 // The recommended request above reads "Awaiting the Chairs' outcome" either way, so it cannot show a facts change.
@@ -76,10 +82,12 @@ test('a request recommended to the Chairs reads as a wait, before and after its 
   await act(async () => { pending.get('/api/workbench/resolve-request?requestId=0a0a0a0a-0000-4000-8000-00000000000a')(resolved('0a0a0a0a-0000-4000-8000-00000000000a', true, input)); });
   const strip = await screen.findByLabelText('Where this request stands');
   expect(strip).toHaveTextContent('Initial Assessment');
-  expect(strip).toHaveTextContent('Awaiting the Chairs’ outcome');
+  // Ask model PR 2: an Initial Assessment request reads as the list row does.
+  expect(strip).toHaveTextContent('Recommended Invite');
+  expect(strip).toHaveTextContent('Waiting for the Chairs’ decision');
   expect(strip).not.toHaveTextContent('Next:');
   await act(async () => { overviewFacts({ progress: { status: 'ready', data: { counts: { candidates: 2, received: 0 } } } }); });
-  expect(screen.getByLabelText('Where this request stands')).toHaveTextContent('Awaiting the Chairs’ outcome');
+  expect(screen.getByLabelText('Where this request stands')).toHaveTextContent('Waiting for the Chairs’ decision');
   expect(screen.getByLabelText('Where this request stands')).not.toHaveTextContent('Identify reviewers');
 });
 

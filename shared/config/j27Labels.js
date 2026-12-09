@@ -125,3 +125,100 @@ export const J27_IDLE_LABEL = 'Nothing is waiting on staff right now.';
 export const J27_DEGRADED_NOTE = 'Some details could not be read.';
 /** Shown once above the list when every request is affected, in place of the note on each row. */
 export const J27_DEGRADED_LIST_NOTE = 'Some details could not be read for these requests.';
+
+/*
+ * Ask model PR 2 (docs/plans/J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md section 4;
+ * wording from J27_PD_ASK_MODEL_2026-12-08.md 1.5). Initial Assessment rows and the
+ * request page strip. "Next:" and the idle sentence are retired there.
+ */
+
+/** Row phrase for an obligation the viewer owes (short). */
+export const J27_ASK_OWN_LABEL = {
+  'assign-lead': 'No lead PD',
+  'record-drop-reason': 'Record the drop reason',
+  recommend: 'Recommend Save or Triage',
+  'write-rationale': 'Write the Staff rationale',
+  'review-integrity': 'Review the integrity findings',
+};
+
+/** Row phrase for someone else's obligation, after "Name: ". */
+export const J27_ASK_OTHER_LABEL = {
+  'record-drop-reason': 'record the drop reason',
+  recommend: 'recommend',
+  'write-rationale': 'write the rationale',
+  'review-integrity': 'review integrity',
+};
+
+/** Request page sentence for an obligation the viewer owes. */
+export const J27_ASK_OWN_SENTENCE = {
+  'assign-lead': 'No lead PD is set. A lead PD is set in AkoyaGO.',
+  'record-drop-reason': 'To do: Record the reason this proposal was dropped',
+  recommend: 'To do: Recommend Save for now or Triage, before the next triage meeting',
+  'write-rationale': 'To do: Write the Staff rationale, before the Chairs’ invite decision',
+  'review-integrity': 'To do: Review the integrity findings',
+};
+
+/** Request page sentence for someone else's obligation, after "Waiting on Name (lead PD) to ". */
+export const J27_ASK_OTHER_SENTENCE = {
+  'record-drop-reason': 'record the reason this proposal was dropped',
+  recommend: 'recommend Save for now or Triage',
+  'write-rationale': 'write the Staff rationale',
+  'review-integrity': 'review the integrity findings',
+};
+
+/** What could not be read, for "Cannot tell: …" on a row. */
+export const J27_ASK_CANNOT_TELL_LABEL = {
+  'record-drop-reason': 'drop reason',
+  recommend: 'recommendation',
+  'write-rationale': 'rationale',
+  'review-integrity': 'integrity screening',
+  status: 'status',
+  waiting: 'what this waits for',
+};
+
+/** One waiting state when nothing is owed (ask model 2.3; D88 phrase). */
+export const J27_ASK_WAITING_LABEL = {
+  'triage-meeting': 'Waiting for the next meeting',
+  chairs: 'Waiting for the Chairs’ decision',
+  'integrity-screen': 'Waiting for the integrity screen',
+};
+
+/** Why the viewer cannot record their own obligation here (projection owedByMeNeedsHelp). */
+export const J27_ASK_HELP_LABEL = {
+  'no-integrity-access': 'needs someone with integrity access',
+  'not-mapped': 'your sign-in is not linked to a Dynamics user',
+};
+export const J27_ASK_HELP_FALLBACK = 'you cannot record it here';
+
+/** A site-level block: said once above the list when it applies to every row. */
+export const J27_ASK_BLOCKED_CLAUSE = 'cannot be recorded on this site';
+export const J27_ASK_BLOCKED_LIST_NOTE = 'Recommendations, rationales and drop reasons cannot be recorded on this site.';
+export const J27_ASK_BEING_CLOSED_CLAUSE = 'being closed, try again shortly';
+
+/** The meeting band (triage_placements, or the meeting's own precedence). */
+export const J27_BAND_LABEL = { above: 'Above the line', bubble: 'Bubble', below: 'Below' };
+export const J27_BAND_UNKNOWN_LABEL = 'Band unavailable';
+
+/** Chip for an Initial Assessment standing (ask model 2.1). */
+export const J27_ASK_STANDING_LABEL = {
+  unscored: 'Unscored',
+  scored: 'Scored',
+  'recommended-invite': 'Recommended Invite',
+  invited: 'Invited',
+  'not-scored': 'Not Scored',
+  'not-recommended': 'Recommended Do Not Invite',
+  'not-invited': 'Not Invited by the Chairs',
+  'not-recognised': 'Status not recognised',
+};
+
+/** Recommendation values (triage_recommendations). */
+export const J27_RECOMMENDATION_LABEL = { save: 'Save for now', triage: 'Triage' };
+
+/** Badge text for the Initial Assessment personal count (D87 (2), B9). */
+export function needYouLabel(count) {
+  return `${count} need${count === 1 ? 's' : ''} you`;
+}
+export const J27_BADGE_NOT_CURRENT = 'not current';
+
+/** Initial Assessment filter chips (B10, B11). "Needs a step" uses the badge's rule. */
+export const J27_ASK_FILTER_LABEL = { 'needs-step': 'Needs a step', 'needs-attention': 'Needs attention' };

@@ -134,7 +134,9 @@ test('a J27 Research cycle opens on All requests with the six tabs, one row per 
 
   // One row read for the page; the tab counts come from the same rows.
   expect(rowFetches()).toEqual([`/api/workbench/dashboard?cycleCode=J27&scope=my&programId=${RESEARCH}`]);
-  expect(screen.getByRole('link', { name: /Initial Assessment/ })).toHaveTextContent('Initial Assessment1');
+  // Ask model PR 2 (B9): Initial Assessment counts what the viewer can act on, so a
+  // response without the viewer (these legacy rows) shows no badge there.
+  expect(screen.getByRole('link', { name: /Initial Assessment/ })).toHaveTextContent(/^Initial Assessment$/);
   expect(screen.getByRole('link', { name: /Peer Review/ })).toHaveTextContent('Peer Review1');
 });
 

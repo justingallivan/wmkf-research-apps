@@ -779,6 +779,26 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
   "degraded": false,
   "rows": [
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "recommendation",
+          "label": "No recommendation yet",
+        },
+        "closedHidden": false,
+        "counted": true,
+        "headline": {
+          "key": "recommend",
+          "kind": "owed",
+          "sentence": "To do: Recommend Save for now or Triage, before the next triage meeting",
+          "text": "Recommend Save or Triage",
+          "tone": "mine",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "no-recommendation",
@@ -800,6 +820,28 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "standing": "no-recommendation",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "band",
+          "label": "Bubble",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "waiting",
+          "sentence": "Waiting for the next meeting",
+          "text": "Waiting for the next meeting",
+          "tone": "muted",
+        },
+        "lines": [
+          "Lead PD: Triage: Too applied or translational, Dec 12",
+          "Recommendation changed since placed",
+        ],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "triage",
@@ -820,6 +862,27 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "standing": "triage",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": "Below: Too applied or translational",
+        "chip": {
+          "kind": "standing",
+          "label": "Scored",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "waiting",
+          "sentence": "Waiting for the next meeting",
+          "text": "Waiting for the next meeting",
+          "tone": "muted",
+        },
+        "lines": [
+          "Lead PD: Save for now, Dec 12",
+        ],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "scored",
@@ -841,6 +904,26 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "standing": "scored",
     },
     {
+      "askView": {
+        "attention": true,
+        "band": null,
+        "chip": {
+          "kind": "closed",
+          "label": "Not Scored",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "key": "record-drop-reason",
+          "kind": "owed",
+          "sentence": "To do: Record the reason this proposal was dropped. It cannot be recorded on this site.",
+          "text": "Record the drop reason (cannot be recorded on this site)",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": true,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "not-scored",
@@ -856,11 +939,36 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       },
       "notes": [],
       "number": "1000383",
-      "open": false,
+      "open": true,
       "rationale": false,
       "standing": null,
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "standing",
+          "label": "Recommended Invite",
+        },
+        "closedHidden": false,
+        "counted": true,
+        "headline": {
+          "key": "review-integrity",
+          "kind": "owed",
+          "sentence": "To do: Review the integrity findings",
+          "text": "Review the integrity findings",
+          "tone": "mine",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [
+          {
+            "text": "Write the Staff rationale (cannot be recorded on this site)",
+            "tone": "muted",
+          },
+        ],
+      },
       "canManage": true,
       "chip": {
         "key": "recommended",
@@ -882,6 +990,25 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "standing": "recommended",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "standing",
+          "label": "Recommended Invite",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "waiting",
+          "sentence": "Waiting for the Chairs’ decision",
+          "text": "Waiting for the Chairs’ decision",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "recommended",
@@ -903,6 +1030,20 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "standing": "recommended",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "closed",
+          "label": "Recommended Do Not Invite: Too applied or translational",
+        },
+        "closedHidden": true,
+        "counted": false,
+        "headline": null,
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "not-recommended",
@@ -923,6 +1064,20 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "standing": null,
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "closed",
+          "label": "Incomplete",
+        },
+        "closedHidden": true,
+        "counted": false,
+        "headline": null,
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "unmapped",
@@ -943,26 +1098,66 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "standing": null,
     },
     {
+      "askView": {
+        "attention": true,
+        "band": null,
+        "chip": {
+          "kind": "cannot-tell",
+          "label": "Status not recognised: Something new",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "cannot-tell",
+          "sentence": "The status could not be read. Reload to try again.",
+          "text": "Cannot tell: status",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
-        "key": "unmapped",
-        "kind": "closed",
-        "label": "Something new",
+        "key": "no-recommendation",
+        "kind": "standing",
+        "label": "No recommendation yet",
       },
-      "closed": true,
+      "closed": false,
       "earlier": [],
       "isMine": true,
       "line": {
-        "kind": "none",
-        "text": null,
+        "key": "record-scoring",
+        "kind": "next",
+        "text": "Recommend Save for now or Triage",
       },
       "notes": [],
       "number": "1000388",
-      "open": false,
+      "open": true,
       "rationale": false,
-      "standing": null,
+      "standing": "no-recommendation",
     },
     {
+      "askView": {
+        "attention": true,
+        "band": null,
+        "chip": {
+          "kind": "recommendation",
+          "label": "No recommendation yet",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "key": "assign-lead",
+          "kind": "owed",
+          "sentence": "No lead PD is set. A lead PD is set in AkoyaGO.",
+          "text": "No lead PD",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": false,
       "chip": {
         "key": "no-recommendation",
@@ -984,6 +1179,28 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "standing": "no-recommendation",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "recommendation",
+          "label": "No recommendation yet",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "key": "recommend",
+          "kind": "owed",
+          "sentence": "Waiting on Dr. Other (lead PD) to recommend Save for now or Triage",
+          "text": "Dr. Other: recommend",
+          "tone": "muted",
+        },
+        "lines": [
+          "Previous lead: Triage: Too applied or translational, Dec 10",
+        ],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": false,
       "chip": {
         "key": "no-recommendation",
@@ -1055,7 +1272,9 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
     },
   ],
   "standingCounts": {
-    "no-recommendation": 3,
+    "needs-attention": 3,
+    "needs-step": 2,
+    "no-recommendation": 4,
     "rationale-needed": 1,
     "recommended": 2,
     "save-for-now": 0,
@@ -1065,7 +1284,7 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
   "tabCounts": {
     "deliberations": 0,
     "final-assessment": 0,
-    "initial-assessment": 4,
+    "initial-assessment": 2,
     "peer-review": 1,
   },
 }
@@ -4062,6 +4281,26 @@ exports[`the app access read fails the list looks exactly as before: list view 1
   "degraded": false,
   "rows": [
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "recommendation",
+          "label": "No recommendation yet",
+        },
+        "closedHidden": false,
+        "counted": true,
+        "headline": {
+          "key": "recommend",
+          "kind": "owed",
+          "sentence": "To do: Recommend Save for now or Triage, before the next triage meeting",
+          "text": "Recommend Save or Triage",
+          "tone": "mine",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "no-recommendation",
@@ -4083,6 +4322,28 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "standing": "no-recommendation",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "band",
+          "label": "Bubble",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "waiting",
+          "sentence": "Waiting for the next meeting",
+          "text": "Waiting for the next meeting",
+          "tone": "muted",
+        },
+        "lines": [
+          "Lead PD: Triage: Too applied or translational, Dec 12",
+          "Recommendation changed since placed",
+        ],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "triage",
@@ -4103,6 +4364,27 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "standing": "triage",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": "Below: Too applied or translational",
+        "chip": {
+          "kind": "standing",
+          "label": "Scored",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "waiting",
+          "sentence": "Waiting for the next meeting",
+          "text": "Waiting for the next meeting",
+          "tone": "muted",
+        },
+        "lines": [
+          "Lead PD: Save for now, Dec 12",
+        ],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "scored",
@@ -4124,6 +4406,26 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "standing": "scored",
     },
     {
+      "askView": {
+        "attention": true,
+        "band": null,
+        "chip": {
+          "kind": "closed",
+          "label": "Not Scored",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "key": "record-drop-reason",
+          "kind": "owed",
+          "sentence": "To do: Record the reason this proposal was dropped. It cannot be recorded on this site.",
+          "text": "Record the drop reason (cannot be recorded on this site)",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": true,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "not-scored",
@@ -4139,11 +4441,36 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       },
       "notes": [],
       "number": "1000383",
-      "open": false,
+      "open": true,
       "rationale": false,
       "standing": null,
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "standing",
+          "label": "Recommended Invite",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "key": "review-integrity",
+          "kind": "owed",
+          "sentence": "To do: Review the integrity findings. This you cannot record it here.",
+          "text": "Review the integrity findings: you cannot record it here",
+          "tone": "help",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [
+          {
+            "text": "Write the Staff rationale (cannot be recorded on this site)",
+            "tone": "muted",
+          },
+        ],
+      },
       "canManage": true,
       "chip": {
         "key": "recommended",
@@ -4165,6 +4492,25 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "standing": "recommended",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "standing",
+          "label": "Recommended Invite",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "waiting",
+          "sentence": "Waiting for the Chairs’ decision",
+          "text": "Waiting for the Chairs’ decision",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "recommended",
@@ -4186,6 +4532,20 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "standing": "recommended",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "closed",
+          "label": "Recommended Do Not Invite: Too applied or translational",
+        },
+        "closedHidden": true,
+        "counted": false,
+        "headline": null,
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "not-recommended",
@@ -4206,6 +4566,20 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "standing": null,
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "closed",
+          "label": "Incomplete",
+        },
+        "closedHidden": true,
+        "counted": false,
+        "headline": null,
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "unmapped",
@@ -4226,26 +4600,66 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "standing": null,
     },
     {
+      "askView": {
+        "attention": true,
+        "band": null,
+        "chip": {
+          "kind": "cannot-tell",
+          "label": "Status not recognised: Something new",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "cannot-tell",
+          "sentence": "The status could not be read. Reload to try again.",
+          "text": "Cannot tell: status",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
-        "key": "unmapped",
-        "kind": "closed",
-        "label": "Something new",
+        "key": "no-recommendation",
+        "kind": "standing",
+        "label": "No recommendation yet",
       },
-      "closed": true,
+      "closed": false,
       "earlier": [],
       "isMine": true,
       "line": {
-        "kind": "none",
-        "text": null,
+        "key": "record-scoring",
+        "kind": "next",
+        "text": "Recommend Save for now or Triage",
       },
       "notes": [],
       "number": "1000388",
-      "open": false,
+      "open": true,
       "rationale": false,
-      "standing": null,
+      "standing": "no-recommendation",
     },
     {
+      "askView": {
+        "attention": true,
+        "band": null,
+        "chip": {
+          "kind": "recommendation",
+          "label": "No recommendation yet",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "key": "assign-lead",
+          "kind": "owed",
+          "sentence": "No lead PD is set. A lead PD is set in AkoyaGO.",
+          "text": "No lead PD",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": false,
       "chip": {
         "key": "no-recommendation",
@@ -4267,6 +4681,28 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "standing": "no-recommendation",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "recommendation",
+          "label": "No recommendation yet",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "key": "recommend",
+          "kind": "owed",
+          "sentence": "Waiting on Dr. Other (lead PD) to recommend Save for now or Triage",
+          "text": "Dr. Other: recommend",
+          "tone": "muted",
+        },
+        "lines": [
+          "Previous lead: Triage: Too applied or translational, Dec 10",
+        ],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": false,
       "chip": {
         "key": "no-recommendation",
@@ -4338,7 +4774,9 @@ exports[`the app access read fails the list looks exactly as before: list view 1
     },
   ],
   "standingCounts": {
-    "no-recommendation": 3,
+    "needs-attention": 3,
+    "needs-step": 1,
+    "no-recommendation": 4,
     "rationale-needed": 1,
     "recommended": 2,
     "save-for-now": 0,
@@ -4348,7 +4786,7 @@ exports[`the app access read fails the list looks exactly as before: list view 1
   "tabCounts": {
     "deliberations": 0,
     "final-assessment": 0,
-    "initial-assessment": 4,
+    "initial-assessment": 1,
     "peer-review": 1,
   },
 }
@@ -7345,6 +7783,26 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
   "degraded": false,
   "rows": [
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "recommendation",
+          "label": "No recommendation yet",
+        },
+        "closedHidden": false,
+        "counted": true,
+        "headline": {
+          "key": "recommend",
+          "kind": "owed",
+          "sentence": "To do: Recommend Save for now or Triage, before the next triage meeting",
+          "text": "Recommend Save or Triage",
+          "tone": "mine",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "no-recommendation",
@@ -7366,6 +7824,28 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "standing": "no-recommendation",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "band",
+          "label": "Bubble",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "waiting",
+          "sentence": "Waiting for the next meeting",
+          "text": "Waiting for the next meeting",
+          "tone": "muted",
+        },
+        "lines": [
+          "Lead PD: Triage: Too applied or translational, Dec 12",
+          "Recommendation changed since placed",
+        ],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "triage",
@@ -7386,6 +7866,27 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "standing": "triage",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": "Below: Too applied or translational",
+        "chip": {
+          "kind": "standing",
+          "label": "Scored",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "waiting",
+          "sentence": "Waiting for the next meeting",
+          "text": "Waiting for the next meeting",
+          "tone": "muted",
+        },
+        "lines": [
+          "Lead PD: Save for now, Dec 12",
+        ],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "scored",
@@ -7407,6 +7908,25 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "standing": "scored",
     },
     {
+      "askView": {
+        "attention": true,
+        "band": null,
+        "chip": {
+          "kind": "closed",
+          "label": "Not Scored",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "cannot-tell",
+          "sentence": "The drop reason could not be read. Reload to try again.",
+          "text": "Cannot tell: drop reason",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "not-scored",
@@ -7422,11 +7942,36 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       },
       "notes": [],
       "number": "1000383",
-      "open": false,
+      "open": true,
       "rationale": false,
       "standing": null,
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "standing",
+          "label": "Recommended Invite",
+        },
+        "closedHidden": false,
+        "counted": true,
+        "headline": {
+          "key": "review-integrity",
+          "kind": "owed",
+          "sentence": "To do: Review the integrity findings",
+          "text": "Review the integrity findings",
+          "tone": "mine",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [
+          {
+            "text": "Write the Staff rationale (cannot be recorded on this site)",
+            "tone": "muted",
+          },
+        ],
+      },
       "canManage": true,
       "chip": {
         "key": "recommended",
@@ -7448,6 +7993,25 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "standing": "recommended",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "standing",
+          "label": "Recommended Invite",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "waiting",
+          "sentence": "Waiting for the Chairs’ decision",
+          "text": "Waiting for the Chairs’ decision",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "recommended",
@@ -7469,6 +8033,25 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "standing": "recommended",
     },
     {
+      "askView": {
+        "attention": true,
+        "band": null,
+        "chip": {
+          "kind": "closed",
+          "label": "Recommended Do Not Invite",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "cannot-tell",
+          "sentence": "The drop reason could not be read. Reload to try again.",
+          "text": "Cannot tell: drop reason",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "not-recommended",
@@ -7484,11 +8067,25 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       },
       "notes": [],
       "number": "1000386",
-      "open": false,
+      "open": true,
       "rationale": false,
       "standing": null,
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "closed",
+          "label": "Incomplete",
+        },
+        "closedHidden": true,
+        "counted": false,
+        "headline": null,
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "unmapped",
@@ -7509,26 +8106,66 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "standing": null,
     },
     {
+      "askView": {
+        "attention": true,
+        "band": null,
+        "chip": {
+          "kind": "cannot-tell",
+          "label": "Status not recognised: Something new",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "cannot-tell",
+          "sentence": "The status could not be read. Reload to try again.",
+          "text": "Cannot tell: status",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
-        "key": "unmapped",
-        "kind": "closed",
-        "label": "Something new",
+        "key": "no-recommendation",
+        "kind": "standing",
+        "label": "No recommendation yet",
       },
-      "closed": true,
+      "closed": false,
       "earlier": [],
       "isMine": true,
       "line": {
-        "kind": "none",
-        "text": null,
+        "key": "record-scoring",
+        "kind": "next",
+        "text": "Recommend Save for now or Triage",
       },
       "notes": [],
       "number": "1000388",
-      "open": false,
+      "open": true,
       "rationale": false,
-      "standing": null,
+      "standing": "no-recommendation",
     },
     {
+      "askView": {
+        "attention": true,
+        "band": null,
+        "chip": {
+          "kind": "recommendation",
+          "label": "No recommendation yet",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "key": "assign-lead",
+          "kind": "owed",
+          "sentence": "No lead PD is set. A lead PD is set in AkoyaGO.",
+          "text": "No lead PD",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": false,
       "chip": {
         "key": "no-recommendation",
@@ -7550,6 +8187,28 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "standing": "no-recommendation",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "recommendation",
+          "label": "No recommendation yet",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "key": "recommend",
+          "kind": "owed",
+          "sentence": "Waiting on Dr. Other (lead PD) to recommend Save for now or Triage",
+          "text": "Dr. Other: recommend",
+          "tone": "muted",
+        },
+        "lines": [
+          "Previous lead: Triage: Too applied or translational, Dec 10",
+        ],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": false,
       "chip": {
         "key": "no-recommendation",
@@ -7621,7 +8280,9 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
     },
   ],
   "standingCounts": {
-    "no-recommendation": 3,
+    "needs-attention": 4,
+    "needs-step": 2,
+    "no-recommendation": 4,
     "rationale-needed": 1,
     "recommended": 2,
     "save-for-now": 0,
@@ -7631,7 +8292,7 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
   "tabCounts": {
     "deliberations": 0,
     "final-assessment": 0,
-    "initial-assessment": 4,
+    "initial-assessment": 2,
     "peer-review": 1,
   },
 }
@@ -10628,6 +11289,26 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
   "degraded": false,
   "rows": [
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "recommendation",
+          "label": "No recommendation yet",
+        },
+        "closedHidden": false,
+        "counted": true,
+        "headline": {
+          "key": "recommend",
+          "kind": "owed",
+          "sentence": "To do: Recommend Save for now or Triage, before the next triage meeting",
+          "text": "Recommend Save or Triage",
+          "tone": "mine",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "no-recommendation",
@@ -10649,6 +11330,28 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "standing": "no-recommendation",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "band",
+          "label": "Bubble",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "cannot-tell",
+          "sentence": "The what this waits for could not be read. Reload to try again.",
+          "text": "Cannot tell: what this waits for",
+          "tone": "muted",
+        },
+        "lines": [
+          "Lead PD: Triage: Too applied or translational, Dec 12",
+          "Recommendation changed since placed",
+        ],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "triage",
@@ -10669,6 +11372,27 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "standing": "triage",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": "Below: Too applied or translational",
+        "chip": {
+          "kind": "standing",
+          "label": "Scored",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "cannot-tell",
+          "sentence": "The what this waits for could not be read. Reload to try again.",
+          "text": "Cannot tell: what this waits for",
+          "tone": "muted",
+        },
+        "lines": [
+          "Lead PD: Save for now, Dec 12",
+        ],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "scored",
@@ -10690,6 +11414,26 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "standing": "scored",
     },
     {
+      "askView": {
+        "attention": true,
+        "band": null,
+        "chip": {
+          "kind": "closed",
+          "label": "Not Scored",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "key": "record-drop-reason",
+          "kind": "owed",
+          "sentence": "To do: Record the reason this proposal was dropped. It cannot be recorded on this site.",
+          "text": "Record the drop reason (cannot be recorded on this site)",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": true,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "not-scored",
@@ -10705,11 +11449,36 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       },
       "notes": [],
       "number": "1000383",
-      "open": false,
+      "open": true,
       "rationale": false,
       "standing": null,
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "standing",
+          "label": "Recommended Invite",
+        },
+        "closedHidden": false,
+        "counted": true,
+        "headline": {
+          "key": "review-integrity",
+          "kind": "owed",
+          "sentence": "To do: Review the integrity findings",
+          "text": "Review the integrity findings",
+          "tone": "mine",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [
+          {
+            "text": "Write the Staff rationale (cannot be recorded on this site)",
+            "tone": "muted",
+          },
+        ],
+      },
       "canManage": true,
       "chip": {
         "key": "recommended",
@@ -10731,6 +11500,25 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "standing": "recommended",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "standing",
+          "label": "Recommended Invite",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "cannot-tell",
+          "sentence": "The what this waits for could not be read. Reload to try again.",
+          "text": "Cannot tell: what this waits for",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "recommended",
@@ -10752,6 +11540,20 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "standing": "recommended",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "closed",
+          "label": "Recommended Do Not Invite: Too applied or translational",
+        },
+        "closedHidden": true,
+        "counted": false,
+        "headline": null,
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "not-recommended",
@@ -10772,6 +11574,20 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "standing": null,
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "closed",
+          "label": "Incomplete",
+        },
+        "closedHidden": true,
+        "counted": false,
+        "headline": null,
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "unmapped",
@@ -10792,26 +11608,66 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "standing": null,
     },
     {
+      "askView": {
+        "attention": true,
+        "band": null,
+        "chip": {
+          "kind": "cannot-tell",
+          "label": "Status not recognised: Something new",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "cannot-tell",
+          "sentence": "The status could not be read. Reload to try again.",
+          "text": "Cannot tell: status",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
-        "key": "unmapped",
-        "kind": "closed",
-        "label": "Something new",
+        "key": "no-recommendation",
+        "kind": "standing",
+        "label": "No recommendation yet",
       },
-      "closed": true,
+      "closed": false,
       "earlier": [],
       "isMine": true,
       "line": {
-        "kind": "none",
-        "text": null,
+        "key": "record-scoring",
+        "kind": "next",
+        "text": "Recommend Save for now or Triage",
       },
       "notes": [],
       "number": "1000388",
-      "open": false,
+      "open": true,
       "rationale": false,
-      "standing": null,
+      "standing": "no-recommendation",
     },
     {
+      "askView": {
+        "attention": true,
+        "band": null,
+        "chip": {
+          "kind": "recommendation",
+          "label": "No recommendation yet",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "key": "assign-lead",
+          "kind": "owed",
+          "sentence": "No lead PD is set. A lead PD is set in AkoyaGO.",
+          "text": "No lead PD",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": false,
       "chip": {
         "key": "no-recommendation",
@@ -10833,6 +11689,28 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "standing": "no-recommendation",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "recommendation",
+          "label": "No recommendation yet",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "key": "recommend",
+          "kind": "owed",
+          "sentence": "Waiting on Dr. Other (lead PD) to recommend Save for now or Triage",
+          "text": "Dr. Other: recommend",
+          "tone": "muted",
+        },
+        "lines": [
+          "Previous lead: Triage: Too applied or translational, Dec 10",
+        ],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": false,
       "chip": {
         "key": "no-recommendation",
@@ -10904,7 +11782,9 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
     },
   ],
   "standingCounts": {
-    "no-recommendation": 3,
+    "needs-attention": 3,
+    "needs-step": 2,
+    "no-recommendation": 4,
     "rationale-needed": 1,
     "recommended": 2,
     "save-for-now": 0,
@@ -10914,7 +11794,7 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
   "tabCounts": {
     "deliberations": 0,
     "final-assessment": 0,
-    "initial-assessment": 4,
+    "initial-assessment": 2,
     "peer-review": 1,
   },
 }
@@ -13911,6 +14791,26 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
   "degraded": false,
   "rows": [
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "recommendation",
+          "label": "No recommendation yet",
+        },
+        "closedHidden": false,
+        "counted": true,
+        "headline": {
+          "key": "recommend",
+          "kind": "owed",
+          "sentence": "To do: Recommend Save for now or Triage, before the next triage meeting",
+          "text": "Recommend Save or Triage",
+          "tone": "mine",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "no-recommendation",
@@ -13932,6 +14832,27 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "standing": "no-recommendation",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "recommendation",
+          "label": "Triage: Too applied or translational",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "waiting",
+          "sentence": "Waiting for the next meeting",
+          "text": "Waiting for the next meeting",
+          "tone": "muted",
+        },
+        "lines": [
+          "Recommended Dec 12",
+        ],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "triage",
@@ -13952,6 +14873,27 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "standing": "triage",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": "Band unavailable",
+        "chip": {
+          "kind": "standing",
+          "label": "Scored",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "waiting",
+          "sentence": "Waiting for the next meeting",
+          "text": "Waiting for the next meeting",
+          "tone": "muted",
+        },
+        "lines": [
+          "Lead PD: Save for now, Dec 12",
+        ],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "scored",
@@ -13973,6 +14915,26 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "standing": "scored",
     },
     {
+      "askView": {
+        "attention": true,
+        "band": null,
+        "chip": {
+          "kind": "closed",
+          "label": "Not Scored",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "key": "record-drop-reason",
+          "kind": "owed",
+          "sentence": "To do: Record the reason this proposal was dropped. It cannot be recorded on this site.",
+          "text": "Record the drop reason (cannot be recorded on this site)",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": true,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "not-scored",
@@ -13988,11 +14950,36 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       },
       "notes": [],
       "number": "1000383",
-      "open": false,
+      "open": true,
       "rationale": false,
       "standing": null,
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "standing",
+          "label": "Recommended Invite",
+        },
+        "closedHidden": false,
+        "counted": true,
+        "headline": {
+          "key": "review-integrity",
+          "kind": "owed",
+          "sentence": "To do: Review the integrity findings",
+          "text": "Review the integrity findings",
+          "tone": "mine",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [
+          {
+            "text": "Write the Staff rationale (cannot be recorded on this site)",
+            "tone": "muted",
+          },
+        ],
+      },
       "canManage": true,
       "chip": {
         "key": "recommended",
@@ -14014,6 +15001,25 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "standing": "recommended",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "standing",
+          "label": "Recommended Invite",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "waiting",
+          "sentence": "Waiting for the Chairs’ decision",
+          "text": "Waiting for the Chairs’ decision",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "recommended",
@@ -14035,6 +15041,20 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "standing": "recommended",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "closed",
+          "label": "Recommended Do Not Invite: Too applied or translational",
+        },
+        "closedHidden": true,
+        "counted": false,
+        "headline": null,
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "not-recommended",
@@ -14055,6 +15075,20 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "standing": null,
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "closed",
+          "label": "Incomplete",
+        },
+        "closedHidden": true,
+        "counted": false,
+        "headline": null,
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
         "key": "unmapped",
@@ -14075,26 +15109,66 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "standing": null,
     },
     {
+      "askView": {
+        "attention": true,
+        "band": null,
+        "chip": {
+          "kind": "cannot-tell",
+          "label": "Status not recognised: Something new",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "kind": "cannot-tell",
+          "sentence": "The status could not be read. Reload to try again.",
+          "text": "Cannot tell: status",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": true,
       "chip": {
-        "key": "unmapped",
-        "kind": "closed",
-        "label": "Something new",
+        "key": "no-recommendation",
+        "kind": "standing",
+        "label": "No recommendation yet",
       },
-      "closed": true,
+      "closed": false,
       "earlier": [],
       "isMine": true,
       "line": {
-        "kind": "none",
-        "text": null,
+        "key": "record-scoring",
+        "kind": "next",
+        "text": "Recommend Save for now or Triage",
       },
       "notes": [],
       "number": "1000388",
-      "open": false,
+      "open": true,
       "rationale": false,
-      "standing": null,
+      "standing": "no-recommendation",
     },
     {
+      "askView": {
+        "attention": true,
+        "band": null,
+        "chip": {
+          "kind": "recommendation",
+          "label": "No recommendation yet",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "key": "assign-lead",
+          "kind": "owed",
+          "sentence": "No lead PD is set. A lead PD is set in AkoyaGO.",
+          "text": "No lead PD",
+          "tone": "muted",
+        },
+        "lines": [],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": false,
       "chip": {
         "key": "no-recommendation",
@@ -14116,6 +15190,28 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "standing": "no-recommendation",
     },
     {
+      "askView": {
+        "attention": false,
+        "band": null,
+        "chip": {
+          "kind": "recommendation",
+          "label": "No recommendation yet",
+        },
+        "closedHidden": false,
+        "counted": false,
+        "headline": {
+          "key": "recommend",
+          "kind": "owed",
+          "sentence": "Waiting on Dr. Other (lead PD) to recommend Save for now or Triage",
+          "text": "Dr. Other: recommend",
+          "tone": "muted",
+        },
+        "lines": [
+          "Previous lead: Triage: Too applied or translational, Dec 10",
+        ],
+        "siteBlocked": false,
+        "tags": [],
+      },
       "canManage": false,
       "chip": {
         "key": "no-recommendation",
@@ -14187,7 +15283,9 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
     },
   ],
   "standingCounts": {
-    "no-recommendation": 3,
+    "needs-attention": 3,
+    "needs-step": 2,
+    "no-recommendation": 4,
     "rationale-needed": 1,
     "recommended": 2,
     "save-for-now": 0,
@@ -14197,7 +15295,7 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
   "tabCounts": {
     "deliberations": 0,
     "final-assessment": 0,
-    "initial-assessment": 4,
+    "initial-assessment": 2,
     "peer-review": 1,
   },
 }

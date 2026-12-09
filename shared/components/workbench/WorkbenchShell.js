@@ -70,6 +70,9 @@ import {
 import J27RequestList from './J27RequestList';
 import { useJ27CycleRows } from './useJ27CycleRows';
 import { tabCounts } from '../../utils/j27CycleRows';
+import { needYouLabel } from '../../config/j27Labels';
+
+const IA_COUNT_LABELS = Object.freeze({ 'initial-assessment': needYouLabel });
 import { TOOLBAR_CONTROL_HEIGHT_CLASS } from '../ToolbarSelect';
 import { isTestRequestRow, useShowTestRequests } from '../../utils/useShowTestRequests';
 
@@ -243,7 +246,10 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
   // the tab counts follow what the lists show.
   const [showTestRequests, setShowTestRequests] = useShowTestRequests();
   const countedRows = showTestRequests ? rowsState.rows : rowsState.rows.filter((row) => !isTestRequestRow(row));
-  const counts = stageLayout && rowsState.hasSnapshot ? tabCounts(countedRows) : {};
+  // Ask model PR 2 (B9): Initial Assessment counts what you can act on here; the
+  // viewer rides the rows' snapshot. B12: a kept snapshot after a failed refresh is not current.
+  const counts = stageLayout && rowsState.hasSnapshot ? tabCounts(countedRows, rowsState.viewer) : {};
+  const countsStale = Boolean(stageLayout && rowsState.hasSnapshot && rowsState.error);
   // The server's assigned count leaves test requests out; add the caller's own
   // shown test rows so the badge matches the list (rows carry isMine in either scope).
   const myShownTests = showTestRequests ? rowsState.rows.filter((row) => isTestRequestRow(row) && row.isMine).length : 0;
@@ -362,6 +368,8 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
         scope={stageLayout ? stageScope : location.scope}
         scopeSet={stageLayout ? location.scopeSet : false}
         counts={counts}
+        countLabels={IA_COUNT_LABELS}
+        stale={countsStale}
         layout={layoutPending ? 'pending' : stageLayout ? 'j27' : 'legacy'}
       />
 

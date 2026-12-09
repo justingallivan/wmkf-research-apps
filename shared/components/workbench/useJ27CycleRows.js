@@ -90,6 +90,22 @@ export function useJ27CycleRows({ enabled, programId, cycleCode, scope }) {
     if (enabled && programId && cycleCode) void load(programId, cycleCode, scope);
   }, [enabled, load, programId, cycleCode, scope]);
 
+  // Ask model PR 2 (B12): reload when the window regains focus, so the badge follows
+  // work done in a request opened in another tab. Not while a load is in flight (the
+  // list takes seconds), and not before the first snapshot.
+  const loadingRef = useRef(false);
+  loadingRef.current = loading;
+  useEffect(() => {
+    if (!currentKey || typeof window === 'undefined') return undefined;
+    const onFocus = () => {
+      if (loadingRef.current || state.key !== currentKey) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void load(programId, cycleCode, scope);
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [currentKey, state.key, load, programId, cycleCode, scope]);
+
   return {
     rows: hasSnapshot ? state.rows : [],
     viewer: hasSnapshot ? state.viewer : null,

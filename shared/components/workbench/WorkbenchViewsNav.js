@@ -119,7 +119,13 @@ export function stepCountLabel(count) {
   return `${count} ${count === 1 ? 'needs' : 'need'} a staff step`;
 }
 
-export default function WorkbenchViewsNav({ activeKey, cycleCode, programId = '', scope = 'my', scopeSet = false, counts = {}, layout = 'legacy' }) {
+/**
+ * `countLabels`: per view key, the badge's words for a count (default "N need(s) a
+ * staff step"; Initial Assessment says "N need(s) you", ask model PR 2, B9).
+ * `stale`: the rows behind the counts are a kept snapshot after a failed refresh,
+ * so the badges are muted and say they are not current (B12).
+ */
+export default function WorkbenchViewsNav({ activeKey, cycleCode, programId = '', scope = 'my', scopeSet = false, counts = {}, countLabels = {}, stale = false, layout = 'legacy' }) {
   const resolvedActiveKey = activeKey;
   const scrollerRef = useRef(null);
 
@@ -140,6 +146,7 @@ export default function WorkbenchViewsNav({ activeKey, cycleCode, programId = ''
         {(layout === 'pending' ? [] : layout === 'j27' ? J27_VIEW_LIST : VIEW_LIST.filter((view) => visibleForCycle(view, cycleCode))).map((view) => {
           const active = resolvedActiveKey === view.key;
           const count = counts[view.key];
+          const words = Number.isFinite(count) ? `${(countLabels[view.key] || stepCountLabel)(count)}${stale ? ' (not current)' : ''}` : '';
           return (
             <Link
               key={view.key}
@@ -157,10 +164,10 @@ export default function WorkbenchViewsNav({ activeKey, cycleCode, programId = ''
                   screen readers and on hover (owner, 2026-12-08, plan D.2). */}
               {Number.isFinite(count) && count > 0 && (
                 <span
-                  title={stepCountLabel(count)}
-                  className="inline-flex min-w-6 items-center justify-center rounded-full bg-amber-50 px-1.5 py-0.5 text-xs tabular-nums text-amber-900"
+                  title={words}
+                  className={`inline-flex min-w-6 items-center justify-center rounded-full px-1.5 py-0.5 text-xs tabular-nums ${stale ? 'bg-gray-100 text-gray-500' : 'bg-amber-50 text-amber-900'}`}
                 >
-                  <span aria-hidden="true">{count}</span><span className="sr-only">{`, ${stepCountLabel(count)}`}</span>
+                  <span aria-hidden="true">{count}</span><span className="sr-only">{`, ${words}`}</span>
                 </span>
               )}
             </Link>
