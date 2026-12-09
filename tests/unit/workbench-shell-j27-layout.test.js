@@ -96,7 +96,9 @@ function mockFetch({ myCount = 3, stageProgramIds = [RESEARCH], defaultCycleCode
 
 const open = (href, props = { phaseRelease: true }) => { applyHref(href); return render(<WorkbenchShell {...props} />); };
 const rowFetches = () => global.fetch.mock.calls.map(([u]) => String(u)).filter((u) => u.includes('cycleCode='));
-const tabNames = () => within(screen.getByRole('navigation', { name: 'Workbench views' })).getAllByRole('link').map((link) => link.textContent.replace(/\d+$/, ''));
+// A tab's own text, without its step badge (whose screen-reader text follows the count).
+const tabNames = () => within(screen.getByRole('navigation', { name: 'Workbench views' })).getAllByRole('link')
+  .map((link) => [...link.childNodes].filter((node) => node.nodeType === 3).map((node) => node.textContent).join(''));
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -303,15 +305,28 @@ test('a panel shares the one Show choice with the lists', async () => {
   expect(screen.getByRole('button', { name: 'Hide test requests' })).toBeInTheDocument();
 });
 
-test('shown test requests count toward Assigned to me; a stage with only hidden tests says so', async () => {
+test('phase-tab scope counts follow the tab, and shown test requests count; a stage with only hidden tests says so', async () => {
   const peerTest = { ...TEST_ROW, requestId: 't2', title: 'TEST: in peer review', j27: stage({ phase: 'peer-review', primaryTask: 'identify-reviewers', taskKeys: ['identify-reviewers'], recorded: { scoring: 'inferred-scored', chairsRecommendation: 'inferred-yes', chairsOutcome: 'invited', label: 'Invited', unmapped: false } }) };
+  // The cycle-wide myCount (3) is not this tab's count (owner, 2026-12-08, plan D.1).
   mockFetch({ myCount: 3, rows: [ROWS[0], peerTest] });
   open(`/workbench?view=peer-review&programId=${RESEARCH}&cycleCode=J27&scope=all`);
   expect(await screen.findByText('Only test requests are in Peer Review, and they are hidden.')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /Assigned to me \(3\)/ })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Assigned to me (0)' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'All in program (0)' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
   expect(await screen.findByText('TEST: in peer review')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /Assigned to me \(4\)/ })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Assigned to me (1)' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'All in program (1)' })).toBeInTheDocument();
+});
+
+test('on Assigned to me, a phase tab counts its own rows and All in program has no count', async () => {
+  const mine = ROWS.map((row) => ({ ...row, isMine: true }));
+  mockFetch({ myCount: 9, rows: mine });
+  open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=my`);
+  await screen.findByText('Mapping signalling lipids');
+  const listed = within(screen.getByRole('region', { name: 'Initial Assessment' })).getAllByRole('listitem').length;
+  expect(screen.getByRole('button', { name: `Assigned to me (${listed})` })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'All in program' })).toBeInTheDocument();
 });
 
 test('a standing whose only request is a hidden test says no request has that standing', async () => {

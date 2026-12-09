@@ -58,22 +58,25 @@ describe('label coverage', () => {
   });
 });
 
-// Slice 2b "Rationale needed": an overlapping filter over Recommended Invite rows.
+// Slice 2b "Rationale needed": an overlapping filter over Recommended Invite rows, and
+// Scored rows since 2026-12-08 (owner: the PD writes it while waiting for the meeting).
 describe('Rationale needed', () => {
   const owes = recommended({ rationale: { status: 'absent' } });
   const written = recommended();
   const unread = recommended({ rationale: { status: 'unavailable' } });
   const scoredNoRationale = row({ phaseIStatus: SCORING_STATUS.yes }, { rationale: { status: 'absent' } });
-  test('marks only a recommended row whose rationale is known to be missing', () => {
-    expect([owes, written, unread, scoredNoRationale].map(needsRationale)).toEqual([true, false, false, false]);
+  test('marks a recommended or Scored row whose rationale is known to be missing', () => {
+    expect([owes, written, unread, scoredNoRationale].map(needsRationale)).toEqual([true, false, false, true]);
     expect(rowLine(owes)).toMatchObject({ kind: 'next', key: 'record-rationale' });
+    expect(rowLine(scoredNoRationale)).toMatchObject({ kind: 'next', key: 'record-rationale' });
+    expect(tabCounts([scoredNoRationale])['initial-assessment']).toBe(1);
   });
   test('overlaps Recommended Invite: both filters and both counts include the row', () => {
     expect(standingKey(owes)).toBe('recommended');
     expect(matchesPhaseFilters(owes, { standing: 'rationale-needed' })).toBe(true);
     expect(matchesPhaseFilters(owes, { standing: 'recommended' })).toBe(true);
     expect(matchesPhaseFilters(written, { standing: 'rationale-needed' })).toBe(false);
-    expect(standingCounts([owes, written, unread, scoredNoRationale])).toMatchObject({ recommended: 3, scored: 1, 'rationale-needed': 1 });
+    expect(standingCounts([owes, written, unread, scoredNoRationale])).toMatchObject({ recommended: 3, scored: 1, 'rationale-needed': 2 });
   });
   test('an Invited row that still owes it is not on Initial Assessment, so not in the filter', () => {
     const r = invited({}, { rationale: { status: 'absent' } });
@@ -117,6 +120,11 @@ describe('the four January samples (build plan finding 1)', () => {
     const r = scored();
     expect(rowChip(r).key).toBe('scored');
     expect(rowLine(r)).toMatchObject({ kind: 'next', key: 'record-chairs-recommendation' });
+  });
+  test('scored with the rationale written and the recommendation editor off: waiting for the triage meeting, not idle', () => {
+    const r = row({ phaseIStatus: SCORING_STATUS.yes }, { features: { status: 'present', chairsRecommendationEnabled: false } });
+    expect(rowLine(r)).toEqual({ kind: 'wait', key: 'triage-meeting-pending', text: J27_WAIT_LABEL['triage-meeting-pending'] });
+    expect(tabCounts([r])['initial-assessment']).toBe(0);
   });
   test('recommended: the model says Identify reviewers; the row says it is waiting on the Chairs', () => {
     const r = recommended();
@@ -241,12 +249,16 @@ describe('work left over from an earlier phase (owner, 2026-11-11)', () => {
     expect(rowLine(r)).toMatchObject({ kind: 'next', key: 'record-rationale' });
     expect(earlierTaskKeys(r)).toEqual([]);
   });
-  // D83 (18b): only the proposals recommended to the Chairs need the written rationale.
-  test.each([
-    ['Scored', SCORING_STATUS.yes], ['Recommended Do Not Invite', CHAIRS_RECOMMENDATION_STATUS.no],
-  ])('a %s request with no rationale owes no rationale task', (_name, phaseIStatus) => {
-    const r = row({ phaseIStatus }, { rationale: { status: 'absent' } });
+  // D83 (18b): a proposal recommended not to invite carries a reason instead of the rationale.
+  test('a Recommended Do Not Invite request with no rationale owes no rationale task', () => {
+    const r = row({ phaseIStatus: CHAIRS_RECOMMENDATION_STATUS.no }, { rationale: { status: 'absent' } });
     expect(r.j27.taskKeys).not.toContain('record-rationale');
+  });
+  // Owner, 2026-12-08 (plan D.3): a Scored request owes the rationale before the triage meeting.
+  test('a Scored request with no rationale owes the rationale task', () => {
+    const r = row({ phaseIStatus: SCORING_STATUS.yes }, { rationale: { status: 'absent' } });
+    expect(r.j27.taskKeys).toContain('record-rationale');
+    expect(r.j27.primaryTask).toBe('record-rationale');
   });
   test('a Deliberations row before its presentation shows neither the line nor the leftover', () => {
     const r = invited({ requestStatus: 'Phase II Pending' }, {

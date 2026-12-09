@@ -214,6 +214,13 @@ export default function J27RequestList({
     ? matchesShowing(row, showing) && matchesSearch(row, query)
     : matchesPhaseFilters(row, { showClosed, standing: standingFilter })));
   const hiddenClosed = (allRequests ? showing === 'open' : !showClosed && !standingFilter) ? closedCount : 0;
+  // Phase tabs count the scope from this tab's rows, on the list's open/test basis
+  // (owner, 2026-12-08, plan D.1). Only the selected scope's rows are loaded, so
+  // "All in program" is counted only while it is selected; rows carry isMine in
+  // either scope. All requests keeps the shell's cycle-wide count.
+  const scopeBasis = allRequests || !hasSnapshot ? null : tabRows.filter((row) => showClosed || !isClosedRow(row));
+  const scopeMyCount = scopeBasis ? (scope === 'all' ? scopeBasis.filter((row) => row.isMine).length : scopeBasis.length) : (allRequests ? myCount : undefined);
+  const scopeAllCount = scopeBasis && scope === 'all' ? scopeBasis.length : undefined;
   const searching = query.trim().length > 0;
   const showLoading = loadingCycles || (!hasSnapshot && !error);
   const revealClosed = () => (allRequests ? onShowingChange('everything') : onShowClosedChange(true));
@@ -230,7 +237,7 @@ export default function J27RequestList({
       )}
       <div className="mb-2 flex flex-wrap items-end gap-4">
         {leading}
-        <ScopeSegment scope={scope} onChange={onScopeChange} myCount={myCount} />
+        <ScopeSegment scope={scope} onChange={onScopeChange} myCount={scopeMyCount} allCount={scopeAllCount} />
         {allRequests ? (
           <>
             <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm font-medium text-gray-700">

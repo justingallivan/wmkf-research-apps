@@ -78,9 +78,9 @@ export function standingKey(row) {
 
 /**
  * An open Initial Assessment row that still owes the Staff rationale: the read
- * model raises `record-rationale` only for a proposal recommended to the Chairs
- * with a rationale positively absent (slice 2b "Rationale needed"). It overlaps
- * the Recommended Invite standing rather than replacing it.
+ * model raises `record-rationale` for a Scored proposal or one recommended to
+ * the Chairs with a rationale positively absent (slice 2b "Rationale needed";
+ * Scored added 2026-12-08). It overlaps those standings rather than replacing them.
  */
 export function needsRationale(row) {
   const stage = stageOf(row);
@@ -122,8 +122,8 @@ export function rowChip(row) {
 /**
  * The line under the chip, in the plan's order:
  * closed → nothing; a main task → "Next"; waiting on the Chairs; Identify
- * reviewers on a Peer Review row; waiting on the Phase II status; idle
- * (said only when no read failed).
+ * reviewers on a Peer Review row; waiting on the Phase II status; a Scored row
+ * waiting for the triage meeting; idle (the last two said only when no read failed).
  * The optional offramp task never leads a row.
  */
 export function rowLine(row) {
@@ -152,6 +152,11 @@ export function rowLine(row) {
   // "Nothing is waiting" is a claim about every fact; a failed read cannot back
   // it, and neither can an earlier phase's open task (said in the notes).
   if (stage.basis === 'degraded' || earlier.size > 0) return { kind: 'none', text: null };
+  // A Scored row with nothing owed is not idle: the triage meeting sets its
+  // Chairs recommendation (owner, 2026-12-08).
+  if (standingKey(row) === 'scored') {
+    return { kind: 'wait', key: 'triage-meeting-pending', text: J27_WAIT_LABEL['triage-meeting-pending'] };
+  }
   return { kind: 'idle', text: J27_IDLE_LABEL };
 }
 

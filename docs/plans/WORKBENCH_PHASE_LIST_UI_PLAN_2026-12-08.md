@@ -2,8 +2,8 @@
 title: Workbench phase-tab list UI plan (density, colour, type)
 domain: workbench
 kind: plan
-status: approved
-summary: "Approved refinement plan for the Workbench phase-tab request list (Initial Assessment first): cut the control band, use status colour, collapse text to four roles, and fix the scope-count and tab-badge mismatches. Owner decisions 2026-12-08 (section 4): build D first, then A and C, then B; not started."
+status: built-in-branch
+summary: "Approved refinement plan for the Workbench phase-tab request list (Initial Assessment first): cut the control band, use status colour, collapse text to four roles, and fix the scope-count and tab-badge mismatches. Owner decisions 2026-12-08 (section 4): build D first, then A and C, then B; part D built on branch `claude/phase-list-counts`, not merged."
 canonical: false
 cataloged: 2026-12-08
 last_verified: 2026-12-08
@@ -15,7 +15,8 @@ related:
 
 # Workbench phase-tab list UI plan
 
-Status: approved 2026-12-08 (decisions in section 4), not started. This refines the list within the current design system (DESIGN.md); it
+Status: approved 2026-12-08 (decisions in section 4). Part D built on branch
+`claude/phase-list-counts` (section 7), not merged; A, B and C not started. This refines the list within the current design system (DESIGN.md); it
 is not a new look. It is a runtime UI change, so build it on a branch (Tier 1+ per
 `docs/CAMPAIGN_RELEASE_AND_DATAVERSE_TEST_STRATEGY.md`). The page needs a login, so the owner checks
 it locally or on a Preview deploy.
@@ -139,6 +140,13 @@ Answered by the owner on 2026-12-08:
    each" layout. That decision's purpose holds: no "·" or other separator characters, only
    labels and spacing.
 
+## 4a. Build finding (2026-12-08)
+
+Only the selected scope's rows are loaded: `scope=my` filters on the server
+(`lib/services/workbench/dashboard-service.js:396`). So "All in program" cannot be counted while
+"Assigned to me" is selected without a second, heavier load. Owner decision: "Assigned to me (N)"
+always follows the tab; "All in program (M)" carries a count only while it is selected.
+
 ## 5. Not in scope
 
 - Row semantics, except the F6 rationale step (D.3).
@@ -153,3 +161,18 @@ Answered by the owner on 2026-12-08:
   `npm run check:types`.
 - Run every `npm run` step in `.github/workflows/test.yml` before the PR.
 - Re-run `/impeccable critique` on `J27RequestList.js` afterwards to compare against 24/40.
+
+## 7. Part D as built (branch `claude/phase-list-counts`)
+
+- **F1:** `J27RequestList.js` counts the scope from the tab's rows (test filter applied; closed rows
+  only with Show closed) and passes `allCount` to `ScopeSegment.js`. All requests keeps the shell's
+  cycle-wide count. No count shows on a phase tab before its rows load.
+- **F2:** the tab badge has a tooltip and screen-reader text ("3 need a staff step"). The
+  "Needs a step" filter moves to part A, which reworks the control row anyway.
+- **F6:** `j27-read-model.js` raises `record-rationale` for a Scored request with no rationale, so it
+  leads the row and request page, joins the "Rationale needed" chip and counts in the badge. A Scored
+  row with nothing owed shows the grey wait line `triage-meeting-pending` (`j27Labels.js`) instead of
+  the idle line.
+- Verified: `npm run test:ci`, `npm run build`, every check step in `.github/workflows/test.yml`.
+  `npm run lint` is red locally only from the untracked `outputs/j27-staff-release` worktree;
+  the changed files lint clean.

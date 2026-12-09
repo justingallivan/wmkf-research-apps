@@ -88,6 +88,8 @@ export const J27_REVIEWER_STAGE_LABEL = {
 export const J27_WAIT_LABEL = {
   'chairs-outcome-pending': 'Awaiting the Chairs’ outcome',
   'phase-two-status-pending': 'Reviewer invitations are not open yet',
+  // List-only: a Scored proposal with nothing owed waits for the triage meeting (owner, 2026-12-08).
+  'triage-meeting-pending': 'Waiting for the triage meeting to set the Chairs recommendation',
 };
 
 /** Presentation timing on a Deliberations row; keys are the feed's `j27.timing`. */
