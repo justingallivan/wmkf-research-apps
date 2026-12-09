@@ -1,0 +1,131 @@
+/** @jest-environment jsdom */
+/**
+ * Ask model PR 2: the Initial Assessment list and the tab badge render the row
+ * view (shared/utils/j27AskView.js) from server-shaped rows and the response's viewer.
+ */
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { deriveJ27Stage } from '../../lib/services/workbench/j27-read-model';
+import { deriveJ27Obligations } from '../../lib/services/workbench/j27-obligations';
+
+jest.mock('next/link', () => ({ __esModule: true, default: ({ href, children, ...rest }) => <a href={href} {...rest}>{children}</a> }));
+jest.mock('../../shared/components/Layout', () => ({ Card: ({ children }) => <div>{children}</div> }));
+jest.mock('../../shared/components/workbench/ReviewerStatusIndicator', () => ({ __esModule: true, default: () => null }));
+
+import J27RequestList from '../../shared/components/workbench/J27RequestList';
+import WorkbenchViewsNav from '../../shared/components/workbench/WorkbenchViewsNav';
+import { needYouLabel } from '../../shared/config/j27Labels';
+
+const at = (d) => `2026-12-${d}T18:00:00Z`;
+function input({ phaseI = null, lead = true, history, dropReason } = {}) {
+  const NL = { status: 'not-loaded' };
+  return {
+    request: { status: 'present', phaseIStatus: phaseI, phaseIStatusLabel: null, phaseIIStatus: null, statusClass: 'IN_FLIGHT', cycleCode: 'J27', requestStatus: 'Phase I Pending' },
+    rationale: { status: 'absent' }, reviewSummary: { status: 'absent' }, visitAssessment: { status: 'absent' }, rosterMemo: { status: 'absent' },
+    reviewers: { status: 'present', counts: NL }, integrity: { status: 'present', latest: null },
+    recommendation: { status: 'present', recorded: false, value: null }, calendar: { status: 'present', today: '2026-12-14' },
+    capabilities: { status: 'present', readOnly: false }, features: { status: 'present', chairsRecommendationEnabled: false },
+    presentation: { status: 'present', exists: false, id: null, ended: null, legacyException: false },
+    roster: { status: 'absent' }, boardDraft: { status: 'present', exists: false }, transition: { status: 'present', phase: null },
+    lead: { status: 'present', assigned: lead },
+    recommendationHistory: history || { status: 'present', lead: null, previousLead: null },
+    band: { status: 'absent' }, dropReason: dropReason || { status: 'present', value: null },
+    integrityJob: { status: 'present', jobState: null, latestDecision: null },
+    admission: { status: 'present', value: 'admitted' }, integrityRehearsal: { status: 'present', value: false },
+  };
+}
+let n = 0;
+function row(over, { mine = true, title } = {}) {
+  const i = input(over);
+  const stage = deriveJ27Stage(i);
+  n += 1;
+  return {
+    requestId: `r${n}`, requestNumber: String(1009000 + n), title: title || `Request ${n}`, institution: 'U',
+    programDirector: mine ? 'Me Myself' : 'Pat Lee', projectLeader: 'A PI', isMine: mine, viewerIsLead: mine,
+    j27: { phase: stage.phase, outcome: stage.outcome, recorded: stage.recorded, basis: stage.basis, taskKeys: stage.taskKeys,
+      blockerKeys: stage.blockerKeys, primaryTask: stage.primaryTask, ask: deriveJ27Obligations(i, stage) },
+  };
+}
+const ME = { superuser: false, mapped: true, integrityScreener: true, rationaleFieldReady: true, impersonation: true };
+const state = (rows, viewer = ME) => ({ rows, viewer, hasSnapshot: true, loading: false, error: null, reload: () => {} });
+
+function List(props) {
+  return <J27RequestList tab="initial-assessment" scope="all" onScopeChange={() => {}} {...props} />;
+}
+
+test('rows show the headline, my work amber and others muted with their name; no "Next:"', () => {
+  const rows = [
+    row({}, { title: 'Mine to recommend' }),
+    row({}, { mine: false, title: 'Theirs to recommend' }),
+    row({ history: { status: 'present', lead: { value: 'save', reason: null, updatedAt: at(12) }, previousLead: null } }, { title: 'Recommended' }),
+  ];
+  render(<List rowsState={state(rows)} />);
+  const mine = screen.getByText('Recommend Save or Triage');
+  expect(mine.className).toContain('text-amber-900');
+  expect(screen.getByText('Pat Lee: recommend').className).toContain('text-gray-600');
+  expect(screen.getByText('Waiting for the next meeting')).toBeInTheDocument();
+  expect(screen.queryByText(/^Next:/)).toBeNull();
+  expect(screen.queryByText('Nothing is waiting on staff right now.')).toBeNull();
+});
+
+test('"Needs a step" lists what the badge counts; "Needs attention" the recovery rows; zero shows an empty message', () => {
+  const rows = [row({}, { title: 'Mine' }), row({}, { mine: false, title: 'Theirs' }), row({ lead: false }, { title: 'No lead' })];
+  const onStandingChange = jest.fn();
+  const { rerender } = render(<List rowsState={state(rows)} standing="needs-step" onStandingChange={onStandingChange} />);
+  expect(screen.getByText('Mine')).toBeInTheDocument();
+  expect(screen.queryByText('Theirs')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Needs a step (1)' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Needs attention (1)' }));
+  expect(onStandingChange).toHaveBeenCalledWith('needs-attention');
+  rerender(<List rowsState={state(rows)} standing="needs-attention" />);
+  expect(screen.getByText('No lead')).toBeInTheDocument();
+  expect(screen.queryByText('Mine')).toBeNull();
+  rerender(<List rowsState={state([row({}, { mine: false })])} standing="needs-step" />);
+  expect(screen.getByText('Nothing in Initial Assessment needs a step from you.')).toBeInTheDocument();
+});
+
+test('a Not Scored request owing its drop reason stays listed; closed hidden counts only the rest', () => {
+  const rows = [
+    row({ phaseI: 100000005 }, { title: 'Owes a reason' }),
+    row({ phaseI: 100000005, dropReason: { status: 'present', value: 682090004 } }, { title: 'Has its reason' }),
+  ];
+  render(<List rowsState={state(rows)} />);
+  expect(screen.getByText('Owes a reason')).toBeInTheDocument();
+  expect(screen.queryByText('Has its reason')).toBeNull();
+  expect(screen.getByRole('button', { name: '1 closed request hidden' })).toBeInTheDocument();
+});
+
+test('a site-level block is said once above the list, not on every row', () => {
+  render(<List rowsState={state([row({}), row({})], { ...ME, rationaleFieldReady: false })} />);
+  expect(screen.getByText('The steps below cannot be recorded on this site.')).toBeInTheDocument();
+  expect(screen.getAllByText('Recommend Save or Triage')).toHaveLength(2);
+  expect(screen.queryByText(/\(cannot be recorded on this site\)/)).toBeNull();
+});
+
+test('the Initial Assessment badge says "need you", and is muted and "not current" on a kept snapshot', () => {
+  const { rerender } = render(<WorkbenchViewsNav activeKey="requests" cycleCode="J27" layout="j27" counts={{ 'initial-assessment': 3, 'peer-review': 2 }} countLabels={{ 'initial-assessment': needYouLabel }} />);
+  const nav = screen.getByRole('navigation', { name: 'Workbench views' });
+  expect(within(nav).getByTitle('3 need you')).toBeInTheDocument();
+  expect(within(nav).getByTitle('2 need a staff step')).toBeInTheDocument();
+  rerender(<WorkbenchViewsNav activeKey="requests" cycleCode="J27" layout="j27" counts={{ 'initial-assessment': 3 }} countLabels={{ 'initial-assessment': needYouLabel }} stale />);
+  const badge = within(nav).getByTitle('3 need you (not current)');
+  expect(badge.className).toContain('text-gray-500');
+});
+
+test('a known zero shows on the personal badge (muted) and can be marked not current; no count shows nothing', () => {
+  const { rerender } = render(<WorkbenchViewsNav activeKey="requests" cycleCode="J27" layout="j27" counts={{ 'initial-assessment': 0, 'peer-review': 0 }} countLabels={{ 'initial-assessment': needYouLabel }} />);
+  const nav = screen.getByRole('navigation', { name: 'Workbench views' });
+  expect(within(nav).getByTitle('0 need you').className).toContain('text-gray-500');
+  expect(within(nav).queryByTitle(/need a staff step/)).toBeNull();
+  rerender(<WorkbenchViewsNav activeKey="requests" cycleCode="J27" layout="j27" counts={{ 'initial-assessment': 0 }} countLabels={{ 'initial-assessment': needYouLabel }} stale />);
+  expect(within(nav).getByTitle('0 need you (not current)')).toBeInTheDocument();
+  rerender(<WorkbenchViewsNav activeKey="requests" cycleCode="J27" layout="j27" counts={{ 'initial-assessment': null }} countLabels={{ 'initial-assessment': needYouLabel }} />);
+  expect(within(nav).queryByTitle(/need you/)).toBeNull();
+});
+
+test('a saved "Needs a step" view with no viewer says the steps cannot be worked out, not zero', () => {
+  render(<List rowsState={state([row({})], null)} standing="needs-step" />);
+  const standing = within(screen.getByRole('group', { name: 'Standing' }));
+  expect(standing.getByRole('button', { name: 'Needs a step' })).toHaveAttribute('aria-pressed', 'true');
+  expect(standing.queryByRole('button', { name: /Needs a step \(/ })).toBeNull();
+  expect(screen.getByText('Your steps cannot be worked out right now. Reload to try again.')).toBeInTheDocument();
+});

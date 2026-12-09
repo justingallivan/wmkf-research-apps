@@ -3,7 +3,7 @@ title: Workbench phase-tab list UI plan (density, colour, type)
 domain: workbench
 kind: plan
 status: active
-summary: "Approved refinement plan for the Workbench phase-tab request list (Initial Assessment first): cut the control band, use status colour, collapse text to four roles, and fix the scope-count and tab-badge mismatches. Owner decisions 2026-12-08 (section 4): build D first, then A and C, then B; part D merged to main 2026-12-09 (PR #724); A, B and C not started."
+summary: "Approved refinement plan for the Workbench phase-tab request list (Initial Assessment first): cut the control band, use status colour, collapse text to four roles, and fix the scope-count and tab-badge mismatches. Owner decisions 2026-12-08 (section 4): build D first, then A and C, then B; part D merged to main 2026-12-09 (PR #724); A and the PI/PD line of C built with ask model PR 2 (#729, not merged; section 8); the rest of C and B not started."
 canonical: false
 cataloged: 2026-12-08
 last_verified: 2026-12-08
@@ -16,7 +16,8 @@ related:
 # Workbench phase-tab list UI plan
 
 Status: approved 2026-12-08 (decisions in section 4). Part D merged to main
-2026-12-09 (PR #724, section 7); A, B and C not started. The J27 PD ask model
+2026-12-09 (PR #724, section 7). Part A and C's PI/PD line are built in ask model PR 2
+(#729, not merged; section 8); the rest of C and all of B are not started. The J27 PD ask model
 (`J27_PD_ASK_MODEL_2026-12-08.md`) will later rebuild part D's internals; #724 is the interim fix (owner, 2026-12-09). This refines the list within the current design system (DESIGN.md); it
 is not a new look. It is a runtime UI change, so build it on a branch (Tier 1+ per
 `docs/CAMPAIGN_RELEASE_AND_DATAVERSE_TEST_STRATEGY.md`). The page needs a login, so the owner checks
@@ -192,3 +193,15 @@ always follows the tab; "All in program (M)" carries a count only while it is se
 - Verified: `npm run test:ci`, `npm run build`, every check step in `.github/workflows/test.yml`.
   `npm run lint` is red locally only from the untracked `outputs/j27-staff-release` worktree;
   the changed files lint clean.
+
+## 8. Part A and C's PI/PD line as built (ask model PR 2, #729, not merged)
+
+- **A.1:** phase tabs drop the description sentence; the "Scope" label is screen-reader only there (`ScopeSegment.js` `showLabel`). All requests keeps both.
+- **A.2:** the triage card is replaced by one solid-ink "Open triage meeting" button at the right end of the control row.
+- **A.3:** a chip with a zero count is hidden; a selected one stays, so an empty filter link still says so.
+- **A.4:** the closed toggle folds into the count line on the control row. The wording follows the existing test-request toggle rather than the plan's example: "N closed requests hidden" reveals them, "Hide closed requests" hides them. The test toggle itself is unchanged: it is shared by every staff list.
+- **A.5:** while a chip is selected the closed control is not offered.
+- **F2:** "Needs a step" is built, using the ask model's personal badge rule.
+- **C (part):** PI and PD on one labelled line, spaced apart, with no separator. The title line and the text roles are not changed.
+- **Not measured:** the 240px target for the first row.
+

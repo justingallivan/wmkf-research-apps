@@ -22,7 +22,7 @@
 
 ## Working Norms
 - Planning scope, owner review, rehearsal venue, release, UI and writing: reference-working-norms.md
-- J27 Workbench scope and membership: project-workbench-is-research-only.md; project-program-field-retired-use-grant-program.md; project-j27-cycle-page-rules.md
+- J27 Workbench scope and membership: project-workbench-is-research-only.md; project-program-field-retired-use-grant-program.md; project-j27-cycle-page-rules.md; PDs not onboarded yet (release timing): project-pds-not-yet-onboarded.md
 - Empty intake field or unknown writer: project-empty-dataverse-field-means-never-written.md
 
 ## Task Routing

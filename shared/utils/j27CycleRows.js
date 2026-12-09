@@ -12,6 +12,7 @@ import {
   J27_DEGRADED_NOTE, J27_IDLE_LABEL, J27_MISSING_STEP_LABEL, J27_OUTCOME_LABEL, J27_PHASE_LABEL, J27_REVIEWER_STAGE_LABEL,
   J27_REVIEW_STANDING_LABEL, J27_STANDING_LABEL, J27_TASK_LABEL, J27_TIMING_LABEL, J27_WAIT_LABEL,
 } from '../config/j27Labels';
+import { askOf, j27AskRowView, needYouCount } from './j27AskView';
 
 /** Tabs whose list is a phase filter over the shared rows. */
 export const J27_PHASE_TABS = Object.freeze(['initial-assessment', 'peer-review', 'deliberations', 'final-assessment']);
@@ -27,6 +28,11 @@ export const J27_SHOWING_LABEL = Object.freeze({
 });
 
 export const J27_STANDING_KEYS = Object.freeze(Object.keys(J27_STANDING_LABEL));
+/** Ask model PR 2: the personal "Needs a step" (B10) and "Needs attention" (B11) filters. */
+export const J27_ASK_FILTER_KEYS = Object.freeze(['needs-step', 'needs-attention']);
+
+// B5: the Chairs' recommendation is recorded by the meeting close, never as a PD step.
+const RETIRED_TASKS = new Set(['record-chairs-recommendation']);
 
 const OPTIONAL_TASKS = new Set(J27_TASKS.filter((task) => task.secondary).map((task) => task.key));
 const stageOf = (row) => (row && row.j27 && typeof row.j27 === 'object' ? row.j27 : null);
@@ -46,7 +52,7 @@ export function earlierTaskKeys(row) {
   const current = J27_PHASES.indexOf(stage.phase);
   if (current < 0) return [];
   const taskKeys = Array.isArray(stage.taskKeys) ? stage.taskKeys : [];
-  return taskKeys.filter((key) => !OPTIONAL_TASKS.has(key)
+  return taskKeys.filter((key) => !OPTIONAL_TASKS.has(key) && !RETIRED_TASKS.has(key)
     && TASK_PHASE[key] && J27_PHASES.indexOf(TASK_PHASE[key]) >= 0
     && J27_PHASES.indexOf(TASK_PHASE[key]) < current);
 }
@@ -59,13 +65,30 @@ export function earlierTaskKeys(row) {
 export function isClosedRow(row) {
   const stage = stageOf(row);
   if (!stage) return false;
+  // Ask model PR 2 (B14): an Initial Assessment row closes on an outcome or one of
+  // the six approved statuses only; any other unmapped value stays open as "cannot tell".
+  const ask = askOf(row);
+  if (ask) return ask.standing.closed === true;
   return (stage.outcome && stage.outcome !== 'none') || stage.recorded?.unmapped === true;
+}
+
+/**
+ * The one "listed by default" rule (B14, B15): a closed row is hidden with "closed
+ * hidden" unless it still owes something (a drop reason) or cannot be told. Used by
+ * the phase tab, All requests' open view, the closed-hidden count and the scope counts.
+ */
+export function isHiddenClosedRow(row) {
+  const ask = askOf(row);
+  if (ask) return ask.standing.closed === true && ask.group === 'closed';
+  return isClosedRow(row);
 }
 
 /** Initial Assessment standing of an open row, or null outside that phase. */
 export function standingKey(row) {
   const stage = stageOf(row);
   if (!stage || stage.phase !== 'initial-assessment' || isClosedRow(row)) return null;
+  // Ask model PR 2 (B14): a status the model does not recognise has no standing.
+  if (askOf(row)?.standing.recognised === false) return null;
   if (stage.recorded?.chairsRecommendation === 'yes') return 'recommended';
   if (stage.recorded?.scoring === 'scored') return 'scored';
   // Unscored: the lead PD's recommendation (D83 slice 1), carried on the row.
@@ -136,7 +159,7 @@ export function rowLine(row) {
   const taskKeys = Array.isArray(stage.taskKeys) ? stage.taskKeys : [];
   const blockerKeys = Array.isArray(stage.blockerKeys) ? stage.blockerKeys : [];
   const earlier = new Set(earlierTaskKeys(row));
-  const leads = (key) => key && !OPTIONAL_TASKS.has(key) && !earlier.has(key);
+  const leads = (key) => key && !OPTIONAL_TASKS.has(key) && !RETIRED_TASKS.has(key) && !earlier.has(key);
   // The model's primary task is the first main task when one exists; an earlier phase's is a note instead.
   const main = leads(stage.primaryTask) ? stage.primaryTask : taskKeys.find(leads) || null;
   if (main) return { kind: 'next', key: main, text: J27_TASK_LABEL[main] || main };
@@ -187,7 +210,8 @@ export function rowNotes(row, { suppressDegraded = false } = {}) {
   for (const key of earlierTaskKeys(row)) {
     notes.push({ kind: 'earlier', key, text: J27_MISSING_STEP_LABEL[key] || J27_TASK_LABEL[key] || key });
   }
-  if (!suppressDegraded && stage && stage.basis === 'degraded') notes.push({ kind: 'degraded', text: J27_DEGRADED_NOTE });
+  // An ask row says what it cannot tell per obligation instead (B4).
+  if (!suppressDegraded && stage && stage.basis === 'degraded' && !askOf(row)) notes.push({ kind: 'degraded', text: J27_DEGRADED_NOTE });
   return notes;
 }
 
@@ -200,6 +224,8 @@ export function rowNotes(row, { suppressDegraded = false } = {}) {
  */
 export function degradedEverywhere(rows) {
   const staged = (Array.isArray(rows) ? rows : []).filter((row) => stageOf(row) && !isClosedRow(row));
+  // An ask row says what it cannot tell on its own line, so the note never covers it.
+  if (staged.some((row) => askOf(row))) return false;
   return staged.length > 1 && staged.every((row) => stageOf(row).basis === 'degraded');
 }
 
@@ -214,19 +240,20 @@ export function matchesSearch(row, query) {
 /** All requests "Showing" menu. An unmapped closed row is listed only under Everything. */
 export function matchesShowing(row, showing = 'open') {
   if (showing === 'everything') return true;
-  const closed = isClosedRow(row);
-  if (showing === 'open') return !closed;
-  return closed && stageOf(row)?.outcome === showing;
+  if (showing === 'open') return !isHiddenClosedRow(row);
+  return isClosedRow(row) && stageOf(row)?.outcome === showing;
 }
 
 /**
  * Phase tab filter: closed rows only with "Show closed"; on Initial
  * Assessment a chosen standing lists just the open rows that stand there.
  */
-export function matchesPhaseFilters(row, { showClosed = false, standing = '' } = {}) {
+export function matchesPhaseFilters(row, { showClosed = false, standing = '', viewer = null } = {}) {
+  if (standing === 'needs-step') return Boolean(j27AskRowView(row, viewer)?.counted);
+  if (standing === 'needs-attention') return Boolean(j27AskRowView(row, viewer)?.attention);
   if (standing === 'rationale-needed') return needsRationale(row);
   if (standing) return standingKey(row) === standing;
-  return showClosed || !isClosedRow(row);
+  return showClosed || !isHiddenClosedRow(row);
 }
 
 /** Rows of one tab: every row on All requests, a phase filter elsewhere. */
@@ -236,20 +263,32 @@ export function rowsForTab(rows, tab) {
   return list.filter((row) => stageOf(row)?.phase === tab);
 }
 
-/** Number of open rows per Initial Assessment standing, for the filter chips. */
-export function standingCounts(rows) {
-  const counts = Object.fromEntries(J27_STANDING_KEYS.map((key) => [key, 0]));
+/** Number of open rows per Initial Assessment standing, and per ask filter, for the filter chips. */
+export function standingCounts(rows, viewer = null) {
+  const counts = Object.fromEntries([...J27_ASK_FILTER_KEYS, ...J27_STANDING_KEYS].map((key) => [key, 0]));
   for (const row of rowsForTab(rows, 'initial-assessment')) {
     const key = standingKey(row);
     if (key) counts[key] += 1;
     if (needsRationale(row)) counts['rationale-needed'] += 1;
+    const view = j27AskRowView(row, viewer);
+    if (view?.counted) counts['needs-step'] += 1;
+    if (view?.attention) counts['needs-attention'] += 1;
   }
+  // With no viewer, nothing can be counted for you: unavailable, not zero.
+  if (!viewer) counts['needs-step'] = null;
   return counts;
 }
 
-/** Tab counts: rows of the phase whose line starts with "Next:". */
-export function tabCounts(rows) {
+/**
+ * Tab counts. Initial Assessment: the requests you are accountable for and can act
+ * on here (D87 (2), B9), null when the viewer is unknown. Other tabs: rows of the
+ * phase whose line starts with "Next:", as before.
+ */
+export function tabCounts(rows, viewer = null) {
   return Object.fromEntries(J27_PHASE_TABS.map((tab) => [
-    tab, rowsForTab(rows, tab).filter((row) => rowLine(row).kind === 'next').length,
+    tab,
+    tab === 'initial-assessment'
+      ? needYouCount(rowsForTab(rows, tab), viewer)
+      : rowsForTab(rows, tab).filter((row) => rowLine(row).kind === 'next').length,
   ]));
 }

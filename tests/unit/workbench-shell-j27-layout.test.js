@@ -7,7 +7,7 @@
  * earlier cycles and other programs keep today's layout.
  */
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { WorkbenchShell } from '../../shared/components/workbench/WorkbenchShell';
 
 const routerState = { pathname: '/workbench', asPath: '/workbench', query: {}, isReady: true };
@@ -76,7 +76,7 @@ const TEST_ROW = { requestId: 't1', requestNumber: '1009901', title: 'TEST: Fact
 // The marker could not be read: never hidden, so a real proposal cannot vanish.
 const UNKNOWN_ROW = { requestId: 'u1', requestNumber: '1009902', title: 'Marker unreadable', institution: 'Northfield University', projectLeader: 'Sam Example', programDirector: 'Jordan Example', workRemaining: 'find', j27: stage() };
 
-function mockFetch({ myCount = 3, stageProgramIds = [RESEARCH], defaultCycleCode = 'J27', rows = ROWS } = {}) {
+function mockFetch({ myCount = 3, stageProgramIds = [RESEARCH], defaultCycleCode = 'J27', rows = ROWS, viewer, rowsOk = () => true } = {}) {
   global.fetch = jest.fn(async (url) => {
     const href = String(url);
     const params = new URL(href, 'http://localhost').searchParams;
@@ -88,7 +88,8 @@ function mockFetch({ myCount = 3, stageProgramIds = [RESEARCH], defaultCycleCode
       });
     }
     if (href.startsWith('/api/workbench/dashboard?cycleCode=')) {
-      return response({ success: true, programId: params.get('programId'), cycleCode: params.get('cycleCode'), scope: params.get('scope'), includeSetAside: false, proposals: rows, rollup: { total: rows.length, stages: {} } });
+      if (!rowsOk()) return response({ success: false, error: 'Failed to load requests' }, false);
+      return response({ success: true, programId: params.get('programId'), cycleCode: params.get('cycleCode'), scope: params.get('scope'), includeSetAside: false, proposals: rows, rollup: { total: rows.length, stages: {} }, ...(viewer ? { viewer } : {}) });
     }
     return response({});
   });
@@ -134,7 +135,9 @@ test('a J27 Research cycle opens on All requests with the six tabs, one row per 
 
   // One row read for the page; the tab counts come from the same rows.
   expect(rowFetches()).toEqual([`/api/workbench/dashboard?cycleCode=J27&scope=my&programId=${RESEARCH}`]);
-  expect(screen.getByRole('link', { name: /Initial Assessment/ })).toHaveTextContent('Initial Assessment1');
+  // Ask model PR 2 (B9): Initial Assessment counts what the viewer can act on, so a
+  // response without the viewer (these legacy rows) shows no badge there.
+  expect(screen.getByRole('link', { name: /Initial Assessment/ })).toHaveTextContent(/^Initial Assessment$/);
   expect(screen.getByRole('link', { name: /Peer Review/ })).toHaveTextContent('Peer Review1');
 });
 
@@ -157,16 +160,20 @@ test('search filters the loaded rows and offers to clear when nothing matches', 
   expect(rowFetches()).toHaveLength(1);
 });
 
-test('phase tabs list only their phase, with Show closed', async () => {
+test('phase tabs list only their phase; closed requests are revealed from the count line', async () => {
   open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27`);
   expect(await screen.findByText('Mapping signalling lipids')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /Initial Assessment/ })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByText('Programmable lattices')).toBeInTheDocument();
   expect(screen.queryByText('Deep-ocean carbon cycling')).not.toBeInTheDocument();
   expect(screen.queryByText('A set-aside idea')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByLabelText('Show closed'));
+  // Phase-list plan part A: no checkbox; the count line says what is hidden and reveals it.
+  expect(screen.queryByLabelText('Show closed')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '1 closed request hidden' }));
   expect(await screen.findByText('A set-aside idea')).toBeInTheDocument();
   expect(routerState.query.closed).toBe('1');
+  fireEvent.click(screen.getByRole('button', { name: 'Hide closed requests' }));
+  await waitFor(() => expect(screen.queryByText('A set-aside idea')).not.toBeInTheDocument());
 });
 
 test('old links land on the matching tab; Peer Review holds the Reviewer follow-up panel as a section', async () => {
@@ -346,11 +353,11 @@ test('a list with no test requests offers no test switch', async () => {
   expect(screen.queryByRole('button', { name: /test request/ })).not.toBeInTheDocument();
 });
 
-test('Initial Assessment leads with the triage meeting, without list counts', async () => {
+test('Initial Assessment offers the triage meeting as one button on the control row, without list counts', async () => {
   open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all`);
   await screen.findByText('Mapping signalling lipids');
-  expect(screen.getByRole('heading', { name: 'Triage meeting' })).toBeInTheDocument();
-  expect(screen.getByText('The meeting starts from each lead Program Director’s recommendation and places every proposal.')).toBeInTheDocument();
+  // Phase-list plan part A: the card is gone; the button stays.
+  expect(screen.queryByRole('heading', { name: 'Triage meeting' })).not.toBeInTheDocument();
   expect(screen.queryByText(/recommended for Triage ·/)).not.toBeInTheDocument();
   const meeting = screen.getByRole('link', { name: 'Open triage meeting' });
   expect(meeting).toHaveAttribute('href', '/workbench/triage-meeting?cycleCode=J27');
@@ -363,17 +370,18 @@ test('the triage meeting is offered only on Initial Assessment', async () => {
   expect(screen.queryByRole('link', { name: 'Open triage meeting' })).not.toBeInTheDocument();
 });
 
-test('Initial Assessment filters by standing; a standing with no requests is disabled', async () => {
+test('Initial Assessment filters by standing; a standing with no requests is hidden', async () => {
   open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27`);
   await screen.findByText('Mapping signalling lipids');
   const standing = within(screen.getByRole('group', { name: 'Standing' }));
   expect(standing.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
   expect(standing.getByRole('button', { name: 'No recommendation yet (1)' })).toBeEnabled();
-  expect(standing.getByRole('button', { name: 'Save for now (0)' })).toBeDisabled();
-  expect(standing.getByRole('button', { name: 'Triage (0)' })).toBeDisabled();
-  expect(standing.getByRole('button', { name: 'Scored (0)' })).toBeDisabled();
+  // Phase-list plan part A: a chip with nothing to list is hidden.
+  expect(standing.queryByRole('button', { name: 'Save for now (0)' })).toBeNull();
+  expect(standing.queryByRole('button', { name: 'Triage (0)' })).toBeNull();
+  expect(standing.queryByRole('button', { name: 'Scored (0)' })).toBeNull();
   // Its recommended row has no record-rationale task, so Rationale needed is empty.
-  expect(standing.getByRole('button', { name: 'Rationale needed (0)' })).toBeDisabled();
+  expect(standing.queryByRole('button', { name: 'Rationale needed (0)' })).toBeNull();
   fireEvent.click(standing.getByRole('button', { name: 'Recommended Invite (1)' }));
   await waitFor(() => expect(screen.queryByText('Mapping signalling lipids')).not.toBeInTheDocument());
   expect(screen.getByText('Programmable lattices')).toBeInTheDocument();
@@ -418,4 +426,73 @@ test('details unread on every request are reported once above the list, not on e
   await screen.findByText('Mapping signalling lipids');
   expect(screen.getAllByText('Some details could not be read for these requests.')).toHaveLength(1);
   expect(screen.queryByText('Some details could not be read.')).not.toBeInTheDocument();
+});
+
+// Ask model PR 2, end to end: server-shaped rows (with `ask`) and the response's
+// viewer reach the badge and the list through the shell.
+describe('ask model rows through the shell', () => {
+  const { deriveJ27Stage } = jest.requireActual('../../lib/services/workbench/j27-read-model');
+  const { deriveJ27Obligations } = jest.requireActual('../../lib/services/workbench/j27-obligations');
+  const NL = { status: 'not-loaded' };
+  const askRow = (id, number, title, { mine = true, history } = {}) => {
+    const input = {
+      request: { status: 'present', phaseIStatus: null, phaseIStatusLabel: null, phaseIIStatus: null, statusClass: 'IN_FLIGHT', cycleCode: 'J27', requestStatus: 'Phase I Pending' },
+      rationale: { status: 'absent' }, reviewSummary: { status: 'absent' }, visitAssessment: { status: 'absent' }, rosterMemo: { status: 'absent' },
+      reviewers: { status: 'present', counts: NL }, integrity: { status: 'present', latest: null },
+      recommendation: { status: 'present', recorded: false, value: null }, calendar: { status: 'present', today: '2026-12-14' },
+      capabilities: { status: 'present', readOnly: false }, features: { status: 'present', chairsRecommendationEnabled: false },
+      presentation: { status: 'present', exists: false, id: null, ended: null, legacyException: false },
+      roster: { status: 'absent' }, boardDraft: { status: 'present', exists: false }, transition: { status: 'present', phase: null },
+      lead: { status: 'present', assigned: true }, recommendationHistory: history || { status: 'present', lead: null, previousLead: null },
+      band: { status: 'absent' }, dropReason: { status: 'present', value: null },
+      integrityJob: { status: 'present', jobState: null, latestDecision: null },
+      admission: { status: 'present', value: 'admitted' }, integrityRehearsal: { status: 'present', value: false },
+    };
+    const s = deriveJ27Stage(input);
+    return {
+      requestId: id, requestNumber: number, title, institution: 'Northfield University', projectLeader: 'Alex Sample',
+      programDirector: mine ? 'Jordan Example' : 'Pat Lee', workRemaining: 'find', isMine: mine, viewerIsLead: mine,
+      j27: { phase: s.phase, outcome: s.outcome, recorded: s.recorded, basis: s.basis, taskKeys: s.taskKeys, blockerKeys: s.blockerKeys,
+        primaryTask: s.primaryTask, ask: deriveJ27Obligations(input, s) },
+    };
+  };
+  const VIEWER = { superuser: false, mapped: true, integrityScreener: true, rationaleFieldReady: true, impersonation: true };
+  const rows = [
+    askRow('a1', '1009101', 'Mine to recommend'),
+    askRow('a2', '1009102', 'Also mine'),
+    askRow('a3', '1009103', 'Theirs', { mine: false }),
+    askRow('a4', '1009104', 'Mine, recommended', { history: { status: 'present', lead: { value: 'save', reason: null, updatedAt: '2026-12-12T18:00:00Z' }, previousLead: null } }),
+  ];
+  const badge = () => within(screen.getByRole('navigation', { name: 'Workbench views' })).getByTitle(/need you/);
+
+  test('the Initial Assessment badge says "2 need you" and the list shows the headlines', async () => {
+    mockFetch({ rows, viewer: VIEWER });
+    open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all`);
+    expect(await screen.findByText('Mine to recommend')).toBeInTheDocument();
+    expect(badge()).toHaveAttribute('title', '2 need you');
+    expect(screen.getAllByText('Recommend Save or Triage')).toHaveLength(2);
+    expect(screen.getByText('Pat Lee: recommend')).toBeInTheDocument();
+    expect(screen.getByText('Waiting for the next meeting')).toBeInTheDocument();
+  });
+
+  test('without a viewer the Initial Assessment badge is not shown and nothing is amber', async () => {
+    mockFetch({ rows });
+    open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all`);
+    expect(await screen.findByText('Mine to recommend')).toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Workbench views' })).queryByTitle(/need you/)).toBeNull();
+    for (const node of screen.getAllByText('Recommend Save or Triage')) expect(node.className).not.toContain('amber');
+  });
+
+  test('a window focus reloads the rows; a failed refresh keeps them and marks the badge not current', async () => {
+    let ok = true;
+    mockFetch({ rows, viewer: VIEWER, rowsOk: () => ok });
+    open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all`);
+    expect(await screen.findByText('Mine to recommend')).toBeInTheDocument();
+    expect(rowFetches()).toHaveLength(1);
+    ok = false;
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(rowFetches()).toHaveLength(2));
+    await waitFor(() => expect(badge()).toHaveAttribute('title', '2 need you (not current)'));
+    expect(screen.getByText('Mine to recommend')).toBeInTheDocument();
+  });
 });

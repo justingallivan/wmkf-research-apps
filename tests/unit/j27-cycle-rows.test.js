@@ -68,12 +68,14 @@ describe('Scored rows before the next triage meeting', () => {
     const r = scoredWith({ status: 'present', recorded: false, value: null });
     expect(rowChip(r).key).toBe('scored');
     expect(rowLine(r)).toEqual({ kind: 'next', key: 'record-scoring', text: J27_TASK_LABEL['record-scoring'] });
-    expect(tabCounts([r])['initial-assessment']).toBe(1);
+  // Ask model PR 2 (B9): the Initial Assessment badge is the viewer's personal count, null
+  // with no viewer; it is pinned with server-derived rows in j27-ask-view.test.js.
+    expect(tabCounts([r])['initial-assessment']).toBeNull();
   });
   test.each(['save', 'triage'])('a %s recommendation: waiting for the triage meeting, not idle and not counted', (value) => {
     const r = scoredWith({ status: 'present', recorded: true, value });
     expect(rowLine(r)).toEqual(waiting);
-    expect(tabCounts([r])['initial-assessment']).toBe(0);
+    expect(tabCounts([r])['initial-assessment']).toBeNull();
   });
   test('a failed recommendation read raises no step and claims nothing', () => {
     const r = scoredWith({ status: 'unavailable' });
@@ -143,7 +145,7 @@ describe('the four January samples (build plan finding 1)', () => {
     expect(standingKey(r)).toBeNull();
     expect(rowChip(r)).toMatchObject({ kind: 'phase', key: 'initial-assessment' });
     expect(r.j27.taskKeys).not.toContain('record-scoring');
-    expect(standingCounts([r])).toEqual({ 'no-recommendation': 0, 'save-for-now': 0, triage: 0, scored: 0, recommended: 0, 'rationale-needed': 0 });
+    expect(standingCounts([r])).toEqual({ 'needs-step': null, 'needs-attention': 0, 'no-recommendation': 0, 'save-for-now': 0, triage: 0, scored: 0, recommended: 0, 'rationale-needed': 0 });
   });
   test('an older payload without triageRecommendation has no standing', () => {
     const r = notScored();
@@ -417,14 +419,15 @@ describe('notes, search, tabs and counts', () => {
     expect(rowsForTab(rows, 'requests')).toHaveLength(5);
     expect(rowsForTab(rows, 'initial-assessment')).toHaveLength(4);
     expect(rowsForTab(rows, 'peer-review')).toHaveLength(1);
-    expect(standingCounts(rows)).toEqual({ 'no-recommendation': 1, 'save-for-now': 0, triage: 0, scored: 1, recommended: 1, 'rationale-needed': 0 });
+    expect(standingCounts(rows)).toEqual({ 'needs-step': null, 'needs-attention': 0, 'no-recommendation': 1, 'save-for-now': 0, triage: 0, scored: 1, recommended: 1, 'rationale-needed': 0 });
     expect(standingCounts([...rows, leadRecommends('save'), leadRecommends('triage'), leadRecommends('triage')]))
-      .toEqual({ 'no-recommendation': 1, 'save-for-now': 1, triage: 2, scored: 1, recommended: 1, 'rationale-needed': 0 });
+      .toEqual({ 'needs-step': null, 'needs-attention': 0, 'no-recommendation': 1, 'save-for-now': 1, triage: 2, scored: 1, recommended: 1, 'rationale-needed': 0 });
   });
   test('a tab count is the number of rows of that phase with a Next line', () => {
     const rows = [notScored(), scored(), recommended(), invited(), row({ phaseIStatus: SCORING_STATUS.no })];
     expect(tabCounts(rows)).toEqual({
-      'initial-assessment': 2, 'peer-review': 1, deliberations: 0, 'final-assessment': 0,
+      // PR 2: the Initial Assessment badge is personal (null with no viewer); the others are unchanged.
+      'initial-assessment': null, 'peer-review': 1, deliberations: 0, 'final-assessment': 0,
     });
   });
 });

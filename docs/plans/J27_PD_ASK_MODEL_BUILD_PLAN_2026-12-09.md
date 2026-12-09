@@ -3,7 +3,7 @@ title: J27 PD ask model — build plan
 domain: workbench
 kind: plan
 status: approved
-summary: "Draft build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review; approved by the owner 2026-12-09 (alignment log D88). Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together, between two triage meetings. Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Approved. PR 1 built 2026-12-09 on branch claude/j27-ask-model-pr1 (merged 2026-12-09 as 180ccb1fe, PR #728; post-merge Production check passed, section 9); PR 2 not started."
+summary: "Draft build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review; approved by the owner 2026-12-09 (alignment log D88). Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together; it ships as soon as it is built (D89; first planned between two triage meetings). Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Approved. PR 1 built 2026-12-09 on branch claude/j27-ask-model-pr1 (merged 2026-12-09 as 180ccb1fe, PR #728; post-merge Production check passed, section 9); PR 2 in progress on branch claude/j27-ask-model-pr2."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -41,8 +41,8 @@ cannot say who owes it or why.
    recommendation date on each row, one headline, named tags, "Waiting for the next
    meeting", a badge that counts only what you can act on, a "Needs a step" filter,
    your work amber and other people's muted, and the closed-row rules. The request
-   page's headline for an Initial Assessment request changes with it. Ships between two
-   triage meetings with a short note to PDs.
+   page's headline for an Initial Assessment request changes with it. Ships as soon as it
+   is built (D89): no PD but the owner uses the app yet.
 
 **Everything else stays as it is for now:** integrity steps, Peer Review, Deliberations
 (including D87 (6)), Final Assessment, the Overview panel and the triage meeting cards.
@@ -52,7 +52,8 @@ removed only when every screen that uses it has a replacement.
 **Owner decisions, 2026-12-09 (plan approved, D88):**
 
 1. Timing: PR 1 ships any time; PR 2 ships during the triage season, between two
-   meetings, with a short note to PDs.
+   meetings, with a short note to PDs. *Superseded by D89 (2026-12-09): PR 2 ships when
+   built.*
 2. The waiting phrase is "Waiting for the next meeting".
 
 3. Every request has a lead PD set in AkoyaGO; the Workbench does not track who
@@ -232,7 +233,11 @@ the list as a reader of `triage_placements`, `triage_recommendations`,
 `integrity_screening_reviews`, `j27_integrity_jobs` and `wmkf_declinereason` where the
 Atlas records readers), plus the full CI set.
 
-## 4. PR 2 — the Initial Assessment switch (Tier 1; visible; between two meetings)
+## 4. PR 2 — the Initial Assessment switch (Tier 1; visible; ships when built, D89)
+
+**Timing (D89, 2026-12-09).** No PD but the owner uses the app yet, so PR 2 ships as soon
+as it is built rather than between two meetings. The note to PDs is dropped (owner,
+2026-12-09, D89).
 
 Every visible change, by screen. Anything not listed must not change.
 
@@ -279,8 +284,7 @@ work section are unchanged in PR 2.
 Tests: update the characterization test for Initial Assessment rows and the strip
 only; every other phase's rows, chips, counts and the Overview must not change.
 
-Before merge: a short note to PDs (what changed on the list and what the badge now
-counts), and the owner's go.
+Before merge: the owner's go. No note to PDs (dropped by the owner, 2026-12-09, D89).
 
 **Viewing it.** A Preview reading Production shows "cannot be recorded on this site"
 for recommend, because the rationale field is not ready there [ASSUMED from the
@@ -460,4 +464,62 @@ J27 Research list, taken just before merge, were compared after the deploy:
 - **Logs:** no read failures or errors.
 
 PR 1 changed nothing visible. Still not run on real data: a non-superuser's grant lookup.
+
+## 10. PR 2 build record (Session 721, 2026-12-09; #729, not merged)
+
+Branch `claude/j27-ask-model-pr2`. Commits `e40884e94` (switch), `068ac0612` (layout), and a
+follow-up with the review fixes.
+
+**Built:**
+- **B1–B15:** as section 4 lists.
+- **One view per row:** one pure function, `shared/utils/j27AskView.js` `j27AskRowView`, is read by:
+  - the row;
+  - the Initial Assessment badge (`needYouCount`);
+  - the "Needs a step" and "Needs attention" filters;
+  - the request page strip.
+- **`ask` additions:** `dropReason` and `capabilityInput` (admission, integrity rehearsal), so the list projects without `input`.
+
+**Departures and choices:**
+- **No viewer in the response** (an older server, or a malformed viewer): nothing is amber or counted, and the Initial Assessment badge is not shown. It is not shown as "not current", because no count can be computed.
+- **Unreadable capability fact:** the row says "cannot tell whether it can be recorded here", not a definite "no".
+- **Layout:** the closed toggle follows the test toggle's wording (phase-list plan section 8).
+- **Site-level block:** said once above the list when every listed row that owes something is blocked.
+- **Wording not in the ask model:**
+  - "Record the drop reason";
+  - "Write the Staff rationale";
+  - "Status not recognised: <label>";
+  - "Band unavailable".
+- **Not run:** `/contract-reconcile` as a skill. The DTO change was traced instead:
+  - producer: `deriveJ27Obligations`;
+  - consumers: the list, through `j27AskView`, and the page, through `deriveJ27PageStage`;
+  - the parity snapshots record each consumer's output.
+
+**Verified:**
+- All 47 `test.yml` npm steps pass, along with the gates for the changed surfaces.
+- New tests:
+  - `j27-ask-view.test.js`;
+  - `j27-ask-list.test.js`;
+  - an end-to-end block in `workbench-shell-j27-layout.test.js`: badge, no viewer, focus reload, "not current".
+- **Parity snapshots:** regenerated. Only Initial Assessment entries and their counts changed; Peer Review and the later tabs are identical.
+
+**Not yet seen in a browser.** A Preview reading Production shows recommend as blocked (field, impersonation and admission are off there). The amber, counted rows can be checked only on Production after merge.
+
+**Codex review, 2026-12-09, read-only, at `33f7a7610`.** Verdict: request changes (one
+blocker, six should-fix, one nit). Each finding was checked against the code.
+
+| Finding | Severity | Outcome |
+|---|---|---|
+| A closed request with no lead lost its drop reason: every `unassigned` obligation rendered as "No lead PD" | Blocker | Fixed: an unassigned obligation keeps its own name, "Record the drop reason (no lead PD)" |
+| "Needs attention" left out rows that show "Cannot tell" (an obligation, a capability or the waiting state) | Should-fix | Fixed: all three now count |
+| With no viewer, a saved "Needs a step" view said "(0)" and "Nothing … needs a step from you" | Should-fix | Fixed: the count is unavailable (`null`); the chip shows no count; the empty state says the steps cannot be worked out |
+| A known zero had no badge, so a kept zero could not be marked "not current" (B12) | Should-fix | Fixed: the personal badge shows a muted "0 need you"; no count still shows nothing |
+| The site-wide note could name the wrong actions (a rehearsal request's integrity block was folded into it) | Should-fix | Fixed: only site-wide reasons (field not ready, not admitted, no impersonation) are said once; the note reads "The steps below cannot be recorded on this site." |
+| The request strip kept an Overview memo read after a save on the page | Should-fix | Fixed for saves: `refreshPhaseIStatus` drops the Overview's memo facts before reloading the context. **Not fixed:** an integrity decision made in the Integrity tab does not refresh the strip until the page reloads (the tab has no save callback; it predates PR 2) |
+| The degraded note could sit above healthy Initial Assessment rows | Should-fix | Fixed: computed over the tab's own rows, and never over ask rows |
+| Two focus events before a render could start two reads | Nit | Fixed: an in-flight ref set at load entry, cleared by the current generation |
+
+**Provenance, corrected:** the list projects the server's `ask`; the request page derives
+`ask` in the browser (`deriveJ27PageStage`) after merging page facts, as section 4 says.
+The parity snapshots cover the list only; the strip is covered by
+`workbench-request-page-j27-strip.test.js`.
 

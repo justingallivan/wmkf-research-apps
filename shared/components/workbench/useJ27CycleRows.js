@@ -31,9 +31,12 @@ export function useJ27CycleRows({ enabled, programId, cycleCode, scope }) {
   const requestRef = useRef(0);
   const currentKey = enabled && programId && cycleCode ? keyOf(programId, cycleCode, scope) : null;
 
+  // Set synchronously at load entry, so two focus events before a render start one read.
+  const inFlightRef = useRef(false);
   const load = useCallback(async (program, cycle, sc) => {
     const request = ++requestRef.current;
     const loadKey = keyOf(program, cycle, sc);
+    inFlightRef.current = true;
     setLoading(true);
     try {
       const { ok, status, data: body } = await requestEnvelope(
@@ -71,13 +74,14 @@ export function useJ27CycleRows({ enabled, programId, cycleCode, scope }) {
         errorKey: loadKey,
       }));
     } finally {
-      if (requestRef.current === request) setLoading(false);
+      if (requestRef.current === request) { inFlightRef.current = false; setLoading(false); }
     }
   }, []);
 
   useEffect(() => {
     if (!currentKey) {
       requestRef.current += 1;
+      inFlightRef.current = false;
       setLoading(false);
       return undefined;
     }
@@ -89,6 +93,20 @@ export function useJ27CycleRows({ enabled, programId, cycleCode, scope }) {
   const reload = useCallback(() => {
     if (enabled && programId && cycleCode) void load(programId, cycleCode, scope);
   }, [enabled, load, programId, cycleCode, scope]);
+
+  // Ask model PR 2 (B12): reload when the window regains focus, so the badge follows
+  // work done in a request opened in another tab. Not while a load is in flight (the
+  // list takes seconds), and not before the first snapshot.
+  useEffect(() => {
+    if (!currentKey || typeof window === 'undefined') return undefined;
+    const onFocus = () => {
+      if (inFlightRef.current || state.key !== currentKey) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void load(programId, cycleCode, scope);
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [currentKey, state.key, load, programId, cycleCode, scope]);
 
   return {
     rows: hasSnapshot ? state.rows : [],

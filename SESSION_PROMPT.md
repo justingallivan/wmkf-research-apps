@@ -26,7 +26,7 @@ got approval for the ask model build plan (D88).
    - One Codex review (10 findings, all accepted) and an advisor second pass, which stood
      in for `/contract-reconcile` Mode A (not run as a skill).
    - Initial Assessment ships in two PRs. PR 1 is invisible and Tier 2 (cross-layer, writes
-     nothing). PR 2 is the list switch, released between two triage meetings with a note to PDs.
+     nothing). PR 2 is the list switch; D89 (Session 721) drops the between-meetings timing.
    - Every request has a lead PD in AkoyaGO, so `assign-lead` counts in no badge.
    - An integrity hold stays out of the integrity inbox.
    - Integrity, the Overview, Deliberations (D87 (6)), Peer Review and the meeting cards are
@@ -64,7 +64,7 @@ got approval for the ask model build plan (D88).
      - a Preview check that nothing looks different;
      - the last good Production deployment recorded;
      - the owner's go.
-2. **PR 2** (section 4) after PR 1: ship it between two triage meetings with a note to PDs.
+2. **PR 2** (section 4) after PR 1: in progress (Session 721), ships when built (D89).
 3. Triage meeting rehearsal remainder, not yet tried: viewer mode, two windows at once, and
    re-running a close.
 

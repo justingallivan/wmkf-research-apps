@@ -85,6 +85,8 @@ import {
   matchesShowing, tabCounts, standingCounts, degradedEverywhere,
 } from '../../shared/utils/j27CycleRows';
 import { deriveJ27PageStage } from '../../shared/utils/j27PageStage';
+import { j27AskRowView } from '../../shared/utils/j27AskView';
+import { validJ27Viewer } from '../../shared/components/workbench/useJ27CycleRows';
 
 const LEAD = 'aaaaaaaa-0000-4000-8000-000000000001';
 const OTHER = 'aaaaaaaa-0000-4000-8000-000000000002';
@@ -127,14 +129,17 @@ const INTEGRITY = () => new Map([
 // Today's visible output, from the response alone.
 function listView(body) {
   const rows = body.proposals;
+  // PR 2: what an Initial Assessment row shows for this response's viewer.
+  const viewer = validJ27Viewer(body.viewer);
   return {
     rows: rows.map((p) => ({
       number: p.requestNumber,
       chip: rowChip(p), line: rowLine(p), notes: rowNotes(p), closed: isClosedRow(p),
       standing: standingKey(p), rationale: needsRationale(p), earlier: earlierTaskKeys(p),
       open: matchesShowing(p, 'open'), canManage: p.canManage, isMine: p.isMine,
+      ...(p.j27?.ask ? { askView: j27AskRowView(p, viewer) } : {}),
     })),
-    tabCounts: tabCounts(rows), standingCounts: standingCounts(rows), degraded: degradedEverywhere(rows),
+    tabCounts: tabCounts(rows, viewer), standingCounts: standingCounts(rows, viewer), degraded: degradedEverywhere(rows),
   };
 }
 

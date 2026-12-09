@@ -51,7 +51,7 @@ export const WORKBENCH_LOCATION_KEYS = [
 ];
 
 export const J27_SHOWING_VALUES = ['everything', 'not-scored', 'not-recommended', 'not-invited', 'offramped', 'decided-no-award', 'withdrawn', 'decided-award'];
-export const J27_STANDING_VALUES = ['no-recommendation', 'save-for-now', 'triage', 'scored', 'recommended', 'rationale-needed'];
+export const J27_STANDING_VALUES = ['needs-step', 'needs-attention', 'no-recommendation', 'save-for-now', 'triage', 'scored', 'recommended', 'rationale-needed'];
 
 /** Old view key → the new layout's tab (and section). */
 const TO_STAGE_VIEW = {

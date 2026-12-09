@@ -12,6 +12,9 @@ import { J27_BLOCKERS, J27_OUTCOMES, J27_PHASES, J27_TASKS } from '../../../lib/
 
 import { J27_BLOCKER_LABEL, J27_DEGRADED_NOTE, J27_OUTCOME_LABEL, J27_PHASE_LABEL, J27_TASK_LABEL } from '../../config/j27Labels';
 import { earlierTaskKeys, rowLine } from '../../utils/j27CycleRows';
+import { j27AskRowView } from '../../utils/j27AskView';
+
+const ASK_SENTENCE_TONE = { mine: 'font-medium text-amber-900', help: 'text-amber-900', muted: 'text-gray-600', neutral: 'text-gray-900' };
 
 // Labels live in shared/config/j27Labels.js; re-exported under their original names.
 export { J27_PHASE_LABEL, J27_TASK_LABEL, J27_BLOCKER_LABEL, J27_OUTCOME_LABEL };
@@ -34,10 +37,43 @@ export function visibleBlockerKeys(blockerKeys, phase = null) {
   return (blockerKeys || []).filter((key) => (J27_BLOCKERS[key] || []).some((op) => reachable.has(op)));
 }
 
-export default function J27StageStrip({ stage }) {
+/**
+ * @param {object} props
+ * @param {object} props.stage        the page stage (deriveJ27PageStage), with `ask` in Initial Assessment
+ * @param {object|null} [props.viewer] the resolve response's viewer, validated (validJ27Viewer)
+ * @param {boolean} [props.viewerIsLead]
+ * @param {string|null} [props.leadName] the lead PD's name, for "Waiting on … (lead PD)"
+ */
+export default function J27StageStrip({ stage, viewer = null, viewerIsLead = false, leadName = null }) {
   if (!stage || stage.phase === 'unclassified') return null;
   const blockers = visibleBlockerKeys(stage.blockerKeys, stage.phase);
   const note = BASIS_NOTE[stage.basis];
+  // Ask model PR 2: an Initial Assessment request reads as it does on the list, in full sentences.
+  const askView = j27AskRowView({ j27: stage, viewerIsLead, programDirector: leadName }, viewer);
+  if (askView) {
+    return (
+      <section aria-label="Where this request stands" className="mb-6 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-800">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="font-semibold text-gray-900">{J27_PHASE_LABEL[stage.phase] || stage.phase}</span>
+          <span className="rounded-md bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-800">{askView.chip.label}</span>
+          {askView.band && <span className="rounded-md bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-800">{askView.band}</span>}
+          {askView.headline?.sentence && (
+            <span className={ASK_SENTENCE_TONE[askView.headline.tone] || ASK_SENTENCE_TONE.muted}>{askView.headline.sentence}</span>
+          )}
+          {note && <span className="text-gray-500">{note}</span>}
+        </div>
+        {askView.lines.length > 0 && <p className="mt-1 text-xs text-gray-600">{askView.lines.join('. ')}.</p>}
+        {askView.tags.length > 0 && (
+          <p className="mt-1 text-xs text-gray-600">Also open: {askView.tags.map((tag) => tag.text).join('; ')}</p>
+        )}
+        {blockers.length > 0 && (
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-gray-700">
+            {blockers.map((key) => <li key={key}>{J27_BLOCKER_LABEL[key] || key}</li>)}
+          </ul>
+        )}
+      </section>
+    );
+  }
   const computed = stage.phase === 'decided' ? { kind: 'none' } : rowLine({ j27: stage });
   // The list always has reviewer counts; the page gets them, and the later-phase
   // facts, only as tabs load. "Nothing is waiting" is said only once every fact

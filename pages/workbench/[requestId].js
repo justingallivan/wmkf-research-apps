@@ -22,6 +22,7 @@ import Layout, { Card } from '../../shared/components/Layout';
 import RequireAppAccess from '../../shared/components/RequireAppAccess';
 import TestRequestBadge from '../../shared/components/TestRequestBadge';
 import J27StageStrip from '../../shared/components/workbench/J27StageStrip';
+import { validJ27Viewer } from '../../shared/components/workbench/useJ27CycleRows';
 import useReviewerProgress from '../../shared/components/workbench/useReviewerProgress';
 import { deriveJ27PageStage } from '../../shared/utils/j27PageStage';
 import { useAppAccess } from '../../shared/context/AppAccessContext';
@@ -286,7 +287,13 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   }, [requestId, routeIsRecordId, loadCtx]);
 
   const refreshPhaseIStatus = () => {
-    if (routeStateRef.current.generation === routeGeneration) return loadCtx(routeRequestId);
+    if (routeStateRef.current.generation !== routeGeneration) return undefined;
+    // A save on this page makes the Overview's earlier memo reads stale: drop them so
+    // the reloaded server context decides the strip (Codex PR 2 review).
+    setJ27Facts((prev) => (prev.overview
+      ? { ...prev, overview: { ...prev.overview, rationale: undefined, review: undefined, visit: undefined } }
+      : prev));
+    return loadCtx(routeRequestId);
   };
 
   const selectTab = async (key, nextSection) => {
@@ -357,7 +364,14 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
         {visibleError && <p className="text-sm text-amber-600 mt-1">Couldn’t load request details: {visibleError}</p>}
       </div>
 
-      {j27Stage && <J27StageStrip stage={j27Stage} />}
+      {j27Stage && (
+        <J27StageStrip
+          stage={j27Stage}
+          viewer={validJ27Viewer(visibleContext?.viewer)}
+          viewerIsLead={visibleContext?.viewerIsLead === true}
+          leadName={visibleContext?.programDirector || null}
+        />
+      )}
 
       {reviewerSurfaceReadOnly && (
         <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950" role="status">
