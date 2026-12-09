@@ -80,9 +80,18 @@ describe('live triage reasons (Good but not great, owner 2026-12-08)', () => {
     expect((await liveTriageReasonValues(5 * 60_000)).has(GOOD_NOT_GREAT_TRIAGE_REASON)).toBe(true);
     expect(getMetadataBatch).toHaveBeenCalledTimes(2);
   });
-  it('a failed metadata read yields no live reasons and is not cached', async () => {
+  it('a failed metadata read yields no live reasons, retried after a minute', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
     getMetadataBatch.mockRejectedValueOnce(new Error('metadata unavailable'));
     expect((await liveTriageReasonValues(0)).size).toBe(0);
-    expect((await liveTriageReasonValues(1)).has(GOOD_NOT_GREAT_TRIAGE_REASON)).toBe(true);
+    expect((await liveTriageReasonValues(59_000)).size).toBe(0);
+    expect((await liveTriageReasonValues(60_000)).has(GOOD_NOT_GREAT_TRIAGE_REASON)).toBe(true);
+    expect(getMetadataBatch).toHaveBeenCalledTimes(2);
+  });
+  it('the Not Scored editor leaves Good but not great out, not disabled, until Dataverse has it', async () => {
+    getMetadataBatch.mockResolvedValue(without());
+    expect((await getNotScoredReason('request')).options.map(o => o.value)).not.toContain(GOOD_NOT_GREAT_TRIAGE_REASON);
+    getMetadataBatch.mockResolvedValue(schema());
+    expect((await getNotScoredReason('request')).options.find(o => o.value === GOOD_NOT_GREAT_TRIAGE_REASON)).toEqual({ value: GOOD_NOT_GREAT_TRIAGE_REASON, label: 'Good but not great', available: true });
   });
 });

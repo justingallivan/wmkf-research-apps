@@ -18,7 +18,7 @@ export const TRIAGE_REASONS = Object.freeze([
   { value: 682090004, label: 'Feasibility' },
   { value: 682090005, label: 'Overlap with existing funding' },
   { value: 682090006, label: 'Overlap with a recent Keck award' },
-  { value: 682090008, label: 'Good but not great' },
+  { value: 682090008, label: 'Good but not great', requiresLive: true },
   { value: 682090007, label: 'Other' },
 ]);
 

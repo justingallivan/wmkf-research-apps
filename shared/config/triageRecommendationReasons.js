@@ -18,7 +18,7 @@ export const TRIAGE_RECOMMENDATION_REASONS = Object.freeze([
   { value: 682090000, label: 'Limited impact or incremental' },
   { value: 682090002, label: 'Unclear basic science question' },
   { value: 682090004, label: 'Feasibility' },
-  { value: GOOD_NOT_GREAT_TRIAGE_REASON, label: TRIAGE_REASONS.find((reason) => reason.value === GOOD_NOT_GREAT_TRIAGE_REASON).label, requiresLive: true },
+  { ...TRIAGE_REASONS.find((reason) => reason.value === GOOD_NOT_GREAT_TRIAGE_REASON) },
   { value: OTHER_TRIAGE_REASON, label: 'Other' },
 ]);
 
