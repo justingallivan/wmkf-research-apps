@@ -30,9 +30,9 @@ Short session. The owner started the triage UI/UX work on the Workbench Initial 
    unsent draft each, all recipients test contacts on icloud.com (plan section 6). Clones
    need `wmkf_request_type` and `wmkf_type` set by hand for this. Body text not checked.
 3. **Workbench phase-list UI plan** (`docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md`):
-   owner to answer its section 4 decisions (order of A–D; F1 count basis; F6 whether a Scored
-   request owes a staff step; whether one meta line honours the 2026-12-05 PI/PD decision), then
-   build on a branch. Runtime UI: Tier 1+, not direct to `main`.
+   owner answered section 4 on 2026-12-08 (order D, then A+C, then B; scope counts follow the tab;
+   a Scored request without a stored rationale owes a step; one labelled PI/PD meta line). Build on
+   a branch. Runtime UI: Tier 1+, not direct to `main`.
 4. **Driver confusion from the rehearsal (owner, 2026-12-08), not yet decided:** "could not be
    read" for hand-made test requests; the close defaults to Ordinary; several labels for one
    action; a drag snaps back silently while the close panel is open; a move Below waits for a
@@ -114,7 +114,7 @@ Short session. The owner started the triage UI/UX work on the Workbench Initial 
 
 | Stream | Owning reference | Resume boundary |
 |---|---|---|
-| Workbench phase-list UI (Claude) | `docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md` | Draft plan; owner decisions in section 4, then build |
+| Workbench phase-list UI (Claude) | `docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md` | Plan approved 2026-12-08; build D first |
 | J27 triage (D83) | `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md` | Slice 2b live (#714–#720); late closes and drafts rehearsed on Production 2026-12-08; UI/UX next |
 | J27 submission report (Codex) | [December 8 analysis and presentation handoff](docs/plans/J27_SUBMISSION_ANALYSIS_HANDOFF_2026-12-08.md) | Complete. Resume edits in the saved 11-slide Spaces deck. |
 | Test Request Factory J27 clones (Claude) | `docs/TEST_REQUEST_FACTORY_FORM_RUNBOOK.md` | Live; readiness at the clone's current phase (#716) |
