@@ -80,6 +80,7 @@ jest.mock('../../lib/services/workbench/phase-admission', () => ({
 }));
 jest.mock('../../lib/services/workbench/not-scored-reason-service', () => ({
   getReasonMetadata: mockHttp(async () => ({ options: [{ value: 682090001, available: true }], maxLength: 2000 })),
+  liveTriageReasonValues: async () => new Set(),
 }));
 jest.mock('../../lib/services/workbench/triage-recommendation-service', () => ({
   listLeadRecommendations: jest.fn(),
