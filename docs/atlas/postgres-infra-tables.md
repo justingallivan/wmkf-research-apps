@@ -1303,7 +1303,7 @@ lead PD only and only while the recorded scoring decision is unset or Scored (a 
 re-checked immediately before the upsert; upsert per PD, no history. Since #715 (merged to `main` 2026-12-07), the save checks for a live manifest attempt or #714 placement claim before re-reading the decision and lead PD in Dataverse. Under the request lock, it checks again for a live close and for a confirmed Not Scored item settled since the first check. Either condition returns 409. Scored still permits a recommendation. A save after placement sets `updated_at` at least one millisecond after `placed_at`, so the meeting can show that the lead's recommendation changed. A failed batch read leaves the row's standing
 unknown (never "No recommendation yet") and adds no task. **Readers:** the same route's GET; `loadJ27Facts` (`lib/services/workbench/j27-read-model-inputs.js`)
 for the lead PD task (`record-scoring`, labelled "Recommend Save for now or Triage") and the Initial Assessment
-standing filter (No recommendation yet / Save for now / Triage). **[Ask model PR 1, merged 2026-12-09 (#728, `180ccb1fe`), live in Production; display only, rendered from PR 2 (branch `claude/j27-ask-model-pr2`, not merged)]** the same read also feeds the ask
+standing filter (No recommendation yet / Save for now / Triage). **[Ask model PR 1, merged 2026-12-09 (#728, `180ccb1fe`), live in Production; display only, rendered since PR 2 (#729, merged 2026-12-09)]** the same read also feeds the ask
 model's `recommendationHistory` key: the current lead's value, reason and date, and the most recent other PD's
 ("Previous lead"), with no PD ids. PDs who ask to read (D83 (7)) are not built;
 the key already allows their rows. No foreign keys; no cleanup.
@@ -1336,7 +1336,7 @@ refused while `TEST_REQUEST_ISOLATION` is not `on`. **Readers:** the same route'
 `versionOnly=1` polls the latest move id, driver and latest recommendation time, plus manifest start and finish times). Dataverse is written only by
 the close (Not Scored with its reason, staff-attributed; since #715 the about-50 close also writes Scored). Residual: a proposal later set back to Scored in the
 Assessment editor returns with its band derived from the recommendation, not where it was.
-**[Ask model PR 1, merged 2026-12-09 (#728, `180ccb1fe`), live in Production; display only, rendered from PR 2 (branch `claude/j27-ask-model-pr2`, not merged)]** `listTriagePlacementsByRequest` (`lib/services/workbench/triage-recommendation-service.js`), called by
+**[Ask model PR 1, merged 2026-12-09 (#728, `180ccb1fe`), live in Production; display only, rendered since PR 2 (#729, merged 2026-12-09)]** `listTriagePlacementsByRequest` (`lib/services/workbench/triage-recommendation-service.js`), called by
 `loadJ27Facts`, reads `band`, `reason`, `notes` and `placed_at` (not `placed_by`) for the Workbench list and request page,
 filtered by `target_host`. The band follows `deriveBand`; a failed read, or no placement with a failed recommendation read,
 leaves the band unknown and never derives Above or Below.

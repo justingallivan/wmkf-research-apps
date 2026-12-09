@@ -10,6 +10,21 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — J27 Initial Assessment list runs on the PD ask model (Session 721)
+
+**Milestone:** The J27 Initial Assessment list, its badge and the request page strip now show each viewer what they owe, rather than one "Next:" line per request.
+**Sessions:** Claude and Justin, December 9, 2026 (two Codex reviews and one Codex plan review).
+**Ship state:**
+
+- Ask model PR 1, the obligations, the viewer and the new reads, with no visible change (#728, checked on Production); PR 2 switches the list over: headline per viewer, "N need you" badge, "Needs a step" and "Needs attention" filters, closed-row rules (#729).
+- Chips are coloured by where a request is heading, on every phase tab (D90, #730).
+- Group by discipline, using the primary keyword's branch and group, on every J27 list tab (D91, #731, #733).
+- A request's first open from a list lands on Overview; later opens land on its phase (#732).
+- The post-merge Production check of #729–#733 is not yet done (owner).
+
+**Why it matters:** PDs start in the app with a list that says what each of them must do, sized to their own work.
+**Pointers:** [Ask model build plan](docs/plans/J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md) sections 9–10, [first-visit plan](docs/plans/J27_REQUEST_FIRST_VISIT_OVERVIEW_PLAN_2026-12-09.md), alignment log D89–D91; merges `180ccb1fe`, `019d1cfef`, `2e3d4a683`, `cdc8c4cce`, `5eab88eb8`, `4a4bfd82f`.
+
 ## December 2026 — J27 late closes rehearsed on Production; integrity screening on (Session 717)
 
 **Milestone:** Both late triage closes ran end to end on Production test requests, and automatic integrity screening is enabled in Production for the January final close.

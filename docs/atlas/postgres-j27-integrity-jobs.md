@@ -79,7 +79,7 @@ validated against the cited search result. Clear or inconclusive news
 does not create a findings alert. Inconclusive news remains visible as
 incomplete, and Retraction Watch can independently contribute a flag.
 
-**[Ask model PR 1, merged 2026-12-09 (#728, `180ccb1fe`), live in Production; display only, rendered from PR 2 (branch `claude/j27-ask-model-pr2`, not merged)]** `readJ27IntegrityDetails` (`lib/services/workbench/j27-integrity-jobs.js`),
+**[Ask model PR 1, merged 2026-12-09 (#728, `180ccb1fe`), live in Production; display only, rendered since PR 2 (#729, merged 2026-12-09)]** `readJ27IntegrityDetails` (`lib/services/workbench/j27-integrity-jobs.js`),
 called by `loadJ27Facts` for the Workbench list and request page, reads each request's job state
 (an expired lease or a queue more than 15 minutes overdue reads as failed, as the run route does;
 `not-provisioned` without an integrity target) and the latest disposition from `integrity_screening_reviews` on the

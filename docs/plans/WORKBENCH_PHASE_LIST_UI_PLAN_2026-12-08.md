@@ -3,7 +3,7 @@ title: Workbench phase-tab list UI plan (density, colour, type)
 domain: workbench
 kind: plan
 status: active
-summary: "Approved refinement plan for the Workbench phase-tab request list (Initial Assessment first): cut the control band, use status colour, collapse text to four roles, and fix the scope-count and tab-badge mismatches. Owner decisions 2026-12-08 (section 4): build D first, then A and C, then B; part D merged to main 2026-12-09 (PR #724); A and the PI/PD line of C built with ask model PR 2 (#729, not merged; section 8); the rest of C and B not started."
+summary: "Approved refinement plan for the Workbench phase-tab request list (Initial Assessment first): cut the control band, use status colour, collapse text to four roles, and fix the scope-count and tab-badge mismatches. Owner decisions 2026-12-08 (section 4): build D first, then A and C, then B; part D merged to main 2026-12-09 (PR #724); A and the PI/PD line of C merged with ask model PR 2 (#729, 2026-12-09; section 8); chip colour merged (#730, D90; section 9); the rest of C and of B not started."
 canonical: false
 cataloged: 2026-12-08
 last_verified: 2026-12-08
@@ -17,7 +17,7 @@ related:
 
 Status: approved 2026-12-08 (decisions in section 4). Part D merged to main
 2026-12-09 (PR #724, section 7). Part A and C's PI/PD line are built in ask model PR 2
-(#729, not merged; section 8); the rest of C and all of B are not started. The J27 PD ask model
+(#729, merged 2026-12-09; section 8); chip colour (B, revised) merged in #730 (section 9); the rest of C and of B are not started. The J27 PD ask model
 (`J27_PD_ASK_MODEL_2026-12-08.md`) will later rebuild part D's internals; #724 is the interim fix (owner, 2026-12-09). This refines the list within the current design system (DESIGN.md); it
 is not a new look. It is a runtime UI change, so build it on a branch (Tier 1+ per
 `docs/CAMPAIGN_RELEASE_AND_DATAVERSE_TEST_STRATEGY.md`). The page needs a login, so the owner checks
@@ -194,7 +194,7 @@ always follows the tab; "All in program (M)" carries a count only while it is se
   `npm run lint` is red locally only from the untracked `outputs/j27-staff-release` worktree;
   the changed files lint clean.
 
-## 8. Part A and C's PI/PD line as built (ask model PR 2, #729, not merged)
+## 8. Part A and C's PI/PD line as built (ask model PR 2, #729, merged 2026-12-09)
 
 - **A.1:** phase tabs drop the description sentence; the "Scope" label is screen-reader only there (`ScopeSegment.js` `showLabel`). All requests keeps both.
 - **A.2:** the triage card is replaced by one solid-ink "Open triage meeting" button at the right end of the control row.
@@ -205,7 +205,7 @@ always follows the tab; "All in program (M)" carries a count only while it is se
 - **C (part):** PI and PD on one labelled line, spaced apart, with no separator. The title line and the text roles are not changed.
 - **Not measured:** the 240px target for the first row.
 
-## 9. Chip colour (owner, 2026-12-09, D90; branch `claude/j27-chip-colour`, not merged)
+## 9. Chip colour (owner, 2026-12-09, D90; merged 2026-12-09, #730)
 
 Revises part B items 1–3. Chips are coloured by where the request is heading, on every phase
 tab and on the request page strip:

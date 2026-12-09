@@ -1,92 +1,88 @@
-# Session 721 Prompt — J27 PD ask model: build PR 1 (invisible foundation, Tier 2)
+# Session 722 Prompt — J27 after the Initial Assessment switch: Production check, then the owner's next changes
 
-## Session 720 summary (Claude, 2026-12-09)
+## Session 721 summary (Claude, 2026-12-09)
 
-The owner answered the ask model's questions (D87). Claude merged the interim fixes,
-fixed the triage meeting screen from the 2026-12-08 rehearsal, and wrote, reviewed and
-got approval for the ask model build plan (D88).
+The owner had Claude build and merge ask model PR 1 and PR 2, then four Initial Assessment
+changes they asked for. No PD but the owner uses the app yet (D89), so each shipped when built.
 
 ### What Was Completed
 
-1. **Ask model owner answers (D87)** recorded in `docs/plans/J27_PD_ASK_MODEL_2026-12-08.md`
-   and the alignment log. D65 is reversed: a Deliberations row names open work before its
-   presentation (deferred to a later plan).
-2. **PR #724 merged** (phase-list part D: per-tab counts, the badge, and "Waiting for the next
-   triage meeting"). **PR #726 merged**: a failed recommendation read degrades the basis
-   while a meeting places the request. The rule now lives in `deriveJ27Stage`, so the
-   request page follows it too. **PR #725 merged**: triage reason 682090008 is named
-   "Solid not spectacular"; the CSO has the wording.
-   - The #724 Preview cleanup is done; the owner finished with the Preview.
-3. **PR #727 merged** (triage meeting fixes from the rehearsal, owner decisions):
-   - The close has no default kind. The kinds are named "Triage", "Semifinal" and "Final".
-   - "Rehearsal" is now "test close", with a Test mode line on the board.
-   - Several cards can wait Below for a reason without locking the board.
-   - The start button counts what it will write; the reason picker's button reads "Save reason".
-4. **Build plan approved (D88):** `docs/plans/J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md`.
-   - One Codex review (10 findings, all accepted) and an advisor second pass, which stood
-     in for `/contract-reconcile` Mode A (not run as a skill).
-   - Initial Assessment ships in two PRs. PR 1 is invisible and Tier 2 (cross-layer, writes
-     nothing). PR 2 is the list switch; D89 (Session 721) drops the between-meetings timing.
-   - Every request has a lead PD in AkoyaGO, so `assign-lead` counts in no badge.
-   - An integrity hold stays out of the integrity inbox.
-   - Integrity, the Overview, Deliberations (D87 (6)), Peer Review and the meeting cards are
-     deferred to their own short plans.
+1. **Ask model PR 1 (#728):** invisible foundation. A Codex review was run first. The Tier 2
+   Preview check passed, as did the post-merge Production check (no visible change).
+2. **Ask model PR 2 (#729):** the Initial Assessment list, badge, filters, closed rows and the
+   request page strip run on the ask model. Layout B8 and part A are included. A Codex review
+   found 1 blocker and 6 should-fix items; all were fixed except the Integrity tab not refreshing
+   the strip, which predates PR 2 (build plan section 10). The note to PDs is dropped (D89).
+3. **Chip colour (#730, D90):** green moving on, rose out or done, yellow needs work or
+   undecided, grey otherwise, on every J27 tab. The row drops "Recommend Save or Triage" under a
+   yellow chip. Phase-list plan section 9.
+4. **Group by discipline (#731, #733, D91):** branch sections with group subheadings from the
+   primary keyword (`_wmkf_programareaserved_value`). It's on every J27 list tab, off by
+   default, and remembered in the browser. The dashboard reads the Keywords table once per list.
+5. **First visit opens Overview (#732):** an unopened request's list link says `tab=overview`.
+   The page remembers a request once its context loads. The plan had a Codex review (approve
+   with changes, all taken). Plan:
+   `docs/plans/J27_REQUEST_FIRST_VISIT_OVERVIEW_PLAN_2026-12-09.md`.
+6. **Docs:** #729–#733 are marked merged across the plans, the catalog, the Atlas and the
+   cycle-page rules memory. A milestone entry is in `DEVELOPMENT_LOG.md`.
 
 ### Commits
-- `00b7ccad9`…`9110a35f3`, merge `ab691262d`: PR #724
-- `a8fc65a8c`, `7807788d2`, `6fa5bc08b`, merge `3a43cd08b`: PR #725
-- `0f0bc944a`, merge `379fd4566`: PR #726
-- `a07e9e2df`…`47b1245be`, merge `32f1d7a0b`: PR #727
-- `3e402b2f1`, `87c910f16`, `1b5996481`, `a03b2cb57`: docs for D87 and the merges
-- `9241a46b3`, `35874eb4d`, `9e7a665f5`, `388bc9929`: build plan, draft → approved (D88)
-- This commit: the Session 721 prompt and the claim-evidence pilot row
+- Merges: `180ccb1fe` (#728), `019d1cfef` (#729), `2e3d4a683` (#730), `cdc8c4cce` (#731),
+  `5eab88eb8` (#732), `4a4bfd82f` (#733)
+- `23c098cb4`: PR #728 Production check recorded
+- This commit: the Session 722 prompt, the merge reconciliation, the milestone entry and the
+  claim-evidence pilot row
 
 ## Next Items
 
 ### Verified Open
 
-1. **Build PR 1 of the ask model build plan** (section 3). Evidence:
-   `docs/plans/J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md`, approved in D88.
-   - Branch from `main` and write the `/contract-reconcile` Mode B invariant table first.
-   - Files:
-     - `lib/services/workbench/j27-obligations.js` (new)
-     - `j27-read-model-inputs.js`: three separate batch reads (band, drop reason, integrity),
-       each failing only for its own key
-     - `j27-integrity-jobs.js`: a request-id-driven query with effective job state and
-       `latestDecision` beside `reviewed`
-     - `dashboard-service.js`: `viewerIsLead` per row plus a `viewer` object
-     - `resolve-request.js` and its service: pass the caller's mapped identity
-     - `phase-admission.js`: an admission diagnostic
-     - `useJ27CycleRows.js`: keep `viewer`, tolerate it missing
-     - `j27PageStage.js`
-   - Tier 2 before merge:
-     - characterization tests and integration parity tests with each new read failing;
-     - a Preview check that nothing looks different;
-     - the last good Production deployment recorded;
-     - the owner's go.
-2. **PR 2** (section 4) after PR 1: in progress (Session 721), ships when built (D89).
-3. Triage meeting rehearsal remainder, not yet tried: viewer mode, two windows at once, and
-   re-running a close.
+1. **Post-merge Production check of #729–#733 (owner).** Not yet done; the owner said they'd
+   check after deploy. Look at:
+   - Initial Assessment: chip colours, no repeated recommend line, "N need you", "Needs a step"
+     and "Needs attention";
+   - "Group by discipline" on a phase tab and on All requests: real branch and group names, and
+     "No discipline keyword";
+   - first visit lands on Overview, and the second on the phase;
+   - the other tabs' chips.
+
+   Rollback: `wmkfresearchapps-m2rtjdy09`, the Production deployment from before #729. Record the
+   result in build plan section 10 and the first-visit plan section 8.
+2. **The owner's further Initial Assessment changes.** They had a list; three are done (grouping,
+   All requests grouping, first visit). Ask for the next one.
+3. **Ask model next areas** (build plan section 5, each with its own short plan):
+   - Peer Review: waits on ask model questions 8 and 9;
+   - integrity obligations: question 7 and new question 2;
+   - Deliberations before the presentation;
+   - Overview;
+   - the meeting cards.
+4. **Small, no decision needed:**
+   - phase-list part B leftovers: the amber left edge, the selected-chip fill, rounded-md tags;
+   - the Integrity tab refreshing the request page strip after a decision (Codex PR 2 finding,
+     not fixed).
+5. Triage meeting rehearsal remainder: viewer mode, two windows at once, and re-running a close.
 
 ### Owner Decision Needed
 
-1. Ask model questions 7–10 (integrity hold blocking invitations; Peer Review follow-up timing;
-   the staff review summary owner; a reconciliation line). Each waits for its later plan
-   (build plan section 5).
+1. Ask model questions 7–10 (build plan section 5).
 2. Older: making `AUTOMATIC_INTEGRITY_SCREENING` a readable Vercel variable; draft addressing
-   differs between invite and decline (owner or Connor to check in Dynamics).
+   differs between invite and decline.
 
 ### Verify Before Acting
 
-1. Worktree and merged-branch cleanup: run the preservation preflight first
-   (`docs/PARALLEL_AGENT_WORKTREE_RUNBOOK.md`). Keep `outputs/j27-staff-release`.
-2. Carried from Session 718 (not rechecked):
-   - The Chairs dropdown save is sandbox-only (`scoring-service.js:74-76`).
-   - Watch the first live proposals.
+1. Whether triage reason 682090008 "Solid not spectacular" exists as a live Dynamics option is
+   unchecked. The code (#725) offers it only once the option exists. The Atlas tag was corrected
+   this session.
+2. Worktree and merged-branch cleanup: run the preservation preflight first
+   (`docs/PARALLEL_AGENT_WORKTREE_RUNBOOK.md`). Today's merged branches are
+   `claude/j27-ask-model-pr1`, `-pr2`, `j27-chip-colour`, `j27-group-by-discipline`,
+   `j27-group-all-requests` and `j27-first-visit-overview`. Keep `outputs/j27-staff-release`.
+3. Carried from Session 718 (not rechecked): the Chairs dropdown save is sandbox-only
+   (`scoring-service.js:74-76`).
 
 ### Parked
 
-1. Dependabot #151 (glob): owner, 2026-12-06, leave open. Two other alerts on `main` not looked at.
+1. Dependabot #151 (glob): owner, 2026-12-06, leave open.
 
 ### Blocked
 
@@ -94,11 +90,11 @@ got approval for the ask model build plan (D88).
 
 ### Do Not Reopen Without New Decision
 
-1. Retrying a skipped integrity screen at the Final close (owner, 2026-12-07).
-2. The close kind has no default; the names are Triage, Semifinal and Final; "test close", not
-   "rehearsal" (owner, 2026-12-09, #727).
-3. "Assign a lead PD" counts in no badge, and an integrity hold stays out of the inbox (D88).
-4. Slice 2b late closes and draft emails were rehearsed on Production 2026-12-08; do not repeat.
+1. The note to PDs about the ask model is dropped (owner, D89).
+2. Chip colours (D90), discipline grouping (D91), and first visit opening Overview with any
+   successful open counting (owner, 2026-12-09).
+3. Retrying a skipped integrity screen at the Final close (owner, 2026-12-07).
+4. "Assign a lead PD" counts in no badge; an integrity hold stays out of the inbox (D88).
 
 ## Gotchas
 
@@ -118,7 +114,7 @@ got approval for the ask model build plan (D88).
 - **The build plan's viewer flags are computed on the server.** Do not send a system user id to
   the browser. `canManage` and `programDirector` already ride on each row
   (`dashboard-service.js:414-437`).
-- A Preview reading Production shows no `recommend` step: `rationaleFieldReady()` is false there.
+- A Preview reading Production shows `recommend` as "cannot be recorded on this site": `rationaleFieldReady()` is false there, so amber and counted rows can only be seen on Production.
 - Stacked PRs: keep the base branch when merging the lower PR, then `gh pr edit <n> --base main`.
 - Interlock env for owner-run Production scripts: `DATAVERSE_ALLOW_PROD_READS=yes`. Writes also
   need `DATAVERSE_PROD_WRITE_ACK="<purpose> <UTC date>"`.
@@ -127,25 +123,32 @@ got approval for the ask model build plan (D88).
 - The git stash list is shared with other agents; use a temporary commit.
 - Hidden test requests: a new staff list must use `useShowTestRequests` + `TestRequestsToggle`.
 
+- **Codex reviews:** run the companion script from Bash with `dangerouslyDisableSandbox`. The
+  repo's review guard blocks starting Codex as a `codex:codex-rescue` agent for a review.
+- **Don't poll deploys.** The owner says when Vercel has deployed.
+- `gh pr merge --match-head-commit` needs the full SHA: `$(git rev-parse origin/<branch>)`.
+- Browser-remembered choices on the J27 lists: `wmkf.showTestRequests`, `wmkf.groupByDiscipline`,
+  `wmkf.openedRequests` (localStorage). Tests that render the list should clear localStorage.
+
 ## Concurrent Workstreams
 
 | Stream | Owning reference | Resume boundary |
 |---|---|---|
-| J27 PD ask model (Claude) | `docs/plans/J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md` | Approved (D88); PR 1 not started |
-| Workbench phase-list UI (Claude) | `docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md` | Part D merged (#724); parts A and C go into ask model PR 2; part B after it |
-| J27 triage (D83) | `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md` | Live; rehearsal fixes merged (#727); viewer mode, two windows and re-run untested |
-| J27 submission report (Codex) | [December 8 analysis and presentation handoff](docs/plans/J27_SUBMISSION_ANALYSIS_HANDOFF_2026-12-08.md) | Complete |
+| J27 PD ask model (Claude) | `docs/plans/J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md` | PR 1 and PR 2 merged; Production check of PR 2 pending; next areas in section 5 |
+| Workbench phase-list UI (Claude) | `docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md` | D, A, C's PI/PD line, chip colour merged; rest of B and C open |
+| J27 list grouping and first visit (Claude) | D91; `docs/plans/J27_REQUEST_FIRST_VISIT_OVERVIEW_PLAN_2026-12-09.md` | Merged (#731–#733); Production check pending |
+| J27 triage (D83) | `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md` | Live; viewer mode, two windows and re-run untested |
 | Test Request Factory J27 clones (Claude) | `docs/TEST_REQUEST_FACTORY_FORM_RUNBOOK.md` | Live |
 | Advisor emails (Claude) | `docs/plans/J27_ADVISOR_EMAILS_PLAN_2026-12-03.md` | Live |
 | Memory hygiene (Codex) | `docs/audits/memory-routine-audit-2026-12-06.md` | Next audit when the router nears 8 KiB |
 | Find contact ownership / J27 pilot (Codex) | branch `codex/pre-j27-find-pdf-readiness`; PR #688 open | Owner decision |
 | J27 self-service contact (Codex) | worktree `outputs/j27-staff-release` | Check with Codex first |
 
-Previous handoff: `git show 267bf0eca:SESSION_PROMPT.md`.
+Previous handoff: `git show 26c841bd8:SESSION_PROMPT.md` (with the D89 edit in `e18f0c5d2`).
 
 ## Testing
 
 ```bash
-npx jest tests/unit/j27-read-model.test.js tests/unit/j27-read-model-inputs.test.js tests/unit/j27-cycle-rows.test.js
-npx jest tests/unit/triage-meeting-service.test.js tests/unit/workbench-triage-meeting.test.js
+npx jest tests/unit/j27-ask-view.test.js tests/unit/j27-ask-list.test.js tests/unit/j27-ask-model-parity.test.js
+npx jest tests/unit/workbench-shell-j27-layout.test.js tests/unit/workbench-request-page-context.test.js tests/unit/j27-opened-requests.test.js tests/unit/j27-discipline-dashboard.test.js
 ```

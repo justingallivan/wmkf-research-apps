@@ -3,7 +3,7 @@ title: J27 PD ask model — build plan
 domain: workbench
 kind: plan
 status: approved
-summary: "Draft build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review; approved by the owner 2026-12-09 (alignment log D88). Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together; it ships as soon as it is built (D89; first planned between two triage meetings). Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Approved. PR 1 built 2026-12-09 on branch claude/j27-ask-model-pr1 (merged 2026-12-09 as 180ccb1fe, PR #728; post-merge Production check passed, section 9); PR 2 in progress on branch claude/j27-ask-model-pr2."
+summary: "Build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review; approved by the owner 2026-12-09 (alignment log D88). Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together; it ships as soon as it is built (D89; first planned between two triage meetings). Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Approved. PR 1 built 2026-12-09 on branch claude/j27-ask-model-pr1 (merged 2026-12-09 as 180ccb1fe, PR #728; post-merge Production check passed, section 9); PR 2 in progress on branch claude/j27-ask-model-pr2."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -19,8 +19,9 @@ related:
 # J27 PD ask model — build plan
 
 Status: approved by the owner, 2026-12-09 (Session 720; alignment log D88). Revision 2,
-after one Codex review (section 8). PR 1 is built on branch `claude/j27-ask-model-pr1`
-(Session 721), not merged; its build record is section 9. PR 2 is not started. Source of the product rules:
+after one Codex review (section 8). PR 1 merged 2026-12-09 (#728; build record section 9).
+PR 2 merged 2026-12-09 (#729; build record section 10); its post-merge Production check is not
+yet done. Source of the product rules:
 `docs/plans/J27_PD_ASK_MODEL_2026-12-08.md` (the "ask model") and the owner's answers in
 alignment log D87. Where this plan departs from the ask model, it says so.
 
@@ -465,7 +466,7 @@ J27 Research list, taken just before merge, were compared after the deploy:
 
 PR 1 changed nothing visible. Still not run on real data: a non-superuser's grant lookup.
 
-## 10. PR 2 build record (Session 721, 2026-12-09; #729, not merged)
+## 10. PR 2 build record (Session 721, 2026-12-09; #729, merged 2026-12-09 as `019d1cfef`)
 
 Branch `claude/j27-ask-model-pr2`. Commits `e40884e94` (switch), `068ac0612` (layout), and a
 follow-up with the review fixes.

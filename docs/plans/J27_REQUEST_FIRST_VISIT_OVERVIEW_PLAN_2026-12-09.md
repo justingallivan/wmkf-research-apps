@@ -2,8 +2,8 @@
 title: J27 request link — first visit opens Overview
 domain: workbench
 kind: plan
-status: active
-summary: "Plan: a request opened from a J27 cycle list for the first time in this browser lands on Overview; later opens land on its current phase tab, as today. Remembered in localStorage (owner, 2026-12-09). Revised after a Codex review (approve with changes, section 6); owner chose the recommendation (any successful open counts, section 7); built on branch claude/j27-first-visit-overview (section 8), not merged."
+status: implemented
+summary: "Plan: a request opened from a J27 cycle list for the first time in this browser lands on Overview; later opens land on its current phase tab, as today. Remembered in localStorage (owner, 2026-12-09). Revised after a Codex review (approve with changes, section 6); owner chose the recommendation (any successful open counts, section 7); merged 2026-12-09 (#732, section 8)."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -15,7 +15,7 @@ related:
 
 # J27 request link: first visit opens Overview
 
-**Status:** built on branch `claude/j27-first-visit-overview`, not merged (section 8). Tier 1 (UI only, no server or data change).
+**Status:** merged 2026-12-09 (#732, `5eab88eb8`; section 8); post-merge Production check not yet done. Tier 1 (UI only, no server or data change).
 
 ## Owner ask (2026-12-09)
 
