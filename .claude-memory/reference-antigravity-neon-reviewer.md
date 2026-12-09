@@ -15,11 +15,16 @@ non-Claude adversarial reviewer alongside Codex.
 "Neon" is Google's Gemini 4 Neon in Antigravity, run with the `agy` CLI
 (`~/.local/bin/agy`). It is not an Agent-tool model and not the Neon Postgres host.
 
-Run (read-only):
+Run (read-only; the form that worked on 2026-12-07 and 2026-12-08):
 
 ```bash
-agy -p "$(cat <brief.md>)" --model gemini-4-neon-xhigh --mode plan --sandbox --output-format text > <out> 2>&1
+P='{"permissions":{"allow":["command(git)","command(rg)","command(sed)","command(cat)","command(nl)","command(ls)","command(grep)","command(head)","command(wc)"]}}'
+agy -p "$(cat <brief.md>)" --model gemini-4-neon-xhigh --sandbox --settings "$P" --output-format text > <out> 2>&1
 ```
+
+`--mode plan --sandbox` alone failed again on 2026-12-08: the review wanted shell
+commands, and headless mode auto-denied them ("jetski: no output produced"), even
+with the persistent `read_file` rules below.
 
 It may use the owner's Antigravity credits or quota: ask before the first run in a
 session (CLAUDE.md Universal Operating Rule 12).
