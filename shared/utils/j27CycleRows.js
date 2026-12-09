@@ -154,9 +154,8 @@ export function rowLine(row) {
   if (stage.basis === 'degraded' || earlier.size > 0) return { kind: 'none', text: null };
   // A Scored row with nothing owed is not idle: the triage meeting sets its
   // Chairs recommendation (owner, 2026-12-08).
-  // A failed recommendation read cannot back "nothing owed" either.
+  // (A failed recommendation read makes the basis degraded while a meeting places the row.)
   if (standingKey(row) === 'scored') {
-    if (stage.triageRecommendation === 'unknown') return { kind: 'none', text: null };
     return { kind: 'wait', key: 'triage-meeting-pending', text: J27_WAIT_LABEL['triage-meeting-pending'] };
   }
   return { kind: 'idle', text: J27_IDLE_LABEL };
