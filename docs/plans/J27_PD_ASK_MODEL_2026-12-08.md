@@ -3,7 +3,7 @@ title: J27 Workbench ask model (standing, obligations, viewer projection)
 domain: workbench
 kind: plan
 status: draft
-summary: "Draft product model, revision 3 after two rounds of adversarial review; not built; owner answered the main questions 2026-12-09 (D87). Each J27 Research request is described in three layers by one pure function used by the list and the request page: a standing read from the authoritative stores, a set of owned obligations that clear from live state, and a viewer projection. One headline per row, other open obligations named, badge counts what the viewer can act on. Initial Assessment in full; Peer Review as action contracts; later phases sketched. Owner answered questions 1-6 on 2026-12-09 (alignment log D87); questions 7-10 wait for the build."
+summary: "Draft product model, revision 3 after two rounds of adversarial review; not built; owner answered the main questions 2026-12-09 (D87); the build plan J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md is approved (D88). Each J27 Research request is described in three layers by one pure function used by the list and the request page: a standing read from the authoritative stores, a set of owned obligations that clear from live state, and a viewer projection. One headline per row, other open obligations named, badge counts what the viewer can act on. Initial Assessment in full; Peer Review as action contracts; later phases sketched. Owner answered questions 1-6 on 2026-12-09 (alignment log D87); questions 7-10 wait for the build."
 canonical: false
 cataloged: 2026-12-08
 last_verified: 2026-12-09
@@ -13,9 +13,13 @@ related:
   - docs/plans/J27_ALIGNMENT_LOG_2026-10-24.md
   - docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md
   - docs/plans/J27_READ_MODEL_AND_DISCOVERY_PLAN_2026-11-08.md
+  - docs/plans/J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md
 ---
 
 # J27 Workbench ask model
+
+Build plan: `docs/plans/J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md`, approved 2026-12-09 (D88).
+Where the build plan departs from this model (who counts `assign-lead`), the build plan wins.
 
 ## Owner summary
 

@@ -2,8 +2,8 @@
 title: J27 PD ask model — build plan
 domain: workbench
 kind: plan
-status: draft
-summary: "Draft build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review. Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together, between two triage meetings. Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Not approved; nothing built."
+status: approved
+summary: "Draft build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review; approved by the owner 2026-12-09 (alignment log D88). Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together, between two triage meetings. Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Approved; nothing built yet."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -18,8 +18,8 @@ related:
 
 # J27 PD ask model — build plan
 
-Status: draft, revision 2, 2026-12-09 (Session 720), after one Codex review (section 8).
-Not approved; nothing here is built. Source of the product rules:
+Status: approved by the owner, 2026-12-09 (Session 720; alignment log D88). Revision 2,
+after one Codex review (section 8). Nothing here is built yet. Source of the product rules:
 `docs/plans/J27_PD_ASK_MODEL_2026-12-08.md` (the "ask model") and the owner's answers in
 alignment log D87. Where this plan departs from the ask model, it says so.
 
@@ -48,14 +48,15 @@ cannot say who owes it or why.
 Each gets its own short plan once its open questions are answered. Today's task list is
 removed only when every screen that uses it has a replacement.
 
-**Owner decisions, 2026-12-09:**
+**Owner decisions, 2026-12-09 (plan approved, D88):**
 
 1. Timing: PR 1 ships any time; PR 2 ships during the triage season, between two
    meetings, with a short note to PDs.
 2. The waiting phrase is "Waiting for the next meeting".
 
-**New questions from the review** (section 7): who counts "assign a lead PD"; whether
-an integrity hold re-enters the integrity inbox. Neither blocks PR 1.
+3. Every request has a lead PD set in AkoyaGO; the Workbench does not track who
+   assigns one, and "assign a lead PD" counts in no one's badge.
+4. An integrity hold does not re-enter the integrity inbox (for the integrity plan).
 
 ---
 
@@ -311,15 +312,15 @@ between meetings.
 Answered 2026-12-09: timing (PR 2 during the season, between meetings, with a note to
 PDs); waiting phrase ("Waiting for the next meeting").
 
-Open:
-1. **Who counts "assign a lead PD"?** The CSO or a delegate assigns in AkoyaGO; the
-   Workbench has no assignment control and does not know who the assigner is.
-   *Recommendation: show "No lead PD" on the row and in "Needs attention", counted in
-   no one's badge.* Departs from ask model 1.3, which counted it for the assigner.
-2. **Does an integrity hold re-enter the integrity inbox?** Today a hold leaves the
-   inbox because a review exists. *Recommendation: no; it stays named on the row as
-   "Integrity on hold".* For the integrity plan.
-3. Ask model questions 7–10 stay with their later plans (section 5).
+Answered 2026-12-09 (D88):
+1. **Assign a lead PD.** Every request has a lead PD set in AkoyaGO, so the Workbench
+   does not need to know who assigns one. `assign-lead` counts in no one's badge; a
+   request with no lead shows "No lead PD" under "Needs attention" as a data problem.
+   Departs from ask model 1.3, which counted it for the assigner.
+2. **Integrity hold.** It does not re-enter the integrity inbox; it stays named on the
+   row as "Integrity on hold". For the integrity plan.
+
+Open: ask model questions 7–10 stay with their later plans (section 5).
 
 ## 8. Review record
 
@@ -354,4 +355,4 @@ The author read every line the review cited before accepting it.
 | PR 1 was called Tier 1 | Tier 2 (cross-layer) |
 | B15 might narrow the owner's rule | It matches ask model 2.2; no new question |
 
-Not yet done: the owner's approval.
+Owner approval: 2026-12-09 (D88).
