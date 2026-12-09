@@ -53,7 +53,9 @@ facilitator machinery are not reused; D83 (19) asks for simple).
   wait until every open reason is saved or cancelled.
   **Meeting names (owner, 2026-12-09):** the screen calls the three closes Triage
   (the ordinary close), Semifinal (the about-50 close) and Final. Code keys and these
-  plans keep `ordinary`, `about-50` and `final`.
+  plans keep `ordinary`, `about-50` and `final`. A close of test requests only (scope
+  `rehearsal` in code) is called a test close: "Close test requests", "Resume the test
+  close".
 - Driver banner: "Driving: <name> · Take over". Non-drivers see no move
   buttons. Every screen refreshes by polling about every 5 seconds (no live
   socket; Proposal Ranking has no periodic refresh either [VERIFIED via grep
@@ -213,7 +215,9 @@ showing test requests listed real rows too and Close took every row Below the li
 a rehearsal close would have marked real proposals Not Scored. The fix (slice 2b build
 order item 1) merged in #714 (`db3377ba6`) and deployed to Production on 2026-12-07,
 with migration 121 applied the same day. With test
-requests shown, Close becomes "Rehearse the close": it lists and marks only test
+requests shown, Close becomes "Close test requests" (named "Rehearse the close" until
+2026-12-09, when the owner renamed it; an amber "Test mode" line on the board says so):
+it lists and marks only test
 requests, and stores next-meeting bands only for them. With them hidden it is a real
 close of ordinary proposals only. The server enforces the scope on every write and
 refuses a close it cannot classify.

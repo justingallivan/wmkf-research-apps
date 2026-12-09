@@ -369,14 +369,15 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
       {items.map((r) => <li key={r.requestId}>{render(r)}</li>)}
     </ul>
   );
-  const heading = scope === 'rehearsal' ? 'Rehearse the close (test requests only)' : 'Close this meeting';
+  // A close of test requests only is called a test close (owner, 2026-12-09; the scope key stays 'rehearsal').
+  const heading = scope === 'rehearsal' ? 'Close test requests' : 'Close this meeting';
   return (
-    <section className="mb-6 rounded-xl border border-gray-300 bg-white p-5" aria-label={scope === 'rehearsal' ? 'Rehearse the close' : 'Close this meeting'}>
+    <section className="mb-6 rounded-xl border border-gray-300 bg-white p-5" aria-label={heading}>
       <h2 className="text-lg font-semibold text-gray-900">{heading}</h2>
       {phase === 'resume' && (
         <>
           <p className="mt-2 text-sm text-gray-700">
-            An unfinished {KIND_LABEL[resumeRun.kind] ? `${KIND_LABEL[resumeRun.kind]} meeting close` : 'close'}{resumeRun.scope === 'rehearsal' ? ' (rehearsal, test requests only)' : ''}:
+            An unfinished {KIND_LABEL[resumeRun.kind] ? `${KIND_LABEL[resumeRun.kind]} meeting close` : 'close'}{resumeRun.scope === 'rehearsal' ? ' (test requests only)' : ''}:
             {' '}{resumeRun.remaining} of {resumeRun.total} proposal{resumeRun.total === 1 ? '' : 's'} left. Resuming continues exactly the list that was confirmed.
           </p>
           <div className="mt-4 flex gap-3">
@@ -707,13 +708,21 @@ export default function TriageMeeting({ cycleCode }) {
         )}
         {isDriver && !closing && (state.openRuns || []).map((open) => (
           <button key={open.runId} type="button" className={SECONDARY} disabled={closeLocked}
-            onClick={() => setClosing({ resume: open })}>{open.scope === 'rehearsal' ? 'Resume the rehearsal' : 'Resume the close'}</button>
+            onClick={() => setClosing({ resume: open })}>{open.scope === 'rehearsal' ? 'Resume the test close' : 'Resume the close'}</button>
         ))}
         {isDriver && !closing && <button type="button" className={PRIMARY} disabled={closeLocked}
-          onClick={() => setClosing({ resume: null })}>{showTestRequests && rehearsable ? 'Rehearse the close' : 'Close this meeting'}</button>}
+          onClick={() => setClosing({ resume: null })}>{showTestRequests && rehearsable ? 'Close test requests' : 'Close this meeting'}</button>}
       </div>
       {error && <p className="mb-3 text-sm text-amber-800" role="status">{error} Showing the last loaded state.</p>}
       {actionError && <p className="mb-3 text-sm text-red-700" role="alert">{actionError}</p>}
+      {showTestRequests && testCount > 0 && (
+        // Showing test requests decides which close the button runs; say so on the board (owner, 2026-12-09).
+        <p className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900" role="status">
+          {rehearsable
+            ? 'Test mode: test requests are shown, so Close marks only test requests. Real proposals are not changed.'
+            : 'Test requests are shown, but none can be closed: Close marks real proposals only.'}
+        </p>
+      )}
       {isDriver && (locked || waitingCount > 0) && (
         // The board freezes on purpose; say why, so a drag that will not start is not a mystery.
         <p className="mb-3 text-sm text-gray-700" role="status">

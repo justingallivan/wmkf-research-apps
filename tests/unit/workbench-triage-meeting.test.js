@@ -416,7 +416,7 @@ test('a fresh close says it replaces an unfinished close only in its own scope',
   requestEnvelope.mockImplementation(async () => ok(state({ openRuns: [rehearsalRun] })));
   const { unmount } = render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
-  expect(screen.getByRole('button', { name: 'Resume the rehearsal' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Resume the test close' })).toBeInTheDocument();
   openClose();
   expect(screen.queryByText(/replaces the unfinished close/)).not.toBeInTheDocument();
   unmount();
@@ -525,7 +525,8 @@ describe('test requests', () => {
     expect(screen.getByText('Proposal 7')).toBeInTheDocument();
     // The real tally stays the count; the shown test card is named beside it.
     expect(screen.getByRole('heading', { name: /Below the line \(1 \+ 1 test\)/ })).toBeInTheDocument();
-    openClose('Rehearse the close');
+    expect(screen.getByText(/Test mode: test requests are shown, so Close marks only test requests/)).toBeInTheDocument();
+    openClose('Close test requests');
     expect(screen.getByRole('button', { name: 'Hide test requests' })).toBeDisabled();
     unmount();
     render(<TriageMeeting cycleCode="J27" />);
@@ -557,8 +558,8 @@ describe('test requests', () => {
     render(<TriageMeeting cycleCode="J27" />);
     await screen.findByText('Proposal 2');
     fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
-    openClose('Rehearse the close');
-    expect(screen.getByRole('heading', { name: 'Rehearse the close (test requests only)' })).toBeInTheDocument();
+    openClose('Close test requests');
+    expect(screen.getByRole('heading', { name: 'Close test requests' })).toBeInTheDocument();
     expect(screen.getByText(/Real proposals and their bands are left unchanged/)).toBeInTheDocument();
     expect(screen.getByText(/^1 Below the line will be marked Not Scored/)).toBeInTheDocument();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
@@ -579,7 +580,7 @@ describe('test requests', () => {
     render(<TriageMeeting cycleCode="J27" />);
     await screen.findByText('Proposal 2');
     fireEvent.click(screen.getByRole('button', { name: '2 test requests hidden' }));
-    openClose('Rehearse the close');
+    openClose('Close test requests');
     expect(screen.getByText(/1 test request is left out: neither close marks a test request without a matching Test Request Factory run/)).toBeInTheDocument();
     expect(screen.queryByText(/could not be read/)).not.toBeInTheDocument();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
@@ -599,12 +600,13 @@ describe('test requests', () => {
     expect(posts()[0]).toMatchObject({ scope: 'real', confirmed: [{ requestId: 'id-2', key: 'abababababababab' }] });
   });
 
-  test('a cycle whose only test rows are anomalous offers no rehearsal', async () => {
+  test('a cycle whose only test rows are anomalous offers no test close, and says Close is real', async () => {
     requestEnvelope.mockImplementation(async () => ok(state({ rows: [...state().rows, ANOMALY] })));
     render(<TriageMeeting cycleCode="J27" />);
     await screen.findByText('Proposal 2');
     fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
-    expect(screen.queryByRole('button', { name: 'Rehearse the close' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Close test requests' })).not.toBeInTheDocument();
+    expect(screen.getByText('Test requests are shown, but none can be closed: Close marks real proposals only.')).toBeInTheDocument();
     openClose();
     expect(screen.getByRole('heading', { name: 'Close this meeting' })).toBeInTheDocument();
   });

@@ -423,7 +423,8 @@ lines 104-110) with one read-only line:
   close preselects no kind; the board says why moves are paused (close panel open,
   saving); a card waiting Below for its reason no longer locks the board, and several
   may wait at once; the meetings are named Triage, Semifinal and Final (owner wording
-  for ordinary, about-50 and final). PR #727. The other label proposals (counted start
+  for ordinary, about-50 and final); "rehearse" became "test" (Close test requests,
+  Resume the test close, a Test mode line on the board). PR #727. The other label proposals (counted start
   buttons, "Save reason") were not taken up. The owner drives the meeting screen; Claude runs the read-only checks
 with `scripts/probe-j27-final-close-rehearsal.mjs` (owner authorized Production reads
 for this rehearsal). Owner decisions: one paid screen (1004070); two fresh Factory
@@ -431,7 +432,8 @@ clones, X and Y; `AUTOMATIC_INTEGRITY_SCREENING` stays on after the rehearsal fo
 January final close; the owner presses Close.
 
 **Hard stop at every Close:** with test requests shown, the panel must read
-"Rehearse the close (test requests only)". "Close this meeting" is the real close
+"Rehearse the close (test requests only)" (since 2026-12-09: "Close test requests",
+under an amber "Test mode" line). "Close this meeting" is the real close
 (`TriageMeeting.js` passes `rehearsal={showTestRequests && rehearsable}`): stop.
 
 **Inventory (step 0) [VERIFIED via the probe, 2026-12-08T19:18Z]:** 24 J27 Research
