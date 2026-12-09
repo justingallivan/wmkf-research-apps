@@ -90,7 +90,7 @@ A row's `basis` is `full` when every input a higher row consults, plus on a non-
 | Key | Present when (all operands confirmed, never `not-loaded`/`unavailable`) | Owner | Phase |
 |---|---|---|---|
 | record-rationale | `rationale.absent`, `chairsRecommendation` yes or inferred-yes, no terminal outcome (narrowed 2026-12-08 from any Scored or later: triage slice 2b "Rationale needed", D83 (18b)) | existing edit rule | initial-assessment |
-| record-scoring | `scoring === 'unset'` | lead PD / superuser | initial-assessment |
+| record-scoring | `scoring === 'unset'`, or `scoring === 'scored'` while in Initial Assessment (added 2026-12-08: later meetings still place it; Workbench phase-list UI plan D.3); the lead PD's recommendation read succeeded and found none | lead PD / superuser | initial-assessment |
 | record-chairs-recommendation | `scoring === 'scored'`, `chairsRecommendation === 'unset'`, `chairsRecommendationEnabled` | lead PD / superuser | initial-assessment |
 | review-integrity | `integrity.latest.flagged && !reviewed` | lead PD | initial-assessment |
 | identify-reviewers | no terminal outcome, `completed < 3` | lead PD | peer-review; secondary, quiet link on the landing list |

@@ -122,8 +122,8 @@ export function rowChip(row) {
 /**
  * The line under the chip, in the plan's order:
  * closed → nothing; a main task → "Next"; waiting on the Chairs; Identify
- * reviewers on a Peer Review row; waiting on the Phase II status; idle
- * (said only when no read failed).
+ * reviewers on a Peer Review row; waiting on the Phase II status; a Scored row
+ * waiting for the triage meeting; idle (the last two said only when no read failed).
  * The optional offramp task never leads a row.
  */
 export function rowLine(row) {
@@ -152,6 +152,13 @@ export function rowLine(row) {
   // "Nothing is waiting" is a claim about every fact; a failed read cannot back
   // it, and neither can an earlier phase's open task (said in the notes).
   if (stage.basis === 'degraded' || earlier.size > 0) return { kind: 'none', text: null };
+  // A Scored row with nothing owed is not idle: the triage meeting sets its
+  // Chairs recommendation (owner, 2026-12-08).
+  // A failed recommendation read cannot back "nothing owed" either.
+  if (standingKey(row) === 'scored') {
+    if (stage.triageRecommendation === 'unknown') return { kind: 'none', text: null };
+    return { kind: 'wait', key: 'triage-meeting-pending', text: J27_WAIT_LABEL['triage-meeting-pending'] };
+  }
   return { kind: 'idle', text: J27_IDLE_LABEL };
 }
 

@@ -114,6 +114,11 @@ function visibleForCycle(view, cycleCode) {
  *   tabs never flash from one set to the other.
  * @param {boolean} [props.scopeSet] the scope was chosen explicitly (J27 layout)
  */
+/** Hover text for a tab badge: how many of the tab's requests owe a staff step. */
+export function stepCountLabel(count) {
+  return `${count} ${count === 1 ? 'needs' : 'need'} a staff step`;
+}
+
 export default function WorkbenchViewsNav({ activeKey, cycleCode, programId = '', scope = 'my', scopeSet = false, counts = {}, layout = 'legacy' }) {
   const resolvedActiveKey = activeKey;
   const scrollerRef = useRef(null);
@@ -148,9 +153,14 @@ export default function WorkbenchViewsNav({ activeKey, cycleCode, programId = ''
               }`}
             >
               {view.label}
+              {/* The badge counts rows owing a staff step ("Next:"), so say so to
+                  screen readers and on hover (owner, 2026-12-08, plan D.2). */}
               {Number.isFinite(count) && count > 0 && (
-                <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-amber-50 px-1.5 py-0.5 text-xs tabular-nums text-amber-900">
-                  {count}
+                <span
+                  title={stepCountLabel(count)}
+                  className="inline-flex min-w-6 items-center justify-center rounded-full bg-amber-50 px-1.5 py-0.5 text-xs tabular-nums text-amber-900"
+                >
+                  <span aria-hidden="true">{count}</span><span className="sr-only">{`, ${stepCountLabel(count)}`}</span>
                 </span>
               )}
             </Link>

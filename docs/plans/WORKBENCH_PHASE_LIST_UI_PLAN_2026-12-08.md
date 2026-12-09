@@ -2,8 +2,8 @@
 title: Workbench phase-tab list UI plan (density, colour, type)
 domain: workbench
 kind: plan
-status: approved
-summary: "Approved refinement plan for the Workbench phase-tab request list (Initial Assessment first): cut the control band, use status colour, collapse text to four roles, and fix the scope-count and tab-badge mismatches. Owner decisions 2026-12-08 (section 4): build D first, then A and C, then B; not started."
+status: built-in-branch
+summary: "Approved refinement plan for the Workbench phase-tab request list (Initial Assessment first): cut the control band, use status colour, collapse text to four roles, and fix the scope-count and tab-badge mismatches. Owner decisions 2026-12-08 (section 4): build D first, then A and C, then B; part D built on branch `claude/phase-list-counts`, not merged."
 canonical: false
 cataloged: 2026-12-08
 last_verified: 2026-12-08
@@ -15,7 +15,8 @@ related:
 
 # Workbench phase-tab list UI plan
 
-Status: approved 2026-12-08 (decisions in section 4), not started. This refines the list within the current design system (DESIGN.md); it
+Status: approved 2026-12-08 (decisions in section 4). Part D built on branch
+`claude/phase-list-counts` (section 7), not merged; A, B and C not started. This refines the list within the current design system (DESIGN.md); it
 is not a new look. It is a runtime UI change, so build it on a branch (Tier 1+ per
 `docs/CAMPAIGN_RELEASE_AND_DATAVERSE_TEST_STRATEGY.md`). The page needs a login, so the owner checks
 it locally or on a Preview deploy.
@@ -115,15 +116,23 @@ Four roles, used everywhere on the list:
    - The Production value is not checked [ASSUMED unknown].
    - The final close writes the Chairs values itself (Session 717 handoff), so the idle line may be
      correct.
-   - **Owner decision 2026-12-08:** a Scored request with no staff rationale stored owes a step
-     ("Next: Write the staff rationale"): amber, counted in the tab badge, so the PD has work while
-     waiting for the meeting. A Scored request with a rationale shows a grey waiting line naming
-     the triage meeting (e.g. "Waiting for the triage meeting to set the Chairs recommendation"),
-     not counted in the badge.
-   - This changes row semantics. Today `record-rationale` is raised only once the Chairs
-     recommendation is yes or inferred-yes (`lib/services/workbench/j27-read-model.js:267`,
-     D83 (18b)). Widen it to Scored-without-rationale, and check the request page's Next strip and
-     the triage meeting's "Rationale needed" for knock-on changes.
+   - **Owner decision 2026-12-08 (settled after discussion):** there is no fixed number of triage
+     meetings, and proposals fall out by attrition (the PD recommends Triage before a meeting, or the
+     meeting moves them Below). Nothing may get lost:
+     - *Going into every meeting:* each open proposal, Scored or not, needs its lead PD's Save for
+       now / Triage recommendation. A Scored proposal in Initial Assessment without one owes
+       `record-scoring` ("Recommend Save for now or Triage"): amber, counted in the badge.
+     - *Dropped at a meeting:* always has a reason; the meeting refuses a move Below without one
+       [VERIFIED via `triage-meeting-service.js:357`], and the close writes it.
+     - *Recommended Invite:* owes the rationale, unchanged from Session 717 (D83 (18b)).
+     - Otherwise a Scored row shows the grey "Waiting for the next triage meeting" line instead of the idle line; on the request page it waits for a full basis,
+       as idle does.
+   - Two rejected drafts, both built and reverted the same day: "every Scored proposal without a
+     rationale owes one", then "Scored + Save without a rationale owes one". Both asked PDs for
+     rationales on proposals likely to drop (see commit `48ea25677`, which narrowed the task per
+     D83 (18b)).
+   - Related owner proposal, waiting on the CSO: a "Good but not great" triage reason with no
+     explanation, so a meeting of about 75 proposals does not need typed reasons (built separately).
 
 ## 4. Open owner decisions
 
@@ -134,14 +143,22 @@ Answered by the owner on 2026-12-08:
    the loaded phase rows on the list's open/test basis. The cycle-wide `myCount` stays only for
    choosing the opening scope (`WorkbenchShell.js:229-231`), so a tab never jumps to "All" just
    because none of the caller's requests are in that phase.
-3. **F6:** yes, when no staff rationale is stored (see D.3 above); otherwise a grey waiting line.
+3. **F6:** a Scored proposal owes its lead PD's recommendation before each meeting, not a
+   rationale (see D.3 above); otherwise a grey waiting line.
 4. **PI/PD:** C's single labelled meta line is approved. It supersedes the 2026-12-05 "one line
    each" layout. That decision's purpose holds: no "·" or other separator characters, only
    labels and spacing.
 
+## 4a. Build finding (2026-12-08)
+
+Only the selected scope's rows are loaded: `scope=my` filters on the server
+(`lib/services/workbench/dashboard-service.js:396`). So "All in program" cannot be counted while
+"Assigned to me" is selected without a second, heavier load. Owner decision: "Assigned to me (N)"
+always follows the tab; "All in program (M)" carries a count only while it is selected.
+
 ## 5. Not in scope
 
-- Row semantics, except the F6 rationale step (D.3).
+- Row semantics, except the F6 recommendation step (D.3).
 - Filter logic beyond F2 and F5.
 - The triage meeting screen itself.
 - The other critique findings (F12 row link names, F15 shared button), unless folded in
@@ -153,3 +170,19 @@ Answered by the owner on 2026-12-08:
   `npm run check:types`.
 - Run every `npm run` step in `.github/workflows/test.yml` before the PR.
 - Re-run `/impeccable critique` on `J27RequestList.js` afterwards to compare against 24/40.
+
+## 7. Part D as built (branch `claude/phase-list-counts`)
+
+- **F1:** `J27RequestList.js` counts the scope from the tab's rows (test filter applied; closed rows
+  only with Show closed) and passes `allCount` to `ScopeSegment.js`. All requests keeps the shell's
+  cycle-wide count. No count shows on a phase tab before its rows load.
+- **F2:** the tab badge has a tooltip and screen-reader text ("3 need a staff step"). The
+  "Needs a step" filter is not built; proposed for part A (owner to confirm).
+- **F6:** `j27-read-model.js` raises `record-scoring` for a Scored request still in Initial
+  Assessment with no lead PD recommendation (after a successful read, and only where the editor can
+  show). A Scored row with nothing owed shows the grey wait line `triage-meeting-pending`
+  (`j27Labels.js`) instead of the idle line. `record-rationale` is unchanged.
+- The scope count ignores Show closed while a standing chip is selected, as the list does.
+- Verified: `npm run test:ci`, `npm run build`, every check step in `.github/workflows/test.yml`.
+  `npm run lint` is red locally only from the untracked `outputs/j27-staff-release` worktree;
+  the changed files lint clean.

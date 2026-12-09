@@ -12,9 +12,10 @@ import { TOOLBAR_CONTROL_HEIGHT_CLASS } from '../ToolbarSelect';
  * @param {'my'|'all'} props.scope
  * @param {Function} props.onChange   (scope) => void
  * @param {number} [props.myCount]    optional count appended to "Assigned to me"
+ * @param {number} [props.allCount]   optional count appended to the "all" option
  * @param {string} [props.allLabel]   label for the "all" option (default "All in program")
  */
-export default function ScopeSegment({ scope, onChange, myCount, allLabel = 'All in program' }) {
+export default function ScopeSegment({ scope, onChange, myCount, allCount, allLabel = 'All in program' }) {
   // A div + span label rather than fieldset + legend: a legend does not take
   // part in the flex column's gap, so "Scope" rendered lower than the sibling
   // ToolbarSelect labels (owner, 2026-09-10).
@@ -36,7 +37,7 @@ export default function ScopeSegment({ scope, onChange, myCount, allLabel = 'All
           aria-pressed={scope === 'all'}
           className={`border-l border-gray-300 px-4 py-2 text-sm font-semibold ${scope === 'all' ? 'bg-gray-900 text-white' : 'text-gray-700 hover:bg-gray-50'}`}
         >
-          {allLabel}
+          {Number.isFinite(allCount) ? `${allLabel} (${allCount})` : allLabel}
         </button>
       </div>
     </div>

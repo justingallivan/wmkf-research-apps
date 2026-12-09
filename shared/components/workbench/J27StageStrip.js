@@ -42,7 +42,9 @@ export default function J27StageStrip({ stage }) {
   // The list always has reviewer counts; the page gets them, and the later-phase
   // facts, only as tabs load. "Nothing is waiting" is said only once every fact
   // behind it is in; until then the basis note stands alone.
-  const line = computed.kind === 'idle' && stage.basis !== 'full' ? { kind: 'none' } : computed;
+  // The Scored "waiting for the triage meeting" line makes the same claim as idle (nothing owed).
+  const claimsNothingOwed = computed.kind === 'idle' || computed.key === 'triage-meeting-pending';
+  const line = claimsNothingOwed && stage.basis !== 'full' ? { kind: 'none' } : computed;
   // Owner decision (2026-11-11): an earlier phase's open task is a smaller note, not "Next".
   const earlier = earlierTaskKeys({ j27: stage });
   return (
