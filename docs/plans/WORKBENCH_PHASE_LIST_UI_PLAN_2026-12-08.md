@@ -205,3 +205,26 @@ always follows the tab; "All in program (M)" carries a count only while it is se
 - **C (part):** PI and PD on one labelled line, spaced apart, with no separator. The title line and the text roles are not changed.
 - **Not measured:** the 240px target for the first row.
 
+## 9. Chip colour (owner, 2026-12-09, D90; branch `claude/j27-chip-colour`, not merged)
+
+Revises part B items 1–3. Chips are coloured by where the request is heading, on every phase
+tab and on the request page strip:
+
+| Colour | Means | Chips |
+|---|---|---|
+| Green | Moving on | Save for now, Above the line, Scored, Recommended Invite, Invited; Awaiting replies, In review, Sufficient coverage; Before or After presentation; Group or Leadership review; Awarded |
+| Red (rose) | Out or done | Triage, Below, Not Scored, Recommended Do Not Invite, Not Invited, Offramped, Not awarded |
+| Yellow | Needs work or undecided | No recommendation yet, Bubble, Status not recognised; No active candidates, Candidates not yet invited; Not scheduled, Presentation time not confirmed; Draft Writeup |
+| Grey | Otherwise | Withdrawn and other closed statuses, an unreadable standing, the phase-name fallback |
+
+- One map: `J27_CHIP_TONE_CLASS` in `shared/utils/j27AskView.js`. The ask chips carry `tone`;
+  the other tabs' chips use `chipToneKey` in `shared/utils/j27CycleRows.js`. This replaces the
+  Request list's reviewer-stage colours (rose, amber, blue, indigo, green) on the J27 tabs.
+- Rose rather than the error red, so "out" does not read as "failed".
+- Chips keep their words, so colour is never the only signal.
+- The Initial Assessment row drops "Recommend Save or Triage" (and "Pat Lee: recommend")
+  under a yellow "No recommendation yet" chip. The line stays when the step is blocked here or
+  needs help. The request page strip keeps the full sentence.
+- Still to do from part B: the amber left edge, the selected-chip fill, and rounded-md status
+  tags.
+

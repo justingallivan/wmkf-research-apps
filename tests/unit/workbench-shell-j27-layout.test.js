@@ -470,8 +470,8 @@ describe('ask model rows through the shell', () => {
     open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all`);
     expect(await screen.findByText('Mine to recommend')).toBeInTheDocument();
     expect(badge()).toHaveAttribute('title', '2 need you');
-    expect(screen.getAllByText('Recommend Save or Triage')).toHaveLength(2);
-    expect(screen.getByText('Pat Lee: recommend')).toBeInTheDocument();
+    expect(screen.getAllByText('No recommendation yet')).toHaveLength(3);
+    expect(screen.queryByText('Recommend Save or Triage')).toBeNull();
     expect(screen.getByText('Waiting for the next meeting')).toBeInTheDocument();
   });
 
@@ -480,7 +480,7 @@ describe('ask model rows through the shell', () => {
     open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all`);
     expect(await screen.findByText('Mine to recommend')).toBeInTheDocument();
     expect(within(screen.getByRole('navigation', { name: 'Workbench views' })).queryByTitle(/need you/)).toBeNull();
-    for (const node of screen.getAllByText('Recommend Save or Triage')) expect(node.className).not.toContain('amber');
+    for (const node of screen.getAllByText('No recommendation yet')) expect(node.className).not.toContain('amber');
   });
 
   test('a window focus reloads the rows; a failed refresh keeps them and marks the badge not current', async () => {

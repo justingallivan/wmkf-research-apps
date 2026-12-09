@@ -782,19 +782,15 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "recommendation",
           "label": "No recommendation yet",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": true,
-        "headline": {
-          "key": "recommend",
-          "kind": "owed",
-          "sentence": "To do: Recommend Save for now or Triage, before the next triage meeting",
-          "text": "Recommend Save or Triage",
-          "tone": "mine",
-        },
+        "headline": null,
         "lines": [],
         "siteBlocked": false,
         "tags": [],
@@ -823,9 +819,11 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "band",
           "label": "Bubble",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": false,
@@ -865,9 +863,11 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "askView": {
         "attention": false,
         "band": "Below: Too applied or translational",
+        "bandTone": "out",
         "chip": {
           "kind": "standing",
           "label": "Scored",
+          "tone": "go",
         },
         "closedHidden": false,
         "counted": false,
@@ -907,9 +907,11 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "askView": {
         "attention": true,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "closed",
           "label": "Not Scored",
+          "tone": "out",
         },
         "closedHidden": false,
         "counted": false,
@@ -947,9 +949,11 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "standing",
           "label": "Recommended Invite",
+          "tone": "go",
         },
         "closedHidden": false,
         "counted": true,
@@ -993,9 +997,11 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "standing",
           "label": "Recommended Invite",
+          "tone": "go",
         },
         "closedHidden": false,
         "counted": false,
@@ -1033,9 +1039,11 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "closed",
           "label": "Recommended Do Not Invite: Too applied or translational",
+          "tone": "out",
         },
         "closedHidden": true,
         "counted": false,
@@ -1067,9 +1075,11 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "closed",
           "label": "Incomplete",
+          "tone": "neutral",
         },
         "closedHidden": true,
         "counted": false,
@@ -1101,9 +1111,11 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "askView": {
         "attention": true,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "cannot-tell",
           "label": "Status not recognised: Something new",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": false,
@@ -1141,9 +1153,11 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "askView": {
         "attention": true,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "recommendation",
           "label": "No recommendation yet",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": false,
@@ -1182,19 +1196,15 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "recommendation",
           "label": "No recommendation yet",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": false,
-        "headline": {
-          "key": "recommend",
-          "kind": "owed",
-          "sentence": "Waiting on Dr. Other (lead PD) to recommend Save for now or Triage",
-          "text": "Dr. Other: recommend",
-          "tone": "muted",
-        },
+        "headline": null,
         "lines": [
           "Previous lead: Triage: Too applied or translational, Dec 10",
         ],
@@ -4284,19 +4294,15 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "recommendation",
           "label": "No recommendation yet",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": true,
-        "headline": {
-          "key": "recommend",
-          "kind": "owed",
-          "sentence": "To do: Recommend Save for now or Triage, before the next triage meeting",
-          "text": "Recommend Save or Triage",
-          "tone": "mine",
-        },
+        "headline": null,
         "lines": [],
         "siteBlocked": false,
         "tags": [],
@@ -4325,9 +4331,11 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "band",
           "label": "Bubble",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": false,
@@ -4367,9 +4375,11 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "askView": {
         "attention": false,
         "band": "Below: Too applied or translational",
+        "bandTone": "out",
         "chip": {
           "kind": "standing",
           "label": "Scored",
+          "tone": "go",
         },
         "closedHidden": false,
         "counted": false,
@@ -4409,9 +4419,11 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "askView": {
         "attention": true,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "closed",
           "label": "Not Scored",
+          "tone": "out",
         },
         "closedHidden": false,
         "counted": false,
@@ -4449,9 +4461,11 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "askView": {
         "attention": true,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "standing",
           "label": "Recommended Invite",
+          "tone": "go",
         },
         "closedHidden": false,
         "counted": false,
@@ -4495,9 +4509,11 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "standing",
           "label": "Recommended Invite",
+          "tone": "go",
         },
         "closedHidden": false,
         "counted": false,
@@ -4535,9 +4551,11 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "closed",
           "label": "Recommended Do Not Invite: Too applied or translational",
+          "tone": "out",
         },
         "closedHidden": true,
         "counted": false,
@@ -4569,9 +4587,11 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "closed",
           "label": "Incomplete",
+          "tone": "neutral",
         },
         "closedHidden": true,
         "counted": false,
@@ -4603,9 +4623,11 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "askView": {
         "attention": true,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "cannot-tell",
           "label": "Status not recognised: Something new",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": false,
@@ -4643,9 +4665,11 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "askView": {
         "attention": true,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "recommendation",
           "label": "No recommendation yet",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": false,
@@ -4684,19 +4708,15 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "recommendation",
           "label": "No recommendation yet",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": false,
-        "headline": {
-          "key": "recommend",
-          "kind": "owed",
-          "sentence": "Waiting on Dr. Other (lead PD) to recommend Save for now or Triage",
-          "text": "Dr. Other: recommend",
-          "tone": "muted",
-        },
+        "headline": null,
         "lines": [
           "Previous lead: Triage: Too applied or translational, Dec 10",
         ],
@@ -7786,19 +7806,15 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "recommendation",
           "label": "No recommendation yet",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": true,
-        "headline": {
-          "key": "recommend",
-          "kind": "owed",
-          "sentence": "To do: Recommend Save for now or Triage, before the next triage meeting",
-          "text": "Recommend Save or Triage",
-          "tone": "mine",
-        },
+        "headline": null,
         "lines": [],
         "siteBlocked": false,
         "tags": [],
@@ -7827,9 +7843,11 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "band",
           "label": "Bubble",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": false,
@@ -7869,9 +7887,11 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "askView": {
         "attention": false,
         "band": "Below: Too applied or translational",
+        "bandTone": "out",
         "chip": {
           "kind": "standing",
           "label": "Scored",
+          "tone": "go",
         },
         "closedHidden": false,
         "counted": false,
@@ -7911,9 +7931,11 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "askView": {
         "attention": true,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "closed",
           "label": "Not Scored",
+          "tone": "out",
         },
         "closedHidden": false,
         "counted": false,
@@ -7950,9 +7972,11 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "standing",
           "label": "Recommended Invite",
+          "tone": "go",
         },
         "closedHidden": false,
         "counted": true,
@@ -7996,9 +8020,11 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "standing",
           "label": "Recommended Invite",
+          "tone": "go",
         },
         "closedHidden": false,
         "counted": false,
@@ -8036,9 +8062,11 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "askView": {
         "attention": true,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "closed",
           "label": "Recommended Do Not Invite",
+          "tone": "out",
         },
         "closedHidden": false,
         "counted": false,
@@ -8075,9 +8103,11 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "closed",
           "label": "Incomplete",
+          "tone": "neutral",
         },
         "closedHidden": true,
         "counted": false,
@@ -8109,9 +8139,11 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "askView": {
         "attention": true,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "cannot-tell",
           "label": "Status not recognised: Something new",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": false,
@@ -8149,9 +8181,11 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "askView": {
         "attention": true,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "recommendation",
           "label": "No recommendation yet",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": false,
@@ -8190,19 +8224,15 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "recommendation",
           "label": "No recommendation yet",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": false,
-        "headline": {
-          "key": "recommend",
-          "kind": "owed",
-          "sentence": "Waiting on Dr. Other (lead PD) to recommend Save for now or Triage",
-          "text": "Dr. Other: recommend",
-          "tone": "muted",
-        },
+        "headline": null,
         "lines": [
           "Previous lead: Triage: Too applied or translational, Dec 10",
         ],
@@ -11292,19 +11322,15 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "recommendation",
           "label": "No recommendation yet",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": true,
-        "headline": {
-          "key": "recommend",
-          "kind": "owed",
-          "sentence": "To do: Recommend Save for now or Triage, before the next triage meeting",
-          "text": "Recommend Save or Triage",
-          "tone": "mine",
-        },
+        "headline": null,
         "lines": [],
         "siteBlocked": false,
         "tags": [],
@@ -11333,9 +11359,11 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "askView": {
         "attention": true,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "band",
           "label": "Bubble",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": false,
@@ -11375,9 +11403,11 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "askView": {
         "attention": true,
         "band": "Below: Too applied or translational",
+        "bandTone": "out",
         "chip": {
           "kind": "standing",
           "label": "Scored",
+          "tone": "go",
         },
         "closedHidden": false,
         "counted": false,
@@ -11417,9 +11447,11 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "askView": {
         "attention": true,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "closed",
           "label": "Not Scored",
+          "tone": "out",
         },
         "closedHidden": false,
         "counted": false,
@@ -11457,9 +11489,11 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "standing",
           "label": "Recommended Invite",
+          "tone": "go",
         },
         "closedHidden": false,
         "counted": true,
@@ -11503,9 +11537,11 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "askView": {
         "attention": true,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "standing",
           "label": "Recommended Invite",
+          "tone": "go",
         },
         "closedHidden": false,
         "counted": false,
@@ -11543,9 +11579,11 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "closed",
           "label": "Recommended Do Not Invite: Too applied or translational",
+          "tone": "out",
         },
         "closedHidden": true,
         "counted": false,
@@ -11577,9 +11615,11 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "closed",
           "label": "Incomplete",
+          "tone": "neutral",
         },
         "closedHidden": true,
         "counted": false,
@@ -11611,9 +11651,11 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "askView": {
         "attention": true,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "cannot-tell",
           "label": "Status not recognised: Something new",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": false,
@@ -11651,9 +11693,11 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "askView": {
         "attention": true,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "recommendation",
           "label": "No recommendation yet",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": false,
@@ -11692,19 +11736,15 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "recommendation",
           "label": "No recommendation yet",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": false,
-        "headline": {
-          "key": "recommend",
-          "kind": "owed",
-          "sentence": "Waiting on Dr. Other (lead PD) to recommend Save for now or Triage",
-          "text": "Dr. Other: recommend",
-          "tone": "muted",
-        },
+        "headline": null,
         "lines": [
           "Previous lead: Triage: Too applied or translational, Dec 10",
         ],
@@ -14794,19 +14834,15 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "askView": {
         "attention": false,
         "band": "Band unavailable",
+        "bandTone": "neutral",
         "chip": {
           "kind": "recommendation",
           "label": "No recommendation yet",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": true,
-        "headline": {
-          "key": "recommend",
-          "kind": "owed",
-          "sentence": "To do: Recommend Save for now or Triage, before the next triage meeting",
-          "text": "Recommend Save or Triage",
-          "tone": "mine",
-        },
+        "headline": null,
         "lines": [],
         "siteBlocked": false,
         "tags": [],
@@ -14835,9 +14871,11 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "askView": {
         "attention": false,
         "band": "Band unavailable",
+        "bandTone": "neutral",
         "chip": {
           "kind": "recommendation",
           "label": "Triage: Too applied or translational",
+          "tone": "out",
         },
         "closedHidden": false,
         "counted": false,
@@ -14876,9 +14914,11 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "askView": {
         "attention": false,
         "band": "Band unavailable",
+        "bandTone": "neutral",
         "chip": {
           "kind": "standing",
           "label": "Scored",
+          "tone": "go",
         },
         "closedHidden": false,
         "counted": false,
@@ -14918,9 +14958,11 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "askView": {
         "attention": true,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "closed",
           "label": "Not Scored",
+          "tone": "out",
         },
         "closedHidden": false,
         "counted": false,
@@ -14958,9 +15000,11 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "standing",
           "label": "Recommended Invite",
+          "tone": "go",
         },
         "closedHidden": false,
         "counted": true,
@@ -15004,9 +15048,11 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "standing",
           "label": "Recommended Invite",
+          "tone": "go",
         },
         "closedHidden": false,
         "counted": false,
@@ -15044,9 +15090,11 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "closed",
           "label": "Recommended Do Not Invite: Too applied or translational",
+          "tone": "out",
         },
         "closedHidden": true,
         "counted": false,
@@ -15078,9 +15126,11 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "askView": {
         "attention": false,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "closed",
           "label": "Incomplete",
+          "tone": "neutral",
         },
         "closedHidden": true,
         "counted": false,
@@ -15112,9 +15162,11 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "askView": {
         "attention": true,
         "band": null,
+        "bandTone": null,
         "chip": {
           "kind": "cannot-tell",
           "label": "Status not recognised: Something new",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": false,
@@ -15152,9 +15204,11 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "askView": {
         "attention": true,
         "band": "Band unavailable",
+        "bandTone": "neutral",
         "chip": {
           "kind": "recommendation",
           "label": "No recommendation yet",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": false,
@@ -15193,19 +15247,15 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "askView": {
         "attention": false,
         "band": "Band unavailable",
+        "bandTone": "neutral",
         "chip": {
           "kind": "recommendation",
           "label": "No recommendation yet",
+          "tone": "work",
         },
         "closedHidden": false,
         "counted": false,
-        "headline": {
-          "key": "recommend",
-          "kind": "owed",
-          "sentence": "Waiting on Dr. Other (lead PD) to recommend Save for now or Triage",
-          "text": "Dr. Other: recommend",
-          "tone": "muted",
-        },
+        "headline": null,
         "lines": [
           "Previous lead: Triage: Too applied or translational, Dec 10",
         ],

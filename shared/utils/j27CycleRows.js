@@ -115,6 +115,25 @@ export function needsRationale(row) {
  * The chip: where the request stands. `kind` lets the row pick a tone without
  * knowing the vocabulary. Returns null when the row carries no stage.
  */
+const CLOSED_TONE = {
+  'decided-award': 'go', 'not-scored': 'out', 'not-recommended': 'out', 'not-invited': 'out',
+  offramped: 'out', 'decided-no-award': 'out',
+};
+const STANDING_TONE = { 'no-recommendation': 'work', 'save-for-now': 'go', triage: 'out', scored: 'go', recommended: 'go' };
+const REVIEWER_STAGE_TONE = { find: 'work', invite: 'work', awaiting: 'go', review: 'go', done: 'go' };
+const TIMING_TONE = { 'not-scheduled': 'work', unconfirmed: 'work', before: 'go', after: 'go' };
+const REVIEW_TONE = { 'board-draft': 'work', 'group-review': 'go', 'leadership-review': 'go' };
+
+/**
+ * A legacy chip's colour (owner, 2026-12-09): green moving on, red out or done,
+ * yellow needs work, grey otherwise. Keys match `J27_CHIP_TONE_CLASS`.
+ */
+export function chipToneKey(chip) {
+  if (!chip) return 'neutral';
+  const map = { closed: CLOSED_TONE, standing: STANDING_TONE, 'reviewer-stage': REVIEWER_STAGE_TONE, timing: TIMING_TONE, review: REVIEW_TONE }[chip.kind];
+  return (map && map[chip.key]) || 'neutral';
+}
+
 export function rowChip(row) {
   const stage = stageOf(row);
   if (!stage) return null;

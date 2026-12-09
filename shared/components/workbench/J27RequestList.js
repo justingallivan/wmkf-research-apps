@@ -23,26 +23,14 @@ import {
 } from '../../config/j27Labels';
 import {
   J27_ASK_FILTER_KEYS, J27_SHOWING_KEYS, J27_SHOWING_LABEL, J27_STANDING_KEYS, degradedEverywhere, isHiddenClosedRow, matchesPhaseFilters,
-  matchesSearch, matchesShowing, rowChip, rowLine, rowNotes, rowsForTab, standingCounts,
+  chipToneKey, matchesSearch, matchesShowing, rowChip, rowLine, rowNotes, rowsForTab, standingCounts,
 } from '../../utils/j27CycleRows';
-import { j27AskRowView } from '../../utils/j27AskView';
+import { J27_CHIP_TONE_CLASS, j27AskRowView } from '../../utils/j27AskView';
 
-// Reviewer stage chips keep the colors the Request list uses today; every
-// other chip is neutral, except Awarded (design brief, "Color").
-const REVIEWER_STAGE_TONE = {
-  find: 'bg-rose-100 text-rose-800',
-  invite: 'bg-amber-100 text-amber-800',
-  awaiting: 'bg-blue-100 text-blue-800',
-  review: 'bg-indigo-100 text-indigo-800',
-  done: 'bg-green-100 text-green-800',
-};
-const NEUTRAL_TONE = 'bg-gray-100 text-gray-700';
-
-function chipTone(chip) {
-  if (chip.kind === 'reviewer-stage') return REVIEWER_STAGE_TONE[chip.key] || NEUTRAL_TONE;
-  if (chip.kind === 'closed' && chip.key === 'decided-award') return 'bg-green-100 text-green-800';
-  return NEUTRAL_TONE;
-}
+// Chip colour on every tab (owner, 2026-12-09): green moving on, red out or done,
+// yellow needs work or undecided, grey otherwise (j27AskView J27_CHIP_TONE_CLASS).
+const toneClass = (key) => J27_CHIP_TONE_CLASS[key] || J27_CHIP_TONE_CLASS.neutral;
+const chipTone = (chip) => toneClass(chipToneKey(chip));
 
 const PHASES_WITH_A_PAGE_TAB = new Set(['initial-assessment', 'peer-review', 'deliberations', 'final-assessment']);
 
@@ -77,11 +65,11 @@ function AskColumn({ view }) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${NEUTRAL_TONE}`}>
+        <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${toneClass(view.chip.tone)}`}>
           {view.chip.label}
         </span>
         {view.band && (
-          <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${NEUTRAL_TONE}`}>
+          <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${toneClass(view.bandTone)}`}>
             {view.band}
           </span>
         )}
