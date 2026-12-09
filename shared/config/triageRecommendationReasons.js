@@ -6,7 +6,7 @@
  * option labels are renamed to match with the meeting screen (D83 (19)), because
  * the Not Scored reason save checks exact live labels until then.
  */
-import { GOOD_NOT_GREAT_TRIAGE_REASON, OTHER_TRIAGE_REASON, TRIAGE_REASONS } from './triageReasons';
+import { SOLID_NOT_SPECTACULAR_TRIAGE_REASON, OTHER_TRIAGE_REASON, TRIAGE_REASONS } from './triageReasons';
 
 /**
  * `requiresLive`: offered and accepted only once the Dataverse option exists, so a
@@ -18,7 +18,7 @@ export const TRIAGE_RECOMMENDATION_REASONS = Object.freeze([
   { value: 682090000, label: 'Limited impact or incremental' },
   { value: 682090002, label: 'Unclear basic science question' },
   { value: 682090004, label: 'Feasibility' },
-  { ...TRIAGE_REASONS.find((reason) => reason.value === GOOD_NOT_GREAT_TRIAGE_REASON) },
+  { ...TRIAGE_REASONS.find((reason) => reason.value === SOLID_NOT_SPECTACULAR_TRIAGE_REASON) },
   { value: OTHER_TRIAGE_REASON, label: 'Other' },
 ]);
 

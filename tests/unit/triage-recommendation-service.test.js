@@ -11,7 +11,7 @@ import {
 import { OTHER_TRIAGE_REASON } from '../../shared/config/triageReasons';
 import { DATAVERSE_RECORD_NOT_FOUND_CODE } from '../../lib/dataverse/core/errors';
 import { TRIAGE_RECOMMENDATION_REASONS, offeredTriageRecommendationReasons } from '../../shared/config/triageRecommendationReasons';
-import { GOOD_NOT_GREAT_TRIAGE_REASON } from '../../shared/config/triageReasons';
+import { SOLID_NOT_SPECTACULAR_TRIAGE_REASON } from '../../shared/config/triageReasons';
 import { liveTriageReasonValues } from '../../lib/services/workbench/not-scored-reason-service';
 
 let mockActiveClients = 0;
@@ -234,20 +234,20 @@ describe('saveTriageRecommendation', () => {
     expect(sql).not.toHaveBeenCalled();
   });
 
-  test('the reasons offered are the five recommendation reasons, ending with Other, until Good but not great is live', () => {
+  test('the reasons offered are the five recommendation reasons, ending with Other, until Solid not spectacular is live', () => {
     expect(offeredTriageRecommendationReasons(new Set())).toHaveLength(5);
     expect(offeredTriageRecommendationReasons(undefined)).toHaveLength(5);
     expect(TRIAGE_RECOMMENDATION_REASONS.at(-1).value).toBe(OTHER_TRIAGE_REASON);
-    const live = offeredTriageRecommendationReasons(new Set([GOOD_NOT_GREAT_TRIAGE_REASON]));
+    const live = offeredTriageRecommendationReasons(new Set([SOLID_NOT_SPECTACULAR_TRIAGE_REASON]));
     expect(live.map((option) => option.label)).toEqual([
-      'Too applied or translational', 'Limited impact or incremental', 'Unclear basic science question', 'Feasibility', 'Good but not great', 'Other',
+      'Too applied or translational', 'Limited impact or incremental', 'Unclear basic science question', 'Feasibility', 'Solid not spectacular', 'Other',
     ]);
   });
-  test('Good but not great is refused until Dataverse has it, then saved without an explanation', async () => {
-    const save = () => saveTriageRecommendation({ requestId, actor: lead.toLowerCase(), recommendation: 'triage', reason: GOOD_NOT_GREAT_TRIAGE_REASON, beforeWrite });
+  test('Solid not spectacular is refused until Dataverse has it, then saved without an explanation', async () => {
+    const save = () => saveTriageRecommendation({ requestId, actor: lead.toLowerCase(), recommendation: 'triage', reason: SOLID_NOT_SPECTACULAR_TRIAGE_REASON, beforeWrite });
     await expect(save()).rejects.toMatchObject({ httpStatus: 400 });
     expect(beforeWrite).not.toHaveBeenCalled();
-    liveTriageReasonValues.mockResolvedValue(new Set([GOOD_NOT_GREAT_TRIAGE_REASON]));
+    liveTriageReasonValues.mockResolvedValue(new Set([SOLID_NOT_SPECTACULAR_TRIAGE_REASON]));
     await expect(save()).resolves.toBeTruthy();
     expect(beforeWrite).toHaveBeenCalled();
   });

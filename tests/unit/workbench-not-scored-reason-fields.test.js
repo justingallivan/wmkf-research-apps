@@ -8,7 +8,7 @@ it('keeps the five existing choices and offers the additions; only Other shows f
   const view = render(<NotScoredReasonFields {...props} />);
   expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['Select a reason',
     'Too applied or translational', 'Limited impact or incremental', 'Continuation/incremental', 'Unclear basic science question',
-    'Feasibility', 'Overlap with existing funding', 'Overlap with a recent Keck award', 'Good but not great', 'Other']);
+    'Feasibility', 'Overlap with existing funding', 'Overlap with a recent Keck award', 'Solid not spectacular', 'Other']);
   expect(screen.queryByRole('textbox')).toBeNull();
   fireEvent.change(screen.getByRole('combobox', { name: 'Reason' }), { target: { value: String(OTHER_TRIAGE_REASON) } });
   expect(props.onReasonChange).toHaveBeenCalledWith(OTHER_TRIAGE_REASON);

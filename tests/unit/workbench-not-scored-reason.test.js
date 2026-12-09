@@ -2,7 +2,7 @@
 import { getNotScoredReason, saveNotScoredReason, liveTriageReasonValues, resetLiveTriageReasonCache } from '../../lib/services/workbench/not-scored-reason-service';
 import { getById, updateById } from '../../lib/dataverse/adapters/grant-request';
 import { getMetadataBatch } from '../../lib/dataverse/adapters/metadata';
-import { TRIAGE_REASONS, OTHER_TRIAGE_REASON, GOOD_NOT_GREAT_TRIAGE_REASON } from '../../shared/config/triageReasons';
+import { TRIAGE_REASONS, OTHER_TRIAGE_REASON, SOLID_NOT_SPECTACULAR_TRIAGE_REASON } from '../../shared/config/triageReasons';
 jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ getById: jest.fn(), updateById: jest.fn() }));
 jest.mock('../../lib/dataverse/adapters/metadata', () => ({ getMetadataBatch: jest.fn() }));
 jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({ linkedCycleCode: r => r.cycleCode, linkedCycleExpand: () => 'cycle' }));
@@ -69,15 +69,15 @@ it('accepts the current label (and a previousLabel when one is set), and shows t
   expect((await getNotScoredReason('request')).options.find(o => o.value === 682090004).available).toBe(false);
 });
 
-describe('live triage reasons (Good but not great, owner 2026-12-08)', () => {
+describe('live triage reasons (Solid not spectacular, owner 2026-12-08)', () => {
   beforeEach(() => resetLiveTriageReasonCache());
-  const without = () => { const data = schema(); data[0].OptionSet.Options = data[0].OptionSet.Options.filter(o => o.Value !== GOOD_NOT_GREAT_TRIAGE_REASON); return data; };
+  const without = () => { const data = schema(); data[0].OptionSet.Options = data[0].OptionSet.Options.filter(o => o.Value !== SOLID_NOT_SPECTACULAR_TRIAGE_REASON); return data; };
   it('lists only the reasons Dataverse has, and caches the answer for five minutes', async () => {
     getMetadataBatch.mockResolvedValue(without());
-    expect((await liveTriageReasonValues(0)).has(GOOD_NOT_GREAT_TRIAGE_REASON)).toBe(false);
+    expect((await liveTriageReasonValues(0)).has(SOLID_NOT_SPECTACULAR_TRIAGE_REASON)).toBe(false);
     getMetadataBatch.mockResolvedValue(schema());
-    expect((await liveTriageReasonValues(60_000)).has(GOOD_NOT_GREAT_TRIAGE_REASON)).toBe(false);
-    expect((await liveTriageReasonValues(5 * 60_000)).has(GOOD_NOT_GREAT_TRIAGE_REASON)).toBe(true);
+    expect((await liveTriageReasonValues(60_000)).has(SOLID_NOT_SPECTACULAR_TRIAGE_REASON)).toBe(false);
+    expect((await liveTriageReasonValues(5 * 60_000)).has(SOLID_NOT_SPECTACULAR_TRIAGE_REASON)).toBe(true);
     expect(getMetadataBatch).toHaveBeenCalledTimes(2);
   });
   it('a failed metadata read yields no live reasons, retried after a minute', async () => {
@@ -85,13 +85,13 @@ describe('live triage reasons (Good but not great, owner 2026-12-08)', () => {
     getMetadataBatch.mockRejectedValueOnce(new Error('metadata unavailable'));
     expect((await liveTriageReasonValues(0)).size).toBe(0);
     expect((await liveTriageReasonValues(59_000)).size).toBe(0);
-    expect((await liveTriageReasonValues(60_000)).has(GOOD_NOT_GREAT_TRIAGE_REASON)).toBe(true);
+    expect((await liveTriageReasonValues(60_000)).has(SOLID_NOT_SPECTACULAR_TRIAGE_REASON)).toBe(true);
     expect(getMetadataBatch).toHaveBeenCalledTimes(2);
   });
-  it('the Not Scored editor leaves Good but not great out, not disabled, until Dataverse has it', async () => {
+  it('the Not Scored editor leaves Solid not spectacular out, not disabled, until Dataverse has it', async () => {
     getMetadataBatch.mockResolvedValue(without());
-    expect((await getNotScoredReason('request')).options.map(o => o.value)).not.toContain(GOOD_NOT_GREAT_TRIAGE_REASON);
+    expect((await getNotScoredReason('request')).options.map(o => o.value)).not.toContain(SOLID_NOT_SPECTACULAR_TRIAGE_REASON);
     getMetadataBatch.mockResolvedValue(schema());
-    expect((await getNotScoredReason('request')).options.find(o => o.value === GOOD_NOT_GREAT_TRIAGE_REASON)).toEqual({ value: GOOD_NOT_GREAT_TRIAGE_REASON, label: 'Good but not great', available: true });
+    expect((await getNotScoredReason('request')).options.find(o => o.value === SOLID_NOT_SPECTACULAR_TRIAGE_REASON)).toEqual({ value: SOLID_NOT_SPECTACULAR_TRIAGE_REASON, label: 'Solid not spectacular', available: true });
   });
 });

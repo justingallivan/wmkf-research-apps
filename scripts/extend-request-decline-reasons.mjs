@@ -1,5 +1,5 @@
 /** Add only the owner-approved decline reasons missing from Dataverse (682090005 and up,
- * from shared/config/triageReasons.js; 682090008 "Good but not great" added 2026-12-08); dry run by default.
+ * from shared/config/triageReasons.js; 682090008 "Solid not spectacular" added 2026-12-08); dry run by default.
  * node scripts/extend-request-decline-reasons.mjs --target=prod [--execute]
  * Owner provisions with the standard target/write interlock; no request rows
  * are changed. All existing options and notes are preserved. Runtime validates

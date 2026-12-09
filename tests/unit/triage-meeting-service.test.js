@@ -18,7 +18,7 @@ import {
   confirmJ27IntegritySchedule, isJ27IntegrityScreenable, releaseJ27IntegrityReservation, reserveJ27IntegrityScreen,
 } from '../../lib/services/workbench/j27-integrity-jobs';
 import { startJ27IntegrityWorkflow } from '../../lib/services/workbench/j27-integrity-dispatch';
-import { OTHER_TRIAGE_REASON, GOOD_NOT_GREAT_TRIAGE_REASON } from '../../shared/config/triageReasons';
+import { OTHER_TRIAGE_REASON, SOLID_NOT_SPECTACULAR_TRIAGE_REASON } from '../../shared/config/triageReasons';
 
 let mockActiveClients = 0;
 let mockHttpClientCounts = [];
@@ -327,10 +327,10 @@ describe('moveProposal', () => {
     expect(q).toContain('WHERE triage_placements.band = $6');
     expect(params).toEqual([HOST, 'J27', DRIVER, id(1), PD, 'bubble', 'below', REASON, null, 'Driver']);
   });
-  test('Good but not great is offered and accepted only once Dataverse has it, with no explanation', async () => {
-    await expect(move({ from: 'bubble', to: 'below', reason: GOOD_NOT_GREAT_TRIAGE_REASON })).rejects.toMatchObject({ httpStatus: 400 });
-    liveTriageReasonValues.mockResolvedValue(new Set([GOOD_NOT_GREAT_TRIAGE_REASON]));
-    await move({ from: 'bubble', to: 'below', reason: GOOD_NOT_GREAT_TRIAGE_REASON });
+  test('Solid not spectacular is offered and accepted only once Dataverse has it, with no explanation', async () => {
+    await expect(move({ from: 'bubble', to: 'below', reason: SOLID_NOT_SPECTACULAR_TRIAGE_REASON })).rejects.toMatchObject({ httpStatus: 400 });
+    liveTriageReasonValues.mockResolvedValue(new Set([SOLID_NOT_SPECTACULAR_TRIAGE_REASON]));
+    await move({ from: 'bubble', to: 'below', reason: SOLID_NOT_SPECTACULAR_TRIAGE_REASON });
     expect(queriesLike('AS moved')[0][1][8]).toBeNull();
   });
   test('Other needs an explanation; other bands take no reason; only the five reasons', async () => {
