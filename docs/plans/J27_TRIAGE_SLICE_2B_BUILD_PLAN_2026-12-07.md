@@ -419,10 +419,10 @@ lines 104-110) with one read-only line:
   branch `claude/rehearsal-probe`, as is the owner's choice to show Dynamics' names
   (Recommended Invite / Recommended Do Not Invite) on the list chips.
   **2026-12-09 (Session 720, owner decisions):** "could not be read" now names test
-  requests made by hand separately; the close preselects no kind; the board says why
-  moves are paused (close panel open, reason open, saving); a move Below saves at once
-  with the lead PD's complete reason. Branch `claude/triage-meeting-driver-fixes`.
-  "Several labels for one action" is awaiting the owner. The owner drives the meeting screen; Claude runs the read-only checks
+  requests without a matching Factory run (such as those made by hand) separately; the
+  close preselects no kind; the board says why moves are paused (close panel open,
+  reason open, saving). PR #727. The move Below lock and "several labels for one
+  action" are awaiting the owner. The owner drives the meeting screen; Claude runs the read-only checks
 with `scripts/probe-j27-final-close-rehearsal.mjs` (owner authorized Production reads
 for this rehearsal). Owner decisions: one paid screen (1004070); two fresh Factory
 clones, X and Y; `AUTOMATIC_INTEGRITY_SCREENING` stays on after the rehearsal for the

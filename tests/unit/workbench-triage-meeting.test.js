@@ -580,7 +580,7 @@ describe('test requests', () => {
     await screen.findByText('Proposal 2');
     fireEvent.click(screen.getByRole('button', { name: '2 test requests hidden' }));
     openClose('Rehearse the close');
-    expect(screen.getByText(/1 test request made by hand is left out/)).toBeInTheDocument();
+    expect(screen.getByText(/1 test request is left out: neither close marks a test request without a matching Test Request Factory run/)).toBeInTheDocument();
     expect(screen.queryByText(/could not be read/)).not.toBeInTheDocument();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
     expect(posts()[0].confirmed).toEqual([{ requestId: 'id-7', key: 'test-close-key' }]);
@@ -593,7 +593,7 @@ describe('test requests', () => {
     await screen.findByText('Proposal 2');
     expect(screen.queryByText('Proposal 8')).not.toBeInTheDocument();
     openClose();
-    expect(screen.getByText(/1 test request made by hand is left out/)).toBeInTheDocument();
+    expect(screen.getByText(/1 test request is left out: neither close marks a test request without a matching Test Request Factory run/)).toBeInTheDocument();
     expect(screen.queryByText(/could not be read/)).not.toBeInTheDocument();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
     expect(posts()[0]).toMatchObject({ scope: 'real', confirmed: [{ requestId: 'id-2', key: 'abababababababab' }] });
@@ -658,44 +658,6 @@ describe('driver fixes after the rehearsal', () => {
     expect(screen.getByRole('button', { name: 'Close and mark Not Scored' })).toBeEnabled();
   });
 
-  test('a drop Below the line saves at once with the lead PD\'s recommended reason, with no picker', async () => {
-    withRows([row(1, { band: 'bubble', recommendedReason: 682090004 }), row(3)]);
-    render(<TriageMeeting cycleCode="J27" />);
-    await screen.findByText('Proposal 1');
-    await slide('id-1', 'below|Chemistry');
-    expect(posts()).toEqual([{ cycleCode: 'J27', action: 'move', requestId: 'id-1', from: 'bubble', to: 'below', reason: 682090004, notes: undefined }]);
-    expect(screen.queryByRole('combobox', { name: 'Triage reason' })).not.toBeInTheDocument();
-  });
-
-  test('the Move to menu sends Below at once too, and Other carries the PD\'s notes', async () => {
-    withRows([row(1, { band: 'bubble', recommendedReason: 682090007, recommendedNotes: ' Too early ' }), row(3)]);
-    render(<TriageMeeting cycleCode="J27" />);
-    await screen.findByText('Proposal 1');
-    await moveTo('1001', 'below');
-    expect(posts()).toEqual([{ cycleCode: 'J27', action: 'move', requestId: 'id-1', from: 'bubble', to: 'below', reason: 682090007, notes: 'Too early' }]);
-  });
-
-  test('Other with no notes still opens the picker, and nothing is sent', async () => {
-    withRows([row(1, { band: 'bubble', recommendedReason: 682090007, recommendedNotes: '' }), row(3)]);
-    render(<TriageMeeting cycleCode="J27" />);
-    await screen.findByText('Proposal 1');
-    await slide('id-1', 'below|Chemistry');
-    expect(posts()).toEqual([]);
-    expect(screen.getByRole('combobox', { name: 'Triage reason' })).toBeInTheDocument();
-  });
-
-  test('a refused save with the PD\'s reason opens the picker to choose another', async () => {
-    requestEnvelope.mockImplementation(async (url, init) => (init?.method === 'POST'
-      ? { ok: false, status: 400, data: null, error: { message: 'That reason is not available.' } }
-      : ok(state({ rows: [row(1, { band: 'bubble', recommendedReason: 682090004 }), row(3)] }))));
-    render(<TriageMeeting cycleCode="J27" />);
-    await screen.findByText('Proposal 1');
-    await slide('id-1', 'below|Chemistry');
-    expect(posts()).toHaveLength(1);
-    expect(screen.getByRole('alert')).toHaveTextContent('That reason is not available.');
-    expect(screen.getByRole('combobox', { name: 'Triage reason' })).toBeInTheDocument();
-  });
-
   test('the board says why moves are paused while the close panel is open or a reason is open', async () => {
     render(<TriageMeeting cycleCode="J27" />);
     await screen.findByText('Proposal 1');
@@ -713,6 +675,6 @@ describe('driver fixes after the rehearsal', () => {
     await screen.findByText('Proposal 2');
     openClose();
     expect(screen.getByText(/1 proposal is left out: whether it is a test request could not be read/)).toBeInTheDocument();
-    expect(screen.queryByText(/made by hand/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Test Request Factory run/)).not.toBeInTheDocument();
   });
 });

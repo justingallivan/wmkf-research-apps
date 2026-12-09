@@ -241,8 +241,9 @@ export function planCloseRows(rows, kind, scope, { screeningOn = true } = {}) {
     blockers,
     // Scored Below the line is decided at the final meeting (Q1); Scored Above needs nothing.
     leftScored: inScope.filter((r) => !blockerIds.has(r.requestId) && r.scored && (r.band === 'below' || (kind === 'about-50' && r.band === 'above'))),
-    // Rows neither close may mark: test requests made by hand (marked, no Factory run; the
-    // server calls them anomalies) are named as such; the rest could not be classified.
+    // Rows neither close may mark: rows carrying a test badge whose test markers are
+    // inconsistent (the server's anomalies, e.g. a test request made by hand with no
+    // Factory run) are named as such; the rest could not be classified.
     handMadeTests: rows.filter((r) => !r.closeScope && r.isTestRequest === true && wouldClose(r, kind)).length,
     unclassified: rows.filter((r) => !r.closeScope && r.isTestRequest !== true && wouldClose(r, kind)).length,
     confirmed: writes.map((r) => ({ requestId: r.requestId, key: r.closeKey })),
@@ -435,7 +436,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
           {kind && kind !== 'final' && <p className="mt-2 text-sm text-gray-700">The Bubble carries over to the next meeting.</p>}
           {kind && plan.handMadeTests > 0 && (
             <p className="mt-2 text-sm text-gray-700">
-              {plan.handMadeTests} test request{plan.handMadeTests === 1 ? '' : 's'} made by hand {plan.handMadeTests === 1 ? 'is' : 'are'} left out: neither close marks a test request that the Test Request Factory did not make.
+              {plan.handMadeTests} test request{plan.handMadeTests === 1 ? '' : 's'} {plan.handMadeTests === 1 ? 'is' : 'are'} left out: neither close marks a test request without a matching Test Request Factory run (for example, one made by hand).
             </p>
           )}
           {kind && plan.unclassified > 0 && (
@@ -622,7 +623,6 @@ export default function TriageMeeting({ cycleCode }) {
     // A failed reason save keeps the card waiting Below with its picker, to retry or cancel.
     if (ok || !isDraft) clearPending(row.requestId);
     if (ok && isDraft) setDraft(null);
-    return ok;
   };
   // A card headed Below the line waits there, with the reason picker open, until saved or cancelled.
   const pickReason = (row) => {
@@ -631,16 +631,6 @@ export default function TriageMeeting({ cycleCode }) {
     setDraft({ requestId: row.requestId, from });
   };
   const cancelPick = () => { if (picking) clearPending(picking); setDraft(null); };
-  // Below the line saves at once with the lead PD's recommended reason when there is a
-  // complete one (Other needs its notes); otherwise, or if that save is refused, the
-  // picker opens (owner, 2026-12-09: a move Below no longer waits for a second click).
-  const sendBelow = async (row) => {
-    const reason = row.recommendedReason;
-    const notes = reason === OTHER_REASON ? (row.recommendedNotes || '').trim() : '';
-    if (reason === null || reason === undefined || (reason === OTHER_REASON && !notes)) { pickReason(row); return; }
-    const ok = await move(row, 'below', reason, reason === OTHER_REASON ? notes : undefined);
-    if (!ok) pickReason(row);
-  };
   // No new move while one is saving or a reason is being chosen.
   // Nor while the close panel is open: it confirms the list frozen when it opened.
   const locked = busy || closing || picking !== null || Object.keys(pending).length > 0;
@@ -662,14 +652,14 @@ export default function TriageMeeting({ cycleCode }) {
     }
     const target = isDriver && !locked ? dropMove(result, startBand, shown) : null;
     if (!target) return;
-    if (target.to === 'below') sendBelow(target.row);
+    if (target.to === 'below') pickReason(target.row);
     else move(target.row, target.to);
   };
   const renderRow = (row, handleProps) => (
     <Row row={row} isDriver={isDriver} reasonLabel={reasonLabel} busy={locked} handleProps={handleProps}
       picking={picking === row.requestId}
       onMove={(r, to) => move(r, to)}
-      onPick={sendBelow}
+      onPick={pickReason}
       pickerProps={{ reasons: state.reasons, notesMaxLength: state.notesMaxLength, busy: busy || savingDraft !== null,
         onCancel: cancelPick,
         onSave: (reason, notes) => move(row, 'below', reason, notes) }} />
