@@ -488,10 +488,16 @@ describe('lead PD triage recommendation and the scoring task (D83 slice 1)', () 
   test('a not-provisioned rationale (editor hidden) adds no task', () => {
     expect(tasksOf({ rationale: { status: 'not-provisioned' } })).not.toContain('record-scoring');
   });
-  test('the recommendation does not change the basis', () => {
-    const basis = (recommendation) => deriveJ27Stage(tier1({}, { recommendation })).basis;
-    expect(basis(UNAVAILABLE)).toBe(basis(NO_RECOMMENDATION));
+  // Owner, 2026-12-09: while a triage meeting still places the request, a failed
+  // recommendation read cannot back "Nothing is waiting" (list row or page strip).
+  test('a failed recommendation read degrades the basis only while a meeting places the request', () => {
+    const basis = (recommendation, request = {}) => deriveJ27Stage(tier1(request, { recommendation })).basis;
+    expect(basis(UNAVAILABLE)).toBe('degraded');
+    expect(basis(UNAVAILABLE, { phaseIStatus: SCORING_STATUS.yes })).toBe('degraded');
     expect(basis({ status: 'present', recorded: true, value: 'save' })).toBe(basis(NO_RECOMMENDATION));
+    expect(basis(NO_RECOMMENDATION)).not.toBe('degraded');
+    // Once a meeting no longer places it, the recommendation decides nothing.
+    expect(basis(UNAVAILABLE, { phaseIStatus: SCORING_STATUS.no })).toBe(basis(NO_RECOMMENDATION, { phaseIStatus: SCORING_STATUS.no }));
   });
   test('Not Scored never adds record-scoring; Scored adds it only while Initial Assessment still places it', () => {
     expect(deriveJ27Stage(tier1({ phaseIStatus: SCORING_STATUS.no }, { rationale: PRESENT })).taskKeys).not.toContain('record-scoring');

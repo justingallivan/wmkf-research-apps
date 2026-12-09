@@ -184,8 +184,10 @@ always follows the tab; "All in program (M)" carries a count only while it is se
   Assessment with no lead PD recommendation (after a successful read, and only where the editor can
   show). A Scored row with nothing owed shows the grey wait line `triage-meeting-pending`
   (`j27Labels.js`) instead of the idle line. `record-rationale` is unchanged. When the
-  recommendation read fails (`triageRecommendation` is `unknown`), a Scored row shows no line,
-  because nothing backs "nothing owed" (added 2026-12-09 before merge).
+  recommendation read fails, a row a triage meeting still places (unscored, or Scored in Initial
+  Assessment) shows no line, on the list and the request page, because nothing backs "nothing
+  owed": the failed read makes the stage basis `degraded` (owner, 2026-12-09; PR
+  `claude/recommendation-read-basis`, replacing the list-only guard added before #724 merged).
 - The scope count ignores Show closed while a standing chip is selected, as the list does.
 - Verified: `npm run test:ci`, `npm run build`, every check step in `.github/workflows/test.yml`.
   `npm run lint` is red locally only from the untracked `outputs/j27-staff-release` worktree;

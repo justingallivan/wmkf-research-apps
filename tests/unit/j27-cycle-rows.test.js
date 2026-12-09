@@ -79,7 +79,14 @@ describe('Scored rows before the next triage meeting', () => {
     const r = scoredWith({ status: 'unavailable' });
     expect(r.j27.taskKeys).not.toContain('record-scoring');
     expect(r.j27.triageRecommendation).toBe('unknown');
+    expect(r.j27.basis).toBe('degraded');
     expect(rowLine(r)).toEqual({ kind: 'none', text: null });
+  });
+  test('an unscored row with a failed recommendation read is not "Nothing is waiting"', () => {
+    const r = row({}, { ...off, recommendation: { status: 'unavailable' } });
+    expect(r.j27.basis).toBe('degraded');
+    expect(rowLine(r)).toEqual({ kind: 'none', text: null });
+    expect(rowLine(row({}, { ...off, recommendation: { status: 'present', recorded: true, value: 'save' } })).kind).toBe('idle');
   });
   test('no step where the editor cannot show (rationale not provisioned)', () => {
     const r = scoredWith({ status: 'present', recorded: false, value: null }, { rationale: { status: 'not-provisioned' } });

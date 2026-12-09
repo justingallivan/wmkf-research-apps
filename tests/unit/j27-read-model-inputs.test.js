@@ -215,10 +215,14 @@ describe('triage recommendation (D83 slice 1)', () => {
   test('a recorded Triage reaches the DTO as triage', () => {
     expect(j27DashboardDto(deriveJ27ForRow(leadRow(), withLeadRec('triage'), { calendar, scope, phaseAdmission })).triageRecommendation).toBe('triage');
   });
-  test('the recommendation does not change the basis', () => {
-    const a = deriveJ27ForRow(leadRow(), facts({ recommendations: null }), { calendar, scope, phaseAdmission });
-    const b = deriveJ27ForRow(leadRow(), withLeadRec('triage'), { calendar, scope, phaseAdmission });
-    expect(b.basis).toBe(a.basis);
+  // Owner, 2026-12-09: a failed recommendation read cannot back "Nothing is waiting".
+  test('a failed recommendation read degrades the basis; a recorded one does not change it', () => {
+    const failed = deriveJ27ForRow(leadRow(), facts({ recommendations: null }), { calendar, scope, phaseAdmission });
+    const none = deriveJ27ForRow(leadRow(), facts({ recommendations: new Map() }), { calendar, scope, phaseAdmission });
+    const recorded = deriveJ27ForRow(leadRow(), withLeadRec('triage'), { calendar, scope, phaseAdmission });
+    expect(failed.basis).toBe('degraded');
+    expect(recorded.basis).toBe(none.basis);
+    expect(recorded.basis).not.toBe('degraded');
   });
 });
 
