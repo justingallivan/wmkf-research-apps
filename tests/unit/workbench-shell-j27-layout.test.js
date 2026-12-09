@@ -159,16 +159,20 @@ test('search filters the loaded rows and offers to clear when nothing matches', 
   expect(rowFetches()).toHaveLength(1);
 });
 
-test('phase tabs list only their phase, with Show closed', async () => {
+test('phase tabs list only their phase; closed requests are revealed from the count line', async () => {
   open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27`);
   expect(await screen.findByText('Mapping signalling lipids')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /Initial Assessment/ })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByText('Programmable lattices')).toBeInTheDocument();
   expect(screen.queryByText('Deep-ocean carbon cycling')).not.toBeInTheDocument();
   expect(screen.queryByText('A set-aside idea')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByLabelText('Show closed'));
+  // Phase-list plan part A: no checkbox; the count line says what is hidden and reveals it.
+  expect(screen.queryByLabelText('Show closed')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '1 closed request hidden' }));
   expect(await screen.findByText('A set-aside idea')).toBeInTheDocument();
   expect(routerState.query.closed).toBe('1');
+  fireEvent.click(screen.getByRole('button', { name: 'Hide closed requests' }));
+  await waitFor(() => expect(screen.queryByText('A set-aside idea')).not.toBeInTheDocument());
 });
 
 test('old links land on the matching tab; Peer Review holds the Reviewer follow-up panel as a section', async () => {
@@ -348,11 +352,11 @@ test('a list with no test requests offers no test switch', async () => {
   expect(screen.queryByRole('button', { name: /test request/ })).not.toBeInTheDocument();
 });
 
-test('Initial Assessment leads with the triage meeting, without list counts', async () => {
+test('Initial Assessment offers the triage meeting as one button on the control row, without list counts', async () => {
   open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all`);
   await screen.findByText('Mapping signalling lipids');
-  expect(screen.getByRole('heading', { name: 'Triage meeting' })).toBeInTheDocument();
-  expect(screen.getByText('The meeting starts from each lead Program Director’s recommendation and places every proposal.')).toBeInTheDocument();
+  // Phase-list plan part A: the card is gone; the button stays.
+  expect(screen.queryByRole('heading', { name: 'Triage meeting' })).not.toBeInTheDocument();
   expect(screen.queryByText(/recommended for Triage ·/)).not.toBeInTheDocument();
   const meeting = screen.getByRole('link', { name: 'Open triage meeting' });
   expect(meeting).toHaveAttribute('href', '/workbench/triage-meeting?cycleCode=J27');
@@ -365,17 +369,18 @@ test('the triage meeting is offered only on Initial Assessment', async () => {
   expect(screen.queryByRole('link', { name: 'Open triage meeting' })).not.toBeInTheDocument();
 });
 
-test('Initial Assessment filters by standing; a standing with no requests is disabled', async () => {
+test('Initial Assessment filters by standing; a standing with no requests is hidden', async () => {
   open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27`);
   await screen.findByText('Mapping signalling lipids');
   const standing = within(screen.getByRole('group', { name: 'Standing' }));
   expect(standing.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
   expect(standing.getByRole('button', { name: 'No recommendation yet (1)' })).toBeEnabled();
-  expect(standing.getByRole('button', { name: 'Save for now (0)' })).toBeDisabled();
-  expect(standing.getByRole('button', { name: 'Triage (0)' })).toBeDisabled();
-  expect(standing.getByRole('button', { name: 'Scored (0)' })).toBeDisabled();
+  // Phase-list plan part A: a chip with nothing to list is hidden.
+  expect(standing.queryByRole('button', { name: 'Save for now (0)' })).toBeNull();
+  expect(standing.queryByRole('button', { name: 'Triage (0)' })).toBeNull();
+  expect(standing.queryByRole('button', { name: 'Scored (0)' })).toBeNull();
   // Its recommended row has no record-rationale task, so Rationale needed is empty.
-  expect(standing.getByRole('button', { name: 'Rationale needed (0)' })).toBeDisabled();
+  expect(standing.queryByRole('button', { name: 'Rationale needed (0)' })).toBeNull();
   fireEvent.click(standing.getByRole('button', { name: 'Recommended Invite (1)' }));
   await waitFor(() => expect(screen.queryByText('Mapping signalling lipids')).not.toBeInTheDocument());
   expect(screen.getByText('Programmable lattices')).toBeInTheDocument();

@@ -69,7 +69,7 @@ import {
 } from './workbench-location';
 import J27RequestList from './J27RequestList';
 import { useJ27CycleRows } from './useJ27CycleRows';
-import { tabCounts } from '../../utils/j27CycleRows';
+import { J27_PHASE_TABS, tabCounts } from '../../utils/j27CycleRows';
 import { needYouLabel } from '../../config/j27Labels';
 
 const IA_COUNT_LABELS = Object.freeze({ 'initial-assessment': needYouLabel });
@@ -373,7 +373,8 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
         layout={layoutPending ? 'pending' : stageLayout ? 'j27' : 'legacy'}
       />
 
-      {activeViewMeta?.description && (
+      {/* Phase-list plan part A: the J27 phase tabs drop the description sentence. */}
+      {activeViewMeta?.description && !(stageLayout && J27_PHASE_TABS.includes(view)) && (
         <p className="mb-5 text-sm text-gray-600">{activeViewMeta.description}</p>
       )}
 

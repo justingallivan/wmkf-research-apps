@@ -104,8 +104,8 @@ function RequestRow({ row, showReviewers, suppressDegraded, view }) {
   const chip = view ? null : rowChip(row);
   const line = view ? { kind: 'none' } : rowLine(row);
   const notes = rowNotes(row, { suppressDegraded });
-  // One line each (owner, 2026-12-05): a dot inside a name, such as the
-  // Factory's "TEST · Factory PI", read as a separator on a shared line.
+  // B8 (phase-list plan part C, owner 2026-12-08): PI and PD on one line as labelled
+  // fields spaced apart, never with a separator character (supersedes 2026-12-05).
   const people = [
     row.projectLeader && `PI: ${row.projectLeader}`,
     row.programDirector && `PD: ${row.programDirector}`,
@@ -128,7 +128,11 @@ function RequestRow({ row, showReviewers, suppressDegraded, view }) {
         <div className="mt-0.5 truncate text-sm text-gray-700" title={row.title || undefined}>
           {row.title || 'Untitled request'}
         </div>
-        {people.map((person) => <div key={person.slice(0, 3)} className="mt-0.5 truncate text-xs text-gray-500">{person}</div>)}
+        {people.length > 0 && (
+          <div className="mt-0.5 flex min-w-0 flex-wrap gap-x-4 text-xs text-gray-500">
+            {people.map((person) => <span key={person.slice(0, 3)} className="min-w-0 truncate">{person}</span>)}
+          </div>
+        )}
       </div>
       <div className="min-w-0">
         {view && <AskColumn view={view} />}
@@ -207,19 +211,13 @@ const EMPTY_PHASE = {
  * counts are scoped, include test requests and skip Scored rows, so they would
  * not match the meeting's own (Codex review, 2026-12-06).
  */
-function TriageMeetingBar({ href }) {
-  const summary = 'The meeting starts from each lead Program Director’s recommendation and places every proposal.';
+function TriageMeetingButton({ href }) {
+  // Phase-list plan part A: one solid-ink button at the right end of the control row.
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-5 py-3">
-      <div className="min-w-0">
-        <h2 className="text-sm font-semibold text-gray-900">Triage meeting</h2>
-        <p className="text-sm text-gray-600">{summary}</p>
-      </div>
-      <a href={href} target="_blank" rel="noopener noreferrer"
-        className="inline-flex items-center justify-center rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white transition-all duration-200 hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2">
-        Open triage meeting
-      </a>
-    </div>
+    <a href={href} target="_blank" rel="noopener noreferrer"
+      className={`ml-auto inline-flex ${TOOLBAR_CONTROL_HEIGHT_CLASS} items-center justify-center rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white transition-all duration-200 hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2`}>
+      Open triage meeting
+    </a>
   );
 }
 
@@ -282,15 +280,30 @@ export default function J27RequestList({
       {hiddenClosed} closed request{hiddenClosed === 1 ? '' : 's'} hidden
     </button>
   );
+  // Phase-list plan part A: closed and test controls fold into the count line, in the
+  // test toggle's own pattern; while a standing chip is selected the closed control
+  // would do nothing (the chip lists open rows only), so it is not offered (F5).
+  const closedShownLink = !allRequests && showClosed && !standingFilter && closedCount > 0 && (
+    <button type="button" className="underline hover:text-gray-900" onClick={() => onShowClosedChange(false)}>
+      Hide closed requests
+    </button>
+  );
+  const countLine = (
+    <p className={`${allRequests ? 'mb-4' : `flex ${TOOLBAR_CONTROL_HEIGHT_CLASS} items-center`} text-sm text-gray-600`} aria-live="polite">
+      <span>
+        <span className="font-semibold text-gray-900">{visible.length}</span> request{visible.length === 1 ? '' : 's'}
+        {hiddenLink && <> · {hiddenLink}</>}
+        {closedShownLink && <> · {closedShownLink}</>}
+        {testCount > 0 && <> · <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={onShowTestRequestsChange} /></>}
+      </span>
+    </p>
+  );
 
   return (
     <section aria-label={allRequests ? 'All requests' : J27_PHASE_LABEL[tab]}>
-      {tab === 'initial-assessment' && meetingHref && (
-        <TriageMeetingBar href={meetingHref} />
-      )}
       <div className="mb-2 flex flex-wrap items-end gap-4">
         {leading}
-        <ScopeSegment scope={scope} onChange={onScopeChange} myCount={scopeMyCount} allCount={scopeAllCount} />
+        <ScopeSegment scope={scope} onChange={onScopeChange} myCount={scopeMyCount} allCount={scopeAllCount} showLabel={allRequests} />
         {allRequests ? (
           <>
             <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm font-medium text-gray-700">
@@ -321,6 +334,8 @@ export default function J27RequestList({
               {['', ...J27_ASK_FILTER_KEYS, ...J27_STANDING_KEYS].map((key) => {
                 const count = key ? byStanding[key] : null;
                 const selected = standingFilter === key;
+                // Phase-list plan part A: a chip with nothing to list is hidden, unless selected.
+                if (key && count === 0 && !selected) return null;
                 return (
                   <button
                     key={key || 'all'}
@@ -338,26 +353,13 @@ export default function J27RequestList({
               })}
             </div>
           )}
-          <label className={`flex ${TOOLBAR_CONTROL_HEIGHT_CLASS} items-center gap-2 text-sm font-medium text-gray-700`}>
-            <input
-              type="checkbox"
-              className="rounded border-gray-300"
-              checked={showClosed}
-              onChange={(event) => onShowClosedChange(event.target.checked)}
-            />
-            Show closed
-          </label>
           </>
         )}
+        {!allRequests && hasSnapshot && !showLoading && countLine}
+        {tab === 'initial-assessment' && meetingHref && <TriageMeetingButton href={meetingHref} />}
       </div>
 
-      {hasSnapshot && !showLoading && (
-        <p className="mb-4 text-sm text-gray-600" aria-live="polite">
-          <span className="font-semibold text-gray-900">{visible.length}</span> request{visible.length === 1 ? '' : 's'}
-          {hiddenLink && <> · {hiddenLink}</>}
-          {testCount > 0 && <> · <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={onShowTestRequestsChange} /></>}
-        </p>
-      )}
+      {allRequests && hasSnapshot && !showLoading && countLine}
       {hasSnapshot && !showLoading && siteBlockSaidOnce && (
         <p className="-mt-3 mb-4 text-xs text-gray-500">{J27_ASK_BLOCKED_LIST_NOTE}</p>
       )}
