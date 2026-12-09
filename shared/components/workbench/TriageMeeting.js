@@ -119,7 +119,7 @@ function Row({ row, isDriver, reasonLabel, picking, onMove, onPick, pickerProps,
       <div className="flex items-start gap-3">
         {isDriver && (
           <span {...handleProps} aria-label={`Move ${row.requestNumber}, now ${BANDS.find((b) => b.key === row.band)?.label}`}
-            className="-ml-1 inline-flex h-8 w-6 shrink-0 cursor-grab items-center justify-center rounded text-gray-400 hover:text-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gray-600">
+            className={`-ml-1 inline-flex h-8 w-6 shrink-0 ${busy ? 'cursor-not-allowed opacity-50' : 'cursor-grab'} items-center justify-center rounded text-gray-400 hover:text-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gray-600`}>
             <GripVertical className="h-4 w-4" aria-hidden />
           </span>
         )}
@@ -219,6 +219,11 @@ function Breakdown({ rows }) {
  * (triage-meeting-service planClose): the server starts only if its own plan
  * matches the list confirmed here.
  */
+/** Whether a close of this kind would act on a row in its band, if the row were in scope. */
+function wouldClose(r, kind) {
+  return r.band === 'below' || (kind === 'about-50' && r.band === 'above');
+}
+
 export function planCloseRows(rows, kind, scope, { screeningOn = true } = {}) {
   const inScope = rows.filter((r) => r.closeScope === scope);
   if (kind === 'final') return planFinalRows(rows, inScope, screeningOn);
@@ -236,7 +241,10 @@ export function planCloseRows(rows, kind, scope, { screeningOn = true } = {}) {
     blockers,
     // Scored Below the line is decided at the final meeting (Q1); Scored Above needs nothing.
     leftScored: inScope.filter((r) => !blockerIds.has(r.requestId) && r.scored && (r.band === 'below' || (kind === 'about-50' && r.band === 'above'))),
-    unclassified: rows.filter((r) => !r.closeScope && (r.band === 'below' || (kind === 'about-50' && r.band === 'above'))).length,
+    // Rows neither close may mark: test requests made by hand (marked, no Factory run; the
+    // server calls them anomalies) are named as such; the rest could not be classified.
+    handMadeTests: rows.filter((r) => !r.closeScope && r.isTestRequest === true && wouldClose(r, kind)).length,
+    unclassified: rows.filter((r) => !r.closeScope && r.isTestRequest !== true && wouldClose(r, kind)).length,
     confirmed: writes.map((r) => ({ requestId: r.requestId, key: r.closeKey })),
   };
 }
@@ -282,7 +290,8 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
   const [finished, setFinished] = useState(false);
   const [undecided, setUndecided] = useState();
   const [error, setError] = useState(null);
-  const [kind, setKind] = useState(resumeRun ? resumeRun.kind : 'ordinary');
+  // No kind is preselected: an about-50 or final close by mistake marks proposals (owner, 2026-12-09).
+  const [kind, setKind] = useState(resumeRun ? resumeRun.kind : null);
   // Frozen when the panel opens: the list shown is exactly the list confirmed.
   // A rehearsal lists only test requests and a real close only ordinary proposals;
   // the server enforces the same scope on every write and on the stored bands.
@@ -351,7 +360,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
   const failed = outcomes.filter((o) => o.result === 'failed');
   // A Recommended Invite whose screen did not start or confirm is a problem, not a clean close.
   const screenProblems = outcomes.filter((o) => o.result === 'confirmed' && SCREEN_PROBLEM.has(o.screen));
-  const blocked = plan.blockers.length > 0 || Boolean(plan.screeningOff);
+  const blocked = !kind || plan.blockers.length > 0 || Boolean(plan.screeningOff);
   const confirmedBy = (target) => outcomes.filter((o) => o.result === 'confirmed' && o.target === target).length;
   const list = (items, render) => (
     <ul className="mt-1 max-h-48 overflow-auto text-sm text-gray-700">
@@ -392,6 +401,7 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
               </label>
             ))}
           </fieldset>
+          {!kind && <p className="mt-2 text-sm text-gray-700">Choose which close this meeting is. Nothing is selected for you.</p>}
           {replacesRunId && (
             <p className="mt-2 text-sm text-amber-800">Starting this close replaces the unfinished close and skips its pending proposals. If a proposal is being closed, wait and resume the unfinished close first.</p>
           )}
@@ -407,33 +417,38 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
               {list(plan.chairsNo, (r) => `${r.requestNumber} · ${r.title} · ${reasonLabel(r.reason)}${r.reason === OTHER_REASON && r.notes ? `: ${r.notes}` : ''}`)}
             </>
           )}
-          <p className="mt-3 text-sm font-semibold text-gray-900">
+          {kind && <p className="mt-3 text-sm font-semibold text-gray-900">
             {plan.notScored.length} Below the line {kind === 'final' ? 'that were never Scored ' : ''}will be marked Not Scored with the reasons shown.
-          </p>
-          {list(plan.notScored, (r) => `${r.requestNumber} · ${r.title} · ${reasonLabel(r.reason)}${r.reason === OTHER_REASON && r.notes ? `: ${r.notes}` : ''}`)}
+          </p>}
+          {kind && list(plan.notScored, (r) => `${r.requestNumber} · ${r.title} · ${reasonLabel(r.reason)}${r.reason === OTHER_REASON && r.notes ? `: ${r.notes}` : ''}`)}
           {kind === 'about-50' && (
             <>
               <p className="mt-3 text-sm font-semibold text-gray-900">{plan.scoredNow.length} Above the line will be marked Scored.</p>
               {list(plan.scoredNow, (r) => `${r.requestNumber} · ${r.title}`)}
             </>
           )}
-          {plan.leftScored.length > 0 && (
+          {kind && plan.leftScored.length > 0 && (
             <p className="mt-3 text-sm text-gray-700">
               Already Scored, left unchanged{kind === 'about-50' ? '' : ' (decided at the final meeting)'}: {plan.leftScored.map((r) => r.requestNumber).join(', ')}
             </p>
           )}
-          {kind !== 'final' && <p className="mt-2 text-sm text-gray-700">The Bubble carries over to the next meeting.</p>}
-          {plan.unclassified > 0 && (
+          {kind && kind !== 'final' && <p className="mt-2 text-sm text-gray-700">The Bubble carries over to the next meeting.</p>}
+          {kind && plan.handMadeTests > 0 && (
+            <p className="mt-2 text-sm text-gray-700">
+              {plan.handMadeTests} test request{plan.handMadeTests === 1 ? '' : 's'} made by hand {plan.handMadeTests === 1 ? 'is' : 'are'} left out: neither close marks a test request that the Test Request Factory did not make.
+            </p>
+          )}
+          {kind && plan.unclassified > 0 && (
             <p className="mt-2 text-sm text-amber-800">
               {plan.unclassified} proposal{plan.unclassified === 1 ? '' : 's'} {plan.unclassified === 1 ? 'is' : 'are'} left out: whether {plan.unclassified === 1 ? 'it is a test request' : 'they are test requests'} could not be read.
             </p>
           )}
-          {plan.screeningOff && (
+          {kind && plan.screeningOff && (
             <p className="mt-3 text-sm font-semibold text-red-700" role="alert">
               The final close cannot start: automatic integrity screening is off here, so Recommended Invite cannot be written. Ask an admin to turn it on.
             </p>
           )}
-          {plan.blockers.length > 0 && (kind === 'final' ? (
+          {kind && plan.blockers.length > 0 && (kind === 'final' ? (
             <p className="mt-3 text-sm font-semibold text-red-700" role="alert">
               The final close cannot start until every proposal is decided: {plan.blockers.map((r) => `${r.requestNumber} (${r.why})`).join(', ')}.
               {plan.blockers.some((r) => r.why === 'Above the line but not Scored') ? ' Close as the about-50 meeting first to mark those Scored.' : ''}
@@ -446,7 +461,8 @@ function CloseFlow({ rows, cycleCode, reasonLabel, onDone, isDriver, rehearsal =
           <div className="mt-4 flex gap-3">
             {isDriver
               ? <button type="button" className={PRIMARY} onClick={run} disabled={blocked}>
-                {kind === 'final' ? 'Final close: mark the recommendations'
+                {!kind ? 'Choose which close first'
+                  : kind === 'final' ? 'Final close: mark the recommendations'
                   : kind === 'about-50' ? 'Close: mark Scored and Not Scored' : 'Close and mark Not Scored'}
               </button>
               : <p className="text-sm text-gray-700">You are no longer driving.</p>}
@@ -606,6 +622,7 @@ export default function TriageMeeting({ cycleCode }) {
     // A failed reason save keeps the card waiting Below with its picker, to retry or cancel.
     if (ok || !isDraft) clearPending(row.requestId);
     if (ok && isDraft) setDraft(null);
+    return ok;
   };
   // A card headed Below the line waits there, with the reason picker open, until saved or cancelled.
   const pickReason = (row) => {
@@ -614,6 +631,16 @@ export default function TriageMeeting({ cycleCode }) {
     setDraft({ requestId: row.requestId, from });
   };
   const cancelPick = () => { if (picking) clearPending(picking); setDraft(null); };
+  // Below the line saves at once with the lead PD's recommended reason when there is a
+  // complete one (Other needs its notes); otherwise, or if that save is refused, the
+  // picker opens (owner, 2026-12-09: a move Below no longer waits for a second click).
+  const sendBelow = async (row) => {
+    const reason = row.recommendedReason;
+    const notes = reason === OTHER_REASON ? (row.recommendedNotes || '').trim() : '';
+    if (reason === null || reason === undefined || (reason === OTHER_REASON && !notes)) { pickReason(row); return; }
+    const ok = await move(row, 'below', reason, reason === OTHER_REASON ? notes : undefined);
+    if (!ok) pickReason(row);
+  };
   // No new move while one is saving or a reason is being chosen.
   // Nor while the close panel is open: it confirms the list frozen when it opened.
   const locked = busy || closing || picking !== null || Object.keys(pending).length > 0;
@@ -635,14 +662,14 @@ export default function TriageMeeting({ cycleCode }) {
     }
     const target = isDriver && !locked ? dropMove(result, startBand, shown) : null;
     if (!target) return;
-    if (target.to === 'below') pickReason(target.row);
+    if (target.to === 'below') sendBelow(target.row);
     else move(target.row, target.to);
   };
   const renderRow = (row, handleProps) => (
     <Row row={row} isDriver={isDriver} reasonLabel={reasonLabel} busy={locked} handleProps={handleProps}
       picking={picking === row.requestId}
       onMove={(r, to) => move(r, to)}
-      onPick={pickReason}
+      onPick={sendBelow}
       pickerProps={{ reasons: state.reasons, notesMaxLength: state.notesMaxLength, busy: busy || savingDraft !== null,
         onCancel: cancelPick,
         onSave: (reason, notes) => move(row, 'below', reason, notes) }} />
@@ -684,6 +711,14 @@ export default function TriageMeeting({ cycleCode }) {
       </div>
       {error && <p className="mb-3 text-sm text-amber-800" role="status">{error} Showing the last loaded state.</p>}
       {actionError && <p className="mb-3 text-sm text-red-700" role="alert">{actionError}</p>}
+      {isDriver && locked && (
+        // The board freezes on purpose; say why, so a drag that will not start is not a mystery.
+        <p className="mb-3 text-sm text-gray-700" role="status">
+          {closing ? 'Moves are paused while the close panel is open. Press Cancel or Done in the panel to move proposals again.'
+            : picking !== null ? 'Choose a reason or cancel before moving another proposal.'
+              : 'Saving the move…'}
+        </p>
+      )}
       {/* Stays mounted for whoever started it, so a take-over cannot hide the results. */}
       {closing && (
         // All rows, not only the visible ones: the scope filter picks the list, and a hidden

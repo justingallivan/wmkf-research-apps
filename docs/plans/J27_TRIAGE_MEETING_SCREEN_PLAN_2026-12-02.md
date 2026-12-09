@@ -46,6 +46,12 @@ facilitator machinery are not reused; D83 (19) asks for simple).
   uses the card's "Move to" menu. Moving a row to Below the line asks for a
   reason from the five-reason dropdown (Other opens text), prefilled with the
   lead PD's reason when they recommended Triage; the driver may change it.
+  **Revised 2026-12-09 (owner, after the 2026-12-08 rehearsal):** when the lead PD
+  recommended Triage with a complete reason (Other with its notes), a move Below saves
+  at once with that reason and opens no picker; the picker opens only when there is no
+  such reason, or when that save is refused. To change a saved reason, move the card
+  out and back. The close panel preselects no kind: the driver chooses Ordinary,
+  About-50 or Final before Close is enabled.
 - Driver banner: "Driving: <name> · Take over". Non-drivers see no move
   buttons. Every screen refreshes by polling about every 5 seconds (no live
   socket; Proposal Ranking has no periodic refresh either [VERIFIED via grep
@@ -275,9 +281,11 @@ As built (`shared/components/workbench/TriageMeeting.js`): every band, and
 every group within it, is a drop target; only the band matters, since order
 within a band is not stored. A drop in the card's own band, or outside any
 band, does nothing. Collapsed Above the line shows a drop zone; an empty band
-accepts drops. A card sent Below the line (by drop or menu) waits there with
-the reason picker open and focused; nothing is saved until the reason is, and
-Cancel sends the card back. The save names the band the card had on the server
+accepts drops. A card sent Below the line (by drop or menu) without a complete
+lead-PD reason waits there with the reason picker open and focused; nothing is
+saved until the reason is, and Cancel sends the card back (with one, it saves at
+once; revised 2026-12-09). While the board is frozen (a close panel open, a reason
+being chosen, a move saving) a line above the bands says why. The save names the band the card had on the server
 when it was sent, so the server refuses it if someone else moved the proposal
 meanwhile. A refresh drops the waiting card (nothing saved) if someone else
 moved the proposal (with a message), if this screen stopped driving, or if the

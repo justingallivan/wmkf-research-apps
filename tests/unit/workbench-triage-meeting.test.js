@@ -20,6 +20,12 @@ const moveTo = (n, band) => act(async () => {
   fireEvent.change(screen.getByRole('combobox', { name: `Move ${n} to` }), { target: { value: band } });
 });
 
+/** Open the close panel and choose the ordinary close (nothing is preselected, owner 2026-12-09). */
+function openClose(name = 'Close this meeting') {
+  fireEvent.click(screen.getByRole('button', { name }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Ordinary close' }));
+}
+
 const API = '/api/workbench/triage-meeting';
 const row = (n, over = {}) => ({
   requestId: `id-${n}`, requestNumber: `100${n}`, title: `Proposal ${n}`, institution: 'Uni', primaryField: 'Chemistry',
@@ -301,7 +307,7 @@ test('the close confirms, then resumes its run by id alone until it finishes', a
   });
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
-  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  openClose();
   expect(screen.getByText(/^1 Below the line will be marked Not Scored/)).toBeInTheDocument();
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
   expect(batches).toBe(2);
@@ -320,7 +326,7 @@ test('two close clicks before render send one POST, and unmount stops the next b
     : ok(state()));
   const panel = render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
-  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  openClose();
   const confirm = screen.getByRole('button', { name: 'Close and mark Not Scored' });
   act(() => {
     confirm.click();
@@ -340,7 +346,7 @@ test('the about-50 close lists Scored and Not Scored groups and sends both', asy
     ? ok({ success: true, runId: 'r', remaining: 0, finished: true, outcomes: [] }) : ok(state({ rows }))));
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
-  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  openClose();
   fireEvent.click(screen.getByRole('radio', { name: 'Close as the about-50 meeting' }));
   expect(screen.getByText(/^1 Above the line will be marked Scored/)).toBeInTheDocument();
   expect(screen.getByText(/Already Scored, left unchanged: 1004, 1005/)).toBeInTheDocument();
@@ -354,7 +360,7 @@ test('the about-50 close is disabled while a proposal Above the line has no reco
   requestEnvelope.mockImplementation(async () => ok(state({ rows: [...state().rows, row(6, { noRecommendation: true }), row(7, { noRecommendation: true, scored: true }), row(8, { scored: true })] })));
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
-  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  openClose();
   expect(screen.getByRole('button', { name: 'Close and mark Not Scored' })).toBeEnabled();
   fireEvent.click(screen.getByRole('radio', { name: 'Close as the about-50 meeting' }));
   expect(screen.getByRole('alert')).toHaveTextContent('1006');
@@ -411,13 +417,13 @@ test('a fresh close says it replaces an unfinished close only in its own scope',
   const { unmount } = render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
   expect(screen.getByRole('button', { name: 'Resume the rehearsal' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  openClose();
   expect(screen.queryByText(/replaces the unfinished close/)).not.toBeInTheDocument();
   unmount();
   requestEnvelope.mockImplementation(async () => ok(state({ openRuns: [{ ...rehearsalRun, runId: 'run-7', scope: 'real' }] })));
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
-  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  openClose();
   expect(screen.getByText(/replaces the unfinished close/)).toBeInTheDocument();
   requestEnvelope.mockResolvedValue(ok({ success: true, finished: true, outcomes: [], remaining: 0 }));
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
@@ -429,7 +435,7 @@ test('a take-over or the batch cap ends in a stopped state, never "Closed."', as
     : ok({ success: true, runId: 'r', remaining: 3, finished: false, outcomes: [], stopped: 'Someone else took over the meeting. The close stopped.' })));
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
-  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  openClose();
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
   expect(screen.getByText(/^Stopped\./)).toBeInTheDocument();
   expect(screen.getByRole('alert')).toHaveTextContent('took over');
@@ -458,7 +464,7 @@ test('the confirmation shows and submits the list frozen when it opened; no card
   });
   render(<TriageMeeting cycleCode="J27" />);
   await act(async () => {});
-  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  openClose();
   expect(screen.getByRole('combobox', { name: 'Move 1001 to' })).toBeDisabled();
   await slide('id-1', 'above|');
   expect(posts()).toEqual([]);
@@ -483,7 +489,7 @@ test('a take-over during the close keeps its results on the former driver\'s scr
   });
   render(<TriageMeeting cycleCode="J27" />);
   await screen.findByText('Proposal 2');
-  fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+  openClose();
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
   expect(await screen.findByText(/Other Person/)).toBeInTheDocument();
   expect(screen.getByText(/1 marked Not Scored/)).toBeInTheDocument();
@@ -506,7 +512,7 @@ describe('test requests', () => {
     await screen.findByText('Proposal 2');
     expect(screen.queryByText('Proposal 7')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Below the line \(1\)/ })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+    openClose();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
     expect(posts()[0].confirmed).toEqual([{ requestId: 'id-2', key: state().rows[1].closeKey }]);
   });
@@ -519,7 +525,7 @@ describe('test requests', () => {
     expect(screen.getByText('Proposal 7')).toBeInTheDocument();
     // The real tally stays the count; the shown test card is named beside it.
     expect(screen.getByRole('heading', { name: /Below the line \(1 \+ 1 test\)/ })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Rehearse the close' }));
+    openClose('Rehearse the close');
     expect(screen.getByRole('button', { name: 'Hide test requests' })).toBeDisabled();
     unmount();
     render(<TriageMeeting cycleCode="J27" />);
@@ -551,7 +557,7 @@ describe('test requests', () => {
     render(<TriageMeeting cycleCode="J27" />);
     await screen.findByText('Proposal 2');
     fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Rehearse the close' }));
+    openClose('Rehearse the close');
     expect(screen.getByRole('heading', { name: 'Rehearse the close (test requests only)' })).toBeInTheDocument();
     expect(screen.getByText(/Real proposals and their bands are left unchanged/)).toBeInTheDocument();
     expect(screen.getByText(/^1 Below the line will be marked Not Scored/)).toBeInTheDocument();
@@ -562,7 +568,7 @@ describe('test requests', () => {
   test('with test requests hidden, Close is real and never lists a test request', async () => {
     render(<TriageMeeting cycleCode="J27" />);
     await screen.findByText('Proposal 2');
-    fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+    openClose();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
     expect(posts()[0]).toMatchObject({ scope: 'real', confirmed: [{ requestId: 'id-2', key: 'abababababababab' }] });
   });
@@ -573,8 +579,9 @@ describe('test requests', () => {
     render(<TriageMeeting cycleCode="J27" />);
     await screen.findByText('Proposal 2');
     fireEvent.click(screen.getByRole('button', { name: '2 test requests hidden' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Rehearse the close' }));
-    expect(screen.getByText(/1 proposal is left out/)).toBeInTheDocument();
+    openClose('Rehearse the close');
+    expect(screen.getByText(/1 test request made by hand is left out/)).toBeInTheDocument();
+    expect(screen.queryByText(/could not be read/)).not.toBeInTheDocument();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
     expect(posts()[0].confirmed).toEqual([{ requestId: 'id-7', key: 'test-close-key' }]);
   });
@@ -585,8 +592,9 @@ describe('test requests', () => {
     render(<TriageMeeting cycleCode="J27" />);
     await screen.findByText('Proposal 2');
     expect(screen.queryByText('Proposal 8')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
-    expect(screen.getByText(/1 proposal is left out/)).toBeInTheDocument();
+    openClose();
+    expect(screen.getByText(/1 test request made by hand is left out/)).toBeInTheDocument();
+    expect(screen.queryByText(/could not be read/)).not.toBeInTheDocument();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close and mark Not Scored' })); });
     expect(posts()[0]).toMatchObject({ scope: 'real', confirmed: [{ requestId: 'id-2', key: 'abababababababab' }] });
   });
@@ -597,7 +605,7 @@ describe('test requests', () => {
     await screen.findByText('Proposal 2');
     fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
     expect(screen.queryByRole('button', { name: 'Rehearse the close' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+    openClose();
     expect(screen.getByRole('heading', { name: 'Close this meeting' })).toBeInTheDocument();
   });
 
@@ -632,5 +640,79 @@ describe('planCloseRows: the final close', () => {
   test('screening off blocks only when a Recommended Invite is planned', () => {
     expect(planCloseRows([row(1)], 'final', 'real', { screeningOn: false }).screeningOff).toBe(true);
     expect(planCloseRows([row(3, { band: 'below', scored: false, reason: 5 })], 'final', 'real', { screeningOn: false }).screeningOff).toBe(false);
+  });
+});
+
+// Driver fixes after the 2026-12-08 rehearsal (owner, 2026-12-09).
+describe('driver fixes after the rehearsal', () => {
+  const withRows = (rows) => requestEnvelope.mockImplementation(async (url, init) => (init?.method === 'POST' ? ok({ success: true }) : ok(state({ rows }))));
+
+  test('the close panel preselects no kind: nothing is planned and Close is disabled until one is chosen', async () => {
+    render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 2');
+    fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+    expect(screen.getAllByRole('radio').some((r) => r.checked)).toBe(false);
+    expect(screen.getByRole('button', { name: 'Choose which close first' })).toBeDisabled();
+    expect(screen.queryByText(/will be marked Not Scored/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'Ordinary close' }));
+    expect(screen.getByRole('button', { name: 'Close and mark Not Scored' })).toBeEnabled();
+  });
+
+  test('a drop Below the line saves at once with the lead PD\'s recommended reason, with no picker', async () => {
+    withRows([row(1, { band: 'bubble', recommendedReason: 682090004 }), row(3)]);
+    render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 1');
+    await slide('id-1', 'below|Chemistry');
+    expect(posts()).toEqual([{ cycleCode: 'J27', action: 'move', requestId: 'id-1', from: 'bubble', to: 'below', reason: 682090004, notes: undefined }]);
+    expect(screen.queryByRole('combobox', { name: 'Triage reason' })).not.toBeInTheDocument();
+  });
+
+  test('the Move to menu sends Below at once too, and Other carries the PD\'s notes', async () => {
+    withRows([row(1, { band: 'bubble', recommendedReason: 682090007, recommendedNotes: ' Too early ' }), row(3)]);
+    render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 1');
+    await moveTo('1001', 'below');
+    expect(posts()).toEqual([{ cycleCode: 'J27', action: 'move', requestId: 'id-1', from: 'bubble', to: 'below', reason: 682090007, notes: 'Too early' }]);
+  });
+
+  test('Other with no notes still opens the picker, and nothing is sent', async () => {
+    withRows([row(1, { band: 'bubble', recommendedReason: 682090007, recommendedNotes: '' }), row(3)]);
+    render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 1');
+    await slide('id-1', 'below|Chemistry');
+    expect(posts()).toEqual([]);
+    expect(screen.getByRole('combobox', { name: 'Triage reason' })).toBeInTheDocument();
+  });
+
+  test('a refused save with the PD\'s reason opens the picker to choose another', async () => {
+    requestEnvelope.mockImplementation(async (url, init) => (init?.method === 'POST'
+      ? { ok: false, status: 400, data: null, error: { message: 'That reason is not available.' } }
+      : ok(state({ rows: [row(1, { band: 'bubble', recommendedReason: 682090004 }), row(3)] }))));
+    render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 1');
+    await slide('id-1', 'below|Chemistry');
+    expect(posts()).toHaveLength(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('That reason is not available.');
+    expect(screen.getByRole('combobox', { name: 'Triage reason' })).toBeInTheDocument();
+  });
+
+  test('the board says why moves are paused while the close panel is open or a reason is open', async () => {
+    render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 1');
+    expect(screen.queryByText(/Moves are paused/)).not.toBeInTheDocument();
+    await slide('id-1', 'below|Chemistry');
+    expect(screen.getByText('Choose a reason or cancel before moving another proposal.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close this meeting' }));
+    expect(screen.getByText(/Moves are paused while the close panel is open/)).toBeInTheDocument();
+  });
+
+  test('a row whose test status cannot be read is still named as unreadable, apart from hand-made tests', async () => {
+    withRows([...state().rows, row(9, { band: 'below', reason: 682090001, countsAsOrdinary: false, closeScope: null })]);
+    render(<TriageMeeting cycleCode="J27" />);
+    await screen.findByText('Proposal 2');
+    openClose();
+    expect(screen.getByText(/1 proposal is left out: whether it is a test request could not be read/)).toBeInTheDocument();
+    expect(screen.queryByText(/made by hand/)).not.toBeInTheDocument();
   });
 });
