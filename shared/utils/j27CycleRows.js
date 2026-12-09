@@ -87,6 +87,8 @@ export function isHiddenClosedRow(row) {
 export function standingKey(row) {
   const stage = stageOf(row);
   if (!stage || stage.phase !== 'initial-assessment' || isClosedRow(row)) return null;
+  // Ask model PR 2 (B14): a status the model does not recognise has no standing.
+  if (askOf(row)?.standing.recognised === false) return null;
   if (stage.recorded?.chairsRecommendation === 'yes') return 'recommended';
   if (stage.recorded?.scoring === 'scored') return 'scored';
   // Unscored: the lead PD's recommendation (D83 slice 1), carried on the row.

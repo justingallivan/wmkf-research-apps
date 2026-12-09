@@ -466,3 +466,42 @@ J27 Research list, taken just before merge, were compared after the deploy:
 
 PR 1 changed nothing visible. Still not run on real data: a non-superuser's grant lookup.
 
+## 10. PR 2 build record (Session 721, 2026-12-09; #729, not merged)
+
+Branch `claude/j27-ask-model-pr2`. Commits `e40884e94` (switch), `068ac0612` (layout), and a
+follow-up with the review fixes.
+
+**Built:**
+- **B1–B15:** as section 4 lists.
+- **One view per row:** one pure function, `shared/utils/j27AskView.js` `j27AskRowView`, is read by:
+  - the row;
+  - the Initial Assessment badge (`needYouCount`);
+  - the "Needs a step" and "Needs attention" filters;
+  - the request page strip.
+- **`ask` additions:** `dropReason` and `capabilityInput` (admission, integrity rehearsal), so the list projects without `input`.
+
+**Departures and choices:**
+- **No viewer in the response** (an older server, or a malformed viewer): nothing is amber or counted, and the Initial Assessment badge is not shown. It is not shown as "not current", because no count can be computed.
+- **Unreadable capability fact:** the row says "cannot tell whether it can be recorded here", not a definite "no".
+- **Layout:** the closed toggle follows the test toggle's wording (phase-list plan section 8).
+- **Site-level block:** said once above the list when every listed row that owes something is blocked.
+- **Wording not in the ask model:**
+  - "Record the drop reason";
+  - "Write the Staff rationale";
+  - "Status not recognised: <label>";
+  - "Band unavailable".
+- **Not run:** `/contract-reconcile` as a skill. The DTO change was traced instead:
+  - producer: `deriveJ27Obligations`;
+  - consumers: the list, through `j27AskView`, and the page, through `deriveJ27PageStage`;
+  - the parity snapshots record each consumer's output.
+
+**Verified:**
+- All 47 `test.yml` npm steps pass, along with the gates for the changed surfaces.
+- New tests:
+  - `j27-ask-view.test.js`;
+  - `j27-ask-list.test.js`;
+  - an end-to-end block in `workbench-shell-j27-layout.test.js`: badge, no viewer, focus reload, "not current".
+- **Parity snapshots:** regenerated. Only Initial Assessment entries and their counts changed; Peer Review and the later tabs are identical.
+
+**Not yet seen in a browser.** A Preview reading Production shows recommend as blocked (field, impersonation and admission are off there). The amber, counted rows can be checked only on Production after merge.
+

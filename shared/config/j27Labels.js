@@ -194,6 +194,9 @@ export const J27_ASK_HELP_FALLBACK = 'you cannot record it here';
 export const J27_ASK_BLOCKED_CLAUSE = 'cannot be recorded on this site';
 export const J27_ASK_BLOCKED_LIST_NOTE = 'Recommendations, rationales and drop reasons cannot be recorded on this site.';
 export const J27_ASK_BEING_CLOSED_CLAUSE = 'being closed, try again shortly';
+/** A capability fact could not be read (rollout, integrity access): retryable, never a "no". */
+export const J27_ASK_CAPABILITY_UNKNOWN = 'cannot tell whether it can be recorded here';
+export const J27_ASK_CAPABILITY_UNKNOWN_SENTENCE = 'can be recorded here could not be checked. Reload to try again';
 
 /** The meeting band (triage_placements, or the meeting's own precedence). */
 export const J27_BAND_LABEL = { above: 'Above the line', bubble: 'Bubble', below: 'Below' };

@@ -15,7 +15,7 @@
 import { projectJ27Obligation } from '../../lib/services/workbench/j27-obligations';
 import { TRIAGE_REASONS } from '../config/triageReasons';
 import {
-  J27_ASK_BEING_CLOSED_CLAUSE, J27_ASK_BLOCKED_CLAUSE, J27_ASK_CANNOT_TELL_LABEL, J27_ASK_HELP_FALLBACK, J27_ASK_HELP_LABEL,
+  J27_ASK_BEING_CLOSED_CLAUSE, J27_ASK_BLOCKED_CLAUSE, J27_ASK_CAPABILITY_UNKNOWN, J27_ASK_CAPABILITY_UNKNOWN_SENTENCE, J27_ASK_CANNOT_TELL_LABEL, J27_ASK_HELP_FALLBACK, J27_ASK_HELP_LABEL,
   J27_ASK_OTHER_LABEL, J27_ASK_OTHER_SENTENCE, J27_ASK_OWN_LABEL, J27_ASK_OWN_SENTENCE, J27_ASK_STANDING_LABEL,
   J27_ASK_WAITING_LABEL, J27_BAND_LABEL, J27_BAND_UNKNOWN_LABEL, J27_OUTCOME_LABEL, J27_RECOMMENDATION_LABEL,
 } from '../config/j27Labels';
@@ -96,6 +96,13 @@ export function obligationText(projected, { leadName, siteBlockSaidOnce = false 
     return { tone: 'muted', text: J27_ASK_OWN_LABEL['assign-lead'], sentence: J27_ASK_OWN_SENTENCE['assign-lead'] };
   }
   if (projection === 'owedByMe') return { tone: 'mine', text: own, sentence: J27_ASK_OWN_SENTENCE[key] || own };
+  if (projection === 'owedByMeNeedsHelp' && capability?.cannotTell) {
+    // A fact the rule needs could not be read (admission, integrity access): never a definite "no".
+    return {
+      tone: 'help', text: `${own}: ${J27_ASK_CAPABILITY_UNKNOWN}`,
+      sentence: `${J27_ASK_OWN_SENTENCE[key] || own}. Whether it ${J27_ASK_CAPABILITY_UNKNOWN_SENTENCE}.`,
+    };
+  }
   if (projection === 'owedByMeNeedsHelp') {
     const help = helpText(capability);
     return { tone: 'help', text: `${own}: ${help}`, sentence: `${J27_ASK_OWN_SENTENCE[key] || own}. This ${help}.` };
@@ -197,7 +204,10 @@ export function j27AskRowView(row, viewer, { siteBlockSaidOnce = false } = {}) {
     || open[0] || null;
 
   const chip = standingChip(ask);
-  const band = ask.standing.key === 'scored' ? bandLabel(ask.band) : null;
+  // Scored shows its band beside it; an unscored row whose placement could not be read
+  // says so rather than reading as not yet placed.
+  const band = ask.standing.key === 'scored' ? bandLabel(ask.band)
+    : (ask.standing.key === 'unscored' && ask.band === 'unknown' ? bandLabel('unknown') : null);
   let headline = null;
   if (headlineProjected) {
     headline = { kind: 'owed', key: headlineProjected.obligation.key, ...obligationText(headlineProjected, { leadName, siteBlockSaidOnce }) };

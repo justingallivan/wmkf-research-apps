@@ -1119,9 +1119,9 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       },
       "canManage": true,
       "chip": {
-        "key": "no-recommendation",
-        "kind": "standing",
-        "label": "No recommendation yet",
+        "key": "initial-assessment",
+        "kind": "phase",
+        "label": "Initial Assessment",
       },
       "closed": false,
       "earlier": [],
@@ -1135,7 +1135,7 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "number": "1000388",
       "open": true,
       "rationale": false,
-      "standing": "no-recommendation",
+      "standing": null,
     },
     {
       "askView": {
@@ -1274,7 +1274,7 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
   "standingCounts": {
     "needs-attention": 3,
     "needs-step": 2,
-    "no-recommendation": 4,
+    "no-recommendation": 3,
     "rationale-needed": 1,
     "recommended": 2,
     "save-for-now": 0,
@@ -4458,8 +4458,8 @@ exports[`the app access read fails the list looks exactly as before: list view 1
         "headline": {
           "key": "review-integrity",
           "kind": "owed",
-          "sentence": "To do: Review the integrity findings. This you cannot record it here.",
-          "text": "Review the integrity findings: you cannot record it here",
+          "sentence": "To do: Review the integrity findings. Whether it can be recorded here could not be checked. Reload to try again.",
+          "text": "Review the integrity findings: cannot tell whether it can be recorded here",
           "tone": "help",
         },
         "lines": [],
@@ -4621,9 +4621,9 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       },
       "canManage": true,
       "chip": {
-        "key": "no-recommendation",
-        "kind": "standing",
-        "label": "No recommendation yet",
+        "key": "initial-assessment",
+        "kind": "phase",
+        "label": "Initial Assessment",
       },
       "closed": false,
       "earlier": [],
@@ -4637,7 +4637,7 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "number": "1000388",
       "open": true,
       "rationale": false,
-      "standing": "no-recommendation",
+      "standing": null,
     },
     {
       "askView": {
@@ -4776,7 +4776,7 @@ exports[`the app access read fails the list looks exactly as before: list view 1
   "standingCounts": {
     "needs-attention": 3,
     "needs-step": 1,
-    "no-recommendation": 4,
+    "no-recommendation": 3,
     "rationale-needed": 1,
     "recommended": 2,
     "save-for-now": 0,
@@ -8127,9 +8127,9 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       },
       "canManage": true,
       "chip": {
-        "key": "no-recommendation",
-        "kind": "standing",
-        "label": "No recommendation yet",
+        "key": "initial-assessment",
+        "kind": "phase",
+        "label": "Initial Assessment",
       },
       "closed": false,
       "earlier": [],
@@ -8143,7 +8143,7 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "number": "1000388",
       "open": true,
       "rationale": false,
-      "standing": "no-recommendation",
+      "standing": null,
     },
     {
       "askView": {
@@ -8282,7 +8282,7 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
   "standingCounts": {
     "needs-attention": 4,
     "needs-step": 2,
-    "no-recommendation": 4,
+    "no-recommendation": 3,
     "rationale-needed": 1,
     "recommended": 2,
     "save-for-now": 0,
@@ -11629,9 +11629,9 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       },
       "canManage": true,
       "chip": {
-        "key": "no-recommendation",
-        "kind": "standing",
-        "label": "No recommendation yet",
+        "key": "initial-assessment",
+        "kind": "phase",
+        "label": "Initial Assessment",
       },
       "closed": false,
       "earlier": [],
@@ -11645,7 +11645,7 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "number": "1000388",
       "open": true,
       "rationale": false,
-      "standing": "no-recommendation",
+      "standing": null,
     },
     {
       "askView": {
@@ -11784,7 +11784,7 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
   "standingCounts": {
     "needs-attention": 3,
     "needs-step": 2,
-    "no-recommendation": 4,
+    "no-recommendation": 3,
     "rationale-needed": 1,
     "recommended": 2,
     "save-for-now": 0,
@@ -14793,7 +14793,7 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
     {
       "askView": {
         "attention": false,
-        "band": null,
+        "band": "Band unavailable",
         "chip": {
           "kind": "recommendation",
           "label": "No recommendation yet",
@@ -14834,7 +14834,7 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
     {
       "askView": {
         "attention": false,
-        "band": null,
+        "band": "Band unavailable",
         "chip": {
           "kind": "recommendation",
           "label": "Triage: Too applied or translational",
@@ -15130,9 +15130,9 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       },
       "canManage": true,
       "chip": {
-        "key": "no-recommendation",
-        "kind": "standing",
-        "label": "No recommendation yet",
+        "key": "initial-assessment",
+        "kind": "phase",
+        "label": "Initial Assessment",
       },
       "closed": false,
       "earlier": [],
@@ -15146,12 +15146,12 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "number": "1000388",
       "open": true,
       "rationale": false,
-      "standing": "no-recommendation",
+      "standing": null,
     },
     {
       "askView": {
         "attention": true,
-        "band": null,
+        "band": "Band unavailable",
         "chip": {
           "kind": "recommendation",
           "label": "No recommendation yet",
@@ -15192,7 +15192,7 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
     {
       "askView": {
         "attention": false,
-        "band": null,
+        "band": "Band unavailable",
         "chip": {
           "kind": "recommendation",
           "label": "No recommendation yet",
@@ -15285,7 +15285,7 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
   "standingCounts": {
     "needs-attention": 3,
     "needs-step": 2,
-    "no-recommendation": 4,
+    "no-recommendation": 3,
     "rationale-needed": 1,
     "recommended": 2,
     "save-for-now": 0,

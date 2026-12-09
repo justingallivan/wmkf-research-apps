@@ -105,6 +105,9 @@ describe('capability: blocked here and needs help (B3, B7)', () => {
     const unknown = view(row({ admission: { status: 'present', value: 'cannot-tell' } }));
     expect(unknown.counted).toBe(false);
     expect(unknown.siteBlocked).toBe(false);
+    // Never a definite "no" for a read that failed.
+    expect(unknown.headline).toMatchObject({ tone: 'help', text: 'Recommend Save or Triage: cannot tell whether it can be recorded here' });
+    expect(unknown.headline.sentence).toMatch(/could not be checked\. Reload to try again\.$/);
   });
   test('integrity counts only for the lead holding integrity access; otherwise it says who can act', () => {
     const flagged = { status: 'present', latest: { flagged: true, reviewed: false, provenance: 'automated' } };
@@ -160,6 +163,9 @@ describe('standing chip, band and the recommendation line (B2)', () => {
     expect(view(row({ phaseI: 100000004, history: LEAD_SAVE, band: { status: 'present', band: 'bubble', reason: null, placed: true, recommendationChanged: false } })))
       .toMatchObject({ chip: { label: 'Scored' }, band: 'Bubble' });
     expect(view(row({ phaseI: 100000004, history: LEAD_SAVE, band: { status: 'unavailable' } })).band).toBe('Band unavailable');
+    // Unscored with a failed placement read: not shown as if unplaced.
+    const unscored = view(row({ history: LEAD_SAVE, band: { status: 'unavailable' } }));
+    expect(unscored.band).toBe('Band unavailable');
   });
   test('Recommended Invite with a rationale waits on the Chairs', () => {
     expect(view(row({ phaseI: 707510005, rationale: { status: 'present' } })).headline)
@@ -200,6 +206,8 @@ describe('closed rows and the listed-by-default rule (B14, B15, B11)', () => {
     expect(v.attention).toBe(true);
     expect(isClosedRow(r)).toBe(false);
     expect(matchesPhaseFilters(r, { viewer: ME })).toBe(true);
+    // It counts under no standing chip.
+    expect(standingCounts([r], ME)).toMatchObject({ 'no-recommendation': 0, 'save-for-now': 0, triage: 0, scored: 0 });
   });
   test('no lead PD: named, needs attention, counted for no one (D88)', () => {
     const r = row({ lead: false });
