@@ -17,13 +17,14 @@ import { TOOLBAR_CONTROL_HEIGHT_CLASS, TOOLBAR_SELECT_CLASS } from '../ToolbarSe
 import { useUrlMirroredInput } from './useUrlMirroredInput';
 import ReviewerStatusIndicator from './ReviewerStatusIndicator';
 import { isTestRequestRow } from '../../utils/useShowTestRequests';
+import { useGroupByDiscipline } from '../../utils/useGroupByDiscipline';
 import {
   J27_ASK_BLOCKED_LIST_NOTE, J27_ASK_FILTER_LABEL, J27_DEGRADED_LIST_NOTE, J27_PHASE_LABEL, J27_STANDING_LABEL,
   J27_NEEDS_STEP_UNAVAILABLE,
 } from '../../config/j27Labels';
 import {
   J27_ASK_FILTER_KEYS, J27_SHOWING_KEYS, J27_SHOWING_LABEL, J27_STANDING_KEYS, degradedEverywhere, isHiddenClosedRow, matchesPhaseFilters,
-  chipToneKey, matchesSearch, matchesShowing, rowChip, rowLine, rowNotes, rowsForTab, standingCounts,
+  chipToneKey, groupByDiscipline, matchesSearch, matchesShowing, rowChip, rowLine, rowNotes, rowsForTab, standingCounts,
 } from '../../utils/j27CycleRows';
 import { J27_CHIP_TONE_CLASS, j27AskRowView } from '../../utils/j27AskView';
 
@@ -278,6 +279,22 @@ export default function J27RequestList({
       Hide closed requests
     </button>
   );
+  // Group by discipline (owner, 2026-12-09): phase tabs only, remembered in this browser.
+  const [groupedChoice, setGrouped] = useGroupByDiscipline();
+  const grouping = !allRequests && groupedChoice ? groupByDiscipline(visible) : null;
+  const groupToggle = !allRequests && hasSnapshot && (
+    grouping && !grouping.available ? (
+      <>
+        <span>Grouping by discipline is unavailable right now</span>
+        {' · '}
+        <button type="button" className="underline hover:text-gray-900" onClick={() => setGrouped(false)}>Show as one list</button>
+      </>
+    ) : (
+      <button type="button" className="underline hover:text-gray-900" aria-pressed={Boolean(grouping)} onClick={() => setGrouped(!grouping)}>
+        {grouping ? 'Show as one list' : 'Group by discipline'}
+      </button>
+    )
+  );
   const countLine = (
     <p className={`${allRequests ? 'mb-4' : `flex ${TOOLBAR_CONTROL_HEIGHT_CLASS} items-center`} text-sm text-gray-600`} aria-live="polite">
       <span>
@@ -285,8 +302,23 @@ export default function J27RequestList({
         {hiddenLink && <> · {hiddenLink}</>}
         {closedShownLink && <> · {closedShownLink}</>}
         {testCount > 0 && <> · <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={onShowTestRequestsChange} /></>}
+        {groupToggle && <> · {groupToggle}</>}
       </span>
     </p>
+  );
+
+  const rowList = (list) => (
+    <ul className="divide-y divide-gray-200 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+      {list.map((row) => (
+        <RequestRow
+          key={row.requestId}
+          row={row}
+          showReviewers={tab === 'peer-review'}
+          suppressDegraded={allDegraded}
+          view={askViews.get(row.requestId) ? j27AskRowView(row, viewer, { siteBlockSaidOnce }) : null}
+        />
+      ))}
+    </ul>
   );
 
   return (
@@ -399,17 +431,29 @@ export default function J27RequestList({
           )}
         </Card>
       ) : (
-        <ul className="divide-y divide-gray-200 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-          {visible.map((row) => (
-            <RequestRow
-              key={row.requestId}
-              row={row}
-              showReviewers={tab === 'peer-review'}
-              suppressDegraded={allDegraded}
-              view={askViews.get(row.requestId) ? j27AskRowView(row, viewer, { siteBlockSaidOnce }) : null}
-            />
-          ))}
-        </ul>
+        grouping?.available ? (
+          <div className="space-y-6">
+            {grouping.sections.map((section) => (
+              <section key={section.label} aria-label={section.label}>
+                <h3 className="mb-2 text-sm font-semibold text-gray-900">
+                  {section.label} <span className="font-normal text-gray-500">({section.count})</span>
+                </h3>
+                <div className="space-y-3">
+                  {section.groups.map((group) => (
+                    <div key={group.label || 'rows'}>
+                      {group.label && (
+                        <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                          {group.label} ({group.rows.length})
+                        </h4>
+                      )}
+                      {rowList(group.rows)}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        ) : rowList(visible)
       )}
     </section>
   );

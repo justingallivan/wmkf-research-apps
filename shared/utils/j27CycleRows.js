@@ -311,3 +311,47 @@ export function tabCounts(rows, viewer = null) {
       : rowsForTab(rows, tab).filter((row) => rowLine(row).kind === 'next').length,
   ]));
 }
+
+export const J27_NO_DISCIPLINE_LABEL = 'No discipline keyword';
+export const J27_NO_DISCIPLINE_GROUP_LABEL = 'No discipline group';
+const byLabel = (a, b) => a.label.localeCompare(b.label);
+
+/**
+ * Rows grouped by discipline branch, then discipline group (owner, 2026-12-09; the
+ * proposal-list emails' sections). Branches and groups sort A to Z; rows keep the
+ * order they were given. Rows without a Discipline keyword come last, never dropped.
+ * `available` is false when any row's keyword could not be placed (the keyword table
+ * was not read, or an older response has no `discipline`): the list then stays whole.
+ *
+ * @returns {{ available: boolean, sections: Array<{ label: string, count: number,
+ *   groups: Array<{ label: string, rows: object[] }> }> }}
+ */
+export function groupByDiscipline(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (list.some((row) => row?.discipline === 'unknown' || row?.discipline === undefined)) {
+    return { available: false, sections: [] };
+  }
+  const branches = new Map();
+  const unplaced = [];
+  for (const row of list) {
+    const d = row.discipline;
+    if (!d || typeof d !== 'object' || !d.branch) { unplaced.push(row); continue; }
+    if (!branches.has(d.branch)) branches.set(d.branch, new Map());
+    const groupLabel = d.group || J27_NO_DISCIPLINE_GROUP_LABEL;
+    const groups = branches.get(d.branch);
+    if (!groups.has(groupLabel)) groups.set(groupLabel, []);
+    groups.get(groupLabel).push(row);
+  }
+  const sections = [...branches].map(([label, groups]) => {
+    const named = [...groups].map(([groupLabel, groupRows]) => ({ label: groupLabel, rows: groupRows }));
+    // "No discipline group" after the named groups.
+    const ordered = [
+      ...named.filter((g) => g.label !== J27_NO_DISCIPLINE_GROUP_LABEL).sort(byLabel),
+      ...named.filter((g) => g.label === J27_NO_DISCIPLINE_GROUP_LABEL),
+    ];
+    return { label, count: ordered.reduce((n, g) => n + g.rows.length, 0), groups: ordered };
+  }).sort(byLabel);
+  if (unplaced.length) sections.push({ label: J27_NO_DISCIPLINE_LABEL, count: unplaced.length, groups: [{ label: null, rows: unplaced }] });
+  return { available: true, sections };
+}
+

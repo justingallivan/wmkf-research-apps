@@ -71,7 +71,12 @@ People (lookups):
 - `wmkf_potentialreviewer1..5` → `wmkf_potentialreviewers` (legacy slots — actual reviewer state lives in `wmkf_appreviewersuggestion`; the slots remain a read-only source of prior-request recognition context for an exact server-resolved reviewer)
 - `wmkf_programdirector` (lead PD), `wmkf_programdirector2` (secondary, no reviewer assignment role) → `systemusers`
 - `wmkf_programcoordinator` → `systemusers`
-- `wmkf_grantprogram`, `wmkf_programareaserved` → vendor program entities
+- `wmkf_grantprogram`, `wmkf_programareaserved` → vendor program entities. `wmkf_programareaserved` is the request's
+  primary (Discipline) keyword in the Keywords table `wmkf_programlevel3s`; two readers place a request by the keyword's
+  discipline branch and group: the proposal-list snapshot (`lib/services/proposal-lists/list-snapshot-service.js`) and,
+  on branch `claude/j27-group-by-discipline` (not merged), the Workbench J27 list (`dashboard-service.js`
+  `loadDisciplineIndex` / `disciplineFor`, one table read per staged list, read-only; a failed read leaves every
+  row `discipline: 'unknown'` and the list ungrouped).
 - `wmkf_type` → vendor type entity
 
 Content / abstract:

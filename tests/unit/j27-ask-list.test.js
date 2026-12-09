@@ -12,6 +12,7 @@ jest.mock('../../shared/components/Layout', () => ({ Card: ({ children }) => <di
 jest.mock('../../shared/components/workbench/ReviewerStatusIndicator', () => ({ __esModule: true, default: () => null }));
 
 import J27RequestList from '../../shared/components/workbench/J27RequestList';
+import { groupByDiscipline } from '../../shared/utils/j27CycleRows';
 import WorkbenchViewsNav from '../../shared/components/workbench/WorkbenchViewsNav';
 import { needYouLabel } from '../../shared/config/j27Labels';
 
@@ -132,4 +133,68 @@ test('a saved "Needs a step" view with no viewer says the steps cannot be worked
   expect(standing.getByRole('button', { name: 'Needs a step' })).toHaveAttribute('aria-pressed', 'true');
   expect(standing.queryByRole('button', { name: /Needs a step \(/ })).toBeNull();
   expect(screen.getByText('Your steps cannot be worked out right now. Reload to try again.')).toBeInTheDocument();
+});
+
+// Group by discipline (owner, 2026-12-09).
+describe('group by discipline', () => {
+  const life = (group) => ({ branch: 'Life Sciences', group });
+  const withDiscipline = (r, discipline) => ({ ...r, discipline });
+  beforeEach(() => window.localStorage.clear());
+
+  test('the helper: branches then groups A to Z, unplaced last, rows in their given order', () => {
+    const rows = [
+      withDiscipline(row({}, { title: 'P1' }), { branch: 'Physical Sciences', group: 'Chemistry' }),
+      withDiscipline(row({}, { title: 'L2' }), life('Neuroscience')),
+      withDiscipline(row({}, { title: 'L1' }), life('Cell Biology')),
+      withDiscipline(row({}, { title: 'L3' }), life(null)),
+      withDiscipline(row({}, { title: 'L4' }), life('Neuroscience')),
+      withDiscipline(row({}, { title: 'N1' }), null),
+    ];
+    const { available, sections } = groupByDiscipline(rows);
+    expect(available).toBe(true);
+    expect(sections.map((s) => [s.label, s.count])).toEqual([['Life Sciences', 4], ['Physical Sciences', 1], ['No discipline keyword', 1]]);
+    expect(sections[0].groups.map((g) => [g.label, g.rows.map((r) => r.title)])).toEqual([
+      ['Cell Biology', ['L1']], ['Neuroscience', ['L2', 'L4']], ['No discipline group', ['L3']],
+    ]);
+  });
+
+  test('the helper: an unreadable keyword table or an older response is unavailable', () => {
+    expect(groupByDiscipline([withDiscipline(row({}), 'unknown')]).available).toBe(false);
+    expect(groupByDiscipline([row({})]).available).toBe(false);
+    expect(groupByDiscipline([]).available).toBe(true);
+  });
+
+  test('the toggle groups the list, shows counts, and is remembered', () => {
+    const rows = [
+      withDiscipline(row({}, { title: 'Brain work' }), life('Neuroscience')),
+      withDiscipline(row({}, { title: 'Unplaced work' }), null),
+    ];
+    const { unmount } = render(<List rowsState={state(rows)} />);
+    expect(screen.queryByRole('heading', { name: /Life Sciences/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Group by discipline' }));
+    expect(screen.getByRole('heading', { name: 'Life Sciences (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Neuroscience (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'No discipline keyword (1)' })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Life Sciences' })).getByText('Brain work')).toBeInTheDocument();
+    expect(window.localStorage.getItem('wmkf.groupByDiscipline')).toBe('1');
+    unmount();
+    render(<List rowsState={state(rows)} />);
+    expect(screen.getByRole('heading', { name: 'Life Sciences (1)' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show as one list' }));
+    expect(screen.queryByRole('heading', { name: 'Life Sciences (1)' })).toBeNull();
+    expect(window.localStorage.getItem('wmkf.groupByDiscipline')).toBeNull();
+  });
+
+  test('when the keyword table could not be read, the list stays whole and says so', () => {
+    window.localStorage.setItem('wmkf.groupByDiscipline', '1');
+    render(<List rowsState={state([withDiscipline(row({}, { title: 'Some work' }), 'unknown')])} />);
+    expect(screen.getByText('Grouping by discipline is unavailable right now')).toBeInTheDocument();
+    expect(screen.getByText('Some work')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /No discipline keyword/ })).toBeNull();
+  });
+
+  test('the All requests tab has no grouping control', () => {
+    render(<J27RequestList tab="requests" scope="all" onScopeChange={() => {}} rowsState={state([withDiscipline(row({}), life('Neuroscience'))])} />);
+    expect(screen.queryByRole('button', { name: 'Group by discipline' })).toBeNull();
+  });
 });

@@ -20,6 +20,10 @@ jest.mock('../../lib/dataverse/adapters/grant-request', () => ({
   findByRequestNumber: jest.fn(),
 }));
 const getCycleDatesById = jest.fn();
+// Group by discipline: a fixed keyword table, so the list never reaches Dataverse here.
+jest.mock('../../lib/dataverse/adapters/keyword.js', () => ({
+  listAll: jest.fn(async () => ({ records: [{ wmkf_programlevel3id: '11111111-1111-4111-8111-111111111111', wmkf_name: 'Neuroscience', wmkf_keywordtype_formatted: 'Discipline', wmkf_keyworddisciplinebranch_formatted: 'Life Sciences', wmkf_keyworddisciplinegroup_formatted: 'Neuroscience and Behavior' }], capped: false })),
+}));
 jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({
   ...jest.requireActual('../../lib/dataverse/adapters/operations-grant-cycle'),
   getCycleDatesById: (...a) => getCycleDatesById(...a),
