@@ -3,7 +3,7 @@ title: J27 PD ask model — build plan
 domain: workbench
 kind: plan
 status: draft
-summary: "Draft build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87). Additive first: the obligations output is built beside today's task fields with characterization tests, then the Initial Assessment list, the badge and filters, closed rows, the request page, integrity, Deliberations and Peer Review switch over one slice at a time; the old task fields retire last. Folds in phase-list UI parts A, B and C. Not approved; nothing built."
+summary: "Draft build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review. Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together, between two triage meetings. Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Not approved; nothing built."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -18,10 +18,10 @@ related:
 
 # J27 PD ask model — build plan
 
-Status: draft, 2026-12-09 (Session 720). Not approved; nothing here is built.
-Source of the product rules: `docs/plans/J27_PD_ASK_MODEL_2026-12-08.md` (the "ask
-model") and the owner's answers in alignment log D87. Where this plan and the ask
-model differ, this plan says why.
+Status: draft, revision 2, 2026-12-09 (Session 720), after one Codex review (section 8).
+Not approved; nothing here is built. Source of the product rules:
+`docs/plans/J27_PD_ASK_MODEL_2026-12-08.md` (the "ask model") and the owner's answers in
+alignment log D87. Where this plan departs from the ask model, it says so.
 
 ## Owner summary
 
@@ -30,290 +30,296 @@ which event, and nothing should get lost across an open-ended series of triage
 meetings (D86, D87). Today a row has one "Next:" line built from a task list that
 cannot say who owes it or why.
 
-**How it gets built.** Nine slices, each one PR that ships on its own:
+**How it gets built: Initial Assessment first, in two PRs.**
 
-1. The new obligations are computed beside today's tasks. Nothing on screen changes.
-2. The list reads the facts it is missing: the meeting band, the drop reason, the
-   integrity decision and the screen's job state. Nothing on screen changes.
-3. Initial Assessment rows switch to the new display: standing and band, one headline,
-   named tags, the recommendation with its date.
-4. The badge counts only what you can act on here; "Needs a step" filter; your work
-   amber, other people's muted (phase-list part A).
-5. Closed rows: the six closed statuses, "cannot tell" for anything else, and a closed
-   proposal without a drop reason stays listed.
-6. The request page and Overview use the same function as the list.
-7. Integrity: disposition, hold and "screen needed" as obligations.
-8. Deliberations rows name open work before the presentation (D87 (6)).
-9. Peer Review action contracts; then the old task fields are retired.
+1. **PR 1, invisible.** The new "who owes what" logic, the facts the list is missing
+   (meeting band, drop reason, integrity decision, screen job state), who is looking,
+   and what each person may do on this site. Tests prove every screen looks exactly as
+   it does today, including when a read fails.
+2. **PR 2, the switch.** The Initial Assessment list changes in one go: band and
+   recommendation date on each row, one headline, named tags, "Waiting for the next
+   meeting", a badge that counts only what you can act on, a "Needs a step" filter,
+   your work amber and other people's muted, and the closed-row rules. The request
+   page's headline for an Initial Assessment request changes with it. Ships between two
+   triage meetings with a short note to PDs.
 
-Slices 1, 2 and 6 change nothing staff see on the list. Slices 3–5 change the Initial
-Assessment list that PDs are using between triage meetings now.
+**Everything else stays as it is for now:** integrity steps, Peer Review, Deliberations
+(including D87 (6)), Final Assessment, the Overview panel and the triage meeting cards.
+Each gets its own short plan once its open questions are answered. Today's task list is
+removed only when every screen that uses it has a replacement.
 
-**Decisions needed before building** (section 6):
+**Owner decisions, 2026-12-09:**
 
-1. When may the Initial Assessment list change: between triage meetings now, or after
-   the Final meeting in January? *Recommendation: slices 1–2 now; slices 3–5 together,
-   between two meetings, with a note to PDs.*
-2. "Waiting · triage meeting" now collides with "Triage" as the name of one meeting.
-   *Recommendation: "Waiting for the next meeting".*
-3. Questions 7–10 of the ask model wait for slices 7 and 9; none blocks slices 1–6.
+1. Timing: PR 1 ships any time; PR 2 ships during the triage season, between two
+   meetings, with a short note to PDs.
+2. The waiting phrase is "Waiting for the next meeting".
+
+**New questions from the review** (section 7): who counts "assign a lead PD"; whether
+an integrity hold re-enters the integrity inbox. Neither blocks PR 1.
 
 ---
 
-## 1. Current state (read 2026-12-09, after PRs #724, #726, #727)
-
-All `[VERIFIED via file:line]` labels are source on `main` at `a03b2cb57`.
+## 1. Current state (read 2026-12-09 at `9241a46b3`, after PRs #724, #726, #727)
 
 **One pure function derives a stage.** `deriveJ27Stage` returns phase, basis,
 recorded decisions, outcome, tasks, `taskKeys`, `primaryTask`, blockers and
 `readOnly` [VERIFIED via `lib/services/workbench/j27-read-model.js:163-311`]. The task
-catalogue is `J27_TASKS`, twelve keys with a coarse `owner`
-(`editor | lead-pd | staff`) [VERIFIED via `j27-read-model.js:38-51`].
+catalogue `J27_TASKS` has twelve keys with a coarse `owner` [VERIFIED via `:38-51`].
 
 **Where it runs.**
-- List: `dashboard-service.js` derives per row and sends the slim
-  `j27DashboardDto` (phase, basis, tasks, blockers, recorded, outcome,
+- List: `dashboard-service.js` derives per row and sends the slim `j27DashboardDto`
+  (phase, basis, `primaryTask`, `taskKeys`, `blockerKeys`, recorded, outcome,
   `triageRecommendation`, timing, review) [VERIFIED via
   `lib/services/workbench/dashboard-service.js:411,458`,
-  `lib/services/workbench/j27-read-model-inputs.js:196-201`].
-- Request page: `resolve-request-service.js` sends the full stage with its input
-  [VERIFIED via `lib/services/workbench/resolve-request-service.js:162,218`]; the page
-  re-derives as its tabs load facts (`deriveJ27PageStage`,
-  `shared/utils/j27PageStage.js:131-136`).
-- Overview: `J27Overview.js` has its own `nextAction` built from Phase I status and
-  saved memos, independent of the stage [VERIFIED via
-  `shared/components/workbench/J27Overview.js:12-55`].
+  `lib/services/workbench/j27-read-model-inputs.js:196-201`]. The client validates the
+  response and keeps `body.proposals` [VERIFIED via
+  `shared/components/workbench/useJ27CycleRows.js:39-46`].
+- Request page: the resolve route passes only the request id and number to the service
+  [VERIFIED via `pages/api/workbench/resolve-request.js:49`]; the service sends the
+  full stage with its input [VERIFIED via
+  `lib/services/workbench/resolve-request-service.js:162,218`]. The page re-derives with
+  `deriveJ27PageStage`, which returns `deriveJ27Stage` plus list standing [VERIFIED via
+  `shared/utils/j27PageStage.js:131-136`], so a field added only in `deriveJ27ForRow`
+  would not reach the page. The page already has the viewer's superuser flag and app
+  access from `useAppAccess` [VERIFIED via `pages/workbench/[requestId].js:83`].
+- Overview: `J27Overview.js` has its own `nextAction`, and also feeds the page's
+  re-derivation and the Open Reports button [VERIFIED via
+  `shared/components/workbench/J27Overview.js:12-55,99-104,123-131`, as reported by
+  the Codex review; lines 12-55 read by the author].
 
 **Who reads the stage.** A repo grep for `deriveJ27Stage`, `deriveJ27ForRow`,
 `j27DashboardDto`, `J27_TASKS`, `J27_BLOCKERS`, `taskKeys`, `primaryTask`,
-`blockerKeys`, `rowLine` and `tabCounts` over `lib`, `pages/api` and `shared` finds
-only display consumers: `j27CycleRows.js`, `J27RequestList.js`, `J27StageStrip.js`,
-`WorkbenchShell.js`, `j27PageStage.js`, plus the two services above [VERIFIED via grep,
-2026-12-09]. **No API route gates an action on a stage task or blocker**, so changing
-them is a display change. Server guards live in each action's own service (examples in
-section 4).
+`blockerKeys`, `rowLine` and `tabCounts` over `lib`, `pages/api` and `shared` found
+display consumers only [VERIFIED via grep, 2026-12-09; the Codex review found no API
+action gate on them either]. Each action's server guard lives in its own route and
+service (section 2).
 
-**List display today.** `rowChip`, `rowLine` ("Next:", waiting, idle), `rowNotes`,
-`standingKey`, `needsRationale`, `tabCounts` (rows whose line is "Next:") and the
-filters are defined in `shared/utils/j27CycleRows.js` [VERIFIED via `:66-255`] and rendered by `J27RequestList.js`. After #726 a
-failed recommendation read makes the basis `degraded` while a meeting still places the
-request [VERIFIED via `j27-read-model.js:230-236`].
-
-**Facts the list does not read yet** (ask model section 1.4, re-checked):
-- Meeting band: `triage_placements` is read only by the meeting service
-  (`triage-meeting-service.js:185`); the band rule is `deriveBand`
-  [VERIFIED via `triage-meeting-service.js:94-110`].
-- Recommendation date: `listRecommendationsByRequest` already selects `updated_at`
-  [VERIFIED via `lib/services/workbench/triage-recommendation-service.js:241`]; the list
-  input drops it (`j27-read-model-inputs.js:141-143`).
+**Facts the list does not read yet.**
+- Meeting band: `triage_placements` is read by the meeting service
+  (`triage-meeting-service.js:185`) and by the recommendation writer's close check
+  (`triage-recommendation-service.js:186-190`), not by the list. The band rule is
+  `deriveBand` [VERIFIED via `triage-meeting-service.js:94-110`].
+- Recommendation history: `listRecommendationsByRequest` returns PD rows with
+  `updated_at` [VERIFIED via `triage-recommendation-service.js:235-251`]; the list
+  input keeps the current lead's value only [VERIFIED via
+  `j27-read-model-inputs.js:140-143`].
 - Drop reason `wmkf_declinereason`: not read by the list [VERIFIED via grep of
   `j27-read-model-inputs.js` and `dashboard-service.js`, no match].
-- Integrity: the list reads "flagged" and "any review exists"
-  [VERIFIED via `lib/services/workbench/j27-integrity-jobs.js:306-331`]. A review row has
-  `decision IN ('approved','hold')` [VERIFIED via `scripts/setup-database.js:152-163`];
-  job `state IN ('queued','running','completed','failed','skipped')` [VERIFIED via
-  `lib/db/migrations/096_j27_integrity_jobs.sql:7`]. So a hold reads as reviewed today.
+- Integrity: the list query starts from `integrity_screenings`, so a queued job with no
+  screening does not appear, and it returns "flagged" and "any review exists"
+  [VERIFIED via `lib/services/workbench/j27-integrity-jobs.js:306-331`]. Review rows
+  carry `decision IN ('approved','hold')` [VERIFIED via `scripts/setup-database.js:152-163`];
+  the run route's job reader counts an expired lease or an overdue queue as failed
+  [VERIFIED via `j27-integrity-jobs.js:339-340`].
 
 **Closed statuses.** The six owner-approved values are 707510004 Incomplete,
 100000001 " Ineligible", 707510001 Proposal Late, 707510002 Rescinded Grant,
 707510003 Request Withdrawn, 682090001 Deferred [VERIFIED 2026-10-26 via owner-run
 `scripts/probe-akoya-request-status-values.js`, recorded in
-`docs/atlas/dataverse-akoya-request.md:267-271`]. No new probe is needed.
+`docs/atlas/dataverse-akoya-request.md:267-271`]. Today `isClosedRow` treats a request
+as closed if it has an outcome (award, withdrawal, offramp, Not Scored, Recommended Do
+Not Invite, Not Invited) **or** any unmapped Phase I status [VERIFIED via
+`shared/utils/j27CycleRows.js:57-63` and `j27-read-model.js:133-142`, as reported by
+the Codex review]. The slim DTO does not carry the raw Phase I value.
 
 ## 2. Approach
 
-**Additive first, because `main` deploys to Production.** Slice 1 adds an
-`obligations` output beside `tasks`. A characterization test pins today's row lines,
-chips, notes and tab counts over the existing fixtures, so slices 1–2 prove "no visible
-change". Each later slice switches one consumer and updates that test deliberately.
-`J27_TASKS`, `taskKeys`, `primaryTask` and the blocker keys retire in slice 9, once
-nothing reads them.
+**Additive, then one switch.** PR 1 adds everything beside today's fields and proves
+with tests that nothing visible changes. PR 2 switches the Initial Assessment surfaces
+together, so PDs see one coherent change and the owner does one acceptance pass.
 
-**One function, three layers.** `deriveJ27Obligations(input)` (pure, in
-`lib/services/workbench/`) returns standing, obligations
-(`key, accountable, permitted, gate, open, cannotTell, blockedHere`) and the waiting
-state. The viewer projection (`owedByMe`, `owedByOther`, ...) is a second pure
-function over the obligations plus a viewer.
+**One function, used by the list and the page.** `deriveJ27Obligations(input)` (pure,
+new file `lib/services/workbench/j27-obligations.js`) returns standing, obligations
+(`key, accountable, gate, open, cannotTell`) and the waiting state. It is called in
+`deriveJ27ForRow` **and** in `deriveJ27PageStage` after the page merges its facts, so
+the page never loses it.
 
-**Where the viewer comes from.** The viewer is never taken from request input. The
-dashboard and resolve services already know the caller from the authenticated
-session (`callerSystemId`, superuser role) [VERIFIED via `dashboard-service.js:95-104,159,303`]. They add one `viewer` object to the response (system user id, superuser,
-integrity-screener grant). The client projects with it. The projection only colours
-and counts; every action is still decided by its own server guard.
+**The viewer.** Identity comes only from the authenticated session, never from
+request input.
+- List: the dashboard response carries a `viewer` object (system user id, superuser,
+  integrity-screener access) built from the session the service already receives
+  [VERIFIED via `dashboard-service.js:95-104`]. `useJ27CycleRows` validates it and keeps
+  it in the same snapshot as the rows, so rows and viewer never come from different
+  loads.
+- Page: the page builds the same object from its existing `useAppAccess` and session;
+  the resolve route is not changed.
 
-**Per-obligation "cannot tell" replaces the basis rule.** Slice 3 moves #726's
-"failed recommendation read degrades the basis" into the `recommend` obligation
-(`cannotTell: true`), so one failed read no longer hides every other line.
+**What you may do here: one capability rule per action, mirroring the server guard.**
+The projection only colours and counts; every write keeps its own server checks
+(feedback rule: UI gates mirror server guards). PR 1 writes each rule and tests its
+negative cases.
 
-**Depth by phase.** Initial Assessment (slices 1–5) is planned to file and test level.
-Integrity, Deliberations and Peer Review (slices 7–9) are outlines with their open
-questions named; each gets its own short plan before it is built.
+| Action | The capability rule must include | Server guard |
+|---|---|---|
+| Recommend | current lead, mapped; status unset or Scored in Initial Assessment; field ready; request admitted; "try again shortly" while a close is running | `pages/api/workbench/initial-assessment-rationale.js:26`; `triage-recommendation-service.js:90-98,155` |
+| Write rationale | lead or superuser; Scored or past it; mapped actor; impersonation on; field ready; admitted | `initial-assessment-rationale.js:53`; `assessment-service.js:37,88` |
+| Record drop reason | staff; status Not Scored or Recommended Do Not Invite only | `assessment-service.js:38` (`reasonAllowed`) |
+| Integrity run, disposition | `reviewers` and `integrity-screener` access, not a simulation request; disposition also lead or superuser on the latest screen. Integrity keeps today's display in PR 2; full rules go in the integrity plan | `pages/api/workbench/integrity/[requestId]/review.js:19-29`, `run.js:22-34`; `integrity-service.js:205,609` |
 
-## 3. Deliberate behaviour changes
+Admission gets a diagnostic result for display (admitted, off, could not check), so a
+timeout shows "cannot tell" instead of "not on this site"; writes stay fail-closed
+[timeout-to-off at `lib/services/workbench/phase-admission.js:91`, as reported by the
+Codex review].
 
-Every visible change, its source, and its slice. Anything not listed here must not
-change.
+**New reads fail on their own.** Each new fact is a separate batch read keyed by the
+page's request ids, failing to `unavailable` for its own key only:
+- band: a `triage_placements` read; a failed read leaves the band unknown and never
+  falls through `deriveBand` to a made-up Above or Below;
+- drop reason: a separate Dataverse batch read, **not** added to the base request
+  select, whose failure would empty the list or turn the request page into "not found"
+  (`dashboard-service.js:369`, `resolve-request-service.js:119`);
+- integrity: a new query driven by request ids that returns the effective job state
+  (the run route's rule) and `latestDecision`, beside the existing `reviewed` bit, which
+  keeps its meaning until the integrity plan.
 
-| # | Change | Source | Slice |
-|---|---|---|---|
-| B1 | "Next:" and "Nothing is waiting on staff right now" are replaced by a headline, named tags or a waiting state | Ask model 1.5 | 3 |
-| B2 | The row shows the meeting band and the recommendation with its date | Ask model 1.1, D87 (1) | 3 |
-| B3 | `recommend` stays open where the rationale field is not provisioned; shown as "cannot be recorded on this site" and not counted | Ask model 1.2 | 3 |
-| B4 | A failed recommendation read marks only `recommend` as "cannot tell" | Ask model 1.2; replaces #726's basis rule | 3 |
-| B5 | `record-chairs-recommendation` is retired as a PD step (the Final close writes both Chairs values) | Ask model section 6 | 3 |
-| B6 | The badge counts requests the viewer is accountable for and can act on here | D87 (2) | 4 |
-| B7 | Other people's work is muted and names them; "No lead PD" rows show `assign-lead` | Ask model 1.3 | 4 |
-| B8 | Only the six statuses are closed; any other Phase I value shows "cannot tell" in the open list | D87 (5) | 5 |
-| B9 | A closed proposal with no drop reason stays listed and owes `record-drop-reason` (lead PD) | D87 (3) | 5 |
-| B10 | The request page and Overview show the same headline as the list | Ask model 1 | 6 |
-| B11 | An integrity hold is not "reviewed": it stays named as "Integrity on hold" | Ask model 2.2 | 7 |
-| B12 | `screen-needed` (lead PD) for a Recommended Invite with no screen and no job | D87 (3) | 7 |
-| B13 | A Deliberations row before its presentation names open work | D87 (6) | 8 |
-| B14 | Peer Review tags from the rollup buckets; "Read the reviewer reports" retired | Ask model 5.1 | 9 |
+**"Cannot tell" per obligation.** PR 2 moves #726's rule (a failed recommendation read
+degrades the basis) into the `recommend` obligation, so one failed read no longer hides
+every other line.
 
-B11 touches the display only. Whether a hold also blocks new invitations on the
-server is question 7 and a separate Tier 2 change.
+## 3. PR 1 — foundation, no visible change (Tier 1)
 
-## 4. Slices
+Files:
+- `lib/services/workbench/j27-obligations.js` (new): the function, the capability
+  rules, and the viewer projection (`owedByMe`, `owedByMeNeedsHelp`, `canActForOther`,
+  `owedByOther`, `unassigned`, `blockedHere`).
+- `j27-read-model-inputs.js`: the three new batch reads; the recommendation history
+  (current lead record with date and reason; the most recent other-PD row for the
+  "Previous lead" line); `obligations` and the raw Phase I value and label on the DTO.
+- `j27-integrity-jobs.js`: the new request-id-driven integrity query.
+- `dashboard-service.js`: the `viewer` object.
+- `useJ27CycleRows.js`: keep `viewer` in the snapshot.
+- `j27PageStage.js`: call the obligations function after the merge.
 
-Release tiers are from `docs/CAMPAIGN_RELEASE_AND_DATAVERSE_TEST_STRATEGY.md`
-sections Tier 1 and Tier 2. Every slice: a branch, the full `npm run` set from
-`.github/workflows/test.yml` before the PR, CI green, owner go before merge.
+Tests:
+- Unit tests for every row of ask model sections 2.1–2.3, the complement of each
+  condition, and a failed read of each fact.
+- Capability negatives: a superuser who is not the lead cannot recommend; a non-lead
+  cannot write the rationale; nobody owes a drop reason on Incomplete; a running close
+  makes recommend "try again shortly"; an admission timeout is "cannot tell".
+- Integrity query: no screen + queued job, expired lease, failed and skipped jobs,
+  Invited, a held latest screen; the existing `reviewed` bit unchanged in each.
+- **Integration parity:** run the real dashboard and resolve paths with each new read
+  failing (placement, drop reason, integrity) and compare row chips, lines, notes, the
+  degraded banner, tab counts and the request strip with today's output.
 
-**Viewing on a Preview.** A Preview reading Production shows no `recommend` step:
-`rationaleFieldReady()` is false there, so the rationale is `not-provisioned`
-[from the Session 720 handoff; re-check in slice 3]. After B3 the step shows as
-"cannot be recorded on this site" instead of vanishing. Otherwise the owner checks
-on Production after merge, or locally.
+Gates: `check:status-enum-parity`, `check:dataverse-access-layer`, `check:atlas` (add
+the list as a reader of `triage_placements`, `triage_recommendations`,
+`integrity_screening_reviews`, `j27_integrity_jobs` and `wmkf_declinereason` where the
+Atlas records readers), plus the full CI set.
 
-### Slice 1 — obligations beside tasks (Tier 1, invisible)
+## 4. PR 2 — the Initial Assessment switch (Tier 1; visible; between two meetings)
 
-- `lib/services/workbench/j27-obligations.js` (new, pure): standing, the Initial
-  Assessment obligations (`assign-lead`, `recommend`, `write-rationale`,
-  `record-drop-reason`, the three integrity keys), waiting states, "cannot tell".
-  Facts it does not have yet (band, drop reason, disposition, job state) are
-  `not-loaded`, so those obligations are `cannotTell` until slice 2.
-- `j27-read-model-inputs.js`: `deriveJ27ForRow` and `j27DashboardDto` carry
-  `obligations` beside today's fields.
-- Tests: a new unit file for the function (each row of ask model 2.1–2.3, the
-  complement of each condition, a failed read of each fact); a characterization test
-  over `tests/unit/j27-cycle-rows.test.js` fixtures pinning `rowChip`, `rowLine`,
-  `rowNotes` and `tabCounts`.
-- Gates: `check:status-enum-parity` (new keys and their labels).
+Every visible change, by screen. Anything not listed must not change.
 
-### Slice 2 — the missing list reads (Tier 1, invisible)
+**Initial Assessment list rows** (`j27CycleRows.js`, `J27RequestList.js`,
+`j27Labels.js`):
 
-- Band: one batched `triage_placements` read for the page's request ids, with
-  `deriveBand` reused (not copied).
-- Recommendation date: keep `updated_at` in the list input.
-- Drop reason: add `wmkf_declinereason` to the list's request select through the
-  existing select helper; `check:dataverse-access-layer` must stay green.
-- Integrity: extend `queryLatestIntegrityRows` to return the latest review's
-  `decision` and the request's latest job `state`.
-- Each new read fails to `unavailable` for its own key only, as today's batch reads do
-  (`j27-read-model-inputs.js:93-110`).
-- Atlas: add the list as a reader of `triage_placements`, `triage_recommendations`,
-  `integrity_screening_reviews` and `j27_integrity_jobs` where the Atlas lists readers;
-  `check:atlas`.
-- Cost: one more Postgres read per list load [ASSUMED small; measure with the existing
-  `measureWorkbenchLoad` timings].
+| # | Change | Source |
+|---|---|---|
+| B1 | "Next:" and "Nothing is waiting on staff right now" give way to one headline, named tags and a waiting state; "Waiting for the next meeting" | Ask model 1.5; owner 2026-12-09 |
+| B2 | Chip shows standing and band; the lead's recommendation with its date; "Recommendation changed since placed"; "Previous lead: Triage, Dec 12" (no name) | Ask model 1.1, 2.5; D87 (1) |
+| B3 | `recommend` stays named where the site cannot record it ("cannot be recorded on this site"), not counted | Ask model 1.2 |
+| B4 | A failed read marks only the obligation that depends on it as "cannot tell" | Ask model 1.2; replaces #726 |
+| B5 | `record-chairs-recommendation` is no longer shown as a PD step | Ask model 6 |
+| B6 | Headline is your own open obligation first; your work amber, others' muted with their name | Ask model 1.2, 1.3 |
+| B7 | Integrity keeps today's single tag until the integrity plan | Deferral |
+| B8 | Phase-list part C: one labelled PI/PD line | Phase-list plan |
 
-### Slice 3 — Initial Assessment rows on obligations (Tier 1; visible)
+**Badge and filters** (`WorkbenchShell.js`, `WorkbenchViewsNav.js`, `J27RequestList.js`):
 
-- `j27CycleRows.js`: for Initial Assessment rows, chip = standing + band; headline =
-  the viewer's own open obligation, else the ask model 1.2 order; tags for every other
-  open obligation; recommendation line with its date (D87 (1)); waiting state.
-- `j27Labels.js`: new phrases from ask model 1.5; the waiting phrase per question 2.
-- `J27StageStrip.js`: the same headline for an Initial Assessment request (the full
-  request page switch is slice 6).
-- Behaviour changes B1–B5. #726's basis rule moves to per-obligation "cannot tell".
-- Phase-list part C (one labelled PI/PD line) lands here.
-- Tests: update the characterization test for Initial Assessment rows only; Peer
-  Review and later rows must not change.
+| # | Change | Source |
+|---|---|---|
+| B9 | The Initial Assessment badge counts requests where you are accountable and can act here; text "N need you". Other tabs keep today's "N need a staff step" count | D87 (2) |
+| B10 | "Needs a step" filter on Initial Assessment, same rule as the badge, same snapshot | Phase-list F2; owner 2026-12-09 |
+| B11 | "Needs attention" filter: rows with no lead PD, closed rows owing a drop reason, "cannot tell" rows | Ask model 2.2 |
+| B12 | Badge freshness: the list reloads when the window regains focus; a kept snapshot after a failed refresh marks the badge "not current"; zero shows only after a successful read; test requests count only while shown | Ask model 1.4 |
+| B13 | Phase-list part A, as approved: the control band is cut, zero-count chips hidden, closed and test controls moved | Phase-list plan |
 
-### Slice 4 — personal badge, filters, viewer colours (Tier 1; visible)
+**Closed rows** (one "listed by default" predicate for the phase tab, All requests,
+"closed hidden" and the scope counts):
 
-- Services add the `viewer` object (section 2). `WorkbenchViewsNav.js` badge = requests
-  where the viewer is accountable and permitted here (B6); its text becomes "N need you".
-- `J27RequestList.js`: "Needs a step" filter = same predicate; amber for the viewer's
-  own work, muted for others with their name (B7).
-- Permitted rules, from the server guards:
-  - `recommend`: lead PD only (`triage-recommendation-service.js:96`, `canRecommend`).
-  - Integrity disposition: needs the integrity-screener grant (the integrity routes call
-    `requireAppAccess(..., 'integrity-screener')`, e.g.
-    `pages/api/workbench/integrity-alerts.js:12`) [the review route's own guard to be
-    re-read in this slice].
-  - `write-rationale`: lead PD or superuser [ASSUMED from the ask model's
-    `assessment-service.js:24,97`; re-read in this slice].
-- Phase-list part A (list rework) lands here.
+| # | Change | Source |
+|---|---|---|
+| B14 | Precedence: an outcome (award, withdrawal, offramp, Not Scored, Recommended Do Not Invite, Not Invited) is closed as today; otherwise the six statuses are closed; any other Phase I value, or a request status the classifier cannot place, is "cannot tell" and stays in the open list | D87 (5) |
+| B15 | Not Scored or Recommended Do Not Invite with no drop reason stays listed and owes `record-drop-reason` (lead PD accountable, staff permitted). Incomplete and the other four never owe one | D87 (3); `assessment-service.js:38` |
 
-### Slice 5 — closed rows (Tier 1; visible)
+**All requests tab.** It shares the row renderer, so B1–B6 and B14–B15 apply to its
+Initial Assessment rows; its other rows keep today's lines.
 
-- `isClosedRow` narrows to the six statuses (B8); other values render "cannot tell"
-  with the raw label and stay in the open list.
-- `record-drop-reason` keeps a closed row listed under "Show closed" off (B9).
-- "Needs attention" filter: `assign-lead`, `screen-needed`, `record-drop-reason`, and
-  "cannot tell" rows.
+**Request page** (`J27StageStrip.js`): for a request in Initial Assessment, the strip
+shows the same headline and tags as the list. Its basis note, earlier-phase notes and
+blocker notes stay as today. The Overview panel, its Open Reports button and its saved
+work section are unchanged in PR 2.
 
-### Slice 6 — request page and Overview (Tier 1; visible on the request page)
+Tests: update the characterization test for Initial Assessment rows and the strip
+only; every other phase's rows, chips, counts and the Overview must not change.
 
-- `J27StageStrip.js` and `J27Overview.js` use the obligations and the same headline
-  (B10). `J27Overview`'s `nextAction` is retired. The page keeps its page-only facts
-  (staff summary staleness, integrity remediation) as extra tags, never "cannot tell"
-  (ask model 1.4).
+Before merge: a short note to PDs (what changed on the list and what the badge now
+counts), and the owner's go.
 
-### Slice 7 — integrity obligations (outline; Tier 1 display, Tier 2 if question 7 is yes)
+**Viewing it.** A Preview reading Production shows "cannot be recorded on this site"
+for recommend, because the rationale field is not ready there [ASSUMED from the
+Session 720 handoff; re-check in PR 2]. The full check is on Production after merge,
+between meetings.
 
-- `integrity-disposition` (flagged only, D87 (4)), `integrity-hold` (B11),
-  `screen-needed` (B12, lead PD accountable, grant holder permitted).
-- Before building: re-read the run and review endpoints in full (the ask model read
-  them only in part), and the integrity alert list's own rule
-  (`listJ27IntegrityAlerts`, `j27-integrity-jobs.js:347`), so both use one rule.
-- Question 7 decides whether a hold also blocks invitations on the server.
+## 5. Later, each with its own short plan
 
-### Slice 8 — Deliberations before the presentation (outline; Tier 1)
+| Area | Waits for | Notes from the review |
+|---|---|---|
+| Integrity obligations (disposition, hold, screen needed) | Ask model question 7; new question 2 (section 7) | Keep the integrity inbox's population (completed, flagged, automated, unreviewed, current lead, eligible); `screen-needed` covers Recommended Invite **and** Invited, and only a queued or running job suppresses it; test manual flagged, held automated, superseded and reassigned cases |
+| Overview and the rest of the request page | The integrity and later-phase contracts | Keep Open Reports and the saved-work section; add the page's integrity remediation facts, which the page merge does not carry today |
+| Deliberations before the presentation (D87 (6)) | Ask model 5.2 contracts (who schedules; PD questions, D68) | Remove the D65 branches at `j27CycleRows.js:45` and `:132-135` |
+| Peer Review | Ask model questions 8 and 9 | Rollup buckets; retire `completed < 3` and "Read the reviewer reports" |
+| Triage meeting cards | Owner choice | The ask model asks for obligations on the meeting cards; deferred, the meeting screen keeps its own checks |
+| Retiring `J27_TASKS`, `taskKeys`, `primaryTask`, the blocker display, `rowLine` | A replacement-or-retention table for every legacy key, blocker, filter and destination, including Final Assessment's `write-board-draft` and `start-group-review`, and a cross-phase "Rationale needed" | Not scheduled |
+| Phase-list part B | After PR 2 | May be covered by PR 2's rows |
 
-- Remove the D65 "no line until the presentation has ended" branches
-  (`j27CycleRows.js:45` in `earlierTaskKeys` and `:132-135` in `rowLine`); a Deliberations row names its open obligations with the
-  timing chip (D87 (6)).
-- Which obligations exist before the presentation needs the ask model 5.2 contracts
-  (who schedules, PD questions per D68). Until those exist, only obligations carried
-  from earlier phases (rationale, integrity) are named.
+## 6. What this plan does not do
 
-### Slice 9 — Peer Review, then retirement (outline; Tier 1)
-
-- Peer Review tags and actions from the rollup buckets (ask model 5.1); `completed < 3`
-  and "Read the reviewer reports" retired (B14). Needs questions 8 and 9.
-- Retire `J27_TASKS`, `taskKeys`, `primaryTask`, `OPTIONAL_TASKS`,
-  `earlierTaskKeys`, `rowLine` and the stage-blocker display once no consumer reads
-  them (grep gate in the PR). Phase-list part B lands here or is dropped if the new rows
-  already cover it.
-
-## 5. What this plan does not do
-
-- No server-side change to who may act, except question 7 if the owner says yes.
-- No change to the triage meeting screen (its close checks stay there).
-- No new Dataverse field or migration. Slice 2 adds reads only.
+- No change to who may act on the server, except ask model question 7 if the owner
+  says yes (integrity plan).
+- No change to the triage meeting screen.
+- No new Dataverse field or migration; reads only.
 - No "ask to read" (D83 (7)); when it ships, the recommendation table must tell a
-  reader's row from a previous lead's (ask model 2.5).
+  reader's row from a previous lead's.
 
-## 6. Owner questions
+## 7. Owner questions
 
-1. **Timing.** PDs are using the Initial Assessment list between triage meetings, and
-   the Final meeting is in January. May slices 3–5 ship during the season?
-   *Recommendation: yes, together, between two meetings, with a short note to PDs;
-   slices 1–2 ship any time because nothing on screen changes.*
-2. **Waiting wording.** The meetings are now named Triage, Semifinal and Final, so
-   "Waiting · triage meeting" reads like one of them. *Recommendation: "Waiting for the
-   next meeting".*
-3. **Ask model question 7** (slice 7): should an integrity hold block new reviewer
-   invitations on the server? Recommendation in the ask model: yes, beside D85.
-4. **Questions 8 and 9** (slice 9): when Peer Review follow-up becomes owed; who owns
-   the staff review summary.
-5. **Question 10** (not scheduled): a received / ready / on the agenda / closed
-   reconciliation line on the cycle page.
+Answered 2026-12-09: timing (PR 2 during the season, between meetings, with a note to
+PDs); waiting phrase ("Waiting for the next meeting").
 
-## 7. Review record
+Open:
+1. **Who counts "assign a lead PD"?** The CSO or a delegate assigns in AkoyaGO; the
+   Workbench has no assignment control and does not know who the assigner is.
+   *Recommendation: show "No lead PD" on the row and in "Needs attention", counted in
+   no one's badge.* Departs from ask model 1.3, which counted it for the assigner.
+2. **Does an integrity hold re-enter the integrity inbox?** Today a hold leaves the
+   inbox because a review exists. *Recommendation: no; it stays named on the row as
+   "Integrity on hold".* For the integrity plan.
+3. Ask model questions 7–10 stay with their later plans (section 5).
 
-None yet. Planned: `/contract-reconcile` Mode A on this draft, then one Codex review;
-dispositions recorded here.
+## 8. Review record
+
+**Codex, 2026-12-09, read-only, at `9241a46b3`** (revision 1). Verdict: needs rework
+before the first visible slice. Findings and disposition:
+
+| # | Finding | Disposition |
+|---|---|---|
+| 1 | Slice 3 needed the viewer (slice 4) and the page re-derivation (slice 6); the list drops a top-level `viewer`; the resolve service does not know the caller | Accepted: PR 1 builds viewer, snapshot and page re-derivation; section 1 corrected |
+| 2 | "Permitted" rules gave false positives against the real guards (close lease, field readiness, admission, status, impersonation, integrity access) | Accepted: capability table and negative tests (section 2) |
+| 3 | The integrity query misses queued jobs with no screening and ignores effective job state; changing `reviewed` would change today's display | Accepted: new request-id query, `latestDecision` beside `reviewed` |
+| 4 | The closed rule could reopen terminal requests or ask for an impossible drop reason | Accepted: B14 precedence, B15 limits, raw Phase I on the DTO, one listing predicate |
+| 5 | Adding the drop reason to the base select, or extending the integrity query, could break existing screens on failure | Accepted: separate batch reads; integration parity tests |
+| 6 | Badge could change early, go stale, or claim later phases | Accepted: badge, filter and rows switch together; other tabs unchanged; B12 freshness |
+| 7 | Band citation incomplete; failed reads could make up a band; history displays missing; meeting cards | Accepted: section 1 corrected, B2, band unknown on failure, cards deferred (section 5) |
+| 8 | Integrity inbox population differs | Accepted for the integrity plan; owner question 2 |
+| 9 | Visible changes missing from the register (parts A and C, filters, All requests, Overview's Reports button, strip notes) | Accepted: section 4 register by screen; Overview untouched in PR 2 |
+| 10 | Integrity keys shown before their slice; retirement without replacements | Accepted: integrity keeps today's tag in PR 2; retirement needs a replacement table (section 5) |
+| — | Simpler delivery: two PRs for Initial Assessment, later phases on today's contracts | Adopted as this revision's structure |
+
+The author spot-checked findings 1, 2 and 7 in source before accepting them
+(`useJ27CycleRows.js:39-46`, `resolve-request.js:49`, `assessment-service.js:37-38`,
+`triage-recommendation-service.js:186-190`, `[requestId].js:83`, and both integrity
+routes).
+
+Not yet done: `/contract-reconcile` Mode A on revision 2, and the owner's approval.
