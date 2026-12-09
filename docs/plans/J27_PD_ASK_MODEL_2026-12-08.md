@@ -3,7 +3,7 @@ title: J27 Workbench ask model (standing, obligations, viewer projection)
 domain: workbench
 kind: plan
 status: draft
-summary: "Draft product model, revision 3 after two rounds of adversarial review; not built and not approved. Each J27 Research request is described in three layers by one pure function used by the list and the request page: a standing read from the authoritative stores, a set of owned obligations that clear from live state, and a viewer projection. One headline per row, other open obligations named, badge counts what the viewer can act on. Initial Assessment in full; Peer Review as action contracts; later phases sketched. Owner answered questions 1-6 on 2026-12-09 (alignment log D87); questions 7-10 wait for the build."
+summary: "Draft product model, revision 3 after two rounds of adversarial review; not built; owner answered the main questions 2026-12-09 (D87). Each J27 Research request is described in three layers by one pure function used by the list and the request page: a standing read from the authoritative stores, a set of owned obligations that clear from live state, and a viewer projection. One headline per row, other open obligations named, badge counts what the viewer can act on. Initial Assessment in full; Peer Review as action contracts; later phases sketched. Owner answered questions 1-6 on 2026-12-09 (alignment log D87); questions 7-10 wait for the build."
 canonical: false
 cataloged: 2026-12-08
 last_verified: 2026-12-09

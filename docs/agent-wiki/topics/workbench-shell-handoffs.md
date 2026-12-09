@@ -96,7 +96,9 @@ under Operating Notes below.
   presentation, confirmed attendance, Board draft, review stage) in three
   batched reads for the rows the stage model describes, so a request reaches
   these tabs by the same rule for every viewer. Deliberations rows carry a
-  timing chip and no line until the presentation has ended; Final Assessment
+  timing chip and no line until the presentation has ended (built; owner reversed
+  this 2026-12-09 in alignment-log D87 (6), not yet built: name open work before the
+  presentation); Final Assessment
   rows carry Draft Writeup, Group review or Leadership review. Today's Staff
   deliberations and Final writeups panels are each tab's second section
   (`STAGE_SECTION` in `workbench-location.js`: `drafts`, `writeup-review`);
