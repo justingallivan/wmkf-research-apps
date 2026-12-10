@@ -67,5 +67,6 @@ test('a full request row carrying PD Notes sends none of them to the model or th
   expect(sent.length).toBeGreaterThan(0);
   expect(sent.join('\n')).toContain('A proposal title');
   expect(sent.join('\n')).not.toContain(SECRET);
+  expect(written.length).toBeGreaterThan(0);
   expect(written.join('\n')).not.toContain(SECRET);
 });

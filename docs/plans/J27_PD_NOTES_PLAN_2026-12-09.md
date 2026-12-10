@@ -226,8 +226,8 @@ One component used on the request page and on the meeting cards.
   cannot cause a false conflict.
 - `StaffTextEditor`, a Save button and a character count that warns near 100,000 and
   disables Save over it.
-- Says "Staff only. Never shown to the Chairs or Board."
-- GET 404 with nothing loaded hides the editor ("PD Notes are not available for this
+- Says "Staff only. Never shown to the Chairs or Board." (in the editor, so both the request page and the meeting cards show it).
+- GET 404 with no unsaved draft hides the editor (an unsaved draft stays, with the error, for copying) ("PD Notes are not available for this
   request" on a meeting card).
 - On `notes_changed`, it says someone else changed the notes and offers "Load their version".
   The draft stays until that reload's GET succeeds; then the draft is replaced and the
@@ -325,6 +325,10 @@ strategy, mode D), after the switch is on. PDs other than the owner do not use t
 5. **Production rehearsal on J27 test requests** (by choice; no server-side limit,
    decision 6):
    - save on a test request's Overview and Initial Assessment, then reload;
+   - save, then edit and save again without reloading: the second save must succeed. The
+     save reply's hash is computed from the notes sent, not re-read from Dataverse, so if
+     Dataverse stored the memo differently the second save would show a false "Someone else
+     changed" conflict, which no unit test can see (code review, section 11);
    - a second person (or a second browser session) saves first: the other save gets
      "Someone else changed the PD Notes" with its draft intact;
    - on the meeting screen with test requests shown, open a test card's caret, edit, change
@@ -516,7 +520,7 @@ Built to revision 5 with decision 6.
 - `lib/services/workbench/pd-notes-service.js`: `getPdNotes`, `savePdNotes`, `hashNotes`.
 - `pages/api/workbench/pd-notes.js`: GET and POST; `{ error, code }` for the three conflicts.
 - `shared/utils/usePdNotesStore.js`: the browser store. It owns every request, keeps
-  `{ open, loadedNotes, baseHash, draft, saving, seq }` per request, and reconciles departures.
+  `{ open, loadedNotes, baseHash, draft, saving, seq, gen }` per request, and reconciles departures. `seq` comes from one counter for the store's life; `gen` names the entry's life, so replies never land on a dismissed or replaced entry (code review, below).
   `PD_NOTES_MAX` lives here so the client bundle does not import the service.
 - `shared/components/workbench/PdNotesEditor.js`: the controlled editor and the request
   page's `PdNotesPanel` (default export).
@@ -572,7 +576,14 @@ changed:
    column-name pin stays. A search for single-argument `getById(...)` calls in `lib`, `pages`
    and `shared` found only the Executor's. The adapter's query methods (`queryRequests`,
    `queryAllRequests`, `findByIds`) take caller options; whether every caller passes a
-   `select` was not enumerated [ASSUMED: the Chairs and Board packet reads are projected].
+   `select` was then enumerated [VERIFIED via grep of every call to `findByRequestNumber`,
+   `findByIds`, `queryRequests`, `queryAllRequests` and `searchRequests` in `lib`, `pages` and
+   `shared`, each checked for a `select`]: all pass one except `searchRequests` in
+   `workbench/request-search-service.js`, which uses only the hit ids and then reads them with
+   a projected `findByIds`. The raw `akoya_requests` reads outside the adapter (`dynamics/email.js`,
+   `dynamics-explorer/tools/get-related.js`) all pass a `select`. The Dynamics Explorer's
+   staff-facing query tools can select any column a staff member asks for; that is a staff
+   surface, not a Chairs or Board output.
 6. **The decisive case on screen.** The rendered meeting test now runs Bob's change, a
    regroup, Alice's save with her original base, and the visible conflict with her text
    intact. Save orders on the request page: assessment first is
