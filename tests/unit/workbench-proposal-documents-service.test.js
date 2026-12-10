@@ -87,3 +87,14 @@ test('Board history failure still fails a successful listing', async () => {
   boardReferences.mockRejectedValue(new Error('history unavailable'));
   await expect(listWorkbenchProposalDocuments({ requestId: REQ })).rejects.toThrow('history unavailable');
 });
+
+test('Board and inventory reads overlap after scope resolves and both settle before an error is returned', async () => {
+  let finishListing;
+  listProposalDocuments.mockImplementation(() => new Promise((resolve, reject) => { finishListing = reject; }));
+  boardReferences.mockRejectedValue(new Error('Board failed first'));
+  const outcome = listWorkbenchProposalDocuments({ requestId: REQ });
+  await new Promise(resolve => setImmediate(resolve));
+  expect(boardReferences).toHaveBeenCalledWith(REQ);
+  finishListing(new Error('listing failed later'));
+  await expect(outcome).rejects.toThrow('listing failed later');
+});
