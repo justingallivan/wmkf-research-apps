@@ -2,8 +2,8 @@
 title: J27 request page — PD Notes
 domain: workbench
 kind: plan
-status: in-progress
-summary: "Plan, revision 5: one shared, staff-only PD Notes field per J27 request (new Memo wmkf_pdnotes, 100,000 characters, schema wave 44), edited with the staff HTML editor on the request page's Overview and Initial Assessment tabs and on the triage meeting cards (collapsed behind a caret) by any staff member with Workbench access. Saves compare the notes themselves (a server digest), not the whole request. No sandbox step: Production only, rehearsed on J27 test requests after the switch is on (owner, 2026-12-09). It is the first build of the cycle plan's staff notes (D1) and workbook column Y. Owner decisions 2026-12-09; revised after three Codex reviews (sections 7, 8 and 10). No owner questions open; merged to main 2026-12-09 (#736, 75ca5ea74); wave 44 applied to Production 2026-12-10 UTC (owner-run `--target=prod --execute`, attribute created; VERIFIED via command output); `WORKBENCH_PD_NOTES_READY=on` (Config) set in Vercel Production and redeployed 2026-12-10; Production rehearsal pending."
+status: complete
+summary: "Plan, revision 5: one shared, staff-only PD Notes field per J27 request (new Memo wmkf_pdnotes, 100,000 characters, schema wave 44), edited with the staff HTML editor on the request page's Overview and Initial Assessment tabs and on the triage meeting cards (collapsed behind a caret) by any staff member with Workbench access. Saves compare the notes themselves (a server digest), not the whole request. No sandbox step: Production only, rehearsed on J27 test requests after the switch is on (owner, 2026-12-09). It is the first build of the cycle plan's staff notes (D1) and workbook column Y. Owner decisions 2026-12-09; revised after three Codex reviews (sections 7, 8 and 10). No owner questions open; merged to main 2026-12-09 (#736, 75ca5ea74); wave 44 applied to Production 2026-12-10 UTC (owner-run `--target=prod --execute`, attribute created; VERIFIED via command output); `WORKBENCH_PD_NOTES_READY=on` (Config) set in Vercel Production and redeployed 2026-12-10; owner's Production test 2026-12-10: "working fine" (steps not itemized)."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -18,7 +18,7 @@ related:
 
 # J27 request page — PD Notes
 
-Revision 5: after three Codex reviews (sections 7, 8 and 10), with the sandbox step removed (owner, 2026-12-09, section 9). No owner questions open. Merged to `main` 2026-12-09 (#736, `75ca5ea74`), Vercel deploy succeeded; wave 44 applied to Production 2026-12-10 UTC (owner-run `--target=prod --execute`, attribute created; VERIFIED via command output); `WORKBENCH_PD_NOTES_READY=on` (Config) set in Vercel Production and redeployed 2026-12-10; Production rehearsal pending (section 11).
+Revision 5: after three Codex reviews (sections 7, 8 and 10), with the sandbox step removed (owner, 2026-12-09, section 9). No owner questions open. Merged to `main` 2026-12-09 (#736, `75ca5ea74`), Vercel deploy succeeded; wave 44 applied to Production 2026-12-10 UTC (owner-run `--target=prod --execute`, attribute created; VERIFIED via command output); `WORKBENCH_PD_NOTES_READY=on` (Config) set in Vercel Production and redeployed 2026-12-10; owner's Production test 2026-12-10: "working fine" (steps not itemized) (section 11).
 
 ## Owner ask and decisions (2026-12-09)
 
@@ -595,3 +595,15 @@ changed:
    non-driver test now saves.
 8. **Nits.** A count shows from 90% of the limit; the staff-only line is in the editor, so the
    meeting cards show it; the service catalog has a `workbench/pd-notes-service.js` entry.
+
+### Release (2026-12-09 to 2026-12-10)
+
+- Merged to `main` 2026-12-09 as #736 (`75ca5ea74`); Vercel deploy succeeded.
+- Wave 44 applied to Production 2026-12-10 UTC by the owner (dry run, then `--execute`;
+  `✓ created attr akoya_request.wmkf_PdNotes`, POST 2xx). The sandbox was not applied
+  (decision on the sandbox step, section 9).
+- `WORKBENCH_PD_NOTES_READY=on` set in Vercel Production by Claude with the CLI, stored as
+  Config (readable; the first add defaulted to a hidden secret and was replaced), then
+  Production redeployed.
+- The owner tested on Production and reports it "working fine" (2026-12-10). Which rehearsal
+  steps were run was not itemized; whether test notes were cleared afterwards was not reported.

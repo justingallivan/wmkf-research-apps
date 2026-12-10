@@ -1,84 +1,61 @@
-# Session 722 Prompt — J27 after the Initial Assessment switch: Production check, then the owner's next changes
+# Session 723 Prompt — J27: PD Notes live; pick the owner's next change
 
-## Session 721 summary (Claude, 2026-12-09)
-
-The owner had Claude build and merge ask model PR 1 and PR 2, then four Initial Assessment
-changes they asked for. No PD but the owner uses the app yet (D89), so each shipped when built.
+## Session 722 summary (Claude, 2026-12-09 to 12-10)
 
 ### What Was Completed
 
-1. **Ask model PR 1 (#728):** invisible foundation. A Codex review was run first. The Tier 2
-   Preview check passed, as did the post-merge Production check (no visible change).
-2. **Ask model PR 2 (#729):** the Initial Assessment list, badge, filters, closed rows and the
-   request page strip run on the ask model. Layout B8 and part A are included. A Codex review
-   found 1 blocker and 6 should-fix items; all were fixed except the Integrity tab not refreshing
-   the strip, which predates PR 2 (build plan section 10). The note to PDs is dropped (D89).
-3. **Chip colour (#730, D90):** green moving on, rose out or done, yellow needs work or
-   undecided, grey otherwise, on every J27 tab. The row drops "Recommend Save or Triage" under a
-   yellow chip. Phase-list plan section 9.
-4. **Group by discipline (#731, #733, D91):** branch sections with group subheadings from the
-   primary keyword (`_wmkf_programareaserved_value`). It's on every J27 list tab, off by
-   default, and remembered in the browser. The dashboard reads the Keywords table once per list.
-5. **First visit opens Overview (#732):** an unopened request's list link says `tab=overview`.
-   The page remembers a request once its context loads. The plan had a Codex review (approve
-   with changes, all taken). Plan:
-   `docs/plans/J27_REQUEST_FIRST_VISIT_OVERVIEW_PLAN_2026-12-09.md`.
-6. **Personnel underline investigation** (after the first handoff):
-   - New owner-run probe `scripts/probe-personnel-underline.cjs` (`9727be725`, dates added in
-     `6069c8717`). It prints request numbers and counts only.
-   - Result: 2 of 499 underlined Personnel paragraphs mark only surnames, 1003594 and
-     1003926. The model's `intake.personnel` v7 output already had it; no staff edit caused it.
-   - 1003594 was submitted 2026-12-03, not 12/7, and intake ran that afternoon on current
-     prompts.
-   - The intake flow doc's prompt versions were updated (`82f40acb2`). The finding and the
-     proposed prompt wording are in `docs/plans/STAFF_NARRATIVE_HTML_PLAN_2026-12-03.md`
-     (last section).
-7. **Docs:** #729–#733 are marked merged across the plans, the catalog, the Atlas and the
-   cycle-page rules memory. A milestone entry is in `DEVELOPMENT_LOG.md`.
+1. **Production check of #729–#733 (owner):** Initial Assessment looks good, Group by
+   discipline works, and the first visit opens Overview. The other tabs had no requests to
+   check. Recorded in `8683c8653`.
+2. **Dependabot:** #152 (unzipper) fixed by moving exceljs's unzipper to 0.12.5 (#734,
+   `dddfb8553`); the alert is closed. #151 (glob) stays parked (owner, again this session).
+3. **PD Notes, planned, built and live (D92):**
+   - One shared, staff-only note per J27 request, `wmkf_pdnotes` (Memo, 100,000 characters),
+     workbook column Y and the cycle plan's D1 staff notes. No entry history; never shown to
+     the Chairs or Board.
+   - Editable on the request page's Overview and Initial Assessment tabs and, closed behind a
+     caret, on each triage meeting card. Any Workbench staff member may save, as themselves.
+   - A save compares the stored notes' SHA-256 hash with the version the editor loaded, then
+     PATCHes with a fresh ETag (one retry on 412). A browser store keeps drafts across card
+     remounts, and drafts of requests that leave the meeting go to an "Unsaved PD Notes" panel.
+   - Plan: five revisions, three Codex reviews, and an owner exception with no rehearsal
+     allowlist. Code: one Codex review (request changes; all 8 findings fixed).
+   - Merged as #736 (`75ca5ea74`). The owner applied wave 44 to Production only on
+     2026-12-10 UTC. Claude set `WORKBENCH_PD_NOTES_READY=on` (Config) with the Vercel CLI and
+     redeployed Production. The owner tested and reports it working fine.
+4. **Docs:** route matrix, service catalog, canonical counts, Atlas, alignment log D92, the
+   cycle plan, the workbook field map, and a `DEVELOPMENT_LOG.md` milestone entry.
 
 ### Commits
-- Merges: `180ccb1fe` (#728), `019d1cfef` (#729), `2e3d4a683` (#730), `cdc8c4cce` (#731),
-  `5eab88eb8` (#732), `4a4bfd82f` (#733)
-- `23c098cb4`: PR #728 Production check recorded
-- `9727be725`, `6069c8717`: Personnel underline probe; `82f40acb2`: intake flow doc prompt versions
-- This commit: the Personnel follow-up docs and handoff update
-- `770474b60`: the Session 722 prompt, the merge reconciliation, the milestone entry and the
-  claim-evidence pilot row
+- `8683c8653`: Production check of #729–#733 recorded
+- `e0f774166`, merge `dddfb8553` (#734): unzipper override
+- Plan: `f3c99ebc8`, `611c084da`, `67760444d`, `76a4123ab`, `271ae42ed`, `0962e7470`
+- Build: `9a182ae8b`, `7ce93a84a`, `047e3909c`; merge `75ca5ea74` (#736)
+- `61ac3eee5`, `7e8e440bb`: merge and live state recorded
+- This commit: the owner's test result, the plan's release section, the milestone entry and
+  this handoff
 
 ## Next Items
 
 ### Verified Open
 
-1. **Post-merge Production check of #729–#733 (owner).** Not yet done; the owner said they'd
-   check after deploy. Look at:
-   - Initial Assessment: chip colours, no repeated recommend line, "N need you", "Needs a step"
-     and "Needs attention";
-   - "Group by discipline" on a phase tab and on All requests: real branch and group names, and
-     "No discipline keyword";
-   - first visit lands on Overview, and the second on the phase;
-   - the other tabs' chips.
-
-   Rollback: `wmkfresearchapps-m2rtjdy09`, the Production deployment from before #729. Record the
-   result in build plan section 10 and the first-visit plan section 8.
-2. **The owner's further Initial Assessment changes.** They had a list; three are done (grouping,
-   All requests grouping, first visit). Ask for the next one.
-3. **Ask model next areas** (build plan section 5, each with its own short plan):
-   - Peer Review: waits on ask model questions 8 and 9;
-   - integrity obligations: question 7 and new question 2;
-   - Deliberations before the presentation;
-   - Overview;
-   - the meeting cards.
-4. **Small, no decision needed:**
-   - phase-list part B leftovers: the amber left edge, the selected-chip fill, rounded-md tags;
-   - the Integrity tab refreshing the request page strip after a decision (Codex PR 2 finding,
-     not fixed).
-5. **Personnel surname-only underlines** (owner and Connor):
-   - correct 1003594 and 1003926 by hand with Edit;
-   - decide whether to publish the proposed `intake.personnel` wording (plan above, last
-     section), after testing it on a test request;
-   - recheck the other intake prompt versions in Admin; the intake flow doc lists the versions
-     that ran on 2026-12-03, and only Personnel v7 is confirmed current.
-6. Triage meeting rehearsal remainder: viewer mode, two windows at once, and re-running a close.
+1. **The owner's next Initial Assessment change.** Their list had grouping, All requests
+   grouping, first visit and PD Notes; ask what is next.
+2. **PD Notes leftovers (small):** confirm with the owner that test notes were cleared after
+   their test (not reported). The plan's rehearsal list is in section 2, step 5.
+3. **Ask model next areas** (`docs/plans/J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md` section 5,
+   each with its own short plan): Peer Review (waits on questions 8 and 9), integrity
+   obligations (question 7 and new question 2), Deliberations before the presentation,
+   Overview, and the meeting cards.
+4. **Small, no decision needed:** phase-list part B leftovers (the amber left edge, the
+   selected-chip fill, rounded-md tags); the Integrity tab refreshing the request page strip
+   after a decision (Codex PR 2 finding).
+5. **Personnel surname-only underlines** (owner and Connor): correct 1003594 and 1003926 by
+   hand; decide on the proposed `intake.personnel` wording
+   (`docs/plans/STAFF_NARRATIVE_HTML_PLAN_2026-12-03.md`, last section); recheck the other
+   intake prompt versions in Admin.
+6. Triage meeting rehearsal remainder: viewer mode, two windows at once, re-running a close.
+   With PD Notes on, avoid saving notes on a request while its close runs (plan section 5).
 
 ### Owner Decision Needed
 
@@ -89,18 +66,19 @@ changes they asked for. No PD but the owner uses the app yet (D89), so each ship
 ### Verify Before Acting
 
 1. Whether triage reason 682090008 "Solid not spectacular" exists as a live Dynamics option is
-   unchecked. The code (#725) offers it only once the option exists. The Atlas tag was corrected
-   this session.
+   unchecked; the code (#725) offers it only once it exists.
 2. Worktree and merged-branch cleanup: run the preservation preflight first
-   (`docs/PARALLEL_AGENT_WORKTREE_RUNBOOK.md`). Today's merged branches are
+   (`docs/PARALLEL_AGENT_WORKTREE_RUNBOOK.md`). Merged branches include
    `claude/j27-ask-model-pr1`, `-pr2`, `j27-chip-colour`, `j27-group-by-discipline`,
-   `j27-group-all-requests` and `j27-first-visit-overview`. Keep `outputs/j27-staff-release`.
+   `j27-group-all-requests`, `j27-first-visit-overview`, `dependabot-unzipper` and
+   `j27-pd-notes`. Keep `outputs/j27-staff-release`.
 3. Carried from Session 718 (not rechecked): the Chairs dropdown save is sandbox-only
    (`scoring-service.js:74-76`).
 
 ### Parked
 
-1. Dependabot #151 (glob): owner, 2026-12-06, leave open.
+1. Dependabot #151 (glob): owner, 2026-12-06 and again 2026-12-09. No patched glob 7.x or
+   10.x; not reachable from app input.
 
 ### Blocked
 
@@ -108,11 +86,12 @@ changes they asked for. No PD but the owner uses the app yet (D89), so each ship
 
 ### Do Not Reopen Without New Decision
 
-1. The note to PDs about the ask model is dropped (owner, D89).
-2. Chip colours (D90), discipline grouping (D91), and first visit opening Overview with any
-   successful open counting (owner, 2026-12-09).
-3. Retrying a skipped integrity screen at the Final close (owner, 2026-12-07).
-4. "Assign a lead PD" counts in no badge; an integrity hold stays out of the inbox (D88).
+1. PD Notes scope (D92): one field, no history, staff only; Overview and Initial Assessment
+   plus meeting cards, not later phases; no sandbox step; no rehearsal allowlist.
+2. The note to PDs about the ask model is dropped (D89).
+3. Chip colours (D90), discipline grouping (D91), first visit opening Overview.
+4. Retrying a skipped integrity screen at the Final close (owner, 2026-12-07).
+5. "Assign a lead PD" counts in no badge; an integrity hold stays out of the inbox (D88).
 
 ## Gotchas
 
@@ -124,8 +103,8 @@ changes they asked for. No PD but the owner uses the app yet (D89), so each ship
 - **Run every `npm run` step in `.github/workflows/test.yml` before opening a PR.**
 - In a worktree, `node_modules` is a symlink. A chained `rm node_modules && …` can stop a commit
   silently (Session 720, #725); check `git log` after committing.
-- The Codex plugin on this machine is **1.0.4**:
-  `node ~/.claude/plugins/cache/openai-codex/codex/1.0.4/scripts/codex-companion.mjs task --fresh --effort high "<brief>"`
+- The Codex plugin on this machine is **1.0.6** (was 1.0.4):
+  `node ~/.claude/plugins/cache/openai-codex/codex/1.0.6/scripts/codex-companion.mjs task --fresh --effort high "<brief>"`
   runs a read-only review. Codex cannot commit.
 - A plan doc that names a source file must have read it this session; a hook blocks the write
   otherwise.
@@ -134,8 +113,9 @@ changes they asked for. No PD but the owner uses the app yet (D89), so each ship
   (`dashboard-service.js:414-437`).
 - A Preview reading Production shows `recommend` as "cannot be recorded on this site": `rationaleFieldReady()` is false there, so amber and counted rows can only be seen on Production.
 - Stacked PRs: keep the base branch when merging the lower PR, then `gh pr edit <n> --base main`.
-- Interlock env for owner-run Production scripts: `DATAVERSE_ALLOW_PROD_READS=yes`. Writes also
-  need `DATAVERSE_PROD_WRITE_ACK="<purpose> <UTC date>"`.
+- Interlock env for owner-run Production scripts: `DATAVERSE_TARGET_INTERLOCK=on DATAVERSE_ALLOW_PROD_READS=yes`, inline on the
+  command. Writes also need `DATAVERSE_PROD_WRITE_ACK="<purpose> <UTC date>"`; the UTC date rolls
+  over in the Pacific afternoon (`date -u +%F`).
 - Any `npm install` drops workflow's nested chokidar 5 / readdirp 5 from the lockfile (memory
   `project-ci-npm10-lockfile-parity`).
 - The git stash list is shared with other agents; use a temporary commit.
@@ -143,7 +123,14 @@ changes they asked for. No PD but the owner uses the app yet (D89), so each ship
 
 - **Codex reviews:** run the companion script from Bash with `dangerouslyDisableSandbox`. The
   repo's review guard blocks starting Codex as a `codex:codex-rescue` agent for a review.
-- **Don't poll deploys.** The owner says when Vercel has deployed.
+- **Don't poll deploys** unless the owner asks for a step that needs the deploy (Session 722
+  waited on the merge deploy before the env switch).
+- **`vercel env add` defaults Production variables to a hidden secret.** For a readiness switch
+  pass `--no-sensitive` (`--value on --no-sensitive --force --yes`) so its value stays readable,
+  like `WORKBENCH_OFFRAMP_READY`. Check a value without `vercel env pull` writing every secret
+  to disk.
+- **The local full `test:ci` run exceeds 10 minutes** and unrelated suites time out under load,
+  differently each run; run it in the background and rely on CI's Jest for the clean result.
 - `gh pr merge --match-head-commit` needs the full SHA: `$(git rev-parse origin/<branch>)`.
 - Browser-remembered choices on the J27 lists: `wmkf.showTestRequests`, `wmkf.groupByDiscipline`,
   `wmkf.openedRequests` (localStorage). Tests that render the list should clear localStorage.
@@ -152,9 +139,10 @@ changes they asked for. No PD but the owner uses the app yet (D89), so each ship
 
 | Stream | Owning reference | Resume boundary |
 |---|---|---|
-| J27 PD ask model (Claude) | `docs/plans/J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md` | PR 1 and PR 2 merged; Production check of PR 2 pending; next areas in section 5 |
+| J27 PD ask model (Claude) | `docs/plans/J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md` | PR 1 and PR 2 merged and checked on Production (Initial Assessment only); next areas in section 5 |
 | Workbench phase-list UI (Claude) | `docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md` | D, A, C's PI/PD line, chip colour merged; rest of B and C open |
-| J27 list grouping and first visit (Claude) | D91; `docs/plans/J27_REQUEST_FIRST_VISIT_OVERVIEW_PLAN_2026-12-09.md` | Merged (#731–#733); Production check pending |
+| J27 list grouping and first visit (Claude) | D91; `docs/plans/J27_REQUEST_FIRST_VISIT_OVERVIEW_PLAN_2026-12-09.md` | Merged (#731–#733); grouping and first visit checked on Production |
+| J27 PD Notes (Claude) | `docs/plans/J27_PD_NOTES_PLAN_2026-12-09.md`; D92 | Live in Production (#736, wave 44, switch on); owner test passed |
 | J27 triage (D83) | `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md` | Live; viewer mode, two windows and re-run untested |
 | Test Request Factory J27 clones (Claude) | `docs/TEST_REQUEST_FACTORY_FORM_RUNBOOK.md` | Live |
 | Advisor emails (Claude) | `docs/plans/J27_ADVISOR_EMAILS_PLAN_2026-12-03.md` | Live |
@@ -162,11 +150,11 @@ changes they asked for. No PD but the owner uses the app yet (D89), so each ship
 | Find contact ownership / J27 pilot (Codex) | branch `codex/pre-j27-find-pdf-readiness`; PR #688 open | Owner decision |
 | J27 self-service contact (Codex) | worktree `outputs/j27-staff-release` | Check with Codex first |
 
-Previous handoff: `git show 26c841bd8:SESSION_PROMPT.md` (with the D89 edit in `e18f0c5d2`).
+Previous handoff: `git show 7e8e440bb:SESSION_PROMPT.md`.
 
 ## Testing
 
 ```bash
+npx jest tests/unit/workbench-pd-notes tests/unit/workbench-triage-meeting-pd-notes.test.js tests/unit/workbench-request-page-pd-notes.test.js tests/unit/execute-prompt-pd-notes-staff-only.test.js
 npx jest tests/unit/j27-ask-view.test.js tests/unit/j27-ask-list.test.js tests/unit/j27-ask-model-parity.test.js
-npx jest tests/unit/workbench-shell-j27-layout.test.js tests/unit/workbench-request-page-context.test.js tests/unit/j27-opened-requests.test.js tests/unit/j27-discipline-dashboard.test.js
 ```

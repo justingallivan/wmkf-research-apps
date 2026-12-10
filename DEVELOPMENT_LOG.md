@@ -10,6 +10,19 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — J27 PD Notes live in Production (Session 722)
+
+**Milestone:** Staff have one shared, staff-only PD Notes field per J27 request (`wmkf_pdnotes`, D92), the workbook's column Y.
+**Sessions:** Claude and Justin, December 9–10, 2026 (three Codex plan reviews, one Codex code review).
+**Ship state:**
+
+- Editable on the request page's Overview and Initial Assessment tabs and, behind a caret, on each triage meeting card; any Workbench staff member may save, as themselves.
+- A save checks the stored notes' hash against the version the editor loaded, so other writes to the request never block it and two editors never overwrite each other silently.
+- Merged as #736 (`75ca5ea74`); wave 44 applied to Production only; `WORKBENCH_PD_NOTES_READY=on`; the owner's Production test passed.
+
+**Why it matters:** PDs keep their working notes in Dataverse beside the request instead of in the workbook, never shown to the Chairs or Board.
+**Pointers:** [PD Notes plan](docs/plans/J27_PD_NOTES_PLAN_2026-12-09.md) sections 11 and Release; alignment log D92.
+
 ## December 2026 — J27 Initial Assessment list runs on the PD ask model (Session 721)
 
 **Milestone:** The J27 Initial Assessment list, its badge and the request page strip now show each viewer what they owe, rather than one "Next:" line per request.
@@ -20,7 +33,7 @@ The chronological archive after the `Legacy chronological session log` divider c
 - Chips are coloured by where a request is heading, on every phase tab (D90, #730).
 - Group by discipline, using the primary keyword's branch and group, on every J27 list tab (D91, #731, #733).
 - A request's first open from a list lands on Overview; later opens land on its phase (#732).
-- The post-merge Production check of #729–#733 is not yet done (owner).
+- The owner's post-merge Production check of #729–#733 passed on 2026-12-09 (Session 722; tabs other than Initial Assessment had no requests to check).
 
 **Why it matters:** PDs start in the app with a list that says what each of them must do, sized to their own work.
 **Pointers:** [Ask model build plan](docs/plans/J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md) sections 9–10, [first-visit plan](docs/plans/J27_REQUEST_FIRST_VISIT_OVERVIEW_PLAN_2026-12-09.md), alignment log D89–D91; merges `180ccb1fe`, `019d1cfef`, `2e3d4a683`, `cdc8c4cce`, `5eab88eb8`, `4a4bfd82f`.
