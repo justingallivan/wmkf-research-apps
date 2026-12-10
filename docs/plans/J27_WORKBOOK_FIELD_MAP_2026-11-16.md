@@ -66,7 +66,7 @@ Unless noted, fields are on the Request (`akoya_request`).
 | V | Flags (PD final) | see decision 2 | ⚠️ |
 | W | Triage reason | `wmkf_declinereason` (Decline Reason), with `wmkf_denialnotes` (Invite/Decline Notes) for Other text | ✅ Existing fields verified by owner-run probes, 2026-11-19; owner confirmed all eight options provisioned |
 | X | Field Analysis (one-page document) | `wmkf_ai_fieldprimer` *(likely)* | ✅ |
-| Y | PD notes, added to over time | `wmkf_pdnotes` (PD Notes, wave 44, D92; one overwritten field, no entry history per D1); built on a branch, not applied | ⚠️ Planned |
+| Y | PD notes, added to over time | `wmkf_pdnotes` (PD Notes, wave 44, D92; one overwritten field, no entry history per D1); merged to `main` 2026-12-09 (#736), switched off, wave 44 not applied | ⚠️ Planned |
 | Z | Rationale (Field Analysis), kept as a version | none | ❌ See decision 1 |
 | AA | Background & Impact (225–275 words) | Writeup sections on the Request Document record *(likely)* | ✅ |
 | AB | Methodology, body (225–275 words) | Writeup sections on the Request Document record *(likely)* | ✅ |
