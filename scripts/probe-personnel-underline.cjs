@@ -16,7 +16,9 @@
  *   DATAVERSE_ALLOW_PROD_READS=yes node scripts/probe-personnel-underline.cjs <request number>
  *     Also reads that request's intake.personnel runs (wmkf_ai_run) and
  *     says whether the model's own output already had the split, and
- *     whether the stored paragraph still equals that output.
+ *     whether the stored paragraph still equals that output. Also prints
+ *     the request's created and submit dates and every run's time, prompt
+ *     name and version (no text).
  */
 const path = require('node:path');
 
@@ -121,12 +123,17 @@ async function main() {
     console.log(`\nRequest ${requestNumber}: no Personnel paragraph stored (or not found).`);
     return;
   }
+  const dates = await get(`/akoya_requests(${rec.akoya_requestid})?$select=createdon,akoya_submitdate,akoya_submitdatetime`);
+  console.log(`\nRequest ${requestNumber} dates: created ${dates.createdon}; submit date ${dates.akoya_submitdate ?? '(empty)'}; submit date-time ${dates.akoya_submitdatetime ?? '(empty)'}`);
   const stored = rec.wmkf_ai_teaminfo;
   console.log(`\nRequest ${requestNumber} stored paragraph: ${JSON.stringify(classifyUnderlines(stored))}`);
   const runFilter = encodeURIComponent(`_wmkf_ai_request_value eq ${rec.akoya_requestid}`);
   const runs = (await get(`/wmkf_ai_runs?$select=createdon,wmkf_ai_status,wmkf_ai_promptversion,wmkf_ai_rawoutput,_wmkf_ai_prompt_value&$filter=${runFilter}&$orderby=createdon asc`)).value;
   const personnelRuns = runs.filter((r) => /personnel/i.test(String(r[`_wmkf_ai_prompt_value${FORMATTED}`] || '')));
   console.log(`Run-log rows for this request: ${runs.length}; personnel runs: ${personnelRuns.length}`);
+  for (const run of runs) {
+    console.log(`  run ${run.createdon}  ${run[`_wmkf_ai_prompt_value${FORMATTED}`] || '(no prompt)'}  v${run.wmkf_ai_promptversion ?? '?'}`);
+  }
   for (const run of personnelRuns) {
     const strings = outputStrings(run.wmkf_ai_rawoutput);
     const counts = strings.reduce((acc, s) => addCounts(acc, classifyUnderlines(s)), { full: 0, split: 0, single: 0 });
