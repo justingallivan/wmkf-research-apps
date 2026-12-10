@@ -10,6 +10,22 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — Workbench Proposal reader overlaps document reads in Production (Session 723)
+
+**Milestone** — Shipped the smaller server change so staff can get the Proposal link sooner when a request spans multiple SharePoint libraries.
+
+**Sessions** — Codex and Justin, December 9–10, 2026.
+
+**Ship state**
+
+- Workbench reads up to two libraries concurrently per request, preserves document order, and checks current membership when staff open the PDF.
+- In 30 signed-in sandbox pairs on five real PDFs, median paired waits fell by 1.01 s for the link and 0.28 s for the first PDF byte. Only two of five PDF baselines met the stability rule. The production speedup and PDF non-regression remain unproven.
+- All five signed-in production checks opened the expected PDF. Claude Fable found no release blocker in its post-deployment review. Justin accepted the timing uncertainty and chose to keep the change live.
+
+**Why it matters** — Staff can use the same Overview link and View action while the server reads independent libraries concurrently. The larger refactor remains parked.
+
+**Pointers** — [Production PR #737](https://github.com/justingallivan/wmkf-research-apps/pull/737), [PR test run](https://github.com/justingallivan/wmkf-research-apps/actions/runs/48631510817), [original staged plan](https://github.com/justingallivan/wmkf-research-apps/blob/caf96b592249b15e4851239261ef334698add415/docs/plans/WORKBENCH_REQUEST_READ_PERFORMANCE_2026-12-09.md).
+
 ## December 2026 — J27 PD Notes live in Production (Session 722)
 
 **Milestone:** Staff have one shared, staff-only PD Notes field per J27 request (`wmkf_pdnotes`, D92), the workbook's column Y.
