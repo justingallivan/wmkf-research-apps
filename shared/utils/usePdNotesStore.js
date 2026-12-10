@@ -27,28 +27,40 @@ const blank = (requestId) => ({
   baseHash: null,
   draft: '',
   saving: false,
-  // Bumped by every draft change and every request start; a GET reply applies only if unchanged.
+  // Set from one counter for the store's life by every draft change and every request
+  // start, so it is never reused, even by a replacement entry; a GET reply applies only if unchanged.
   seq: 0,
   resetKey: 0,
   conflict: false,
   error: '',
   notice: '',
   departed: false,
+  // Which life of the entry this is: a dismissed or evicted entry and its replacement never share one.
+  gen: 0,
 });
+
+const HASH = /^[0-9a-f]{64}$/;
 
 /** An unsaved draft: loaded, and different from what was loaded or saved. */
 export const isDirty = (entry) => Boolean(entry && entry.status === 'ready' && entry.draft !== entry.loadedNotes);
 
 export function usePdNotesStore({ fetchImpl } = {}) {
   const ref = useRef({});
+  const counter = useRef(0);
   const [version, setVersion] = useState(0);
+  const next = () => { counter.current += 1; return counter.current; };
 
   const get = (requestId) => ref.current[requestId] || blank(requestId);
   const update = useCallback((requestId, change) => {
-    const previous = ref.current[requestId] || blank(requestId);
+    const previous = ref.current[requestId] || { ...blank(requestId), gen: next() };
     ref.current = { ...ref.current, [requestId]: { ...previous, ...change(previous) } };
     setVersion((v) => v + 1);
   }, []);
+  /** Apply a reply only to the entry's same life: never to a dismissed or replaced entry. */
+  const updateLive = useCallback((requestId, gen, change) => {
+    if (ref.current[requestId]?.gen !== gen) return;
+    update(requestId, change);
+  }, [update]);
 
   /**
    * Read the saved notes. Skipped over an unsaved draft or a save in flight,
@@ -58,19 +70,20 @@ export function usePdNotesStore({ fetchImpl } = {}) {
   const load = useCallback(async (requestId, { replace = false } = {}) => {
     const entry = get(requestId);
     if (entry.saving || (!replace && isDirty(entry))) return;
-    const seq = entry.seq + 1;
+    const seq = next();
     update(requestId, (e) => ({ seq, status: e.status === 'ready' ? 'ready' : 'loading', error: '' }));
     try {
       const data = await requestJson(`${PD_NOTES_ENDPOINT}?requestId=${encodeURIComponent(requestId)}`, { fetchImpl });
       if (get(requestId).seq !== seq) return;
-      if (typeof data?.notes !== 'string' || typeof data?.notesHash !== 'string') throw new Error('PD Notes could not be loaded.');
+      if (typeof data?.notes !== 'string' || !HASH.test(data?.notesHash ?? '')) throw new Error('PD Notes could not be loaded.');
       update(requestId, (e) => ({
         status: 'ready', loadedNotes: data.notes, baseHash: data.notesHash, draft: data.notes,
         conflict: false, error: '', notice: '', resetKey: e.resetKey + 1,
       }));
     } catch (failure) {
       if (get(requestId).seq !== seq) return;
-      update(requestId, (e) => (failure?.status === 404 && e.status !== 'ready'
+      // A refusal hides the notes unless there is an unsaved draft, which stays for copying.
+      update(requestId, (e) => (failure?.status === 404 && !isDirty(e)
         ? { status: 'unavailable', error: '' }
         : { status: e.status === 'ready' ? 'ready' : 'error', error: failure?.message || 'PD Notes could not be loaded.' }));
     }
@@ -79,7 +92,7 @@ export function usePdNotesStore({ fetchImpl } = {}) {
   }, [update]);
 
   const setDraft = useCallback((requestId, html) => {
-    update(requestId, (e) => ({ draft: html, seq: e.seq + 1, notice: '' }));
+    update(requestId, () => ({ draft: html, seq: next(), notice: '' }));
   }, [update]);
 
   const save = useCallback(async (requestId) => {
@@ -87,26 +100,35 @@ export function usePdNotesStore({ fetchImpl } = {}) {
     if (entry.saving || entry.status !== 'ready' || entry.conflict || !isDirty(entry)
       || entry.draft.length > PD_NOTES_MAX) return;
     const notes = entry.draft;
-    update(requestId, (e) => ({ saving: true, seq: e.seq + 1, error: '', notice: '' }));
+    const { gen } = entry;
+    update(requestId, () => ({ saving: true, seq: next(), error: '', notice: '' }));
     try {
       const saved = await requestJson(PD_NOTES_ENDPOINT, {
         method: 'POST', fetchImpl,
         body: { requestId, notes, format: STAFF_HTML_FORMAT, baseHash: entry.baseHash },
       });
-      // A reply without the saved value and its hash cannot become the new base.
-      if (typeof saved?.notes !== 'string' || typeof saved?.notesHash !== 'string') throw new Error('Reload the page to confirm the PD Notes were saved.');
-      update(requestId, () => ({ loadedNotes: saved.notes, baseHash: saved.notesHash, notice: 'PD Notes saved.' }));
+      // Only a reply that echoes what was sent, with a well-formed hash, becomes the new base.
+      if (saved?.notes !== notes || !HASH.test(saved?.notesHash ?? '')) throw new Error('Reload the page to confirm the PD Notes were saved.');
+      if (ref.current[requestId]?.gen === gen && ref.current[requestId].departed) {
+        // Saved after its request left the meeting: nothing is left to copy.
+        const { [requestId]: _saved, ...rest } = ref.current;
+        ref.current = rest;
+        setVersion((v) => v + 1);
+        return;
+      }
+      updateLive(requestId, gen, () => ({ loadedNotes: saved.notes, baseHash: saved.notesHash, notice: 'PD Notes saved.' }));
     } catch (failure) {
       const code = failure?.payload?.code;
-      update(requestId, () => ({
+      updateLive(requestId, gen, () => ({
         conflict: code === 'notes_changed',
-        error: failure?.message || 'PD Notes could not be saved.',
+        // The conflict box explains a conflict, so the error line stays free for a failed reload.
+        error: code === 'notes_changed' ? '' : (failure?.message || 'PD Notes could not be saved.'),
       }));
     } finally {
-      update(requestId, () => ({ saving: false }));
+      updateLive(requestId, gen, () => ({ saving: false }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [update]);
+  }, [update, updateLive]);
 
   /** Open a card's notes; a clean entry is read again, an unsaved draft is kept as it is. */
   const open = useCallback((requestId, requestNumber = '') => {

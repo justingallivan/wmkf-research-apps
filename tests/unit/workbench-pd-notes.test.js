@@ -196,6 +196,17 @@ describe('save', () => {
     expect(updateById).toHaveBeenCalledWith(requestId, { wmkf_pdnotes: mine }, writeOptions('W/"99"'));
   });
 
+  // Both save orders on the request page. Assessment first: the request's ETag moved
+  // (W/"10" -> W/"11") but the notes did not, so the notes save goes through; the editor
+  // never sends an ETag. Notes first: the assessment save is refused and keeps its drafts
+  // (tests/unit/workbench-assessment-form.test.js, "keeps drafts on conflict").
+  test('an assessment saved after the notes were opened does not block the notes save', async () => {
+    getById.mockResolvedValue(row(saved, 'W/"11"'));
+    const result = await call('POST');
+    expect(result.status).toBe(200);
+    expect(updateById).toHaveBeenCalledWith(requestId, { wmkf_pdnotes: mine }, writeOptions('W/"11"'));
+  });
+
   test('cleared notes are written as null and return the empty hash', async () => {
     const result = await call('POST', { notes: '' });
     expect(updateById).toHaveBeenCalledWith(requestId, { wmkf_pdnotes: null }, writeOptions('W/"10"'));

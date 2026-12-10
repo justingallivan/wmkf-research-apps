@@ -377,7 +377,7 @@ strategy, mode D), after the switch is on. PDs other than the owner do not use t
   an old format (`stale_format`); 100,000 characters accepted and 100,001 refused; a
   100,000-character CJK body accepted by the body parser; admission re-checked in
   `beforeWrite`. Add the route to the shared admission suite
-  (`tests/unit/workbench-phase-admission-routes.test.js`) [NOT-READ: tests/unit/workbench-phase-admission-routes.test.js — named by the Codex review; read before building].
+  (`tests/unit/workbench-phase-admission-routes.test.js`) (read and extended in the build, section 11).
 - **Editor:** hides on 404; keeps the draft on each error; only `notes_changed` offers "Load
   their version", which replaces the draft only after its GET succeeds; read-only mode; a
   late response after switching requests is ignored.
@@ -549,3 +549,38 @@ Built to revision 5 with decision 6.
 - Docs: route matrix row, service catalog readiness entry, `docs/CANONICAL_COUNTS.md`
   (203 guarded endpoints, 333 route files), the Atlas `wmkf_pdnotes` entry, alignment log
   D92, the cycle plan's staff notes rows and the workbook field map's column Y.
+
+### Code review (Codex, PR #736 at `9a182ae8b`): request changes, all fixed
+
+Codex confirmed the route and service match revision 5 and decision 6. Its findings, and what
+changed:
+
+1. **A late GET could land on a replacement entry** after a request left and came back (each
+   entry restarted its sequence at zero). Sequences now come from one counter for the
+   store's life, and each entry carries a `gen`; a save reply applies only to the same `gen`,
+   so a reply after Dismiss does nothing. Test: the eviction case fails on the old code.
+2. **A departed draft saved successfully stayed in "Unsaved PD Notes".** A successful save of
+   a departed entry now removes it; a failed one stays for copying.
+3. **Reload failures were hidden.** A conflict no longer sets the error line (the conflict box
+   explains it), so a failed "Load their version" shows its error. A 404 on refresh now marks
+   a clean card unavailable; an unsaved draft stays, with the error, for copying.
+4. **Malformed replies.** GET and POST hashes must be 64 lower-case hex characters, and a POST
+   reply must echo the notes sent, before either becomes the base.
+5. **Staff-only output test.** Added `tests/unit/execute-prompt-pd-notes-staff-only.test.js`:
+   the Executor's full-row read (the one unprojected `akoya_request` read, per the adapter
+   header) carrying a canary value sends none of it to the model or the audit row. The
+   column-name pin stays. A search for single-argument `getById(...)` calls in `lib`, `pages`
+   and `shared` found only the Executor's. The adapter's query methods (`queryRequests`,
+   `queryAllRequests`, `findByIds`) take caller options; whether every caller passes a
+   `select` was not enumerated [ASSUMED: the Chairs and Board packet reads are projected].
+6. **The decisive case on screen.** The rendered meeting test now runs Bob's change, a
+   regroup, Alice's save with her original base, and the visible conflict with her text
+   intact. Save orders on the request page: assessment first is
+   `tests/unit/workbench-pd-notes.test.js` ("an assessment saved after the notes were opened");
+   notes first is AssessmentForm's existing conflict test
+   (`tests/unit/workbench-assessment-form.test.js`, "keeps drafts on conflict").
+7. **Meeting route contract.** `tests/unit/workbench-triage-meeting-route.test.js` now runs
+   the real handler with the switch on, unset and invalid, and checks the poll's shape. The
+   non-driver test now saves.
+8. **Nits.** A count shows from 90% of the limit; the staff-only line is in the editor, so the
+   meeting cards show it; the service catalog has a `workbench/pd-notes-service.js` entry.

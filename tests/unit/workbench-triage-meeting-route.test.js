@@ -15,7 +15,7 @@ jest.mock('../../lib/services/workbench/triage-meeting-service', () => ({
 }));
 
 import { requireAppAccess } from '../../lib/utils/auth';
-import { resumeClose, startClose } from '../../lib/services/workbench/triage-meeting-service';
+import { getMeetingState, getMeetingVersion, resumeClose, startClose } from '../../lib/services/workbench/triage-meeting-service';
 import handler, { config } from '../../pages/api/workbench/triage-meeting';
 
 const ACTOR = '11111111-1111-4111-8111-111111111111';
@@ -74,4 +74,36 @@ test('the retired scoped batch action is unknown, and the close needs staff-attr
 
 test('the route allows 300 seconds per invocation', () => {
   expect(config.maxDuration).toBe(300);
+});
+
+describe('pdNotesReady on the meeting GET (PD Notes, D92)', () => {
+  const saved = process.env;
+  const get = async (query) => {
+    const res = { statusCode: 200, body: null, setHeader() {} };
+    res.status = (code) => { res.statusCode = code; return res; };
+    res.json = (b) => { res.body = b; return res; };
+    await handler({ method: 'GET', query }, res);
+    return res;
+  };
+  beforeEach(() => {
+    process.env = { ...saved, VERCEL_ENV: 'production', DYNAMICS_URL: 'https://wmkf.crm.dynamics.com',
+      WORKBENCH_PRODUCTION_SCHEMA_READY: 'on' };
+    getMeetingState.mockResolvedValue({ cycleCode: 'J27', version: '1::', rows: [{ requestId: RUN, notes: '' }] });
+    getMeetingVersion.mockResolvedValue('1::');
+  });
+  afterEach(() => { process.env = saved; });
+
+  test.each([['on', true], [undefined, false], ['yes', false]])('switch %s: pdNotesReady %s, the service state otherwise unchanged', async (value, ready) => {
+    if (value === undefined) delete process.env.WORKBENCH_PD_NOTES_READY; else process.env.WORKBENCH_PD_NOTES_READY = value;
+    const res = await get({ cycleCode: 'J27' });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ cycleCode: 'J27', version: '1::', rows: [{ requestId: RUN, notes: '' }], readOnly: false, pdNotesReady: ready });
+  });
+
+  test('the version poll carries only the version', async () => {
+    process.env.WORKBENCH_PD_NOTES_READY = 'on';
+    const res = await get({ cycleCode: 'J27', versionOnly: '1' });
+    expect(res.body).toEqual({ version: '1::' });
+    expect(getMeetingState).not.toHaveBeenCalled();
+  });
 });

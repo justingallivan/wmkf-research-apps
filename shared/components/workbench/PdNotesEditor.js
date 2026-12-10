@@ -26,11 +26,19 @@ export function PdNotesEditor({ entry, store, readOnly = false, saveHint = null,
   }
   const dirty = isDirty(entry);
   const tooLong = entry.draft.length > PD_NOTES_MAX;
+  // Warn from 90% of the limit; over it, the editor itself says by how much.
+  const nearLimit = !tooLong && entry.draft.length >= PD_NOTES_MAX * 0.9;
   return (
     <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); store.save(entry.requestId); }}>
+      <p className="text-xs text-gray-600">Staff only. Never shown to the Chairs or Board.</p>
       <StaffTextEditor value={entry.draft} resetKey={entry.resetKey} maxLength={PD_NOTES_MAX}
         readOnly={readOnly || entry.saving} ariaLabelledBy={labelId}
         onChange={(html) => store.setDraft(entry.requestId, html)} />
+      {nearLimit && (
+        <p className="text-xs text-amber-800" role="status">
+          {entry.draft.length.toLocaleString('en-US')} of {PD_NOTES_MAX.toLocaleString('en-US')} characters used (formatting counts).
+        </p>
+      )}
       {entry.conflict && (
         <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
           <p className="text-amber-900">
@@ -53,7 +61,7 @@ export function PdNotesEditor({ entry, store, readOnly = false, saveHint = null,
         </div>
       )}
       {entry.notice && <p className="text-sm" role="status">{entry.notice}</p>}
-      {entry.error && !entry.conflict && <p className="text-sm text-red-700" role="alert">{entry.error}</p>}
+      {entry.error && <p className="text-sm text-red-700" role="alert">{entry.error}</p>}
     </form>
   );
 }
@@ -74,8 +82,7 @@ export default function PdNotesPanel({ requestId, readOnly = false }) {
   if (entry?.status === 'unavailable') return null;
   return (
     <section aria-labelledby="pd-notes-heading" className="mt-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
-      <h2 id="pd-notes-heading" className="text-lg font-semibold text-gray-900">PD Notes</h2>
-      <p className="mb-3 mt-1 text-sm text-gray-600">Staff only. Never shown to the Chairs or Board.</p>
+      <h2 id="pd-notes-heading" className="mb-2 text-lg font-semibold text-gray-900">PD Notes</h2>
       <PdNotesEditor entry={entry} store={store} readOnly={readOnly} labelId="pd-notes-heading"
         saveHint="Save any assessment edits before saving PD Notes." />
     </section>

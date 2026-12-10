@@ -7,7 +7,8 @@
  * cannot save, and a request that leaves the meeting with an unsaved draft is
  * kept for copying.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createHash } from 'crypto';
 import TriageMeeting from '../../shared/components/workbench/TriageMeeting';
 import { requestEnvelope, requestJson } from '../../shared/utils/api-request';
 import { TRIAGE_RECOMMENDATION_REASONS } from '../../shared/config/triageRecommendationReasons';
@@ -36,6 +37,30 @@ beforeEach(() => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
 });
 afterEach(() => { jest.restoreAllMocks(); });
+
+const sha = (v) => createHash('sha256').update(v, 'utf8').digest('hex');
+
+/** A fake PD Notes route behind requestJson: one stored value per request, refused on a stale base. */
+function notesServer(initial = '') {
+  const stored = {};
+  const posts = [];
+  requestJson.mockImplementation(async (url, init = {}) => {
+    if (!init.method) {
+      const id = new URL(url, 'http://x').searchParams.get('requestId');
+      const notes = stored[id] ?? initial;
+      return { notes, notesHash: sha(notes) };
+    }
+    const { requestId, notes, baseHash } = init.body;
+    posts.push(init.body);
+    const current = stored[requestId] ?? initial;
+    if (current !== notes && sha(current) !== baseHash) {
+      throw Object.assign(new Error('Someone else changed the PD Notes.'), { status: 409, payload: { code: 'notes_changed' } });
+    }
+    stored[requestId] = notes;
+    return { success: true, notes, notesHash: sha(notes) };
+  });
+  return { stored, posts };
+}
 
 async function typeInto(box, text) {
   fireEvent.focus(box);
@@ -88,19 +113,49 @@ test('a read-only preview shows the notes without a Save button', async () => {
   expect(screen.queryByRole('button', { name: 'Save PD Notes' })).toBeNull();
 });
 
-test('a non-driver can open and has a Save button', async () => {
+test('a non-driver can save', async () => {
+  const { stored, posts } = notesServer('<p>Saved.</p>');
   requestEnvelope.mockResolvedValue(meeting({ isDriver: false }));
   render(<TriageMeeting cycleCode="J27" />);
   fireEvent.click((await screen.findAllByRole('button', { name: /^PD Notes/ }))[0]);
-  expect(await screen.findByRole('textbox')).toHaveAttribute('aria-readonly', 'false');
-  expect(screen.getByRole('button', { name: 'Save PD Notes' })).toBeInTheDocument();
+  const box = await screen.findByRole('textbox');
+  expect(box).toHaveAttribute('aria-readonly', 'false');
+  await typeInto(box, 'Viewer note');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save PD Notes' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: 'Save PD Notes' }));
+  expect(await screen.findByText('PD Notes saved.')).toBeInTheDocument();
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).toMatchObject({ requestId: 'id-1', baseHash: sha('<p>Saved.</p>') });
+  expect(stored['id-1']).toMatch(/Viewer note/);
 });
 
-test('the meeting payload is untouched: PD Notes come only from their own route', async () => {
+test('the meeting never sends PD Notes: every meeting call goes to the meeting route, every notes call to its own', async () => {
+  notesServer();
   requestEnvelope.mockResolvedValue(meeting());
   render(<TriageMeeting cycleCode="J27" />);
-  await screen.findByText('Proposal 1');
+  fireEvent.click((await screen.findAllByRole('button', { name: /^PD Notes/ }))[0]);
+  await screen.findByRole('textbox');
   expect(requestEnvelope.mock.calls.every(([url]) => String(url).startsWith('/api/workbench/triage-meeting'))).toBe(true);
+  expect(requestJson.mock.calls.every(([url]) => String(url).startsWith('/api/workbench/pd-notes'))).toBe(true);
+});
+
+test('the decisive case on screen: Bob saves while Alice drafts; after a regroup her save is refused with her text intact', async () => {
+  const { stored, posts } = notesServer('<p>Original.</p>');
+  requestEnvelope.mockResolvedValue(meeting());
+  render(<TriageMeeting cycleCode="J27" />);
+  fireEvent.click((await screen.findAllByRole('button', { name: /^PD Notes/ }))[0]);
+  await typeInto(await screen.findByRole('textbox'), 'Alice note');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save PD Notes' })).toBeEnabled());
+  // Bob saves from another screen; Alice's card is regrouped (it unmounts and mounts again).
+  stored['id-1'] = '<p>Bob note.</p>';
+  fireEvent.change(screen.getByLabelText('Group by'), { target: { value: 'leadPd' } });
+  expect(await screen.findByRole('textbox')).toHaveTextContent('Alice note');
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save PD Notes' })); });
+  expect(await screen.findByText(/Someone else changed the PD Notes after you opened them/)).toBeInTheDocument();
+  expect(posts.at(-1).baseHash).toBe(sha('<p>Original.</p>'));
+  expect(stored['id-1']).toBe('<p>Bob note.</p>');
+  expect(screen.getByRole('textbox')).toHaveTextContent('Alice note');
+  expect(screen.getByRole('button', { name: 'Save PD Notes' })).toBeDisabled();
 });
 
 test('a draft survives a regroup without a new read, and shows Unsaved notes when closed', async () => {

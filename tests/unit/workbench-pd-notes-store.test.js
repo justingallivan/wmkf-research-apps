@@ -200,3 +200,93 @@ test('a malformed load reply is an error, never a ready entry', async () => {
   await act(async () => { result.current.open(id); });
   expect(result.current.entries[id]).toMatchObject({ status: 'error', error: 'PD Notes could not be loaded.' });
 });
+
+/** Hold the next request's reply until `release()`; returns the release. */
+function hold(fetchImpl) {
+  const real = fetchImpl.getMockImplementation();
+  const held = {};
+  fetchImpl.mockImplementationOnce((url, init) => new Promise((resolve) => { held.release = () => resolve(real(url, init)); }));
+  return held;
+}
+
+test('a load from before a request left and came back never lands on its replacement entry', async () => {
+  const { state, fetchImpl } = server();
+  const { result } = setup(fetchImpl);
+  const old = hold(fetchImpl);
+  act(() => { result.current.open(id); });
+  // The request leaves the meeting while the first read is out, then returns.
+  act(() => { result.current.reconcile([]); });
+  expect(result.current.entries[id]).toBeUndefined();
+  state.notes = B;
+  await act(async () => { result.current.open(id); });
+  expect(result.current.entries[id]).toMatchObject({ draft: B, baseHash: hash(B) });
+  state.notes = A;
+  await act(async () => { old.release(); await new Promise((r) => setTimeout(r, 0)); });
+  expect(result.current.entries[id]).toMatchObject({ draft: B, loadedNotes: B, baseHash: hash(B) });
+});
+
+test('a save reply after Dismiss does not bring the entry back', async () => {
+  const { fetchImpl } = server();
+  const { result } = setup(fetchImpl);
+  await act(async () => { result.current.open(id); });
+  act(() => result.current.setDraft(id, mine));
+  const pending = hold(fetchImpl);
+  let saving;
+  act(() => { saving = result.current.save(id); });
+  act(() => { result.current.dismiss(id); });
+  await act(async () => { pending.release(); await saving; });
+  expect(result.current.entries[id]).toBeUndefined();
+});
+
+test('a departed draft that then saves leaves the Unsaved list; a failed one stays', async () => {
+  const { state, fetchImpl } = server();
+  const { result } = setup(fetchImpl);
+  await act(async () => { result.current.open(id); result.current.open(other); });
+  act(() => { result.current.setDraft(id, mine); result.current.setDraft(other, '<p>Other draft.</p>'); });
+  const first = hold(fetchImpl);
+  let saving;
+  act(() => { saving = result.current.save(id); });
+  act(() => { result.current.reconcile([]); });
+  expect(result.current.entries[id].departed).toBe(true);
+  await act(async () => { first.release(); await saving; });
+  expect(state.notes).toBe(mine);
+  expect(result.current.entries[id]).toBeUndefined();
+  // The other request's save is refused: its draft stays departed, for copying.
+  state.notes = B;
+  await act(async () => { await result.current.save(other); });
+  expect(result.current.entries[other]).toMatchObject({ departed: true, conflict: true, draft: '<p>Other draft.</p>' });
+});
+
+test('a clean card refused on refresh shows unavailable; an unsaved draft refused stays for copying', async () => {
+  const { fetchImpl } = server();
+  const { result } = setup(fetchImpl);
+  await act(async () => { result.current.open(id); result.current.open(other); });
+  act(() => result.current.setDraft(other, mine));
+  act(() => { result.current.close(id); result.current.close(other); });
+  fetchImpl.mockImplementation(() => reply(404, { error: 'PD Notes are unavailable.' }));
+  await act(async () => { result.current.open(id); });
+  expect(result.current.entries[id].status).toBe('unavailable');
+  await act(async () => { await result.current.load(other, { replace: true }); });
+  expect(result.current.entries[other]).toMatchObject({ status: 'ready', draft: mine, error: 'PD Notes are unavailable.' });
+});
+
+test.each([
+  ['an empty hash', (n) => ({ notes: n, notesHash: '' })],
+  ['an upper-case hash', (n) => ({ notes: n, notesHash: hash(n).toUpperCase() })],
+  ['notes that differ from what was sent', (n) => ({ notes: `${n}x`, notesHash: hash(`${n}x`) })],
+])('a save reply with %s is not taken as the new base', async (_label, body) => {
+  const { fetchImpl } = server();
+  const { result } = setup(fetchImpl);
+  await act(async () => { result.current.open(id); });
+  act(() => result.current.setDraft(id, mine));
+  fetchImpl.mockImplementationOnce(() => reply(200, { success: true, ...body(mine) }));
+  await act(async () => { await result.current.save(id); });
+  expect(result.current.entries[id]).toMatchObject({ baseHash: hash(A), loadedNotes: A, draft: mine, saving: false, notice: '', error: 'Reload the page to confirm the PD Notes were saved.' });
+});
+
+test('a load reply with a malformed hash is an error', async () => {
+  const fetchImpl = jest.fn(() => reply(200, { notes: A, notesHash: 'abc' }));
+  const { result } = setup(fetchImpl);
+  await act(async () => { result.current.open(id); });
+  expect(result.current.entries[id].status).toBe('error');
+});
