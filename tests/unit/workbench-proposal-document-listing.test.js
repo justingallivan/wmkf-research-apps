@@ -382,3 +382,37 @@ describe('single-submission layout (J27 onward)', () => {
     expect(result).not.toHaveProperty('staffVersion');
   });
 });
+
+test('independent libraries overlap within a two-walk limit; one library stays serial and results stay ordered', async () => {
+  const second = { ...ACTIVE, folder: ROOT + '-second' };
+  const buckets = [ACTIVE, second, ...ARCHIVES];
+  getRequestSharePointBuckets.mockResolvedValue(buckets);
+  const started = [];
+  const complete = new Map();
+  let pending = 0, maximum = 0;
+  listFiles.mockImplementation((library, folder) => {
+    started.push([library, folder]);
+    maximum = Math.max(maximum, ++pending);
+    return new Promise(resolve => complete.set(library, () => {
+      pending--;
+      resolve([{ name: library + '.pdf', folder: folder + '/Phase II' }]);
+    }));
+  });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const result = listProposalDocuments(REQUEST_ID, REQUEST_NUMBER, 'D26');
+  await settle();
+  expect(started.map(([library]) => library)).toEqual([ACTIVE.library, ARCHIVES[0].library]);
+  for (const archive of ARCHIVES) {
+    complete.get(archive.library)();
+    await settle();
+  }
+  expect(started.filter(([library]) => library === ACTIVE.library)).toHaveLength(1);
+  complete.get(ACTIVE.library)();
+  await settle();
+  complete.get(ACTIVE.library)();
+  const body = await result;
+  expect(body.phaseIIDocuments.map(file => file.library)).toEqual(buckets.map(bucket => bucket.library));
+  expect(body.libraries).toEqual(buckets);
+  expect(maximum).toBe(2);
+  expect(mockCreateSiteVisitFilter).toHaveBeenCalledTimes(1);
+});
