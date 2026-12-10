@@ -277,6 +277,9 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
     onShowClosedChange: (showClosed) => navigate({ showClosed }),
     standing: location.standing,
     onStandingChange: (standing) => navigate({ standing }),
+    // This list's address with the resolved program and cycle, so a request opened
+    // from it returns here (critique 2026-12-10, keep my place).
+    backQuery: buildWorkbenchHref({ ...location, programId, cycleCode: cycleCode || '' }).split('?')[1] || '',
   };
   const sectionSwitch = stageLayout && STAGE_SECTION[view]
     ? <SectionSwitch section={section} second={STAGE_SECTION[view]} onChange={(next) => navigate({ view, section: next, search: '' })} />

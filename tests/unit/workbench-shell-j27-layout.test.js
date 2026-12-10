@@ -145,23 +145,26 @@ test('rows link to the request page: Overview until this browser opens it, then 
   // Real, mixed-case record ids (first-visit plan, Codex review).
   const A = 'AAAAAAAA-1111-4111-8111-111111111111';
   const B = 'bbbbbbbb-2222-4222-8222-222222222222';
+  // Every row carries the list's own address for Back (keep my place, critique 2026-12-10):
+  // here the resolved program and cycle the shell opened on.
+  const back = `&back=${encodeURIComponent('programId=94cab30b-958f-ee11-8179-000d3a341e8f&cycleCode=J27')}`;
   const rows = [{ ...ROWS[2], requestId: A }, { ...ROWS[0], requestId: B }];
   mockFetch({ rows });
   const first = open('/workbench');
-  expect(await screen.findByRole('link', { name: '#1009020' })).toHaveAttribute('href', `/workbench/${A}?tab=overview&n=1009020`);
-  expect(screen.getByRole('link', { name: '#1009001' })).toHaveAttribute('href', `/workbench/${B}?tab=overview&n=1009001`);
+  expect(await screen.findByRole('link', { name: '#1009020' })).toHaveAttribute('href', `/workbench/${A}?tab=overview&n=1009020${back}`);
+  expect(screen.getByRole('link', { name: '#1009001' })).toHaveAttribute('href', `/workbench/${B}?tab=overview&n=1009001${back}`);
   first.unmount();
 
   window.localStorage.setItem('wmkf.openedRequests', JSON.stringify([A.toLowerCase()]));
   open('/workbench');
-  expect(await screen.findByRole('link', { name: '#1009020' })).toHaveAttribute('href', `/workbench/${A}?tab=peer-review&n=1009020`);
-  expect(screen.getByRole('link', { name: '#1009001' })).toHaveAttribute('href', `/workbench/${B}?tab=overview&n=1009001`);
+  expect(await screen.findByRole('link', { name: '#1009020' })).toHaveAttribute('href', `/workbench/${A}?tab=peer-review&n=1009020${back}`);
+  expect(screen.getByRole('link', { name: '#1009001' })).toHaveAttribute('href', `/workbench/${B}?tab=overview&n=1009001${back}`);
 });
 
 test('unusable browser storage keeps today’s phase links', async () => {
   window.localStorage.setItem('wmkf.openedRequests', '{"not":"a list"}');
   open('/workbench');
-  expect(await screen.findByRole('link', { name: '#1009020' })).toHaveAttribute('href', '/workbench/r3?tab=peer-review&n=1009020');
+  expect(await screen.findByRole('link', { name: '#1009020' })).toHaveAttribute('href', `/workbench/r3?tab=peer-review&n=1009020&back=${encodeURIComponent('programId=94cab30b-958f-ee11-8179-000d3a341e8f&cycleCode=J27')}`);
 });
 
 test('search filters the loaded rows and offers to clear when nothing matches', async () => {

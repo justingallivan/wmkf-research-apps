@@ -183,3 +183,15 @@ export function buildWorkbenchHref(state = {}) {
   const search = params.toString();
   return search ? `${WORKBENCH_PATH}?${search}` : WORKBENCH_PATH;
 }
+
+/**
+ * The list a request page returns to. `back` is the list's own query string,
+ * carried on the row link (critique 2026-12-10, keep my place). It is re-read
+ * through readWorkbenchQuery, so only known list keys survive and the path is
+ * always the Workbench; anything else returns to the default Workbench.
+ */
+export function workbenchBackHref(back) {
+  const text = typeof first(back) === 'string' ? first(back) : '';
+  if (!text || text.length > 1000) return WORKBENCH_PATH;
+  return buildWorkbenchHref(readWorkbenchQuery(new URLSearchParams(text.replace(/^\?/, ''))));
+}

@@ -41,13 +41,15 @@ const PHASES_WITH_A_PAGE_TAB = new Set(['initial-assessment', 'peer-review', 'de
  * (`opened` is the set from useOpenedRequests), otherwise on its current phase.
  * With no usable set (`null`), the phase, as before (first-visit plan 2.3).
  */
-export function j27RequestHref(row, opened = null) {
+export function j27RequestHref(row, opened = null, back = '') {
   const params = new URLSearchParams();
   const unseen = opened instanceof Set && !opened.has(String(row.requestId || '').trim().toLowerCase());
   // Explicit Overview, so the page keeps its loading card and Retry (plan 2.3).
   if (unseen) params.set('tab', 'overview');
   else if (PHASES_WITH_A_PAGE_TAB.has(row.j27?.phase)) params.set('tab', row.j27.phase);
   if (row.requestNumber) params.set('n', row.requestNumber);
+  // The list's own query, so the request page's Back returns here (workbenchBackHref).
+  if (back) params.set('back', back);
   const query = params.toString();
   return `/workbench/${row.requestId}${query ? `?${query}` : ''}`;
 }
@@ -98,7 +100,7 @@ function AskColumn({ view }) {
   );
 }
 
-function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null }) {
+function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null, back = '' }) {
   const chip = view ? null : rowChip(row);
   const line = view ? { kind: 'none' } : rowLine(row);
   const notes = rowNotes(row, { suppressDegraded });
@@ -119,7 +121,7 @@ function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null 
           {/* Stretched link: the whole row opens the request, and it is a real
               link (new tab, copy address). */}
           <Link
-            href={j27RequestHref(row, opened)}
+            href={j27RequestHref(row, opened, back)}
             className="shrink-0 font-semibold tabular-nums text-gray-900 after:absolute after:inset-0 after:content-[''] focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-gray-500"
           >
             #{row.requestNumber}
@@ -242,6 +244,7 @@ export default function J27RequestList({
   meetingHref = null,
   showTestRequests = false,
   onShowTestRequestsChange = () => {},
+  backQuery = '',
 }) {
   const viewer = rowsState.viewer ?? null;
   const allRequests = tab === 'requests';
@@ -332,6 +335,7 @@ export default function J27RequestList({
           suppressDegraded={allDegraded}
           view={askViews.get(row.requestId) ? j27AskRowView(row, viewer, { siteBlockSaidOnce }) : null}
           opened={opened}
+          back={backQuery}
         />
       ))}
     </ul>

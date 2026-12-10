@@ -1,4 +1,4 @@
-import { buildWorkbenchHref, readWorkbenchQuery, resolveWorkbenchView, isStageLayout, WORKBENCH_LOCATION_KEYS } from '../../shared/components/workbench/workbench-location';
+import { buildWorkbenchHref, readWorkbenchQuery, workbenchBackHref, resolveWorkbenchView, isStageLayout, WORKBENCH_LOCATION_KEYS } from '../../shared/components/workbench/workbench-location';
 
 describe('readWorkbenchQuery', () => {
   test('defaults: Request list, server program, unresolved cycle, my requests, Set Aside hidden', () => {
@@ -109,5 +109,23 @@ describe('J27 Research layout keys', () => {
     for (const view of ['requests', 'reviewer-follow-up', 'staff-deliberations', 'initial-assessments', 'final-writeups', 'awardees']) {
       expect(from(view)).toEqual({ view, section: '' });
     }
+  });
+});
+
+describe('workbenchBackHref (keep my place, critique 2026-12-10)', () => {
+  test('returns to the list the request was opened from', () => {
+    const back = 'view=initial-assessment&programId=p1&cycleCode=J27&scope=all&standing=needs-step&q=brain';
+    expect(workbenchBackHref(back)).toBe('/workbench?view=initial-assessment&programId=p1&cycleCode=J27&scope=all&q=brain&standing=needs-step');
+    expect(workbenchBackHref(`?${back}`)).toBe(workbenchBackHref(back));
+    expect(workbenchBackHref([back])).toBe(workbenchBackHref(back));
+  });
+
+  test('missing, unknown or hostile values return to the Workbench, never elsewhere', () => {
+    for (const value of [undefined, null, '', 42, 'x'.repeat(1001)]) expect(workbenchBackHref(value)).toBe('/workbench');
+    for (const value of ['//evil.test', 'https://evil.test/workbench', 'javascript:alert(1)', '/workbench/AAAAAAAA-0000-4000-8000-000000000000']) {
+      expect(workbenchBackHref(value)).toBe('/workbench');
+    }
+    // Unknown keys and invalid values are dropped; known ones survive.
+    expect(workbenchBackHref('cycleCode=J27&next=https://evil.test&view=bogus&standing=bogus')).toBe('/workbench?cycleCode=J27');
   });
 });
