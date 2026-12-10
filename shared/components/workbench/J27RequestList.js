@@ -383,7 +383,7 @@ export default function J27RequestList({
                     aria-pressed={selected}
                     onClick={() => onStandingChange(key)}
                     className={`rounded-full border px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
-                      selected ? 'border-gray-900 bg-gray-100 text-gray-900' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                      selected ? 'border-gray-900 bg-gray-200 text-gray-900' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
                     }`}
                   >
                     {key ? `${J27_ASK_FILTER_LABEL[key] || J27_STANDING_LABEL[key]}${count === null ? '' : ` (${count})`}` : 'All'}

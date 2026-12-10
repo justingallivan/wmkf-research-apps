@@ -235,7 +235,7 @@ tab and on the request page strip:
   tabs. A row whose step is the viewer's but cannot be recorded here keeps its amber text and
   gets no edge, because the badge does not count it (D87 (2)). Drawn as an inset shadow: the
   list's `divide-gray-200` would recolour a left border.
-- **B.4 selected fill:** a selected standing chip is a light grey fill with an ink border and
+- **B.4 selected fill:** a selected standing chip is a mid-grey fill (`bg-gray-200`, owner 2026-12-10) with an ink border and
   ink text. `ScopeSegment` follows it, which also changes the scope control on the other
   staff lists that share it (Request list, Reviewer follow-up, Staff Deliberations,
   Awardees). The solid-ink "Open triage meeting" button is the one solid control left.

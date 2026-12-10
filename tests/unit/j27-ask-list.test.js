@@ -88,7 +88,7 @@ test('part B: the amber edge marks what the badge counts; tags are not pills; a 
     expect(chip.className).not.toContain('rounded-full');
   }
   const selected = screen.getByRole('button', { name: 'All', pressed: true });
-  expect(selected.className).toContain('bg-gray-100');
+  expect(selected.className).toContain('bg-gray-200');
   expect(selected.className).not.toContain('bg-gray-900');
 });
 
