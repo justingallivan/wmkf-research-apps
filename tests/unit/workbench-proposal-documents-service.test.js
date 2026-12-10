@@ -11,6 +11,9 @@ jest.mock('../../lib/dataverse/adapters/grant-request', () => ({
   SELECT_PROFILES: { DOCUMENT_SCOPE: 'akoya_requestid,akoya_requestnum,wmkf_meetingdate' },
 }));
 
+const boardReferences = jest.fn();
+jest.mock('../../lib/services/board-writeups/reader', () => ({ boardReferences: (...a) => boardReferences(...a) }));
+
 const listProposalDocuments = jest.fn();
 jest.mock('../../lib/services/workbench-proposal-documents', () => ({
   listProposalDocuments: (...a) => listProposalDocuments(...a),
@@ -24,6 +27,7 @@ const REQ = '11111111-1111-1111-1111-111111111111';
 
 beforeEach(() => {
   jest.clearAllMocks();
+  boardReferences.mockResolvedValue([]);
   getById.mockResolvedValue({
     akoya_requestid: REQ, akoya_requestnum: '1002794', wmkf_meetingdate: '2026-06-01', wmkf_GrantCycle: { wmkf_cyclecode: 'J26' },
   });
@@ -71,4 +75,15 @@ test('no Grant Cycle link → null cycle code passed through, even with a June m
 test('listing failure propagates untyped (shell maps to 500)', async () => {
   listProposalDocuments.mockRejectedValue(new Error('graph down'));
   await expect(listWorkbenchProposalDocuments({ requestId: REQ })).rejects.toThrow('graph down');
+});
+
+test('listing error takes priority when Board history is also unavailable', async () => {
+  listProposalDocuments.mockRejectedValue(new Error('listing unavailable'));
+  boardReferences.mockRejectedValue(new Error('history unavailable'));
+  await expect(listWorkbenchProposalDocuments({ requestId: REQ })).rejects.toThrow('listing unavailable');
+});
+
+test('Board history failure still fails a successful listing', async () => {
+  boardReferences.mockRejectedValue(new Error('history unavailable'));
+  await expect(listWorkbenchProposalDocuments({ requestId: REQ })).rejects.toThrow('history unavailable');
 });
