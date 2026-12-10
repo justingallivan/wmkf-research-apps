@@ -66,7 +66,7 @@ Unless noted, fields are on the Request (`akoya_request`).
 | V | Flags (PD final) | see decision 2 | ⚠️ |
 | W | Triage reason | `wmkf_declinereason` (Decline Reason), with `wmkf_denialnotes` (Invite/Decline Notes) for Other text | ✅ Existing fields verified by owner-run probes, 2026-11-19; owner confirmed all eight options provisioned |
 | X | Field Analysis (one-page document) | `wmkf_ai_fieldprimer` *(likely)* | ✅ |
-| Y | PD notes, added to over time | none | ❌ Missing |
+| Y | PD notes, added to over time | `wmkf_pdnotes` (PD Notes, wave 44, D92; one overwritten field, no entry history per D1); built on a branch, not applied | ⚠️ Planned |
 | Z | Rationale (Field Analysis), kept as a version | none | ❌ See decision 1 |
 | AA | Background & Impact (225–275 words) | Writeup sections on the Request Document record *(likely)* | ✅ |
 | AB | Methodology, body (225–275 words) | Writeup sections on the Request Document record *(likely)* | ✅ |
@@ -178,7 +178,7 @@ Connor creates the missing fields (owner, November 17).
 
 **Later stages (can wait until those stages are built):**
 - Certified by and Certified date
-- PD notes
+- PD notes (now planned as `wmkf_pdnotes`, D92)
 - Advance questions sent (date)
 - Offramp reason (from a list)
 - Staff recommendation, if it is not already covered by another field

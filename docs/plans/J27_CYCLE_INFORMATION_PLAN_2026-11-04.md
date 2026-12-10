@@ -121,7 +121,7 @@ comments.
 | First Cut rationale | 1–3 sentences on key impact | Intake | Proposal | Connor's PA step 3, `intake.rationale` (tested; 3+ sentences, at most 100 words) [REPORTED by Connor 2026-11-20, see `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`] | Chairs, Board | Stored and app-editable; shared packet snapshot frozen (F2) |
 | Field / methods keywords | From controlled lists | Intake | Proposal | Connor's PA step 3, `intake.keywords` (tested, v4; `wmkf_programareaserved` primary discipline, `wmkf_ai_keywords`, `wmkf_ai_methodologies`) [REPORTED by Connor 2026-11-20, see `docs/POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md`] | Staff, packets | Stored; lists live in `wmkf_programlevel3` |
 | AI concern / primary triage reason | Distinct advisory concern and staff reason concepts; exact fields/options open | Intake and staff meetings | Proposal and staff judgment | AI flags concerns; staff decide | Staff only | Status, attention fields and workspace views pending colleague input |
-| Staff notes | Free text | Any | Staff | Staff | Staff only, never Chairs or Board | Single editable field; no entry history (D1) |
+| Staff notes | Free text | Any | Staff | Staff | Staff only, never Chairs or Board | Single editable field; no entry history (D1). Planned as PD Notes, `wmkf_pdnotes` (D92, `docs/plans/J27_PD_NOTES_PLAN_2026-12-09.md`); built on a branch, not merged |
 | Reviewer summary | Opens with the scores; agreement, concerns | After review | Reviews, synthesis, writeup | Generated draft, staff edit in app | Staff, Board | Stored and app-editable (F1) |
 | Offramp justification | One or two sentences | After review | Staff judgment | Staff (D50) | Staff, records | Single editable field; no entry history (D1); exact field open (D36) |
 | Presentation summary | Short paragraph | After presentation | Presentation material; exact draft inputs to settle | Generated draft, staff edit in app | Board | Stored and app-editable (F1) |
@@ -267,7 +267,7 @@ A packet is a generated, version-pinned selection of fields for one audience.
 | Chairs outcome | Grants Manager sets `wmkf_phaseistatus` and request status (D35/D39) | Process decided; app reads |
 | Offramp after reviews | Staff decide (D50); app displays; formal status in AkoyaGO (D36) | AkoyaGO field open; justification field open |
 | Invited to presentation | Possibly `wmkf_phaseiistatus` | Open (alignment log) |
-| Staff notes | Single editable field associated with the request | D1 edit model decided; exact field/provisioning to verify |
+| Staff notes | Single editable field associated with the request | D1 edit model decided; the field is `wmkf_pdnotes` (wave 44, PD Notes, D92), not yet applied |
 
 D1 resolved by owner, 2026-11-05: staff notes and offramp justification are
 single editable fields without a logged entry history. The exact Dataverse

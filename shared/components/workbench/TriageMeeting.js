@@ -15,6 +15,9 @@ import TestRequestBadge from '../TestRequestBadge';
 import { requestEnvelope } from '../../utils/api-request';
 import { isTestRequestRow, useShowTestRequests } from '../../utils/useShowTestRequests';
 import TestRequestsToggle from './TestRequestsToggle';
+import StaffText from './StaffText';
+import { PdNotesEditor } from './PdNotesEditor';
+import { isDirty, usePdNotesStore } from '../../utils/usePdNotesStore';
 
 const API = '/api/workbench/triage-meeting';
 const POLL_MS = 5000;
@@ -113,7 +116,34 @@ export function dropMove({ draggableId, destination }, startBand, rows) {
   return { row, to };
 }
 
-function Row({ row, isDriver, reasonLabel, picking, onMove, onPick, pickerProps, handleProps, busy }) {
+/**
+ * A card's PD Notes (owner, 2026-12-09): closed by default behind a caret, and
+ * editable by anyone on the screen. The entry lives in the meeting's store, so a
+ * move, a regroup or a poll that remounts the card keeps the draft and its base.
+ */
+function CardPdNotes({ row, store, readOnly }) {
+  const entry = store.entries[row.requestId];
+  const open = Boolean(entry?.open);
+  const labelId = `pd-notes-${row.requestId}`;
+  return (
+    <div className="mt-1">
+      <button type="button" id={labelId} aria-expanded={open}
+        onClick={() => (open ? store.close(row.requestId) : store.open(row.requestId, row.requestNumber))}
+        className="inline-flex items-center gap-1 rounded text-xs font-semibold text-gray-700 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500">
+        {open ? <ChevronDown className="h-3.5 w-3.5" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden />}
+        PD Notes
+        {!open && isDirty(entry) && <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-amber-800">Unsaved notes</span>}
+      </button>
+      {open && (
+        <div className="mt-2">
+          <PdNotesEditor entry={entry} store={store} readOnly={readOnly} labelId={labelId} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Row({ row, isDriver, reasonLabel, picking, onMove, onPick, pickerProps, handleProps, busy, pdNotes = null }) {
   return (
     <>
       <div className="flex items-start gap-3">
@@ -157,6 +187,7 @@ function Row({ row, isDriver, reasonLabel, picking, onMove, onPick, pickerProps,
       </div>
       {picking && <ReasonPicker {...pickerProps}
         initialReason={row.recommendedReason} initialNotes={row.recommendedNotes} />}
+      {pdNotes && <CardPdNotes row={row} store={pdNotes.store} readOnly={pdNotes.readOnly} />}
     </>
   );
 }
@@ -547,6 +578,7 @@ export default function TriageMeeting({ cycleCode }) {
   const versionRef = useRef(null);
   const loadSeq = useRef(0);
   const loading = useRef(false);
+  const pdNotes = usePdNotesStore();
 
   const load = useCallback(async () => {
     // Only the latest load may write state: a slow poll must not overwrite a newer reload.
@@ -624,6 +656,14 @@ export default function TriageMeeting({ cycleCode }) {
     if (driving && moved.length) setActionError(`Someone else moved ${moved.map((r) => r.requestNumber).join(', ')} while you were choosing a reason. Nothing was saved.`);
   }, [drafts, rows, state, savingDraft]);
 
+  // After each full load: an unsaved PD Notes draft whose request left the meeting is kept for
+  // copying; a card only hidden (collapsed, test requests hidden, regrouped) keeps its entry.
+  useEffect(() => {
+    if (state) pdNotes.reconcile(rows.map((r) => r.requestId));
+    // pdNotes changes on every keystroke; only a new full load is a reason to reconcile.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, rows]);
+
   if (error && !state) return <p className="rounded-xl border border-gray-200 bg-white p-5 text-sm text-gray-800" role="alert">{error}</p>;
   if (!state) return <p className="text-sm text-gray-600" role="status">Loading…</p>;
 
@@ -687,9 +727,11 @@ export default function TriageMeeting({ cycleCode }) {
       onPick={pickReason}
       pickerProps={{ reasons: state.reasons, notesMaxLength: state.notesMaxLength, busy: busy || savingDraft !== null,
         onCancel: () => cancelPick(row.requestId),
-        onSave: (reason, notes) => move(row, 'below', reason, notes) }} />
+        onSave: (reason, notes) => move(row, 'below', reason, notes) }}
+      pdNotes={state.pdNotesReady ? { store: pdNotes, readOnly: Boolean(state.readOnly) } : null} />
   );
   const noProposals = <p className="mt-2 text-sm text-gray-600">No proposals.</p>;
+  const departedNotes = Object.values(pdNotes.entries).filter((entry) => entry.departed);
 
   return (
     <div>
@@ -726,6 +768,19 @@ export default function TriageMeeting({ cycleCode }) {
       </div>
       {error && <p className="mb-3 text-sm text-amber-800" role="status">{error} Showing the last loaded state.</p>}
       {actionError && <p className="mb-3 text-sm text-red-700" role="alert">{actionError}</p>}
+      {departedNotes.length > 0 && (
+        <section aria-labelledby="unsaved-pd-notes" className="mb-3 space-y-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm">
+          <h2 id="unsaved-pd-notes" className="font-semibold text-amber-900">Unsaved PD Notes</h2>
+          <p className="text-amber-900">These requests left the meeting before their PD Notes were saved. Copy anything you want to keep.</p>
+          {departedNotes.map((entry) => (
+            <div key={entry.requestId} className="rounded-lg border border-amber-200 bg-white p-2">
+              <p className="font-semibold text-gray-900">{entry.requestNumber || entry.requestId}</p>
+              <StaffText value={entry.draft} empty="(empty)" />
+              <button type="button" className={`${SECONDARY} mt-2`} onClick={() => pdNotes.dismiss(entry.requestId)}>Dismiss</button>
+            </div>
+          ))}
+        </section>
+      )}
       {showTestRequests && testCount > 0 && (
         // Showing test requests decides which close the button runs; say so on the board (owner, 2026-12-09).
         <p className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900" role="status">
