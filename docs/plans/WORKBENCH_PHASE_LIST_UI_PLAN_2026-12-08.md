@@ -236,10 +236,13 @@ tab and on the request page strip:
   gets no edge, because the badge does not count it (D87 (2)). Drawn as an inset shadow: the
   list's `divide-gray-200` would recolour a left border.
 - **B.4 selected fill:** a selected standing chip is a mid-grey fill (`bg-gray-200`, owner 2026-12-10) with an ink border and
-  ink text. `ScopeSegment` follows it, which also changes the scope control on the other
+  ink text. `ScopeSegment` follows it (owner-approved for every list), which also changes the scope control on the other
   staff lists that share it (Request list, Reviewer follow-up, Staff Deliberations,
   Awardees). The solid-ink "Open triage meeting" button is the one solid control left.
 - **B.5 status tags:** the list's standing, band and phase chips are `rounded-md` and
-  slightly smaller, so they no longer look like the filter pills. The request page strip is
-  unchanged.
+  slightly smaller, so they no longer look like the filter pills. They now match the request
+  page strip, which already used `rounded-md px-2 py-0.5` (`J27StageStrip.js`).
+- **Owner, 2026-12-10:** the grey selected style applies on every list that shares
+  `ScopeSegment`; a step that is the viewer's but cannot be recorded here keeps amber text
+  and no edge.
 
