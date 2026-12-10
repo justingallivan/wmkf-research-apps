@@ -15,7 +15,7 @@ related:
 
 # J27 request link: first visit opens Overview
 
-**Status:** merged 2026-12-09 (#732, `5eab88eb8`; section 8); post-merge Production check not yet done. Tier 1 (UI only, no server or data change).
+**Status:** merged 2026-12-09 (#732, `5eab88eb8`; section 8); the owner's post-merge Production check passed 2026-12-09 (section 8). Tier 1 (UI only, no server or data change).
 
 ## Owner ask (2026-12-09)
 
@@ -171,4 +171,4 @@ still land on Overview?
   - `workbench-shell-j27-layout.test.js`: real mixed-case ids, fresh then seeded storage, and unusable storage;
   - `workbench-request-page-context.test.js`: stale and denied loads, a typed number, and a first-load failure then Retry on `tab=overview`.
 - **Verified:** all 47 `test.yml` npm steps pass (`test:ci`: 29,807 tests), and lint shows no new warnings.
-
+- **Production (owner, 2026-12-09):** first visit opens Overview, as built.

@@ -3,7 +3,7 @@ title: J27 PD ask model — build plan
 domain: workbench
 kind: plan
 status: approved
-summary: "Build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review; approved by the owner 2026-12-09 (alignment log D88). Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together; it ships as soon as it is built (D89; first planned between two triage meetings). Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Approved. PR 1 built 2026-12-09 on branch claude/j27-ask-model-pr1 (merged 2026-12-09 as 180ccb1fe, PR #728; post-merge Production check passed, section 9); PR 2 in progress on branch claude/j27-ask-model-pr2."
+summary: "Build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review; approved by the owner 2026-12-09 (alignment log D88). Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together; it ships as soon as it is built (D89; first planned between two triage meetings). Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Approved. PR 1 built 2026-12-09 on branch claude/j27-ask-model-pr1 (merged 2026-12-09 as 180ccb1fe, PR #728; post-merge Production check passed, section 9); PR 2 merged 2026-12-09 as 019d1cfef (PR #729); owner's post-merge Production check passed 2026-12-09 (section 10)."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -20,8 +20,8 @@ related:
 
 Status: approved by the owner, 2026-12-09 (Session 720; alignment log D88). Revision 2,
 after one Codex review (section 8). PR 1 merged 2026-12-09 (#728; build record section 9).
-PR 2 merged 2026-12-09 (#729; build record section 10); its post-merge Production check is not
-yet done. Source of the product rules:
+PR 2 merged 2026-12-09 (#729; build record section 10); the owner's post-merge Production
+check passed 2026-12-09. Source of the product rules:
 `docs/plans/J27_PD_ASK_MODEL_2026-12-08.md` (the "ask model") and the owner's answers in
 alignment log D87. Where this plan departs from the ask model, it says so.
 
@@ -524,3 +524,7 @@ blocker, six should-fix, one nit). Each finding was checked against the code.
 The parity snapshots cover the list only; the strip is covered by
 `workbench-request-page-j27-strip.test.js`.
 
+**Post-merge Production check (owner, 2026-12-09).** The owner worked in Initial Assessment on
+Production and found it good. Group by discipline (#731, #733) and first visit opening
+Overview (#732) also work. The other J27 tabs' chip colours (#730) could not be checked: no
+request sits in those phases yet. Recheck them when the first requests reach Peer Review.
