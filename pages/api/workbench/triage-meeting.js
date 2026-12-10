@@ -4,7 +4,8 @@
  * (docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md; close: slice 2b,
  * docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md).
  *
- * GET  ?cycleCode=J27                → meeting state (rows, bands, driver, version, unfinished close).
+ * GET  ?cycleCode=J27                → meeting state (rows, bands, driver, version, unfinished close),
+ *                                      plus readOnly and pdNotesReady (whether cards show PD Notes).
  * GET  ?cycleCode=J27&versionOnly=1  → the polling version only (Postgres only).
  * POST { action: 'take-over', cycleCode }
  * POST { action: 'move', cycleCode, requestId, from, to, reason?, notes? }
@@ -27,6 +28,7 @@ import { withDalContext } from '../../../lib/dataverse/core/context';
 import { ServiceHttpError } from '../../../lib/services/service-http-error';
 import { workbenchPhaseReleaseAdmitted } from '../../../lib/utils/workbench-phase-release';
 import { resolvePreviewReadOnly } from '../../../lib/services/workbench/preview-read-only';
+import { pdNotesFieldReady } from '../../../lib/utils/workbench-field-readiness';
 import {
   getMeetingState, getMeetingVersion, moveProposal, resumeClose, startClose, takeOverMeeting,
 } from '../../../lib/services/workbench/triage-meeting-service';
@@ -48,7 +50,8 @@ export default async function handler(req, res) {
       if (req.method === 'GET') {
         const cycleCode = req.query.cycleCode;
         if (req.query.versionOnly === '1') return res.status(200).json({ version: await getMeetingVersion(cycleCode) });
-        return res.status(200).json({ ...await getMeetingState({ cycleCode, actor: isGuid(actor) ? actor : null }), readOnly: resolvePreviewReadOnly() });
+        return res.status(200).json({ ...await getMeetingState({ cycleCode, actor: isGuid(actor) ? actor : null }),
+          readOnly: resolvePreviewReadOnly(), pdNotesReady: pdNotesFieldReady() });
       }
       const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
       if (resolvePreviewReadOnly()) return res.status(403).json({ error: 'This preview is read-only.' });

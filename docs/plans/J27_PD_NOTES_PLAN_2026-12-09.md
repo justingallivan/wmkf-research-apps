@@ -2,8 +2,8 @@
 title: J27 request page — PD Notes
 domain: workbench
 kind: plan
-status: draft
-summary: "Plan, revision 5: one shared, staff-only PD Notes field per J27 request (new Memo wmkf_pdnotes, 100,000 characters, schema wave 44), edited with the staff HTML editor on the request page's Overview and Initial Assessment tabs and on the triage meeting cards (collapsed behind a caret) by any staff member with Workbench access. Saves compare the notes themselves (a server digest), not the whole request. No sandbox step: Production only, rehearsed on J27 test requests after the switch is on (owner, 2026-12-09). It is the first build of the cycle plan's staff notes (D1) and workbook column Y. Owner decisions 2026-12-09; revised after three Codex reviews (sections 7, 8 and 10). No owner questions open; awaiting the go-ahead to build."
+status: in-progress
+summary: "Plan, revision 5: one shared, staff-only PD Notes field per J27 request (new Memo wmkf_pdnotes, 100,000 characters, schema wave 44), edited with the staff HTML editor on the request page's Overview and Initial Assessment tabs and on the triage meeting cards (collapsed behind a caret) by any staff member with Workbench access. Saves compare the notes themselves (a server digest), not the whole request. No sandbox step: Production only, rehearsed on J27 test requests after the switch is on (owner, 2026-12-09). It is the first build of the cycle plan's staff notes (D1) and workbook column Y. Owner decisions 2026-12-09; revised after three Codex reviews (sections 7, 8 and 10). No owner questions open; built on branch claude/j27-pd-notes (section 11), not merged."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -18,7 +18,7 @@ related:
 
 # J27 request page — PD Notes
 
-Revision 5: after three Codex reviews (sections 7, 8 and 10), with the sandbox step removed (owner, 2026-12-09, section 9). No owner questions open. Awaiting the owner's go-ahead to build.
+Revision 5: after three Codex reviews (sections 7, 8 and 10), with the sandbox step removed (owner, 2026-12-09, section 9). No owner questions open. Built on branch `claude/j27-pd-notes` (section 11); not merged.
 
 ## Owner ask and decisions (2026-12-09)
 
@@ -226,8 +226,8 @@ One component used on the request page and on the meeting cards.
   cannot cause a false conflict.
 - `StaffTextEditor`, a Save button and a character count that warns near 100,000 and
   disables Save over it.
-- Says "Staff only. Never shown to the Chairs or Board."
-- GET 404 with nothing loaded hides the editor ("PD Notes are not available for this
+- Says "Staff only. Never shown to the Chairs or Board." (in the editor, so both the request page and the meeting cards show it).
+- GET 404 with no unsaved draft hides the editor (an unsaved draft stays, with the error, for copying) ("PD Notes are not available for this
   request" on a meeting card).
 - On `notes_changed`, it says someone else changed the notes and offers "Load their version".
   The draft stays until that reload's GET succeeds; then the draft is replaced and the
@@ -325,6 +325,10 @@ strategy, mode D), after the switch is on. PDs other than the owner do not use t
 5. **Production rehearsal on J27 test requests** (by choice; no server-side limit,
    decision 6):
    - save on a test request's Overview and Initial Assessment, then reload;
+   - save, then edit and save again without reloading: the second save must succeed. The
+     save reply's hash is computed from the notes sent, not re-read from Dataverse, so if
+     Dataverse stored the memo differently the second save would show a false "Someone else
+     changed" conflict, which no unit test can see (code review, section 11);
    - a second person (or a second browser session) saves first: the other save gets
      "Someone else changed the PD Notes" with its draft intact;
    - on the meeting screen with test requests shown, open a test card's caret, edit, change
@@ -377,7 +381,7 @@ strategy, mode D), after the switch is on. PDs other than the owner do not use t
   an old format (`stale_format`); 100,000 characters accepted and 100,001 refused; a
   100,000-character CJK body accepted by the body parser; admission re-checked in
   `beforeWrite`. Add the route to the shared admission suite
-  (`tests/unit/workbench-phase-admission-routes.test.js`) [NOT-READ: tests/unit/workbench-phase-admission-routes.test.js — named by the Codex review; read before building].
+  (`tests/unit/workbench-phase-admission-routes.test.js`) (read and extended in the build, section 11).
 - **Editor:** hides on 404; keeps the draft on each error; only `notes_changed` offers "Load
   their version", which replaces the draft only after its GET succeeds; read-only mode; a
   late response after switching requests is ignored.
@@ -423,6 +427,12 @@ strategy, mode D), after the switch is on. PDs other than the owner do not use t
   [ASSUMED].
 - **Full-row reads** (section 1) can return the notes once the column exists; the staff-only
   test covers what leaves the app.
+- **A notes save during a triage close.** A notes save changes the request's ETag. If it lands
+  between the close's read and its PATCH for that request, the close's PATCH gets 412; on a
+  first attempt the close re-reads and, when the request is not yet in its target status,
+  marks that item failed ("The request changed during the close. Close again to retry.")
+  (`lib/services/workbench/triage-meeting-service.js:1255-1265`). The close can be run again;
+  nothing is written wrongly. Avoid saving PD Notes on a request while its close is running.
 
 ## 6. Owner questions
 
@@ -496,3 +506,92 @@ Production-only readiness rule and wave order coherent.
 | 5 | "Every refusal" as `{ error, code }` was more than the shared guards deliver | Should-fix | Narrowed to the three conflicts; other errors keep their shape and the draft |
 | 6 | The rollback said "nothing reads them", which the Executor's full-row read contradicts; section 9 left out the redeploy | Should-fix | Rollback wording corrected, with the 404 and `pdNotesReady: false` checks; redeploy added |
 | 7 | Leftover wording: "each target", section 7 outcomes, the retry test | Nit | Fixed |
+
+## 11. Build record (Session 722, 2026-12-09, branch `claude/j27-pd-notes`)
+
+Built to revision 5 with decision 6.
+
+[RECHECKED after lib/utils/workbench-field-readiness.js change: pdNotesFieldReady() added at the end of the file, Production rule plus WORKBENCH_PD_NOTES_READY=on, matching section 2]
+
+[RECHECKED after lib/services/workbench/pd-notes-service.js change: getPdNotes, savePdNotes and hashNotes as section 2 describes; tests/unit/workbench-pd-notes.test.js]
+
+- `lib/dataverse/schema/wave44-j27-pd-notes/akoya_request.json`: the column spec, not applied.
+- `lib/utils/workbench-field-readiness.js`: `pdNotesFieldReady()`, Production only.
+- `lib/services/workbench/pd-notes-service.js`: `getPdNotes`, `savePdNotes`, `hashNotes`.
+- `pages/api/workbench/pd-notes.js`: GET and POST; `{ error, code }` for the three conflicts.
+- `shared/utils/usePdNotesStore.js`: the browser store. It owns every request, keeps
+  `{ open, loadedNotes, baseHash, draft, saving, seq, gen }` per request, and reconciles departures. `seq` comes from one counter for the store's life; `gen` names the entry's life, so replies never land on a dismissed or replaced entry (code review, below).
+  `PD_NOTES_MAX` lives here so the client bundle does not import the service.
+- `shared/components/workbench/PdNotesEditor.js`: the controlled editor and the request
+  page's `PdNotesPanel` (default export).
+- `pages/workbench/[requestId].js`: the panel on Overview and every Initial Assessment
+  section, mounted on first visit and then hidden. The mount flag is set during render, not
+  in an effect, so the page adds no lint warning.
+- `shared/components/workbench/TriageMeeting.js`: a caret per card (`CardPdNotes`), the store
+  in the meeting component, reconcile after each full load, and the "Unsaved PD Notes" panel.
+- `pages/api/workbench/triage-meeting.js`: `pdNotesReady` on the full GET.
+- An emptied editor emits `''`, and `''` is canonical staff HTML, so clearing notes saves
+  `null` and leaves no phantom unsaved draft (`shared/utils/staff-html.js:69`, `:80`).
+- **Tests:**
+  - `tests/unit/workbench-pd-notes.test.js`: readiness matrix, guards, read, save (hash,
+    equal-value, 412 retry, busy, admission withdrawn after a 412, missing or malformed
+    ETag), the body parser with a full CJK note escaped as JSON, and a pin that only the
+    service, the readiness comment and the wave spec name the column;
+  - `tests/unit/workbench-pd-notes-store.test.js`: the Alice/Bob remount case, a save reply
+    after unmount, late loads, Load their version (success and failure), departure;
+  - `tests/unit/workbench-triage-meeting-pd-notes.test.js` (real drag library): caret hidden
+    when not ready, load on open, Space and arrows in the editor do not lift a card while the
+    grip does, read-only preview, non-driver save, a draft surviving a regroup, the departure
+    panel;
+  - `tests/unit/workbench-request-page-pd-notes.test.js`: placement on Overview and the
+    Initial Assessment sections, not the later phases, mounted once and hidden, read-only on
+    a Preview reading Production;
+  - `tests/unit/workbench-phase-admission-routes.test.js`: PD Notes added to the shared
+    admission suite.
+  - A mutation check: removing the "never load over an unsaved draft" guard fails the
+    Alice/Bob test.
+- Docs: route matrix row, service catalog readiness entry, `docs/CANONICAL_COUNTS.md`
+  (203 guarded endpoints, 333 route files), the Atlas `wmkf_pdnotes` entry, alignment log
+  D92, the cycle plan's staff notes rows and the workbook field map's column Y.
+
+### Code review (Codex, PR #736 at `9a182ae8b`): request changes, all fixed
+
+Codex confirmed the route and service match revision 5 and decision 6. Its findings, and what
+changed:
+
+1. **A late GET could land on a replacement entry** after a request left and came back (each
+   entry restarted its sequence at zero). Sequences now come from one counter for the
+   store's life, and each entry carries a `gen`; a save reply applies only to the same `gen`,
+   so a reply after Dismiss does nothing. Test: the eviction case fails on the old code.
+2. **A departed draft saved successfully stayed in "Unsaved PD Notes".** A successful save of
+   a departed entry now removes it; a failed one stays for copying.
+3. **Reload failures were hidden.** A conflict no longer sets the error line (the conflict box
+   explains it), so a failed "Load their version" shows its error. A 404 on refresh now marks
+   a clean card unavailable; an unsaved draft stays, with the error, for copying.
+4. **Malformed replies.** GET and POST hashes must be 64 lower-case hex characters, and a POST
+   reply must echo the notes sent, before either becomes the base.
+5. **Staff-only output test.** Added `tests/unit/execute-prompt-pd-notes-staff-only.test.js`:
+   the Executor's full-row read (the one unprojected `akoya_request` read, per the adapter
+   header) carrying a canary value sends none of it to the model or the audit row. The
+   column-name pin stays. A search for single-argument `getById(...)` calls in `lib`, `pages`
+   and `shared` found only the Executor's. The adapter's query methods (`queryRequests`,
+   `queryAllRequests`, `findByIds`) take caller options; whether every caller passes a
+   `select` was then enumerated [VERIFIED via grep of every call to `findByRequestNumber`,
+   `findByIds`, `queryRequests`, `queryAllRequests` and `searchRequests` in `lib`, `pages` and
+   `shared`, each checked for a `select`]: all pass one except `searchRequests` in
+   `workbench/request-search-service.js`, which uses only the hit ids and then reads them with
+   a projected `findByIds`. The raw `akoya_requests` reads outside the adapter (`dynamics/email.js`,
+   `dynamics-explorer/tools/get-related.js`) all pass a `select`. The Dynamics Explorer's
+   staff-facing query tools can select any column a staff member asks for; that is a staff
+   surface, not a Chairs or Board output.
+6. **The decisive case on screen.** The rendered meeting test now runs Bob's change, a
+   regroup, Alice's save with her original base, and the visible conflict with her text
+   intact. Save orders on the request page: assessment first is
+   `tests/unit/workbench-pd-notes.test.js` ("an assessment saved after the notes were opened");
+   notes first is AssessmentForm's existing conflict test
+   (`tests/unit/workbench-assessment-form.test.js`, "keeps drafts on conflict").
+7. **Meeting route contract.** `tests/unit/workbench-triage-meeting-route.test.js` now runs
+   the real handler with the switch on, unset and invalid, and checks the poll's shape. The
+   non-driver test now saves.
+8. **Nits.** A count shows from 90% of the limit; the staff-only line is in the editor, so the
+   meeting cards show it; the service catalog has a `workbench/pd-notes-service.js` entry.

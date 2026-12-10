@@ -14,6 +14,7 @@ import MeetingRoster from '../../shared/components/workbench/MeetingRoster';
 import StaffVisitAssessment from '../../shared/components/workbench/StaffVisitAssessment';
 import StaffReviewSummary from '../../shared/components/workbench/StaffReviewSummary';
 import OfframpControl from '../../shared/components/workbench/OfframpControl';
+import PdNotesPanel from '../../shared/components/workbench/PdNotesEditor';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/router';
 import { useSession } from 'next-auth/react';
@@ -98,6 +99,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   const routeKey = routeRequestId?.toLowerCase() || '';
   const [visitEditorRequestId, setVisitEditorRequestId] = useState(null);
   const [rationaleEditorRequestId, setRationaleEditorRequestId] = useState(null);
+  const [pdNotesRequestId, setPdNotesRequestId] = useState(null);
   // Step E (plan C7): facts the tabs already load, keyed by request so a
   // navigation never carries one request's reads into another's stage.
   const [j27Facts, setJ27Facts] = useState({ requestId: null });
@@ -228,6 +230,12 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   useEffect(() => {
     if (activeTab === 'staff-deliberations') setVisitEditorRequestId(routeRequestId);
   }, [activeTab, routeRequestId]);
+
+  // PD Notes on Overview and every Initial Assessment section (owner, 2026-12-09):
+  // mounted on the first visit to either, then hidden on other tabs so a draft survives.
+  const showPdNotes = phaseLayout && (phase === 'overview' || phase === 'initial-assessment');
+  // Set during render (React's "adjusting state when a prop changes"), not in an effect.
+  if (showPdNotes && routeRequestId && pdNotesRequestId !== routeRequestId) setPdNotesRequestId(routeRequestId);
 
   // Returning to the Overview from another tab reads the reviewer counts again;
   // the first load already reads them, so it is not counted as a return.
@@ -571,6 +579,11 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
         // Board and consultant replies can be recorded while triage is under
         // way (D83 (11)); the same section also stays on Peer Review → Reports.
         <ConsultantFeedbackSection key={`feedback:${routeRequestId}`} requestId={routeRequestId} previewReadOnly={previewReadOnly} />
+      )}
+      {phaseLayout && routeRequestId && (showPdNotes || pdNotesRequestId === routeRequestId) && (
+        <div hidden={!showPdNotes}>
+          <PdNotesPanel key={`pd-notes:${routeRequestId}`} requestId={routeRequestId} readOnly={previewReadOnly} />
+        </div>
       )}
       {showChairsRecommendation && activeTab === 'proposal' && isChairsRecommendationEditable(visibleContext.phaseIStatus) && (
         <div className="mt-4">

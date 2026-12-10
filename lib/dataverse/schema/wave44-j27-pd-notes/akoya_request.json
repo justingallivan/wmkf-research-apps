@@ -1,0 +1,12 @@
+{
+  "name": "akoya-request-j27-pd-notes",
+  "kind": "extensions-on-existing",
+  "entityLogicalName": "akoya_request",
+  "attributes": [{
+    "type": "Memo",
+    "schemaName": "wmkf_PdNotes",
+    "displayName": "PD Notes",
+    "description": "Staff-only working notes on a J27 request, edited in the Workbench. Never shown to the Chairs or Board.",
+    "maxLength": 100000
+  }]
+}

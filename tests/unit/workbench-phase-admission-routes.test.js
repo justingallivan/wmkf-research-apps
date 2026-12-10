@@ -1,6 +1,6 @@
 /** @jest-environment node */
 /**
- * The three prose field routes in a Production deployment: the shared phase
+ * The prose field routes (and PD Notes) in a Production deployment: the shared phase
  * admission decides on every GET and POST before the request (and its new
  * column) is read, and again just before the conditional write. The roster
  * route has the same cases in workbench-meeting-roster.test.js.
@@ -8,6 +8,7 @@
 import rationaleHandler from '../../pages/api/workbench/initial-assessment-rationale';
 import summaryHandler from '../../pages/api/workbench/staff-review-summary';
 import visitHandler from '../../pages/api/workbench/staff-visit-assessment';
+import pdNotesHandler from '../../pages/api/workbench/pd-notes';
 import { getById, updateById } from '../../lib/dataverse/adapters/grant-request';
 import { requireAppAccess } from '../../lib/utils/auth';
 import { getReviewers } from '../../lib/services/review-manager/reviewers-service';
@@ -34,6 +35,9 @@ const ROUTES = [
   ['staff rationale', rationaleHandler, { format: 'html-1', rationale: '<p>New rationale.</p>' }],
   ['staff review summary', summaryHandler, { summary: 'New summary.', evidenceHash }],
   ['staff visit assessment', visitHandler, { assessment: 'New assessment.' }],
+  // The request row has no notes yet: the base is the hash of ''.
+  ['PD Notes', pdNotesHandler, { format: 'html-1', notes: '<p>New notes.</p>',
+    baseHash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' }],
 ];
 
 async function call(handler, method, extra = {}) {
@@ -54,7 +58,8 @@ function setting(rollout) {
 beforeEach(() => {
   jest.resetAllMocks();
   process.env = { ...originalEnv, VERCEL_ENV: 'production', DYNAMICS_URL: 'https://wmkf.crm.dynamics.com',
-    WORKBENCH_PRODUCTION_SCHEMA_READY: 'on', WORKBENCH_PHASE_RELEASE: 'on', DYNAMICS_IMPERSONATION_ENABLED: 'true' };
+    WORKBENCH_PRODUCTION_SCHEMA_READY: 'on', WORKBENCH_PHASE_RELEASE: 'on', DYNAMICS_IMPERSONATION_ENABLED: 'true',
+    WORKBENCH_PD_NOTES_READY: 'on' };
   requireAppAccess.mockResolvedValue({ session: { user: { dynamicsSystemuserId: actor } } });
   // The actor is the lead PD: the Staff rationale is the lead PD's or a superuser's.
   getById.mockResolvedValue({ akoya_requestid: requestId, cycleCode: 'J27', _etag: version, _wmkf_programdirector_value: actor, wmkf_phaseistatus: 100000004 });
