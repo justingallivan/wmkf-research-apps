@@ -3,7 +3,7 @@ title: J27 request page — PD Notes
 domain: workbench
 kind: plan
 status: draft
-summary: "Plan, revision 2: one shared, staff-only PD Notes field per J27 request (new Memo wmkf_pdnotes, 100,000 characters, schema wave 44), edited with the staff HTML editor on the request page's Overview and Initial Assessment tabs and on the triage meeting cards (collapsed behind a caret) by any staff member with Workbench access. Saves compare the notes themselves (a server digest), not the whole request. It is the first build of the cycle plan's staff notes (D1) and workbook column Y. Owner decisions 2026-12-09; revised after a Codex review (request changes, section 7)."
+summary: "Plan, revision 3: one shared, staff-only PD Notes field per J27 request (new Memo wmkf_pdnotes, 100,000 characters, schema wave 44), edited with the staff HTML editor on the request page's Overview and Initial Assessment tabs and on the triage meeting cards (collapsed behind a caret) by any staff member with Workbench access. Saves compare the notes themselves (a server digest), not the whole request. It is the first build of the cycle plan's staff notes (D1) and workbook column Y. Owner decisions 2026-12-09; revised after two Codex reviews (sections 7 and 8)."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -18,7 +18,7 @@ related:
 
 # J27 request page — PD Notes
 
-Revision 2, after one Codex review (section 7). Not yet approved for build.
+Revision 3, after two Codex reviews (sections 7 and 8). Not yet approved for build.
 
 ## Owner ask and decisions (2026-12-09)
 
@@ -196,7 +196,11 @@ Same guards as `staff-review-summary.js`:
   7. On success return `{ notes, notesHash: hashNotes(notes) }`, so the editor's base moves
      to the saved value, including a clear to empty.
 
-  An old editor format returns 409 with code `stale_format` (from `validateStaffHtml`).
+  Error codes: the route answers every refusal as `{ error, code }`. `validateStaffHtml`
+  throws only a message and a status, so the route catches its 409 and returns code
+  `stale_format`; the service's two 409s carry `notes_changed` and `busy`. The precedent
+  route returns only `{ error }`, so this is new in this route; the shared request client
+  already keeps the parsed error body.
 
   The guarantee is that the stored notes equal what the editor loaded. If someone changes
   them and changes them back, the save goes through, which is intended.
@@ -240,10 +244,11 @@ outside the tab switch, after the `AssessmentForm` and `ConsultantFeedbackSectio
 **Interaction with the other editors on the page.** A PD Notes save changes the request's
 ETag. If Staff rationale or the decline reason has an unsaved draft, its next save is refused,
 and `AssessmentForm` keeps the draft and asks for a reload, as it does today after any other
-write. This plan does not change those editors or hand them a new ETag. To make it visible,
-the PD Notes save message adds "If you have other unsaved changes on this page, save them
-first" while the `AssessmentForm` on the page has a dirty draft. The reverse order (save the
-assessment, then the notes) is handled by the notes' own compare.
+write. This plan does not change those editors or hand them a new ETag. The page cannot see
+`AssessmentForm`'s unsaved state (it passes only `onSaved`), so on the request page the PD
+Notes editor shows a fixed line beside Save: "Save any assessment edits before saving PD
+Notes." The reverse order (save the assessment, then the notes) is handled by the notes' own
+compare.
 
 ### Triage meeting cards
 
@@ -254,14 +259,37 @@ meeting service's reads are unchanged.
 
 - **Who can edit:** anyone on the screen, the driver or not (owner decision 2). Read-only
   when `state.readOnly`.
-- **Drafts survive moves.** A moved or regrouped card remounts in another list. Open/closed
-  state and unsaved drafts are kept in the meeting component in a map keyed by request id,
-  not inside the card, so a move, a regroup or a poll does not lose them. A closed card with
-  an unsaved draft shows "Unsaved notes" beside the caret.
-- **Dragging:** the editor sits outside the drag handle. Typing in it must not start a
-  keyboard drag; the handle is the only drag source today (line 121), and a test confirms it.
-- A card that leaves the meeting (its request is no longer listed) keeps no draft; the
-  screen warns before dropping an unsaved draft, as a status line, not a browser dialog.
+- **When the caret shows.** The meeting state gains one boolean, `pdNotesReady`
+  (`pdNotesFieldReady()` on the server), so the caret is hidden while the switch is off. A
+  shown caret can still get a 404 (the setting changed, or a read failed); the card then says
+  "PD Notes are not available for this request". Every card on the screen has already passed
+  rollout admission (the meeting service filters its rows through it); the PD Notes route
+  checks again on each call.
+- **Drafts survive moves, with their base.** A moved or regrouped card remounts in another
+  list. The meeting component keeps one entry per request,
+  `{ open, loadedNotes, baseHash, draft }`, in a map keyed by request id, so the draft and the
+  hash it was written against always travel together. The editor on a card reads and writes
+  that entry; it does not own them.
+  - A remounted card with an unsaved draft is restored from its entry without a new GET, so
+    a newer saved value can never become the draft's base. If someone else saved meanwhile,
+    the next save gets `notes_changed` with the draft intact.
+  - Each GET and POST carries a per-request sequence number; a response older than the
+    entry's latest change is ignored, so a late reply can neither replace a newer draft nor
+    mark it saved.
+  - A closed card with an unsaved draft shows "Unsaved notes" beside the caret.
+- **A card that leaves view is not a card that leaves the meeting.** Collapsing Above,
+  hiding test requests, changing the grouping or losing the driver role hide cards, but their
+  entries stay and reappear with the card. (The reason picker's cleanup, which drops its
+  draft on a driver or band change, is not reused.)
+- **A request that leaves the meeting** (absent from the latest successful full
+  `state.rows`) with an unsaved draft moves to an "Unsaved PD Notes" panel at the top of the
+  screen. The panel shows the request number and the draft as copyable text, and keeps it
+  until the person dismisses it. No browser dialog, nothing stored past the page.
+- **Dragging:** the editor sits beside the drag handle, not inside it. Only the grip gets
+  the drag handle props (line 121), and "Move to" acts only from its own select (line 150),
+  so typing in the editor cannot start a drag or a move. A test with the real drag library
+  presses Space and the arrow keys in the editor (no drag) and uses the grip as the positive
+  control.
 
 ### Deploy order (Tier 2: new Dataverse writer)
 
@@ -270,8 +298,9 @@ meeting service's reads are unchanged.
 2. A sandbox Preview of the branch with `WORKBENCH_PD_NOTES_READY=on` is rehearsed on a
    sandbox J27 request: save, a second-person conflict, the request page and a meeting card,
    a near-limit paste.
-3. The owner decides to merge, with `WORKBENCH_PD_NOTES_READY` unset in Production. Nothing
-   selects `wmkf_pdnotes`; the editors stay hidden. Rollback: the Production deployment
+3. The owner decides to merge, with `WORKBENCH_PD_NOTES_READY` unset in Production. No PD
+   Notes read explicitly selects `wmkf_pdnotes`; the editors and the meeting caret stay
+   hidden. Rollback: the Production deployment
    before the merge.
 4. The owner applies wave 44 to Production with the interlock environment and reads it back.
 5. The owner sets `WORKBENCH_PD_NOTES_READY=on` in Production and redeploys, then checks one
@@ -320,9 +349,21 @@ meeting service's reads are unchanged.
 - **Request page:** shown on Overview and every Initial Assessment section, not on Peer
   Review, Deliberations, Final Assessment or Awardee; the draft survives a tab switch; both
   save orders with a dirty `AssessmentForm` draft.
-- **Meeting screen:** closed by default; opens and loads on click; the draft survives a move,
-  a regroup and a poll; typing does not start a drag; read-only preview; the poll's payload
-  has no notes.
+- **Meeting screen:**
+  - closed by default; opens and loads on click; the caret is hidden when `pdNotesReady` is
+    false; a 404 shows the unavailable line;
+  - the draft survives a move, a regroup, a poll, collapsing Above, the test-request toggle
+    and losing the driver role;
+  - **the decisive case:** Alice edits, Bob saves, Alice's card is regrouped; Alice's save
+    gets `notes_changed` with her text intact (her base hash was not replaced);
+  - a late GET or POST for the same request does not replace a newer draft or mark it saved;
+  - a request that leaves the meeting with an unsaved draft appears in the "Unsaved PD Notes"
+    panel until dismissed;
+  - with the real drag library, Space and the arrow keys in the editor do not drag; the grip
+    still does;
+  - a non-driver can save; `state.readOnly` cannot; the poll's payload has no notes.
+- **Error codes:** the handler's JSON body carries `stale_format`, `notes_changed` or `busy`;
+  only `notes_changed` offers "Load their version".
 - **Staff only:** a distinctive notes value is absent from every Chairs and Board packet and
   any other external output that reads the request.
 - Every `npm run` step in `.github/workflows/test.yml`, plus `check:trust-boundary-guid` and
@@ -367,5 +408,25 @@ Codex's section 1 corrections were also taken: the editor has underline;
 `wmkf_ai_reportnotesforstaff` and `wmkf_denialnotes` are request columns but not this field;
 the offramp switch covers waves 41 and 42.
 
-The placement decisions (Overview, Initial Assessment, the meeting cards) came after the
-review, so the meeting-card design has not been reviewed.
+The placement decisions (Overview, Initial Assessment, the meeting cards) came after this
+review; section 8 reviewed them.
+
+## 8. Codex review, round 2 (2026-12-09, read-only, at `611c084da`)
+
+Verdict: request changes (one blocker, four should-fix, one nit). All were taken in
+revision 3. Round 1: findings 1, 2, 3, 5, 6, 7 and 8 resolved in design; finding 4 partly,
+completed by round 2's findings 1 and 3. Codex parser-probed the 1mb limit: a
+100,000-character note is 300,145 bytes with literal CJK and 600,124 bytes with JSON
+Unicode escapes, both accepted.
+
+| # | Finding | Severity | Outcome |
+|---|---|---|---|
+| 1 | On a meeting card, a remount could pair a kept draft with a newer saved value's hash, and a save would then overwrite another person's notes | Blocker | One entry per request keeps `{ open, loadedNotes, baseHash, draft }` together; a dirty entry is restored without a GET; sequence numbers drop late replies; the decisive Alice/Bob test |
+| 2 | A request leaving the meeting lost its draft after only a status line; hidden is not departed | Should-fix | "Unsaved PD Notes" panel with copyable text until dismissed; departure judged from the latest full `state.rows`; hidden cards keep their entries |
+| 3 | `validateStaffHtml` gives no `stale_format` code, and the precedent route returns only `{ error }` | Should-fix | The route returns `{ error, code }` for all three; tests assert the body |
+| 4 | The page cannot see `AssessmentForm`'s unsaved state; the conditional warning came too late | Should-fix | Dropped; a fixed line beside Save on the request page |
+| 5 | Meeting admission, field readiness and Preview need separate tests; the caret cannot stay hidden without a readiness flag | Should-fix | `pdNotesReady` in the meeting state; separate tests; a 404 handled on the card |
+| 6 | Keyboard behaviour needs the real drag library | Nit | A real-library test with Space and arrows in the editor, and the grip as the positive control |
+
+Codex judged the per-request draft state and the conditional save worth their complexity
+given the owner's placements, and the dirty warning the one piece to cut (done).
