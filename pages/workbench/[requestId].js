@@ -492,7 +492,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           <ProposalTab key={routeRequestId || ''} context={visibleContext} requestId={routeRequestId || ''} />
         )
       ) : activeTab === 'integrity' ? (
-        <IntegrityTab key={routeRequestId || ''} requestId={routeRequestId || ''} />
+        <IntegrityTab key={routeRequestId || ''} requestId={routeRequestId || ''} onReviewSaved={refreshPhaseIStatus} />
       ) : activeTab === 'initial-writeup' ? (
         <InitialAssessmentTab
           key={typeof requestId === 'string' ? requestId : ''}

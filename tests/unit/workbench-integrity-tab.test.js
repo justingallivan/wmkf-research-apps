@@ -201,6 +201,27 @@ test('approval sends the latest screening id and refreshes to the returned full 
   expect(requestEnvelope.mock.calls[1][1]).toMatchObject({ method: 'POST', body: { screeningId: 74, decision: 'approved', notes: '' } });
 });
 
+test('a recorded decision tells the request page to reload its strip; a failed decision does not', async () => {
+  const decision = { id: 92, screeningId: 74, decision: 'approved', notes: '', createdAt: '2026-09-26T19:00:00Z', reviewerProfileId: 1, reviewerName: 'Lead PD', reviewerSystemId: 'staff-a' };
+  const approved = { ...loaded, latestRun: { ...savedRun, id: 74 }, history: [{ ...savedRun, id: 74, reviews: [decision] }], review: { status: 'approved', canReview: false, canApprove: false, reason: null, latestDecision: decision } };
+  const onReviewSaved = jest.fn();
+  requestEnvelope.mockResolvedValueOnce(ok({ ...loaded, latestRun: { ...savedRun, id: 74 } })).mockResolvedValueOnce(ok(approved));
+  const { unmount } = render(<IntegrityTab requestId={requestId} onReviewSaved={onReviewSaved} />);
+  expect(onReviewSaved).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole('button', { name: 'Record approval' }));
+  await screen.findByText('Integrity review complete');
+  expect(onReviewSaved).toHaveBeenCalledTimes(1);
+  unmount();
+
+  const failed = jest.fn();
+  requestEnvelope.mockResolvedValueOnce(ok({ ...loaded, latestRun: { ...savedRun, id: 74 } }))
+    .mockResolvedValueOnce({ ok: false, status: 500, data: { error: 'Save failed' } });
+  render(<IntegrityTab requestId={requestId} onReviewSaved={failed} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Record approval' }));
+  await screen.findByText(/Save failed/);
+  expect(failed).not.toHaveBeenCalled();
+});
+
 test('stale roster or incomplete status blocks approval, and hold requires staff notes', async () => {
   const held = { id: 93, screeningId: 74, decision: 'hold', notes: 'Resolve changed roster first.', createdAt: '2026-09-26T19:15:00Z', reviewerProfileId: 1, reviewerName: 'Lead PD', reviewerSystemId: 'staff-a' };
   const response = { ...loaded, latestRun: { ...savedRun, id: 74 }, history: [{ ...savedRun, id: 74, reviews: [held] }], review: { status: 'hold', canReview: true, canApprove: false, reason: 'The people roster changed after this screen.', latestDecision: held } };

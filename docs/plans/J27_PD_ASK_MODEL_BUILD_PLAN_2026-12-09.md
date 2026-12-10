@@ -302,7 +302,7 @@ between meetings.
 | Peer Review | Answered (D93); needs its own short plan | Rollup buckets; retire `completed < 3` and "Read the reviewer reports" |
 | Triage meeting cards | Owner choice | The ask model asks for obligations on the meeting cards; deferred, the meeting screen keeps its own checks |
 | Retiring `J27_TASKS`, `taskKeys`, `primaryTask`, the blocker display, `rowLine` | A replacement-or-retention table for every legacy key, blocker, filter and destination, including Final Assessment's `write-board-draft` and `start-group-review`, and a cross-phase "Rationale needed" | Not scheduled |
-| Phase-list part B | After PR 2 | May be covered by PR 2's rows |
+| Phase-list part B | Built 2026-12-10 (branch `claude/j27-phase-list-part-b`, PR #738) | Phase-list plan section 10 |
 
 ## 6. What this plan does not do
 
@@ -519,7 +519,7 @@ blocker, six should-fix, one nit). Each finding was checked against the code.
 | With no viewer, a saved "Needs a step" view said "(0)" and "Nothing … needs a step from you" | Should-fix | Fixed: the count is unavailable (`null`); the chip shows no count; the empty state says the steps cannot be worked out |
 | A known zero had no badge, so a kept zero could not be marked "not current" (B12) | Should-fix | Fixed: the personal badge shows a muted "0 need you"; no count still shows nothing |
 | The site-wide note could name the wrong actions (a rehearsal request's integrity block was folded into it) | Should-fix | Fixed: only site-wide reasons (field not ready, not admitted, no impersonation) are said once; the note reads "The steps below cannot be recorded on this site." |
-| The request strip kept an Overview memo read after a save on the page | Should-fix | Fixed for saves: `refreshPhaseIStatus` drops the Overview's memo facts before reloading the context. **Not fixed:** an integrity decision made in the Integrity tab does not refresh the strip until the page reloads (the tab has no save callback; it predates PR 2) |
+| The request strip kept an Overview memo read after a save on the page | Should-fix | Fixed for saves: `refreshPhaseIStatus` drops the Overview's memo facts before reloading the context. An integrity decision made in the Integrity tab did not refresh the strip until the page reloaded; fixed 2026-12-10 on branch `claude/j27-phase-list-part-b`: a recorded decision calls the page's `refreshPhaseIStatus`. Running a screen still does not refresh the strip |
 | The degraded note could sit above healthy Initial Assessment rows | Should-fix | Fixed: computed over the tab's own rows, and never over ask rows |
 | Two focus events before a render could start two reads | Nit | Fixed: an in-flight ref set at load entry, cleared by the current generation |
 

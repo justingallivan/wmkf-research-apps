@@ -29,7 +29,7 @@ export default function ScopeSegment({ scope, onChange, myCount, allCount, allLa
           type="button"
           onClick={() => onChange('my')}
           aria-pressed={scope === 'my'}
-          className={`px-4 py-2 text-sm font-semibold ${scope === 'my' ? 'bg-gray-900 text-white' : 'text-gray-700 hover:bg-gray-50'}`}
+          className={`px-4 py-2 text-sm font-semibold ${scope === 'my' ? 'bg-gray-200 text-gray-900' : 'text-gray-700 hover:bg-gray-50'}`}
         >
           {Number.isFinite(myCount) ? `Assigned to me (${myCount})` : 'Assigned to me'}
         </button>
@@ -37,7 +37,7 @@ export default function ScopeSegment({ scope, onChange, myCount, allCount, allLa
           type="button"
           onClick={() => onChange('all')}
           aria-pressed={scope === 'all'}
-          className={`border-l border-gray-300 px-4 py-2 text-sm font-semibold ${scope === 'all' ? 'bg-gray-900 text-white' : 'text-gray-700 hover:bg-gray-50'}`}
+          className={`border-l border-gray-300 px-4 py-2 text-sm font-semibold ${scope === 'all' ? 'bg-gray-200 text-gray-900' : 'text-gray-700 hover:bg-gray-50'}`}
         >
           {Number.isFinite(allCount) ? `${allLabel} (${allCount})` : allLabel}
         </button>

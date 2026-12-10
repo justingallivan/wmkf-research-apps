@@ -72,6 +72,26 @@ test('rows show the chip colour and no repeated recommend line; no "Next:"', () 
   expect(screen.queryByText('Nothing is waiting on staff right now.')).toBeNull();
 });
 
+test('part B: the amber edge marks what the badge counts; tags are not pills; a selected chip is not solid ink', () => {
+  const rows = [
+    row({}, { title: 'Mine to recommend' }),
+    row({}, { mine: false, title: 'Theirs to recommend' }),
+    row({ history: { status: 'present', lead: { value: 'save', reason: null, updatedAt: at(12) }, previousLead: null } }, { title: 'Recommended' }),
+  ];
+  render(<List rowsState={state(rows)} />);
+  const edge = (title) => screen.getByText(title).closest('li').className.includes('inset_4px_0_0_theme(colors.amber.400)');
+  expect(edge('Mine to recommend')).toBe(true);
+  expect(edge('Theirs to recommend')).toBe(false);
+  expect(edge('Recommended')).toBe(false);
+  for (const chip of screen.getAllByText('No recommendation yet')) {
+    expect(chip.className).toContain('rounded-md');
+    expect(chip.className).not.toContain('rounded-full');
+  }
+  const selected = screen.getByRole('button', { name: 'All', pressed: true });
+  expect(selected.className).toContain('bg-gray-200');
+  expect(selected.className).not.toContain('bg-gray-900');
+});
+
 test('"Needs a step" lists what the badge counts; "Needs attention" the recovery rows; zero shows an empty message', () => {
   const rows = [row({}, { title: 'Mine' }), row({}, { mine: false, title: 'Theirs' }), row({ lead: false }, { title: 'No lead' })];
   const onStandingChange = jest.fn();
