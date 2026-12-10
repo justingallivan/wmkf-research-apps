@@ -23,14 +23,26 @@ changes they asked for. No PD but the owner uses the app yet (D89), so each ship
    The page remembers a request once its context loads. The plan had a Codex review (approve
    with changes, all taken). Plan:
    `docs/plans/J27_REQUEST_FIRST_VISIT_OVERVIEW_PLAN_2026-12-09.md`.
-6. **Docs:** #729–#733 are marked merged across the plans, the catalog, the Atlas and the
+6. **Personnel underline investigation** (after the first handoff):
+   - New owner-run probe `scripts/probe-personnel-underline.cjs` (`9727be725`, dates added in
+     `6069c8717`). It prints request numbers and counts only.
+   - Result: 2 of 499 underlined Personnel paragraphs mark only surnames, 1003594 and
+     1003926. The model's `intake.personnel` v7 output already had it; no staff edit caused it.
+   - 1003594 was submitted 2026-12-03, not 12/7, and intake ran that afternoon on current
+     prompts.
+   - The intake flow doc's prompt versions were updated (`82f40acb2`). The finding and the
+     proposed prompt wording are in `docs/plans/STAFF_NARRATIVE_HTML_PLAN_2026-12-03.md`
+     (last section).
+7. **Docs:** #729–#733 are marked merged across the plans, the catalog, the Atlas and the
    cycle-page rules memory. A milestone entry is in `DEVELOPMENT_LOG.md`.
 
 ### Commits
 - Merges: `180ccb1fe` (#728), `019d1cfef` (#729), `2e3d4a683` (#730), `cdc8c4cce` (#731),
   `5eab88eb8` (#732), `4a4bfd82f` (#733)
 - `23c098cb4`: PR #728 Production check recorded
-- This commit: the Session 722 prompt, the merge reconciliation, the milestone entry and the
+- `9727be725`, `6069c8717`: Personnel underline probe; `82f40acb2`: intake flow doc prompt versions
+- This commit: the Personnel follow-up docs and handoff update
+- `770474b60`: the Session 722 prompt, the merge reconciliation, the milestone entry and the
   claim-evidence pilot row
 
 ## Next Items
@@ -60,7 +72,13 @@ changes they asked for. No PD but the owner uses the app yet (D89), so each ship
    - phase-list part B leftovers: the amber left edge, the selected-chip fill, rounded-md tags;
    - the Integrity tab refreshing the request page strip after a decision (Codex PR 2 finding,
      not fixed).
-5. Triage meeting rehearsal remainder: viewer mode, two windows at once, and re-running a close.
+5. **Personnel surname-only underlines** (owner and Connor):
+   - correct 1003594 and 1003926 by hand with Edit;
+   - decide whether to publish the proposed `intake.personnel` wording (plan above, last
+     section), after testing it on a test request;
+   - recheck the other intake prompt versions in Admin; the intake flow doc lists the versions
+     that ran on 2026-12-03, and only Personnel v7 is confirmed current.
+6. Triage meeting rehearsal remainder: viewer mode, two windows at once, and re-running a close.
 
 ### Owner Decision Needed
 

@@ -1,6 +1,6 @@
 # HTML for intake narratives and staff editing
 
-**Status · Live December 3, 2026.** [Verified via Production Workbench and Admin readback] Workbench release `c2f654e46` and all four HTML prompts are live: Executive Summary v4, Methodology v5, Personnel v6, and Rationale v3. The plan below records the rollout design and pre-publication baseline.
+**Status · Live December 3, 2026.** [Verified via Production Workbench and Admin readback] Workbench release `c2f654e46` and all four HTML prompts are live: Executive Summary v4, Methodology v5, Personnel v6, and Rationale v3. The plan below records the rollout design and pre-publication baseline. Later versions have since been published: a step-3 run on 2026-12-03 used Executive Summary v5, Methodology v6, Personnel v7 and Rationale v3 [VERIFIED via owner-run `scripts/probe-personnel-underline.cjs`, 2026-12-09; see the last section].
 
 ## Storage and ownership
 
@@ -92,3 +92,24 @@ Claude Opus 5.5 approved the editor-generated HTML write paths. Its implementati
 The local replay used the archived plain and marker outputs for all four fields on three proposals. Conversion through the actual staff editor preserved visible text and rendered markup across all 24 comparisons, including archived empty responses. The local side-by-side report contains proposal text. A separate synthetic fixture exercises the five marks, staff edits, literal entities, line breaks and paragraphs. Both rationale save modes have POST-to-GET tests with a simulated Dataverse adapter. These tests exercise Workbench independently of model generation and Connor’s flow.
 
 **Release follow-up — Connor.** On the next Power Automate run, Connor should confirm the four selected versions and compare the generated Word passage with the saved Workbench text. Check species italics, investigator-name underlining, subscripts and superscripts, paragraph and line breaks, literal ampersands, and the latest saved staff rationale. Report the request number and affected passage if they differ.
+
+## Personnel underline follow-up (December 9, 2026)
+
+**Finding** [VERIFIED via owner-run `scripts/probe-personnel-underline.cjs`, 2026-12-09]:
+- Of 526 Production Personnel paragraphs, 499 have underlines: 1,181 full names and 5 surname-only underlines.
+- The 5 are in two requests, which underline only surnames throughout.
+- On one of them, the stored paragraph equals the `intake.personnel` v7 run output exactly, so the model wrote it; no staff edit did.
+- The probe prints request numbers only. It reports the affected numbers when re-run.
+
+The v7 instruction (owner, 2026-12-09) reads: "Wrap only the full investigator name at first mention in `<u>` and `</u>`. Leave later surname-only mentions unmarked. Follow the existing name, roster order, role, rank and institution rules."
+
+**Proposed wording** (not published; owner or Connor to decide):
+
+> At each investigator's first mention, wrap the whole name, first and last together, in one `<u>`…`</u>` pair: `<u>Ada Lovelace</u>`. Never wrap the surname alone: `Ada <u>Lovelace</u>` is wrong. Leave later surname-only mentions unmarked. Follow the existing name, roster order, role, rank and institution rules.
+
+**Before relying on it:**
+- Test a new version on a test request before publishing; it affects only later intake runs.
+- Correct the two existing requests by hand with Edit.
+- Re-run the probe with no argument to check new requests.
+- Whether Connor's flow uses the current version or a pinned one is `[ASSUMED]` current.
+
