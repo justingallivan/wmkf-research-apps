@@ -3,7 +3,7 @@ title: J27 request page — PD Notes
 domain: workbench
 kind: plan
 status: draft
-summary: "Plan: one shared, staff-only PD Notes field per J27 request (new Memo wmkf_pdnotes, 100,000 characters, schema wave 44), edited with the staff HTML editor on every phase tab of the request page by any staff member with Workbench access. It is the first build of the cycle plan's staff notes (D1) and workbook column Y. Owner decisions 2026-12-09; awaiting Codex review."
+summary: "Plan, revision 2: one shared, staff-only PD Notes field per J27 request (new Memo wmkf_pdnotes, 100,000 characters, schema wave 44), edited with the staff HTML editor on the request page's Overview and Initial Assessment tabs and on the triage meeting cards (collapsed behind a caret) by any staff member with Workbench access. Saves compare the notes themselves (a server digest), not the whole request. It is the first build of the cycle plan's staff notes (D1) and workbook column Y. Owner decisions 2026-12-09; revised after a Codex review (request changes, section 7)."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -12,10 +12,13 @@ related:
   - docs/plans/J27_CYCLE_INFORMATION_PLAN_2026-11-04.md
   - docs/plans/J27_WORKBOOK_FIELD_MAP_2026-11-16.md
   - docs/plans/J27_ALIGNMENT_LOG_2026-10-24.md
+  - docs/plans/J27_TRIAGE_MEETING_SCREEN_PLAN_2026-12-02.md
   - docs/atlas/dataverse-akoya-request.md
 ---
 
 # J27 request page — PD Notes
+
+Revision 2, after one Codex review (section 7). Not yet approved for build.
 
 ## Owner ask and decisions (2026-12-09)
 
@@ -30,26 +33,25 @@ Owner decisions, 2026-12-09:
    "PD notes, added to over time", as missing. Neither was built (section 1). PD Notes is
    that field.
 2. **Any staff member with Workbench access can edit.** This is not limited to the lead PD.
-3. **Every phase.** PD Notes show and can be edited on the Initial Assessment, Peer Review,
-   Deliberations and Final Assessment tabs.
-4. **Length: 100,000 characters,** counting the HTML markup.
+3. **Where:** the request page's **Overview** and **Initial Assessment** tabs, and the
+   **triage meeting cards**. Not Peer Review, Deliberations or Final Assessment.
+4. **On a meeting card:** editable, hidden by default behind a caret that opens them.
+5. **Length: 100,000 characters,** counting the HTML markup.
 
-Proposed alignment log entry: D92, recording decisions 1 to 4.
+Proposed alignment log entry: D92, recording decisions 1 to 5.
 
-## 1. Current state [VERIFIED via source on `main` at `dddfb8553`, 2026-12-09]
+## 1. Current state [VERIFIED via source on `main` at `dddfb8553`, 2026-12-09, unless marked]
 
-- **No staff notes or PD notes exist.** `grep -rniE "staff ?notes|staffnote|pd ?notes|pdnote"`
-  over `lib/`, `pages/` and `shared/` (`.js`) finds nothing apart from the Grant Report's
-  `wmkf_ai_reportnotesforstaff`, which is unrelated. Searching every schema wave under
-  `lib/dataverse/schema/` for `wmkf_*Notes` columns finds them only on other tables (reviewer
-  suggestion, deliberation session and slot, prompt, run, account, request document), none on
-  `akoya_request`. Whether Production already has an unrelated column named `wmkf_pdnotes`
-  is not checked here; the wave 44 dry run shows it.
+- **No shared staff notes or PD notes exist.** `grep -rniE "staff ?notes|staffnote|pd ?notes|pdnote"`
+  over `lib/`, `pages/` and `shared/` (`.js`) returns nothing. Two existing request columns
+  are not this: `wmkf_ai_reportnotesforstaff` (a Grant Report extraction field, schema
+  wave 2) and `wmkf_denialnotes` (the explanation for a decline reason of Other). The wave 44
+  dry run shows whether Production already has a column named `wmkf_pdnotes`.
 - **The editor:** `shared/components/workbench/StaffTextEditor.js` (Tiptap; bold, italic,
-  subscript, superscript; no lists, headings or links). Used by `AssessmentForm.js`,
-  `InitialAssessmentRationale.js` and `RequestNarrativesCard.js`.
-  `InitialAssessmentRationale.js:56` sends `format: STAFF_HTML_FORMAT` with the HTML and the
-  request `version` (ETag).
+  underline, subscript, superscript; no lists, headings or links). Used by `AssessmentForm.js`,
+  `InitialAssessmentRationale.js` and `RequestNarrativesCard.js`. It takes a `resetKey`
+  (line 196) that reloads it from the server value. It counts serialized HTML with
+  `.length` and warns over the limit but does not stop a save [Codex, section 7].
 - **Server HTML check:** `lib/services/workbench/validate-staff-html.js`
   (`validateStaffHtml(format, value, limit)`: 409 on an old format, 400 when the value is not
   canonical staff HTML or is over the limit).
@@ -58,36 +60,58 @@ Proposed alignment log entry: D92, recording decisions 1 to 4.
   - `requireAppAccess(req, res, 'reviewers')`;
   - a field-readiness check (404 when off);
   - a GUID check on `requestId`;
-  - `phaseRouteAdmitted(requestId, <readiness>)` on entry and again in `beforeWrite`, just
-    before the write;
+  - `phaseRouteAdmitted(requestId, <readiness>)` on entry and again in `beforeWrite`;
   - `withDalContext(...)`;
   - writes need a mapped staff actor (`actorRefFromSession`) and
     `DYNAMICS_IMPERSONATION_ENABLED === 'true'`;
-  - the service reads with `getById` and checks the linked cycle is a J27 scope cycle
-    (`isJ27ScopeCycle(linkedCycleCode(row))`);
-  - the write is `updateById(..., { ifMatch: version, actingUserSystemId: actor, noFallback: true })`,
-    which turns a 412 into a 409.
-- **Field readiness:** `lib/utils/workbench-field-readiness.js`. The newest field, the
-  offramp justification (wave 41), is Production only:
+  - the service reads with `getById` and checks the linked cycle is a J27 scope cycle;
+  - the write is `updateById(..., { ifMatch: version, actingUserSystemId: actor, noFallback: true })`;
+    the service turns a 412 into a 409.
+  - The route requires the client's `version` to match `W/"digits"`. The Dataverse write path
+    adds `If-Match` only when `ifMatch` is truthy, so a missing ETag would send an
+    unconditional PATCH [Codex, section 7, finding 1].
+- **Field readiness:** `lib/utils/workbench-field-readiness.js`. The offramp fields (waves 41
+  and 42) are Production only:
   `offrampControlReady() = productionWorkbenchFieldsReady() && WORKBENCH_OFFRAMP_READY === 'on'`.
-  A column that does not exist yet must never be selected; a read that selects it fails with
-  a 400 (Atlas, wave 11 deploy-order note).
+  The rationale and roster helpers have a sandbox rule with their own literal-`on` setting.
+  A read that selects a column that does not exist yet fails with a 400 (Atlas, wave 11
+  deploy-order note).
 - **Hiding a control:** `shared/components/workbench/OfframpControl.js:66` hides the control
-  when its GET returns 404 with no record. It needs no server-side page prop.
+  when its GET returns 404 with no record.
 - **Request page:** `pages/workbench/[requestId].js`.
-  - Phase tabs are `initial-assessment`, `peer-review`, `deliberations` and
-    `final-assessment`, plus `overview` and `awardee` (line 177).
+  - Tabs include `overview`, `initial-assessment` and the later phases (line 177); `phase` is
+    resolved from the tab and legacy links (lines 196–197).
   - `phaseLayout = staffReviewSummary && visibleContext?.phaseLayout === true` (line 159).
-  - `AssessmentForm` mounts outside the tab switch, keyed by request, and is hidden rather
-    than unmounted (`hidden={!editingInitialRationale}`, lines 563–569), so its draft
-    survives tab changes. `StaffVisitAssessment` does the same (lines 587–592).
-  - `previewReadOnly` is true on a Preview that reads Production (line 599).
-- **Route lifecycle:** `shared/config/appRegistry.js` already lists the `/api/workbench`
-  namespace (line 360), so a new route there needs no registry change.
-- **Applying a schema wave:** `scripts/apply-dataverse-schema.js --wave=<N>`. It defaults to
-  the sandbox and a dry run. Production needs `--target=prod --execute`, plus the interlock
-  environment (`DATAVERSE_ALLOW_PROD_READS=yes`, and for a write `DATAVERSE_PROD_WRITE_ACK`).
-  The owner runs it. The highest wave today is `wave43-expertise-profile-advisor-picks-hold`.
+  - `AssessmentForm` and `StaffVisitAssessment` mount once on first use, keyed by request,
+    and are then hidden rather than unmounted (lines 563–569, 587–592), so drafts survive tab
+    changes.
+  - `previewReadOnly` is true on a Preview whose target is not the sandbox (line 599).
+- **Other editors share the request's ETag.** `AssessmentForm` and `StaffVisitAssessment` save
+  with the ETag they loaded. Any write to the request, including a PD Notes save, makes their
+  next save fail with a conflict. `AssessmentForm` then keeps the drafts and says that
+  reloading replaces them (`AssessmentForm.js:110`, `:153`).
+- **Triage meeting screen:** `shared/components/workbench/TriageMeeting.js`.
+  - Each proposal is a card (`Row`, line 116) showing the request number, title, primary
+    field, institution, lead PD and status chips.
+  - Cards sit in band lists (`CardList`) and move between bands by drag or "Move to", so a
+    moved card unmounts from one list and mounts in another. Grouping (primary field, lead
+    PD, none) also rebuilds the lists.
+  - The screen polls the meeting state about every 5 seconds (file header).
+  - `state.readOnly` marks a read-only preview (line 701).
+  - The meeting service reads requests with `meetingRequestQueryShape()`
+    (`lib/services/workbench/triage-meeting-service.js:375`), which this plan does not change.
+- **Full-row reads.** The Executor reads the whole request row when it is given a request
+  id. Once the column exists, that read returns PD Notes too, whatever the switch says. Prompt
+  variables are resolved by declared field name, so that read alone does not put the notes in
+  a prompt or a packet [Codex, section 7, finding 5; not re-read here].
+- **Route lifecycle:** `shared/config/appRegistry.js` already covers the `/api/workbench`
+  namespace (line 360).
+- **Applying a schema wave:** `scripts/apply-dataverse-schema.js`. It defaults to the sandbox
+  and a dry run. `--wave` takes the directory's exact suffix, so this wave is
+  `--wave=44-j27-pd-notes`. Production needs `--target=prod --execute` with
+  `DATAVERSE_TARGET_INTERLOCK=on` and `DATAVERSE_ALLOW_PROD_READS=yes`, and for a write a
+  same-UTC-day `DATAVERSE_PROD_WRITE_ACK`. The existence check reads only the logical name
+  [Codex, section 7, finding 3]. The highest wave today is wave 43.
 
 ## 2. Design
 
@@ -110,90 +134,148 @@ Proposed alignment log entry: D92, recording decisions 1 to 4.
 }
 ```
 
-The logical name is `wmkf_pdnotes`. If the dry run shows a column of that name already
-exists, stop and ask.
-
-The owner applies wave 44 to the sandbox and then to Production, before the code is switched
-on (deploy order below).
+The logical name is `wmkf_pdnotes`. If the dry run shows that name already exists, stop and
+ask. After applying it on each target, read back the logical name, the Memo type, the
+100,000 maximum length, and one real `$select=wmkf_pdnotes` read.
 
 ### Readiness
 
 Add `pdNotesFieldReady()` to `lib/utils/workbench-field-readiness.js`:
 
 - Production: `productionWorkbenchFieldsReady() && process.env.WORKBENCH_PD_NOTES_READY === 'on'`;
-- sandbox: non-production deployment, sandbox target, and the same
-  `WORKBENCH_PD_NOTES_READY === 'on'`, so a sandbox Preview can rehearse once wave 44 is
-  applied there.
+- sandbox: non-production deployment, sandbox target, and `WORKBENCH_PD_NOTES_READY === 'on'`,
+  the same shape as the rationale and roster helpers.
 
-Unset means off everywhere. Document the switch where `WORKBENCH_OFFRAMP_READY` is documented
-(the route matrix, the service catalog and the Atlas).
+Unset or any other value means off. `wmkf_pdnotes` is selected only by the PD Notes service,
+behind this check; it is added to no shared request select, page loader or list projection.
+With the switch unset, nothing names the column. The switch must not be set on a target
+before wave 44 is applied there; readiness reads settings, not Dataverse metadata. Document
+the switch where `WORKBENCH_OFFRAMP_READY` is documented (the route matrix, the service
+catalog and the Atlas).
 
 ### Route: `pages/api/workbench/pd-notes.js` (GET, POST)
 
 Same guards as `staff-review-summary.js`:
 
-- `requireAppAccess('reviewers')`;
-- `pdNotesFieldReady()` (404 when off);
-- a GUID `requestId`;
+- `requireAppAccess(req, res, 'reviewers')`, kept literal for the gates;
+- `pdNotesFieldReady()` (404 when off), before any Dataverse read;
+- a GUID `requestId`, checked at the route;
 - `phaseRouteAdmitted(requestId, pdNotesFieldReady)` on entry and in `beforeWrite`;
 - `withDalContext('workbench-pd-notes', ...)`;
-- writes need a mapped staff actor and impersonation on;
-- `validateStaffHtml(req.body.format, notes, 100000)`;
-- `bodyParser.sizeLimit` is `'512kb'`. The precedent routes use 64kb, which is too small for
-  100,000 characters of notes plus the baseline (below) once JSON escaping is added.
-
-No lead-PD check (owner decision 2).
+- the actor comes only from the session; writes need a mapped staff actor and impersonation on;
+- POST body: `{ requestId, notes, format, baseHash }`. `notes` is checked with
+  `validateStaffHtml(format, notes, 100000)`; `baseHash` must be 64 hex characters.
+- `bodyParser.sizeLimit: '1mb'`. With no baseline text in the body, the largest valid body
+  is one 100,000-character string: at most 300,000 bytes of UTF-8, more if JSON escapes some
+  characters. 1mb leaves room. A parser-level test sends a 100,000-character CJK body.
+- No lead-PD check (owner decision 2).
+- GET under an auth bypass returns the notes like the precedent routes. A production-mode
+  runtime (Preview and Production) enforces auth unless `EMERGENCY_AUTH_BYPASS=true` is set
+  explicitly (`lib/utils/auth-policy.js`, `isAuthRequired`); the bypass is otherwise a
+  local-development mode.
 
 ### Service: `lib/services/workbench/pd-notes-service.js`
 
+`hashNotes(value)` is the SHA-256 hex of the stored value, with Dataverse `null` read as `''`.
+
 - `getPdNotes(requestId)` reads `akoya_requestid,wmkf_pdnotes` with the linked cycle expand.
-  It returns 404 unless the request is in a J27 scope cycle, and otherwise returns
-  `{ notes, version }`.
-- `savePdNotes({ requestId, notes, baseline, actor, beforeWrite })` saves only if the notes
-  are unchanged since they were loaded, not if the whole request is unchanged:
-  1. Re-read the request. If the stored notes differ from `baseline` (the text the editor
-     loaded), return 409 "Someone else changed the PD Notes."
-  2. If the stored notes already equal `notes`, do nothing.
-  3. Run `beforeWrite`, then `updateById({ wmkf_pdnotes: notes || null }, { ifMatch: <the ETag just read>, actingUserSystemId: actor, noFallback: true })`.
-     A 412 means the request changed during the save; retry steps 1 to 3 once, then return 409.
+  It returns 404 unless the request is in a J27 scope cycle (2027 or later; a missing cycle
+  link is out of scope). Otherwise it returns `{ notes, notesHash }`, where `notes` is the
+  stored HTML unchanged except `null` → `''`.
+- `savePdNotes({ requestId, notes, baseHash, actor, beforeWrite })`, at most two attempts:
+  1. Read the request (`wmkf_pdnotes`, the cycle expand, `_etag`). Re-check J27 scope.
+  2. If the stored notes already equal `notes`, return success with no write. This also
+     makes a repeated POST, after a lost response, succeed.
+  3. If `hashNotes(stored) !== baseHash`, return 409 with code `notes_changed`.
+  4. The ETag just read must match `W/"digits"`. If not, fail closed (500, no PATCH).
+  5. Run `beforeWrite` (admission), then
+     `updateById(requestId, { wmkf_pdnotes: notes || null }, { ifMatch: etag, actingUserSystemId: actor, noFallback: true })`.
+  6. On 412, something else wrote the request between steps 1 and 5. Repeat steps 1–5 once,
+     including the scope, hash and admission checks. A second 412 returns 409 with code
+     `busy` ("The request is being updated. Try again.").
+  7. On success return `{ notes, notesHash: hashNotes(notes) }`, so the editor's base moves
+     to the saved value, including a clear to empty.
 
-  Why not the request ETag from page load, as the other memo fields use: any write to the
+  An old editor format returns 409 with code `stale_format` (from `validateStaffHtml`).
+
+  The guarantee is that the stored notes equal what the editor loaded. If someone changes
+  them and changes them back, the save goes through, which is intended.
+
+  Why not the request ETag from page load, as the other memo fields do: any write to the
   request changes it, including the other staff fields, status changes and the triage close.
-  Notes stay open on a page for a long time, so a page-load ETag would refuse saves even when
-  nobody touched the notes. Comparing the notes themselves refuses a save only when another
-  person changed the notes, and the If-Match on a fresh ETag still prevents a lost update.
+  A meeting moves many requests while the notes are open, so a page-load ETag would refuse
+  saves even when nobody touched the notes.
 
-  `baseline` comes from the client, up to 100,000 characters. The server compares it as an
-  exact string and never stores it.
+### Shared editor: `shared/components/workbench/PdNotesEditor.js`
 
-### Component: `shared/components/workbench/PdNotesCard.js`
+One component used on the request page and on the meeting cards.
 
-- A card titled "PD Notes", with the line "Staff only. Never shown to the Chairs or Board."
-- `StaffTextEditor`, a Save button and a character count that warns near 100,000.
-- On GET 404 with nothing loaded, the card hides itself, as `OfframpControl` does.
-- The draft is kept on a failed or refused save. On a 409 the card says someone else changed
-  the notes and shows a "Load their version" button, which replaces the draft. Before
-  clicking, staff can copy their own text out of the editor; there is no merge.
-- Read-only (no Save button) when `previewReadOnly` is set.
+- Holds the loaded `{ notes, notesHash }` apart from the editable draft. The draft is the
+  editor's output; the base is the server's hash, so the editor's normalising of markup
+  cannot cause a false conflict.
+- `StaffTextEditor`, a Save button and a character count that warns near 100,000 and
+  disables Save over it.
+- Says "Staff only. Never shown to the Chairs or Board."
+- GET 404 with nothing loaded hides the editor ("PD Notes are not available for this
+  request" on a meeting card).
+- On `notes_changed`, it says someone else changed the notes and offers "Load their version".
+  The draft stays until that reload's GET succeeds; then the draft is replaced and the
+  editor's `resetKey` changes. Staff can copy their text out first; there is no merge.
+- On `busy`, `stale_format` or a failed request, it keeps the draft and says what to do;
+  only `notes_changed` offers "Load their version".
+- `readOnly` prop: no Save, and the editor itself is read-only.
+- Ignores a GET or POST that completes after the editor has moved to another request.
 
-### Placement on the request page
+### Request page: Overview and Initial Assessment
 
-In `pages/workbench/[requestId].js`, mount one `PdNotesCard` keyed by request, outside the tab
-switch, after the `AssessmentForm` and `ConsultantFeedbackSection` blocks. It shows when
-`phaseLayout` is on and the phase is `initial-assessment`, `peer-review`, `deliberations` or
-`final-assessment`, and is hidden (not unmounted) on other tabs, so a draft survives a phase
-switch. It does not show on Overview or Awardee (section 6, question 1).
+In `pages/workbench/[requestId].js`, mount one `PdNotesEditor` in a card, keyed by request,
+outside the tab switch, after the `AssessmentForm` and `ConsultantFeedbackSection` blocks.
 
-### Deploy order
+- Shown when `phaseLayout` is on and the resolved `phase` is `overview` or
+  `initial-assessment` (any Initial Assessment section).
+- Mounted on the first visit to one of those two, then hidden rather than unmounted on other
+  tabs, like `StaffVisitAssessment`, so a draft survives a tab switch.
+- `readOnly` when `previewReadOnly`.
 
-1. Merge the code with `WORKBENCH_PD_NOTES_READY` unset. Nothing selects `wmkf_pdnotes`, and
-   the card stays hidden.
-2. The owner applies wave 44 to the sandbox, sets `WORKBENCH_PD_NOTES_READY=on` for a sandbox
-   Preview and rehearses on a sandbox J27 request.
-3. The owner applies wave 44 to Production and reads it back.
-4. The owner sets `WORKBENCH_PD_NOTES_READY=on` in Production and redeploys.
+**Interaction with the other editors on the page.** A PD Notes save changes the request's
+ETag. If Staff rationale or the decline reason has an unsaved draft, its next save is refused,
+and `AssessmentForm` keeps the draft and asks for a reload, as it does today after any other
+write. This plan does not change those editors or hand them a new ETag. To make it visible,
+the PD Notes save message adds "If you have other unsaved changes on this page, save them
+first" while the `AssessmentForm` on the page has a dirty draft. The reverse order (save the
+assessment, then the notes) is handled by the notes' own compare.
 
-Tier 1 for the code (behind a switch that is off); the Dataverse column is an owner-run step.
+### Triage meeting cards
+
+In `shared/components/workbench/TriageMeeting.js`, each card gets a caret button labelled
+"PD Notes", closed by default. Opening it shows a `PdNotesEditor` for that request under the
+card's text. Notes are loaded when a card is opened, never in the 5-second poll, and the
+meeting service's reads are unchanged.
+
+- **Who can edit:** anyone on the screen, the driver or not (owner decision 2). Read-only
+  when `state.readOnly`.
+- **Drafts survive moves.** A moved or regrouped card remounts in another list. Open/closed
+  state and unsaved drafts are kept in the meeting component in a map keyed by request id,
+  not inside the card, so a move, a regroup or a poll does not lose them. A closed card with
+  an unsaved draft shows "Unsaved notes" beside the caret.
+- **Dragging:** the editor sits outside the drag handle. Typing in it must not start a
+  keyboard drag; the handle is the only drag source today (line 121), and a test confirms it.
+- A card that leaves the meeting (its request is no longer listed) keeps no draft; the
+  screen warns before dropping an unsaved draft, as a status line, not a browser dialog.
+
+### Deploy order (Tier 2: new Dataverse writer)
+
+1. Build on a branch. The owner applies wave 44 to the sandbox
+   (`--wave=44-j27-pd-notes`, dry run then `--execute`) and reads it back.
+2. A sandbox Preview of the branch with `WORKBENCH_PD_NOTES_READY=on` is rehearsed on a
+   sandbox J27 request: save, a second-person conflict, the request page and a meeting card,
+   a near-limit paste.
+3. The owner decides to merge, with `WORKBENCH_PD_NOTES_READY` unset in Production. Nothing
+   selects `wmkf_pdnotes`; the editors stay hidden. Rollback: the Production deployment
+   before the merge.
+4. The owner applies wave 44 to Production with the interlock environment and reads it back.
+5. The owner sets `WORKBENCH_PD_NOTES_READY=on` in Production and redeploys, then checks one
+   request and the meeting screen.
 
 ## 3. Files
 
@@ -203,39 +285,87 @@ Tier 1 for the code (behind a switch that is off); the Dataverse column is an ow
 | `lib/utils/workbench-field-readiness.js` | Add `pdNotesFieldReady()` |
 | `lib/services/workbench/pd-notes-service.js` | New |
 | `pages/api/workbench/pd-notes.js` | New |
-| `shared/components/workbench/PdNotesCard.js` | New |
-| `pages/workbench/[requestId].js` | Mount the card |
+| `shared/components/workbench/PdNotesEditor.js` | New |
+| `pages/workbench/[requestId].js` | Mount the editor on Overview and Initial Assessment |
+| `shared/components/workbench/TriageMeeting.js` | Caret and editor on each card; draft map |
 | `docs/API_ROUTE_SECURITY_MATRIX.md`, `docs/SERVICE_AND_UTILITY_CATALOG.md` | Add the route, service and switch |
-| `docs/atlas/dataverse-akoya-request.md` | Add `wmkf_pdnotes` (planned until applied) |
+| `docs/CANONICAL_COUNTS.md` | The guarded-endpoint and route-file counts go up by one |
+| `docs/atlas/dataverse-akoya-request.md` | Add `wmkf_pdnotes`, including the Executor full-row read |
 | Cycle information plan (D1, Part 4 staff notes row), workbook field map (column Y), alignment log (D92) | Point to this plan |
 
 ## 4. Tests
 
-- Service: J27 scope check; a save when the notes are unchanged but the ETag has moved
-  (succeeds); a save when another person changed the notes (409); a 412 during the write
-  (retried once, then 409); an unchanged save (no write); empty notes written as `null`.
-- Route: 404 when the switch is off; a non-GUID id; an unmapped actor (403); impersonation off
-  (503); an old format (409); over 100,000 characters (400); admission re-checked in
-  `beforeWrite`.
-- Component: hides on 404; keeps the draft on 409 and on failure; "Load their version"
-  replaces the draft; read-only on a Preview that reads Production.
-- Page: the card shows on the four phase tabs, not on Overview or Awardee, and keeps its draft
-  across a phase switch.
-- Every `npm run` step in `.github/workflows/test.yml`.
+- **Readiness:** unset, a value other than `on`, a sandbox Preview, a Preview reading
+  Production, Production with the sandbox target, Production with a mismatched settings
+  target. No request read happens when refused.
+- **Service:**
+  - J27 scope on read and on each save attempt: a 2027 cycle, a later cycle, an older cycle,
+    a missing link;
+  - unchanged notes, ETag moved by another field: saves;
+  - notes changed by someone else: `notes_changed`, no PATCH;
+  - equal to the proposed value: no PATCH, success (a repeated POST);
+  - a 412 then success on retry; two 412s: `busy`; admission withdrawn before the retry: 404,
+    no PATCH;
+  - a missing or malformed ETag: no PATCH;
+  - the exact PATCH body and options; empty notes written as `null`; the returned hash.
+- **Route:** 405; denied app access; 404 when the switch is off; a non-GUID id; an unmapped
+  actor (403); impersonation off (503); a mapped staff member who is not the lead PD (saves);
+  an old format (`stale_format`); 100,000 characters accepted and 100,001 refused; a
+  100,000-character CJK body accepted by the body parser; admission re-checked in
+  `beforeWrite`. Add the route to the shared admission suite
+  (`tests/unit/workbench-phase-admission-routes.test.js`) [NOT-READ: tests/unit/workbench-phase-admission-routes.test.js — named by the Codex review; read before building].
+- **Editor:** hides on 404; keeps the draft on each error; only `notes_changed` offers "Load
+  their version", which replaces the draft only after its GET succeeds; read-only mode; a
+  late response after switching requests is ignored.
+- **Request page:** shown on Overview and every Initial Assessment section, not on Peer
+  Review, Deliberations, Final Assessment or Awardee; the draft survives a tab switch; both
+  save orders with a dirty `AssessmentForm` draft.
+- **Meeting screen:** closed by default; opens and loads on click; the draft survives a move,
+  a regroup and a poll; typing does not start a drag; read-only preview; the poll's payload
+  has no notes.
+- **Staff only:** a distinctive notes value is absent from every Chairs and Board packet and
+  any other external output that reads the request.
+- Every `npm run` step in `.github/workflows/test.yml`, plus `check:trust-boundary-guid` and
+  `check:fact-consistency`.
 
 ## 5. Risks
 
-- **Two people editing at once.** The second save is refused, and that person must copy their
-  text and load the other version. There is no merge. This follows D1 (one field, no history);
-  if it causes trouble, dated entries need a child table and a new decision.
+- **Two people editing at once.** The second save is refused, and that person copies their
+  text and loads the other version. There is no merge. This follows D1 (one field, no
+  history). If it causes trouble, dated entries need a child table and a new decision.
+- **PD Notes saves stale the other editors' ETags** (section 2). Their drafts are kept, but a
+  reload is needed. Accepted; it is how those editors already behave after any write.
+- **Many editors on a busy meeting screen.** Every open card is a separate editor. Only
+  opened cards load anything.
 - **Audit.** D1 did not change Dataverse auditing. With staff-attributed writes, the Dynamics
   audit log, if it is on for `akoya_request`, records who changed the field. Not checked
   [ASSUMED].
-- **Size.** Only this route selects `wmkf_pdnotes`; the plan adds it to no other read.
+- **Full-row reads** (section 1) can return the notes once the column exists; the staff-only
+  test covers what leaves the app.
 
 ## 6. Owner questions
 
-1. Should PD Notes also show on Overview (read-only, or editable)? This plan leaves them off
-   Overview and Awardee.
-2. Should anything else read PD Notes, such as the J27 lists, the meeting cards or a packet?
-   This plan has nothing else read them. They never go in a Chairs or Board packet (D1).
+None open. The owner answered placement and the meeting cards on 2026-12-09 (decisions 3
+and 4).
+
+## 7. Codex review (2026-12-09, read-only, at `f3c99ebc8`)
+
+Verdict: request changes (three blockers, five should-fix). All were taken.
+
+| # | Finding | Severity | Outcome |
+|---|---|---|---|
+| 1 | Without a client version the PATCH could go out with no `If-Match` | Blocker | Fail closed on a missing or malformed ETag before every PATCH; scope, hash and admission repeated on the retry |
+| 2 | A 512kb body limit refused valid 100,000-character notes plus the echoed baseline (Codex measured 599,998 bytes, 413) | Blocker | The client sends a server hash instead of the baseline text; limit 1mb; a parser-level test |
+| 3 | A new Dataverse writer is Tier 2; the wave flag is the exact suffix; the interlock env and readback were missing | Blocker | Deploy order now rehearses on the sandbox before merge; `--wave=44-j27-pd-notes`; interlock env and a readback of type, length and a real select |
+| 4 | Baseline, success response and conflict recovery were not defined together | Should-fix | `null` → `''`, hash base, the proposed value validated, the equal-value check first, three error codes, the draft kept until the reload succeeds, `resetKey` |
+| 5 | "Only this route reads PD Notes" missed the Executor's full-row read; auth bypass on GET | Should-fix | Claim narrowed; a staff-only output test; the GET bypass matches the precedent routes, and production-mode runtimes enforce auth unless the explicit emergency bypass is set |
+| 6 | Readiness and admission need independent tests; the service owns cycle scope | Should-fix | Readiness matrix tests; scope re-checked on each attempt |
+| 7 | A notes save stales sibling editors' ETags; use the resolved phase; mount lazily | Should-fix | Interaction documented, with a warning while `AssessmentForm` is dirty; resolved `phase`; mounted on first visit |
+| 8 | Files and Tests incomplete | Should-fix | `docs/CANONICAL_COUNTS.md`, the shared admission suite and the two extra gates added |
+
+Codex's section 1 corrections were also taken: the editor has underline;
+`wmkf_ai_reportnotesforstaff` and `wmkf_denialnotes` are request columns but not this field;
+the offramp switch covers waves 41 and 42.
+
+The placement decisions (Overview, Initial Assessment, the meeting cards) came after the
+review, so the meeting-card design has not been reviewed.
