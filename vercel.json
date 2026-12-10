@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "codex/transcription-pilot": false
+      "codex/transcription-pilot": false,
+      "codex/j27-proposal-timing": false
     }
   },
   "functions": {
