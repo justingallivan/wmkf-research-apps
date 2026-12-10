@@ -354,14 +354,15 @@ export default function IntegrityTab({ requestId, onReviewSaved = null }) {
         || !Array.isArray(response.data.history) || !response.data.review) {
         throw new Error('The review response did not match this request.');
       }
+      // The request page reloads its context so the stage strip shows the decision
+      // (ask model PR 2 review), even if this tab was left mid-save; the page's own
+      // route guard drops a reload for another request. Not awaited: a failed reload
+      // is the page's error, not an uncertain decision.
+      if (typeof onReviewSaved === 'function') onReviewSaved();
       if (!mounted.current || generation.current !== current || activeRequest.current !== id) return;
       setRecord(normalizeContext(response.data));
       setReviewNotes('');
       setReviewUncertain(false);
-      // The request page reloads its context so the stage strip shows the decision
-      // (ask model PR 2 review). Not awaited: a failed reload is the page's error, not
-      // an uncertain decision.
-      if (typeof onReviewSaved === 'function') onReviewSaved();
     } catch (reviewError) {
       if (mounted.current && generation.current === current && activeRequest.current === id) {
         setError(`${reviewError.message} The decision outcome may be uncertain; reload the review context before acting again.`);

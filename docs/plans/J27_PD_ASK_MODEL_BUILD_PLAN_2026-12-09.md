@@ -302,7 +302,7 @@ between meetings.
 | Peer Review | Answered (D93); needs its own short plan | Rollup buckets; retire `completed < 3` and "Read the reviewer reports" |
 | Triage meeting cards | Owner choice | The ask model asks for obligations on the meeting cards; deferred, the meeting screen keeps its own checks |
 | Retiring `J27_TASKS`, `taskKeys`, `primaryTask`, the blocker display, `rowLine` | A replacement-or-retention table for every legacy key, blocker, filter and destination, including Final Assessment's `write-board-draft` and `start-group-review`, and a cross-phase "Rationale needed" | Not scheduled |
-| Phase-list part B | After PR 2 | May be covered by PR 2's rows |
+| Phase-list part B | Built 2026-12-10 (branch `claude/j27-phase-list-part-b`, PR #738) | Phase-list plan section 10 |
 
 ## 6. What this plan does not do
 
