@@ -3,7 +3,7 @@ title: J27 request page — PD Notes
 domain: workbench
 kind: plan
 status: draft
-summary: "Plan, revision 5: one shared, staff-only PD Notes field per J27 request (new Memo wmkf_pdnotes, 100,000 characters, schema wave 44), edited with the staff HTML editor on the request page's Overview and Initial Assessment tabs and on the triage meeting cards (collapsed behind a caret) by any staff member with Workbench access. Saves compare the notes themselves (a server digest), not the whole request. No sandbox step: Production only, rehearsed on J27 test requests after the switch is on (owner, 2026-12-09). It is the first build of the cycle plan's staff notes (D1) and workbook column Y. Owner decisions 2026-12-09; revised after three Codex reviews (sections 7, 8 and 10); one owner question open (section 6)."
+summary: "Plan, revision 5: one shared, staff-only PD Notes field per J27 request (new Memo wmkf_pdnotes, 100,000 characters, schema wave 44), edited with the staff HTML editor on the request page's Overview and Initial Assessment tabs and on the triage meeting cards (collapsed behind a caret) by any staff member with Workbench access. Saves compare the notes themselves (a server digest), not the whole request. No sandbox step: Production only, rehearsed on J27 test requests after the switch is on (owner, 2026-12-09). It is the first build of the cycle plan's staff notes (D1) and workbook column Y. Owner decisions 2026-12-09; revised after three Codex reviews (sections 7, 8 and 10). No owner questions open; awaiting the go-ahead to build."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -18,7 +18,7 @@ related:
 
 # J27 request page — PD Notes
 
-Revision 5: after three Codex reviews (sections 7, 8 and 10), with the sandbox step removed (owner, 2026-12-09, section 9). One owner question is open (section 6). Not yet approved for build.
+Revision 5: after three Codex reviews (sections 7, 8 and 10), with the sandbox step removed (owner, 2026-12-09, section 9). No owner questions open. Awaiting the owner's go-ahead to build.
 
 ## Owner ask and decisions (2026-12-09)
 
@@ -37,8 +37,12 @@ Owner decisions, 2026-12-09:
    **triage meeting cards**. Not Peer Review, Deliberations or Final Assessment.
 4. **On a meeting card:** editable, hidden by default behind a caret that opens them.
 5. **Length: 100,000 characters,** counting the HTML markup.
+6. **No sandbox step** (section 9), and **no server-side limit during the Production
+   rehearsal**: switching on enables PD Notes on every admitted J27 request, and the rehearsal
+   uses test requests by choice. This is the owner's exception to the release strategy's
+   mode D allowlist (section 10, finding 1).
 
-Proposed alignment log entry: D92, recording decisions 1 to 5.
+Proposed alignment log entry: D92, recording decisions 1 to 6.
 
 ## 1. Current state [VERIFIED via source on `main` at `dddfb8553`, 2026-12-09, unless marked]
 
@@ -318,7 +322,8 @@ strategy, mode D), after the switch is on. PDs other than the owner do not use t
    then `--execute` with the interlock environment) and reads it back: logical name, Memo
    type, 100,000 maximum length, and one real `$select=wmkf_pdnotes` read.
 4. The owner sets `WORKBENCH_PD_NOTES_READY=on` in Production and redeploys.
-5. **Production rehearsal on J27 test requests only:**
+5. **Production rehearsal on J27 test requests** (by choice; no server-side limit,
+   decision 6):
    - save on a test request's Overview and Initial Assessment, then reload;
    - a second person (or a second browser session) saves first: the other save gets
      "Someone else changed the PD Notes" with its draft intact;
@@ -421,14 +426,10 @@ strategy, mode D), after the switch is on. PDs other than the owner do not use t
 
 ## 6. Owner questions
 
-1. **Server-side limit during the Production rehearsal** (round 3, finding 1). Either no
-   list, recorded as an owner exception to the mode D allowlist (switching on enables PD
-   Notes on every admitted J27 request; the rehearsal uses test requests by choice), or a
-   temporary allowlist setting that limits saves to named test requests until the rehearsal
-   passes. Recommendation: no list. Only the owner uses the app (D89), the field is new and
-   empty, and unsetting the switch turns it off.
-
-Placement and the meeting cards were answered on 2026-12-09 (decisions 3 and 4).
+None open. Placement and the meeting cards were answered on 2026-12-09 (decisions 3 and 4).
+The rehearsal limit was answered the same day: no server-side list, recorded as the owner's
+exception (decision 6). The reasons given: only the owner uses the app (D89), the field is
+new and empty, and unsetting the switch turns it off.
 
 ## 7. Codex review (2026-12-09, read-only, at `f3c99ebc8`)
 
@@ -488,7 +489,7 @@ Production-only readiness rule and wave order coherent.
 
 | # | Finding | Severity | Outcome |
 |---|---|---|---|
-| 1 | The rehearsal is meant to touch only test requests, but nothing on the server limits PD Notes saves to them; mode D expects a server-side allowlist | Blocker | **Owner decision pending** (section 6) |
+| 1 | The rehearsal is meant to touch only test requests, but nothing on the server limits PD Notes saves to them; mode D expects a server-side allowlist | Blocker | Owner exception, 2026-12-09: no server-side list (decision 6) |
 | 2 | A rehearsal move between bands writes a lasting placement and move log; a notes save can fail an unfinished test close's write | Should-fix | The rehearsal regroups instead of moving; idle test requests outside an unfinished test close; the owner confirms cleanup; moves covered by automated tests |
 | 3 | A save in flight followed by more typing left the draft's base at the old hash | Should-fix | The editor is read-only while its request's save is in flight, across remounts; the reply's hash becomes the base |
 | 4 | Where `pdNotesReady` comes from | Should-fix | Added to the meeting route's full GET response next to `readOnly`; the version poll, service and close unchanged; file listed |
