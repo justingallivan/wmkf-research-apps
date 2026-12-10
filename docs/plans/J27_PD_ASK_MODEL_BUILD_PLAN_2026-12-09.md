@@ -6,7 +6,7 @@ status: approved
 summary: "Build plan for the J27 PD ask model (J27_PD_ASK_MODEL_2026-12-08.md, owner answers D87), revision 2 after a Codex review; approved by the owner 2026-12-09 (alignment log D88). Initial Assessment ships in two PRs: PR 1 adds the obligations, the missing reads, the viewer and the capability rules with legacy-parity tests and no visible change; PR 2 switches the Initial Assessment list, its badge and filters, closed rows and the Initial Assessment request-page headline together; it ships as soon as it is built (D89; first planned between two triage meetings). Integrity, Peer Review, Deliberations, Final Assessment and the Overview keep today's behaviour until each has its own short plan; legacy fields retire only against a replacement-or-retention table. Approved. PR 1 built 2026-12-09 on branch claude/j27-ask-model-pr1 (merged 2026-12-09 as 180ccb1fe, PR #728; post-merge Production check passed, section 9); PR 2 merged 2026-12-09 as 019d1cfef (PR #729); owner's post-merge Production check passed 2026-12-09 (section 10)."
 canonical: false
 cataloged: 2026-12-09
-last_verified: 2026-12-09
+last_verified: 2026-12-10
 owner: product-engineering
 related:
   - docs/plans/J27_PD_ASK_MODEL_2026-12-08.md
@@ -296,18 +296,18 @@ between meetings.
 
 | Area | Waits for | Notes from the review |
 |---|---|---|
-| Integrity obligations (disposition, hold, screen needed) | Ask model question 7; new question 2 (section 7) | Keep the integrity inbox's population (completed, flagged, automated, unreviewed, current lead, eligible); `screen-needed` covers Recommended Invite **and** Invited, and only a queued or running job suppresses it; test manual flagged, held automated, superseded and reassigned cases |
+| Integrity obligations (disposition, hold, screen needed) | Answered (D93, question 7; D88, new question 2); needs its own short plan | Keep the integrity inbox's population (completed, flagged, automated, unreviewed, current lead, eligible); `screen-needed` covers Recommended Invite **and** Invited, and only a queued or running job suppresses it; test manual flagged, held automated, superseded and reassigned cases |
 | Overview and the rest of the request page | The integrity and later-phase contracts | Keep Open Reports and the saved-work section; add the page's integrity remediation facts, which the page merge does not carry today |
 | Deliberations before the presentation (D87 (6)) | Ask model 5.2 contracts (who schedules; PD questions, D68) | Remove the D65 branches at `j27CycleRows.js:45` and `:132-135` |
-| Peer Review | Ask model questions 8 and 9 | Rollup buckets; retire `completed < 3` and "Read the reviewer reports" |
+| Peer Review | Answered (D93); needs its own short plan | Rollup buckets; retire `completed < 3` and "Read the reviewer reports" |
 | Triage meeting cards | Owner choice | The ask model asks for obligations on the meeting cards; deferred, the meeting screen keeps its own checks |
 | Retiring `J27_TASKS`, `taskKeys`, `primaryTask`, the blocker display, `rowLine` | A replacement-or-retention table for every legacy key, blocker, filter and destination, including Final Assessment's `write-board-draft` and `start-group-review`, and a cross-phase "Rationale needed" | Not scheduled |
 | Phase-list part B | After PR 2 | May be covered by PR 2's rows |
 
 ## 6. What this plan does not do
 
-- No change to who may act on the server, except ask model question 7 if the owner
-  says yes (integrity plan).
+- No change to who may act on the server. Ask model question 7 (answered yes, D93) lands
+  in the integrity plan.
 - No change to the triage meeting screen.
 - No new Dataverse field or migration; reads only.
 - No "ask to read" (D83 (7)); when it ships, the recommendation table must tell a
@@ -326,7 +326,11 @@ Answered 2026-12-09 (D88):
 2. **Integrity hold.** It does not re-enter the integrity inbox; it stays named on the
    row as "Integrity on hold". For the integrity plan.
 
-Open: ask model questions 7–10 stay with their later plans (section 5).
+Answered 2026-12-10 (D93), for the later plans in section 5: ask model question 7, the
+server pauses new invitations while an integrity issue is unresolved (reviewers already
+invited are unaffected); 8, follow-up is owed once a report is past its due date, no grace
+period; 9, the lead PD owns the staff review summary, owed once at least three reports are
+in; 10, the cycle page shows a line only when received and ready differ.
 
 ## 8. Review record
 

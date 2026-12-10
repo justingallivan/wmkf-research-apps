@@ -3,10 +3,10 @@ title: J27 Workbench ask model (standing, obligations, viewer projection)
 domain: workbench
 kind: plan
 status: draft
-summary: "Draft product model, revision 3 after two rounds of adversarial review; not built; owner answered the main questions 2026-12-09 (D87); the build plan J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md is approved (D88). Each J27 Research request is described in three layers by one pure function used by the list and the request page: a standing read from the authoritative stores, a set of owned obligations that clear from live state, and a viewer projection. One headline per row, other open obligations named, badge counts what the viewer can act on. Initial Assessment in full; Peer Review as action contracts; later phases sketched. Owner answered questions 1-6 on 2026-12-09 (alignment log D87); questions 7-10 wait for the build."
+summary: "Draft product model, revision 3 after two rounds of adversarial review; not built; owner answered the main questions 2026-12-09 (D87); the build plan J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md is approved (D88). Each J27 Research request is described in three layers by one pure function used by the list and the request page: a standing read from the authoritative stores, a set of owned obligations that clear from live state, and a viewer projection. One headline per row, other open obligations named, badge counts what the viewer can act on. Initial Assessment in full; Peer Review as action contracts; later phases sketched. Owner answered questions 1-6 on 2026-12-09 (alignment log D87) and questions 7-10 on 2026-12-10 (D93); each later phase lands with its own short plan."
 canonical: false
 cataloged: 2026-12-08
-last_verified: 2026-12-09
+last_verified: 2026-12-10
 owner: product-engineering
 related:
   - docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md
@@ -51,6 +51,7 @@ hides the work. A closed proposal with no drop reason stays on the list.
 6. A Deliberations row before its presentation names open work, reversing D65. **Yes.**
 7. The rest (integrity hold blocking invitations, follow-up, summary owner, not-ready
    reconciliation) waits for the build. PR #724 merged as the interim fix (2026-12-09).
+   **Answered 2026-12-10 (D93)**; see section 7, questions 7-10.
 
 ---
 
@@ -435,7 +436,7 @@ No code is written here.
 New list reads: placements, the latest integrity disposition, the integrity job state,
 `wmkf_declinereason`, and the recommendation's date. No read of close items.
 
-## 7. Owner questions (1-6 answered 2026-12-09, D87)
+## 7. Owner questions (1-6 answered 2026-12-09, D87; 7-10 answered 2026-12-10, D93)
 
 1. **Does a recommendation carry across meetings, including the about-50 and final closes?**
    Recommendation: yes, always shown with its date. Asking for reaffirmation of every
@@ -455,13 +456,20 @@ New list reads: placements, the latest integrity disposition, the integrity job 
    reverses D65. Recommendation: yes; a blank row is where a missing rationale or an
    integrity hold gets lost. **Owner: yes.**
 7. **Should an integrity hold block new reviewer invitations on the server?** The second
-   review found no server check. Recommendation: yes, in the same hold as D85.
+   review found no server check. Recommendation: yes, in the same hold as D85. **Owner
+   (D93): yes, pause new invitations while an integrity issue is unresolved; reviewers
+   already invited are not affected.** The integrity plan defines "unresolved" (working
+   reading: flagged with no decision yet, or on hold).
 8. **When does Peer Review "follow up" become owed?** Recommendation: when a report is past
-   the reviews-due date; outstanding replies stay "waiting".
+   the reviews-due date; outstanding replies stay "waiting". **Owner (D93): yes, with no
+   grace period; the reviewer's due-date override applies when set.**
 9. **Who is accountable for the staff review summary?** Recommendation: the lead PD; anyone
-   permitted may write it.
+   permitted may write it. **Owner (D93): the lead PD, owed only once at least three reports
+   are in (the minimum).** This replaces section 5.1's "at least one report received" as the
+   point at which it becomes owed; writing earlier stays allowed.
 10. **Proposals not yet marked ready are outside the Workbench.** Should the cycle page
     reconcile received, ready, on the agenda and closed? Recommendation: yes, one line.
+    **Owner (D93): yes, but show the line only when received and ready differ.**
 11. **Mark the phase-list UI plan's "Scored owes a rationale" item superseded** (section
     2.4). Recommendation: yes, with D86 landing on `main`. **Done 2026-12-09:** PR #724 merged
     and replaced the item.
