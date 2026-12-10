@@ -380,8 +380,8 @@ acceptance [VERIFIED via `reviewer-rollup.js:98-102,154-161`].
 |---|---|---|---|---|---|
 | Find candidates | Lead PD | [ASSUMED staff with Workbench access; not read] | Phase is Peer Review. Searching earlier is allowed (D84) but not owed. | Uncovered places is above zero. Independent of Send: one ready candidate and two uncovered places still owes Find. | Uncovered places is zero. |
 | Send invitations | Lead PD | Lead PD or superuser (comment in the send-emails endpoint, lines 33-34) | D85: Phase I Status Invited and request status Phase II Pending, which the Grants Manager sets together (D39). Closed gate: "not yet · invitations not open". | In hand is under 3 and ready to invite is above zero | The invitation is recorded as sent (`reviewer-rollup.js:91`). |
-| Follow up | Lead PD | n/a | None: D85 permits reminders | Not decided (section 7). Until then: waiting on reviewers, with the replies and reports outstanding. | n/a |
-| Write the staff review summary | Not decided (section 7) | Any staff member with a mapped identity (the staff-review-summary endpoint, lines 36-39) | At least one report received (`reviewer-rollup.js:132`) | No summary is saved | A summary is saved. |
+| Follow up | Lead PD | n/a | None: D85 permits reminders | A report is past its due date (the reviewer's override if set, else the cycle's reviews-due date), no grace period (D93). Unanswered invitations stay "waiting". | The report is received. [ASSUMED; for the Peer Review plan] |
+| Write the staff review summary | Lead PD (D93) | Any staff member with a mapped identity (the staff-review-summary endpoint, lines 36-39) | At least one report received (`reviewer-rollup.js:132`) to write; owed only once at least three reports are in (D93) | No summary is saved | A summary is saved. |
 | Update the summary | Same | Same | Same | Page only (section 1.4) | Saved against current evidence. |
 
 - "Read the reviewer reports" is retired: reading clears nothing.

@@ -74,11 +74,11 @@ function AskColumn({ view }) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${toneClass(view.chip.tone)}`}>
+        <span className={`inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold ${toneClass(view.chip.tone)}`}>
           {view.chip.label}
         </span>
         {view.band && (
-          <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${toneClass(view.bandTone)}`}>
+          <span className={`inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold ${toneClass(view.bandTone)}`}>
             {view.band}
           </span>
         )}
@@ -102,6 +102,10 @@ function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null 
   const chip = view ? null : rowChip(row);
   const line = view ? { kind: 'none' } : rowLine(row);
   const notes = rowNotes(row, { suppressDegraded });
+  // Phase-list plan part B.1: an amber left edge when the row counts in its tab's amber
+  // badge (tabCounts): the viewer's own step on Initial Assessment, a "Next:" line elsewhere.
+  // An inset shadow, not a border: the list's divide-gray-200 would recolour a border.
+  const owed = view ? view.counted === true : line.kind === 'next';
   // B8 (phase-list plan part C, owner 2026-12-08): PI and PD on one line as labelled
   // fields spaced apart, never with a separator character (supersedes 2026-12-05).
   const people = [
@@ -109,7 +113,7 @@ function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null 
     row.programDirector && `PD: ${row.programDirector}`,
   ].filter(Boolean);
   return (
-    <li className={`relative grid grid-cols-1 gap-x-8 gap-y-2 px-4 py-3 transition-colors hover:bg-gray-50 focus-within:bg-gray-50 lg:items-start ${showReviewers ? ROW_GRID_WITH_REVIEWERS : ROW_GRID}`}>
+    <li className={`relative grid grid-cols-1 gap-x-8 gap-y-2 px-4 py-3 transition-colors ${owed ? 'shadow-[inset_4px_0_0_theme(colors.amber.400)]' : ''} hover:bg-gray-50 focus-within:bg-gray-50 lg:items-start ${showReviewers ? ROW_GRID_WITH_REVIEWERS : ROW_GRID}`}>
       <div className="min-w-0">
         <div className="flex min-w-0 items-center gap-2">
           {/* Stretched link: the whole row opens the request, and it is a real
@@ -135,7 +139,7 @@ function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null 
       <div className="min-w-0">
         {view && <AskColumn view={view} />}
         {chip && (
-          <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${chipTone(chip)}`}>
+          <span className={`inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold ${chipTone(chip)}`}>
             {chip.label}
           </span>
         )}
@@ -166,7 +170,7 @@ function PlaceholderRows() {
             <div className="h-3 w-1/3 rounded bg-gray-100" />
           </div>
           <div className="space-y-2">
-            <div className="h-6 w-28 rounded-full bg-gray-100" />
+            <div className="h-5 w-28 rounded-md bg-gray-100" />
             <div className="h-4 w-3/5 rounded bg-gray-100" />
           </div>
         </li>
@@ -379,7 +383,7 @@ export default function J27RequestList({
                     aria-pressed={selected}
                     onClick={() => onStandingChange(key)}
                     className={`rounded-full border px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
-                      selected ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                      selected ? 'border-gray-900 bg-gray-100 text-gray-900' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
                     }`}
                   >
                     {key ? `${J27_ASK_FILTER_LABEL[key] || J27_STANDING_LABEL[key]}${count === null ? '' : ` (${count})`}` : 'All'}

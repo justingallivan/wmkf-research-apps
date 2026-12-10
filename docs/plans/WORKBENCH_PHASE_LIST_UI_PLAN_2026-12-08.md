@@ -3,10 +3,10 @@ title: Workbench phase-tab list UI plan (density, colour, type)
 domain: workbench
 kind: plan
 status: active
-summary: "Approved refinement plan for the Workbench phase-tab request list (Initial Assessment first): cut the control band, use status colour, collapse text to four roles, and fix the scope-count and tab-badge mismatches. Owner decisions 2026-12-08 (section 4): build D first, then A and C, then B; part D merged to main 2026-12-09 (PR #724); A and the PI/PD line of C merged with ask model PR 2 (#729, 2026-12-09; section 8); chip colour merged (#730, D90; section 9); the rest of C and of B not started."
+summary: "Approved refinement plan for the Workbench phase-tab request list (Initial Assessment first): cut the control band, use status colour, collapse text to four roles, and fix the scope-count and tab-badge mismatches. Owner decisions 2026-12-08 (section 4): build D first, then A and C, then B; part D merged to main 2026-12-09 (PR #724); A and the PI/PD line of C merged with ask model PR 2 (#729, 2026-12-09; section 8); chip colour merged (#730, D90; section 9); the rest of B built 2026-12-10 on branch claude/j27-phase-list-part-b (section 10); the rest of C not started."
 canonical: false
 cataloged: 2026-12-08
-last_verified: 2026-12-08
+last_verified: 2026-12-10
 owner: product-engineering
 related:
   - .impeccable/critique/2026-12-08T22-04-26Z__shared-components-workbench-j27requestlist-js.md
@@ -226,5 +226,20 @@ tab and on the request page strip:
   under a yellow "No recommendation yet" chip. The line stays when the step is blocked here or
   needs help. The request page strip keeps the full sentence.
 - Still to do from part B: the amber left edge, the selected-chip fill, and rounded-md status
-  tags.
+  tags. Built 2026-12-10 (section 10).
+
+## 10. Rest of part B as built (2026-12-10, branch `claude/j27-phase-list-part-b`)
+
+- **B.1 amber edge:** a 4px amber left edge on a row that counts in its tab's amber badge
+  (`tabCounts`): the ask view's `counted` on Initial Assessment, a "Next:" line on the other
+  tabs. A row whose step is the viewer's but cannot be recorded here keeps its amber text and
+  gets no edge, because the badge does not count it (D87 (2)). Drawn as an inset shadow: the
+  list's `divide-gray-200` would recolour a left border.
+- **B.4 selected fill:** a selected standing chip is a light grey fill with an ink border and
+  ink text. `ScopeSegment` follows it, which also changes the scope control on the other
+  staff lists that share it (Request list, Reviewer follow-up, Staff Deliberations,
+  Awardees). The solid-ink "Open triage meeting" button is the one solid control left.
+- **B.5 status tags:** the list's standing, band and phase chips are `rounded-md` and
+  slightly smaller, so they no longer look like the filter pills. The request page strip is
+  unchanged.
 

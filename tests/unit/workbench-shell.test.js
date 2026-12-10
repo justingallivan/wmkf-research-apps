@@ -259,7 +259,7 @@ test('an external navigation (back button) is adopted from the URL', async () =>
   routerState.asPath = '/workbench?cycleCode=J26&scope=all';
   rerender(<WorkbenchShell />);
   await waitFor(() => expect(screen.getByLabelText('Grant cycle')).toHaveValue('J26'));
-  expect(screen.getByRole('button', { name: 'All in program' })).toHaveClass('bg-gray-900');
+  expect(screen.getByRole('button', { name: 'All in program' })).toHaveAttribute('aria-pressed', 'true');
   await waitFor(() => expect(rowFetches().at(-1)).toBe('/api/workbench/dashboard?cycleCode=J26&scope=all&programId=p1'));
 });
 
