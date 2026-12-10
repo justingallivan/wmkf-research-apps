@@ -3,7 +3,7 @@ title: J27 request page — PD Notes
 domain: workbench
 kind: plan
 status: draft
-summary: "Plan, revision 4: one shared, staff-only PD Notes field per J27 request (new Memo wmkf_pdnotes, 100,000 characters, schema wave 44), edited with the staff HTML editor on the request page's Overview and Initial Assessment tabs and on the triage meeting cards (collapsed behind a caret) by any staff member with Workbench access. Saves compare the notes themselves (a server digest), not the whole request. No sandbox step: Production only, rehearsed on J27 test requests after the switch is on (owner, 2026-12-09). It is the first build of the cycle plan's staff notes (D1) and workbook column Y. Owner decisions 2026-12-09; revised after Codex reviews (sections 7 to 9)."
+summary: "Plan, revision 5: one shared, staff-only PD Notes field per J27 request (new Memo wmkf_pdnotes, 100,000 characters, schema wave 44), edited with the staff HTML editor on the request page's Overview and Initial Assessment tabs and on the triage meeting cards (collapsed behind a caret) by any staff member with Workbench access. Saves compare the notes themselves (a server digest), not the whole request. No sandbox step: Production only, rehearsed on J27 test requests after the switch is on (owner, 2026-12-09). It is the first build of the cycle plan's staff notes (D1) and workbook column Y. Owner decisions 2026-12-09; revised after three Codex reviews (sections 7, 8 and 10); one owner question open (section 6)."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -18,7 +18,7 @@ related:
 
 # J27 request page — PD Notes
 
-Revision 4: revision 3 after two Codex reviews (sections 7 and 8), with the sandbox step removed (owner, 2026-12-09). Not yet approved for build.
+Revision 5: after three Codex reviews (sections 7, 8 and 10), with the sandbox step removed (owner, 2026-12-09, section 9). One owner question is open (section 6). Not yet approved for build.
 
 ## Owner ask and decisions (2026-12-09)
 
@@ -135,7 +135,7 @@ Proposed alignment log entry: D92, recording decisions 1 to 5.
 ```
 
 The logical name is `wmkf_pdnotes`. If the dry run shows that name already exists, stop and
-ask. After applying it on each target, read back the logical name, the Memo type, the
+ask. After applying it to Production, read back the logical name, the Memo type, the
 100,000 maximum length, and one real `$select=wmkf_pdnotes` read.
 
 ### Readiness
@@ -196,11 +196,14 @@ Same guards as `staff-review-summary.js`:
   7. On success return `{ notes, notesHash: hashNotes(notes) }`, so the editor's base moves
      to the saved value, including a clear to empty.
 
-  Error codes: the route answers every refusal as `{ error, code }`. `validateStaffHtml`
-  throws only a message and a status, so the route catches its 409 and returns code
-  `stale_format`; the service's two 409s carry `notes_changed` and `busy`. The precedent
-  route returns only `{ error }`, so this is new in this route; the shared request client
-  already keeps the parsed error body.
+  Error codes: the three actionable conflicts come back as `{ error, code }`.
+  `validateStaffHtml` throws only a message and a status, so the route catches its 409 at
+  that call and returns code `stale_format`; the service's two 409s carry `notes_changed` and
+  `busy`. Other refusals keep their existing shape: `requireAppAccess` writes its own
+  `{ error }`, and the body parser refuses an oversize body before the handler runs. The
+  editor offers "Load their version" only for `notes_changed`; any other or uncoded error
+  keeps the draft and shows the message. The shared request client already keeps the parsed
+  error body.
 
   The guarantee is that the stored notes equal what the editor loaded. If someone changes
   them and changes them back, the save goes through, which is intended.
@@ -259,8 +262,11 @@ meeting service's reads are unchanged.
 
 - **Who can edit:** anyone on the screen, the driver or not (owner decision 2). Read-only
   when `state.readOnly`.
-- **When the caret shows.** The meeting state gains one boolean, `pdNotesReady`
-  (`pdNotesFieldReady()` on the server), so the caret is hidden while the switch is off. A
+- **When the caret shows.** The meeting route's full GET response, which already adds
+  `readOnly` to `getMeetingState()`, also adds `pdNotesReady` (`pdNotesFieldReady()`), so the
+  caret is hidden while the switch is off. The `versionOnly=1` poll response is unchanged,
+  and the meeting service, its version, the manifest and the close are not touched. The
+  browser picks the flag up on its next full load. A
   shown caret can still get a 404 (the setting changed, or a read failed); the card then says
   "PD Notes are not available for this request". Every card on the screen has already passed
   rollout admission (the meeting service filters its rows through it); the PD Notes route
@@ -273,9 +279,15 @@ meeting service's reads are unchanged.
   - A remounted card with an unsaved draft is restored from its entry without a new GET, so
     a newer saved value can never become the draft's base. If someone else saved meanwhile,
     the next save gets `notes_changed` with the draft intact.
-  - Each GET and POST carries a per-request sequence number; a response older than the
-    entry's latest change is ignored, so a late reply can neither replace a newer draft nor
-    mark it saved.
+  - Each GET carries a per-request sequence number; a GET reply older than the entry's
+    latest change is ignored, so a late load can neither replace a newer draft nor mark it
+    saved.
+  - While a request's save is in flight, its editor is read-only, on whichever card or page
+    holds it, including across a remount (the entry carries `saving`). So a save reply always
+    matches the current draft, and its returned hash becomes the new base. Typing resumes
+    when the reply arrives.
+  - The entry also keeps the request number, so the "Unsaved PD Notes" panel can label a
+    draft after its row has gone.
   - A closed card with an unsaved draft shows "Unsaved notes" beside the caret.
 - **A card that leaves view is not a card that leaves the meeting.** Collapsing Above,
   hiding test requests, changing the grouping or losing the driver role hide cards, but their
@@ -310,12 +322,18 @@ strategy, mode D), after the switch is on. PDs other than the owner do not use t
    - save on a test request's Overview and Initial Assessment, then reload;
    - a second person (or a second browser session) saves first: the other save gets
      "Someone else changed the PD Notes" with its draft intact;
-   - on the meeting screen with test requests shown, open a card's caret, edit, move the
-     card, and save;
+   - on the meeting screen with test requests shown, open a test card's caret, edit, change
+     the grouping (the card remounts), and save. Do not move the card between bands: a move
+     writes a lasting placement and a move-log entry. Moving a card with an open draft is
+     covered by the automated tests. Use idle test requests that are not in an unfinished
+     test close; a notes save changes the request's ETag, which would make that close's write
+     for the request fail and need a re-run;
    - a near-limit paste;
-   - clear the notes on each test request afterwards.
-   Rollback: unset `WORKBENCH_PD_NOTES_READY` and redeploy (the column and any notes stay;
-   nothing reads them), or the Production deployment before the merge.
+   - clear the notes on each test request afterwards; the owner confirms each is empty.
+   Rollback: unset `WORKBENCH_PD_NOTES_READY` and redeploy. The PD Notes route then returns
+   404 and a fresh full meeting response has `pdNotesReady: false`. The column and any notes
+   stay; the dedicated route and editors no longer read them, though the Executor's full-row
+   read (section 1) still can. Or roll back to the Production deployment before the merge.
 
 ## 3. Files
 
@@ -328,6 +346,7 @@ strategy, mode D), after the switch is on. PDs other than the owner do not use t
 | `shared/components/workbench/PdNotesEditor.js` | New |
 | `pages/workbench/[requestId].js` | Mount the editor on Overview and Initial Assessment |
 | `shared/components/workbench/TriageMeeting.js` | Caret and editor on each card; draft map |
+| `pages/api/workbench/triage-meeting.js` | Add `pdNotesReady` to the full GET response (line 51) |
 | `docs/API_ROUTE_SECURITY_MATRIX.md`, `docs/SERVICE_AND_UTILITY_CATALOG.md` | Add the route, service and switch |
 | `docs/CANONICAL_COUNTS.md` | The guarded-endpoint and route-file counts go up by one |
 | `docs/atlas/dataverse-akoya-request.md` | Add `wmkf_pdnotes`, including the Executor full-row read |
@@ -344,8 +363,8 @@ strategy, mode D), after the switch is on. PDs other than the owner do not use t
   - unchanged notes, ETag moved by another field: saves;
   - notes changed by someone else: `notes_changed`, no PATCH;
   - equal to the proposed value: no PATCH, success (a repeated POST);
-  - a 412 then success on retry; two 412s: `busy`; admission withdrawn before the retry: 404,
-    no PATCH;
+  - a 412 then success on retry; two 412s: `busy`; admission withdrawn after a first 412: 404,
+    no second PATCH;
   - a missing or malformed ETag: no PATCH;
   - the exact PATCH body and options; empty notes written as `null`; the returned hash.
 - **Route:** 405; denied app access; 404 when the switch is off; a non-GUID id; an unmapped
@@ -372,7 +391,12 @@ strategy, mode D), after the switch is on. PDs other than the owner do not use t
     panel until dismissed;
   - with the real drag library, Space and the arrow keys in the editor do not drag; the grip
     still does;
-  - a non-driver can save; `state.readOnly` cannot; the poll's payload has no notes.
+  - a non-driver can save; `state.readOnly` cannot; meeting responses carry no PD Notes
+    (rows already carry triage `notes` and `recommendedNotes`, which are unrelated);
+  - the full meeting GET has `pdNotesReady` true with the switch on and false with it off;
+    the `versionOnly=1` response is unchanged;
+  - a save in flight makes the editor read-only, including after a remount; the reply's hash
+    becomes the base and the next save succeeds.
 - **Error codes:** the handler's JSON body carries `stale_format`, `notes_changed` or `busy`;
   only `notes_changed` offers "Load their version".
 - **Staff only:** a distinctive notes value is absent from every Chairs and Board packet and
@@ -397,8 +421,14 @@ strategy, mode D), after the switch is on. PDs other than the owner do not use t
 
 ## 6. Owner questions
 
-None open. The owner answered placement and the meeting cards on 2026-12-09 (decisions 3
-and 4).
+1. **Server-side limit during the Production rehearsal** (round 3, finding 1). Either no
+   list, recorded as an owner exception to the mode D allowlist (switching on enables PD
+   Notes on every admitted J27 request; the rehearsal uses test requests by choice), or a
+   temporary allowlist setting that limits saves to named test requests until the rehearsal
+   passes. Recommendation: no list. Only the owner uses the app (D89), the field is new and
+   empty, and unsetting the switch turns it off.
+
+Placement and the meeting cards were answered on 2026-12-09 (decisions 3 and 4).
 
 ## 7. Codex review (2026-12-09, read-only, at `f3c99ebc8`)
 
@@ -408,11 +438,11 @@ Verdict: request changes (three blockers, five should-fix). All were taken.
 |---|---|---|---|
 | 1 | Without a client version the PATCH could go out with no `If-Match` | Blocker | Fail closed on a missing or malformed ETag before every PATCH; scope, hash and admission repeated on the retry |
 | 2 | A 512kb body limit refused valid 100,000-character notes plus the echoed baseline (Codex measured 599,998 bytes, 413) | Blocker | The client sends a server hash instead of the baseline text; limit 1mb; a parser-level test |
-| 3 | A new Dataverse writer is Tier 2; the wave flag is the exact suffix; the interlock env and readback were missing | Blocker | Deploy order now rehearses on the sandbox before merge; `--wave=44-j27-pd-notes`; interlock env and a readback of type, length and a real select |
+| 3 | A new Dataverse writer is Tier 2; the wave flag is the exact suffix; the interlock env and readback were missing | Blocker | (Historical: sandbox step removed in revision 4, section 9.) Deploy order rehearsed on the sandbox before merge; `--wave=44-j27-pd-notes`; interlock env and a readback of type, length and a real select |
 | 4 | Baseline, success response and conflict recovery were not defined together | Should-fix | `null` → `''`, hash base, the proposed value validated, the equal-value check first, three error codes, the draft kept until the reload succeeds, `resetKey` |
 | 5 | "Only this route reads PD Notes" missed the Executor's full-row read; auth bypass on GET | Should-fix | Claim narrowed; a staff-only output test; the GET bypass matches the precedent routes, and production-mode runtimes enforce auth unless the explicit emergency bypass is set |
 | 6 | Readiness and admission need independent tests; the service owns cycle scope | Should-fix | Readiness matrix tests; scope re-checked on each attempt |
-| 7 | A notes save stales sibling editors' ETags; use the resolved phase; mount lazily | Should-fix | Interaction documented, with a warning while `AssessmentForm` is dirty; resolved `phase`; mounted on first visit |
+| 7 | A notes save stales sibling editors' ETags; use the resolved phase; mount lazily | Should-fix | Interaction documented, with a warning while `AssessmentForm` is dirty (historical: replaced by a fixed line in revision 3, section 8); resolved `phase`; mounted on first visit |
 | 8 | Files and Tests incomplete | Should-fix | `docs/CANONICAL_COUNTS.md`, the shared admission suite and the two extra gates added |
 
 Codex's section 1 corrections were also taken: the editor has underline;
@@ -447,5 +477,21 @@ given the owner's placements, and the dirty warning the one piece to cut (done).
 The owner removed the sandbox step. Changes: the readiness rule is Production only (no
 sandbox rule); wave 44 is applied to Production only; the integrated rehearsal moves to a
 controlled Production rehearsal on J27 test requests after the switch is on (release strategy
-mode D); rollback is unsetting the switch. Round 1 finding 3's "rehearse on the sandbox before
+mode D); rollback is unsetting the switch and redeploying. Round 1 finding 3's "rehearse on the sandbox before
 merge" is superseded by this decision.
+
+## 10. Codex review, round 3 (2026-12-09, read-only, at `76a4123ab`)
+
+Verdict: request changes (one blocker, five should-fix, one nit). Round 2's findings 2, 4 and
+6 were judged resolved; 1, 3 and 5 needed the follow-ups below. Codex found the
+Production-only readiness rule and wave order coherent.
+
+| # | Finding | Severity | Outcome |
+|---|---|---|---|
+| 1 | The rehearsal is meant to touch only test requests, but nothing on the server limits PD Notes saves to them; mode D expects a server-side allowlist | Blocker | **Owner decision pending** (section 6) |
+| 2 | A rehearsal move between bands writes a lasting placement and move log; a notes save can fail an unfinished test close's write | Should-fix | The rehearsal regroups instead of moving; idle test requests outside an unfinished test close; the owner confirms cleanup; moves covered by automated tests |
+| 3 | A save in flight followed by more typing left the draft's base at the old hash | Should-fix | The editor is read-only while its request's save is in flight, across remounts; the reply's hash becomes the base |
+| 4 | Where `pdNotesReady` comes from | Should-fix | Added to the meeting route's full GET response next to `readOnly`; the version poll, service and close unchanged; file listed |
+| 5 | "Every refusal" as `{ error, code }` was more than the shared guards deliver | Should-fix | Narrowed to the three conflicts; other errors keep their shape and the draft |
+| 6 | The rollback said "nothing reads them", which the Executor's full-row read contradicts; section 9 left out the redeploy | Should-fix | Rollback wording corrected, with the 404 and `pdNotesReady: false` checks; redeploy added |
+| 7 | Leftover wording: "each target", section 7 outcomes, the retry test | Nit | Fixed |
