@@ -239,14 +239,22 @@ from Dynamics audit history). Plan: `docs/plans/ONE_PAGE_SUMMARY_EDITING_PLAN_20
 
 **HTML narratives (December 3, 2026).** [Verified via Production Admin readback] The current prompts return a single HTML paragraph on success. Executive Summary, Methodology and Personnel return it in the existing JSON narrative property. Rationale returns raw HTML. Connor will verify version selection and Word rendering on the next run.
 
+**Prompt versions** [VERIFIED via owner-run `scripts/probe-personnel-underline.cjs`, 2026-12-09]: the
+versions below are those the step-3 run used on one Production request submitted
+2026-12-03. That run also used `intake.fit-assessment` v3, `intake.clerical` v7 and
+`intake.pd-scores` v3. Only Personnel's current version was rechecked in Admin; check the
+others there before relying on them as current. Two of the 499 Personnel paragraphs with
+underlines mark only surnames (same probe); the run log shows that was the model's output,
+not a later edit.
+
 | Field | Type | Content | Prompt |
 |---|---|---|---|
-| `wmkf_wmkfprojectdescription` | Text (2,000) | Short project title. | `grantee-title.generate` (tested) |
-| `wmkf_layabstract` | Text | Executive Summary HTML paragraph, at most 200 words. | `intake.executive-summary` (v4) |
-| `wmkf_ai_methodologysummary` | Text | Methodology HTML paragraph, at most 100 words. | `intake.methodology` (v5) |
-| `wmkf_ai_teaminfo` | Text | Personnel HTML paragraph in roster order, with investigator names underlined at first mention. | `intake.personnel` (v6) |
-| `wmkf_recommendationrationale` | Text | Generated rationale HTML paragraph, at most 100 words. Staff can copy it into their separate rationale. | `intake.rationale` (v3) |
-| `wmkf_programareaserved` | Lookup → `wmkf_programlevel3` (keyword table) | The PRIMARY DISCIPLINE. The coordinator may repoint it in step 4. The AI's original pick stays in `wmkf_ai_keywords`. | `intake.keywords` (tested, v4) |
+| `wmkf_wmkfprojectdescription` | Text (2,000) | Short project title. | `grantee-title.generate` (tested; v2 ran 2026-12-03) |
+| `wmkf_layabstract` | Text | Executive Summary HTML paragraph, at most 200 words. | `intake.executive-summary` (v5 ran 2026-12-03) |
+| `wmkf_ai_methodologysummary` | Text | Methodology HTML paragraph, at most 100 words. | `intake.methodology` (v6 ran 2026-12-03) |
+| `wmkf_ai_teaminfo` | Text | Personnel HTML paragraph in roster order, with investigator names underlined at first mention. | `intake.personnel` (v7, published 2026-12-03 and current per the owner's Admin check 2026-12-09) |
+| `wmkf_recommendationrationale` | Text | Generated rationale HTML paragraph, at most 100 words. Staff can copy it into their separate rationale. | `intake.rationale` (v3 ran 2026-12-03) |
+| `wmkf_programareaserved` | Lookup → `wmkf_programlevel3` (keyword table) | The PRIMARY DISCIPLINE. The coordinator may repoint it in step 4. The AI's original pick stays in `wmkf_ai_keywords`. | `intake.keywords` (tested; v5 ran 2026-12-03) |
 | `wmkf_ai_keywords` | Text (10,000) | JSON, format `wmkf-keywords/1` (below). | `intake.keywords` |
 | `wmkf_ai_methodologies` | Text (10,000) | JSON, format `wmkf-methods/1` (below). | Not stated by Connor [ASSUMED: `intake.keywords`, since its source block is "same as above"] |
 | `wmkf_ai_pdscores` | Text (100,000) | JSON, PD expertise scores (below). Scores ONLY; step 3 never assigns a PD. | `intake.pd-scores` [held a value on 1003542, 2026-11-30; prompt from the run log, field mapping ASSUMED] |
