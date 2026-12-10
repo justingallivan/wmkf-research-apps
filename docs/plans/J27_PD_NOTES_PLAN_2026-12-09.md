@@ -3,7 +3,7 @@ title: J27 request page — PD Notes
 domain: workbench
 kind: plan
 status: draft
-summary: "Plan, revision 3: one shared, staff-only PD Notes field per J27 request (new Memo wmkf_pdnotes, 100,000 characters, schema wave 44), edited with the staff HTML editor on the request page's Overview and Initial Assessment tabs and on the triage meeting cards (collapsed behind a caret) by any staff member with Workbench access. Saves compare the notes themselves (a server digest), not the whole request. It is the first build of the cycle plan's staff notes (D1) and workbook column Y. Owner decisions 2026-12-09; revised after two Codex reviews (sections 7 and 8)."
+summary: "Plan, revision 4: one shared, staff-only PD Notes field per J27 request (new Memo wmkf_pdnotes, 100,000 characters, schema wave 44), edited with the staff HTML editor on the request page's Overview and Initial Assessment tabs and on the triage meeting cards (collapsed behind a caret) by any staff member with Workbench access. Saves compare the notes themselves (a server digest), not the whole request. No sandbox step: Production only, rehearsed on J27 test requests after the switch is on (owner, 2026-12-09). It is the first build of the cycle plan's staff notes (D1) and workbook column Y. Owner decisions 2026-12-09; revised after Codex reviews (sections 7 to 9)."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -18,7 +18,7 @@ related:
 
 # J27 request page — PD Notes
 
-Revision 3, after two Codex reviews (sections 7 and 8). Not yet approved for build.
+Revision 4: revision 3 after two Codex reviews (sections 7 and 8), with the sandbox step removed (owner, 2026-12-09). Not yet approved for build.
 
 ## Owner ask and decisions (2026-12-09)
 
@@ -142,14 +142,14 @@ ask. After applying it on each target, read back the logical name, the Memo type
 
 Add `pdNotesFieldReady()` to `lib/utils/workbench-field-readiness.js`:
 
-- Production: `productionWorkbenchFieldsReady() && process.env.WORKBENCH_PD_NOTES_READY === 'on'`;
-- sandbox: non-production deployment, sandbox target, and `WORKBENCH_PD_NOTES_READY === 'on'`,
-  the same shape as the rationale and roster helpers.
+`productionWorkbenchFieldsReady() && process.env.WORKBENCH_PD_NOTES_READY === 'on'`.
+Production only, like `offrampControlReady()`: wave 44 is not applied to the sandbox (owner,
+2026-12-09, section 2 deploy order), so no sandbox rule.
 
 Unset or any other value means off. `wmkf_pdnotes` is selected only by the PD Notes service,
 behind this check; it is added to no shared request select, page loader or list projection.
-With the switch unset, nothing names the column. The switch must not be set on a target
-before wave 44 is applied there; readiness reads settings, not Dataverse metadata. Document
+With the switch unset, nothing names the column. The switch must not be set before wave
+44 is applied to Production; readiness reads settings, not Dataverse metadata. Document
 the switch where `WORKBENCH_OFFRAMP_READY` is documented (the route matrix, the service
 catalog and the Atlas).
 
@@ -293,18 +293,29 @@ meeting service's reads are unchanged.
 
 ### Deploy order (Tier 2: new Dataverse writer)
 
-1. Build on a branch. The owner applies wave 44 to the sandbox
-   (`--wave=44-j27-pd-notes`, dry run then `--execute`) and reads it back.
-2. A sandbox Preview of the branch with `WORKBENCH_PD_NOTES_READY=on` is rehearsed on a
-   sandbox J27 request: save, a second-person conflict, the request page and a meeting card,
-   a near-limit paste.
-3. The owner decides to merge, with `WORKBENCH_PD_NOTES_READY` unset in Production. No PD
+**No sandbox step (owner, 2026-12-09).** The sandbox is not applied or rehearsed. The
+integrated rehearsal is a controlled Production rehearsal on J27 test requests (release
+strategy, mode D), after the switch is on. PDs other than the owner do not use the app yet
+(D89), so the exposure between switching on and the rehearsal is the owner's own.
+
+1. Build on a branch, with the automated tests (section 4).
+2. The owner decides to merge, with `WORKBENCH_PD_NOTES_READY` unset in Production. No PD
    Notes read explicitly selects `wmkf_pdnotes`; the editors and the meeting caret stay
-   hidden. Rollback: the Production deployment
-   before the merge.
-4. The owner applies wave 44 to Production with the interlock environment and reads it back.
-5. The owner sets `WORKBENCH_PD_NOTES_READY=on` in Production and redeploys, then checks one
-   request and the meeting screen.
+   hidden. Rollback: the Production deployment before the merge.
+3. The owner applies wave 44 to Production (`--wave=44-j27-pd-notes --target=prod`, dry run,
+   then `--execute` with the interlock environment) and reads it back: logical name, Memo
+   type, 100,000 maximum length, and one real `$select=wmkf_pdnotes` read.
+4. The owner sets `WORKBENCH_PD_NOTES_READY=on` in Production and redeploys.
+5. **Production rehearsal on J27 test requests only:**
+   - save on a test request's Overview and Initial Assessment, then reload;
+   - a second person (or a second browser session) saves first: the other save gets
+     "Someone else changed the PD Notes" with its draft intact;
+   - on the meeting screen with test requests shown, open a card's caret, edit, move the
+     card, and save;
+   - a near-limit paste;
+   - clear the notes on each test request afterwards.
+   Rollback: unset `WORKBENCH_PD_NOTES_READY` and redeploy (the column and any notes stay;
+   nothing reads them), or the Production deployment before the merge.
 
 ## 3. Files
 
@@ -324,9 +335,9 @@ meeting service's reads are unchanged.
 
 ## 4. Tests
 
-- **Readiness:** unset, a value other than `on`, a sandbox Preview, a Preview reading
-  Production, Production with the sandbox target, Production with a mismatched settings
-  target. No request read happens when refused.
+- **Readiness:** unset, a value other than `on`, a non-production deployment (off even with
+  the switch on), a Preview reading Production, Production with the sandbox target,
+  Production with a mismatched settings target. No request read happens when refused.
 - **Service:**
   - J27 scope on read and on each save attempt: a 2027 cycle, a later cycle, an older cycle,
     a missing link;
@@ -430,3 +441,11 @@ Unicode escapes, both accepted.
 
 Codex judged the per-request draft state and the conditional save worth their complexity
 given the owner's placements, and the dirty warning the one piece to cut (done).
+
+## 9. Revision 4 (owner, 2026-12-09)
+
+The owner removed the sandbox step. Changes: the readiness rule is Production only (no
+sandbox rule); wave 44 is applied to Production only; the integrated rehearsal moves to a
+controlled Production rehearsal on J27 test requests after the switch is on (release strategy
+mode D); rollback is unsetting the switch. Round 1 finding 3's "rehearse on the sandbox before
+merge" is superseded by this decision.
