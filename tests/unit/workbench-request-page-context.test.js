@@ -5,13 +5,14 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 let routeId = '0a0a0a0a-0000-4000-8000-00000000000a';
+let mockNavigation;
 let tabName = 'overview';
 const pending = new Map();
 
 // The phase rollout setting (phase-admission.js): absent, which outside Production means on.
 jest.mock('../../lib/services/settings-service', () => ({ getSettingStrict: jest.fn(async () => ({ found: false, value: null, revision: null })) }));
 jest.mock('next/router', () => ({
-  useRouter: () => ({ query: { requestId: routeId, tab: tabName }, push: jest.fn() }),
+  useRouter: () => ({ ...mockNavigation, query: { requestId: routeId, tab: tabName }, push: jest.fn() }),
 }));
 jest.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { profileName: 'Test User', dynamicsSystemuserId: 'user-1' } } }) }));
 jest.mock('next/link', () => function LinkStub({ children }) { return <a href="#">{children}</a>; });
@@ -19,8 +20,8 @@ jest.mock('next/link', () => function LinkStub({ children }) { return <a href="#
 // stands in so this page test can drive the rationale draft across tabs.
 jest.mock('../../shared/components/workbench/StaffTextEditor', () => ({
   __esModule: true,
-  default: ({ value, onChange, disabled, readOnly, ariaLabel }) => (
-    <textarea aria-label={ariaLabel} value={value} disabled={disabled} readOnly={readOnly}
+  default: ({ value, onChange, disabled, readOnly, ariaLabel, ariaLabelledBy }) => (
+    <textarea aria-labelledby={ariaLabelledBy} aria-label={ariaLabel} value={value} disabled={disabled} readOnly={readOnly}
       onChange={(event) => onChange(event.target.value, { problem: null })} />
   ),
 }));
@@ -56,11 +57,12 @@ jest.mock('../../shared/components/workbench/StaffDeliberationsTab', () => funct
 jest.mock('../../shared/components/workbench/ReviewPanelTab', () => function TabStub() { return <div />; });
 jest.mock('../../shared/components/workbench/FinalWriteupTab', () => function TabStub() { return <div />; });
 
-import { WorkbenchRequest } from '../../pages/workbench/[requestId]';
+import { WorkbenchRequest, resolveRequestTab } from '../../pages/workbench/[requestId]';
 
 beforeEach(() => {
   routeId = '0a0a0a0a-0000-4000-8000-00000000000a';
   tabName = 'overview';
+  mockNavigation = {};
   pending.clear();
   global.fetch = jest.fn((url) => new Promise((resolve) => pending.set(String(url), resolve)));
   window.localStorage.clear();
@@ -397,6 +399,7 @@ test('an unseen list link (tab=overview) keeps the loading card and Retry when t
   });
   expect(screen.getByText('Request details are required to open this phase.')).toBeInTheDocument();
   expect(opened()).toEqual([]);
+  mockNavigation = {};
   pending.clear();
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   await act(async () => {
@@ -446,4 +449,68 @@ test.each([503, 200, 401, 403, 404, 0, 'removed'])('recommendation refresh with 
   await reply(context, { success: true, requestId: routeId, phaseLayout: true, phaseIStatus: 100000004, programDirectorId: 'user-1' });
   expect(screen.queryByText(/Couldn’t refresh/)).toBeNull();
   expect(screen.getByRole('textbox', { name: 'Staff rationale' })).toHaveValue('Mine');
+});
+
+test('request links protect visible and hidden drafts, but tab switches and GUID case keep them', async () => {
+  const handlers = {};
+  let pop;
+  mockNavigation = {
+    events: { on: (name, fn) => { handlers[name] = fn; }, off: jest.fn(), emit: jest.fn() },
+    beforePopState: fn => { pop = fn; },
+  };
+  const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
+  tabName = 'initial-assessment';
+  const page = <WorkbenchRequest staffReviewSummary initialRationaleEnabled />;
+  const view = render(page);
+  const reply = async (path, data) => act(async () => pending.get('/api/workbench/' + path + routeId)(
+    { ok: true, status: 200, json: async () => data }));
+  await reply('resolve-request?requestId=', { success: true, requestId: routeId, phaseLayout: true,
+    phaseIStatus: 100000004, programDirectorId: 'user-1' });
+  await reply('initial-assessment-rationale?mode=assessment&requestId=', { status: 'scored', rationaleEditable: true,
+    reasonEditable: false, notes: '', reason: null, options: [], rationale: '', version: 'W/"123"' });
+  await reply('pd-notes?requestId=', { notes: '', notesHash: '0'.repeat(64) });
+  const editor = screen.getByRole('textbox', { name: 'Staff rationale' });
+  fireEvent.change(editor, { target: { value: 'Mine' } });
+  const next = '/workbench/0b0b0b0b-0000-4000-8000-00000000000b';
+  expect(() => handlers.routeChangeStart(next)).toThrow();
+  expect(confirm).toHaveBeenLastCalledWith('Discard your unsaved assessment?');
+  const notes = screen.getByRole('textbox', { name: 'PD Notes' });
+  fireEvent.change(notes, { target: { value: 'My notes' } });
+  const same = '/workbench/' + routeId.toUpperCase();
+  handlers.routeChangeStart(same + '?tab=initial-assessment');
+  handlers.routeChangeStart(same + '?tab=overview');
+  routeId = routeId.toUpperCase();
+  tabName = 'overview';
+  view.rerender(<WorkbenchRequest staffReviewSummary initialRationaleEnabled />);
+  expect(editor).not.toBeVisible();
+  expect(notes).toBeVisible();
+  expect(notes).toHaveValue('My notes');
+  expect(editor).toHaveValue('Mine');
+  expect(global.fetch.mock.calls.filter(([url]) => url.includes('resolve-request'))).toHaveLength(1);
+  handlers.routeChangeStart(same + '?tab=reviews');
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(() => handlers.routeChangeStart('/workbench')).toThrow();
+  expect(() => handlers.routeChangeStart(next)).toThrow();
+  expect(pop({ as: next })).toBe(false);
+  expect(confirm).toHaveBeenCalledTimes(4);
+  expect(confirm).toHaveBeenLastCalledWith('Discard your unsaved changes to this request?');
+  const unload = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(unload);
+  expect(unload.defaultPrevented).toBe(true);
+  tabName = 'initial-assessment';
+  view.rerender(<WorkbenchRequest staffReviewSummary initialRationaleEnabled />);
+  expect(screen.getByRole('textbox', { name: 'Staff rationale' })).toBe(editor);
+  confirm.mockRestore();
+});
+
+test('legacy aliases, writeup hash, sections and awardee bookmarks use the rendering resolver', () => {
+  const resolve = (tab, section, hash = '', phaseLayout = true) => resolveRequestTab({ tab, section }, hash,
+    { phaseLayout, showAwardee: phaseLayout, showInitialRationale: true, hasAccess: () => false }).activeTab;
+  expect(resolve('site-visit')).toBe('staff-deliberations');
+  expect(resolve('pre-site-visit', null, '#deliberations-writeup')).toBe('final-writeup');
+  expect(resolve('staff-deliberations', null, '#deliberations-writeup', false)).toBe('staff-deliberations');
+  expect(resolve('initial-assessment', 'integrity')).toBe('proposal');
+  expect(resolve('initial-assessment', 'assessment')).toBe('initial-writeup');
+  expect(resolve('overview', 'awardee')).toBe('awardee');
+  expect(resolve('proposal')).toBe('overview');
 });

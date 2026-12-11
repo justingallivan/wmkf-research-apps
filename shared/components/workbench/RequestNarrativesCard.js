@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/router';
+import { reportDraft } from './useRequestLeaveGuard';
 import { requestJson } from '../../utils/api-request';
 import { REQUEST_NARRATIVE_FIELDS, countWords } from '../../config/requestNarratives';
 import { staffVisibleText, STAFF_HTML_FORMAT } from '../../utils/staff-html';
@@ -45,7 +45,6 @@ export default function RequestNarrativesCard({ requestId, readFirst = false }) 
 }
 
 function NarrativeEditor({ requestId, readFirst }) {
-  const router = useRouter();
   const [editing, setEditing] = useState(!readFirst);
   const [saved, setSaved] = useState(null);
   const [draft, setDraft] = useState(null);
@@ -77,43 +76,10 @@ function NarrativeEditor({ requestId, readFirst }) {
   const overLimit = saved && draft && fieldKeys(saved).some(key => (draft[key] ?? '').length > REQUEST_NARRATIVE_FIELDS[key].maxLength);
   const blocked = overLimit || Object.values(problems).some(Boolean);
   useEffect(() => {
-    if (!dirty) return undefined;
-    let approvedDestination = null;
-    const clearApproval = () => { approvedDestination = null; };
-    const allow = url => {
-      const destination = new URL(url, window.location.href).href;
-      if (approvedDestination === destination) return true;
-      if (!window.confirm('Discard your unsaved request text?')) return false;
-      approvedDestination = destination;
-      return true;
-    };
-    const warn = event => { event.preventDefault(); event.returnValue = ''; };
-    const beforeRoute = (url, options) => {
-      if (allow(url)) return;
-      const failure = Object.assign(new Error('Unsaved request text'), { cancelled: true });
-      router.events.emit('routeChangeError', failure, url, options);
-      throw failure;
-    };
-    const previousState = window.history.state;
-    const previousUrl = window.location.href;
-    router.beforePopState(({ as }) => {
-      clearApproval();
-      if (allow(as)) return true;
-      window.history.pushState(previousState, '', previousUrl);
-      return false;
-    });
-    window.addEventListener('beforeunload', warn);
-    router.events.on('routeChangeStart', beforeRoute);
-    router.events.on('routeChangeComplete', clearApproval);
-    router.events.on('routeChangeError', clearApproval);
-    return () => {
-      window.removeEventListener('beforeunload', warn);
-      router.events.off('routeChangeStart', beforeRoute);
-      router.events.off('routeChangeComplete', clearApproval);
-      router.events.off('routeChangeError', clearApproval);
-      router.beforePopState(() => true);
-    };
-  }, [dirty, router]);
+    reportDraft('narratives', dirty, 'Discard your unsaved request text?', 0,
+      destination => !destination.phaseLinkPending && destination.activeTab === 'overview');
+    return () => reportDraft('narratives', false);
+  }, [dirty]);
 
   async function reload({ closeEditor = false } = {}) {
     if (pending.current) return;

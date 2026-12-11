@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { reportDraft, leaveMessage } from '../../shared/components/workbench/useRequestLeaveGuard';
 import AssessmentForm, { statusLine } from '../../shared/components/workbench/AssessmentForm';
 import { requestJson } from '../../shared/utils/api-request';
 import { TRIAGE_REASONS, OTHER_TRIAGE_REASON } from '../../shared/config/triageReasons';
@@ -328,11 +329,13 @@ test.each([true, false])('only submitted fields count as saved with hidden text 
 
 test('hidden Other alone stops automatic reload on a status change', async () => {
   requestJson.mockResolvedValue(chairsNo);
-  const view = render(<AssessmentForm requestId="request" canManage onSaved={onSaved} />);
+  const view = render(<AssessmentForm reportDraft={reportDraft} requestId="request" canManage onSaved={onSaved} />);
   await screen.findByTestId('advisor-picks');
+  expect(leaveMessage(null)).toBeNull();
   hideOther();
+  expect(leaveMessage(null)).toContain('unsaved assessment');
   expect(screen.getByText('Save assessment')).toBeDisabled();
-  view.rerender(<AssessmentForm requestId="request" canManage phaseIStatus={100000004} onSaved={onSaved} />);
+  view.rerender(<AssessmentForm reportDraft={reportDraft} requestId="request" canManage phaseIStatus={100000004} onSaved={onSaved} />);
   expect(screen.getByRole('alert')).toHaveTextContent('status changed');
   reason(OTHER_TRIAGE_REASON);
   expect(screen.getByDisplayValue('Private draft')).toBeInTheDocument();
