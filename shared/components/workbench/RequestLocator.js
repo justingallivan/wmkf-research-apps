@@ -91,6 +91,10 @@ export function RequestLocator({ programId: initialProgramIdProp = '', backQuery
   const router = useRouter();
   // The shell list's address, so a request opened from Find returns to it (keep my place).
   const backParam = backQuery ? `&back=${encodeURIComponent(backQuery)}` : '';
+  // The exact-number jump navigates after an await: read the list's address then, not
+  // at submit, so a tab or filter change during the lookup is honoured.
+  const backParamRef = useRef(backParam);
+  backParamRef.current = backParam;
   const [query, setQuery] = useState('');
   const [programId, setProgramId] = useState(() => {
     if (typeof window === 'undefined') return initialProgramId;
@@ -279,7 +283,7 @@ export function RequestLocator({ programId: initialProgramIdProp = '', backQuery
         && returnedResults.length === 1
         && String(returnedResults[0].requestNumber) === normalized.query) {
         await router.push(
-          `/workbench/${encodeURIComponent(returnedResults[0].requestId)}?n=${encodeURIComponent(normalized.query)}${backParam}`,
+          `/workbench/${encodeURIComponent(returnedResults[0].requestId)}?n=${encodeURIComponent(normalized.query)}${backParamRef.current}`,
         );
         return;
       }
@@ -320,7 +324,7 @@ export function RequestLocator({ programId: initialProgramIdProp = '', backQuery
     } finally {
       if (requestIdRef.current === operationId) setBusy(false);
     }
-  }, [backParam, outsideProgramRequest, programId, results, router, unavailableCount]);
+  }, [outsideProgramRequest, programId, results, router, unavailableCount]);
 
   const submitSearch = useCallback((event) => {
     event.preventDefault();

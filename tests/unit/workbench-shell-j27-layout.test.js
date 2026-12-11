@@ -147,7 +147,8 @@ test('rows link to the request page: Overview until this browser opens it, then 
   const B = 'bbbbbbbb-2222-4222-8222-222222222222';
   // Every row carries the list's own address for Back (keep my place, critique 2026-12-10):
   // here the resolved program and cycle the shell opened on.
-  const back = `&back=${encodeURIComponent('programId=94cab30b-958f-ee11-8179-000d3a341e8f&cycleCode=J27')}`;
+  // The scope shown is recorded as chosen (Codex re-review), so Back cannot flip it.
+  const back = `&back=${encodeURIComponent('programId=94cab30b-958f-ee11-8179-000d3a341e8f&cycleCode=J27&scope=my')}`;
   const rows = [{ ...ROWS[2], requestId: A }, { ...ROWS[0], requestId: B }];
   mockFetch({ rows });
   const first = open('/workbench');
@@ -164,7 +165,7 @@ test('rows link to the request page: Overview until this browser opens it, then 
 test('unusable browser storage keeps today’s phase links', async () => {
   window.localStorage.setItem('wmkf.openedRequests', '{"not":"a list"}');
   open('/workbench');
-  expect(await screen.findByRole('link', { name: '#1009020' })).toHaveAttribute('href', `/workbench/r3?tab=peer-review&n=1009020&back=${encodeURIComponent('programId=94cab30b-958f-ee11-8179-000d3a341e8f&cycleCode=J27')}`);
+  expect(await screen.findByRole('link', { name: '#1009020' })).toHaveAttribute('href', `/workbench/r3?tab=peer-review&n=1009020&back=${encodeURIComponent('programId=94cab30b-958f-ee11-8179-000d3a341e8f&cycleCode=J27&scope=my')}`);
 });
 
 test('search filters the loaded rows and offers to clear when nothing matches', async () => {
@@ -248,6 +249,10 @@ test('someone who leads no requests opens on All in program; an explicit Assigne
   await screen.findByText('Mapping signalling lipids');
   expect(rowFetches().at(-1)).toBe(`/api/workbench/dashboard?cycleCode=J27&scope=all&programId=${RESEARCH}`);
   expect(screen.getByRole('button', { name: 'All in program' })).toHaveAttribute('aria-pressed', 'true');
+  // Keep my place: the default "All" is recorded on the row link, so Back does not
+  // switch to "Assigned to me" if the caller gets an assignment meanwhile.
+  const rowHref = screen.getByText('Mapping signalling lipids').closest('li').querySelector('a').getAttribute('href');
+  expect(new URLSearchParams(new URL(rowHref, 'https://x.test').searchParams.get('back')).get('scope')).toBe('all');
   fireEvent.click(screen.getByRole('button', { name: 'Assigned to me (0)' }));
   await waitFor(() => expect(routerState.query.scope).toBe('my'));
   await waitFor(() => expect(rowFetches().at(-1)).toBe(`/api/workbench/dashboard?cycleCode=J27&scope=my&programId=${RESEARCH}`));

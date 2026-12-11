@@ -101,6 +101,11 @@ test('keep my place: a row opened right after typing carries the search on scree
   expect(new URL(href, 'https://x.test').searchParams.get('back')).toBe('cycleCode=J27&q=Brain');
 });
 
+test('keep my place: the search box stops at the length an address keeps', () => {
+  render(<J27RequestList tab="requests" scope="all" onScopeChange={() => {}} rowsState={state([row({})])} />);
+  expect(screen.getByRole('searchbox')).toHaveAttribute('maxLength', '200');
+});
+
 test('"Needs a step" lists what the badge counts; "Needs attention" the recovery rows; zero shows an empty message', () => {
   const rows = [row({}, { title: 'Mine' }), row({}, { mine: false, title: 'Theirs' }), row({ lead: false }, { title: 'No lead' })];
   const onStandingChange = jest.fn();

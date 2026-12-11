@@ -4,6 +4,7 @@
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { WorkbenchShell as WorkbenchDashboard } from '../../shared/components/workbench/WorkbenchShell';
+import { RequestLocator } from '../../shared/components/workbench/RequestLocator';
 import { TRIAGE_STATUS } from '../../shared/config/triageStatus';
 
 // A stateful router: the shell mirrors its view/program/cycle/filters into the
@@ -730,4 +731,26 @@ test('clearing during a broad search prevents the late response from restoring r
   expect(screen.queryByText('Late result')).not.toBeInTheDocument();
   expect(screen.queryByText(/result(?:s)? · showing/i)).not.toBeInTheDocument();
   expect(window.sessionStorage.getItem('wmkf-workbench-request-locator-program-v4')).toBeNull();
+});
+
+test('keep my place: an exact jump that lands after the list changed returns to the list as it is now', async () => {
+  let resolveLookup;
+  global.fetch.mockImplementation((url) => {
+    if (url === '/api/workbench/search-requests?q=1002379&programId=program-1') {
+      return new Promise((resolve) => { resolveLookup = resolve; });
+    }
+    return Promise.resolve(baseResponse(url));
+  });
+  const { rerender } = render(<RequestLocator programId="program-1" backQuery="cycleCode=J27&view=initial-assessment" />);
+  await waitFor(() => expect(screen.queryByText('Loading cycle and status filters…')).not.toBeInTheDocument());
+  fireEvent.change(screen.getByLabelText(SEARCH_LABEL), { target: { value: '1002379' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Search requests' }));
+  await waitFor(() => expect(resolveLookup).toBeDefined());
+  // The person switches the list to Peer Review while the lookup is still running.
+  rerender(<RequestLocator programId="program-1" backQuery="cycleCode=J27&view=peer-review" />);
+  await act(async () => {
+    resolveLookup(response({ body: { success: true, results: [{ requestId: REQUEST_ID, requestNumber: '1002379' }] } }));
+  });
+  await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+  expect(push).toHaveBeenLastCalledWith(`/workbench/${REQUEST_ID}?n=1002379&back=${encodeURIComponent('cycleCode=J27&view=peer-review')}`);
 });

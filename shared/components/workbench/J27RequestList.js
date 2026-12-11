@@ -15,7 +15,7 @@ import ScopeSegment from './ScopeSegment';
 import TestRequestBadge from '../TestRequestBadge';
 import { TOOLBAR_CONTROL_HEIGHT_CLASS, TOOLBAR_SELECT_CLASS } from '../ToolbarSelect';
 import { useUrlMirroredInput } from './useUrlMirroredInput';
-import { withListSearch } from './workbench-location';
+import { WORKBENCH_SEARCH_MAX, withListSearch } from './workbench-location';
 import ReviewerStatusIndicator from './ReviewerStatusIndicator';
 import { isTestRequestRow } from '../../utils/useShowTestRequests';
 import { useGroupByDiscipline } from '../../utils/useGroupByDiscipline';
@@ -355,6 +355,7 @@ export default function J27RequestList({
               Search
               <input
                 type="search"
+                maxLength={WORKBENCH_SEARCH_MAX}
                 value={searchInput}
                 onChange={(event) => setSearchInput(event.target.value)}
                 placeholder="PI, institution, title or number"

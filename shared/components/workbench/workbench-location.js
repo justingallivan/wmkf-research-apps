@@ -114,6 +114,9 @@ export const WORKBENCH_PATH = '/workbench';
 
 const CYCLE_RE = /^[JD]\d{2}$/;
 
+/** The longest search a Workbench address keeps; search boxes stop at the same length. */
+export const WORKBENCH_SEARCH_MAX = 200;
+
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function first(value) {
@@ -149,7 +152,7 @@ export function readWorkbenchQuery(query = {}) {
     scopeSet: scope === 'all' || scope === 'my',
     includeSetAside: cleanString(get('setAside')) === '1',
     reviewersView: cleanString(get('reviewers')) === 'all' ? 'all' : 'attention',
-    search: cleanString(get('q'), 200),
+    search: cleanString(get('q'), WORKBENCH_SEARCH_MAX),
     writeupsView: WRITEUPS_VIEW_KEYS.includes(writeups) ? writeups : 'needs-review',
     // Canonical form is the lowercased GUID; anything else is dropped so the
     // stored value always equals what rows are compared against.

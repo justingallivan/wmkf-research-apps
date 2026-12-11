@@ -279,7 +279,12 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
     onStandingChange: (standing) => navigate({ standing }),
     // This list's address with the resolved program and cycle, so a request opened
     // from it returns here (critique 2026-12-10, keep my place).
-    backQuery: buildWorkbenchHref({ ...location, programId, cycleCode: cycleCode || '' }).split('?')[1] || '',
+    // On the J27 lists the scope shown can be a default worked out from the caller's
+    // assignments; Back records it as chosen so it cannot flip if they change meanwhile.
+    backQuery: buildWorkbenchHref({
+      ...location, programId, cycleCode: cycleCode || '',
+      ...(stageLayout ? { scope: stageScope, scopeSet: true } : {}),
+    }).split('?')[1] || '',
   };
   const sectionSwitch = stageLayout && STAGE_SECTION[view]
     ? <SectionSwitch section={section} second={STAGE_SECTION[view]} onChange={(next) => navigate({ view, section: next, search: '' })} />
