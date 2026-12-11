@@ -1,0 +1,52 @@
+# J27 Board proposal directory
+
+[PLANNED] Owner decisions, December 11, 2026. This is a new use of Share Proposals alongside the scored lists and advisor emails. No release or distribution is authorized by this document.
+
+## What the two Board members receive
+
+After staff finish check-in, each member receives one personal link in an email written and sent from a staff member's own account. Both see the same full J27 Research collection through the June 2027 Board meeting. No login. Flag proposals from the reader's institution as **Your institution** and keep them fully readable. Anyone with the link can use it, so ask recipients to keep it private.
+
+Start on Prototype A. Show the cycle, proposal and institution counts, a search field, then all disciplines with their subgroups and counts directly underneath. Offer **Browse all proposals** and **Find an institution**. Omit MR/SE, rankings, scores, recommendations, staff notes, reviews and meeting materials.
+
+Selecting a discipline or subgroup opens its results. Search title, institution, PI and subject. Combine the discipline, subgroup, subject and institution filters. Update counts, clear incompatible child selections, and provide a clear way back to the directory. Sort by institution by default, with title and PI alternatives. Show 20 per page initially. Each row shows title, institution, PI, scientific classification and any affiliation flag. **View staff PDF** opens a separate tab without disturbing filters, page or scroll position. Test on both tablet and laptop.
+
+## Basis for the design
+
+[VERIFIED via scripts/probe-j27-board-directory.mjs against Production on December 11, 2026] The linked J27 Research query returned 539 rows. The isolation classifier identified 511 ordinary, 17 synthetic and 11 test-marked rows with missing or invalid run IDs. Only the 511 ordinary rows entered the private preview. They represented 219 institutions, with title, PI and institution populated throughout. Of these, 508 were marked ready for review. Readiness alone does not establish that check-in is finished.
+
+| Discipline | Proposals | Subgroups |
+| --- | ---: | --- |
+| Life Sciences | 293 | Molecular and Cellular Biology 88, Organismal and Evolutionary Biology 64, Microbiology and Immunology 53, Neuroscience 51, Biophysics, Systems, and Computational Biology 37 |
+| Physical Sciences | 150 | Physics 93, Chemistry 57 |
+| Earth and Space Sciences | 35 | Earth and Environmental Sciences 23, Astronomy and Planetary Science 12 |
+| Engineering | 26 | Engineering 26 |
+| Mathematics and Computing | 7 | Mathematics, Statistics, and Computation 7 |
+
+The primary discipline lookup yielded 67 distinct subject labels. Show these inside results to narrow large subgroups. Suppress redundant levels when the branch and subgroup have the same name. Derive counts at publication, never hard-code this inventory.
+
+[VERIFIED via the same probe with --files] Active SharePoint roots had one matching staff filename for 509 requests. Requests 1003727 and 1003820 each had two. Both were marked ready. The probe did not download or validate PDF contents. Resolve ambiguity with staff before publication. Recheck the full population after check-in.
+
+## Implementation sequence
+
+All steps below are proposed. Keep the prototype files and applicant data out of source control.
+
+1. **Separate the directory from scoring.** Add a distinct Board directory option in Share Proposals. Read the complete linked J27 Research population and require trusted test markers. Exclude synthetic, anomalous and unknown rows. Reconcile ordinary requests with the final check-in inventory, including those that did not advance. Report unresolved rows to staff. Refuse partial reads, duplicate identities or silent truncation. Do not depend on a Scored decision or reuse an existing scored URL for broader access.
+2. **Prepare one edition.** Staff see totals, missing metadata, unclassified records and missing or ambiguous staff PDFs. Resolve each discrepancy before approval. Preview the recipient interface as authorized staff. Save the approved membership and display fields once, including branch, group and subject. Later scoring and staff decisions must leave the edition unchanged. No scheduled refresh or recipient-side rebuild.
+3. **Bind the files.** Proposed default for a fixed edition is to record the approved staff PDF identity and version at publication. Validate that the storage service can reliably retrieve that version before settling the schema. If the approved file becomes unavailable, explain that to the reader and alert staff. Never silently substitute another version or a reviewer PDF. An immutable private copy would need a separate retention decision.
+4. **Personalize access.** Staff select the two active Board roster entries individually. Suggest affiliation matches and let staff review spelling variants and campuses by institution. Store confirmed flags per recipient, separate from shared membership. Preview both views before copying links. Show recipient, expiration and status beside Copy link and Revoke. No email integration, bulk issuance or automatic sending.
+5. **Enforce the boundary.** Require existing staff access and a trusted actor for preparation and issuance. Use a dedicated directory token audience and separate edition and recipient records. Preserve the ordinary/test distinction. Require an approved edition, valid digest, unexpired and unrevoked link and membership on every document request. Accept no client file paths or identities. Expose only approved fields. Keep tokens out of logs, referrers and caches. Revoking one link must leave the other intact. A saved PDF cannot be recalled.
+6. **Close access.** Use the cycle calendar's June Board meeting day. Proposed cutoff is midnight Pacific immediately following that day. Refuse issuance without a valid future cutoff. Show the exact cutoff to staff. If the meeting moves earlier, enforce the earlier cutoff on page and document reads. Require explicit staff action to extend access if it moves later. No indefinite links.
+
+### Reuse constraints
+
+[VERIFIED via source at 226dbf635] The scored list snapshot in lib/services/proposal-lists/list-snapshot-service.js filters by scoring and limits lists to 600. Its page service resolves the current staff PDF on demand. The live-recipient index in lib/db/migrations/101_proposal_list_links.sql uses cycle, list kind and email. Reusing the ordinary kind for the directory would collide with a member's existing unrevoked ordinary list. Preserve both workflows.
+
+[VERIFIED via lib/services/proposal-lists/list-link-service.js and lib/external/verify-proposal-list-token.js] Existing affiliation suggestions use trimmed, case-insensitive equality. Existing expiry uses 08:00 UTC the following day, an hour after midnight in June, and verification checks stored expiry. Test the proposed directory cutoff independently.
+
+## Release checks
+
+- Reconcile the final counts from source through stored edition to rendered totals. Exercise more than 600 records, partial queries, unclassified rows, duplicate staff files and changed versions. A failed publication must leave no partially usable edition.
+- Exercise two recipients with different flags, including a flagged PDF that still opens. Test forwarding risk, wrong audience, unlisted request, revoked and expired links, a moved meeting and missing calendar data. Verify earlier links retain their original scopes.
+- If only one link is issued successfully, identify it by recipient, keep it available for copying and retry only the other. Double submission must not mint duplicate live links. Discard stale preview responses after recipient changes.
+- Rehearse with synthetic data first. Verify tablet and laptop navigation, keyboard use, long titles, empty results and returning from a PDF. Recheck the scored-list and advisor workflows. Review schema, authorization, storage and applicable gates before deliberate production promotion.
+- Staff confirm the final edition, two recipients, affiliation flags and cutoff. Copy and send each link separately. No board-facing delivery from the local prototype.
