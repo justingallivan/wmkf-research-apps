@@ -3,7 +3,7 @@ title: Workbench critique Stage 3 — Initial Assessment decision panel, build p
 domain: workbench
 kind: plan
 status: draft
-summary: "Build plan for Stage 3 of the J27 Workbench flow critique (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes guard, no PD Notes save order). Revision 2 after a Codex review (gpt-6.3-astra, medium; verdict needs rework: 4 blockers, 7 should-fix, 2 nits, all folded in). Revision 3 adds the owner's decisions: dates on every part (new PR 3, a Postgres save ledger checked against each field's current value) and Production checks. Four PRs: (1) save contract: a same-request refresh never unmounts editors, coded 409s, one guarded automatic retry on a version conflict, distinct outcomes after a confirmed write; (2) one request-page leave guard that asks only about drafts a navigation would destroy, tracks the last committed address, and carries the narratives and distribution guards' messages; (3) save dates; (4) two-column layout, per-part save lines, request-scoped PD Notes in the panel, and a strip target for every Initial Assessment ask."
+summary: "Build plan for Stage 3 of the J27 Workbench flow critique (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes guard, no PD Notes save order, a save date on every part). Revision 4 after two Codex reviews (gpt-6.3-astra, medium; every finding checked against source and folded in). Four PRs: (1) save contract, Tier 2: a same-request refresh never unmounts editors, coded 409s, one guarded retry on a version conflict, distinct post-write outcomes, one hidden-text policy; (2) one request-page leave guard, Tier 1, in both layouts, asking only about drafts a navigation would destroy; (3) save dates, Tier 2: a Postgres ledger (migration 124) whose date shows only while the field still holds the Workbench-saved content; (4) layout, save lines, request-scoped PD Notes and an actionable strip sentence for every Initial Assessment ask, Tier 1. Owner: dates on every part; checks on Production."
 canonical: false
 cataloged: 2026-12-11
 last_verified: 2026-12-11
@@ -18,7 +18,7 @@ related:
 
 Parent: `docs/plans/WORKBENCH_J27_FLOW_CRITIQUE_PLAN_2026-12-10.md`, section "Stage 3" (design and
 owner answers). This plan says how to build it, checked against source on 2026-12-11 after PRs
-#741 and #742. Status: revision 3 (the owner's decisions on dates and checking, added after the revision 2 Codex review; section "Review record"); not built.
+#741 and #742. Status: revision 4 after the second Codex review (section "Review record"); not built.
 
 ## What a PD will see
 
@@ -46,7 +46,12 @@ owner answers). This plan says how to build it, checked against source on 2026-1
 | The recommendation stores `updatedAt`; the rationale and PD Notes reads return no save time | `triage-recommendation-service.js:47`; `assessment-service.js:73-80`; `pd-notes-service.js` `getPdNotes` [VERIFIED] |
 | PD Notes already returns `notes_changed` / `stale_format` codes and retries a 412 once on the server | `pd-notes.js:44-47`; `pd-notes-service.js:53-75` [VERIFIED] |
 | PD Notes' card creates its own store and GET, keyed by request; the page component itself survives request-to-request navigation | `PdNotesEditor.js:74-87`; `[requestId].js:615-619` [VERIFIED] |
-| Router guards that can mount under the request page: the Overview narratives card and the distribution panel (Deliberations tab, `StaffDeliberationsTab` → `DistributionSenderPanel` → `PreSiteDistributionPanel`). The other five `beforePopState` owners in `shared/` (`useScheduledDefaultsUnsavedChanges`, `useReviewerThankYouDefaultsUnsavedChanges`, `useAdminUnsavedChangesGuard`, `useBoardUnsavedChanges`, `AssessmentWorkflow`) mount on other pages only | `rg -l beforePopState shared pages`, then each import chain [VERIFIED 2026-12-11; Codex found no other] |
+| Router guards that can mount under the request page: the Overview narratives card (both layouts, `OverviewTab.js:184, 205`) and the distribution panel, which mounts only in the legacy layout: the phase layout renders the Deliberations tab in `presentation` mode, which returns before the panel (`[requestId].js:554`; `StaffDeliberationsTab.js:246, 1603, 1874`). The decision editors need the phase layout, so distribution and a decision draft never coexist; narratives and distribution can (legacy). The other five `beforePopState` owners in `shared/` (`useScheduledDefaultsUnsavedChanges`, `useReviewerThankYouDefaultsUnsavedChanges`, `useAdminUnsavedChangesGuard`, `useBoardUnsavedChanges`, `AssessmentWorkflow`) mount on other pages only | `rg -l beforePopState shared pages`, then each import chain [VERIFIED 2026-12-11; Codex found no other] |
+| The rationale editor, the recommendation and advisor picks are all off together when `rationaleFieldReady()` is false: one prop gates the form that contains them, and the recommendation route itself 404s | `[requestId].js:165, 603, 651`; `initial-assessment-rationale.js:28` [VERIFIED] |
+| A failed `loadCtx` keeps only the message, not the HTTP status | `[requestId].js:290, 299-305` [VERIFIED] |
+| `requestJson` accepts any parsed 2xx body; the form never checks the receipt | `api-request.js:180-192`; `AssessmentForm.js:88-95` [VERIFIED by Codex; read at build] |
+| The form's status-change effect reloads when `dirty` is false, so a hidden Other explanation is reloaded away | `AssessmentForm.js:62-77` [VERIFIED] |
+| Next's history entries carry a random key, not a position, so a cancelled multi-step Back cannot be reversed exactly | `node_modules/next/dist/shared/lib/router/router.js:481, 540` [VERIFIED] |
 | Both existing guards capture the address once, when installed, and push it back on a cancelled pop | `RequestNarrativesCard.js:97-104`; `useDistributionUnsavedChanges.js:30-38` [VERIFIED] |
 | What a tab address renders depends on legacy aliases, sections, the awardee bookmark and the `#deliberations-writeup` hash | `[requestId].js:184-225` [VERIFIED] |
 | The strip looks up its "Open <tab>" target by task key, but on Initial Assessment it is given ask keys (`recommend`, `write-rationale`, `record-drop-reason`, `review-integrity`); only `review-integrity` resolves, so the other three show no button today (a PR #741 gap) | `J27StageStrip.js:29-31, 107-111`; `j27-read-model.js:38-51`; `j27Labels.js:162-165` [VERIFIED] |
@@ -55,11 +60,15 @@ owner answers). This plan says how to build it, checked against source on 2026-1
 
 ## PR 1 — save contract (no layout change)
 
-1. **Refresh keeps the page.** `refreshPhaseIStatus` gets its own path: a failed same-request
-   refresh keeps the current context and editors and reports "Couldn't refresh this request's
-   status" with Retry. Only the first load of a route clears the context. A refresh that returns
-   404 or 403 (access lost) still clears it, fail-closed. The callback returns whether the
-   refresh succeeded.
+1. **Refresh keeps the page.** `loadCtx` keeps the HTTP status of a failure.
+   `refreshPhaseIStatus` gets its own path: a transient failure (network, 5xx, malformed body)
+   keeps the current context and editors and shows "Couldn't refresh this request's status" with
+   Retry. Only the first load of a route clears the context. An authoritative refusal (401, 403,
+   404) clears it, fail-closed, and the guard's reporters for that request are dropped with it.
+   A successful refresh that changes admission, lead or status applies, as today; if it removes
+   an editor that held lost work, the page says so ("This request changed; your unsaved text
+   could not be kept") rather than dropping it silently. Both success and failure check the load
+   generation. The callback returns whether the refresh succeeded.
 2. **Coded 409s.** `assessment-service.js` throws `code: 'version_changed'` at `:87` and `:114`,
    `code: 'status_changed'` at `:90`. The route sends `{ error, code }` when present and turns
    the format check's 409 into `code: 'stale_format'` for the assessment mode only.
@@ -70,19 +79,30 @@ owner answers). This plan says how to build it, checked against source on 2026-1
    new version: send the frozen payload again with only the version changed, after checking the
    generation still matches. Anything else (a difference, a bad or missing version, a failed
    re-read, a second conflict, a request change meanwhile) keeps the draft and shows the conflict
-   message. The existing generation and in-flight guards cover both attempts.
+   message. The existing generation and in-flight guards cover both attempts; the generation is
+   also bumped by the status-change effect and on unmount, so a pending retry stops when its
+   editing context is gone. Exactly two POSTs at most.
 4. **Outcomes after the write**, kept distinct:
 
    | Outcome | Behavior |
    |---|---|
-   | `{ success: true }`, re-read fails | "Saved. Reload to keep editing." The submitted fields count as saved (not dirty); Save stays off until reload |
-   | `{ success: true }`, re-read shows someone else's later change | Today's conflict warning, the draft kept |
+   | `{ success: true }`, re-read fails | "Saved. Reload to keep editing." Only the submitted fields count as saved; unsubmitted hidden text stays unsaved; Save stays off until reload |
+   | `{ success: true }`, valid re-read shows someone else's later change | Today's conflict warning; the draft stays visible even if the new status hides its field (read-only "Your unsaved text" box with Copy) |
    | Saved and reconciled, page refresh (step 1) fails | Form shows saved; the page shows its own refresh notice |
-   | No receipt (network loss, malformed body) | "Couldn't confirm the save"; the draft kept; Reload to check |
+   | No receipt, or a 2xx body that is not `{ success: true }` (network loss, `{}`, `null`) | "Couldn't confirm the save"; the draft kept; Reload to check |
    | A hidden draft that was not submitted | Still unsaved |
 
-   A later refresh failure never replaces an earlier conflict warning.
-5. Remove the PD Notes save hint (`PdNotesEditor.js:87`).
+   A later refresh failure never replaces an earlier conflict warning. The service's no-op path
+   (`assessment-service.js:109`, values already saved) returns `{ success: true, changed: false }`
+   so PR 3 can skip the ledger.
+5. **Hidden text, one policy for both editors.** Each editor has three predicates: `canSubmit`
+   (what Save sends), `lostWork` (anything leaving or a reload would destroy, including a hidden
+   Other explanation) and the submitted fields of the last save. Deselecting Other keeps its text
+   until Discard or a save of that part with a different reason (then it is deliberately
+   abandoned and cleared). The status-change effect, every automatic reload and the
+   recommendation's post-save reset (`TriageRecommendation.js:69-70`) use `lostWork`, never
+   `dirty`, before replacing a draft.
+6. Remove the PD Notes save hint (`PdNotesEditor.js:87`).
 
 Rejected alternative: PD Notes' server-side pattern (send the loaded values; the server compares
 and retries a 412). The form's Save gating, status effect and reconcile are built on
@@ -93,46 +113,59 @@ Tests: a recommendation save with a dirty rationale and a failing refresh keeps 
 version moved); no retry for a rationale-only change, a reason-only change, a notes-only change,
 a status change, `status_changed`, `stale_format`, a missing or unknown code, or a second
 conflict; a real 412 translated to `version_changed` retries; request departure during the
-re-read stops the retry; each outcome row above.
+re-read stops the retry; each outcome row above; `{}` and `{ success: false }` receipts; a
+hidden Other explanation survives a status change from another save (Codex sequence: saved
+non-Other reason, choose Other and type, switch back, another action refreshes status).
 
 ## PR 2 — one leave guard for the request page
 
-6. **Registry.** New `shared/components/workbench/useRequestLeaveGuard.js`: a module-level
+7. **Registry.** New `shared/components/workbench/useRequestLeaveGuard.js`: a module-level
    registry (the Admin guard is the pattern only; it stays unchanged). An editor reports
    `{ lostWork, message, priority, survives }`, where `survives(destination)` says whether it
-   stays mounted for a destination. `lostWork` is any retained draft that leaving would destroy,
-   including a hidden "Other" explanation (the separate "can submit" predicate stays in each
-   editor). Deselecting Other keeps its text until a save or Discard, as today.
-7. **Destination classification.** The page's phase and section resolution (`[requestId].js:184-225`)
+   stays mounted for a destination and `lostWork` is the predicate from PR 1. One page-owned
+   installation reads the reporters synchronously. It runs in both layouts (narratives and
+   distribution can both be open in the legacy layout).
+8. **Destination classification.** The page's phase and section resolution (`[requestId].js:184-225`)
    moves into one pure function used for both rendering and the guard. A navigation asks only
    about editors whose `survives` is false for its resolved destination: a different request
-   always; on the same request, the rendered phase and section the destination resolves to,
-   legacy aliases and the `#deliberations-writeup` hash included. Hash-only changes are covered
+   always; on the same request, the active tab the destination resolves to (layout, phase,
+   section, legacy aliases and the `#deliberations-writeup` hash). Hash-only changes are covered
    through `hashChangeStart`. Reselecting the current tab never asks. `beforeunload` is always
-   installed while any editor has lost work, whatever the destination.
-8. **Address and history.** The guard keeps the last committed address and history state,
-   updated on every `routeChangeComplete` and `hashChangeComplete`, not the address at install.
-   A cancelled Back or Forward restores that address. The behavior for multi-step history moves
-   and the effect on forward history is checked in a real browser on Production after PR 2 merges (a known
-   limit of Next's `beforePopState`; record what was observed).
-9. **One approval.** One destination-specific approval is shared by `beforePopState` and
-   `routeChangeStart`, cleared on complete, error or cancel. Cancelling keeps the
+   installed while any editor has lost work, whatever the destination. Request identity is the
+   lower-cased GUID everywhere: the guard, the context effect and the editors' React keys (today
+   keys and the context effect use the raw route id, `[requestId].js:319, 605`), so a case-only change neither remounts
+   nor asks.
+9. **Address and history.** The guard keeps the last committed address and history state,
+   set when it installs and updated on every `routeChangeComplete` and `hashChangeComplete`. A
+   cancelled Back or Forward pushes that address and state back, as both existing guards do.
+   Accepted limit: Next's history entries carry no position (current-state table), so a
+   cancelled Back loses the forward entries and a multi-step jump cannot be undone exactly; the
+   page and address always match afterwards. Observed and recorded on Production after PR 2
+   merges [ASSUMED until then].
+10. **One approval.** One destination-specific approval is shared by `beforePopState`,
+   `routeChangeStart` and `hashChangeStart`, cleared on complete, error, cancel, or when another
+   navigation starts. Cancelling keeps the
    `{ cancelled: true }` error that `selectTab` already ignores (`[requestId].js:344`).
-10. **Messages.** One confirm per navigation. The highest-priority message wins: distribution
-    recovery and uncertain default changes first (their existing three messages), then the
-    single dirty editor's message, then a general one.
-11. **Reporters.** Recommendation, assessment form, PD Notes (through the page, PR 4; until then
+11. **Messages.** One confirm per navigation. The highest-priority message wins: distribution
+    recovery and uncertain default changes first (their existing messages), then the single
+    editor's message, then a general one. Only the legacy layout can combine distribution with
+    another editor (narratives).
+12. **Reporters.** Recommendation, assessment form, PD Notes (through the page, PR 4; until then
     the card reports), the Overview narratives card (does not survive leaving Overview), and the
-    distribution panel (does not survive leaving Deliberations; keeps its retention reporting and
-    its own close and reopen confirms). The narratives card and `useDistributionUnsavedChanges`
-    stop installing router handlers in this PR; their in-card reload and close confirms stay.
+    legacy distribution panel (does not survive leaving Deliberations; keeps its retention
+    reporting, `StaffDeliberationsTab.js:1874-1897`, and its own close and reopen confirms). The
+    narratives card and `useDistributionUnsavedChanges` stop installing router handlers in the
+    same commit that installs the registry (their cleanups reset the shared `beforePopState`);
+    their in-card reload and close confirms stay.
 
 Tests: two editors with lost work, one hidden, against Back, Next, history, `beforeunload`;
 Next to another request with a dirty form asks; a tab switch with only hidden-kept editors dirty
 does not ask; reselecting the current tab does not ask; an unsaved narrative against a tab switch
 asks, and after Stay the exact text and the address are unchanged; a hidden Other explanation
-counts as lost work; distribution recovery plus a dirty assessment shows the recovery message;
-Stay, then another navigation, asks again; the legacy `#deliberations-writeup` address.
+counts as lost work; on a legacy request, distribution recovery plus a dirty narrative shows the
+recovery message, and the message order is also tested at the registry level; Stay, then
+another navigation, asks again; an approved hash navigation and a cancelled one; repeated
+Back/Forward; a case-only GUID change; the legacy `#deliberations-writeup` address.
 
 ## PR 3 — save dates (server)
 
@@ -143,77 +176,139 @@ Notes are Dataverse fields written by several paths: this panel, the legacy rati
 (`not-scored-reason-service.js`), the triage meeting close (`triage-meeting-service.js`), and
 Dynamics itself. [VERIFIED via `rg -l "wmkf_declinereason|wmkf_denialnotes|wmkf_initialassessmentrationale|wmkf_pdnotes" lib`.]
 
-19. **Ledger.** Migration `124_workbench_field_saves.sql` and the manifest: one row per
-    `(target_host, request_id, part)`, `part` in `assessment` (rationale, reason and notes
-    together, as one save) and `pd-notes`; `saved_at`, `saved_by` (systemuser GUID) and
-    `value_hash` (sha256 hex of the saved values in a fixed order). Upsert on each save. Host
-    from `DYNAMICS_URL`, as the triage close tables do.
-20. **Writers.** `saveAssessment` and `savePdNotes` upsert after the Dataverse PATCH succeeds.
-    A ledger failure is logged and never fails the save (the date is then missing).
-21. **Readers.** `getAssessment` and `getPdNotes` return `savedAt` only when the row's
-    `value_hash` equals the hash of the values just read; otherwise `null`. So a change by any
-    other writer (triage close, the legacy editors, Dynamics) shows no date instead of a wrong
-    one. A ledger read failure returns `null`.
-22. **Line.** "Saved Dec 9" when `savedAt` is present; plain "Saved" when a value exists without
+**What the date means** (stated, not implied): the date of the latest Workbench save whose
+content the field still holds. It is not proof of the latest change by anyone: if another
+writer changes the text and later restores exactly the Workbench's text, the old date shows
+again. The assessment part (rationale, reason and Other notes) has one date: a reason-only save
+dates the part. PD Notes saved from a triage meeting card date PD Notes too (shared endpoint);
+the meeting card's screen is unchanged.
+
+13. **Ledger.** `lib/db/migrations/124_workbench_field_saves.sql` (124 is next today; check at
+    build), additive `CREATE TABLE IF NOT EXISTS`, following migration 121: `target_host TEXT`,
+    `request_id UUID`, `part TEXT CHECK (part IN ('assessment','pd-notes'))`, `saved_at
+    TIMESTAMPTZ`, `saved_by UUID` (the acting systemuser), `value_hash TEXT CHECK (~
+    '^[0-9a-f]{64}$')`, primary key `(target_host, request_id, part)`, a table comment. No staff
+    text is stored. Kept as long as the request (no purge job; one row per part).
+14. **Hash.** `assessment`: sha256 of the canonical tuple `[rationale trimmed or null, reason as
+    a number or null, notes exactly as stored or null]`, built from the server's pre-write row
+    overlaid with the normalized PATCH, and on read from the row read. `pd-notes`: the existing
+    `hashNotes`. The notes concurrency fingerprint stays independent of the ledger.
+15. **Writers.** `saveAssessment` and `savePdNotes` upsert only after a PATCH that changed
+    something (not on the no-op path), with `saved_at = now()` taken after the PATCH and
+    `ON CONFLICT … DO UPDATE … WHERE workbench_field_saves.saved_at <= EXCLUDED.saved_at`, so a
+    late upsert cannot replace a newer one. The whole ledger step (host, hash, SQL) is its own
+    failure boundary, outside the 412 retry; a failure is logged without staff text and never
+    fails the save. Accepted limit: if that upsert fails, an older row for the same content can
+    still show its older date.
+16. **Readers.** `getAssessment` and `getPdNotes` return `savedAt` only when the row's
+    `value_hash` equals the hash of the values just read; otherwise `null`, and `null` on any
+    ledger read failure. The PD Notes POST returns `savedAt` too, and `usePdNotesStore` keeps it
+    on load and save (today it drops extra properties, `usePdNotesStore.js:76-82, 117-119`).
+17. **Line.** "Saved Dec 9" when `savedAt` is present; plain "Saved" when a value exists without
     one (saved before this PR, or changed elsewhere since); nothing extra for an empty value
     ("No recommendation yet", "Not yet written", "No notes yet").
-23. **Durable surface.** Atlas page for the table; `check:atlas`, `check:migrations-manifest`;
-    applied with `node scripts/apply-migrations.js`.
+18. **Durable surface.** The manifest regenerated by its generator (`npm run prebuild`) and
+    committed; the table documented in `docs/atlas/postgres-infra-tables.md` (host isolation,
+    access through the two services only, failure behavior, `saved_by` meaning) and the date's
+    meaning added to the request-field ownership in `docs/atlas/dataverse-akoya-request.md`;
+    `check:atlas`, `check:migrations-manifest`, `check:fact-consistency`. The fresh-install path
+    is checked. Applied to the Production database with `node scripts/apply-migrations.js`
+    before PR 3 merges (the code tolerates the table being absent: reads and writes fail soft);
+    the tracker row and schema are verified before dates are called working.
 
-Tests: upsert after a successful PATCH only; ledger failure keeps the save; hash match shows the
-date, a mismatch (another writer) or a missing row shows none; the hash covers every field of a
-part (a reason-only change elsewhere drops the date).
+Tests: upsert after a changing PATCH only, not on the no-op path; ledger failure keeps the save
+and returns `savedAt: null`; a late upsert does not replace a newer row; hash match shows the
+date, a mismatch (another writer) or a missing row shows none; a partial assessment PATCH
+hashes the full tuple; the route-to-store path keeps `savedAt` for PD Notes; a missing table.
 
 ## PR 4 — layout, save lines, PD Notes placement, strip targets
 
-12. **Panel and tree.** The request page owns the panel. One wrapper renders in the same tree
+19. **Panel and tree.** The request page owns the panel. One wrapper renders in the same tree
     position on every tab, and the editors inside keep their component types and request keys;
     only classes change. On Initial Assessment, section `proposal` (the visible Assessment
     section with the rationale editor on, the Proposal section with it off), it is a grid: `lg`
     evidence column and a 400px panel. Elsewhere it is a plain block and the panel is hidden.
     DOM order puts the panel first (narrow screens stack it first); `lg` places it right.
-13. **Panel contents.** `AssessmentForm` stops rendering `TriageRecommendation` and
-    `AdvisorPicks`. The panel renders recommendation → assessment form (when the rationale editor
-    is on) → PD Notes → advisor picks. Consultant feedback and the Chairs card move to the
-    evidence column. Preview read-only and the PD Notes 404 (hidden) behave as today.
-14. **PD Notes, request-scoped.** The page creates the store and is the only one that loads:
-    once per request, on the first visit to Overview or Initial Assessment. The card becomes
-    controlled (no store, no GET of its own). An entry is retired only after a confirmed
-    departure from its request (`routeChangeComplete` to another request), never on a cancelled
-    navigation; returning to the request loads fresh. A request generation guards late replies
-    (A → B → A). The store gains `discard(requestId)` (draft back to `loadedNotes`, editor
-    reseeded).
-15. **Overview excerpt.** One line: loading, couldn't load, not available (hidden, as today), "No
+20. **Panel contents.** `AssessmentForm` stops rendering `TriageRecommendation` and
+    `AdvisorPicks`. The panel renders recommendation → assessment form → PD Notes → advisor
+    picks. Consultant feedback and the Chairs card move to the evidence column. Who sees what,
+    unchanged from today except PD Notes' place:
+
+    | Part | Rationale editor on | Rationale editor off (`rationaleFieldReady()` false) | Preview read-only |
+    |---|---|---|---|
+    | Recommendation | Lead PD edits; others read | Not shown (its route 404s) | Read-only (gains the `previewReadOnly` prop it lacks today) |
+    | Staff rationale and reason | Lead PD or superuser edits the rationale; staff edit the reason where it applies | Not shown | Read-only (rationale via `canManage`, reason fields disabled) |
+    | PD Notes | Any Workbench staff | Shown (independent, D92); a 404 hides it as today | Read-only |
+    | Advisor picks | As today (their own server read-only flag) | Not shown, as today | As today |
+21. **PD Notes, request-scoped.** The page creates the store and is the only one that loads:
+    once per request, on the first visit to Overview or Initial Assessment, and only from the
+    `idle` state (an effect keyed on the request id and the entry's status, not on the whole
+    store object, which changes on every mutation). The card becomes controlled (no store, no
+    GET of its own). An entry is removed with `dismiss()` only after a confirmed departure
+    (`routeChangeComplete` to another request), never on a cancelled navigation; returning loads
+    fresh. `reconcile()` stays the meeting's. A request generation guards late replies
+    (A → B → A). The store gains `discard(requestId)`: refused while saving; it bumps the entry's
+    generation so a pending load cannot land on it, resets the draft to `loadedNotes` and
+    reseeds the editor; a conflicted entry keeps its conflict (Load their version stays the way
+    out).
+22. **Overview excerpt.** One line: loading, couldn't load, not available (hidden, as today), "No
     notes yet", or the first line of the notes, plus "Unsaved changes" when a draft exists. It
     opens Initial Assessment, section `proposal`, and focuses the editor once it has rendered.
-16. **Save line.** Under each part, with a reserved height that fits wrapped controls. Order:
+23. **Save line.** Under each part, one fixed height in every state (clean, dirty, saving,
+    error, saved), measured in a test, wide enough that the controls do not wrap at the panel's
+    400px. Order:
     clean shows the saved state ("No recommendation yet" stays as it is for an empty
     recommendation); dirty shows "Unsaved changes · Save · Discard", Save next in tab order,
     announced politely; after a save, "Saved just now". Dates from PR 3.
-17. **Sticky panel.** `lg:sticky lg:top-4` with `lg:max-h-[calc(100vh-2rem)]` and its own
+24. **Sticky panel.** `lg:sticky lg:top-4` with `lg:max-h-[calc(100vh-2rem)]` and its own
     scroll (the shell header is in normal flow, `Layout.js:201`, so the inset is from the
     viewport top). Static below `lg`. Checked with long content in both editors, keyboard
     navigation, 200% zoom and a short desktop window.
-18. **Strip targets.** A map from ask key to place and control: `recommend` → Initial
-    Assessment `proposal`, the recommendation radios; `write-rationale` and `record-drop-reason`
-    → the same section, the rationale editor or reason select; `review-integrity` →
-    `integrity`. From another place the button opens it; on the place it reads "Go to …" and
-    scrolls to and focuses the control once it is ready. A control that is read-only, loading or
-    absent gets the scroll without focus.
+25. **Strip targets.** A map from ask key to place and control: `recommend` → Initial
+    Assessment `proposal`, the recommendation radios; `write-rationale` → the same section, the
+    rationale editor; `record-drop-reason` → the reason select; `review-integrity` →
+    `integrity`. The headline sentence itself becomes the action (the parent's "To do" link):
+    from another place it opens the place; on the place it scrolls to and focuses the control.
+    The page passes the ask key through `selectTab` and holds one pending focus request, which
+    runs when the control mounts and is cancelled by any other navigation. A control that is
+    read-only, loading or absent gets the scroll without focus. When the Integrity section is not
+    available to the viewer, `review-integrity` has no action (the sentence stays text). The
+    separate "Open <tab>" button is removed for these four keys.
 
 Tests: draft, switch tab, return: same text, same undo history, one mount and one GET per
-editor; PD Notes in the panel for a non-lead staff member and with the rationale editor off;
+editor on ordinary tab switches (a deliberate reload or status change may read again); PD Notes in the panel for a non-lead staff member and with the rationale editor off;
 GET counts and a delayed reply across A → B → A; a cancelled departure keeps the draft; the
-excerpt's states and focus; Discard restores each part including hidden fields; all four strip
-keys from Overview, Assessment and Integrity.
+excerpt's states and focus; Discard restores each part including hidden fields; Discard during
+a pending load and during a save; Strict Mode double effects; all four strip keys from Overview,
+Assessment and Integrity, with a slow editor mount and with Integrity unavailable; keyboard
+from each editor to its Save and Discard; focus visible after scrolling inside the panel.
 
 ## Owner decisions (2026-12-11)
 
-1. **Save dates:** every part shows its date (PR 3). Where a date cannot be known (saved before
-   PR 3, or changed outside the Workbench since), the line says "Saved" without one.
-2. **Where to check:** Production, as for Stage 2. Each PR merges after its CI passes and the
-   owner checks it on Production; Tier 1 "Preview, then go" is waived by the owner for this
-   stage. PR 2's history behavior (step 8) is observed on Production.
+1. **Save dates:** every part shows its date (PR 3), meaning the latest Workbench save whose
+   content the field still holds (PR 3, "What the date means"). Where a date cannot be known
+   (saved before PR 3, or changed outside the Workbench since), the line says "Saved" without
+   one.
+2. **Where to check:** Production, as for Stage 2, instead of Preview.
+
+## Release
+
+`main` deploys to Production. Tiers per `docs/CAMPAIGN_RELEASE_AND_DATAVERSE_TEST_STRATEGY.md`:
+
+| PR | Tier | Why |
+|---|---|---|
+| 1 save contract | 2 | Changes a Dataverse write path's contract and retry |
+| 2 leave guard | 1 | Client navigation only |
+| 3 save dates | 2 | Migration and new durable state |
+| 4 layout | 1 | Client layout; no new contract |
+
+Each PR, in order: its own branch; characterization tests of today's behavior before changing
+it (Tier 2); the tests above and CI green; for PR 3, migration 124 applied to the Production
+database and verified; the last-known-good Production deployment and the rollback step (Vercel
+promote of that deployment; PR 3's table is additive and can stay) recorded in the PR; the
+owner's explicit go; merge; the owner's check on Production. The owner's Production choice
+stands in for the Tier 2 "integrated preview or local deployment" step; everything else in
+Tier 2 applies.
 
 ## Not in this plan
 
@@ -226,8 +321,9 @@ keys from Overview, Assessment and Integrity.
 ## Verify
 
 Each PR: the tests above, `npm run check:types`, every `npm run` step in
-`.github/workflows/test.yml`, then the owner's check on Production with real rich-text
-editing, browser history, concurrent saves and a failed refresh.
+`.github/workflows/test.yml`, then the sequence in "Release", ending with the owner's check on
+Production with real rich-text editing, browser history, concurrent saves and a failed
+refresh.
 
 ## Review record
 
@@ -237,15 +333,36 @@ Each finding was checked against source before acceptance.
 | # | Finding | Severity | Resolution |
 |---|---|---|---|
 | 1 | A failed refresh after a save unmounts every decision editor and drops drafts (`[requestId].js:299-305`; true today) | Blocker | Step 1 |
-| 2 | A guard that captures the address at install can restore a stale one after an allowed tab switch | Blocker | Step 8 |
-| 3 | "Same request" is not the same as "editor survives" (aliases, sections, hash, reload) | Blocker | Steps 6-7 |
-| 4 | A page-owned PD Notes store outlives its request: drafts can come back, loads can double | Blocker | Step 14 |
+| 2 | A guard that captures the address at install can restore a stale one after an allowed tab switch | Blocker | Step 9 |
+| 3 | "Same request" is not the same as "editor survives" (aliases, sections, hash, reload) | Blocker | Steps 7-8 |
+| 4 | A page-owned PD Notes store outlives its request: drafts can come back, loads can double | Blocker | Step 21 |
 | 5 | Post-write outcomes need separating; a confirmed write must not read as unsaved | Should-fix | Step 4 |
 | 6 | The retry needs exact boundaries (the field comparison itself covers the PATCH) | Should-fix | Step 3 |
-| 7 | `dirty` misses a hidden Other explanation | Should-fix | Step 6 |
-| 8 | Guard merge must keep distribution recovery messages, one approval, the cancelled-error contract | Should-fix | Steps 9-11 |
-| 9 | The strip cannot target three of four Initial Assessment ask keys (a #741 gap) | Should-fix | Step 18 |
-| 10 | The Assessment destination differs with the rationale editor on or off | Should-fix | Steps 12, 15 |
+| 7 | `dirty` misses a hidden Other explanation | Should-fix | Steps 5, 7 |
+| 8 | Guard merge must keep distribution recovery messages, one approval, the cancelled-error contract | Should-fix | Steps 10-12 |
+| 9 | The strip cannot target three of four Initial Assessment ask keys (a #741 gap) | Should-fix | Step 25 |
+| 10 | The Assessment destination differs with the rationale editor on or off | Should-fix | Steps 19, 22 |
 | 11 | Production checking contradicts the parent's Preview rule | Should-fix | Owner decision 2 (Production, 2026-12-11) |
-| 12 | Stable position needs stable types and keys; sticky inset unspecified | Nit | Steps 12, 17 |
-| 13 | Inventory count, empty-recommendation state, the advisor rationale | Nit | Current-state table, step 16, "Not in this plan" |
+| 12 | Stable position needs stable types and keys; sticky inset unspecified | Nit | Steps 19, 24 |
+| 13 | Inventory count, empty-recommendation state, the advisor rationale | Nit | Current-state table, step 23, "Not in this plan" |
+
+Codex re-review of revision 3, 2026-12-11 (`gpt-6.3-astra`, medium; verdict: needs rework; it
+confirmed the retry comparison covers every PATCH field and found no other router guard under
+the page). Findings checked against source; all accepted.
+
+| # | Finding | Severity | Resolution (revision 4) |
+|---|---|---|---|
+| 1 | A status refresh reloads away a hidden Other explanation (`AssessmentForm.js:62-77`); the hidden-text policy was inconsistent | Blocker | Step 5 |
+| 2 | Distribution mounts only in the legacy layout (`StaffDeliberationsTab.js:246, 1603`), not beside the decision panel | Blocker | Current-state table; steps 7, 11, 12 and their tests |
+| 3 | A value hash cannot prove the latest save; late upserts could reorder | Blocker | "What the date means"; steps 14-16 |
+| 4 | Migration and Dataverse-write PRs are Tier 2; merge and check order contradicted | Blocker | "Release" |
+| 5 | Refresh must keep the HTTP status and handle 401 and eligibility changes | Should-fix | Step 1 |
+| 6 | History restore, hash approval, initial address, GUID case in keys | Should-fix | Steps 8-10 |
+| 7 | Receipt validation; conflicting text hidden by a new status; the no-op path | Should-fix | Steps 3-4 |
+| 8 | Ledger hash tuple, ordering, failure boundary, `savedAt` dropped by the store | Should-fix | Steps 14-16 |
+| 9 | Store load and Discard mechanics | Should-fix | Step 21 |
+| 10 | Strip focus needs the ask key, deferred focus, Integrity unavailable; the parent wants the sentence actionable | Should-fix | Step 25 |
+| 11 | Migration deliverables incomplete | Should-fix | Steps 13, 18; "Release" |
+| 12 | Preview and flag behavior per part | Should-fix | Step 20 matrix |
+| 13 | Sticky and save-line acceptance checks | Nit | Steps 23-24 and PR 4 tests |
+

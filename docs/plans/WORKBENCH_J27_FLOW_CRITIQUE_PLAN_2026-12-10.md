@@ -37,7 +37,9 @@ everything, starting with keeping your place, and to build now.
 | 7 | Minor: line length, PDF button label, loading placeholder | Small |
 
 Each stage is its own branch and PR (Tier 1: Preview, then your go). Stage 3 changes how
-saving behaves on screen, so it gets a contract review before it is built.
+saving behaves on screen, so it gets a contract review before it is built. Owner, 2026-12-11:
+Stages 2 and 3 are checked on Production instead of Preview; Stage 3 is four PRs, two of them
+Tier 2 (its build plan, "Release").
 
 Owner answers, 2026-12-10: no "Previous" link; advisor ticks keep saving on tick; after the
 Codex review, a Save that appears only after a change (one per part) instead of one Save
@@ -85,10 +87,13 @@ Owner, 2026-12-10: Next opens the next row of the list you came from.
 
 ## Stage 3 — Initial Assessment decision panel
 
-Build plan: `docs/plans/WORKBENCH_STAGE3_DECISION_PANEL_BUILD_PLAN_2026-12-11.md` (revision 2 after a
-Codex review, 2026-12-11; three PRs; source line references below re-derived after PRs #741 and #742).
+Build plan: `docs/plans/WORKBENCH_STAGE3_DECISION_PANEL_BUILD_PLAN_2026-12-11.md` (revision 4 after two
+Codex reviews, 2026-12-11; four PRs; source line references below re-derived after PRs #741 and #742).
 The build plan adds what this design missed: a failed refresh after a save unmounts the editors today,
-the strip has no target for three Initial Assessment asks, and PD Notes must stay request-scoped.
+the strip has no target for three Initial Assessment asks, PD Notes must stay request-scoped, and the
+distribution guard mounts only in the legacy layout. Owner, 2026-12-11: a save date on every part (a
+new save-date PR with a Postgres ledger) and checks on Production instead of Preview for this stage;
+PRs 1 and 3 are Tier 2 and keep Tier 2's other steps (build plan, "Release").
 
 Today the Assessment section stacks: the proposal link, Intake findings, the Field primer,
 then the Lead PD recommendation (third card, about 900px down), Scoring and Staff
