@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import useRequestLeaveGuard from '../../shared/components/workbench/useRequestLeaveGuard';
 import PreSiteDistributionPanel from '../../shared/components/workbench/PreSiteDistributionPanel';
 let mockRoutingHandlers = {};
 jest.mock('next/router', () => ({ useRouter: () => ({ events: { on: (name, handler) => { mockRoutingHandlers[name] = handler; }, off: jest.fn(), emit: jest.fn() }, beforePopState: jest.fn() }) }));
@@ -279,6 +280,8 @@ test.each(['close', 'reload', 'reopen'])('busy Save prevents confirming an alrea
   expect(screen.getByRole('button', { name: 'Save as my default' })).toBeDisabled();
 });
 test('pending and uncertain preference results retain scope and wire the pending warning through the real panel', async () => {
+  function Guard() { useRequestLeaveGuard(ID, () => null); return null; }
+  render(<Guard />);
   const retention = jest.fn(), confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
   await ready({ ...props, onRetentionChange: retention }); fireEvent.click(screen.getByText('Your default wording')); preferenceResult = deferred();
   fireEvent.click(screen.getByRole('button', { name: 'Save as my default' }));

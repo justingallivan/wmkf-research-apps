@@ -47,6 +47,7 @@ import FinalWriteupTab from '../../shared/components/workbench/FinalWriteupTab';
 import { computeCanManage } from '../../shared/components/reviewers/reviewer-modes';
 import { requestEnvelope } from '../../shared/utils/api-request';
 import { classifyTarget } from '../../lib/dataverse/core/interlock';
+import useRequestLeaveGuard, { hasDraft, reportDraft } from '../../shared/components/workbench/useRequestLeaveGuard';
 import { isGuid } from '../../lib/utils/guid';
 import { openedSet, recordOpened } from '../../shared/utils/useOpenedRequests';
 import { nextInListSnapshot } from '../../shared/utils/listSnapshots';
@@ -84,12 +85,70 @@ const LEGACY_TAB_ALIASES = {
 // Preserve the existing section key for saved links.
 const AI_REVIEW_PANEL = { key: 'group-review', label: 'AI Review Panel' };
 
+export function resolveRequestTab(query, asPath, { phaseLayout, showAwardee, showInitialRationale, hasAccess, waitingForContext }) {
+  const phaseTabs = [
+    { key: 'overview', label: 'Overview' },
+    { key: 'initial-assessment', label: 'Initial Assessment' },
+    { key: 'peer-review', label: 'Peer Review' },
+    { key: 'deliberations', label: 'Deliberations' },
+    { key: 'final-assessment', label: 'Final Assessment' },
+    ...(showAwardee ? [{ key: 'awardee', label: 'Awardee' }] : []),
+  ];
+  const visibleTabs = phaseLayout ? phaseTabs : visibleTabsFor(hasAccess);
+  const visibleTabKeys = new Set(visibleTabs.map((t) => t.key));
+  const rawTabParam = typeof query.tab === 'string' ? query.tab : null;
+  const phaseLinkPending = waitingForContext
+    && ['initial-assessment', 'peer-review', 'deliberations', 'final-assessment', 'overview', 'awardee'].includes(rawTabParam);
+  const tabParam = rawTabParam ? (LEGACY_TAB_ALIASES[rawTabParam] || rawTabParam) : null;
+  const legacySections = {
+    // The proposal, its abstract and documents now live on the Overview.
+    proposal: ['overview', null],
+    integrity: ['initial-assessment', 'integrity'],
+    'initial-writeup': ['initial-assessment', 'assessment'],
+    reviewers: ['peer-review', 'panel'],
+    reviews: ['peer-review', 'reports'],
+    'review-panel': ['peer-review', 'group-review'],
+    'staff-deliberations': ['deliberations', null],
+    'final-writeup': ['final-assessment', null],
+  };
+  const legacy = phaseLayout && tabParam === 'staff-deliberations'
+    && asPath?.endsWith('#deliberations-writeup')
+    ? legacySections['final-writeup']
+    : phaseLayout ? legacySections[tabParam] : null;
+  // Preserve the former Overview/Awardee bookmark for requests with an award.
+  const awardeeBookmark = showAwardee && tabParam === 'overview' && query.section === 'awardee';
+  const phase = awardeeBookmark ? 'awardee'
+    : legacy?.[0] || (tabParam && visibleTabKeys.has(tabParam) ? tabParam : 'overview');
+  const requestedSection = legacy?.[1] || (typeof query.section === 'string' ? query.section : null);
+  const sections = !phaseLayout ? [] : phase === 'initial-assessment' ? [
+    { key: 'proposal', label: showInitialRationale ? 'Assessment' : 'Proposal' },
+    ...(hasAccess('integrity-screener') === true ? [{ key: 'integrity', label: 'Integrity' }] : []),
+    // Keep the route for existing document links while staff use the in-app assessment.
+    { key: 'assessment', label: 'Assessment', legacyOnly: showInitialRationale },
+  ] : phase === 'peer-review' ? [
+    { key: 'panel', label: 'Reviewers' }, { key: 'reports', label: 'Reports' },
+    ...(hasAccess('review-panel') === true ? [AI_REVIEW_PANEL] : []),
+  ] : [];
+  const section = sections.some((item) => item.key === requestedSection) ? requestedSection : sections[0]?.key;
+  const visibleSections = sections.filter((item) => !item.legacyOnly);
+  const phaseContent = {
+    'initial-assessment': { proposal: 'proposal', integrity: 'integrity', assessment: 'initial-writeup' },
+    'peer-review': { panel: 'reviewers', reports: 'reviews', 'group-review': 'review-panel' },
+    awardee: { default: 'awardee' },
+    deliberations: { default: 'staff-deliberations' },
+    'final-assessment': { default: 'final-writeup' },
+  };
+  const activeTab = phaseLayout ? (phaseContent[phase]?.[section || 'default'] || 'overview')
+    : (tabParam && visibleTabKeys.has(tabParam) ? tabParam : 'overview');
+  return { phaseTabs, visibleTabs, phaseLinkPending, legacySections, phase, section, visibleSections, activeTab };
+}
+
 export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary = false, meetingRosterEnabled = false, initialRationaleEnabled = false, chairsRecommendationEnabled = false, chairsRecommendationRehearsalRequestId = null, integritySimulationIds = [], automaticIntegrityEnabled = false }) {
   const router = useRouter();
   const { data: session } = useSession();
   const { isSuperuser, hasAccess } = useAppAccess();
   const { preferences } = useProfile();
-  const { requestId } = router.query;
+  const requestId = typeof router.query.requestId === 'string' ? router.query.requestId.toLowerCase() : null;
 
   const [ctx, setCtx] = useState(null);
   const [ctxOwnerGeneration, setCtxOwnerGeneration] = useState(-1);
@@ -99,10 +158,10 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [draftRemoved, setDraftRemoved] = useState(false);
   const tabScrollerRef = useRef(null);
-  const routeRequestId = typeof requestId === 'string' && requestId ? requestId : null;
+  const routeRequestId = requestId || null;
   // Exact match: isGuid trims, but the load below compares the untrimmed route id.
   const routeIsRecordId = !!routeRequestId && routeRequestId === routeRequestId.trim() && isGuid(routeRequestId);
-  const routeKey = routeRequestId?.toLowerCase() || '';
+  const routeKey = routeRequestId || '';
   const [visitEditorRequestId, setVisitEditorRequestId] = useState(null);
   const [rationaleEditorRequestId, setRationaleEditorRequestId] = useState(null);
   const [pdNotesRequestId, setPdNotesRequestId] = useState(null);
@@ -170,60 +229,11 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   const showChairsRecommendation = showInitialRationale && chairsRecommendationEnabled && (rehearsalIds.length
     ? rehearsalIds.includes(routeKey) : visibleContext.isTestRequest === true);
   const showAwardee = phaseLayout && visibleContext.statusClass === 'DECIDED_AWARD';
-  const phaseTabs = [
-    { key: 'overview', label: 'Overview' },
-    { key: 'initial-assessment', label: 'Initial Assessment' },
-    { key: 'peer-review', label: 'Peer Review' },
-    { key: 'deliberations', label: 'Deliberations' },
-    { key: 'final-assessment', label: 'Final Assessment' },
-    ...(showAwardee ? [{ key: 'awardee', label: 'Awardee' }] : []),
-  ];
-  const visibleTabs = phaseLayout ? phaseTabs : visibleTabsFor(hasAccess);
-  const visibleTabKeys = useMemo(() => new Set(visibleTabs.map((t) => t.key)), [visibleTabs]);
-  const rawTabParam = typeof router.query.tab === 'string' ? router.query.tab : null;
-  const phaseLinkPending = staffReviewSummary && !visibleContext
-    && ['initial-assessment', 'peer-review', 'deliberations', 'final-assessment', 'overview', 'awardee'].includes(rawTabParam);
-  const tabParam = rawTabParam ? (LEGACY_TAB_ALIASES[rawTabParam] || rawTabParam) : null;
-  const legacySections = {
-    // The proposal, its abstract and documents now live on the Overview.
-    proposal: ['overview', null],
-    integrity: ['initial-assessment', 'integrity'],
-    'initial-writeup': ['initial-assessment', 'assessment'],
-    reviewers: ['peer-review', 'panel'],
-    reviews: ['peer-review', 'reports'],
-    'review-panel': ['peer-review', 'group-review'],
-    'staff-deliberations': ['deliberations', null],
-    'final-writeup': ['final-assessment', null],
-  };
-  const legacy = phaseLayout && tabParam === 'staff-deliberations'
-    && router.asPath?.endsWith('#deliberations-writeup')
-    ? legacySections['final-writeup']
-    : phaseLayout ? legacySections[tabParam] : null;
-  // Preserve the former Overview/Awardee bookmark for requests with an award.
-  const awardeeBookmark = showAwardee && tabParam === 'overview' && router.query.section === 'awardee';
-  const phase = awardeeBookmark ? 'awardee'
-    : legacy?.[0] || (tabParam && visibleTabKeys.has(tabParam) ? tabParam : 'overview');
-  const requestedSection = legacy?.[1] || (typeof router.query.section === 'string' ? router.query.section : null);
-  const sections = !phaseLayout ? [] : phase === 'initial-assessment' ? [
-    { key: 'proposal', label: showInitialRationale ? 'Assessment' : 'Proposal' },
-    ...(hasAccess('integrity-screener') === true ? [{ key: 'integrity', label: 'Integrity' }] : []),
-    // Keep the route for existing document links while staff use the in-app assessment.
-    { key: 'assessment', label: 'Assessment', legacyOnly: showInitialRationale },
-  ] : phase === 'peer-review' ? [
-    { key: 'panel', label: 'Reviewers' }, { key: 'reports', label: 'Reports' },
-    ...(hasAccess('review-panel') === true ? [AI_REVIEW_PANEL] : []),
-  ] : [];
-  const section = sections.some((item) => item.key === requestedSection) ? requestedSection : sections[0]?.key;
-  const visibleSections = sections.filter((item) => !item.legacyOnly);
-  const phaseContent = {
-    'initial-assessment': { proposal: 'proposal', integrity: 'integrity', assessment: 'initial-writeup' },
-    'peer-review': { panel: 'reviewers', reports: 'reviews', 'group-review': 'review-panel' },
-    awardee: { default: 'awardee' },
-    deliberations: { default: 'staff-deliberations' },
-    'final-assessment': { default: 'final-writeup' },
-  };
-  const activeTab = phaseLayout ? (phaseContent[phase]?.[section || 'default'] || 'overview')
-    : (tabParam && visibleTabKeys.has(tabParam) ? tabParam : 'overview');
+  const layout = { phaseLayout, showAwardee, showInitialRationale, hasAccess,
+    waitingForContext: staffReviewSummary && !visibleContext };
+  const { phaseTabs, visibleTabs, phaseLinkPending, legacySections, phase, section, visibleSections, activeTab }
+    = resolveRequestTab(router.query, router.asPath, layout);
+  useRequestLeaveGuard(routeKey, (query, hash) => resolveRequestTab(query, hash, layout));
   const reviewerSurfaceReadOnly = previewReadOnly && ['reviewers', 'reviews'].includes(activeTab);
   const editingInitialRationale = showInitialRationale && activeTab === 'proposal';
 
@@ -281,11 +291,6 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     } : null);
   }, [listId, viewerProfileId, routeRequestId, routeIsRecordId, routeKey, backQuery]);
   const nextHref = nextLink && nextLink.forKey === routeKey ? nextLink.href : null;
-  // Read at refresh completion, including edits made while the request was pending.
-  const draftRef = useRef({});
-  const reportDraft = useCallback((part, lostWork) => {
-    draftRef.current[part] = lostWork;
-  }, []);
   const loadCtx = useCallback(async (id, previous = null) => {
     const loadGeneration = (ctxLoadGeneration.current += 1);
     const ownerGeneration = routeGeneration;
@@ -310,9 +315,8 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       }
       if (!current()) return false;
       const next = envelope.data;
-      const drafts = draftRef.current;
-      if (previous && ((!next.phaseLayout && (drafts.notes || drafts.assessment || drafts.recommendation))
-        || (drafts.recommendation && recommendationKey(previous) !== recommendationKey(next)))) {
+      if (previous && ((!next.phaseLayout && (hasDraft('notes') || hasDraft('assessment') || hasDraft('recommendation')))
+        || (hasDraft('recommendation') && recommendationKey(previous) !== recommendationKey(next)))) {
         setDraftRemoved(true);
       }
       setCtx(next);
@@ -518,8 +522,8 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           // instance + its children (ReviewerFindPanel's proposal/applicant
           // loaders) can leak a prior request's data into the new one via
           // in-flight fetches; a fresh mount starts clean.
-          key={typeof requestId === 'string' ? requestId : ''}
-          requestId={typeof requestId === 'string' ? requestId : ''}
+          key={routeKey}
+          requestId={routeKey}
           context={visibleContext}
           canChangeDeadline={Boolean(myUserId && pdId && myUserId.toLowerCase() === pdId.toLowerCase())}
           deadlineActorContext={`${myUserId}:${pdId}`}
@@ -558,27 +562,27 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
         <IntegrityTab key={routeRequestId || ''} requestId={routeRequestId || ''} onReviewSaved={refreshPhaseIStatus} />
       ) : activeTab === 'initial-writeup' ? (
         <InitialAssessmentTab
-          key={typeof requestId === 'string' ? requestId : ''}
-          requestId={typeof requestId === 'string' ? requestId : ''}
+          key={routeKey}
+          requestId={routeKey}
           isSuperuser={isSuperuser}
         />
       ) : activeTab === 'reviews' ? (
         <ReviewsTab
-          key={typeof requestId === 'string' ? requestId : ''}
-          requestId={typeof requestId === 'string' ? requestId : ''}
+          key={routeKey}
+          requestId={routeKey}
           previewReadOnly={reviewerSurfaceReadOnly}
           showStaffReviewSummary={phaseLayout}
         />
       ) : activeTab === 'review-panel' ? (
         <ReviewPanelTab
-          key={typeof requestId === 'string' ? requestId : ''}
-          requestId={typeof requestId === 'string' ? requestId : ''}
+          key={routeKey}
+          requestId={routeKey}
           title={phaseLayout ? AI_REVIEW_PANEL.label : undefined}
         />
       ) : activeTab === 'staff-deliberations' ? (
         <StaffDeliberationsTab
-          key={typeof requestId === 'string' ? requestId : ''}
-          requestId={typeof requestId === 'string' ? requestId : ''}
+          key={routeKey}
+          requestId={routeKey}
           requestNumber={visibleContext?.requestNumber || requestNumber || ''}
           isSuperuser={isSuperuser}
           onSelectTab={selectTab}
@@ -621,8 +625,8 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
         </>
       ) : activeTab === 'awardee' ? (
         <AwardeeTab
-          key={typeof requestId === 'string' ? requestId : ''}
-          requestId={typeof requestId === 'string' ? requestId : ''}
+          key={routeKey}
+          requestId={routeKey}
           context={visibleContext}
         />
       ) : (

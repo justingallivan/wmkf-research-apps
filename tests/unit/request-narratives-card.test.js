@@ -1,3 +1,5 @@
+import useRequestLeaveGuard, { leaveMessage } from '../../shared/components/workbench/useRequestLeaveGuard';
+import useDistributionUnsavedChanges from '../../shared/components/workbench/useDistributionUnsavedChanges';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import RequestNarrativesCard from '../../shared/components/workbench/RequestNarrativesCard';
 import { useRouter } from 'next/router';
@@ -82,16 +84,31 @@ test('read-only user sees plain text without a save button', async () => {
 });
 
 test('tab navigation asks before discarding a dirty draft and cancels when declined', async () => {
+  function Guard({ recovery = false }) {
+    useRequestLeaveGuard('a', ({ tab }) => ({ activeTab: tab || 'overview' }));
+    useDistributionUnsavedChanges(recovery, recovery);
+    return null;
+  }
   const handlers = {};
   const router = { events: { on: jest.fn((name, fn) => { handlers[name] = fn; }), off: jest.fn(), emit: jest.fn() }, beforePopState: jest.fn() };
   useRouter.mockReturnValue(router);
+  window.history.replaceState({}, '', '/workbench/a');
+  const guard = render(<Guard />);
   const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
   render(<RequestNarrativesCard requestId="a" />);
   fireEvent.change(await screen.findByLabelText('Executive Summary'), { target: { value: 'Unsaved long draft' } });
-  expect(() => handlers.routeChangeStart('/workbench/a?tab=proposal', { shallow: true })).toThrow('Unsaved request text');
+  expect(() => handlers.routeChangeStart('/workbench/a?tab=proposal', { shallow: true })).toThrow('Unsaved request changes');
+  expect(window.location.pathname + window.location.search).toBe('/workbench/a');
+  handlers.routeChangeStart('/workbench/a?tab=overview');
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(confirm).toHaveBeenLastCalledWith('Discard your unsaved request text?');
   expect(confirm).toHaveBeenCalled();
   expect(screen.getByLabelText('Executive Summary')).toHaveValue('Unsaved long draft');
   expect(router.events.emit).toHaveBeenCalledWith('routeChangeError', expect.objectContaining({ cancelled: true }), '/workbench/a?tab=proposal', { shallow: true });
+  guard.rerender(<Guard recovery />);
+  expect(leaveMessage(null)).toContain('Reconcile the original email');
+  expect(() => handlers.routeChangeStart('/workbench')).toThrow();
+  expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('Reconcile the original email'));
   confirm.mockReturnValue(true);
   expect(() => handlers.routeChangeStart('/workbench/a?tab=proposal', { shallow: true })).not.toThrow();
   confirm.mockRestore();
