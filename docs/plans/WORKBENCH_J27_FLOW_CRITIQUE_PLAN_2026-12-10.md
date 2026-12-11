@@ -85,8 +85,10 @@ Owner, 2026-12-10: Next opens the next row of the list you came from.
 
 ## Stage 3 — Initial Assessment decision panel
 
-Build plan: `docs/plans/WORKBENCH_STAGE3_DECISION_PANEL_BUILD_PLAN_2026-12-11.md` (draft, 2026-12-11;
-three PRs; source line references below re-derived after PRs #741 and #742).
+Build plan: `docs/plans/WORKBENCH_STAGE3_DECISION_PANEL_BUILD_PLAN_2026-12-11.md` (revision 2 after a
+Codex review, 2026-12-11; three PRs; source line references below re-derived after PRs #741 and #742).
+The build plan adds what this design missed: a failed refresh after a save unmounts the editors today,
+the strip has no target for three Initial Assessment asks, and PD Notes must stay request-scoped.
 
 Today the Assessment section stacks: the proposal link, Intake findings, the Field primer,
 then the Lead PD recommendation (third card, about 900px down), Scoring and Staff
@@ -120,7 +122,8 @@ the critique's measurement at 1397px wide.]
   request with the version the form loaded (same route, mode `assessment`,
   `AssessmentForm.js:88-93`). [VERIFIED] Keeping them apart avoids the partial-save and
   replay problems of one combined Save (Codex review, finding 1).
-- Advisor ticks keep saving on tick, because ticking emails the CSO (owner, 2026-12-10).
+- Advisor ticks keep saving on tick (owner, 2026-12-10). Ticking contacts no one; it puts the
+  advisor on the CSO's list in Share Proposals (`AdvisorPicks.js:66`; reason corrected 2026-12-11).
 
 **No save order for PD Notes.** A PD Notes save changes the request's version, so today a
 later rationale save is refused and the page says "save any assessment edits before saving
