@@ -507,3 +507,9 @@ describe('the reviewer chip never reads green while more reviewers are owed (own
     expect(rowChip(peer('find', ['identify-reviewers']))).toMatchObject({ key: 'find', label: 'No active candidates' });
   });
 });
+
+test('the request page stage carries the reason on its task (D94)', () => {
+  const stage = { phase: 'peer-review', basis: 'full', taskKeys: ['identify-reviewers'], blockerKeys: [], primaryTask: 'identify-reviewers',
+    tasks: [{ key: 'identify-reviewers', detail: { needed: 3, onTrack: 1, notInvited: 0 } }] };
+  expect(rowLine({ j27: stage }).note).toBe('3 reviewers needed, only 1 invitation out');
+});

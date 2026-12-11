@@ -202,7 +202,9 @@ export function rowLine(row) {
     return { kind: 'wait', key: 'chairs-outcome-pending', text: J27_WAIT_LABEL['chairs-outcome-pending'] };
   }
   if (stage.phase === 'peer-review' && taskKeys.includes('identify-reviewers')) {
-    return { kind: 'next', key: 'identify-reviewers', text: J27_TASK_LABEL['identify-reviewers'], note: reviewerShortfallText(stage.reviewerShortfall) };
+    return { kind: 'next', key: 'identify-reviewers', text: J27_TASK_LABEL['identify-reviewers'], note: reviewerShortfallText(stage.reviewerShortfall
+      // The request page passes the whole stage, where the reason sits on the task.
+      ?? stage.tasks?.find?.((task) => task.key === 'identify-reviewers')?.detail) };
   }
   if (blockerKeys.includes('phase-two-status-pending')) {
     return { kind: 'wait', key: 'phase-two-status-pending', text: J27_WAIT_LABEL['phase-two-status-pending'] };
