@@ -11,7 +11,7 @@ const EMPTY = { recommendation: '', reason: null, notes: '' };
 
 // The lead PD's recommendation before a triage meeting (D83 (9), (16)). It is
 // working state only; a meeting confirms the disposition. Keyed by request.
-export default function TriageRecommendation({ requestId, onSaved }) {
+export default function TriageRecommendation({ requestId, onSaved, reportDraft }) {
   const [record, setRecord] = useState(null);
   const [draft, setDraft] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
@@ -39,23 +39,30 @@ export default function TriageRecommendation({ requestId, onSaved }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const savedRec = record?.recommendation;
+  const change = (key, value) => { setDraft(previous => ({ ...previous, [key]: value })); setSaved(false); };
+  const valid = draft.recommendation === 'save' || (draft.recommendation === 'triage'
+    && record.reasons.some(option => option.value === draft.reason)
+    && (draft.reason !== OTHER_TRIAGE_REASON || (draft.notes.trim() && draft.notes.length <= record.notesMaxLength)));
+  const changed = draft.recommendation !== (savedRec?.recommendation ?? '')
+    || (draft.recommendation === 'triage' && (draft.reason !== (savedRec?.reason ?? null)
+      || (draft.reason === OTHER_TRIAGE_REASON && draft.notes.trim() !== (savedRec?.notes ?? ''))));
+
+  const lostWork = changed || draft.notes !== (savedRec?.notes ?? '') || draft.reason !== (savedRec?.reason ?? null);
+  useEffect(() => {
+    reportDraft?.('recommendation', lostWork);
+    return () => reportDraft?.('recommendation', false);
+  }, [reportDraft, lostWork]);
+  const canSubmit = record?.canRecommend && valid && changed;
+
   if (!record) {
     return <div className="mb-5">{busy ? <p role="status" className="text-sm">Loading recommendation…</p>
       : error && <p role="alert" className="text-sm text-red-700">{error}</p>}</div>;
   }
 
-  const savedRec = record.recommendation;
-  const change = (key, value) => { setDraft(previous => ({ ...previous, [key]: value })); setSaved(false); };
-  const valid = draft.recommendation === 'save' || (draft.recommendation === 'triage'
-    && record.reasons.some(option => option.value === draft.reason)
-    && (draft.reason !== OTHER_TRIAGE_REASON || (draft.notes.trim() && draft.notes.length <= record.notesMaxLength)));
-  const dirty = draft.recommendation !== (savedRec?.recommendation ?? '')
-    || (draft.recommendation === 'triage' && (draft.reason !== (savedRec?.reason ?? null)
-      || (draft.reason === OTHER_TRIAGE_REASON && draft.notes.trim() !== (savedRec?.notes ?? ''))));
-
   async function save(event) {
     event.preventDefault();
-    if (busy || !valid || !dirty) return;
+    if (busy || !canSubmit) return;
     const current = generation.current;
     setBusy(true); setError(''); setSaved(false);
     try {
@@ -66,12 +73,23 @@ export default function TriageRecommendation({ requestId, onSaved }) {
       }
       const result = await requestJson(endpoint, { method: 'POST', body });
       if (current !== generation.current) return;
+      const confirmed = result?.recommendation;
+      if (result?.success !== true || confirmed?.recommendation !== body.recommendation
+        || (confirmed.reason ?? null) !== (body.reason ?? null)
+        || (confirmed.notes ?? '') !== (body.notes?.trim() ?? '')) {
+        setError('Couldn’t confirm the save. Reload to check.');
+        return;
+      }
       setRecord(previous => ({ ...previous, recommendation: result.recommendation }));
-      setDraft({ ...EMPTY, ...result.recommendation });
+      // This save replaces the whole recommendation. A different choice
+      // deliberately abandons hidden Other text only after confirmation.
+      if (lostWork) setDraft({ ...EMPTY, ...result.recommendation });
       setSaved(true);
-      if (typeof onSaved === 'function') await onSaved();
+      try { await onSaved?.(); } catch { /* The page owns the refresh notice. */ }
     } catch (failure) {
-      if (current === generation.current) setError(failure.message);
+      if (current === generation.current) {
+        setError(failure.status >= 400 ? failure.message : 'Couldn’t confirm the save. Reload to check.');
+      }
     } finally {
       if (current === generation.current) setBusy(false);
     }
@@ -102,7 +120,7 @@ export default function TriageRecommendation({ requestId, onSaved }) {
         options={record.reasons.map(option => ({ ...option, available: true }))} maxLength={record.notesMaxLength} disabled={busy}
         onReasonChange={value => change('reason', value)} onOtherRationaleChange={value => change('notes', value)} />}
       <div className="flex items-center gap-3">
-        <Button type="submit" size="sm" loading={busy} disabled={!valid || !dirty}>Save recommendation</Button>
+        <Button type="submit" size="sm" loading={busy} disabled={!canSubmit}>Save recommendation</Button>
         <p className="text-xs text-gray-500">{saved ? 'Saved. ' : ''}You can change this until a triage meeting confirms it.</p>
       </div>
     </form>}

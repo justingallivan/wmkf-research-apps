@@ -88,16 +88,16 @@ describe('saveAssessment by status', () => {
   });
   it.each([UNSET, SCORED, CHAIRS_YES])('refuses a reason at status %s as a status change, without a write', async status => {
     getById.mockResolvedValue({ ...row, wmkf_phaseistatus: status });
-    await expect(saveAssessment(input())).rejects.toMatchObject({ httpStatus: 409 });
+    await expect(saveAssessment(input())).rejects.toMatchObject({ httpStatus: 409, code: 'status_changed' });
     expect(updateById).not.toHaveBeenCalled();
   });
   it.each([UNSET, NOT_SCORED])('refuses a rationale at status %s as a status change, without a write', async status => {
     getById.mockResolvedValue({ ...row, wmkf_phaseistatus: status });
-    await expect(saveAssessment({ ...input(), reason: undefined, rationale: 'Revised' })).rejects.toMatchObject({ httpStatus: 409 });
+    await expect(saveAssessment({ ...input(), reason: undefined, rationale: 'Revised' })).rejects.toMatchObject({ httpStatus: 409, code: 'status_changed' });
     expect(updateById).not.toHaveBeenCalled();
   });
   it('lets staff save a Not Scored reason in one conditional write, preserving both text fields', async () => {
-    const args = { ...input(), actor: 'other-staff' }; await saveAssessment(args);
+    const args = { ...input(), actor: 'other-staff' }; await expect(saveAssessment(args)).resolves.toEqual({ success: true, changed: true });
     expect(updateById).toHaveBeenCalledWith('request', { wmkf_declinereason: 682090001 }, { ifMatch: row._etag, actingUserSystemId: 'other-staff', noFallback: true });
     expect(args.beforeWrite).toHaveBeenCalledTimes(1);
   });
@@ -146,9 +146,9 @@ describe('saveAssessment by status', () => {
     await expect(saveAssessment({ ...input(), beforeWrite: async () => { throw new Error('Admission changed'); } })).rejects.toThrow('Admission');
     expect(updateById).not.toHaveBeenCalled();
     updateById.mockRejectedValue({ status: 412 });
-    await expect(saveAssessment(input())).rejects.toThrow('request changed'); expect(updateById).toHaveBeenCalledTimes(1);
+    await expect(saveAssessment(input())).rejects.toMatchObject({ httpStatus: 409, code: 'version_changed' }); expect(updateById).toHaveBeenCalledTimes(1);
   });
   it('does not write an identical assessment again', async () => {
-    await saveAssessment({ ...input(), reason: row.wmkf_declinereason }); expect(updateById).not.toHaveBeenCalled();
+    await expect(saveAssessment({ ...input(), reason: row.wmkf_declinereason })).resolves.toEqual({ success: true, changed: false }); expect(updateById).not.toHaveBeenCalled();
   });
 });

@@ -57,14 +57,21 @@ export default async function handler(req, res) {
       }
       const { rationale, version } = req.body;
       if (mode === 'rationale' || (mode === 'assessment' && rationale !== undefined)) {
-        validateStaffHtml(req.body.format, rationale, 10000);
+        try {
+          validateStaffHtml(req.body.format, rationale, 10000);
+        } catch (error) {
+          if (mode === 'assessment' && error instanceof ServiceHttpError && error.httpStatus === 409) {
+            return res.status(409).json({ error: error.message, code: 'stale_format' });
+          }
+          throw error;
+        }
       }
       if (mode === 'assessment') {
         if (typeof version !== 'string' || !/^W\/"[0-9]+"$/.test(version)) return res.status(400).json({ error: 'A valid request version is required.' });
-        await saveAssessment({ requestId, version, actor, profileId: access.profileId,
+        const receipt = await saveAssessment({ requestId, version, actor, profileId: access.profileId,
           decision: req.body.decision, rationale, reason: req.body.reason, notes: req.body.notes,
           beforeWrite: async () => { if (!(await admitted())) throw new ServiceHttpError(UNAVAILABLE, { httpStatus: 404 }); } });
-        return res.status(200).json({ success: true });
+        return res.status(200).json(receipt ?? { success: true });
       }
       if (mode === 'not-scored') {
         if (!Number.isInteger(req.body.reason) || typeof version !== 'string' || !/^W\/"[0-9]+"$/.test(version)) {
@@ -83,7 +90,7 @@ export default async function handler(req, res) {
       } });
       return res.status(200).json({ success: true });
     } catch (error) {
-      if (error instanceof ServiceHttpError) return res.status(error.httpStatus).json({ error: error.message });
+      if (error instanceof ServiceHttpError) return res.status(error.httpStatus).json({ error: error.message, ...(error.code && { code: error.code }) });
       console.error('Workbench staff rationale failed:', error);
       return res.status(500).json({ error: 'Staff rationale could not be accessed.' });
     }

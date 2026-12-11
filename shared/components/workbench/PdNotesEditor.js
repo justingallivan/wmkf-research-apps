@@ -9,7 +9,7 @@ import StaffTextEditor from './StaffTextEditor';
 import { Button } from '../Layout';
 import { isDirty, PD_NOTES_MAX, usePdNotesStore } from '../../utils/usePdNotesStore';
 
-export function PdNotesEditor({ entry, store, readOnly = false, saveHint = null, labelId }) {
+export function PdNotesEditor({ entry, store, readOnly = false, labelId }) {
   if (!entry || entry.status === 'idle' || entry.status === 'loading') {
     return <p className="text-sm text-gray-600" role="status">Loading PD Notes…</p>;
   }
@@ -57,7 +57,6 @@ export function PdNotesEditor({ entry, store, readOnly = false, saveHint = null,
             disabled={!dirty || entry.conflict || tooLong}>
             Save PD Notes
           </Button>
-          {saveHint && <span className="text-xs text-gray-600">{saveHint}</span>}
         </div>
       )}
       {entry.notice && <p className="text-sm" role="status">{entry.notice}</p>}
@@ -71,7 +70,7 @@ export function PdNotesEditor({ entry, store, readOnly = false, saveHint = null,
  * keys it by request and mounts it on the first visit to either tab. Renders
  * nothing where PD Notes are switched off (404).
  */
-export default function PdNotesPanel({ requestId, readOnly = false }) {
+export default function PdNotesPanel({ requestId, reportDraft, readOnly = false }) {
   const store = usePdNotesStore();
   const entry = store.entries[requestId];
   useEffect(() => {
@@ -79,12 +78,15 @@ export default function PdNotesPanel({ requestId, readOnly = false }) {
     // Mount once for the keyed request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    reportDraft?.('notes', isDirty(entry));
+    return () => reportDraft?.('notes', false);
+  }, [reportDraft, entry]);
   if (entry?.status === 'unavailable') return null;
   return (
     <section aria-labelledby="pd-notes-heading" className="mt-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
       <h2 id="pd-notes-heading" className="mb-2 text-lg font-semibold text-gray-900">PD Notes</h2>
-      <PdNotesEditor entry={entry} store={store} readOnly={readOnly} labelId="pd-notes-heading"
-        saveHint="Save any assessment edits before saving PD Notes." />
+      <PdNotesEditor entry={entry} store={store} readOnly={readOnly} labelId="pd-notes-heading" />
     </section>
   );
 }
