@@ -1,0 +1,58 @@
+/** @jest-environment jsdom */
+import React from 'react';
+import { fireEvent, screen, render } from '@testing-library/react';
+import Directory from '../../shared/components/proposal-lists/Directory';
+
+test('directory to subgroup, paginated results, flagged access, retry and search', () => {
+  const items = Array.from({length:21},(_,i) => ({number:String(i), title:'Study ' + i, pi:'Investigator',
+    branch:'Physical Sciences', group:'Physics', subject:'Optics', institution:'University', own:i===0, unavailable:i===0}));
+  render(<Directory items={items} name="Member" endpoint="/example" />);
+  fireEvent.click(screen.getByRole('button',{ name:/Physics/ }));
+  expect(screen.getAllByRole('article')).toHaveLength(20);
+  expect(screen.getByText('Your institution')).toBeTruthy();
+  const link = screen.getByText('Retry staff PDF');
+  expect(link.getAttribute('href')).toBe('/example?request=0');
+  expect(link.getAttribute('target')).toBe('_blank');
+  window.HTMLElement.prototype.scrollIntoView = jest.fn();
+  fireEvent.click(screen.getByText('Next'));
+  expect(screen.getAllByRole('article')).toHaveLength(1);
+  fireEvent.click(screen.getByText('Back to disciplines'));
+  fireEvent.change(screen.getByRole('searchbox'),{target:{value:'Optics Study 20'}});
+  expect(screen.getByText('1 proposal')).toBeTruthy();
+});
+
+test('staff review flags independently for each recipient and issue only the selected link', async () => {
+  const DirectoryStaff = require('../../shared/components/proposal-lists/DirectoryStaff').default;
+  const previous = global.fetch;
+  const overview = {
+    edition: {items:[{number:'111',title:'Study',branch:'Life Sciences',group:'Neuroscience',institution:'University',pi:'Member'}],
+      approved_at:'2026-12-11T00:00:00Z'},
+    members:[{rosterId:1,email:'a@example.org',name:'First',affiliation:'university'},
+      {rosterId:2,email:'b@example.org',name:'Second',affiliation:'Elsewhere'}],
+    cutoff:'2027-06-10T08:00:00Z',links:[],
+  };
+  const actions = [];
+  global.fetch = jest.fn(async (_,init) => {
+    const body = JSON.parse(init.body);
+    actions.push(body);
+    return {ok:true,json:async()=>body.action === 'overview' ? overview : {}};
+  });
+  try {
+    render(<DirectoryStaff />);
+    const member = await screen.findByLabelText(/Board member/);
+    fireEvent.change(member,{target:{value:'1'}});
+    expect(screen.getByRole('checkbox').checked).toBe(true);
+    fireEvent.change(member,{target:{value:'2'}});
+    expect(screen.getByRole('checkbox').checked).toBe(false);
+    fireEvent.click(screen.getByText('Create personal link for Second'));
+    await screen.findByText('Select a recipient');
+    expect(actions[1]).toEqual({action:'issue',rosterId:2,email:'b@example.org',cutoff:overview.cutoff,institutions:[]});
+  } finally { global.fetch = previous; }
+});
+
+test('missing institution does not prevent inspection of the rest of a draft', () => {
+  const item = {number:'1',title:'Study',pi:'Investigator',branch:'Life Sciences',group:'Neuroscience',subject:'Optics',institution:'School'};
+  render(<Directory name="Preview" items={[item,{...item,number:'2',institution:null}]} />);
+  fireEvent.click(screen.getByText('Browse all proposals'));
+  expect(screen.getAllByRole('article')).toHaveLength(2);
+});

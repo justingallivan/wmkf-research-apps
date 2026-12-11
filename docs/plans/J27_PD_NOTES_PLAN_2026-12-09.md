@@ -551,7 +551,7 @@ Built to revision 5 with decision 6.
   - A mutation check: removing the "never load over an unsaved draft" guard fails the
     Alice/Bob test.
 - Docs: route matrix row, service catalog readiness entry, `docs/CANONICAL_COUNTS.md`
-  (203 guarded endpoints, 333 route files), the Atlas `wmkf_pdnotes` entry, alignment log
+  (generated endpoint and route counts), the Atlas `wmkf_pdnotes` entry, alignment log
   D92, the cycle plan's staff notes rows and the workbook field map's column Y.
 
 ### Code review (Codex, PR #736 at `9a182ae8b`): request changes, all fixed
