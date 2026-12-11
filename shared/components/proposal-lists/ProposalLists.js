@@ -14,6 +14,7 @@
  * page only mirrors those rules.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DirectoryStaff from './DirectoryStaff';
 import { useRouter } from 'next/router';
 import { Button, Card, PageHeader } from '../Layout';
 import { requestJson } from '../../utils/api-request';
@@ -28,6 +29,7 @@ export function cycleName(code) {
 const API = '/api/workbench/proposal-lists';
 const CYCLE_KEY = 'proposal-lists:cycle';
 const TABS = [
+  { key: 'directory', label: 'Board directory' },
   { key: 'lists', label: 'Board lists' },
   { key: 'advisors', label: 'Advisors to consult' },
 ];
@@ -316,7 +318,7 @@ export default function ProposalLists() {
     <div className="space-y-6">
       <PageHeader title="Share Proposals" subtitle="Send Board members and consultants the proposals they should see." />
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div role="tablist" aria-label="Share Proposals" className="flex gap-1 border-b border-gray-200">
+        <div role="tablist" aria-label="Share Proposals" className="flex flex-wrap gap-1 border-b border-gray-200">
           {TABS.map((t) => (
             <button key={t.key} type="button" role="tab" aria-selected={tab === t.key}
               onClick={() => { if (tab === 'lists' || t.key === 'lists') setListsOpened(true); setPickedTab(t.key); }}
@@ -481,6 +483,7 @@ export default function ProposalLists() {
       )}
       {cycle && !overview && !error && listsLive && <p className="text-sm text-gray-500">Loading…</p>}
       </div>
+      {tab === 'directory' && cycle && (cycle === 'J27' ? <DirectoryStaff /> : <p>Choose June 2027 for the Board directory.</p>)}
       {tab === 'advisors' && cycle && <AdvisorEmails key={cycle} cycle={cycle} />}
       {tab === 'lists' && cycle && kind === 'ordinary' && (
         <p className="text-right text-xs text-gray-500">

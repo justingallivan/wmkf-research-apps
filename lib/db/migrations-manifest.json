@@ -119,6 +119,7 @@
     "120_test_request_clone_people.sql",
     "121_triage_close_runs.sql",
     "122_triage_close_items.sql",
-    "123_triage_final_close.sql"
+    "123_triage_final_close.sql",
+    "124_board_directory.sql"
   ]
 }
