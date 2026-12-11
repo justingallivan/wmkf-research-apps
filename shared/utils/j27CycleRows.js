@@ -9,7 +9,7 @@
  */
 import { J27_PHASES, J27_TASKS } from '../../lib/services/workbench/j27-read-model';
 import {
-  J27_DEGRADED_NOTE, J27_IDLE_LABEL, J27_MISSING_STEP_LABEL, J27_OUTCOME_LABEL, J27_PHASE_LABEL, J27_REVIEWER_STAGE_LABEL,
+  J27_DEGRADED_NOTE, J27_IDLE_LABEL, J27_MISSING_STEP_LABEL, J27_OUTCOME_LABEL, J27_PHASE_LABEL, J27_REVIEWER_SHORT_LABEL, J27_REVIEWER_STAGE_LABEL,
   J27_REVIEW_STANDING_LABEL, J27_STANDING_LABEL, J27_TASK_LABEL, J27_TIMING_LABEL, J27_WAIT_LABEL,
 } from '../config/j27Labels';
 import { askOf, j27AskRowView, needYouCount } from './j27AskView';
@@ -130,7 +130,7 @@ const CLOSED_TONE = {
   offramped: 'out', 'decided-no-award': 'out',
 };
 const STANDING_TONE = { 'no-recommendation': 'work', 'save-for-now': 'go', triage: 'out', scored: 'go', recommended: 'go' };
-const REVIEWER_STAGE_TONE = { find: 'work', invite: 'work', awaiting: 'go', review: 'go', done: 'go' };
+const REVIEWER_STAGE_TONE = { find: 'work', invite: 'work', awaiting: 'go', review: 'go', done: 'go', short: 'work' };
 const TIMING_TONE = { 'not-scheduled': 'work', unconfirmed: 'work', before: 'go', after: 'go' };
 const REVIEW_TONE = { 'board-draft': 'work', 'group-review': 'go', 'leadership-review': 'go' };
 
@@ -159,6 +159,12 @@ export function rowChip(row) {
     if (key) return { kind: 'standing', key, label: J27_STANDING_LABEL[key] };
   }
   if (stage.phase === 'peer-review' && J27_REVIEWER_STAGE_LABEL[row.workRemaining]) {
+    // A green stage (waiting on replies, in review) cannot stand beside an owed
+    // "Identify reviewers": the chip names the shortfall instead (D94).
+    const owesReviewers = Array.isArray(stage.taskKeys) && stage.taskKeys.includes('identify-reviewers');
+    if (owesReviewers && REVIEWER_STAGE_TONE[row.workRemaining] === 'go') {
+      return { kind: 'reviewer-stage', key: 'short', label: J27_REVIEWER_SHORT_LABEL };
+    }
     return { kind: 'reviewer-stage', key: row.workRemaining, label: J27_REVIEWER_STAGE_LABEL[row.workRemaining] };
   }
   // The later phases show what the feed knows; an unknown fact falls through to the phase name.

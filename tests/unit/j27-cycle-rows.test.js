@@ -6,7 +6,7 @@ import {
   J27_TIMING_LABEL, J27_REVIEW_STANDING_LABEL, J27_TASK_LABEL, J27_MISSING_STEP_LABEL,
 } from '../../shared/config/j27Labels';
 import {
-  isClosedRow, standingKey, rowChip, rowLine, rowNotes, outstandingReviews, matchesPhaseFilters, matchesSearch, matchesShowing, rowsForTab,
+  isClosedRow, standingKey, rowChip, chipToneKey, rowLine, rowNotes, outstandingReviews, matchesPhaseFilters, matchesSearch, matchesShowing, rowsForTab,
   standingCounts, needsRationale, tabCounts, degradedEverywhere, earlierTaskKeys, J27_SHOWING_KEYS, J27_SHOWING_LABEL,
   reviewerShortfallText,
 } from '../../shared/utils/j27CycleRows';
@@ -488,5 +488,22 @@ describe('the reason under "Next: Identify reviewers" (owner, 2026-12-10, D94)',
   test('the row line carries the reason', () => {
     const r = { j27: { phase: 'peer-review', basis: 'full', taskKeys: ['identify-reviewers'], blockerKeys: [], primaryTask: 'identify-reviewers', reviewerShortfall: { needed: 3, onTrack: 2, notInvited: 0 } } };
     expect(rowLine(r)).toMatchObject({ kind: 'next', key: 'identify-reviewers', note: '3 reviewers needed, only 2 invitations out' });
+  });
+});
+
+describe('the reviewer chip never reads green while more reviewers are owed (owner, 2026-12-10, D94)', () => {
+  const peer = (workRemaining, taskKeys) => ({ workRemaining, j27: { phase: 'peer-review', basis: 'full', taskKeys, blockerKeys: [], primaryTask: taskKeys[0] || null } });
+  test('waiting on replies with a shortfall: "Too few reviewers" in the work tone', () => {
+    const chip = rowChip(peer('awaiting', ['identify-reviewers']));
+    expect(chip).toMatchObject({ kind: 'reviewer-stage', key: 'short', label: 'Too few reviewers' });
+    expect(chipToneKey(chip)).toBe('work');
+  });
+  test('waiting on replies with enough out stays green', () => {
+    const chip = rowChip(peer('awaiting', []));
+    expect(chip).toMatchObject({ key: 'awaiting', label: 'Awaiting replies' });
+    expect(chipToneKey(chip)).toBe('go');
+  });
+  test('no candidates keeps its own work-tone label', () => {
+    expect(rowChip(peer('find', ['identify-reviewers']))).toMatchObject({ key: 'find', label: 'No active candidates' });
   });
 });
