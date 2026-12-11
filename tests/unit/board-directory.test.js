@@ -1,4 +1,6 @@
 /** @jest-environment node */
+import { getById } from '../../lib/dataverse/adapters/grant-request';
+import { listAll } from '../../lib/dataverse/adapters/keyword';
 import { prepare, staffFiles } from '../../lib/services/board-directory/inventory';
 import { directoryScope, publicDirectory, directoryDocument, verifyBoardDirectoryToken } from '../../lib/services/board-directory/access';
 import { validateApproval, manageDirectory } from '../../lib/services/board-directory/staff';
@@ -7,6 +9,8 @@ import { sql } from '@vercel/postgres';
 import { GraphService } from '../../lib/services/graph-service';
 import { getRequestSharePointBuckets } from '../../lib/utils/sharepoint-buckets';
 
+jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ getById: jest.fn() }));
+jest.mock('../../lib/dataverse/adapters/keyword', () => ({ listAll: jest.fn() }));
 jest.mock('@vercel/postgres', () => ({ sql: jest.fn() }));
 jest.mock('../../lib/services/external-token', () => ({ verifyToken: jest.fn(), hashToken: () => 'digest' }));
 jest.mock('../../lib/services/graph-service', () => ({ GraphService: { listFiles: jest.fn(), downloadFileByPath: jest.fn() } }));
@@ -111,4 +115,72 @@ test('confirmed absent folder is an acknowledgeable exception, transient failure
   const temporary = jest.fn().mockRejectedValueOnce(Error('temporary')).mockResolvedValueOnce({staffVersion:{found:true}});
   expect((await prepare([row(1)],taxonomy,temporary)).items[0].problem).toBeNull();
   expect(temporary).toHaveBeenCalledTimes(2);
+});
+
+describe('directory staff PDF selection', () => {
+  const current = {name:'Sample_Optics_Staff-Version_1.pdf'};
+  const other = {name:'Sample_Quantum Optics_Staff-Version_1.pdf'};
+  const link = {items:[{id,number:'1',subject:'Quantum Optics'}]};
+  beforeEach(() => {
+    getRequestSharePointBuckets.mockResolvedValue([{source:'dynamics',library:'akoya_request',folder:'A'}]);
+    GraphService.listFiles.mockResolvedValue([other,current]);
+    GraphService.downloadFileByPath.mockResolvedValue({buffer:Buffer.from('%PDF-sample')});
+    getById.mockResolvedValue(row(1));
+    listAll.mockResolvedValue({records:taxonomy});
+  });
+
+  test('inventory and open use the live discipline even when the edition shows an older label', async () => {
+    const preview = await prepare([row(1)],taxonomy,staffFiles);
+    expect(preview.items[0].problem).toBeNull();
+    expect(getById).not.toHaveBeenCalled();
+    await directoryDocument(link,'1');
+    expect(GraphService.downloadFileByPath).toHaveBeenCalledWith('akoya_request','A',current.name);
+    listAll.mockResolvedValue({records:[{...taxonomy[0],wmkf_name:'Quantum Optics'}]});
+    await directoryDocument(link,'1');
+    expect(GraphService.downloadFileByPath).toHaveBeenLastCalledWith('akoya_request','A',other.name);
+  });
+
+  test.each([
+    ['two exact matches',[current,{name:'Other_OPTICS_staff-version_1.PDF'}]],
+    ['only partial matches',[other,{name:'Sample_Optics II_Staff-Version_1.pdf'}]],
+    ['ambiguous keyword boundary',[other,{name:'Sample_Nonlinear_Optics_Staff-Version_1.pdf'}]],
+    ['missing institution prefix',[other,{name:'_Optics_Staff-Version_1.pdf'}]],
+  ])('%s remains unavailable', async (_,files) => {
+    GraphService.listFiles.mockResolvedValue(files);
+    expect((await staffFiles(id,'1')).staffVersion).toEqual({found:false,duplicate:true});
+    await expect(directoryDocument(link,'1')).rejects.toMatchObject({httpStatus:404});
+    expect(GraphService.downloadFileByPath).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['missing lookup', {...row(1),_wmkf_programareaserved_value:null},taxonomy],
+    ['wrong request number',row(2),taxonomy],
+    ['unknown ID',row(1),[]],
+    ['non-discipline',row(1),[{...taxonomy[0],wmkf_keywordtype_formatted:'Method'}]],
+    ['no discipline branch',row(1),[{...taxonomy[0],wmkf_keyworddisciplinebranch_formatted:null}]],
+  ])('%s never selects a file', async (_,request,records) => {
+    getById.mockResolvedValue(request);
+    listAll.mockResolvedValue({records});
+    await expect(directoryDocument(link,'1')).rejects.toMatchObject({httpStatus:404});
+    expect(GraphService.downloadFileByPath).not.toHaveBeenCalled();
+  });
+
+  test('live lookup errors are retryable, not an excuse to use the frozen subject', async () => {
+    getById.mockRejectedValueOnce(Error('temporary'));
+    await expect(directoryDocument(link,'1')).rejects.toMatchObject({httpStatus:502});
+    expect(GraphService.downloadFileByPath).not.toHaveBeenCalled();
+  });
+
+  test('keyword type normalization matches the directory index', async () => {
+    listAll.mockResolvedValue({records:[{...taxonomy[0],wmkf_keywordtype_formatted:' discipline '}]});
+    expect((await staffFiles(id,'1')).staffVersion.name).toBe(current.name);
+  });
+
+  test('incomplete reads block selection, while single candidates need no classification read', async () => {
+    listAll.mockResolvedValue({records:taxonomy,capped:true});
+    await expect(staffFiles(id,'1')).rejects.toThrow(/Incomplete/);
+    GraphService.listFiles.mockResolvedValue([other,{name:'Sample_Optics_Staff-Version_2.pdf'}]);
+    expect((await staffFiles(id,'1')).staffVersion.name).toBe(other.name);
+    expect(getById).toHaveBeenCalledTimes(1);
+  });
 });
