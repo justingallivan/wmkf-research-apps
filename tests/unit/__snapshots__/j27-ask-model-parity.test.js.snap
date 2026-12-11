@@ -47,6 +47,11 @@ exports[`every new read succeeds the list looks exactly as before: list body 1`]
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -105,6 +110,11 @@ exports[`every new read succeeds the list looks exactly as before: list body 1`]
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "identify-reviewers",
         ],
@@ -162,6 +172,11 @@ exports[`every new read succeeds the list looks exactly as before: list body 1`]
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "identify-reviewers",
         ],
@@ -219,6 +234,7 @@ exports[`every new read succeeds the list looks exactly as before: list body 1`]
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": null,
         "taskKeys": [],
         "timing": "not-scheduled",
         "triageRecommendation": null,
@@ -276,6 +292,11 @@ exports[`every new read succeeds the list looks exactly as before: list body 1`]
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-rationale",
           "review-integrity",
@@ -337,6 +358,11 @@ exports[`every new read succeeds the list looks exactly as before: list body 1`]
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "identify-reviewers",
           "record-offramp",
@@ -395,6 +421,7 @@ exports[`every new read succeeds the list looks exactly as before: list body 1`]
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": null,
         "taskKeys": [],
         "timing": "not-scheduled",
         "triageRecommendation": null,
@@ -450,6 +477,11 @@ exports[`every new read succeeds the list looks exactly as before: list body 1`]
           "unmapped": true,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -508,6 +540,11 @@ exports[`every new read succeeds the list looks exactly as before: list body 1`]
           "unmapped": true,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -566,6 +603,11 @@ exports[`every new read succeeds the list looks exactly as before: list body 1`]
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -624,6 +666,11 @@ exports[`every new read succeeds the list looks exactly as before: list body 1`]
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -682,6 +729,11 @@ exports[`every new read succeeds the list looks exactly as before: list body 1`]
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-rationale",
           "identify-reviewers",
@@ -741,6 +793,7 @@ exports[`every new read succeeds the list looks exactly as before: list body 1`]
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": null,
         "taskKeys": [],
         "timing": "not-scheduled",
         "triageRecommendation": null,
@@ -1259,6 +1312,7 @@ exports[`every new read succeeds the list looks exactly as before: list view 1`]
       "line": {
         "key": "identify-reviewers",
         "kind": "next",
+        "note": "3 reviewers needed, no invitations out",
         "text": "Identify reviewers",
       },
       "notes": [
@@ -1392,6 +1446,11 @@ exports[`every new read succeeds the request page for 80 looks exactly as before
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -1641,6 +1700,11 @@ exports[`every new read succeeds the request page for 82 looks exactly as before
   ],
   "tasks": [
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -1944,6 +2008,11 @@ exports[`every new read succeeds the request page for 84 looks exactly as before
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -2267,6 +2336,11 @@ exports[`every new read succeeds the request page for 85 looks exactly as before
   ],
   "tasks": [
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -2782,6 +2856,11 @@ exports[`every new read succeeds the request page for 88 looks exactly as before
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -3045,6 +3124,11 @@ exports[`every new read succeeds the request page for 89 looks exactly as before
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -3315,6 +3399,11 @@ exports[`every new read succeeds the request page for 91 looks exactly as before
   ],
   "tasks": [
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -3572,6 +3661,11 @@ exports[`the app access read fails the list looks exactly as before: list body 1
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -3630,6 +3724,11 @@ exports[`the app access read fails the list looks exactly as before: list body 1
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "identify-reviewers",
         ],
@@ -3687,6 +3786,11 @@ exports[`the app access read fails the list looks exactly as before: list body 1
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "identify-reviewers",
         ],
@@ -3744,6 +3848,7 @@ exports[`the app access read fails the list looks exactly as before: list body 1
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": null,
         "taskKeys": [],
         "timing": "not-scheduled",
         "triageRecommendation": null,
@@ -3801,6 +3906,11 @@ exports[`the app access read fails the list looks exactly as before: list body 1
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-rationale",
           "review-integrity",
@@ -3862,6 +3972,11 @@ exports[`the app access read fails the list looks exactly as before: list body 1
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "identify-reviewers",
           "record-offramp",
@@ -3920,6 +4035,7 @@ exports[`the app access read fails the list looks exactly as before: list body 1
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": null,
         "taskKeys": [],
         "timing": "not-scheduled",
         "triageRecommendation": null,
@@ -3975,6 +4091,11 @@ exports[`the app access read fails the list looks exactly as before: list body 1
           "unmapped": true,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -4033,6 +4154,11 @@ exports[`the app access read fails the list looks exactly as before: list body 1
           "unmapped": true,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -4091,6 +4217,11 @@ exports[`the app access read fails the list looks exactly as before: list body 1
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -4149,6 +4280,11 @@ exports[`the app access read fails the list looks exactly as before: list body 1
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -4207,6 +4343,11 @@ exports[`the app access read fails the list looks exactly as before: list body 1
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-rationale",
           "identify-reviewers",
@@ -4266,6 +4407,7 @@ exports[`the app access read fails the list looks exactly as before: list body 1
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": null,
         "taskKeys": [],
         "timing": "not-scheduled",
         "triageRecommendation": null,
@@ -4784,6 +4926,7 @@ exports[`the app access read fails the list looks exactly as before: list view 1
       "line": {
         "key": "identify-reviewers",
         "kind": "next",
+        "note": "3 reviewers needed, no invitations out",
         "text": "Identify reviewers",
       },
       "notes": [
@@ -4917,6 +5060,11 @@ exports[`the app access read fails the request page for 80 looks exactly as befo
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -5166,6 +5314,11 @@ exports[`the app access read fails the request page for 82 looks exactly as befo
   ],
   "tasks": [
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -5469,6 +5622,11 @@ exports[`the app access read fails the request page for 84 looks exactly as befo
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -5792,6 +5950,11 @@ exports[`the app access read fails the request page for 85 looks exactly as befo
   ],
   "tasks": [
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -6307,6 +6470,11 @@ exports[`the app access read fails the request page for 88 looks exactly as befo
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -6570,6 +6738,11 @@ exports[`the app access read fails the request page for 89 looks exactly as befo
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -6840,6 +7013,11 @@ exports[`the app access read fails the request page for 91 looks exactly as befo
   ],
   "tasks": [
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -7097,6 +7275,11 @@ exports[`the drop reason read fails the list looks exactly as before: list body 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -7155,6 +7338,11 @@ exports[`the drop reason read fails the list looks exactly as before: list body 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "identify-reviewers",
         ],
@@ -7212,6 +7400,11 @@ exports[`the drop reason read fails the list looks exactly as before: list body 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "identify-reviewers",
         ],
@@ -7269,6 +7462,7 @@ exports[`the drop reason read fails the list looks exactly as before: list body 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": null,
         "taskKeys": [],
         "timing": "not-scheduled",
         "triageRecommendation": null,
@@ -7326,6 +7520,11 @@ exports[`the drop reason read fails the list looks exactly as before: list body 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-rationale",
           "review-integrity",
@@ -7387,6 +7586,11 @@ exports[`the drop reason read fails the list looks exactly as before: list body 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "identify-reviewers",
           "record-offramp",
@@ -7445,6 +7649,7 @@ exports[`the drop reason read fails the list looks exactly as before: list body 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": null,
         "taskKeys": [],
         "timing": "not-scheduled",
         "triageRecommendation": null,
@@ -7500,6 +7705,11 @@ exports[`the drop reason read fails the list looks exactly as before: list body 
           "unmapped": true,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -7558,6 +7768,11 @@ exports[`the drop reason read fails the list looks exactly as before: list body 
           "unmapped": true,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -7616,6 +7831,11 @@ exports[`the drop reason read fails the list looks exactly as before: list body 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -7674,6 +7894,11 @@ exports[`the drop reason read fails the list looks exactly as before: list body 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -7732,6 +7957,11 @@ exports[`the drop reason read fails the list looks exactly as before: list body 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-rationale",
           "identify-reviewers",
@@ -7791,6 +8021,7 @@ exports[`the drop reason read fails the list looks exactly as before: list body 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": null,
         "taskKeys": [],
         "timing": "not-scheduled",
         "triageRecommendation": null,
@@ -8313,6 +8544,7 @@ exports[`the drop reason read fails the list looks exactly as before: list view 
       "line": {
         "key": "identify-reviewers",
         "kind": "next",
+        "note": "3 reviewers needed, no invitations out",
         "text": "Identify reviewers",
       },
       "notes": [
@@ -8446,6 +8678,11 @@ exports[`the drop reason read fails the request page for 80 looks exactly as bef
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -8695,6 +8932,11 @@ exports[`the drop reason read fails the request page for 82 looks exactly as bef
   ],
   "tasks": [
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -8998,6 +9240,11 @@ exports[`the drop reason read fails the request page for 84 looks exactly as bef
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -9321,6 +9568,11 @@ exports[`the drop reason read fails the request page for 85 looks exactly as bef
   ],
   "tasks": [
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -9836,6 +10088,11 @@ exports[`the drop reason read fails the request page for 88 looks exactly as bef
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -10099,6 +10356,11 @@ exports[`the drop reason read fails the request page for 89 looks exactly as bef
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -10369,6 +10631,11 @@ exports[`the drop reason read fails the request page for 91 looks exactly as bef
   ],
   "tasks": [
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -10626,6 +10893,11 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -10684,6 +10956,11 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "identify-reviewers",
         ],
@@ -10741,6 +11018,11 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "identify-reviewers",
         ],
@@ -10798,6 +11080,7 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": null,
         "taskKeys": [],
         "timing": "not-scheduled",
         "triageRecommendation": null,
@@ -10855,6 +11138,11 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-rationale",
           "review-integrity",
@@ -10916,6 +11204,11 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "identify-reviewers",
           "record-offramp",
@@ -10974,6 +11267,7 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": null,
         "taskKeys": [],
         "timing": "not-scheduled",
         "triageRecommendation": null,
@@ -11029,6 +11323,11 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
           "unmapped": true,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -11087,6 +11386,11 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
           "unmapped": true,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -11145,6 +11449,11 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -11203,6 +11512,11 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -11261,6 +11575,11 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-rationale",
           "identify-reviewers",
@@ -11320,6 +11639,7 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": null,
         "taskKeys": [],
         "timing": "not-scheduled",
         "triageRecommendation": null,
@@ -11838,6 +12158,7 @@ exports[`the integrity detail read fails the list looks exactly as before: list 
       "line": {
         "key": "identify-reviewers",
         "kind": "next",
+        "note": "3 reviewers needed, no invitations out",
         "text": "Identify reviewers",
       },
       "notes": [
@@ -11971,6 +12292,11 @@ exports[`the integrity detail read fails the request page for 80 looks exactly a
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -12220,6 +12546,11 @@ exports[`the integrity detail read fails the request page for 82 looks exactly a
   ],
   "tasks": [
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -12523,6 +12854,11 @@ exports[`the integrity detail read fails the request page for 84 looks exactly a
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -12846,6 +13182,11 @@ exports[`the integrity detail read fails the request page for 85 looks exactly a
   ],
   "tasks": [
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -13361,6 +13702,11 @@ exports[`the integrity detail read fails the request page for 88 looks exactly a
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -13624,6 +13970,11 @@ exports[`the integrity detail read fails the request page for 89 looks exactly a
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -13894,6 +14245,11 @@ exports[`the integrity detail read fails the request page for 91 looks exactly a
   ],
   "tasks": [
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -14151,6 +14507,11 @@ exports[`the placement read fails the list looks exactly as before: list body 1`
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -14209,6 +14570,11 @@ exports[`the placement read fails the list looks exactly as before: list body 1`
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "identify-reviewers",
         ],
@@ -14266,6 +14632,11 @@ exports[`the placement read fails the list looks exactly as before: list body 1`
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "identify-reviewers",
         ],
@@ -14323,6 +14694,7 @@ exports[`the placement read fails the list looks exactly as before: list body 1`
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": null,
         "taskKeys": [],
         "timing": "not-scheduled",
         "triageRecommendation": null,
@@ -14380,6 +14752,11 @@ exports[`the placement read fails the list looks exactly as before: list body 1`
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-rationale",
           "review-integrity",
@@ -14441,6 +14818,11 @@ exports[`the placement read fails the list looks exactly as before: list body 1`
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "identify-reviewers",
           "record-offramp",
@@ -14499,6 +14881,7 @@ exports[`the placement read fails the list looks exactly as before: list body 1`
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": null,
         "taskKeys": [],
         "timing": "not-scheduled",
         "triageRecommendation": null,
@@ -14554,6 +14937,11 @@ exports[`the placement read fails the list looks exactly as before: list body 1`
           "unmapped": true,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -14612,6 +15000,11 @@ exports[`the placement read fails the list looks exactly as before: list body 1`
           "unmapped": true,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -14670,6 +15063,11 @@ exports[`the placement read fails the list looks exactly as before: list body 1`
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -14728,6 +15126,11 @@ exports[`the placement read fails the list looks exactly as before: list body 1`
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-scoring",
           "identify-reviewers",
@@ -14786,6 +15189,11 @@ exports[`the placement read fails the list looks exactly as before: list body 1`
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": {
+          "needed": 3,
+          "notInvited": 0,
+          "onTrack": 0,
+        },
         "taskKeys": [
           "record-rationale",
           "identify-reviewers",
@@ -14845,6 +15253,7 @@ exports[`the placement read fails the list looks exactly as before: list body 1`
           "unmapped": false,
         },
         "review": null,
+        "reviewerShortfall": null,
         "taskKeys": [],
         "timing": "not-scheduled",
         "triageRecommendation": null,
@@ -15362,6 +15771,7 @@ exports[`the placement read fails the list looks exactly as before: list view 1`
       "line": {
         "key": "identify-reviewers",
         "kind": "next",
+        "note": "3 reviewers needed, no invitations out",
         "text": "Identify reviewers",
       },
       "notes": [
@@ -15495,6 +15905,11 @@ exports[`the placement read fails the request page for 80 looks exactly as befor
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -15744,6 +16159,11 @@ exports[`the placement read fails the request page for 82 looks exactly as befor
   ],
   "tasks": [
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -16047,6 +16467,11 @@ exports[`the placement read fails the request page for 84 looks exactly as befor
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -16370,6 +16795,11 @@ exports[`the placement read fails the request page for 85 looks exactly as befor
   ],
   "tasks": [
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -16885,6 +17315,11 @@ exports[`the placement read fails the request page for 88 looks exactly as befor
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -17148,6 +17583,11 @@ exports[`the placement read fails the request page for 89 looks exactly as befor
       "phase": "initial-assessment",
     },
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",
@@ -17418,6 +17858,11 @@ exports[`the placement read fails the request page for 91 looks exactly as befor
   ],
   "tasks": [
     {
+      "detail": {
+        "needed": 3,
+        "notInvited": 1,
+        "onTrack": 1,
+      },
       "key": "identify-reviewers",
       "owner": "lead-pd",
       "phase": "peer-review",

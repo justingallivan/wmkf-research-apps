@@ -147,6 +147,7 @@ function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null,
           </span>
         )}
         {line.kind === 'next' && <p className="mt-1 text-sm text-gray-900">Next: {line.text}</p>}
+        {line.kind === 'next' && line.note && <p className="text-sm text-gray-600">{line.note}</p>}
         {line.kind === 'wait' && <p className="mt-1 text-sm text-gray-600">{line.text}</p>}
         {line.kind === 'idle' && <p className="mt-1 text-sm text-gray-500">{line.text}</p>}
         {notes.map((note) => (

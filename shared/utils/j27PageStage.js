@@ -24,7 +24,8 @@ export function j27CountsInput(progress) {
   if (!progress || progress.status === 'loading') return null;
   if (progress.status !== 'ready' || !progress.data?.counts) return { status: 'unavailable' };
   const c = progress.data.counts;
-  return { status: 'present', candidates: n(c.candidates), invited: n(c.invited), accepted: n(c.accepted), received: n(c.received), completed: n(c.completed) };
+  const buckets = c.progress && typeof c.progress === 'object' ? { accepted: n(c.progress.accepted), pending: n(c.progress.pending) } : undefined;
+  return { status: 'present', candidates: n(c.candidates), invited: n(c.invited), accepted: n(c.accepted), received: n(c.received), completed: n(c.completed), ...(buckets ? { progress: buckets } : {}) };
 }
 
 const KEY_STATUSES = new Set(['present', 'absent', 'unavailable', 'stale', 'not-provisioned']);

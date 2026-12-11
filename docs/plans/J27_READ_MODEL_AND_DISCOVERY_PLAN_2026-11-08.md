@@ -93,7 +93,7 @@ A row's `basis` is `full` when every input a higher row consults, plus on a non-
 | record-scoring | `scoring === 'unset'`, or `scoring === 'scored'` while in Initial Assessment (added 2026-12-08: later meetings still place it; Workbench phase-list UI plan D.3); the lead PD's recommendation read succeeded and found none | lead PD / superuser | initial-assessment |
 | record-chairs-recommendation | `scoring === 'scored'`, `chairsRecommendation === 'unset'`, `chairsRecommendationEnabled` | lead PD / superuser | initial-assessment |
 | review-integrity | `integrity.latest.flagged && !reviewed` | lead PD | initial-assessment |
-| identify-reviewers | no terminal outcome, `completed < 3` | lead PD | peer-review; secondary, quiet link on the landing list |
+| identify-reviewers | no terminal outcome, and the reviewers on track (progress `accepted` + `pending`) plus candidates not yet invited fall short of 3 (D94, 2026-12-10; was `completed < 3`) | lead PD | peer-review; secondary, quiet link on the landing list |
 | send-invitations | `chairsOutcome === 'invited'`, `requestStatus === 'Phase II Pending'`, `candidates > invited` | lead PD | peer-review |
 | read-reports | `received > 0` and (`reviewSummary.absent` or `.stale === true`) | any staff | peer-review |
 | record-offramp | `chairsRecommendation ∈ {yes, inferred-yes}`, no terminal outcome; detail `received`, `pastOfframpDate` (null without a date) | lead PD | deliberations; secondary |

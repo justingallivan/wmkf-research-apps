@@ -2,6 +2,7 @@ import {
   deriveJ27Stage, deriveRecorded, deriveOutcome, isJ27ScopeCycle,
   J27_TASKS, J27_TASK_KEYS, J27_BLOCKERS, J27_RECORDING_TASK_KEYS, J27_PRESENTATION_OPERATIONS,
   J27_PHASES, J27_OUTCOMES, PHASE_I_CHAIRS, PHASE_II_OFFRAMPED,
+  reviewerShortfall,
 } from '../../lib/services/workbench/j27-read-model';
 import { SCORING_STATUS, CHAIRS_RECOMMENDATION_STATUS } from '../../shared/config/j27Scoring';
 
@@ -187,7 +188,7 @@ describe('C8.2 fixtures as read 2026-11-08', () => {
     const r = deriveJ27Stage(page({ requestStatus: null, triageStatus: 100000000 }, {
       reviewSummary: PRESENT, reviewers: { status: 'present', counts: counts({ candidates: 3, invited: 3, accepted: 3, received: 2 }) },
     }));
-    expect(keys(r)).toEqual({ phase: 'initial-assessment', basis: 'full', outcome: 'none', tasks: ['record-scoring', 'identify-reviewers'], primary: 'record-scoring', blockers: [...ALWAYS, 'presentation-end-unverified'] });
+    expect(keys(r)).toEqual({ phase: 'initial-assessment', basis: 'full', outcome: 'none', tasks: ['record-scoring'], primary: 'record-scoring', blockers: [...ALWAYS, 'presentation-end-unverified'] });
   });
   test('#1000369: Scored, one report, interpretation, visit assessment, roster, board draft, timing unverifiable', () => {
     const r = deriveJ27Stage(page({ requestStatus: P1, triageStatus: 100000000, phaseIStatus: SCORING_STATUS.yes }, {
@@ -196,7 +197,7 @@ describe('C8.2 fixtures as read 2026-11-08', () => {
       presentation: { status: 'present', exists: true, id: 'visit-1', ended: null, legacyException: false },
       roster: { status: 'present', stale: false }, boardDraft: { status: 'present', exists: true },
     }));
-    expect(keys(r)).toEqual({ phase: 'final-assessment', basis: 'full', outcome: 'none', tasks: ['record-chairs-recommendation', 'identify-reviewers'], primary: 'record-chairs-recommendation', blockers: [...ALWAYS, 'presentation-end-unverified'] });
+    expect(keys(r)).toEqual({ phase: 'final-assessment', basis: 'full', outcome: 'none', tasks: ['record-chairs-recommendation'], primary: 'record-chairs-recommendation', blockers: [...ALWAYS, 'presentation-end-unverified'] });
     expect(r.taskKeys).not.toContain('start-group-review');
   });
   test('#1000376: Recommended Invite, unready, flagged unreviewed screen, no reviewers', () => {
@@ -215,7 +216,7 @@ describe('C8.3 combinations', () => {
       rationale: PRESENT, reviewers: { status: 'present', counts: counts({ candidates: 3, invited: 3, accepted: 3, received: 1 }) },
       presentation: { status: 'present', exists: true, id: 'v', ended: false, legacyException: false },
     }));
-    expect(keys(r)).toEqual({ phase: 'deliberations', basis: 'full', outcome: 'none', tasks: ['identify-reviewers', 'read-reports', 'record-offramp'], primary: 'read-reports', blockers: [...ALWAYS, 'presentation-not-ended'] });
+    expect(keys(r)).toEqual({ phase: 'deliberations', basis: 'full', outcome: 'none', tasks: ['read-reports', 'record-offramp'], primary: 'read-reports', blockers: [...ALWAYS, 'presentation-not-ended'] });
   });
   test('Site Visit read fails on a row with a draft: degraded, roster and group review blocked', () => {
     const r = deriveJ27Stage(page(invited, {
@@ -463,7 +464,7 @@ describe('C8.6 invariants', () => {
   });
   test('identify-reviewers is secondary and never primary while another peer-review task qualifies', () => {
     const r = deriveJ27Stage(page({ requestStatus: P2, phaseIStatus: PHASE_I_CHAIRS.invited }, {
-      rationale: PRESENT, reviewers: { status: 'present', counts: counts({ candidates: 3, invited: 3, received: 1 }) },
+      rationale: PRESENT, reviewers: { status: 'present', counts: counts({ candidates: 2, invited: 2, received: 1 }) },
     }));
     expect(r.taskKeys).toEqual(['identify-reviewers', 'read-reports', 'record-offramp']);
     expect(r.primaryTask).toBe('read-reports');
@@ -502,5 +503,31 @@ describe('lead PD triage recommendation and the scoring task (D83 slice 1)', () 
   test('Not Scored never adds record-scoring; Scored adds it only while Initial Assessment still places it', () => {
     expect(deriveJ27Stage(tier1({ phaseIStatus: SCORING_STATUS.no }, { rationale: PRESENT })).taskKeys).not.toContain('record-scoring');
     expect(deriveJ27Stage(tier1({ phaseIStatus: SCORING_STATUS.yes }, { rationale: PRESENT })).taskKeys).toContain('record-scoring');
+  });
+});
+
+describe('finding reviewers is owed only for a real shortfall (owner, 2026-12-10, D94)', () => {
+  const progress = (accepted, pending) => ({ total: 0, accepted, pending, released: 0, declined: 0, uninvited: 0 });
+  test('waiting on replies with enough invitations out owes nothing', () => {
+    expect(reviewerShortfall(counts({ candidates: 3, invited: 3, progress: progress(0, 3) }))).toBeNull();
+  });
+  test('declines leave a gap: two still on track', () => {
+    expect(reviewerShortfall(counts({ candidates: 2, invited: 2, progress: progress(1, 1) })))
+      .toEqual({ needed: 3, onTrack: 2, notInvited: 0 });
+  });
+  test('candidates not yet invited count toward the three', () => {
+    expect(reviewerShortfall(counts({ candidates: 4, invited: 1, progress: progress(0, 1) }))).toBeNull();
+    expect(reviewerShortfall(counts({ candidates: 2, invited: 1, progress: progress(0, 1) })))
+      .toEqual({ needed: 3, onTrack: 1, notInvited: 1 });
+  });
+  test('no candidates at all', () => {
+    expect(reviewerShortfall(counts({}))).toEqual({ needed: 3, onTrack: 0, notInvited: 0 });
+  });
+  test('three completed reports owe nothing; counts that did not load owe nothing', () => {
+    expect(reviewerShortfall(counts({ candidates: 3, invited: 3, completed: 3, progress: progress(0, 0) }))).toBeNull();
+    expect(reviewerShortfall({ status: 'not-loaded' })).toBeNull();
+  });
+  test('without progress buckets every invited candidate counts as on track', () => {
+    expect(reviewerShortfall(counts({ candidates: 3, invited: 3 }))).toBeNull();
   });
 });

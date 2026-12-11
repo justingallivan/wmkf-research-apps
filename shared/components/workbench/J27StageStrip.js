@@ -91,7 +91,7 @@ export default function J27StageStrip({ stage, viewer = null, viewerIsLead = fal
           <span className="rounded-md bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-800">{J27_OUTCOME_LABEL[stage.outcome]}</span>
         )}
         {line.kind === 'next' ? (
-          <span>Next: {line.text}</span>
+          <span>Next: {line.text}{line.note && <span className="text-gray-600"> · {line.note}</span>}</span>
         ) : line.kind === 'none' ? null : (
           <span className="text-gray-600">{line.text}</span>
         )}

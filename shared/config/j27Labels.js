@@ -84,6 +84,13 @@ export const J27_REVIEWER_STAGE_LABEL = {
   done: 'Sufficient coverage',
 };
 
+/**
+ * The reviewer-stage chip while the row owes more reviewers (D94): a state, in the
+ * work tone, so a green "Awaiting replies" never sits beside "Next: Identify
+ * reviewers" (owner, 2026-12-10).
+ */
+export const J27_REVIEWER_SHORT_LABEL = 'Too few reviewers';
+
 /** A quiet status line for a request that is waiting; keyed by the blocker that causes the wait. */
 export const J27_WAIT_LABEL = {
   'chairs-outcome-pending': 'Awaiting the Chairs’ outcome',

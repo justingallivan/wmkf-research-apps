@@ -516,6 +516,7 @@ describe('J27 read model on the proposal list (plan C7)', () => {
       taskKeys: ['identify-reviewers'], blockerKeys: ['presentation-end-unverified'],
       recorded: { scoring: 'unset', chairsRecommendation: 'unset', chairsOutcome: 'pending', label: null, unmapped: false }, outcome: 'none',
       timing: 'not-scheduled', review: null, triageRecommendation: null,
+      reviewerShortfall: { needed: 3, onTrack: 0, notInvited: 0 },
       // Ask model PR 1 (not rendered yet; covered in j27-ask-model-parity.test.js).
       ask: expect.objectContaining({ standing: expect.objectContaining({ key: 'unscored' }) }),
     });
