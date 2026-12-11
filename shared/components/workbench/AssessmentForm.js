@@ -13,15 +13,42 @@ import TriageRecommendation from './TriageRecommendation';
 const endpoint = '/api/workbench/initial-assessment-rationale';
 const read = requestId => requestJson(`${endpoint}?mode=assessment&requestId=${encodeURIComponent(requestId)}`);
 
+const fields = ['rationale', 'reason', 'notes'];
+const snapshot = ['status', 'rationaleEditable', 'reasonEditable', ...fields];
+const validVersion = version => typeof version === 'string' && /^W\/"[0-9]+"$/.test(version);
+const uncertain = 'Couldn’t confirm the save. Reload to check.';
+const conflictMessage = 'The saved assessment changed. Your unsaved drafts remain here; reload the saved assessment before saving again.';
+
+async function postAssessment(body, record, current) {
+  const post = payload => requestJson(endpoint, { method: 'POST', body: payload });
+  try {
+    return await post(body);
+  } catch (error) {
+    if (!current() || error.status !== 409 || error.payload?.code !== 'version_changed') throw error;
+    const fresh = await read(body.requestId).catch(() => null);
+    if (!current() || !validVersion(fresh?.version) || fresh.version === record.version
+      || snapshot.some(key => fresh[key] !== record[key])) throw error;
+    return post({ ...body, version: fresh.version });
+  }
+}
+
+function validReadback(value) {
+  return validVersion(value?.version) && typeof value.status === 'string'
+    && typeof value.rationaleEditable === 'boolean' && typeof value.reasonEditable === 'boolean'
+    && typeof value.rationale === 'string' && typeof value.notes === 'string'
+    && (value.reason === null || Number.isInteger(value.reason)) && Array.isArray(value.options);
+}
+
 // Keyed by request and kept mounted across tabs. Choices only change local drafts.
 // The Staff rationale is the one-page Chairs rationale: the lead PD or a superuser
 // (canManage) edits it; others read it. claudeRationale is the intake draft.
-export default function AssessmentForm({ requestId, canManage, claudeRationale, phaseIStatus, onSaved }) {
+export default function AssessmentForm({ requestId, canManage, claudeRationale, phaseIStatus, onSaved, reportDraft, recommendationKey }) {
   const [record, setRecord] = useState(null);
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [conflictFields, setConflictFields] = useState(null);
   // Formatting the editor reports it can't store; blocks Save.
   const [rationaleProblem, setRationaleProblem] = useState(null);
   // Bumped on every load from the server; the editor reseeds and clears undo.
@@ -34,6 +61,7 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
     try {
       const result = await read(requestId);
       if (current !== generation.current) return;
+      setConflictFields(null);
       setRecord(result); setDraft(result); setRationaleProblem(null); setLoadCount(count => count + 1);
     } catch (failure) {
       if (current === generation.current) setError(failure.message);
@@ -55,7 +83,11 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
   const rationaleChanged = Boolean(record?.rationaleEditable && draft && draft.rationale !== record.rationale);
   const reasonChanged = Boolean(record?.reasonEditable && draft && (draft.reason !== record.reason
     || (draft.reason === OTHER_TRIAGE_REASON && draft.notes !== record.notes)));
-  const dirty = rationaleChanged || reasonChanged;
+  const lostWork = Boolean(record && draft && fields.some(key => draft[key] !== record[key]));
+  useEffect(() => {
+    reportDraft?.('assessment', lostWork);
+    return () => reportDraft?.('assessment', false);
+  }, [reportDraft, lostWork]);
   // The page's Phase I status changed (the Recommendation to Chairs saved on this
   // page): a clean form reloads; a dirty one keeps its drafts and must be reloaded
   // explicitly, as after a conflicting save.
@@ -63,7 +95,11 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
   useEffect(() => {
     if (seenStatus.current === phaseIStatus) return;
     seenStatus.current = phaseIStatus;
-    if (!dirty) {
+    generation.current += 1;
+    inFlight.current = false;
+    setBusy(false);
+    if (saved && !record?.version) return;
+    if (!lostWork && !conflictFields) {
       // Retire the old version first, so a failed reload offers Reload rather than an obsolete form.
       setRecord(previous => previous ? { ...previous, version: null } : previous);
       load();
@@ -71,54 +107,82 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
     }
     setRecord(previous => previous ? { ...previous, version: null } : previous);
     setSaved(false);
-    setError('This proposal’s status changed. Your unsaved drafts remain here; reload the saved assessment before saving again.');
-    // Only a status change triggers this; `dirty` is read as of that render.
+    setError(previous => previous || 'This proposal’s status changed. Your unsaved drafts remain here; reload the saved assessment before saving again.');
+    // Only a status change triggers this check.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phaseIStatus]);
   const valid = (!rationaleChanged || (draft.rationale.length <= 10000 && !rationaleProblem))
     && (!reasonChanged || (record.options.some(option => option.value === draft.reason && option.available)
       && (draft.reason !== OTHER_TRIAGE_REASON || (draft.notes.trim() && draft.notes.length <= record.maxLength))));
+  const canSubmit = validVersion(record?.version) && valid && (rationaleChanged || reasonChanged)
+    && (!rationaleChanged || canManage);
   async function save(event) {
     event.preventDefault();
-    if (inFlight.current || busy || !record?.version || !dirty || !valid) return;
+    if (inFlight.current || busy || !canSubmit) return;
     inFlight.current = true;
-    const current = generation.current;
+    const start = generation.current;
+    const current = () => start === generation.current;
+    const submitted = {
+      ...(rationaleChanged && { rationale: draft.rationale }),
+      ...(reasonChanged && { reason: draft.reason, ...(draft.reason === OTHER_TRIAGE_REASON && { notes: draft.notes }) }),
+    };
+    const body = { requestId, mode: 'assessment', version: record.version, ...submitted,
+      ...(rationaleChanged && { format: STAFF_HTML_FORMAT }) };
     setBusy(true); setError(''); setSaved(false);
     try {
-      await requestJson(endpoint, { method: 'POST', body: {
-        requestId, mode: 'assessment', version: record.version,
-        ...(rationaleChanged && { rationale: draft.rationale, format: STAFF_HTML_FORMAT }),
-        ...(reasonChanged && {
-          reason: draft.reason, ...(draft.reason === OTHER_TRIAGE_REASON && { notes: draft.notes }),
-        }),
-      } });
-      if (current !== generation.current) return;
-      setRecord(previous => ({ ...previous, version: null }));
-      const updated = await read(requestId);
-      if (current !== generation.current) return;
-      // Retain hidden drafts, but never pair them silently with a newer conflicting ETag.
-      const keys = ['rationale', 'reason', 'notes'];
-      const submitted = [...(rationaleChanged ? ['rationale'] : []),
-        ...(reasonChanged ? (draft.reason === OTHER_TRIAGE_REASON ? ['reason', 'notes'] : ['reason']) : [])];
-      const conflict = updated.status !== record.status || keys.some(key => {
-        return submitted.includes(key) ? updated[key] !== draft[key] : draft[key] !== record[key] && updated[key] !== record[key];
-      });
-      setRecord({ ...updated, version: conflict ? null : updated.version });
-      if (!conflict) setLoadCount(count => count + 1);
-      if (!conflict) setDraft(previous => ({ ...previous, ...Object.fromEntries(keys.filter(key => submitted.includes(key) || draft[key] === record[key]).map(key => [key, updated[key]])) }));
-      setSaved(!conflict);
-      if (conflict) setError('The saved assessment changed. Your unsaved drafts remain here; reload the saved assessment before saving again.');
-      await onSaved();
-    } catch (failure) {
-      if (current !== generation.current) return;
-      setError(failure.message);
-      setRecord(previous => previous ? { ...previous, version: null } : previous);
+      let receipt;
+      try {
+        receipt = await postAssessment(body, record, current);
+      } catch (failure) {
+        if (!current()) return;
+        setError(failure.status >= 400 ? failure.message : uncertain);
+        setRecord({ ...record, version: null });
+        return;
+      }
+      if (!current()) return;
+      if (receipt?.success !== true) {
+        setError(uncertain);
+        setRecord({ ...record, version: null });
+        return;
+      }
+      const updated = await read(requestId).catch(() => null);
+      if (!current()) return;
+      // Saving another reason abandons the local Other draft, never the stored notes.
+      const keepNotes = !reasonChanged && draft.notes !== record.notes;
+      if (!validReadback(updated)) {
+        setRecord({ ...record, ...submitted, version: null });
+        if (reasonChanged && !('notes' in submitted)) setDraft({ ...draft, notes: record.notes });
+        setSaved(true);
+      } else {
+        const conflict = updated.status !== record.status
+          || Object.keys(submitted).some(key => updated[key] !== submitted[key])
+          || (keepNotes && updated.notes !== record.notes);
+        setRecord({ ...updated, version: conflict ? null : updated.version });
+        if (conflict) {
+          // Keep only local edits. Unedited fields follow the latest read.
+          setDraft({ ...updated, ...submitted, ...(keepNotes && { notes: draft.notes }) });
+          setConflictFields(submitted);
+          setError(conflictMessage);
+        } else {
+          setDraft(keepNotes ? { ...updated, notes: draft.notes } : updated);
+          setLoadCount(count => count + 1);
+          setSaved(true);
+        }
+      }
+      // Page refresh has its own error surface and cannot change the write outcome.
+      try { await onSaved?.(); } catch { /* The page owns the refresh notice. */ }
     } finally {
-      if (current === generation.current) { setBusy(false); inFlight.current = false; }
+      if (current()) { setBusy(false); inFlight.current = false; }
     }
   }
+  const hiddenText = record && draft ? [
+    !record.rationaleEditable && (conflictFields?.rationale !== undefined || draft.rationale !== record.rationale) && draft.rationale,
+    !record.reasonEditable && conflictFields?.reason !== undefined && record.options.find(o => o.value === draft.reason)?.label,
+    (!record.reasonEditable || draft.reason !== OTHER_TRIAGE_REASON)
+      && (draft.notes !== record.notes || conflictFields?.notes !== undefined) && draft.notes,
+  ].filter(Boolean).join('\n') : '';
   return <section className="mb-4 rounded-xl border bg-white p-5" aria-label="Initial assessment">
-    <TriageRecommendation key={`recommendation:${requestId}`} requestId={requestId} onSaved={onSaved} />
+    <TriageRecommendation reportDraft={reportDraft} key={`recommendation:${requestId}:${recommendationKey}`} requestId={requestId} onSaved={onSaved} />
     <h2 className="text-base font-semibold">Scoring</h2>
     {record && draft && <form className="mt-3 space-y-4" onSubmit={save}>
       <p className="text-sm text-gray-700">{statusLine(record)}</p>
@@ -143,14 +207,20 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
           disabled={busy} onReasonChange={value => change('reason', value)} onOtherRationaleChange={value => change('notes', value)} />
         {draft.reason !== OTHER_TRIAGE_REASON && record.notes && <div className="text-sm"><h3 className="font-medium">Existing Invite/Decline Notes</h3><p className="whitespace-pre-wrap text-gray-700">{record.notes}</p></div>}
       </>}
-      {(record.rationaleEditable || record.reasonEditable) && <Button type="submit" size="sm" loading={busy} disabled={!record.version || !dirty || !valid}>Save assessment</Button>}
+      {(record.rationaleEditable || record.reasonEditable) && <Button type="submit" size="sm" loading={busy} disabled={!canSubmit}>Save assessment</Button>}
     </form>}
     {record && <AdvisorPicks key={requestId} requestId={requestId} />}
     {!record && busy && <p role="status">Loading assessment…</p>}
-    {saved && <p role="status" className="mt-2 text-sm">Assessment saved.</p>}
+    {saved && <p role="status" className="mt-2 text-sm">{record.version ? 'Assessment saved.' : 'Saved. Reload to keep editing.'}</p>}
+    {hiddenText && !record.version && <div className="mt-3 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
+      <label className="block font-medium text-amber-900">Your unsaved text
+        <textarea readOnly value={hiddenText} rows={4} className="mt-1 block w-full rounded-md border border-gray-300 bg-white p-2 font-normal text-gray-900" />
+      </label>
+      <Button type="button" size="sm" variant="secondary" onClick={() => navigator.clipboard?.writeText(hiddenText)}>Copy</Button>
+    </div>}
     {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
     {!busy && (!record || !record.version) && <div className="mt-2 space-y-2">
-      {draft && <p className="text-sm">Reloading replaces your drafts with the saved assessment.</p>}
+      {lostWork && <p className="text-sm">Reloading replaces your drafts with the saved assessment.</p>}
       <Button type="button" size="sm" onClick={load}>Reload saved assessment</Button>
     </div>}
   </section>;

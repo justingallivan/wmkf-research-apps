@@ -274,6 +274,7 @@ test.each(['assessment', 'rationale'])('rejects an unversioned rationale edit in
   const res = response();
   await handler({ method: 'POST', body: { ...body, mode, format: undefined } }, res);
   expect(res.status).toHaveBeenCalledWith(409);
+  if (mode === 'rationale') expect(res.json).toHaveBeenCalledWith({ error: expect.any(String) });
   expect(updateById).not.toHaveBeenCalled();
 });
 test.each(['assessment', 'rationale'])('round-trips formatted rationale through %s POST and GET', async mode => {
@@ -289,4 +290,19 @@ test.each(['assessment', 'rationale'])('round-trips formatted rationale through 
   const read = response();
   await handler({ method: 'GET', query: { requestId, mode } }, read);
   expect(read.json).toHaveBeenCalledWith(expect.objectContaining({ rationale, version: 'W/"124"' }));
+});
+
+test.each([
+  ['version', { version: 'W/"122"' }],
+  ['format', { format: undefined }],
+  ['status', {}],
+  ['412', {}],
+])('assessment %s conflict returns a specific code', async (kind, overrides) => {
+  if (kind === 'status') getById.mockResolvedValue({ ...row, wmkf_phaseistatus: null });
+  if (kind === '412') updateById.mockRejectedValue({ status: 412 });
+  const res = response();
+  await handler({ method: 'POST', body: { ...body, mode: 'assessment', ...overrides } }, res);
+  expect(res.status).toHaveBeenCalledWith(409);
+  const code = { version: 'version_changed', format: 'stale_format', status: 'status_changed', 412: 'version_changed' }[kind];
+  expect(res.json).toHaveBeenCalledWith({ error: expect.any(String), code });
 });
