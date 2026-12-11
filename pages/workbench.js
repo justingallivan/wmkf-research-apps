@@ -5,6 +5,7 @@
  * links land on exactly what the PD saw.
  */
 
+import { useSession } from 'next-auth/react';
 import RequireAppAccess from '../shared/components/RequireAppAccess';
 import { WorkbenchShell } from '../shared/components/workbench/WorkbenchShell';
 import { j27IntegrityTarget } from '../lib/utils/j27-integrity-readiness';
@@ -20,9 +21,10 @@ export async function getServerSideProps() {
 }
 
 export default function WorkbenchGuard(props) {
+  const { data: session } = useSession();
   return (
     <RequireAppAccess appKey="reviewers">
-      <WorkbenchShell {...props} />
+      <WorkbenchShell {...props} viewerProfileId={session?.user?.profileId ?? null} />
     </RequireAppAccess>
   );
 }

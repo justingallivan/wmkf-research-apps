@@ -47,7 +47,9 @@ import { computeCanManage } from '../../shared/components/reviewers/reviewer-mod
 import { requestEnvelope } from '../../shared/utils/api-request';
 import { classifyTarget } from '../../lib/dataverse/core/interlock';
 import { isGuid } from '../../lib/utils/guid';
-import { recordOpened } from '../../shared/utils/useOpenedRequests';
+import { openedSet, recordOpened } from '../../shared/utils/useOpenedRequests';
+import { nextInListSnapshot } from '../../shared/utils/listSnapshots';
+import { j27RequestHref } from '../../shared/components/workbench/J27RequestList';
 import { workbenchBackHref } from '../../shared/components/workbench/workbench-location';
 
 // Implemented tabs: Overview, Proposal, Initial Assessment, Reviewers, Reviews,
@@ -262,6 +264,20 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   const requestNumber = typeof router.query.n === 'string' ? router.query.n : null;
   // The list this request was opened from (critique 2026-12-10, keep my place).
   const backQuery = typeof router.query.back === 'string' ? router.query.back : '';
+  // Critique Stage 2: the order the list showed, saved by the list (shared/utils/listSnapshots.js).
+  // Next opens the row below this one, on the tab a list click would; read after
+  // mount, since storage is only in the browser.
+  const listId = typeof router.query.list === 'string' && isGuid(router.query.list) ? router.query.list.trim().toLowerCase() : '';
+  const viewerProfileId = session?.user?.profileId ?? null;
+  const [nextLink, setNextLink] = useState(null);
+  useEffect(() => {
+    const next = listId && routeIsRecordId ? nextInListSnapshot(listId, viewerProfileId, routeRequestId) : null;
+    setNextLink(next ? {
+      forKey: routeKey,
+      href: j27RequestHref({ requestId: next.requestId, j27: { phase: next.phase } }, openedSet(), backQuery, listId),
+    } : null);
+  }, [listId, viewerProfileId, routeRequestId, routeIsRecordId, routeKey, backQuery]);
+  const nextHref = nextLink && nextLink.forKey === routeKey ? nextLink.href : null;
   const loadCtx = useCallback(async (id) => {
     const loadGeneration = (ctxLoadGeneration.current += 1);
     const ownerGeneration = routeGeneration;
@@ -322,7 +338,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
         .map((name) => [name, router.query[name]]))
       : {};
     try { await router.push(
-      { pathname: `/workbench/${requestId}`, query: { ...reviewerQuery, ...(requestNumber ? { n: requestNumber } : {}), ...(backQuery ? { back: backQuery } : {}), tab: destination?.[0] || key, ...((destination?.[1] || nextSection) ? { section: destination?.[1] || nextSection } : {}) } },
+      { pathname: `/workbench/${requestId}`, query: { ...reviewerQuery, ...(requestNumber ? { n: requestNumber } : {}), ...(backQuery ? { back: backQuery } : {}), ...(listId ? { list: listId } : {}), tab: destination?.[0] || key, ...((destination?.[1] || nextSection) ? { section: destination?.[1] || nextSection } : {}) } },
       undefined,
       { shallow: true },
     ); } catch (navigationError) { if (!navigationError?.cancelled) throw navigationError; }
@@ -365,8 +381,11 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
 
   return (
     <Layout title={pageTitle}>
-      <div className="mb-4">
+      <div className="mb-4 flex items-center gap-4">
         <Link href={workbenchBackHref(backQuery)} className="text-sm text-gray-500 hover:text-gray-700">← Back to Workbench</Link>
+        {nextHref && (
+          <Link href={nextHref} className="text-sm text-gray-500 hover:text-gray-700">Next →</Link>
+        )}
       </div>
 
       <div className="mb-6">

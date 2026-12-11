@@ -8,6 +8,7 @@
  * filter in the URL; this component filters and renders. Chip, line, filters
  * and counts are decided in shared/utils/j27CycleRows.js.
  */
+import { useRef } from 'react';
 import TestRequestsToggle from './TestRequestsToggle';
 import Link from 'next/link';
 import { Card } from '../Layout';
@@ -20,6 +21,7 @@ import ReviewerStatusIndicator from './ReviewerStatusIndicator';
 import { isTestRequestRow } from '../../utils/useShowTestRequests';
 import { useGroupByDiscipline } from '../../utils/useGroupByDiscipline';
 import { useOpenedRequests } from '../../utils/useOpenedRequests';
+import { newListSnapshotId, saveListSnapshot } from '../../utils/listSnapshots';
 import {
   J27_ASK_BLOCKED_LIST_NOTE, J27_ASK_FILTER_LABEL, J27_DEGRADED_LIST_NOTE, J27_PHASE_LABEL, J27_STANDING_LABEL,
   J27_NEEDS_STEP_UNAVAILABLE,
@@ -42,7 +44,7 @@ const PHASES_WITH_A_PAGE_TAB = new Set(['initial-assessment', 'peer-review', 'de
  * (`opened` is the set from useOpenedRequests), otherwise on its current phase.
  * With no usable set (`null`), the phase, as before (first-visit plan 2.3).
  */
-export function j27RequestHref(row, opened = null, back = '') {
+export function j27RequestHref(row, opened = null, back = '', list = '') {
   const params = new URLSearchParams();
   const unseen = opened instanceof Set && !opened.has(String(row.requestId || '').trim().toLowerCase());
   // Explicit Overview, so the page keeps its loading card and Retry (plan 2.3).
@@ -51,6 +53,8 @@ export function j27RequestHref(row, opened = null, back = '') {
   if (row.requestNumber) params.set('n', row.requestNumber);
   // The list's own query, so the request page's Back returns here (workbenchBackHref).
   if (back) params.set('back', back);
+  // The order this list showed, so the request page can offer Next (critique Stage 2).
+  if (list) params.set('list', list);
   const query = params.toString();
   return `/workbench/${row.requestId}${query ? `?${query}` : ''}`;
 }
@@ -101,7 +105,7 @@ function AskColumn({ view }) {
   );
 }
 
-function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null, back = '' }) {
+function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null, back = '', list = '' }) {
   const chip = view ? null : rowChip(row);
   const line = view ? { kind: 'none' } : rowLine(row);
   const notes = rowNotes(row, { suppressDegraded });
@@ -122,7 +126,8 @@ function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null,
           {/* Stretched link: the whole row opens the request, and it is a real
               link (new tab, copy address). */}
           <Link
-            href={j27RequestHref(row, opened, back)}
+            href={j27RequestHref(row, opened, back, list)}
+            data-request-row=""
             className="shrink-0 font-semibold tabular-nums text-gray-900 after:absolute after:inset-0 after:content-[''] focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-gray-500"
           >
             #{row.requestNumber}
@@ -247,7 +252,9 @@ export default function J27RequestList({
   showTestRequests = false,
   onShowTestRequestsChange = () => {},
   backQuery = '',
+  viewerProfileId = null,
 }) {
+  const snapshotIds = useRef(new Map());
   const viewer = rowsState.viewer ?? null;
   const allRequests = tab === 'requests';
   const [searchInput, setSearchInput] = useUrlMirroredInput(search, onSearchChange);
@@ -317,6 +324,27 @@ export default function J27RequestList({
       </button>
     )
   );
+  // Critique Stage 2: the rows in the order drawn (grouped or not), saved when a
+  // row is about to be opened so the request page can offer Next. One id per
+  // displayed order in this mount; shared/utils/listSnapshots.js.
+  const shownRows = grouping?.available
+    ? grouping.sections.flatMap((s) => s.groups.flatMap((g) => g.rows))
+    : visible;
+  const snapshotRows = shownRows.map((row) => ({ requestId: row.requestId, phase: row.j27?.phase ?? null }));
+  const orderKey = viewerProfileId !== null && viewerProfileId !== undefined && viewerProfileId !== '' && snapshotRows.length > 1
+    ? JSON.stringify([String(viewerProfileId), snapshotRows.map((r) => [r.requestId, r.phase])])
+    : '';
+  let listId = null;
+  if (orderKey && typeof window !== 'undefined') {
+    listId = snapshotIds.current.get(orderKey) || newListSnapshotId();
+    // Each search keystroke is a new order; forget old ones rather than grow without bound.
+    if (snapshotIds.current.size > 20) snapshotIds.current.clear();
+    if (listId) snapshotIds.current.set(orderKey, listId);
+  }
+  const saveSnapshot = (event) => {
+    if (listId && event.target?.closest?.('a[data-request-row]')) saveListSnapshot(listId, viewerProfileId, snapshotRows);
+  };
+
   const countLine = (
     <p className={`${allRequests ? 'mb-4' : `flex ${TOOLBAR_CONTROL_HEIGHT_CLASS} items-center`} text-sm text-gray-600`} aria-live="polite">
       <span>
@@ -340,13 +368,20 @@ export default function J27RequestList({
           view={askViews.get(row.requestId) ? j27AskRowView(row, viewer, { siteBlockSaidOnce }) : null}
           opened={opened}
           back={rowBack}
+          list={listId || ''}
         />
       ))}
     </ul>
   );
 
   return (
-    <section aria-label={allRequests ? 'All requests' : J27_PHASE_LABEL[tab]}>
+    <section
+      aria-label={allRequests ? 'All requests' : J27_PHASE_LABEL[tab]}
+      onPointerDownCapture={saveSnapshot}
+      onKeyDownCapture={saveSnapshot}
+      onContextMenuCapture={saveSnapshot}
+      onClickCapture={saveSnapshot}
+    >
       <div className="mb-2 flex flex-wrap items-end gap-4">
         {leading}
         <ScopeSegment scope={scope} onChange={onScopeChange} myCount={scopeMyCount} allCount={scopeAllCount} showLabel={allRequests} />

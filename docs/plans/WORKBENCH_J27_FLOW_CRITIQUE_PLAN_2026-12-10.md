@@ -3,10 +3,10 @@ title: Workbench J27 flow — fixes from the 2026-12-10 design critique
 domain: workbench
 kind: plan
 status: draft
-summary: "Plan for every finding of the 2026-12-10 Impeccable critique of the J27 Workbench flow from All requests through Initial Assessment (25/40). Stage 1, Back returns to the list a request was opened from and the tab is titled by request number, is built and merged (PR #739). Then a Next link to the next row of the list you came from, the Initial Assessment decision panel (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes warning, no PD Notes save order), the filter chips and row height, polish, wording and status-once, and minor layout notes. A second critique of the request page's first screen added a focal next-step strip and a title-first header to Stage 6 (built and merged, PR #741). Owner answers 2026-12-10: all findings in scope; Next follows the list; build now; the filter chips, the Overview status card, PD Notes placement and row height may change; per-part Saves that appear on change. Revision 2 after a Codex adversarial review (review record)."
+summary: "Plan for every finding of the 2026-12-10 Impeccable critique of the J27 Workbench flow from All requests through Initial Assessment (25/40). Stage 1, Back returns to the list a request was opened from and the tab is titled by request number, is built and merged (PR #739). Stage 2, a Next link to the next row of the list you came from, is built and merged (PR #742, owner-checked on Production 2026-12-11; saved when a row is about to be opened; ids and phase keys only; owner 2026-12-11: Next lands on the tab a list click would). Then the Initial Assessment decision panel (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes warning, no PD Notes save order), the filter chips and row height, polish, wording and status-once, and minor layout notes. A second critique of the request page's first screen added a focal next-step strip and a title-first header to Stage 6 (built and merged, PR #741). Owner answers 2026-12-10: all findings in scope; Next follows the list; build now; the filter chips, the Overview status card, PD Notes placement and row height may change; per-part Saves that appear on change. Revision 2 after a Codex adversarial review (review record)."
 canonical: false
 cataloged: 2026-12-10
-last_verified: 2026-12-10
+last_verified: 2026-12-11
 owner: product-engineering
 related:
   - docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md
@@ -18,7 +18,7 @@ related:
 
 # Workbench J27 flow — fixes from the 2026-12-10 design critique
 
-Status: revision 2 after a Codex adversarial review (section "Review record"). Stage 1 is built and merged (PR #739, 2026-12-10). Stage 6 gained the request page's first screen after a second critique (2026-12-10); its strip and header are built and merged (PR #741, 2026-12-10). Nothing else is built.
+Status: revision 2 after a Codex adversarial review (section "Review record"). Stage 1 is built and merged (PR #739, 2026-12-10). Stage 6 gained the request page's first screen after a second critique (2026-12-10); its strip and header are built and merged (PR #741, 2026-12-10). Stage 2 is built and merged (PR #742, 2026-12-11) and the owner checked it on Production. Nothing else is built.
 
 ## Owner summary
 
@@ -29,7 +29,7 @@ everything, starting with keeping your place, and to build now.
 | Stage | What changes for a PD | Size |
 |---|---|---|
 | 1 | Back returns to the same list (cycle, tab, filter, search); the browser tab shows the request number | Merged, PR #739 |
-| 2 | "Next →" on the request page opens the next row of the list you came from | Small |
+| 2 | "Next →" on the request page opens the next row of the list you came from | Merged, PR #742 |
 | 3 | Initial Assessment: your decision sits beside the evidence, a Save that appears only under what you changed, a warning before leaving with unsaved work, and no "save in this order" rule for PD Notes | Largest |
 | 4 | Fewer filter chips, search on the phase tabs, shorter rows | Medium |
 | 5 | Visual consistency: section switch, headings, keyboard focus, no browser pop-up for Run screen | Small |
@@ -37,7 +37,9 @@ everything, starting with keeping your place, and to build now.
 | 7 | Minor: line length, PDF button label, loading placeholder | Small |
 
 Each stage is its own branch and PR (Tier 1: Preview, then your go). Stage 3 changes how
-saving behaves on screen, so it gets a contract review before it is built.
+saving behaves on screen, so it gets a contract review before it is built. Owner, 2026-12-11:
+Stages 2 and 3 are checked on Production instead of Preview; Stage 3 is four PRs, two of them
+Tier 2 (its build plan, "Release").
 
 Owner answers, 2026-12-10: no "Previous" link; advisor ticks keep saving on tick; after the
 Codex review, a Save that appears only after a change (one per part) instead of one Save
@@ -54,19 +56,24 @@ for everything (mockup reviewed in session).
   direct links, and links from the stage strip or meeting screens.
 - The browser tab reads "#1003534 · Request Workbench".
 
-## Stage 2 — Next →
+## Stage 2 — Next → (built, PR #742)
 
 Owner, 2026-12-10: Next opens the next row of the list you came from.
 
-- When the list renders, it saves a snapshot of the rows exactly as shown (after filter,
-  search, scope, closed and test toggles, and discipline grouping) under a new random id,
-  and each row link carries that id. Two tabs, or the same list rendered twice, get
-  different snapshots, so one never overwrites the order another is following. No extra
-  server read.
-- A snapshot holds only record ids in order, the signed-in staff member's id and a
-  timestamp: no search text, names or request numbers, as with the opened-requests store
-  (`shared/utils/useOpenedRequests.js` header). At most five snapshots, dropped after a
-  day; a snapshot for another signed-in person is ignored.
+- Each order a list draws (after filter, search, scope, closed and test toggles, and
+  discipline grouping) gets a random id in that list, and each row link carries it as
+  `list`. The list saves the snapshot under that id only when a row is about to be opened
+  (pointer down, key down, context menu or click on a row link), not on every render, so typing
+  a search cannot push out a snapshot another tab is following (built 2026-12-11; the
+  earlier "saves when the list renders" wording would have let a few keystrokes evict
+  it). Two tabs, or the same list mounted twice, get different ids. One storage key per
+  snapshot, so tabs never rewrite each other's. No extra server read.
+- A snapshot holds record ids in order, each row's phase key, the signed-in profile id
+  and a timestamp: no search text, names or request numbers. The phase key lets Next land
+  on the tab a list click would: an unseen request on its Overview, a seen one on its
+  phase (owner, 2026-12-11). Contract: `shared/utils/listSnapshots.js` header. At most
+  five snapshots, dropped after a day; a snapshot for another signed-in person is
+  ignored.
 - The request page header shows "Next →" beside Back when this request is in its snapshot
   and is not last. Next opens the row that was below it in the order you saw, even if this
   request or that one has since left the filter. It does not re-check the filter; the row
@@ -74,9 +81,19 @@ Owner, 2026-12-10: Next opens the next row of the list you came from.
   address, so Back and Next keep working down the list.
 - No link when: there is no snapshot id, storage is unusable, the snapshot is gone, or the
   request is last.
+- Only the J27 list rows (All requests and the phase tabs) carry a snapshot id. Requests
+  opened from the Peer Review follow-up panel, Find or anywhere else show Back but no Next.
 - No "Previous" link; Back covers it (owner, 2026-12-10).
 
 ## Stage 3 — Initial Assessment decision panel
+
+Build plan: `docs/plans/WORKBENCH_STAGE3_DECISION_PANEL_BUILD_PLAN_2026-12-11.md` (revision 4 after two
+Codex reviews, 2026-12-11; four PRs; source line references below re-derived after PRs #741 and #742).
+The build plan adds what this design missed: a failed refresh after a save unmounts the editors today,
+the strip has no target for three Initial Assessment asks, PD Notes must stay request-scoped, and the
+distribution guard mounts only in the legacy layout. Owner, 2026-12-11: a save date on every part (a
+new save-date PR with a Postgres ledger) and checks on Production instead of Preview for this stage;
+PRs 1 and 3 are Tier 2 and keep Tier 2's other steps (build plan, "Release").
 
 Today the Assessment section stacks: the proposal link, Intake findings, the Field primer,
 then the Lead PD recommendation (third card, about 900px down), Scoring and Staff
@@ -110,14 +127,15 @@ the critique's measurement at 1397px wide.]
   request with the version the form loaded (same route, mode `assessment`,
   `AssessmentForm.js:88-93`). [VERIFIED] Keeping them apart avoids the partial-save and
   replay problems of one combined Save (Codex review, finding 1).
-- Advisor ticks keep saving on tick, because ticking emails the CSO (owner, 2026-12-10).
+- Advisor ticks keep saving on tick (owner, 2026-12-10). Ticking contacts no one; it puts the
+  advisor on the CSO's list in Share Proposals (`AdvisorPicks.js:66`; reason corrected 2026-12-11).
 
 **No save order for PD Notes.** A PD Notes save changes the request's version, so today a
 later rationale save is refused and the page says "save any assessment edits before saving
 PD Notes" [VERIFIED via `PdNotesEditor.js:87`; `J27_PD_NOTES_PLAN_2026-12-09.md`, "Interaction
 with the other editors"]. The server refuses a stale version with HTTP 409 (`lib/services/workbench/assessment-service.js:86-90`,
 and a Dataverse 412 is translated to 409 at lines 112-115), but a stale-format check also
-uses 409 (`lib/utils/validate-staff-html.js:4-7`), and the route returns only a message.
+uses 409 (`lib/services/workbench/validate-staff-html.js:5-6`), and the route returns only a message.
 [VERIFIED via the Codex review; re-read at build.]
 
 Instead:
@@ -136,17 +154,17 @@ page of the app, closing the browser tab) with any unsaved part asks first. Toda
 narratives card and the distribution panel warn [VERIFIED: among workbench components and
 the request page, `beforeunload` appears only in `RequestNarrativesCard.js:105` and
 `useDistributionUnsavedChanges.js:39`]. The narratives card's guard owns
-`router.beforePopState` and resets it on unmount (`RequestNarrativesCard.js:97-115`), so
+`router.beforePopState` and resets it on unmount (`RequestNarrativesCard.js:80-116`), so
 copying it into each editor would let one editor switch off another's. Instead the request
 page owns one guard and each editor reports whether it has unsaved changes, including
-editors that are hidden but kept mounted (`[requestId].js:571-586`). Leaving the request
+editors that are hidden but kept mounted (`[requestId].js:603-630`). Leaving the request
 warns. Switching tabs within the same request depends on whether the editor survives it:
 
 - Editors kept mounted while hidden (the assessment form, the recommendation, PD Notes)
   keep their drafts, so a tab switch does not warn.
 - Editors that unmount on a tab switch lose their drafts. The Overview narratives card
   keeps its draft in component state (`RequestNarrativesCard.js:47-52`) and unmounts when
-  Overview is left (`[requestId].js:445-446`, `OverviewTab.js:205`), so a tab switch with an
+  Overview is left (`[requestId].js:469-472`, `OverviewTab.js:205`), so a tab switch with an
   unsaved narrative still warns, as it does today.
 
 The narratives card moves onto the same guard with that rule. Acceptance case (Codex
@@ -154,11 +172,11 @@ re-review): edit a narrative, try to switch to Assessment, and get the warning; 
 stay, and the exact text is still there.
 
 **PD Notes placement.** Owner, 2026-12-10: PD Notes may move. Today it shows on the Overview
-and Initial Assessment phases (`[requestId].js:237`, `showPdNotes`). PD Notes appears once, in the
+and Initial Assessment phases (`[requestId].js:236-241`, `showPdNotes`). PD Notes appears once, in the
 decision panel, on the Initial Assessment section only. Overview shows a one-line excerpt
 (or "No notes yet") that opens the Assessment section and focuses the editor. PD Notes
 stays independent of the assessment form: any Workbench staff member can edit it (D92), and
-it shows even when the rationale editor is off (`[requestId].js:162` gates only the form).
+it shows even when the rationale editor is off (`[requestId].js:165, 603` gates only the form).
 The triage meeting cards are unchanged (D92).
 
 **Contract review before building:**
