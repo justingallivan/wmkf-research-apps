@@ -85,6 +85,9 @@ Owner, 2026-12-10: Next opens the next row of the list you came from.
 
 ## Stage 3 — Initial Assessment decision panel
 
+Build plan: `docs/plans/WORKBENCH_STAGE3_DECISION_PANEL_BUILD_PLAN_2026-12-11.md` (draft, 2026-12-11;
+three PRs; source line references below re-derived after PRs #741 and #742).
+
 Today the Assessment section stacks: the proposal link, Intake findings, the Field primer,
 then the Lead PD recommendation (third card, about 900px down), Scoring and Staff
 rationale, 11 advisor checkboxes, Consultant and Board feedback, PD Notes, and the Chairs
@@ -124,7 +127,7 @@ later rationale save is refused and the page says "save any assessment edits bef
 PD Notes" [VERIFIED via `PdNotesEditor.js:87`; `J27_PD_NOTES_PLAN_2026-12-09.md`, "Interaction
 with the other editors"]. The server refuses a stale version with HTTP 409 (`lib/services/workbench/assessment-service.js:86-90`,
 and a Dataverse 412 is translated to 409 at lines 112-115), but a stale-format check also
-uses 409 (`lib/utils/validate-staff-html.js:4-7`), and the route returns only a message.
+uses 409 (`lib/services/workbench/validate-staff-html.js:5-6`), and the route returns only a message.
 [VERIFIED via the Codex review; re-read at build.]
 
 Instead:
@@ -143,17 +146,17 @@ page of the app, closing the browser tab) with any unsaved part asks first. Toda
 narratives card and the distribution panel warn [VERIFIED: among workbench components and
 the request page, `beforeunload` appears only in `RequestNarrativesCard.js:105` and
 `useDistributionUnsavedChanges.js:39`]. The narratives card's guard owns
-`router.beforePopState` and resets it on unmount (`RequestNarrativesCard.js:97-115`), so
+`router.beforePopState` and resets it on unmount (`RequestNarrativesCard.js:80-116`), so
 copying it into each editor would let one editor switch off another's. Instead the request
 page owns one guard and each editor reports whether it has unsaved changes, including
-editors that are hidden but kept mounted (`[requestId].js:571-586`). Leaving the request
+editors that are hidden but kept mounted (`[requestId].js:603-630`). Leaving the request
 warns. Switching tabs within the same request depends on whether the editor survives it:
 
 - Editors kept mounted while hidden (the assessment form, the recommendation, PD Notes)
   keep their drafts, so a tab switch does not warn.
 - Editors that unmount on a tab switch lose their drafts. The Overview narratives card
   keeps its draft in component state (`RequestNarrativesCard.js:47-52`) and unmounts when
-  Overview is left (`[requestId].js:445-446`, `OverviewTab.js:205`), so a tab switch with an
+  Overview is left (`[requestId].js:469-472`, `OverviewTab.js:205`), so a tab switch with an
   unsaved narrative still warns, as it does today.
 
 The narratives card moves onto the same guard with that rule. Acceptance case (Codex
@@ -161,11 +164,11 @@ re-review): edit a narrative, try to switch to Assessment, and get the warning; 
 stay, and the exact text is still there.
 
 **PD Notes placement.** Owner, 2026-12-10: PD Notes may move. Today it shows on the Overview
-and Initial Assessment phases (`[requestId].js:237`, `showPdNotes`). PD Notes appears once, in the
+and Initial Assessment phases (`[requestId].js:236-241`, `showPdNotes`). PD Notes appears once, in the
 decision panel, on the Initial Assessment section only. Overview shows a one-line excerpt
 (or "No notes yet") that opens the Assessment section and focuses the editor. PD Notes
 stays independent of the assessment form: any Workbench staff member can edit it (D92), and
-it shows even when the rationale editor is off (`[requestId].js:162` gates only the form).
+it shows even when the rationale editor is off (`[requestId].js:165, 603` gates only the form).
 The triage meeting cards are unchanged (D92).
 
 **Contract review before building:**
