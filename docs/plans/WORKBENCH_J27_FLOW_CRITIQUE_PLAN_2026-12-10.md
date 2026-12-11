@@ -61,7 +61,7 @@ Owner, 2026-12-10: Next opens the next row of the list you came from.
 - Each order a list draws (after filter, search, scope, closed and test toggles, and
   discipline grouping) gets a random id in that list, and each row link carries it as
   `list`. The list saves the snapshot under that id only when a row is about to be opened
-  (pointer down, key down or context menu on a row link), not on every render, so typing
+  (pointer down, key down, context menu or click on a row link), not on every render, so typing
   a search cannot push out a snapshot another tab is following (built 2026-12-11; the
   earlier "saves when the list renders" wording would have let a few keystrokes evict
   it). Two tabs, or the same list mounted twice, get different ids. One storage key per

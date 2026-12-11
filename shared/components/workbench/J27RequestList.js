@@ -380,6 +380,7 @@ export default function J27RequestList({
       onPointerDownCapture={saveSnapshot}
       onKeyDownCapture={saveSnapshot}
       onContextMenuCapture={saveSnapshot}
+      onClickCapture={saveSnapshot}
     >
       <div className="mb-2 flex flex-wrap items-end gap-4">
         {leading}

@@ -107,6 +107,12 @@ describe('the list', () => {
     expect(nextInListSnapshot(id, 7, guid(1))).toEqual({ requestId: guid(2), phase: 'initial-assessment' });
   });
 
+  test('a click alone (screen reader, voice control) saves too', () => {
+    renderList([listRow(1, 'Alpha'), listRow(2, 'Beta')]);
+    fireEvent.click(screen.getByText('Alpha').closest('li').querySelector('a'));
+    expect(snapshotKeys()).toHaveLength(1);
+  });
+
   test('a context menu (open in new tab, copy address) saves too', () => {
     renderList([listRow(1, 'Alpha'), listRow(2, 'Beta')]);
     fireEvent.contextMenu(screen.getByText('Beta').closest('li').querySelector('a'));
@@ -141,7 +147,10 @@ describe('the list', () => {
   });
 
   test('no signed-in profile, or one row: no list id', () => {
-    renderList([listRow(1, 'Alpha'), listRow(2, 'Beta')], { viewerProfileId: null });
+    const { unmount } = renderList([listRow(1, 'Alpha'), listRow(2, 'Beta')], { viewerProfileId: null });
+    expect(hrefOf('Alpha').searchParams.get('list')).toBeNull();
+    unmount();
+    renderList([listRow(1, 'Alpha')]);
     expect(hrefOf('Alpha').searchParams.get('list')).toBeNull();
   });
 });

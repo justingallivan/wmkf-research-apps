@@ -12,7 +12,7 @@
  * would (owner, 2026-12-11).
  *
  * A list saves its snapshot only when a row is about to be opened (pointer down,
- * key down, context menu), not on every render, so typing in the search box cannot
+ * key down, context menu, click), not on every render, so typing in the search box cannot
  * push out a snapshot another tab is following. One key per snapshot avoids a shared
  * read-modify-write between tabs. At most LIST_SNAPSHOT_CAP are kept, none older
  * than a day; a snapshot saved by another profile is ignored. Storage that cannot be
