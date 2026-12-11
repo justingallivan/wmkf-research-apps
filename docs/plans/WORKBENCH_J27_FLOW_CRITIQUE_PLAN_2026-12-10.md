@@ -3,7 +3,7 @@ title: Workbench J27 flow — fixes from the 2026-12-10 design critique
 domain: workbench
 kind: plan
 status: draft
-summary: "Plan for every finding of the 2026-12-10 Impeccable critique of the J27 Workbench flow from All requests through Initial Assessment (25/40). Stage 1, Back returns to the list a request was opened from and the tab is titled by request number, is built (PR #739). Then a Next link to the next row of the list you came from, the Initial Assessment decision panel (decision beside the evidence, one Save, unsaved-changes warning, no PD Notes save order), the filter chips and row height, polish, wording and status-once, and minor layout notes. Owner answers 2026-12-10: all findings in scope; Next follows the list; build now; the filter chips, the Overview status card, PD Notes placement and row height may change. Draft for owner review."
+summary: "Plan for every finding of the 2026-12-10 Impeccable critique of the J27 Workbench flow from All requests through Initial Assessment (25/40). Stage 1, Back returns to the list a request was opened from and the tab is titled by request number, is built (PR #739). Then a Next link to the next row of the list you came from, the Initial Assessment decision panel (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes warning, no PD Notes save order), the filter chips and row height, polish, wording and status-once, and minor layout notes. Owner answers 2026-12-10: all findings in scope; Next follows the list; build now; the filter chips, the Overview status card, PD Notes placement and row height may change; per-part Saves that appear on change. Revision 2 after a Codex adversarial review (review record)."
 canonical: false
 cataloged: 2026-12-10
 last_verified: 2026-12-10
@@ -18,7 +18,7 @@ related:
 
 # Workbench J27 flow — fixes from the 2026-12-10 design critique
 
-Status: draft for owner review. Stage 1 is built (PR #739, not merged). Nothing else is built.
+Status: revision 2 after a Codex adversarial review (section "Review record"). Stage 1 is built (PR #739, not merged). Nothing else is built.
 
 ## Owner summary
 
@@ -30,39 +30,50 @@ everything, starting with keeping your place, and to build now.
 |---|---|---|
 | 1 | Back returns to the same list (cycle, tab, filter, search); the browser tab shows the request number | Built, PR #739 |
 | 2 | "Next →" on the request page opens the next row of the list you came from | Small |
-| 3 | Initial Assessment: your decision sits beside the evidence, one Save, a warning before leaving with unsaved work, and no "save in this order" rule for PD Notes | Largest |
+| 3 | Initial Assessment: your decision sits beside the evidence, a Save that appears only under what you changed, a warning before leaving with unsaved work, and no "save in this order" rule for PD Notes | Largest |
 | 4 | Fewer filter chips, search on the phase tabs, shorter rows | Medium |
 | 5 | Visual consistency: section switch, headings, keyboard focus, no browser pop-up for Run screen | Small |
 | 6 | Wording: status shown once, bands and Dynamics terms explained, plainer errors | Small |
-| 7 | Minor: line length, PDF button label, loading placeholder, count explanation | Small |
+| 7 | Minor: line length, PDF button label, loading placeholder | Small |
 
 Each stage is its own branch and PR (Tier 1: Preview, then your go). Stage 3 changes how
-saving works, so it gets a contract review before it is built.
+saving behaves on screen, so it gets a contract review before it is built.
 
-Owner answers, 2026-12-10: no "Previous" link; advisor ticks keep saving on tick. Plan
-approved pending a Codex review.
+Owner answers, 2026-12-10: no "Previous" link; advisor ticks keep saving on tick; after the
+Codex review, a Save that appears only after a change (one per part) instead of one Save
+for everything (mockup reviewed in session).
 
 ## Stage 1 — keep my place (built, PR #739)
 
-- List rows carry the list's own address. The request page keeps it across tab switches,
-  and Back rebuilds it through the Workbench's own address reader, so only known list
-  settings survive and Back never leaves the Workbench.
+- J27 list rows (All requests and the phase tabs), the Peer Review follow-up panel's request
+  links and Find (the exact-number jump and its results) carry the list's own address,
+  with the search that is on screen. The request page keeps it across tab switches, and Back
+  rebuilds it through the Workbench's own address reader, so only known list settings
+  survive and Back never leaves the Workbench.
+- Not covered, and still returning to the Workbench home: the December 2026 Request list,
+  direct links, and links from the stage strip or meeting screens.
 - The browser tab reads "#1003534 · Request Workbench".
 
 ## Stage 2 — Next →
 
 Owner, 2026-12-10: Next opens the next row of the list you came from.
 
-- When the list renders, it records the order of the rows on screen (after filter, search,
-  scope and closed toggle), keyed by the list's address, in browser storage. No extra
+- When the list renders, it saves a snapshot of the rows exactly as shown (after filter,
+  search, scope, closed and test toggles, and discipline grouping) under a new random id,
+  and each row link carries that id. Two tabs, or the same list rendered twice, get
+  different snapshots, so one never overwrites the order another is following. No extra
   server read.
-- The request page header shows "Next: #1003541 →" beside Back when this request is in that
-  stored order and is not last. The link keeps the same list address, so Back and Next keep
-  working down the list.
-- A request you just finished may drop out of the filter (for example, out of "Needs a
-  step"). Next still uses the order you saw, so it opens the row that was below it.
-- No link when: the request was not opened from a list, storage is unusable, the stored
-  order is more than a day old, or the request is last.
+- A snapshot holds only record ids in order, the signed-in staff member's id and a
+  timestamp: no search text, names or request numbers, as with the opened-requests store
+  (`shared/utils/useOpenedRequests.js` header). At most five snapshots, dropped after a
+  day; a snapshot for another signed-in person is ignored.
+- The request page header shows "Next →" beside Back when this request is in its snapshot
+  and is not last. Next opens the row that was below it in the order you saw, even if this
+  request or that one has since left the filter. It does not re-check the filter; the row
+  you land on shows its own current state. The link carries the same snapshot id and list
+  address, so Back and Next keep working down the list.
+- No link when: there is no snapshot id, storage is unusable, the snapshot is gone, or the
+  request is last.
 - No "Previous" link; Back covers it (owner, 2026-12-10).
 
 ## Stage 3 — Initial Assessment decision panel
@@ -81,48 +92,73 @@ the critique's measurement at 1397px wide.]
 - Left (evidence, scrolls): proposal link, Intake findings, Field primer, Consultant and
   Board feedback.
 - Right (sticky "Your decision" panel): the recommendation radios and reason, Staff
-  rationale, one Save, then PD Notes. Advisor picks sit below it.
+  rationale, then PD Notes. Advisor picks sit below it. The Chairs recommendation card,
+  where it applies, stays in the left column.
 - Narrow screens stack the panel first, then the evidence.
 - The strip's "To do: …" becomes a link that scrolls to and focuses the control it names.
 
-**One Save.** The recommendation and the Staff rationale (with the decline reason) save
-together.
+**Save appears only after a change** (owner, 2026-12-10, replacing one Save for all).
 
-- They are two different writes today: the recommendation is Postgres working state
-  (`pages/api/workbench/initial-assessment-rationale.js:41-49`, mode `recommendation`); the
-  rationale and decline reason go to the Dataverse request (same route, mode `assessment`, with
-  the version the form loaded, `AssessmentForm.js:88-93`). [VERIFIED]
-- The single Save runs them in order and reports each: "Recommendation saved. Rationale
-  saved." If one fails, it says which, and keeps that draft.
+- Each part (recommendation, Staff rationale with the decline reason, PD Notes) shows
+  "Saved Dec 9" under it when nothing has changed. Changing it replaces that line with
+  "Save … · Discard · Unsaved changes"; after saving, the line reads "Saved just now".
+- The line keeps the same height in every state, so nothing moves when Save appears.
+  Screen readers hear "Unsaved changes", and Save comes next in keyboard order.
+- Each part still saves on its own, through its own write. They are different stores: the
+  recommendation is Postgres working state (`pages/api/workbench/initial-assessment-rationale.js:41-49`,
+  mode `recommendation`; lead PD only); the rationale and decline reason go to the Dataverse
+  request with the version the form loaded (same route, mode `assessment`,
+  `AssessmentForm.js:88-93`). [VERIFIED] Keeping them apart avoids the partial-save and
+  replay problems of one combined Save (Codex review, finding 1).
 - Advisor ticks keep saving on tick, because ticking emails the CSO (owner, 2026-12-10).
-- PD Notes keeps its own Save in the panel: it is a shared note, not part of your
-  decision.
 
 **No save order for PD Notes.** A PD Notes save changes the request's version, so today a
 later rationale save is refused and the page says "save any assessment edits before saving
 PD Notes" [VERIFIED via `PdNotesEditor.js:87`; `J27_PD_NOTES_PLAN_2026-12-09.md`, "Interaction
-with the other editors"]. How the server reports that refusal (status and body) is [ASSUMED]
-until the contract review traces it. Instead, when a rationale save is refused for a version change, the form
-re-reads the request. If the rationale and reason on the server are still what the form
-loaded, it saves again on the new version. If they changed, it shows today's conflict
-message. The hint line is removed.
+with the other editors"]. The server refuses a stale version with HTTP 409 (`lib/services/workbench/assessment-service.js:86-90`,
+and a Dataverse 412 is translated to 409 at lines 112-115), but a stale-format check also
+uses 409 (`lib/utils/validate-staff-html.js:4-7`), and the route returns only a message.
+[VERIFIED via the Codex review; re-read at build.]
 
-**Unsaved-changes warning.** Leaving the page or the request (Back, Next, another tab of the
-app, closing the browser tab) with an unsaved recommendation, rationale or PD Notes draft
-asks first, as the narratives card does today [VERIFIED: among workbench components and the
-request page, `beforeunload` appears only in `RequestNarrativesCard.js:105` and
-`useDistributionUnsavedChanges.js:39`].
+Instead:
+
+- The route returns a machine-readable code for a version conflict, distinct from the
+  stale-format 409.
+- On that code only, the form re-reads the request once. If the status, editability and
+  every field this save can overwrite (rationale, reason and "Other" notes) still hold the
+  values the form loaded, it saves again on the new version. Otherwise, or on a second
+  conflict, it keeps the draft and shows today's conflict message.
+- A save that succeeded but whose re-read failed reports "Saved", not an error.
+- The "save in this order" hint line is removed.
+
+**Unsaved-changes warning.** Leaving the request (Back, Next, browser history, another
+page of the app, closing the browser tab) with any unsaved part asks first. Today only the
+narratives card and the distribution panel warn [VERIFIED: among workbench components and
+the request page, `beforeunload` appears only in `RequestNarrativesCard.js:105` and
+`useDistributionUnsavedChanges.js:39`]. The narratives card's guard owns
+`router.beforePopState` and resets it on unmount (`RequestNarrativesCard.js:97-115`), so
+copying it into each editor would let one editor switch off another's. Instead the request
+page owns one guard and each editor reports whether it has unsaved changes, including
+editors that are hidden but kept mounted (`[requestId].js:571-586`). Switching tabs within
+the same request keeps drafts and does not warn; leaving the request warns. The
+narratives card moves onto the same guard.
 
 **PD Notes placement.** Owner, 2026-12-10: PD Notes may move. Today it shows on the Overview
 and Initial Assessment phases (`[requestId].js:237`, `showPdNotes`). PD Notes appears once, in the
 decision panel, on the Initial Assessment section only. Overview shows a one-line excerpt
-that links to it. The triage meeting cards are unchanged (D92).
+(or "No notes yet") that opens the Assessment section and focuses the editor. PD Notes
+stays independent of the assessment form: any Workbench staff member can edit it (D92), and
+it shows even when the rationale editor is off (`[requestId].js:162` gates only the form).
+The triage meeting cards are unchanged (D92).
 
 **Contract review before building:**
 
-- the two-write Save and what each partial outcome shows;
-- the retry rule, against the server's version check;
-- the warning's coverage of hidden-but-mounted drafts.
+- the retry rule against the server's version check, including a notes-only change by
+  someone else, an unrelated PD Notes save and a stale-format 409;
+- a save whose re-read fails;
+- the page guard with two unsaved editors, one hidden, against Back, Next, browser history
+  and closing the tab;
+- PD Notes for a non-lead staff member and with the rationale editor off.
 
 ## Stage 4 — filters and rows
 
@@ -131,9 +167,10 @@ Owner, 2026-12-10: the chips and row height may change.
 - Chips on the Initial Assessment tab:
   - "All", "Needs a step (104)" and "Needs attention" stay.
   - Under "Needs a step", a line reads "103 to recommend · 1 rationale".
-  - The standings (No recommendation yet, Save for now, Triage, Recommended Invite,
-    Rationale needed) move into one "More" menu, which shows the chosen standing when one
-    is selected.
+  - The standings move into one "More" menu, built from the existing standing list
+    (`J27_STANDING_KEYS`, which includes Scored), with their counts. A selected standing
+    shows in the menu even at zero, so a saved link such as `standing=scored` still matches,
+    and the closed toggle stays hidden while a standing is selected, as today.
 - The search field from All requests appears on every phase tab.
 - The control row keeps its place when "N closed requests hidden" appears or goes.
 - Rows: the title and the PI/PD line share one line where the width allows, and the
@@ -143,8 +180,9 @@ Owner, 2026-12-10: the chips and row height may change.
 
 - The Assessment / Integrity switch uses the grey selected style of the scope control, not
   solid black.
-- Card titles are one size (`text-base`, semibold). "Scoring" is no longer smaller than
-  "Staff rationale" under it.
+- Card titles on the request page are one size: `text-lg` semibold, a stated density step
+  down from DESIGN.md's Title role (1.25–1.5rem), which DESIGN.md allows for operational
+  panels. "Scoring" is no longer smaller than "Staff rationale" under it.
 - "FIELD PRIMER" loses its uppercase label style.
 - The request tabs and the section switch get a visible keyboard focus ring.
 - "Run screen" confirms inline, as other consequential actions do, instead of the
@@ -176,8 +214,9 @@ Owner, 2026-12-10: the Overview status card may go.
 - Abstract and Executive Summary: at most about 75 characters per line.
 - The floating PDF button gets a visible "PDF" label.
 - The Workbench landing shows placeholder rows while loading, as the list does.
-- Scope counts: "Assigned to me (144)" against 138 listed gets "6 closed hidden" beside the
-  count.
+- (Dropped after the Codex review: the scope count and the listed count have different
+  bases, so their difference is not the closed count. The list's existing "N closed requests
+  hidden" line, computed from the closed-row rule, stays the one place that says it.)
 
 ## Not in this plan
 
@@ -185,6 +224,23 @@ Owner, 2026-12-10: the Overview status card may go.
 - Peer Review and later phases.
 - Keyboard shortcuts for Save for now / Triage. They come up again after Stage 3, if the
   panel still needs them.
+
+## Review record
+
+Codex adversarial review, 2026-12-10, of revision 1 and PR #739 (verdict: needs attention).
+
+| Finding | Severity | Resolution |
+|---|---|---|
+| One combined Save can replay the recommendation and block assessment-only edits | Blocker for Stage 3 | Separate per-part saves that appear on change (owner) |
+| The retry compares too few fields; the 409 is ambiguous | Blocker for Stage 3 | Machine-readable conflict code; compare every field the save can overwrite, including notes; retry once |
+| A list address does not identify the order a person saw; storage held search text | Stage 2 | Per-render snapshot id, ids only, tied to the signed-in person, capped and aged |
+| Per-editor guards can switch each other off; hidden drafts are missed | Stage 3 | One page-level guard fed by every editor |
+| Back used the address's lagging search, and long non-Latin searches fell back to the default cycle | PR #739 | Fixed: on-screen search, 4000-character cap, tests |
+| Other entry points lacked the address | PR #739 | Follow-up panel and Find carry it; the rest are named as not covered |
+| PD Notes nested under the form could vanish | Stage 3 | Kept independent of the form's gate |
+| The More menu omitted Scored | Stage 4 | Built from `J27_STANDING_KEYS` |
+| Closed count by subtraction is wrong | Stage 7 | Item dropped |
+| Card title size differs from DESIGN.md's Title role | Stage 5 | Stated density step down |
 
 ## Verify
 
