@@ -15,7 +15,7 @@ function Checking({ approving }) {
   }, []);
   return <div className="flex flex-wrap items-center gap-3">
     <progress aria-label="Checking proposals and PDFs" className="h-2 w-28 accent-blue-800" />
-    <span role="status">{approving ? 'Rechecking before approval' : 'Checking proposals and staff PDFs in SharePoint'}… Keep this tab open.</span>
+    <span role="status">{approving ? 'Verifying proposals and PDFs before approval' : 'Checking proposals and staff PDFs in SharePoint'}… Keep this tab open.</span>
     <span className="tabular-nums text-gray-600">{Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2,'0')} elapsed</span>
   </div>;
 }
@@ -31,7 +31,7 @@ function Preview({ items, name, flags = [] }) {
   </details>;
 }
 
-function Publication({ snapshot, run }) {
+function Publication({ snapshot, run, edition, back }) {
   const [ack, setAck] = useState([]);
   const { items, pending, incomplete, excluded, hash } = snapshot;
   const problems = items.filter(item => item.problem);
@@ -57,13 +57,22 @@ function Publication({ snapshot, run }) {
         onChange={e => setAck(e.target.checked ? [...ack,item.number] : ack.filter(n => n !== item.number))} />
         {' '}Include #{item.number} · {item.title} with PDF unavailable ({item.problem})</label>)}
     <Preview items={items} name="Board member" />
-    <p>Approve only after check-in is complete. Approval locks the proposal list and details for both board members. Corrected staff PDFs will still appear automatically. Approval alone gives no one access.</p>
+    <p>{edition
+      ? 'Approval replaces the current directory for everyone with an active link. Their links, expiration dates and institution flags stay the same.'
+      : 'Approve after check-in is complete. You’ll choose who receives access in the next step.'}</p>
     <div className="flex flex-wrap gap-3">
-    <button className={primary} disabled={!!incomplete.length || ack.length !== problems.length}
-      onClick={() => { if (window.confirm('Check-in complete? Recheck and permanently approve this edition?')) run('approve', { checkInComplete: true, hash, acknowledged: ack }); }}>
-      Recheck and approve
-    </button>
-    <button className={style} onClick={() => run('check')}>Check again</button>
+      <button className={primary} disabled={!!incomplete.length || ack.length !== problems.length}
+        onClick={() => {
+          const message = edition
+            ? 'Replace the approved directory for all active links now?'
+            : 'Is check-in complete? Approve this directory for sharing?';
+          if (window.confirm(message)) run(edition ? 'replace' : 'approve', {
+            checkInComplete: true, hash, acknowledged: ack, revision: edition?.revision,
+          });
+        }}>
+        {edition ? 'Approve replacement' : 'Approve directory'}
+      </button>
+      <button className={style} onClick={back}>{edition ? 'Discard replacement' : 'Back to prepare'}</button>
     </div>
   </div>;
 }
@@ -128,8 +137,8 @@ export default function DirectoryStaff() {
   const { edition, links = [], members, cutoff } = state || {};
   const available = (members || []).filter(m => !links.some(l => l.rosterId === m.rosterId || l.email === m.email));
   const member = available.find(m => String(m.rosterId) === chosen);
-  const step = edition ? 2 : snapshot ? 1 : 0;
-  const checking = busy === 'check' || busy === 'approve';
+  const step = snapshot ? 1 : edition ? 2 : 0;
+  const checking = busy === 'check' || busy === 'approve' || busy === 'replace';
   return <section className="space-y-5">
     <h2 className="text-xl font-semibold">June 2027 Board directory</h2>
     {state && <ol aria-label="Directory preparation" className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
@@ -141,18 +150,19 @@ export default function DirectoryStaff() {
         </li>)}
     </ol>}
     {notice && <p role="status">{notice}</p>}
-    {checking ? <Checking approving={busy === 'approve'} /> : busy && <p role="status">{busy === 'overview' ? 'Loading directory status…' : 'Updating directory…'}</p>}
+    {checking ? <Checking approving={busy !== 'check'} /> : busy && <p role="status">{busy === 'overview' ? 'Loading directory status…' : 'Updating directory…'}</p>}
     <fieldset disabled={!!busy} className="min-w-0 space-y-4">
       {state && !edition && !snapshot && !checking && <>
         <p className="max-w-2xl">Check all Research proposals marked ready, regardless of score, and verify that their staff PDFs are available. You can preview the directory before approving it.</p>
         <button className={primary} onClick={() => run('check')}>Check proposals and PDFs</button>
         <p className="text-sm text-gray-600">This takes a few minutes. Keep this tab open. Nothing will be shared.</p>
       </>}
-      {snapshot && !edition && <>
-        <p>{checking || notice ? 'Showing the last completed check.' : 'Review the results and preview the directory. Nothing has been shared.'}</p>
-        <Publication key={snapshot.hash} snapshot={snapshot} run={run} />
+      {snapshot && <>
+        <p>{edition ? 'Review the replacement. The approved directory stays available until you approve this version.' :
+          checking || notice ? 'Showing the last completed check.' : 'Review the results and preview the directory. Nothing has been shared.'}</p>
+        <Publication key={snapshot.hash} snapshot={snapshot} run={run} edition={edition} back={() => { setSnapshot(null); setNotice(''); }} />
       </>}
-      {edition && <>
+      {edition && !snapshot && <>
         <h3 className="font-semibold">{edition.items.length} {edition.items.length === 1 ? 'proposal' : 'proposals'} approved on {date(edition.approved_at)}</h3>
         {available.length > 0 && <p>Select a board member, review their institution flags and create a personal link.</p>}
         {cutoff ? <p>Access expires {date(cutoff)} for new links</p> : <p>Access expiration unavailable. Refresh to retry before creating a link.</p>}
@@ -180,8 +190,12 @@ export default function DirectoryStaff() {
           </select>
         </label>}
         {member && <Recipient key={chosen} member={member} items={edition.items} cutoff={cutoff} run={run} />}
+        <div className="border-t pt-4 space-y-2">
+          <p>Prepare a replacement for review. Existing links will keep showing the approved directory.</p>
+          <button className={style} onClick={() => run('check', {revision:edition.revision})}>Check again</button>
+        </div>
       </>}
-      {!busy && (edition || notice || !state) && <button className={style} onClick={() => run('overview')}>Refresh status</button>}
+      {!busy && ((edition && !snapshot) || notice || !state) && <button className={style} onClick={() => run('overview')}>Refresh status</button>}
     </fieldset>
   </section>;
 }

@@ -73,19 +73,19 @@ test('marked tests are automatically excluded without staff acknowledgement', as
     expect(summary.closest('details').open).toBe(false);
     expect(summary.closest('details').textContent).toContain('#101, #102');
     expect(screen.getByText(/uncertain test status/).closest('details').textContent).toContain('#103');
-    expect(screen.getByText('Recheck and approve').disabled).toBe(false);
+    expect(screen.getByText('Approve directory').disabled).toBe(false);
   } finally { global.fetch = previous; }
 });
 
-test('preparation offers one action and preserves results through a failed recheck and status refresh', async () => {
+test('preparation offers one action and preserves results through a failed approval and status refresh', async () => {
   const DirectoryStaff = require('../../shared/components/proposal-lists/DirectoryStaff').default;
   const previous = global.fetch;
   const overview = { members:[], cutoff:'2027-06-11T08:00:00Z' };
   const snapshot = {items:[], pending:['123'], incomplete:[], excluded:[], hash:'checked'};
-  let checks = 0;
+  const confirm = jest.spyOn(window,'confirm').mockReturnValue(true);
   global.fetch = jest.fn(async (_,init) => {
     const {action} = JSON.parse(init.body);
-    if (action === 'check' && ++checks > 1) throw new Error('Check interrupted');
+    if (action === 'approve') throw new Error('Check interrupted');
     return {ok:true,json:async()=>action === 'check' ? {snapshot} : overview};
   });
   try {
@@ -94,11 +94,42 @@ test('preparation offers one action and preserves results through a failed reche
     expect(screen.getAllByRole('button')).toEqual([start]);
     expect(screen.queryByText(/access expires|copy each|refresh status/i)).toBeNull();
     fireEvent.click(start);
-    fireEvent.click(await screen.findByText('Check again'));
+    await screen.findByText('Approve directory');
+    expect(screen.queryByText('Check again')).toBeNull();
+    fireEvent.click(screen.getByText('Approve directory'));
     await screen.findByText('Showing the last completed check.');
     expect(screen.getByText(/until marked ready: 123/)).toBeTruthy();
     fireEvent.click(await screen.findByText('Refresh status'));
+    confirm.mockRestore();
     await screen.findByText(/Review the results/);
     expect(screen.getByText(/until marked ready: 123/)).toBeTruthy();
   } finally { global.fetch = previous; }
+});
+
+test('only approved directories offer Check again and replacements require explicit approval', async () => {
+  const DirectoryStaff = require('../../shared/components/proposal-lists/DirectoryStaff').default;
+  const previous = global.fetch;
+  const confirm = jest.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  const actions = [];
+  const edition = {revision:'v1',items:[],approved_at:'2026-12-11T00:00:00Z'};
+  const snapshot = {items:[], pending:[], incomplete:[], excluded:[], hash:'draft'};
+  global.fetch = jest.fn(async (_,init) => {
+    const body = JSON.parse(init.body);
+    actions.push(body);
+    return {ok:true,json:async()=>body.action === 'check' ? {snapshot} : {edition,members:[]}};
+  });
+  try {
+    render(<DirectoryStaff />);
+    fireEvent.click(await screen.findByText('Check again'));
+    fireEvent.click(await screen.findByText('Discard replacement'));
+    expect(actions.map(a=>a.action)).toEqual(['overview','check']);
+    fireEvent.click(screen.getByText('Check again'));
+    fireEvent.click(await screen.findByText('Approve replacement'));
+    expect(actions.at(-1)).toEqual({action:'check',revision:'v1'});
+    expect(screen.queryByText('Check again')).toBeNull();
+    fireEvent.click(screen.getByText('Approve replacement'));
+    await screen.findByText('Check again');
+    expect(actions.at(-2)).toEqual({action:'replace',hash:'draft',revision:'v1',checkInComplete:true,acknowledged:[]});
+    expect(actions.at(-1)).toEqual({action:'overview'});
+  } finally { global.fetch = previous; confirm.mockRestore(); }
 });

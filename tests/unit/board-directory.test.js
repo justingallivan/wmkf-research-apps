@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import { getById } from '../../lib/dataverse/adapters/grant-request';
 import { listAll } from '../../lib/dataverse/adapters/keyword';
-import { prepare, staffFiles } from '../../lib/services/board-directory/inventory';
+import { prepare, staffFiles, inventory } from '../../lib/services/board-directory/inventory';
 import { directoryScope, publicDirectory, directoryDocument, verifyBoardDirectoryToken } from '../../lib/services/board-directory/access';
 import { validateApproval, manageDirectory } from '../../lib/services/board-directory/staff';
 import { verifyToken } from '../../lib/services/external-token';
@@ -11,6 +11,9 @@ import { getRequestSharePointBuckets } from '../../lib/utils/sharepoint-buckets'
 
 jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ getById: jest.fn() }));
 jest.mock('../../lib/dataverse/adapters/keyword', () => ({ listAll: jest.fn() }));
+jest.mock('../../lib/services/board-directory/inventory', () => ({
+  ...jest.requireActual('../../lib/services/board-directory/inventory'), inventory: jest.fn(),
+}));
 jest.mock('@vercel/postgres', () => ({ sql: jest.fn() }));
 jest.mock('../../lib/services/external-token', () => ({ verifyToken: jest.fn(), hashToken: () => 'digest' }));
 jest.mock('../../lib/services/graph-service', () => ({ GraphService: { listFiles: jest.fn(), downloadFileByPath: jest.fn() } }));
@@ -182,5 +185,39 @@ describe('directory staff PDF selection', () => {
     GraphService.listFiles.mockResolvedValue([other,{name:'Sample_Optics_Staff-Version_2.pdf'}]);
     expect((await staffFiles(id,'1')).staffVersion.name).toBe(other.name);
     expect(getById).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('approved directory replacement', () => {
+  const edition = {revision:'123.456789',items:[row(1)]};
+  const body = {action:'replace', revision:edition.revision, checkInComplete:true, hash:'new', acknowledged:[]};
+  const snapshot = {items:[row(2)], hash:'new', incomplete:[]};
+  beforeEach(() => {
+    inventory.mockResolvedValue(snapshot);
+    sql.mockResolvedValueOnce({rows:[edition]});
+  });
+  afterEach(() => { inventory.mockReset(); sql.mockReset(); });
+
+  test('checking a replacement is read only', async () => {
+    await expect(manageDirectory(id,{action:'check',revision:edition.revision})).resolves.toEqual({snapshot});
+    expect(sql).toHaveBeenCalledTimes(1);
+    expect(sql.mock.calls[0][0].join('')).toMatch(/SELECT items/);
+  });
+  test.each([{revision:null},{revision:'old'},{action:'approve'},{hash:'stale'},{checkInComplete:false}])(
+    'rejects invalid replacement before writing %j', async change => {
+      await expect(manageDirectory(id,{...body,...change})).rejects.toMatchObject({httpStatus:409});
+      expect(sql).toHaveBeenCalledTimes(1);
+    });
+  test('only updates the version reviewed and never rewrites recipient links', async () => {
+    sql.mockResolvedValueOnce({rows:[{scope:'production:J27'}]});
+    await manageDirectory(id,body);
+    expect(sql).toHaveBeenCalledTimes(2);
+    const [query,...values] = sql.mock.calls[1];
+    expect(query.join('')).toMatch(/UPDATE board_directory_editions[\s\S]*WHERE scope =[\s\S]*approved_at/);
+    expect(values).toEqual([JSON.stringify(snapshot.items),id,'production:J27',edition.revision]);
+  });
+  test('a concurrent approval during verification cannot be overwritten', async () => {
+    sql.mockResolvedValueOnce({rows:[]});
+    await expect(manageDirectory(id,body)).rejects.toThrow(/Another approval/);
   });
 });
