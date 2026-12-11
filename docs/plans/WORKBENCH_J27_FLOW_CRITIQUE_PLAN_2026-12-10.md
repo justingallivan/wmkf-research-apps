@@ -139,9 +139,19 @@ the request page, `beforeunload` appears only in `RequestNarrativesCard.js:105` 
 `router.beforePopState` and resets it on unmount (`RequestNarrativesCard.js:97-115`), so
 copying it into each editor would let one editor switch off another's. Instead the request
 page owns one guard and each editor reports whether it has unsaved changes, including
-editors that are hidden but kept mounted (`[requestId].js:571-586`). Switching tabs within
-the same request keeps drafts and does not warn; leaving the request warns. The
-narratives card moves onto the same guard.
+editors that are hidden but kept mounted (`[requestId].js:571-586`). Leaving the request
+warns. Switching tabs within the same request depends on whether the editor survives it:
+
+- Editors kept mounted while hidden (the assessment form, the recommendation, PD Notes)
+  keep their drafts, so a tab switch does not warn.
+- Editors that unmount on a tab switch lose their drafts. The Overview narratives card
+  keeps its draft in component state (`RequestNarrativesCard.js:47-52`) and unmounts when
+  Overview is left (`[requestId].js:445-446`, `OverviewTab.js:205`), so a tab switch with an
+  unsaved narrative still warns, as it does today.
+
+The narratives card moves onto the same guard with that rule. Acceptance case (Codex
+re-review): edit a narrative, try to switch to Assessment, and get the warning; choose to
+stay, and the exact text is still there.
 
 **PD Notes placement.** Owner, 2026-12-10: PD Notes may move. Today it shows on the Overview
 and Initial Assessment phases (`[requestId].js:237`, `showPdNotes`). PD Notes appears once, in the
@@ -157,7 +167,7 @@ The triage meeting cards are unchanged (D92).
   someone else, an unrelated PD Notes save and a stale-format 409;
 - a save whose re-read fails;
 - the page guard with two unsaved editors, one hidden, against Back, Next, browser history
-  and closing the tab;
+  and closing the tab, and an unsaved narrative against a tab switch;
 - PD Notes for a non-lead staff member and with the rationale editor off.
 
 ## Stage 4 — filters and rows
@@ -241,6 +251,17 @@ Codex adversarial review, 2026-12-10, of revision 1 and PR #739 (verdict: needs 
 | The More menu omitted Scored | Stage 4 | Built from `J27_STANDING_KEYS` |
 | Closed count by subtraction is wrong | Stage 7 | Item dropped |
 | Card title size differs from DESIGN.md's Title role | Stage 5 | Stated density step down |
+
+Codex re-review, 2026-12-10, of PR #739 at `082b0e472` and revision 2 (verdict: needs
+attention).
+
+| Finding | Severity | Resolution |
+|---|---|---|
+| A tab switch could silently drop an unsaved Overview narrative under the new guard | Blocker for Stage 3 | Tab switches still warn for editors that unmount (above) |
+| Back recomputed a default scope | PR #739 | Fixed: the J27 lists record the scope shown |
+| A search over 200 characters filtered rows, then vanished on Back | PR #739 | Fixed: search boxes stop at 200 |
+| A late exact Find jump used the address from submit time | PR #739 | Fixed: read when it navigates |
+| A Find result clicked within the list search's 300 ms debounce carries the previous search | PR #739 | Accepted by the owner |
 
 ## Verify
 
