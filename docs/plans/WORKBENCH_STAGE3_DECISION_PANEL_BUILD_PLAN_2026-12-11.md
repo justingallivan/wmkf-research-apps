@@ -3,7 +3,7 @@ title: Workbench critique Stage 3 — Initial Assessment decision panel, build p
 domain: workbench
 kind: plan
 status: draft
-summary: "Build plan for Stage 3 of the J27 Workbench flow critique (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes guard, no PD Notes save order). Revision 2 after a Codex review (gpt-6.3-astra, medium; verdict needs rework: 4 blockers, 7 should-fix, 2 nits, all folded in). Three PRs: (1) save contract: a same-request refresh never unmounts editors, coded 409s, one guarded automatic retry on a version conflict, distinct outcomes after a confirmed write; (2) one request-page leave guard that asks only about drafts a navigation would destroy, tracks the last committed address, and carries the narratives and distribution guards' messages; (3) two-column layout, per-part save lines, request-scoped PD Notes in the panel, and a strip target for every Initial Assessment ask. Open owner questions: save dates; Preview or Production for the check."
+summary: "Build plan for Stage 3 of the J27 Workbench flow critique (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes guard, no PD Notes save order). Revision 2 after a Codex review (gpt-6.3-astra, medium; verdict needs rework: 4 blockers, 7 should-fix, 2 nits, all folded in). Revision 3 adds the owner's decisions: dates on every part (new PR 3, a Postgres save ledger checked against each field's current value) and Production checks. Four PRs: (1) save contract: a same-request refresh never unmounts editors, coded 409s, one guarded automatic retry on a version conflict, distinct outcomes after a confirmed write; (2) one request-page leave guard that asks only about drafts a navigation would destroy, tracks the last committed address, and carries the narratives and distribution guards' messages; (3) save dates; (4) two-column layout, per-part save lines, request-scoped PD Notes in the panel, and a strip target for every Initial Assessment ask."
 canonical: false
 cataloged: 2026-12-11
 last_verified: 2026-12-11
@@ -18,7 +18,7 @@ related:
 
 Parent: `docs/plans/WORKBENCH_J27_FLOW_CRITIQUE_PLAN_2026-12-10.md`, section "Stage 3" (design and
 owner answers). This plan says how to build it, checked against source on 2026-12-11 after PRs
-#741 and #742. Status: revision 2 after a Codex review (section "Review record"); not built.
+#741 and #742. Status: revision 3 (the owner's decisions on dates and checking, added after the revision 2 Codex review; section "Review record"); not built.
 
 ## What a PD will see
 
@@ -113,7 +113,7 @@ re-read stops the retry; each outcome row above.
 8. **Address and history.** The guard keeps the last committed address and history state,
    updated on every `routeChangeComplete` and `hashChangeComplete`, not the address at install.
    A cancelled Back or Forward restores that address. The behavior for multi-step history moves
-   and the effect on forward history is checked in a real browser in PR 2's Preview (a known
+   and the effect on forward history is checked in a real browser on Production after PR 2 merges (a known
    limit of Next's `beforePopState`; record what was observed).
 9. **One approval.** One destination-specific approval is shared by `beforePopState` and
    `routeChangeStart`, cleared on complete, error or cancel. Cancelling keeps the
@@ -121,7 +121,7 @@ re-read stops the retry; each outcome row above.
 10. **Messages.** One confirm per navigation. The highest-priority message wins: distribution
     recovery and uncertain default changes first (their existing three messages), then the
     single dirty editor's message, then a general one.
-11. **Reporters.** Recommendation, assessment form, PD Notes (through the page, PR 3; until then
+11. **Reporters.** Recommendation, assessment form, PD Notes (through the page, PR 4; until then
     the card reports), the Overview narratives card (does not survive leaving Overview), and the
     distribution panel (does not survive leaving Deliberations; keeps its retention reporting and
     its own close and reopen confirms). The narratives card and `useDistributionUnsavedChanges`
@@ -134,7 +134,37 @@ asks, and after Stay the exact text and the address are unchanged; a hidden Othe
 counts as lost work; distribution recovery plus a dirty assessment shows the recovery message;
 Stay, then another navigation, asks again; the legacy `#deliberations-writeup` address.
 
-## PR 3 — layout, save lines, PD Notes placement, strip targets
+## PR 3 — save dates (server)
+
+Owner, 2026-12-11: every part shows when it was saved. Only the recommendation records a time
+today (`triage-recommendation-service.js:47`); the Staff rationale, the decline reason and PD
+Notes are Dataverse fields written by several paths: this panel, the legacy rationale editor
+(`initial-assessment-rationale-service.js:47`), the not-scored editor
+(`not-scored-reason-service.js`), the triage meeting close (`triage-meeting-service.js`), and
+Dynamics itself. [VERIFIED via `rg -l "wmkf_declinereason|wmkf_denialnotes|wmkf_initialassessmentrationale|wmkf_pdnotes" lib`.]
+
+19. **Ledger.** Migration `124_workbench_field_saves.sql` and the manifest: one row per
+    `(target_host, request_id, part)`, `part` in `assessment` (rationale, reason and notes
+    together, as one save) and `pd-notes`; `saved_at`, `saved_by` (systemuser GUID) and
+    `value_hash` (sha256 hex of the saved values in a fixed order). Upsert on each save. Host
+    from `DYNAMICS_URL`, as the triage close tables do.
+20. **Writers.** `saveAssessment` and `savePdNotes` upsert after the Dataverse PATCH succeeds.
+    A ledger failure is logged and never fails the save (the date is then missing).
+21. **Readers.** `getAssessment` and `getPdNotes` return `savedAt` only when the row's
+    `value_hash` equals the hash of the values just read; otherwise `null`. So a change by any
+    other writer (triage close, the legacy editors, Dynamics) shows no date instead of a wrong
+    one. A ledger read failure returns `null`.
+22. **Line.** "Saved Dec 9" when `savedAt` is present; plain "Saved" when a value exists without
+    one (saved before this PR, or changed elsewhere since); nothing extra for an empty value
+    ("No recommendation yet", "Not yet written", "No notes yet").
+23. **Durable surface.** Atlas page for the table; `check:atlas`, `check:migrations-manifest`;
+    applied with `node scripts/apply-migrations.js`.
+
+Tests: upsert after a successful PATCH only; ledger failure keeps the save; hash match shows the
+date, a mismatch (another writer) or a missing row shows none; the hash covers every field of a
+part (a reason-only change elsewhere drops the date).
+
+## PR 4 — layout, save lines, PD Notes placement, strip targets
 
 12. **Panel and tree.** The request page owns the panel. One wrapper renders in the same tree
     position on every tab, and the editors inside keep their component types and request keys;
@@ -159,7 +189,7 @@ Stay, then another navigation, asks again; the legacy `#deliberations-writeup` a
 16. **Save line.** Under each part, with a reserved height that fits wrapped controls. Order:
     clean shows the saved state ("No recommendation yet" stays as it is for an empty
     recommendation); dirty shows "Unsaved changes · Save · Discard", Save next in tab order,
-    announced politely; after a save, "Saved just now". Dates per the owner question below.
+    announced politely; after a save, "Saved just now". Dates from PR 3.
 17. **Sticky panel.** `lg:sticky lg:top-4` with `lg:max-h-[calc(100vh-2rem)]` and its own
     scroll (the shell header is in normal flow, `Layout.js:201`, so the inset is from the
     viewport top). Static below `lg`. Checked with long content in both editors, keyboard
@@ -177,14 +207,13 @@ GET counts and a delayed reply across A → B → A; a cancelled departure keeps
 excerpt's states and focus; Discard restores each part including hidden fields; all four strip
 keys from Overview, Assessment and Integrity.
 
-## Owner questions
+## Owner decisions (2026-12-11)
 
-1. **Save dates (blocks PR 3).** Only the recommendation records when it was saved. Recommended:
-   "Saved Dec 9" for the recommendation, plain "Saved" for the Staff rationale and PD Notes.
-2. **Where you check each PR.** The parent plan says Preview, then your go (Tier 1). Stage 2
-   was checked on Production at your choice. Stage 3 changes how saving and leaving behave, and
-   PR 2's history behavior needs a real-browser check, so this plan assumes Preview unless you
-   extend the Production choice.
+1. **Save dates:** every part shows its date (PR 3). Where a date cannot be known (saved before
+   PR 3, or changed outside the Workbench since), the line says "Saved" without one.
+2. **Where to check:** Production, as for Stage 2. Each PR merges after its CI passes and the
+   owner checks it on Production; Tier 1 "Preview, then go" is waived by the owner for this
+   stage. PR 2's history behavior (step 8) is observed on Production.
 
 ## Not in this plan
 
@@ -197,7 +226,7 @@ keys from Overview, Assessment and Integrity.
 ## Verify
 
 Each PR: the tests above, `npm run check:types`, every `npm run` step in
-`.github/workflows/test.yml`, then the owner's check (owner question 2) with real rich-text
+`.github/workflows/test.yml`, then the owner's check on Production with real rich-text
 editing, browser history, concurrent saves and a failed refresh.
 
 ## Review record
@@ -217,6 +246,6 @@ Each finding was checked against source before acceptance.
 | 8 | Guard merge must keep distribution recovery messages, one approval, the cancelled-error contract | Should-fix | Steps 9-11 |
 | 9 | The strip cannot target three of four Initial Assessment ask keys (a #741 gap) | Should-fix | Step 18 |
 | 10 | The Assessment destination differs with the rationale editor on or off | Should-fix | Steps 12, 15 |
-| 11 | Production checking contradicts the parent's Preview rule | Should-fix | Owner question 2 |
+| 11 | Production checking contradicts the parent's Preview rule | Should-fix | Owner decision 2 (Production, 2026-12-11) |
 | 12 | Stable position needs stable types and keys; sticky inset unspecified | Nit | Steps 12, 17 |
 | 13 | Inventory count, empty-recommendation state, the advisor rationale | Nit | Current-state table, step 16, "Not in this plan" |
