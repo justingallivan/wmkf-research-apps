@@ -84,11 +84,13 @@ function ChevronIcon({ open }) {
  * search another program deliberately; changing it here does not affect the
  * shell's selected program or cycle.
  */
-export function RequestLocator({ programId: initialProgramIdProp = '' }) {
+export function RequestLocator({ programId: initialProgramIdProp = '', backQuery = '' }) {
   // Normalized the same way readSavedSearch/the options fetch normalize
   // programId, so a saved criteria match/mismatch compares like with like.
   const initialProgramId = String(initialProgramIdProp || '').trim().toLowerCase();
   const router = useRouter();
+  // The shell list's address, so a request opened from Find returns to it (keep my place).
+  const backParam = backQuery ? `&back=${encodeURIComponent(backQuery)}` : '';
   const [query, setQuery] = useState('');
   const [programId, setProgramId] = useState(() => {
     if (typeof window === 'undefined') return initialProgramId;
@@ -277,7 +279,7 @@ export function RequestLocator({ programId: initialProgramIdProp = '' }) {
         && returnedResults.length === 1
         && String(returnedResults[0].requestNumber) === normalized.query) {
         await router.push(
-          `/workbench/${encodeURIComponent(returnedResults[0].requestId)}?n=${encodeURIComponent(normalized.query)}`,
+          `/workbench/${encodeURIComponent(returnedResults[0].requestId)}?n=${encodeURIComponent(normalized.query)}${backParam}`,
         );
         return;
       }
@@ -318,7 +320,7 @@ export function RequestLocator({ programId: initialProgramIdProp = '' }) {
     } finally {
       if (requestIdRef.current === operationId) setBusy(false);
     }
-  }, [outsideProgramRequest, programId, results, router, unavailableCount]);
+  }, [backParam, outsideProgramRequest, programId, results, router, unavailableCount]);
 
   const submitSearch = useCallback((event) => {
     event.preventDefault();
@@ -563,7 +565,7 @@ export function RequestLocator({ programId: initialProgramIdProp = '' }) {
           ) : (
             <ul className="divide-y divide-gray-100">
               {results.map((result) => {
-                const href = `/workbench/${encodeURIComponent(result.requestId)}?n=${encodeURIComponent(result.requestNumber || '')}`;
+                const href = `/workbench/${encodeURIComponent(result.requestId)}?n=${encodeURIComponent(result.requestNumber || '')}${backParam}`;
                 return (
                   <li key={result.requestId} className="px-5 py-4 hover:bg-gray-50">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

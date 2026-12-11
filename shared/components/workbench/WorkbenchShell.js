@@ -350,7 +350,7 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
             <p className="mb-3 text-sm text-gray-600">
               Search current and past requests. Search options do not change the Workbench context.
             </p>
-            <RequestLocator key={programId} programId={programId} />
+            <RequestLocator key={programId} programId={programId} backQuery={listProps.backQuery} />
           </div>
         )}
       </div>
@@ -401,6 +401,7 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
           <ReviewerFollowUpPanel
             key={programId}
             programId={programId}
+            backQuery={listProps.backQuery}
             cycleCode={cycleCode}
             loadingCycles={!cyclesReady && !cyclesError}
             previewReadOnly={previewReadOnly}
@@ -436,6 +437,7 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
         <ReviewerFollowUpPanel
           key={programId}
           programId={programId}
+          backQuery={listProps.backQuery}
           cycleCode={cycleCode}
           loadingCycles={!cyclesReady && !cyclesError}
           previewReadOnly={previewReadOnly}

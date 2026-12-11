@@ -92,6 +92,15 @@ test('part B: the amber edge marks what the badge counts; tags are not pills; a 
   expect(selected.className).not.toContain('bg-gray-900');
 });
 
+test('keep my place: a row opened right after typing carries the search on screen', () => {
+  const rows = [row({}, { title: 'Brain work' }), row({}, { title: 'Ocean work' })];
+  render(<J27RequestList tab="requests" scope="all" onScopeChange={() => {}} rowsState={state(rows)}
+    backQuery="cycleCode=J27&q=old" search="old" onSearchChange={() => {}} />);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Brain' } });
+  const href = screen.getByText('Brain work').closest('li').querySelector('a').getAttribute('href');
+  expect(new URL(href, 'https://x.test').searchParams.get('back')).toBe('cycleCode=J27&q=Brain');
+});
+
 test('"Needs a step" lists what the badge counts; "Needs attention" the recovery rows; zero shows an empty message', () => {
   const rows = [row({}, { title: 'Mine' }), row({}, { mine: false, title: 'Theirs' }), row({ lead: false }, { title: 'No lead' })];
   const onStandingChange = jest.fn();

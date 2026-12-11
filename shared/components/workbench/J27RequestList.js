@@ -15,6 +15,7 @@ import ScopeSegment from './ScopeSegment';
 import TestRequestBadge from '../TestRequestBadge';
 import { TOOLBAR_CONTROL_HEIGHT_CLASS, TOOLBAR_SELECT_CLASS } from '../ToolbarSelect';
 import { useUrlMirroredInput } from './useUrlMirroredInput';
+import { withListSearch } from './workbench-location';
 import ReviewerStatusIndicator from './ReviewerStatusIndicator';
 import { isTestRequestRow } from '../../utils/useShowTestRequests';
 import { useGroupByDiscipline } from '../../utils/useGroupByDiscipline';
@@ -259,6 +260,8 @@ export default function J27RequestList({
   // B14/B15: one "listed by default" rule; a closed row that still owes a drop reason stays listed.
   const closedCount = tabRows.filter(isHiddenClosedRow).length;
   const query = allRequests ? searchInput : '';
+  // Back returns to this list with the search on screen, not the address's lagging copy.
+  const rowBack = withListSearch(backQuery, allRequests ? searchInput : search);
   const standingFilter = tab === 'initial-assessment' ? standing : '';
   const byStanding = tab === 'initial-assessment' ? standingCounts(tabRows, viewer) : null;
   const visible = tabRows.filter((row) => (allRequests
@@ -335,7 +338,7 @@ export default function J27RequestList({
           suppressDegraded={allDegraded}
           view={askViews.get(row.requestId) ? j27AskRowView(row, viewer, { siteBlockSaidOnce }) : null}
           opened={opened}
-          back={backQuery}
+          back={rowBack}
         />
       ))}
     </ul>

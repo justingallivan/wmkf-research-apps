@@ -1,4 +1,4 @@
-import { buildWorkbenchHref, readWorkbenchQuery, workbenchBackHref, resolveWorkbenchView, isStageLayout, WORKBENCH_LOCATION_KEYS } from '../../shared/components/workbench/workbench-location';
+import { buildWorkbenchHref, readWorkbenchQuery, workbenchBackHref, withListSearch, resolveWorkbenchView, isStageLayout, WORKBENCH_LOCATION_KEYS } from '../../shared/components/workbench/workbench-location';
 
 describe('readWorkbenchQuery', () => {
   test('defaults: Request list, server program, unresolved cycle, my requests, Set Aside hidden', () => {
@@ -127,5 +127,24 @@ describe('workbenchBackHref (keep my place, critique 2026-12-10)', () => {
     }
     // Unknown keys and invalid values are dropped; known ones survive.
     expect(workbenchBackHref('cycleCode=J27&next=https://evil.test&view=bogus&standing=bogus')).toBe('/workbench?cycleCode=J27');
+  });
+});
+
+describe('withListSearch and long searches (Codex review of PR #739)', () => {
+  test('the row carries the search on screen, not the address\'s lagging copy', () => {
+    const back = 'view=requests&cycleCode=J27&q=old';
+    expect(withListSearch(back, ' brain ')).toBe('cycleCode=J27&q=brain');
+    expect(withListSearch(back, '')).toBe('cycleCode=J27');
+    expect(withListSearch('', 'brain')).toBe('');
+  });
+
+  test('a 200-character non-Latin search round-trips with its cycle and tab', () => {
+    const search = '脳'.repeat(200);
+    const back = withListSearch('view=initial-assessment&programId=94cab30b-958f-ee11-8179-000d3a341e8f&cycleCode=J27&scope=all&standing=needs-step&closed=1', search);
+    const href = new URL(workbenchBackHref(back), 'https://x.test');
+    expect(href.pathname).toBe('/workbench');
+    expect(href.searchParams.get('cycleCode')).toBe('J27');
+    expect(href.searchParams.get('view')).toBe('initial-assessment');
+    expect(href.searchParams.get('q')).toBe(search);
   });
 });

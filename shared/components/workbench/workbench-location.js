@@ -185,13 +185,28 @@ export function buildWorkbenchHref(state = {}) {
 }
 
 /**
+ * The list's return query with the search the person sees. A list filters on its
+ * search box at once, but the address (and so the shell's query) follows only after
+ * a pause, so a row opened right after typing must carry what is on screen.
+ */
+export function withListSearch(backQuery, search) {
+  if (!backQuery) return '';
+  const state = readWorkbenchQuery(new URLSearchParams(backQuery));
+  return buildWorkbenchHref({ ...state, search: typeof search === 'string' ? search.trim() : '' }).split('?')[1] || '';
+}
+
+/**
  * The list a request page returns to. `back` is the list's own query string,
  * carried on the row link (critique 2026-12-10, keep my place). It is re-read
  * through readWorkbenchQuery, so only known list keys survive and the path is
  * always the Workbench; anything else returns to the default Workbench.
  */
+// Longest canonical list query: a 200-character search at up to 12 encoded bytes per
+// character, plus every other key at its longest valid value, well under this.
+const MAX_BACK_LENGTH = 4000;
+
 export function workbenchBackHref(back) {
   const text = typeof first(back) === 'string' ? first(back) : '';
-  if (!text || text.length > 1000) return WORKBENCH_PATH;
+  if (!text || text.length > MAX_BACK_LENGTH) return WORKBENCH_PATH;
   return buildWorkbenchHref(readWorkbenchQuery(new URLSearchParams(text.replace(/^\?/, ''))));
 }
