@@ -17,8 +17,9 @@ let overviewFacts = null;
 jest.mock('../../lib/services/settings-service', () => ({ getSettingStrict: jest.fn(async () => ({ found: false, value: null, revision: null })) }));
 const push = jest.fn(async () => true);
 let routeBack;
-jest.mock('next/router', () => ({ useRouter: () => ({ query: { requestId: routeId, tab: routeTab, n: '1000384', ...(routeBack !== undefined ? { back: routeBack } : {}), ...(routeSection ? { section: routeSection } : {}) }, push }) }));
-jest.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { profileName: 'Test User', dynamicsSystemuserId: 'user-1' } } }) }));
+let routeList;
+jest.mock('next/router', () => ({ useRouter: () => ({ query: { requestId: routeId, tab: routeTab, n: '1000384', ...(routeBack !== undefined ? { back: routeBack } : {}), ...(routeList !== undefined ? { list: routeList } : {}), ...(routeSection ? { section: routeSection } : {}) }, push }) }));
+jest.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { profileName: 'Test User', dynamicsSystemuserId: 'user-1', profileId: 7 } } }) }));
 jest.mock('next/link', () => function LinkStub({ children, href }) { return <a href={href}>{children}</a>; });
 jest.mock('../../shared/components/Layout', () => ({ __esModule: true, default: ({ children, title }) => <div data-title={title}>{children}</div>, Card: ({ children }) => <div>{children}</div>, Button: ({ children }) => <button type="button">{children}</button> }));
 jest.mock('../../shared/components/RequireAppAccess', () => function RequireAppAccessStub({ children }) { return children; });
@@ -62,7 +63,8 @@ const invitedInput = { ...input, request: { ...input.request, requestStatus: 'Ph
 const resolved = (id, j27 = true, stageInput = invitedInput) => ({ ok: true, json: async () => ({ success: true, requestId: id, requestNumber: '1000384', cycleCode: 'J27', phaseLayout: true, ...(j27 ? { j27: { phase: 'initial-assessment', input: stageInput } } : {}) }) });
 
 beforeEach(() => {
-  routeId = '0a0a0a0a-0000-4000-8000-00000000000a'; routeTab = 'overview'; routeSection = undefined; routeBack = undefined;
+  routeId = '0a0a0a0a-0000-4000-8000-00000000000a'; routeTab = 'overview'; routeSection = undefined; routeBack = undefined; routeList = undefined;
+  window.localStorage.clear();
   pending.clear(); overviewFacts = null; push.mockClear();
   global.fetch = jest.fn((url) => new Promise((resolve) => pending.set(String(url), resolve)));
 });
@@ -104,4 +106,53 @@ test('switching tabs keeps the return address and the request number', async () 
 test('the browser tab is named by the request number', async () => {
   const { container } = await open();
   expect(container.querySelector('[data-title]')).toHaveAttribute('data-title', '#1000384 · Request Workbench');
+});
+
+// Next → (critique plan Stage 2): the row below this one in the order the list showed.
+describe('Next', () => {
+  const LIST = '0b0b0b0b-0000-4000-8000-00000000000b';
+  const NEXT = '0c0c0c0c-0000-4000-8000-00000000000c';
+  const save = (rows, profile = '7') => window.localStorage.setItem(`wmkf.listSnapshot.${LIST}`, JSON.stringify({ v: 1, p: profile, t: Date.now(), r: rows }));
+
+  test('opens the next row on the tab a list click would, keeping Back and the list', async () => {
+    routeList = LIST; routeBack = 'view=initial-assessment&cycleCode=J27';
+    save([[routeId, 'initial-assessment'], [NEXT, 'peer-review']]);
+    window.localStorage.setItem('wmkf.openedRequests', JSON.stringify([NEXT]));
+    await open();
+    const href = new URL(screen.getByRole('link', { name: 'Next →' }).getAttribute('href'), 'https://x.test');
+    expect(href.pathname).toBe(`/workbench/${NEXT}`);
+    expect(Object.fromEntries(href.searchParams)).toEqual({ tab: 'peer-review', back: 'view=initial-assessment&cycleCode=J27', list: LIST });
+  });
+
+  test('an unseen next request opens on its Overview', async () => {
+    routeList = LIST;
+    save([[routeId, 'initial-assessment'], [NEXT, 'peer-review']]);
+    await open();
+    const href = new URL(screen.getByRole('link', { name: 'Next →' }).getAttribute('href'), 'https://x.test');
+    expect(href.searchParams.get('tab')).toBe('overview');
+  });
+
+  test('no Next when last, for another person, or without a list', async () => {
+    routeList = LIST;
+    save([[NEXT, 'peer-review'], [routeId, 'initial-assessment']]);
+    const { unmount } = await open();
+    expect(screen.queryByRole('link', { name: 'Next →' })).toBeNull();
+    unmount();
+    save([[routeId, 'initial-assessment'], [NEXT, 'peer-review']], '8');
+    const second = await open();
+    expect(screen.queryByRole('link', { name: 'Next →' })).toBeNull();
+    second.unmount();
+    routeList = undefined;
+    save([[routeId, 'initial-assessment'], [NEXT, 'peer-review']]);
+    await open();
+    expect(screen.queryByRole('link', { name: 'Next →' })).toBeNull();
+  });
+
+  test('switching tabs keeps the list', async () => {
+    routeList = LIST;
+    await open();
+    fireEvent.click(screen.getAllByRole('button', { name: /Initial Assessment/ })[0]);
+    await act(async () => {});
+    expect(push.mock.calls.at(-1)[0].query).toMatchObject({ list: LIST });
+  });
 });
