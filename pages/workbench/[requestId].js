@@ -430,9 +430,9 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
             {[headerTitle && headerNumber ? `#${headerNumber}` : null, visibleContext.cycleLabel, visibleContext.grantProgram, visibleContext.institution].filter(Boolean).join(' · ')}
           </p>
         )}
-        {refreshFailed && visibleContext && <p role="alert">Couldn’t refresh this request’s status.{' '}
-          <button type="button" className="underline" onClick={refreshPhaseIStatus}>Retry</button></p>}
-        {draftRemoved && visibleContext && <p role="alert">This request changed; your unsaved text could not be kept.</p>}
+        {refreshFailed && visibleContext && <p role="alert" className="text-sm text-amber-600 mt-1">Couldn’t refresh this request’s status.{' '}
+          <button type="button" className="font-medium underline" onClick={refreshPhaseIStatus}>Retry</button></p>}
+        {draftRemoved && visibleContext && <p role="alert" className="text-sm text-amber-600 mt-1">This request changed; your unsaved text could not be kept.</p>}
         {visibleError && <p className="text-sm text-amber-600 mt-1">Couldn’t load request details: {visibleError}</p>}
       </div>
 

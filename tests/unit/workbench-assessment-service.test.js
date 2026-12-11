@@ -97,7 +97,7 @@ describe('saveAssessment by status', () => {
     expect(updateById).not.toHaveBeenCalled();
   });
   it('lets staff save a Not Scored reason in one conditional write, preserving both text fields', async () => {
-    const args = { ...input(), actor: 'other-staff' }; await saveAssessment(args);
+    const args = { ...input(), actor: 'other-staff' }; await expect(saveAssessment(args)).resolves.toEqual({ success: true, changed: true });
     expect(updateById).toHaveBeenCalledWith('request', { wmkf_declinereason: 682090001 }, { ifMatch: row._etag, actingUserSystemId: 'other-staff', noFallback: true });
     expect(args.beforeWrite).toHaveBeenCalledTimes(1);
   });

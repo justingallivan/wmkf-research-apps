@@ -212,9 +212,11 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
     {record && <AdvisorPicks key={requestId} requestId={requestId} />}
     {!record && busy && <p role="status">Loading assessment…</p>}
     {saved && <p role="status" className="mt-2 text-sm">{record.version ? 'Assessment saved.' : 'Saved. Reload to keep editing.'}</p>}
-    {hiddenText && !record.version && <div className="mt-2 text-sm">
-      <label>Your unsaved text<textarea readOnly value={hiddenText} /></label>
-      <Button type="button" size="sm" onClick={() => navigator.clipboard.writeText(hiddenText)}>Copy</Button>
+    {hiddenText && !record.version && <div className="mt-3 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
+      <label className="block font-medium text-amber-900">Your unsaved text
+        <textarea readOnly value={hiddenText} rows={4} className="mt-1 block w-full rounded-md border border-gray-300 bg-white p-2 font-normal text-gray-900" />
+      </label>
+      <Button type="button" size="sm" variant="secondary" onClick={() => navigator.clipboard?.writeText(hiddenText)}>Copy</Button>
     </div>}
     {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
     {!busy && (!record || !record.version) && <div className="mt-2 space-y-2">
