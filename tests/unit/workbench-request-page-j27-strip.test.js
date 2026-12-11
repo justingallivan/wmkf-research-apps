@@ -25,9 +25,9 @@ jest.mock('../../shared/context/ProfileContext', () => ({ useProfile: () => ({ p
 jest.mock('../../shared/config/reviewerFinderPreferences', () => ({ readEmailSignaturePreference: () => ({}) }));
 jest.mock('../../shared/components/reviewers/reviewer-modes', () => ({ computeCanManage: () => false }));
 jest.mock('../../lib/dataverse/core/interlock', () => ({ classifyTarget: () => 'sandbox' }));
-jest.mock('../../shared/components/workbench/OverviewTab', () => function OverviewStub({ requestId, onJ27Facts }) {
+jest.mock('../../shared/components/workbench/OverviewTab', () => function OverviewStub({ requestId, onJ27Facts, nextStepInStrip }) {
   overviewFacts = onJ27Facts ? (patch) => onJ27Facts(requestId, patch) : null;
-  return <div data-testid="overview" />;
+  return <div data-testid="overview" data-next-step-in-strip={String(nextStepInStrip)} />;
 });
 for (const name of ['ReviewersTab']) jest.mock(`../../shared/components/reviewers/${name}`, () => function TabStub() { return <div />; });
 for (const name of ['ReviewsTab', 'ProposalTab', 'StatusTab', 'AwardeeTab', 'InitialAssessmentTab', 'StaffDeliberationsTab', 'ReviewPanelTab', 'FinalWriteupTab']) {
@@ -251,4 +251,30 @@ test.each([
   const strip = screen.getByLabelText('Where this request stands');
   if (offersStart) expect(strip).toHaveTextContent('Next: Start group review');
   else expect(strip).not.toHaveTextContent('Start group review');
+});
+
+// Critique plan Stage 6 (first screen): the title leads, the strip says the next step once
+// and opens the tab where it is done.
+describe('request page first screen', () => {
+  const id = '0a0a0a0a-0000-4000-8000-00000000000a';
+  const titled = { ok: true, json: async () => ({ ...(await resolved(id).json()), title: 'Imaging single synapses', cycleLabel: 'J27' }) };
+  test('the title is the heading and the number moves to the metadata line', async () => {
+    render(<WorkbenchRequest />);
+    await act(async () => { pending.get(`/api/workbench/resolve-request?requestId=${id}`)(titled); });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Imaging single synapses' })).toBeVisible();
+    expect(screen.getByText('#1000384 · J27')).toBeVisible();
+  });
+  test('without a title the number stays the heading', async () => {
+    render(<WorkbenchRequest />);
+    await act(async () => { pending.get(`/api/workbench/resolve-request?requestId=${id}`)(resolved(id)); });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Request #1000384' })).toBeVisible();
+  });
+  test('the strip opens the step\'s tab, and the Overview leaves the next step to it', async () => {
+    render(<WorkbenchRequest staffReviewSummary />);
+    await act(async () => { pending.get(`/api/workbench/resolve-request?requestId=${id}`)(resolved(id)); });
+    await screen.findByLabelText('Where this request stands');
+    expect(screen.getByTestId('overview')).toHaveAttribute('data-next-step-in-strip', 'true');
+    await act(async () => { overviewFacts({ progress: { status: 'ready', data: { counts: { candidates: 2, received: 0 } } } }); });
+    expect(screen.getByRole('button', { name: 'Open Peer Review' })).toBeVisible();
+  });
 });

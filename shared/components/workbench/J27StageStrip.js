@@ -14,7 +14,57 @@ import { J27_BLOCKER_LABEL, J27_DEGRADED_NOTE, J27_OUTCOME_LABEL, J27_PHASE_LABE
 import { earlierTaskKeys, rowLine } from '../../utils/j27CycleRows';
 import { J27_CHIP_TONE_CLASS, j27AskRowView } from '../../utils/j27AskView';
 
-const ASK_SENTENCE_TONE = { mine: 'font-medium text-amber-900', help: 'text-amber-900', muted: 'text-gray-600', neutral: 'text-gray-900' };
+const ASK_SENTENCE_TONE = { mine: 'font-medium text-amber-900', help: 'font-medium text-amber-900', muted: 'text-gray-600', neutral: 'font-medium text-gray-900' };
+
+// Critique plan Stage 6 (first screen): the section of a phase tab where a step is done.
+// Steps not listed open their phase tab's first section.
+const STEP_SECTION = {
+  'review-integrity': 'integrity',
+  'identify-reviewers': 'panel',
+  'send-invitations': 'panel',
+  'read-reports': 'reports',
+};
+
+/** The tab (and section) where a J27 task is done, or null for a key that is not a task. */
+export function stepTarget(taskKey) {
+  const task = J27_TASKS.find((item) => item.key === taskKey);
+  return task ? { tab: task.phase, section: STEP_SECTION[taskKey] || null } : null;
+}
+
+/**
+ * The strip's frame. White, so it is the page's focal point on the gray canvas; an amber
+ * left edge when the step counts as the viewer's, by the list rows' rule (J27RequestList
+ * `owed`). An inset shadow, as on the rows, so the edge follows the rounded corner.
+ */
+function StripFrame({ owed, children, action }) {
+  return (
+    <section aria-label="Where this request stands"
+      className={`mb-6 flex flex-col gap-3 rounded-xl border border-gray-200 bg-white px-5 py-4 text-sm text-gray-700 sm:flex-row sm:items-center sm:justify-between sm:gap-6 ${owed ? 'shadow-[inset_4px_0_0_theme(colors.amber.400)]' : ''}`}>
+      <div className="min-w-0 space-y-1.5">{children}</div>
+      {action}
+    </section>
+  );
+}
+
+function StepButton({ target, currentTab, currentSection, onOpenStep }) {
+  if (!target || !onOpenStep) return null;
+  if (target.tab === currentTab && (!target.section || target.section === currentSection)) return null;
+  return (
+    <button type="button" onClick={() => onOpenStep(target.tab, target.section || undefined)}
+      className="shrink-0 self-start rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2 sm:self-center">
+      Open {J27_PHASE_LABEL[target.tab] || target.tab}
+    </button>
+  );
+}
+
+function PhaseHeading({ stage, children }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <h2 className="text-lg font-semibold text-gray-900">{J27_PHASE_LABEL[stage.phase] || stage.phase}</h2>
+      {children}
+    </div>
+  );
+}
 
 // Labels live in shared/config/j27Labels.js; re-exported under their original names.
 export { J27_PHASE_LABEL, J27_TASK_LABEL, J27_BLOCKER_LABEL, J27_OUTCOME_LABEL };
@@ -43,35 +93,40 @@ export function visibleBlockerKeys(blockerKeys, phase = null) {
  * @param {object|null} [props.viewer] the resolve response's viewer, validated (validJ27Viewer)
  * @param {boolean} [props.viewerIsLead]
  * @param {string|null} [props.leadName] the lead PD's name, for "Waiting on … (lead PD)"
+ * @param {function|null} [props.onOpenStep] (tab, section) => void; the page's selectTab, phase layout only
+ * @param {string|null} [props.currentTab] the open phase tab, so the button never points at it
+ * @param {string|null} [props.currentSection]
  */
-export default function J27StageStrip({ stage, viewer = null, viewerIsLead = false, leadName = null }) {
+export default function J27StageStrip({ stage, viewer = null, viewerIsLead = false, leadName = null,
+  onOpenStep = null, currentTab = null, currentSection = null }) {
   if (!stage || stage.phase === 'unclassified') return null;
   const blockers = visibleBlockerKeys(stage.blockerKeys, stage.phase);
   const note = BASIS_NOTE[stage.basis];
   // Ask model PR 2: an Initial Assessment request reads as it does on the list, in full sentences.
   const askView = j27AskRowView({ j27: stage, viewerIsLead, programDirector: leadName }, viewer, { keepRepeated: true });
   if (askView) {
+    const askKey = askView.headline?.key;
     return (
-      <section aria-label="Where this request stands" className="mb-6 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-800">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="font-semibold text-gray-900">{J27_PHASE_LABEL[stage.phase] || stage.phase}</span>
+      <StripFrame owed={askView.counted === true}
+        action={<StepButton target={askKey ? stepTarget(askKey) : null} currentTab={currentTab} currentSection={currentSection} onOpenStep={onOpenStep} />}>
+        <PhaseHeading stage={stage}>
           <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${J27_CHIP_TONE_CLASS[askView.chip.tone] || J27_CHIP_TONE_CLASS.neutral}`}>{askView.chip.label}</span>
           {askView.band && <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${J27_CHIP_TONE_CLASS[askView.bandTone] || J27_CHIP_TONE_CLASS.neutral}`}>{askView.band}</span>}
-          {askView.headline?.sentence && (
-            <span className={ASK_SENTENCE_TONE[askView.headline.tone] || ASK_SENTENCE_TONE.muted}>{askView.headline.sentence}</span>
-          )}
-          {note && <span className="text-gray-500">{note}</span>}
-        </div>
-        {askView.lines.length > 0 && <p className="mt-1 text-xs text-gray-600">{askView.lines.join('. ')}.</p>}
+        </PhaseHeading>
+        {askView.headline?.sentence && (
+          <p className={`text-base ${ASK_SENTENCE_TONE[askView.headline.tone] || ASK_SENTENCE_TONE.muted}`}>{askView.headline.sentence}</p>
+        )}
+        {note && <p className="text-gray-500">{note}</p>}
+        {askView.lines.length > 0 && <p className="text-gray-600">{askView.lines.join('. ')}.</p>}
         {askView.tags.length > 0 && (
-          <p className="mt-1 text-xs text-gray-600">Also open: {askView.tags.map((tag) => tag.text).join('; ')}</p>
+          <p className="text-gray-600">Also open: {askView.tags.map((tag) => tag.text).join('; ')}</p>
         )}
         {blockers.length > 0 && (
-          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-gray-700">
+          <ul className="list-disc space-y-0.5 pl-5 text-gray-700">
             {blockers.map((key) => <li key={key}>{J27_BLOCKER_LABEL[key] || key}</li>)}
           </ul>
         )}
-      </section>
+      </StripFrame>
     );
   }
   const computed = stage.phase === 'decided' ? { kind: 'none' } : rowLine({ j27: stage });
@@ -84,29 +139,29 @@ export default function J27StageStrip({ stage, viewer = null, viewerIsLead = fal
   // Owner decision (2026-11-11): an earlier phase's open task is a smaller note, not "Next".
   const earlier = earlierTaskKeys({ j27: stage });
   return (
-    <section aria-label="Where this request stands" className="mb-6 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-800">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="font-semibold text-gray-900">{J27_PHASE_LABEL[stage.phase] || stage.phase}</span>
+    <StripFrame owed={line.kind === 'next'}
+      action={line.kind === 'next' ? <StepButton target={stepTarget(line.key)} currentTab={currentTab} currentSection={currentSection} onOpenStep={onOpenStep} /> : null}>
+      <PhaseHeading stage={stage}>
         {stage.outcome && stage.outcome !== 'none' && J27_OUTCOME_LABEL[stage.outcome] && (
-          <span className="rounded-md bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-800">{J27_OUTCOME_LABEL[stage.outcome]}</span>
+          <span className="rounded-md bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-800">{J27_OUTCOME_LABEL[stage.outcome]}</span>
         )}
-        {line.kind === 'next' ? (
-          <span>Next: {line.text}{line.note && <span className="text-gray-600"> · {line.note}</span>}</span>
-        ) : line.kind === 'none' ? null : (
-          <span className="text-gray-600">{line.text}</span>
-        )}
-        {note && <span className="text-gray-500">{note}</span>}
-      </div>
+      </PhaseHeading>
+      {line.kind === 'next' ? (
+        <p className="text-base font-medium text-gray-900">Next: {line.text}{line.note && <span className="font-normal text-gray-600"> · {line.note}</span>}</p>
+      ) : line.kind === 'none' ? null : (
+        <p className="text-base text-gray-600">{line.text}</p>
+      )}
+      {note && <p className="text-gray-500">{note}</p>}
       {earlier.length > 0 && (
-        <p className="mt-1 text-xs text-gray-600">
+        <p className="text-gray-600">
           Still open from an earlier phase: {earlier.map((key) => J27_TASK_LABEL[key] || key).join(', ')}
         </p>
       )}
       {blockers.length > 0 && (
-        <ul className="mt-1 list-disc space-y-0.5 pl-5 text-gray-700">
+        <ul className="list-disc space-y-0.5 pl-5 text-gray-700">
           {blockers.map((key) => <li key={key}>{J27_BLOCKER_LABEL[key] || key}</li>)}
         </ul>
       )}
-    </section>
+    </StripFrame>
   );
 }

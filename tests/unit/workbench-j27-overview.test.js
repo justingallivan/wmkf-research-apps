@@ -16,7 +16,7 @@ const base = {
   'meeting-roster': { presentation: null },
 };
 
-function renderOverview({ reads = {}, status = {}, onSelectTab, onJ27Facts } = {}) {
+function renderOverview({ reads = {}, status = {}, onSelectTab, onJ27Facts, nextStepInStrip } = {}) {
   global.fetch = jest.fn(async (url, options) => {
     const endpoint = String(url).split('?')[0].split('/').at(-1);
     if (options?.method && options.method !== 'GET') throw new Error('Overview must be read-only');
@@ -24,7 +24,7 @@ function renderOverview({ reads = {}, status = {}, onSelectTab, onJ27Facts } = {
     return { ok: body != null, json: async () => body };
   });
   render(<OverviewTab context={{ ...context, ...status }} requestId={context.requestId}
-    j27Handoffs initialRationaleEnabled meetingRosterEnabled onSelectTab={onSelectTab} onJ27Facts={onJ27Facts} />);
+    j27Handoffs initialRationaleEnabled meetingRosterEnabled onSelectTab={onSelectTab} onJ27Facts={onJ27Facts} nextStepInStrip={nextStepInStrip} />);
 }
 
 test('intake shows one instruction and keeps later-stage empty states out of the summary', async () => {
@@ -193,4 +193,17 @@ test('step E: reports the reviewer rollup and the handoff reads to the page with
   const overview = calls.find(([, patch]) => patch.overview)?.[1].overview;
   expect(progress).toMatchObject({ status: 'ready', data: { counts: { received: 1 } } });
   expect(overview).toEqual({ rationale: true, review: true, visit: null, meeting: { presentation: true, presentationId: 'visit', roster: true, rosterStale: true } });
+});
+
+// Critique plan Stage 6: with the strip showing, the next step is said once, at the top.
+test('with the strip showing, the card keeps only the saved work', async () => {
+  renderOverview({
+    nextStepInStrip: true,
+    onSelectTab: jest.fn(),
+    reads: { 'staff-review-summary': { summary: 'Saved prose' } },
+  });
+  expect(await screen.findByRole('heading', { level: 2, name: 'Saved staff work' })).toBeVisible();
+  expect(await screen.findByText('Staff review summary · Saved')).toBeVisible();
+  expect(screen.queryByRole('heading', { name: 'Staff review summary saved' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Open Reports' })).toBeNull();
 });
