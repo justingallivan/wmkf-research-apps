@@ -33,8 +33,9 @@ import {
   summarizeReviewerFollowUp,
 } from '../../utils/reviewer-follow-up';
 import { useUrlMirroredInput } from './useUrlMirroredInput';
+import { withListSearch } from './workbench-location';
 
-function ReviewerGroup({ proposal, previewReadOnly, onRefresh, degraded, loading }) {
+function ReviewerGroup({ proposal, previewReadOnly, onRefresh, degraded, loading, back = '' }) {
   const [open, setOpen] = useState(false);
   const reviewers = proposal.reviewers || [];
   const activeCount = reviewers.filter(isOpenReviewer).length;
@@ -49,7 +50,7 @@ function ReviewerGroup({ proposal, previewReadOnly, onRefresh, degraded, loading
   const canManage = !previewReadOnly && proposal.workbench?.canManage === true;
   const requestHref = `/workbench/${encodeURIComponent(proposal.proposalId)}?tab=reviewers&sub=track${
     proposal.requestNumber ? `&n=${encodeURIComponent(proposal.requestNumber)}` : ''
-  }`;
+  }${back ? `&back=${encodeURIComponent(back)}` : ''}`;
 
   return (
     <article className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
@@ -191,6 +192,7 @@ export default function ReviewerFollowUpPanel({
   onSearchChange,
   showTestRequests = false,
   onShowTestRequestsChange = () => {},
+  backQuery = '',
 }) {
   const [proposals, setProposals] = useState([]);
   const [templatesOpen, setTemplatesOpen] = useState(false);
@@ -424,6 +426,7 @@ export default function ReviewerFollowUpPanel({
             <ReviewerGroup
               key={proposal.proposalId}
               proposal={proposal}
+              back={withListSearch(backQuery, searchInput)}
               previewReadOnly={previewReadOnly}
               onRefresh={() => loadProposals(cycleCode, scope, programId)}
               degraded={Boolean(error)}

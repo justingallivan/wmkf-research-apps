@@ -114,6 +114,9 @@ export const WORKBENCH_PATH = '/workbench';
 
 const CYCLE_RE = /^[JD]\d{2}$/;
 
+/** The longest search a Workbench address keeps; search boxes stop at the same length. */
+export const WORKBENCH_SEARCH_MAX = 200;
+
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function first(value) {
@@ -149,7 +152,7 @@ export function readWorkbenchQuery(query = {}) {
     scopeSet: scope === 'all' || scope === 'my',
     includeSetAside: cleanString(get('setAside')) === '1',
     reviewersView: cleanString(get('reviewers')) === 'all' ? 'all' : 'attention',
-    search: cleanString(get('q'), 200),
+    search: cleanString(get('q'), WORKBENCH_SEARCH_MAX),
     writeupsView: WRITEUPS_VIEW_KEYS.includes(writeups) ? writeups : 'needs-review',
     // Canonical form is the lowercased GUID; anything else is dropped so the
     // stored value always equals what rows are compared against.
@@ -182,4 +185,31 @@ export function buildWorkbenchHref(state = {}) {
   if (state.showClosed) params.set('closed', '1');
   const search = params.toString();
   return search ? `${WORKBENCH_PATH}?${search}` : WORKBENCH_PATH;
+}
+
+/**
+ * The list's return query with the search the person sees. A list filters on its
+ * search box at once, but the address (and so the shell's query) follows only after
+ * a pause, so a row opened right after typing must carry what is on screen.
+ */
+export function withListSearch(backQuery, search) {
+  if (!backQuery) return '';
+  const state = readWorkbenchQuery(new URLSearchParams(backQuery));
+  return buildWorkbenchHref({ ...state, search: typeof search === 'string' ? search.trim() : '' }).split('?')[1] || '';
+}
+
+/**
+ * The list a request page returns to. `back` is the list's own query string,
+ * carried on the row link (critique 2026-12-10, keep my place). It is re-read
+ * through readWorkbenchQuery, so only known list keys survive and the path is
+ * always the Workbench; anything else returns to the default Workbench.
+ */
+// Longest canonical list query: a 200-character search at up to 12 encoded bytes per
+// character, plus every other key at its longest valid value, well under this.
+const MAX_BACK_LENGTH = 4000;
+
+export function workbenchBackHref(back) {
+  const text = typeof first(back) === 'string' ? first(back) : '';
+  if (!text || text.length > MAX_BACK_LENGTH) return WORKBENCH_PATH;
+  return buildWorkbenchHref(readWorkbenchQuery(new URLSearchParams(text.replace(/^\?/, ''))));
 }
