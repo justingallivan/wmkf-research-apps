@@ -19,6 +19,7 @@ export default async function handler(req, res) {
   } catch (error) {
     if (error instanceof ServiceHttpError) return res.status(error.httpStatus).json({ error: error.message });
     if (error.code === '23505') return res.status(409).json({ error: 'Already created. Refresh to see the current status.' });
+    console.error('[board-directory/staff] operation failed', { code: /^[A-Z0-9_]{1,32}$/.test(error.code || '') ? error.code : 'UNEXPECTED' });
     return res.status(500).json({ error: 'Could not complete this action. Refresh to confirm the current status.' });
   }
 }

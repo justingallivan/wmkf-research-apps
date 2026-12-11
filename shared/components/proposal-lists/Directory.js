@@ -43,7 +43,7 @@ export default function Directory({ items, name, endpoint }) {
     return terms.every(term => text.includes(term));
   });
   const match = (row, omit = []) => Object.keys(fields).every(k => omit.includes(k) || !filters?.[k] || row[k] === filters[k]);
-  const rows = base.filter(r => match(r)).sort((a,b) => a[sort].localeCompare(b[sort]) || a.title.localeCompare(b.title));
+  const rows = base.filter(r => match(r)).sort((a,b) => (a[sort] || '').localeCompare(b[sort] || '') || a.title.localeCompare(b.title));
   function pick(next) {
     setFilters(next);
     setPage(0);

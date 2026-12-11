@@ -34,7 +34,7 @@ test('ready, regardless of scoring, with more than 600 items and no test or pend
   expect(result.items[0].branch).toBe('Unassigned');
   expect(result.items[1].subject).toBe('Optics');
   expect(result.pending).toEqual(['602']);
-  expect(result.excluded).toBe(2);
+  expect(result.excluded.map(r => r.number)).toEqual(['603','604']);
 });
 
 test('missing markers, duplicate membership and failed reads cannot be approved', async () => {
@@ -43,12 +43,12 @@ test('missing markers, duplicate membership and failed reads cannot be approved'
   await expect(prepare([bad],taxonomy,ok)).rejects.toThrow(/marker/);
   await expect(prepare([row(1),row(1)],taxonomy,ok)).rejects.toThrow(/duplicate/);
   const snap = await prepare([row(1)],taxonomy,async () => { throw Error(); });
-  expect(() => validateApproval(snap,{hash:snap.hash, acknowledged:['1']})).toThrow(/incomplete/);
+  expect(() => validateApproval(snap,{checkInComplete:true, hash:snap.hash, acknowledged:['1']})).toThrow(/incomplete/);
 });
 
 test('file exceptions require exact acknowledgment and a fresh preview', async () => {
   const snap = await prepare([row(1), row(2)],taxonomy,async (_,n) => ({staffVersion:{found:false,duplicate:n==='2'}}));
-  const args = {hash:snap.hash, acknowledged:['2','1']};
+  const args = {checkInComplete:true, hash:snap.hash, acknowledged:['2','1']};
   validateApproval(snap,args);
   expect(() => validateApproval(snap,{...args,acknowledged:['2']})).toThrow();
   const corrected = await prepare([row(1),row(2)],taxonomy,ok);
@@ -91,4 +91,24 @@ test('deployment and credential boundaries precede lookup and actor is mandatory
   expect(await verifyBoardDirectoryToken('valid')).toEqual({id});
   expect(await verifyBoardDirectoryToken('valid')).toBeNull();
   expect(sql.mock.calls[0][0].join('')).toMatch(/revoked_at IS NULL AND l.expires_at > now/);
+});
+
+test('missing institution is safe to preview, but a publication blocker', async () => {
+  const snapshot = await prepare([{...row(1), _akoya_applicantid_value_formatted:null},row(2)],taxonomy,ok);
+  expect(snapshot.items[0].institution).toBe('');
+  expect(snapshot.incomplete).toEqual(['1']);
+  expect(() => validateApproval(snapshot,{hash:snapshot.hash,checkInComplete:true,acknowledged:[]})).toThrow(/incomplete/);
+});
+
+test('confirmed absent folder is an acknowledgeable exception, transient failures are retried', async () => {
+  getRequestSharePointBuckets.mockResolvedValue([{source:'dynamics',library:'akoya_request',folder:'A'}]);
+  GraphService.listFiles.mockRejectedValueOnce(Object.assign(Error('missing'),{code:'graph_folder_not_found'}));
+  const snap = await prepare([row(1)],taxonomy,staffFiles);
+  expect(snap.incomplete).toEqual([]);
+  expect(snap.items[0].problem).toBe('Missing PDF');
+  expect(() => validateApproval(snap,{hash:snap.hash,acknowledged:['1']})).toThrow(/Confirm/);
+  validateApproval(snap,{hash:snap.hash,acknowledged:['1'],checkInComplete:true});
+  const temporary = jest.fn().mockRejectedValueOnce(Error('temporary')).mockResolvedValueOnce({staffVersion:{found:true}});
+  expect((await prepare([row(1)],taxonomy,temporary)).items[0].problem).toBeNull();
+  expect(temporary).toHaveBeenCalledTimes(2);
 });

@@ -49,3 +49,10 @@ test('staff review flags independently for each recipient and issue only the sel
     expect(actions[1]).toEqual({action:'issue',rosterId:2,email:'b@example.org',cutoff:overview.cutoff,institutions:[]});
   } finally { global.fetch = previous; }
 });
+
+test('missing institution does not prevent inspection of the rest of a draft', () => {
+  const item = {number:'1',title:'Study',pi:'Investigator',branch:'Life Sciences',group:'Neuroscience',subject:'Optics',institution:'School'};
+  render(<Directory name="Preview" items={[item,{...item,number:'2',institution:null}]} />);
+  fireEvent.click(screen.getByText('Browse all proposals'));
+  expect(screen.getAllByRole('article')).toHaveLength(2);
+});

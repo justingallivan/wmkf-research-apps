@@ -21,6 +21,7 @@ CREATE TABLE board_directory_links (
   created_by UUID NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_by UUID,
+  updated_at TIMESTAMPTZ,
   revoked_at TIMESTAMPTZ
 );
 CREATE UNIQUE INDEX board_directory_member ON board_directory_links(scope, roster_id) WHERE revoked_at IS NULL;

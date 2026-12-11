@@ -50,3 +50,15 @@ All steps below are proposed. Keep the prototype files and applicant data out of
 - Issue one link at a time. Enforce one active link per edition and recipient with a unique index. Failure or retry for the second member must leave the first link intact. Discard stale preview responses after recipient changes.
 - Rehearse with synthetic data first. Verify tablet and laptop navigation, keyboard use, long titles, empty results and returning from a PDF. Recheck the scored-list and advisor workflows. Include the migration, manifest, fresh-install schema, Atlas and API route matrix. Review authorization, storage and applicable gates before deliberate production promotion.
 - Staff confirm the final edition, two recipients, affiliation flags and cutoff. Copy and send each link separately. No board-facing delivery from the local prototype.
+
+## Branch build and review, December 11, 2026
+
+[VERIFIED via the directory services, migration 124 and tests/unit/board-directory*.test.js on the feature branch] The staff tab, reader and access routes are implemented locally. The first release is J27 only. Staff choose recipients individually from the Board roster. The two intended readers are an operational choice, not a hard-coded cap. The signed link itself grants access, so staff should copy only the intended recipient's URL.
+
+[VERIFIED via read-only invocation of inventory() with the Production J27 data] A local run took 41.7 seconds for 508 eligible, three pending and 28 excluded requests. No reads failed. Both duplicate staff PDFs from the initial inventory remained ambiguous. Allow time for a second scan on approval. Local duration does not establish hosted performance.
+
+Fable 5.2 reviewed the initial build. Follow-up changes cover null institutions, missing SharePoint folders, retrying a transient read, count mismatches, identifying exclusions for staff, and link adjustment timestamps. A confirmed missing root folder is an acknowledgeable file exception. An unresolved read failure still blocks approval.
+
+**Rehearsal boundary.** Use disposable PostgreSQL with synthetic ordinary fixtures and mock roster, calendar, signing and document dependencies. Create a fresh database per run. Never reset a shared edition for testing or relax test-marker checks. The local rehearsal exercised publication, distinct recipient flags, duplicate issuance, cutoff adjustment, revocation and reissue. The reader was also exercised with synthetic browser responses. These checks do not establish a hosted end-to-end release.
+
+[PLANNED] Before distribution, reconcile the migration manifest with the release branch, apply migration 124 through the normal migration runner, then enable BOARD_DIRECTORY_READY only on the intended target. Check origin, signing and encryption configuration. Verify hosted behavior before sending links. The staff tab can report a disabled deployment. Publication is one-time per environment. No links are created by the migration.

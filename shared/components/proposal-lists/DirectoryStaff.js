@@ -21,7 +21,10 @@ function Publication({ snapshot, run }) {
   const { items, pending, incomplete, excluded, hash } = snapshot;
   const problems = items.filter(item => item.problem);
   return <div className="space-y-3">
-    <h3 className="text-lg font-semibold">{items.length} ready · {pending.length} pending · {excluded} test or uncertain</h3>
+    <h3 className="text-lg font-semibold">{items.length} ready · {pending.length} pending · {excluded.length} test or uncertain</h3>
+    {excluded.length > 0 && <details><summary>Review excluded test and uncertain requests</summary>
+      {excluded.map(({number, reason}, i) => <p key={i}>#{number} · {reason.replaceAll('_',' ')}</p>)}
+    </details>}
     {pending.length > 0 && <p>Excluded until marked ready: {pending.join(', ')}</p>}
     <p>{items.filter(r => r.branch === 'Unassigned' || r.group === 'Unassigned').length} unassigned · {problems.length} PDF exceptions</p>
     {incomplete.length > 0 && <p role="alert">Resolve missing metadata or failed reads and recheck: {incomplete.join(', ')}</p>}
@@ -32,7 +35,7 @@ function Publication({ snapshot, run }) {
     <Preview items={items} name="Board member" />
     <p>Approval fixes membership and metadata for both members. Staff PDF corrections will appear automatically.</p>
     <button className={style} disabled={!!incomplete.length || ack.length !== problems.length}
-      onClick={() => { if (window.confirm('Check-in complete? Recheck and permanently approve this edition?')) run('approve', { hash, acknowledged: ack }); }}>
+      onClick={() => { if (window.confirm('Check-in complete? Recheck and permanently approve this edition?')) run('approve', { checkInComplete: true, hash, acknowledged: ack }); }}>
       Recheck and approve
     </button>
   </div>;
@@ -115,7 +118,7 @@ export default function DirectoryStaff() {
             {link.url ? <button className={style} onClick={async () => {
               try { await navigator.clipboard.writeText(link.url); setNotice('Copied link for ' + link.name); }
               catch { setNotice('Clipboard unavailable. Allow clipboard access and retry.'); }
-            }}>Copy link</button> : <span>Expired or unavailable</span>}
+            }}>Copy link</button> : <span>Expired or unavailable. Revoke before reissuing.</span>}
             <button className={style} onClick={() => { if (window.confirm('Revoke access for ' + link.name + '?')) run('revoke',{linkId:link.id}); }}>Revoke</button>
           </div>
         </div>)}
