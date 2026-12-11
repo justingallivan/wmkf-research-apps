@@ -132,8 +132,8 @@ One Final Writeup row per request over the same stable SharePoint Word item; the
 - **Back and Next on the request page (critique plan Stages 1–2,
   `docs/plans/WORKBENCH_J27_FLOW_CRITIQUE_PLAN_2026-12-10.md`).** J27 list row links
   (`j27RequestHref` in `J27RequestList.js`) carry `back` (the list's own query, re-read by
-  `workbenchBackHref`) and `list` (a snapshot id; Stage 2, branch `claude/workbench-next-link`,
-  2026-12-11). The list saves its drawn order to `localStorage` only when a row is about to
+  `workbenchBackHref`) and `list` (a snapshot id; Stage 2, PR #742,
+  merged 2026-12-11). The list saves its drawn order to `localStorage` only when a row is about to
   be opened; the request page reads it for "Next →" (`shared/utils/listSnapshots.js`). Hazard:
   any code that rebuilds the request page's query must carry both `back` and `list`. Of the
   router navigations on the page, `selectTab` adds both and `ReviewersTab` spreads

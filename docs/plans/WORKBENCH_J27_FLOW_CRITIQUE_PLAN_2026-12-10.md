@@ -3,7 +3,7 @@ title: Workbench J27 flow — fixes from the 2026-12-10 design critique
 domain: workbench
 kind: plan
 status: draft
-summary: "Plan for every finding of the 2026-12-10 Impeccable critique of the J27 Workbench flow from All requests through Initial Assessment (25/40). Stage 1, Back returns to the list a request was opened from and the tab is titled by request number, is built and merged (PR #739). Stage 2, a Next link to the next row of the list you came from, is built on branch `claude/workbench-next-link` (saved when a row is about to be opened; ids and phase keys only; owner 2026-12-11: Next lands on the tab a list click would). Then the Initial Assessment decision panel (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes warning, no PD Notes save order), the filter chips and row height, polish, wording and status-once, and minor layout notes. A second critique of the request page's first screen added a focal next-step strip and a title-first header to Stage 6 (built and merged, PR #741). Owner answers 2026-12-10: all findings in scope; Next follows the list; build now; the filter chips, the Overview status card, PD Notes placement and row height may change; per-part Saves that appear on change. Revision 2 after a Codex adversarial review (review record)."
+summary: "Plan for every finding of the 2026-12-10 Impeccable critique of the J27 Workbench flow from All requests through Initial Assessment (25/40). Stage 1, Back returns to the list a request was opened from and the tab is titled by request number, is built and merged (PR #739). Stage 2, a Next link to the next row of the list you came from, is built and merged (PR #742, owner-checked on Production 2026-12-11; saved when a row is about to be opened; ids and phase keys only; owner 2026-12-11: Next lands on the tab a list click would). Then the Initial Assessment decision panel (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes warning, no PD Notes save order), the filter chips and row height, polish, wording and status-once, and minor layout notes. A second critique of the request page's first screen added a focal next-step strip and a title-first header to Stage 6 (built and merged, PR #741). Owner answers 2026-12-10: all findings in scope; Next follows the list; build now; the filter chips, the Overview status card, PD Notes placement and row height may change; per-part Saves that appear on change. Revision 2 after a Codex adversarial review (review record)."
 canonical: false
 cataloged: 2026-12-10
 last_verified: 2026-12-11
@@ -18,7 +18,7 @@ related:
 
 # Workbench J27 flow — fixes from the 2026-12-10 design critique
 
-Status: revision 2 after a Codex adversarial review (section "Review record"). Stage 1 is built and merged (PR #739, 2026-12-10). Stage 6 gained the request page's first screen after a second critique (2026-12-10); its strip and header are built and merged (PR #741, 2026-12-10). Stage 2 is built on branch `claude/workbench-next-link` (2026-12-11), not yet merged. Nothing else is built.
+Status: revision 2 after a Codex adversarial review (section "Review record"). Stage 1 is built and merged (PR #739, 2026-12-10). Stage 6 gained the request page's first screen after a second critique (2026-12-10); its strip and header are built and merged (PR #741, 2026-12-10). Stage 2 is built and merged (PR #742, 2026-12-11) and the owner checked it on Production. Nothing else is built.
 
 ## Owner summary
 
@@ -29,7 +29,7 @@ everything, starting with keeping your place, and to build now.
 | Stage | What changes for a PD | Size |
 |---|---|---|
 | 1 | Back returns to the same list (cycle, tab, filter, search); the browser tab shows the request number | Merged, PR #739 |
-| 2 | "Next →" on the request page opens the next row of the list you came from | Built, branch `claude/workbench-next-link` |
+| 2 | "Next →" on the request page opens the next row of the list you came from | Merged, PR #742 |
 | 3 | Initial Assessment: your decision sits beside the evidence, a Save that appears only under what you changed, a warning before leaving with unsaved work, and no "save in this order" rule for PD Notes | Largest |
 | 4 | Fewer filter chips, search on the phase tabs, shorter rows | Medium |
 | 5 | Visual consistency: section switch, headings, keyboard focus, no browser pop-up for Run screen | Small |
@@ -54,7 +54,7 @@ for everything (mockup reviewed in session).
   direct links, and links from the stage strip or meeting screens.
 - The browser tab reads "#1003534 · Request Workbench".
 
-## Stage 2 — Next → (built, branch `claude/workbench-next-link`)
+## Stage 2 — Next → (built, PR #742)
 
 Owner, 2026-12-10: Next opens the next row of the list you came from.
 
