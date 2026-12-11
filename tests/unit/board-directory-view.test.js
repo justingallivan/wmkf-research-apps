@@ -76,3 +76,29 @@ test('marked tests are automatically excluded without staff acknowledgement', as
     expect(screen.getByText('Recheck and approve').disabled).toBe(false);
   } finally { global.fetch = previous; }
 });
+
+test('preparation offers one action and preserves results through a failed recheck and status refresh', async () => {
+  const DirectoryStaff = require('../../shared/components/proposal-lists/DirectoryStaff').default;
+  const previous = global.fetch;
+  const overview = { members:[], cutoff:'2027-06-11T08:00:00Z' };
+  const snapshot = {items:[], pending:['123'], incomplete:[], excluded:[], hash:'checked'};
+  let checks = 0;
+  global.fetch = jest.fn(async (_,init) => {
+    const {action} = JSON.parse(init.body);
+    if (action === 'check' && ++checks > 1) throw new Error('Check interrupted');
+    return {ok:true,json:async()=>action === 'check' ? {snapshot} : overview};
+  });
+  try {
+    render(<DirectoryStaff />);
+    const start = await screen.findByText('Check proposals and PDFs');
+    expect(screen.getAllByRole('button')).toEqual([start]);
+    expect(screen.queryByText(/access expires|copy each|refresh status/i)).toBeNull();
+    fireEvent.click(start);
+    fireEvent.click(await screen.findByText('Check again'));
+    await screen.findByText('Showing the last completed check.');
+    expect(screen.getByText(/until marked ready: 123/)).toBeTruthy();
+    fireEvent.click(await screen.findByText('Refresh status'));
+    await screen.findByText(/Review the results/);
+    expect(screen.getByText(/until marked ready: 123/)).toBeTruthy();
+  } finally { global.fetch = previous; }
+});

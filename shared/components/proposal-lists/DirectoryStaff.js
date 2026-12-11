@@ -3,7 +3,22 @@ import { useEffect, useState } from 'react';
 import Directory from './Directory';
 
 const style = 'rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50';
-const date = value => value ? new Date(value).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', timeZoneName: 'short' }) : 'Unavailable';
+const primary = 'rounded-lg bg-blue-800 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-50';
+const date = value => value ? new Date(value).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : 'Unavailable';
+
+function Checking({ approving }) {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    const start = Date.now();
+    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <div className="flex flex-wrap items-center gap-3">
+    <progress aria-label="Checking proposals and PDFs" className="h-2 w-28 accent-blue-800" />
+    <span role="status">{approving ? 'Rechecking before approval' : 'Checking proposals and staff PDFs in SharePoint'}… Keep this tab open.</span>
+    <span className="tabular-nums text-gray-600">{Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2,'0')} elapsed</span>
+  </div>;
+}
 
 async function request(action, params = {}) {
   return requestJson('/api/workbench/board-directory', { method: 'POST', body: { action, ...params } });
@@ -42,11 +57,14 @@ function Publication({ snapshot, run }) {
         onChange={e => setAck(e.target.checked ? [...ack,item.number] : ack.filter(n => n !== item.number))} />
         {' '}Include #{item.number} · {item.title} with PDF unavailable ({item.problem})</label>)}
     <Preview items={items} name="Board member" />
-    <p>Approval fixes membership and metadata for both members. Staff PDF corrections will appear automatically.</p>
-    <button className={style} disabled={!!incomplete.length || ack.length !== problems.length}
+    <p>Approve only after check-in is complete. Approval locks the proposal list and details for both board members. Corrected staff PDFs will still appear automatically. Approval alone gives no one access.</p>
+    <div className="flex flex-wrap gap-3">
+    <button className={primary} disabled={!!incomplete.length || ack.length !== problems.length}
       onClick={() => { if (window.confirm('Check-in complete? Recheck and permanently approve this edition?')) run('approve', { checkInComplete: true, hash, acknowledged: ack }); }}>
       Recheck and approve
     </button>
+    <button className={style} onClick={() => run('check')}>Check again</button>
+    </div>
   </div>;
 }
 
@@ -65,7 +83,8 @@ function Recipient({ member, items, cutoff, run }) {
           onChange={e => setFlags(e.target.checked ? [...flags,i] : flags.filter(name => name !== i))} /> {i}</label>)}
     </div>
     <Preview key={JSON.stringify(flags)} name={member.name} items={items} flags={flags} />
-    <button className={style} disabled={!cutoff}
+    <p>Creating a link gives anyone who has it access without signing in. No email is sent automatically.</p>
+    <button className={primary} disabled={!cutoff}
       onClick={() => run('issue', { rosterId: member.rosterId, email: member.email, institutions: flags, cutoff })}>
       Create personal link for {member.name}
     </button>
@@ -89,14 +108,18 @@ export default function DirectoryStaff() {
   async function run(action, params) {
     setBusy(action);
     setNotice('');
-    setSnapshot(null);
     try {
       const response = await request(action,params);
       if (action === 'check') setSnapshot(response.snapshot);
       else {
         setChosen('');
-        setState(null);
-        setState(action === 'overview' ? response : await request('overview'));
+        if (action !== 'overview') {
+          setSnapshot(null);
+          setState(null);
+        }
+        const overview = action === 'overview' ? response : await request('overview');
+        if (overview.edition) setSnapshot(null);
+        setState(overview);
       }
     } catch (e) {
       setNotice(e.message);
@@ -105,41 +128,60 @@ export default function DirectoryStaff() {
   const { edition, links = [], members, cutoff } = state || {};
   const available = (members || []).filter(m => !links.some(l => l.rosterId === m.rosterId || l.email === m.email));
   const member = available.find(m => String(m.rosterId) === chosen);
-  return <section className="space-y-4">
+  const step = edition ? 2 : snapshot ? 1 : 0;
+  const checking = busy === 'check' || busy === 'approve';
+  return <section className="space-y-5">
     <h2 className="text-xl font-semibold">June 2027 Board directory</h2>
-    <p>All ready Research proposals, regardless of scoring. Each link gives access without sign-in. Copy it into your own email.</p>
+    {state && <ol aria-label="Directory preparation" className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+      {['Prepare','Review and approve','Share'].map((title,index) =>
+        <li key={title} aria-current={step === index ? 'step' : undefined}
+          className={'flex items-center gap-2 ' + (step === index ? 'font-semibold text-blue-800' : 'text-gray-600')}>
+          <span className={'grid h-6 w-6 place-items-center rounded-full ' + (step === index ? 'bg-blue-800 text-white' : 'border border-gray-300')}>{index+1}</span>
+          {title}
+        </li>)}
+    </ol>}
     {notice && <p role="status">{notice}</p>}
-    {busy && <p role="status">{['check','approve'].includes(busy) ? 'Checking SharePoint files. Keep this tab open for a few minutes…' : 'Working…'}</p>}
+    {checking ? <Checking approving={busy === 'approve'} /> : busy && <p role="status">{busy === 'overview' ? 'Loading directory status…' : 'Updating directory…'}</p>}
     <fieldset disabled={!!busy} className="min-w-0 space-y-4">
-      <button className={style} onClick={() => run('overview')}>Refresh status</button>
-      {state && <p>Calendar cutoff · {date(cutoff)}</p>}
-      {state && !edition && <div><button className={style} onClick={() => run('check')}>Check proposals and PDFs</button></div>}
-      {snapshot && <Publication snapshot={snapshot} run={run} />}
+      {state && !edition && !snapshot && !checking && <>
+        <p className="max-w-2xl">Check all Research proposals marked ready, regardless of score, and verify that their staff PDFs are available. You can preview the directory before approving it.</p>
+        <button className={primary} onClick={() => run('check')}>Check proposals and PDFs</button>
+        <p className="text-sm text-gray-600">This takes a few minutes. Keep this tab open. Nothing will be shared.</p>
+      </>}
+      {snapshot && !edition && <>
+        <p>{checking || notice ? 'Showing the last completed check.' : 'Review the results and preview the directory. Nothing has been shared.'}</p>
+        <Publication key={snapshot.hash} snapshot={snapshot} run={run} />
+      </>}
       {edition && <>
-        <p>{edition.items.length} proposals approved {date(edition.approved_at)}</p>
+        <h3 className="font-semibold">{edition.items.length} {edition.items.length === 1 ? 'proposal' : 'proposals'} approved on {date(edition.approved_at)}</h3>
+        {available.length > 0 && <p>Select a board member, review their institution flags and create a personal link.</p>}
+        {cutoff ? <p>Access expires {date(cutoff)} for new links</p> : <p>Access expiration unavailable. Refresh to retry before creating a link.</p>}
+        {links.some(link => link.url) && <p>Copy each personal link into your own email to the named recipient. Anyone with the link can open the directory without signing in.</p>}
         {links.map(link => <div key={link.id} className="space-y-3 rounded-lg border p-4">
           <h3 className="font-semibold">{link.name} · {link.email}</h3>
           <p>Expires {date(link.expiresAt)} · {link.institutions.join(', ') || 'No institutions flagged'}</p>
           <Preview name={link.name} items={edition.items} flags={link.institutions} />
           {cutoff && Date.parse(cutoff) !== Date.parse(link.expiresAt) && <p>Meeting date changed. <button className={style}
-            onClick={() => run('adjust',{linkId: link.id, cutoff})}>Apply calendar cutoff</button></p>}
+            onClick={() => run('adjust',{linkId: link.id, cutoff})}>Update expiration</button></p>}
           <div className="flex gap-3">
-            {link.url ? <button className={style} onClick={async () => {
+            {link.url ? <button className={primary} onClick={async () => {
               try { await navigator.clipboard.writeText(link.url); setNotice('Copied link for ' + link.name); }
               catch { setNotice('Clipboard unavailable. Allow clipboard access and retry.'); }
             }}>Copy link</button> : <span>Expired or unavailable. Revoke before reissuing.</span>}
             <button className={style} onClick={() => { if (window.confirm('Revoke access for ' + link.name + '?')) run('revoke',{linkId:link.id}); }}>Revoke</button>
           </div>
         </div>)}
+        {members?.length === 0 && !links.length && <p>No board members are available.</p>}
         {!members && <p>Recipient roster unavailable. Refresh to retry.</p>}
-        <label className="block">Board member
+        {available.length > 0 && <label className="block">Board member
           <select value={chosen} className="ml-2 max-w-full rounded-lg border p-2" onChange={e => setChosen(e.target.value)}>
             <option value="">Select a recipient</option>
             {available.map(m => <option key={m.rosterId} value={m.rosterId}>{m.name}</option>)}
           </select>
-        </label>
+        </label>}
         {member && <Recipient key={chosen} member={member} items={edition.items} cutoff={cutoff} run={run} />}
       </>}
+      {!busy && (edition || notice || !state) && <button className={style} onClick={() => run('overview')}>Refresh status</button>}
     </fieldset>
   </section>;
 }
