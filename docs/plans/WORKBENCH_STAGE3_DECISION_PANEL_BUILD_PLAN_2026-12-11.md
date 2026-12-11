@@ -3,7 +3,7 @@ title: Workbench critique Stage 3 — Initial Assessment decision panel, build p
 domain: workbench
 kind: plan
 status: draft
-summary: "Build plan for Stage 3 of the J27 Workbench flow critique (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes guard, no PD Notes save order, a save date on every part). Revision 4 after two Codex reviews (gpt-6.3-astra, medium; every finding checked against source and folded in). Four PRs: (1) save contract, Tier 2: a same-request refresh never unmounts editors, coded 409s, one guarded retry on a version conflict, distinct post-write outcomes, one hidden-text policy; (2) one request-page leave guard, Tier 1, in both layouts, asking only about drafts a navigation would destroy; (3) save dates, Tier 2: a Postgres ledger (migration 124) whose date shows only while the field still holds the Workbench-saved content; (4) layout, save lines, request-scoped PD Notes and an actionable strip sentence for every Initial Assessment ask, Tier 1. Owner: dates on every part; checks on Production."
+summary: "PR 1 merged (PR #744, 2026-12-11). Build plan for Stage 3 of the J27 Workbench flow critique (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes guard, no PD Notes save order, a save date on every part). Revision 4 after two Codex reviews (gpt-6.3-astra, medium; every finding checked against source and folded in). Four PRs: (1) save contract, Tier 2: a same-request refresh never unmounts editors, coded 409s, one guarded retry on a version conflict, distinct post-write outcomes, one hidden-text policy; (2) one request-page leave guard, Tier 1, in both layouts, asking only about drafts a navigation would destroy; (3) save dates, Tier 2: a Postgres ledger (migration 124) whose date shows only while the field still holds the Workbench-saved content; (4) layout, save lines, request-scoped PD Notes and an actionable strip sentence for every Initial Assessment ask, Tier 1. Owner: dates on every part; checks on Production."
 canonical: false
 cataloged: 2026-12-11
 last_verified: 2026-12-11
@@ -18,7 +18,8 @@ related:
 
 Parent: `docs/plans/WORKBENCH_J27_FLOW_CRITIQUE_PLAN_2026-12-10.md`, section "Stage 3" (design and
 owner answers). This plan says how to build it, checked against source on 2026-12-11 after PRs
-#741 and #742. Status: revision 4 after the second Codex review (section "Review record"); not built.
+#741 and #742. Status: revision 4 after the second Codex review (section "Review record"). PR 1 is
+merged (PR #744, merge `aa5ed2f25`, 2026-12-11) and checked on Production; PRs 2-4 are not built.
 
 ## What a PD will see
 
@@ -59,6 +60,12 @@ owner answers). This plan says how to build it, checked against source on 2026-1
 | Ticking an advisor contacts no one; the CSO emails them from Share Proposals | `AdvisorPicks.js:12, 66` [VERIFIED; the parent's "ticking emails the CSO" is wrong and is corrected] |
 
 ## PR 1 — save contract (no layout change)
+
+Merged: PR #744 (merge `aa5ed2f25`, 2026-12-11). Built by Codex (`gpt-6.3-astra`, medium), reviewed
+by Claude. Checked on Production the same day: PD Notes then rationale saved through one guarded
+retry (409, re-read, 200) on test request #1003517; a recommendation save kept an unsaved PD Notes
+draft; recommendation Other text survived a reason switch. The Not Scored Other path in the
+assessment form is covered by unit tests only (no Not Scored request this cycle).
 
 1. **Refresh keeps the page.** `loadCtx` keeps the HTTP status of a failure.
    `refreshPhaseIStatus` gets its own path: a transient failure (network, 5xx, malformed body)
