@@ -1,39 +1,40 @@
-# Session 724 Prompt — Workbench Proposal reader live
+# Session 725 Prompt — Workbench flow critique: keep my place, reviewer shortfall, request page first screen
 
-## Session 723 summary (Codex and Justin, December 10, 2026)
+## Session 724 summary (Claude and Justin, December 10, 2026)
 
-**Owner decision.** Keep the simpler Proposal reader live. Justin accepted the uncertainty in the PDF timings. He wants Claude Fable to review the candidate for the next production change in this workstream before it merges to `main`, because that merge deploys it. Use the Claude subscription through OAuth.
+**Shipped to Production (merged by owner go, 2026-12-10).** [VERIFIED via `gh pr view` and `vercel ls --prod`, build `wmkfresearchapps-up7ck3hpm` Ready.] The owner had not yet looked at Production when the session closed.
 
-**What shipped.** Workbench can now read two different SharePoint document libraries at once for a request. It still reads one folder at a time within each library and assembles results in their original order. The service overlaps the Board reference lookup with the inventory read after resolving the request scope. Opening a PDF still checks the file against a fresh listing of documents the staff member may access. [VERIFIED via the [release diff and checks](https://github.com/justingallivan/wmkf-research-apps/pull/737).]
+1. **PR #738** (`21aa93b0e`) — phase-list part B.
+2. **PR #739** (`862fa0d50`) — Stage 1 "keep my place": Back returns to the same list (cycle, tab, scope, search, filter); the browser tab shows the request number; 200-character search cap (`WORKBENCH_SEARCH_MAX`); Find's late exact jump uses the current Back. Accepted edge case: a Find result clicked inside the 300 ms debounce carries the old search.
+3. **PR #740** (`6f9ec97de`) — D94: Identify reviewers is owed only for a real shortfall (`reviewerShortfall` in `j27-read-model.js`: accepted + pending + not-yet-invited candidates < 3, and fewer than 3 completed). The row and the request page strip say why ("3 reviewers needed, only 2 invitations out"); a green reviewer stage chip becomes "Too few reviewers" (work tone) while the task is owed.
+4. **PR #741** (`41f0d8900`) — Stage 6 request page first screen: the J27 strip is white with the phase as an H2, Next at body size with its reason, one dark "Open <tab>" button (`stepTarget`), amber left edge by the list's rule (`askView.counted`, else a Next line). The Overview's bottom card is "Saved staff work" only when the strip shows (`nextStepInStrip`). The H1 is the request title (semibold); "#number · cycle · program · institution" below; no title → "Request #number". No status chip added to the H1 row (Status-Once; tell the owner if they want one).
 
-**What staff experienced in the sandbox.** In 30 matched comparisons on five real PDFs, the Proposal link appeared a median **1.01 s sooner** and the first PDF byte arrived **0.28 s sooner** after clicking View. The link was faster in 22 pairs and the PDF in 20. All 60 measured opens succeeded. The separate reference run met the stability rule on five of five requests for the link, two for PDF opening and three for the Documents inventory. Four were required per metric. That run stopped at 14 complete pairs. The 30-pair comparison had no qualifying same-session calibration. Production speed and PDF non-regression remain unproven. [VERIFIED via the December 10 signed-in sandbox comparison.]
+**Decisions.** D93 (ask-model questions 7–10) and D94 (shortfall rule, explanation, chip) are in `docs/plans/J27_ALIGNMENT_LOG_2026-10-24.md`. Critique plan revisions 1–2 after Codex review; Stage 3 now warns on tab switches only for editors that unmount (Overview narratives card).
 
-**Production and review.** The signed-in production check found the link and opened the expected PDF on all five approved requests. The download route recorded five cache revalidations and one uncached HTTP 200. Claude Fable reviewed the released change after deployment using Team OAuth. It found no release blocker and recommended keeping it live. If staff report missing documents or failed opens, check for partial listings returned with HTTP 200, download 403s, and Graph or Dataverse throttling. The two-library cap applies per request. [VERIFIED via the December 10 release record, Vercel logs and Fable review.]
+**Second critique.** Request page first screen scored 25/40 (`.impeccable/critique/2026-12-11T02-13-41Z__pages-workbench-requestid-js.md`). Owner chose strip + header now, card regrouping later.
 
-### Commits and evidence
+**Memory.** `.claude-memory/feedback-prepare-preview-before-owner-check.md`: before an owner Preview check, ask once, then move the stable alias and add the branch-scoped `DATAVERSE_ALLOW_PROD_READS`, redeploy; afterwards remove and restore. Removing the setting needs `vercel env rm … --confirm-name DATAVERSE_ALLOW_PROD_READS`.
 
-| Commit | What to find |
-|---|---|
-| `f852a0f2e` | Tests for Proposal links, document filtering and fresh PDF membership |
-| `536fc9fd9` | Extraction of a single document-bucket read |
-| `a0c9a6d9b` | Candidate scheduling change in `lib/services/workbench-proposal-documents.js` and `lib/services/workbench/proposal-documents-service.js` |
-| `48b24f9ff` | [Production merge #737](https://github.com/justingallivan/wmkf-research-apps/pull/737). All 13 PR checks, six post-merge workflows and 343 focused tests passed. |
-| `caf96b592` | [Staged plan](https://github.com/justingallivan/wmkf-research-apps/blob/caf96b592249b15e4851239261ef334698add415/docs/plans/WORKBENCH_REQUEST_READ_PERFORMANCE_2026-12-09.md) and [owner-run read-only baseline](https://github.com/justingallivan/wmkf-research-apps/blob/caf96b592249b15e4851239261ef334698add415/scripts/lib/workbench-document-baseline.md), preserved on `codex/workbench-document-probe` |
+**Preview state at close.** All three branch prod-read settings removed (0 remain for `claude/` branches); stable alias restored to `dpl_8C5J3QpUy5uaPA1VLPAk12FprrRX`. [VERIFIED via `vercel env ls preview` and `vercel inspect`.]
 
-The production smoke test on `applications.wmkeck.org` exercised deployment `dpl_AiKzABPKFkyokVjU5tCMV12G9cyn`. The previous deployment was `dpl_CJ8s8n6yJttmLHwYvtcaH4UAVkCY` at `d73ac5c1e`. Recheck the live target before acting on either ID. The signed-in comparison, production check and reviewer response are in this Mac's local `outputs/workbench-proposal-timings/` directory.
+**Gotcha.** On Preview, every Initial Assessment step is `blockedHere` (fields ready only on a Production deployment), so Initial Assessment rows never show the amber edge or count in the badge there. Only Production shows that behavior.
 
 ## Next items
 
-- **Closed by owner decision** — the simpler Proposal change stays live. This session has no pending deployment or timing run.
-- **Parked** — the larger refactor, including a separate primary-Proposal endpoint. Reopen only with an owner decision and evidence that enough staff wait remains to justify it. If comparing new candidates, use the plan's same-session baseline rules. When a repeat passes, the larger of the two noise measurements governs both the improvement threshold and the regression check.
-- **Verify before acting** — the concurrent streams below carry forward Session 722's last recorded status. The full previous handoff, including unresolved owner decisions, constraints and rehearsal details, is retrievable with `git show d73ac5c1e:SESSION_PROMPT.md`. It includes ask-model questions 7–10, PD Notes scope (D92), personnel wording, the triage rehearsal, the parked glob alert and the discipline-editor privilege.
+- **Verified open — owner Production look** at #1003456 (strip, button, reason, header), #1003534 and Initial Assessment rows (amber edge and badge now expected), and Back from a request. Fix anything the owner reports first.
+- **Verified open — critique plan Stage 2** (Next → to the next row of the list you came from), then Stages 3–7. Evidence: plan status line at `ad5bc52cd`.
+- **Verified open — Stage 6 later work**: regroup the Overview into at most four regions, snapshot labels gray-500/500, raise the 11px (`StatusTab.js:33`) and 10px badges to 12px.
+- **Owner decision** — Peer Review ask-model area and integrity obligations each need a short plan (D93).
+- **Verify before acting** — the streams below carry forward their last recorded status. The Session 723 handoff (Proposal reader live; timings parked) is `git show 97eb161df:SESSION_PROMPT.md`; the Session 722 handoff with unresolved owner decisions is `git show d73ac5c1e:SESSION_PROMPT.md`.
+- Do not remind the owner about the triage rehearsal.
 
 ## Concurrent workstreams
 
 | Stream | Owning reference | Resume boundary |
 |---|---|---|
-| J27 PD ask model (Claude) | `docs/plans/J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md` | PR 1 and PR 2 merged and checked on Production (Initial Assessment only); next areas in section 5 |
-| Workbench phase-list UI (Claude) | `docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md` | D, A, C's PI/PD line, chip colour merged; rest of B and C open |
+| J27 PD ask model (Claude) | `docs/plans/J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md` | PR 1 and PR 2 merged; questions 7–10 answered (D93); Peer Review area needs its own short plan |
+| Workbench phase-list UI (Claude) | `docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md` | Part B merged (#738); rest of C open |
+| Workbench J27 flow critique (Claude) | `docs/plans/WORKBENCH_J27_FLOW_CRITIQUE_PLAN_2026-12-10.md` | Stage 1 (#739) and Stage 6 first screen (#741) merged; Stage 2 (Next →) next |
 | J27 list grouping and first visit (Claude) | D91; `docs/plans/J27_REQUEST_FIRST_VISIT_OVERVIEW_PLAN_2026-12-09.md` | Merged (#731–#733); grouping and first visit checked on Production |
 | J27 PD Notes (Claude) | `docs/plans/J27_PD_NOTES_PLAN_2026-12-09.md`; D92 | Live in Production (#736, wave 44, switch on); owner test passed |
 | J27 triage (D83) | `docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md` | Live; viewer mode, two windows and re-run untested |
