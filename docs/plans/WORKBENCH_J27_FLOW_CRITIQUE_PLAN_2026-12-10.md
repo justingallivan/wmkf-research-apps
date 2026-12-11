@@ -39,8 +39,8 @@ everything, starting with keeping your place, and to build now.
 Each stage is its own branch and PR (Tier 1: Preview, then your go). Stage 3 changes how
 saving works, so it gets a contract review before it is built.
 
-**Questions for you are marked "Owner:" in the stages below. Each has a recommendation; say
-"as recommended" to accept them all.**
+Owner answers, 2026-12-10: no "Previous" link; advisor ticks keep saving on tick. Plan
+approved pending a Codex review.
 
 ## Stage 1 — keep my place (built, PR #739)
 
@@ -63,7 +63,7 @@ Owner, 2026-12-10: Next opens the next row of the list you came from.
   step"). Next still uses the order you saw, so it opens the row that was below it.
 - No link when: the request was not opened from a list, storage is unusable, the stored
   order is more than a day old, or the request is last.
-- Owner: should the header also show "Previous"? Recommendation: no; Back covers it.
+- No "Previous" link; Back covers it (owner, 2026-12-10).
 
 ## Stage 3 — Initial Assessment decision panel
 
@@ -94,8 +94,7 @@ together.
   the version the form loaded, `AssessmentForm.js:88-93`). [VERIFIED]
 - The single Save runs them in order and reports each: "Recommendation saved. Rationale
   saved." If one fails, it says which, and keeps that draft.
-- Advisor ticks keep saving on tick, because ticking emails the CSO. Owner: keep that?
-  Recommendation: yes.
+- Advisor ticks keep saving on tick, because ticking emails the CSO (owner, 2026-12-10).
 - PD Notes keeps its own Save in the panel: it is a shared note, not part of your
   decision.
 
