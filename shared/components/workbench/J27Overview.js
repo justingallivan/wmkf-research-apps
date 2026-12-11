@@ -73,7 +73,8 @@ function savedLabel(value) {
 }
 
 export default function J27Overview({ context, requestId, reviewerProgress,
-  initialRationaleEnabled, chairsRecommendationEnabled, meetingRosterEnabled, onOpenReports, onJ27Facts = null }) {
+  initialRationaleEnabled, chairsRecommendationEnabled, meetingRosterEnabled, onOpenReports, onJ27Facts = null,
+  nextStepInStrip = false }) {
   const [loaded, setLoaded] = useState(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -120,11 +121,14 @@ export default function J27Overview({ context, requestId, reviewerProgress,
 
   return (
     <section aria-labelledby="j27-overview-heading" className="rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
-      <h2 id="j27-overview-heading" className="text-xl font-semibold text-gray-900">
-        {action?.heading || 'Checking what’s saved…'}
+      {/* Critique plan Stage 6: when the strip shows, it says the next step, so this card
+          keeps only the saved work. Without a strip (an out-of-scope cycle) it still leads. */}
+      <h2 id="j27-overview-heading" className={nextStepInStrip ? 'text-base font-semibold text-gray-900' : 'text-xl font-semibold text-gray-900'}>
+        {nextStepInStrip ? 'Saved staff work' : (action?.heading || 'Checking what’s saved…')}
       </h2>
-      {action?.detail && <p className="mt-2 max-w-prose text-sm text-gray-700">{action.detail}</p>}
-      {action?.reports && onOpenReports && (
+      {nextStepInStrip && !handoff && <p className="mt-2 text-sm text-gray-600" role="status">Checking what’s saved…</p>}
+      {!nextStepInStrip && action?.detail && <p className="mt-2 max-w-prose text-sm text-gray-700">{action.detail}</p>}
+      {!nextStepInStrip && action?.reports && onOpenReports && (
         <button type="button" onClick={onOpenReports}
           className="mt-2 min-h-11 rounded-md text-sm font-semibold text-blue-800 underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-600">
           Open Reports
@@ -132,7 +136,7 @@ export default function J27Overview({ context, requestId, reviewerProgress,
       )}
       {handoff && (
         <dl aria-label="Saved staff work"
-          className={`mt-4 grid gap-4 border-t border-gray-200 pt-4 text-sm sm:grid-cols-2 ${showPeerReview && showDeliberations ? 'lg:grid-cols-3' : ''}`}>
+          className={`grid gap-4 text-sm ${nextStepInStrip ? 'mt-3' : 'mt-4 border-t border-gray-200 pt-4'} sm:grid-cols-2 ${showPeerReview && showDeliberations ? 'lg:grid-cols-3' : ''}`}>
           <div>
             <dt className="font-semibold">Initial Assessment</dt>
             <dd className="text-gray-600">{initialAssessmentDecision(context)}</dd>

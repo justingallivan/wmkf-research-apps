@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { composeJ27PageInput, deriveJ27PageStage, j27CountsInput, j27OverviewInputs, j27FinalWriteupInputs } from '../../shared/utils/j27PageStage';
-import J27StageStrip, { J27_PHASE_LABEL, J27_TASK_LABEL, J27_BLOCKER_LABEL, J27_OUTCOME_LABEL, visibleBlockerKeys } from '../../shared/components/workbench/J27StageStrip';
+import J27StageStrip, { stepTarget, J27_PHASE_LABEL, J27_TASK_LABEL, J27_BLOCKER_LABEL, J27_OUTCOME_LABEL, visibleBlockerKeys } from '../../shared/components/workbench/J27StageStrip';
 import { composeJ27Tier1 } from '../../lib/services/workbench/j27-read-model-inputs';
 import { J27_PHASES, deriveJ27Stage, J27_TASK_KEYS, J27_BLOCKER_KEYS, J27_OUTCOMES, PHASE_I_CHAIRS } from '../../lib/services/workbench/j27-read-model';
 import { CHAIRS_RECOMMENDATION_STATUS } from '../../shared/config/j27Scoring';
@@ -147,6 +147,42 @@ describe('page recomputation', () => {
   test('a failed rollup degrades the basis rather than hiding the row', () => {
     const stage = deriveJ27PageStage(serverInput(), { progress: { status: 'error', data: null } });
     expect(stage.basis).toBe('degraded');
+  });
+});
+
+describe('strip as the focal next step (critique plan Stage 6)', () => {
+  const sendInvites = { phase: 'peer-review', basis: 'full', outcome: 'none', recorded: {}, primaryTask: 'send-invitations', taskKeys: ['send-invitations'], blockerKeys: [] };
+  test('every task maps to its phase tab, with a section where the step has one', () => {
+    for (const key of J27_TASK_KEYS) expect(J27_PHASES).toContain(stepTarget(key).tab);
+    expect(stepTarget('read-reports')).toEqual({ tab: 'peer-review', section: 'reports' });
+    expect(stepTarget('send-invitations')).toEqual({ tab: 'peer-review', section: 'panel' });
+    expect(stepTarget('review-integrity')).toEqual({ tab: 'initial-assessment', section: 'integrity' });
+    expect(stepTarget('write-board-draft')).toEqual({ tab: 'final-assessment', section: null });
+    expect(stepTarget('assign-lead')).toBeNull();
+  });
+  test('a Next step gets the amber edge and one button to the tab where it is done', () => {
+    const onOpenStep = jest.fn();
+    render(<J27StageStrip stage={sendInvites} onOpenStep={onOpenStep} currentTab="overview" />);
+    const strip = screen.getByLabelText('Where this request stands');
+    expect(strip.className).toContain('shadow-[inset_4px_0_0_theme(colors.amber.400)]');
+    expect(strip.className).toContain('bg-white');
+    expect(screen.getByRole('heading', { level: 2, name: 'Peer Review' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Peer Review' }));
+    expect(onOpenStep).toHaveBeenCalledWith('peer-review', 'panel');
+  });
+  test('no button where the step is already open, or without the phase layout', () => {
+    const view = render(<J27StageStrip stage={sendInvites} onOpenStep={jest.fn()} currentTab="peer-review" currentSection="panel" />);
+    expect(screen.queryByRole('button')).toBeNull();
+    view.rerender(<J27StageStrip stage={sendInvites} onOpenStep={jest.fn()} currentTab="peer-review" currentSection="reports" />);
+    expect(screen.getByRole('button', { name: 'Open Peer Review' })).toBeVisible();
+    view.rerender(<J27StageStrip stage={sendInvites} />);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+  test('a wait or an idle request is quiet: no edge, no button', () => {
+    render(<J27StageStrip stage={{ phase: 'peer-review', basis: 'full', primaryTask: null, taskKeys: [], blockerKeys: [], outcome: 'none', recorded: {} }} onOpenStep={jest.fn()} currentTab="overview" />);
+    const strip = screen.getByLabelText('Where this request stands');
+    expect(strip.className).not.toContain('amber');
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });
 

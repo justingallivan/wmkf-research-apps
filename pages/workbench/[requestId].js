@@ -355,6 +355,9 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     );
   }
 
+  const headerNumber = visibleContext?.requestNumber || requestNumber || null;
+  const headerTitle = typeof visibleContext?.title === 'string' && visibleContext.title.trim() ? visibleContext.title.trim() : null;
+
   return (
     <Layout title="Request Workbench">
       <div className="mb-4">
@@ -362,16 +365,17 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       </div>
 
       <div className="mb-6">
+        {/* Critique plan Stage 6: the title leads; the number moves to the metadata line.
+            Without a title (loading, error) the number stays the heading (Identity-Always). */}
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-bold text-gray-900">
-            {visibleContext?.requestNumber ? `Request #${visibleContext.requestNumber}` : (requestNumber ? `Request #${requestNumber}` : 'Request Workbench')}
+          <h1 className="text-2xl font-semibold text-gray-900 text-balance">
+            {headerTitle || (headerNumber ? `Request #${headerNumber}` : 'Request Workbench')}
           </h1>
           <TestRequestBadge isTestRequest={visibleContext?.isTestRequest} />
         </div>
-        {visibleContext?.title && <p className="text-gray-600 mt-1">{visibleContext.title}</p>}
         {visibleContext && (
           <p className="text-sm text-gray-500 mt-1">
-            {[visibleContext.cycleLabel, visibleContext.grantProgram, visibleContext.institution].filter(Boolean).join(' · ')}
+            {[headerTitle && headerNumber ? `#${headerNumber}` : null, visibleContext.cycleLabel, visibleContext.grantProgram, visibleContext.institution].filter(Boolean).join(' · ')}
           </p>
         )}
         {visibleError && <p className="text-sm text-amber-600 mt-1">Couldn’t load request details: {visibleError}</p>}
@@ -383,6 +387,9 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           viewer={validJ27Viewer(visibleContext?.viewer)}
           viewerIsLead={visibleContext?.viewerIsLead === true}
           leadName={visibleContext?.programDirector || null}
+          onOpenStep={phaseLayout ? selectTab : null}
+          currentTab={phaseLayout ? phase : null}
+          currentSection={phaseLayout ? section : null}
         />
       )}
 
@@ -447,6 +454,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           meetingRosterEnabled={meetingRosterEnabled}
           onJ27Facts={visibleContext?.j27 ? reportJ27Facts : null}
           reviewerProgress={visibleContext?.j27 ? j27ReviewerProgress : null}
+          nextStepInStrip={Boolean(j27Stage && j27Stage.phase !== 'unclassified')}
         />
       ) : activeTab === 'reviewers' ? (
         <ReviewersTab
