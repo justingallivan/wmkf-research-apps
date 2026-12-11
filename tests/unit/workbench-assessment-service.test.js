@@ -149,6 +149,6 @@ describe('saveAssessment by status', () => {
     await expect(saveAssessment(input())).rejects.toThrow('request changed'); expect(updateById).toHaveBeenCalledTimes(1);
   });
   it('does not write an identical assessment again', async () => {
-    await saveAssessment({ ...input(), reason: row.wmkf_declinereason }); expect(updateById).not.toHaveBeenCalled();
+    await expect(saveAssessment({ ...input(), reason: row.wmkf_declinereason })).resolves.toBeUndefined(); expect(updateById).not.toHaveBeenCalled();
   });
 });

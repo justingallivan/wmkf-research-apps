@@ -405,3 +405,24 @@ test('an unseen list link (tab=overview) keeps the loading card and Retry when t
   await waitFor(() => expect(screen.getByTestId('overview')).toHaveAttribute('data-context', '0a0a0a0a-0000-4000-8000-00000000000a'));
   expect(opened()).toEqual(['0a0a0a0a-0000-4000-8000-00000000000a']);
 });
+
+test.each([503, 403])('recommendation refresh with %s clears the assessment', async status => {
+  tabName = 'initial-assessment';
+  render(<WorkbenchRequest staffReviewSummary initialRationaleEnabled />);
+  const reply = async (path, data, code = 200) => act(async () => {
+    pending.get('/api/workbench/' + path)({ ok: code === 200, status: code, json: async () => data });
+  });
+  const context = 'resolve-request?requestId=' + routeId;
+  const endpoint = 'initial-assessment-rationale';
+  await reply(context, { success: true, requestId: routeId, cycleCode: 'J27', phaseLayout: true,
+    phaseIStatus: 100000004, programDirectorId: 'user-1' });
+  await reply(endpoint + '?mode=assessment&requestId=' + routeId, { status: 'scored', rationaleEditable: true,
+    reasonEditable: false, notes: '', reason: null, options: [], rationale: '', version: 'W/"123"' });
+  await reply(endpoint + '?mode=recommendation&requestId=' + routeId, { canRecommend: true, recommendation: null });
+  fireEvent.change(screen.getByRole('textbox', { name: 'Staff rationale' }), { target: { value: 'Mine' } });
+  fireEvent.click(screen.getByLabelText('Save for now'));
+  fireEvent.click(screen.getByText('Save recommendation'));
+  await reply(endpoint, { success: true, recommendation: { recommendation: 'save' } });
+  await reply(context, { error: 'Unavailable' }, status);
+  expect(screen.queryByRole('textbox', { name: 'Staff rationale' })).toBeNull();
+});

@@ -224,3 +224,20 @@ describe('when the page’s Phase I status changes', () => {
     expect(gets()).toHaveLength(1);
   });
 });
+
+test('a version conflict stops after one POST without a read', async () => {
+  await open(scored);
+  fireEvent.change(screen.getByRole('textbox', { name: 'Staff rationale' }), { target: { value: 'Mine' } });
+  requestJson.mockRejectedValueOnce(Object.assign(new Error('Changed'), { status: 409, payload: { code: 'version_changed' } }));
+  fireEvent.click(screen.getByText('Save assessment'));
+  await screen.findByRole('alert');
+  expect(requestJson).toHaveBeenCalledTimes(2);
+});
+
+test('an empty receipt proceeds to readback and reports its error', async () => {
+  await open(scored);
+  fireEvent.change(screen.getByRole('textbox', { name: 'Staff rationale' }), { target: { value: 'Mine' } });
+  requestJson.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('Read failed'));
+  fireEvent.click(screen.getByText('Save assessment'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Read failed');
+});
