@@ -3,10 +3,10 @@ title: Workbench J27 flow — fixes from the 2026-12-10 design critique
 domain: workbench
 kind: plan
 status: draft
-summary: "Plan for every finding of the 2026-12-10 Impeccable critique of the J27 Workbench flow from All requests through Initial Assessment (25/40). Stage 1, Back returns to the list a request was opened from and the tab is titled by request number, is built and merged (PR #739). Then a Next link to the next row of the list you came from, the Initial Assessment decision panel (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes warning, no PD Notes save order), the filter chips and row height, polish, wording and status-once, and minor layout notes. A second critique of the request page's first screen added a focal next-step strip and a title-first header to Stage 6 (built and merged, PR #741). Owner answers 2026-12-10: all findings in scope; Next follows the list; build now; the filter chips, the Overview status card, PD Notes placement and row height may change; per-part Saves that appear on change. Revision 2 after a Codex adversarial review (review record)."
+summary: "Plan for every finding of the 2026-12-10 Impeccable critique of the J27 Workbench flow from All requests through Initial Assessment (25/40). Stage 1, Back returns to the list a request was opened from and the tab is titled by request number, is built and merged (PR #739). Stage 2, a Next link to the next row of the list you came from, is built on branch `claude/workbench-next-link` (saved when a row is about to be opened; ids and phase keys only; owner 2026-12-11: Next lands on the tab a list click would). Then the Initial Assessment decision panel (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes warning, no PD Notes save order), the filter chips and row height, polish, wording and status-once, and minor layout notes. A second critique of the request page's first screen added a focal next-step strip and a title-first header to Stage 6 (built and merged, PR #741). Owner answers 2026-12-10: all findings in scope; Next follows the list; build now; the filter chips, the Overview status card, PD Notes placement and row height may change; per-part Saves that appear on change. Revision 2 after a Codex adversarial review (review record)."
 canonical: false
 cataloged: 2026-12-10
-last_verified: 2026-12-10
+last_verified: 2026-12-11
 owner: product-engineering
 related:
   - docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md
@@ -18,7 +18,7 @@ related:
 
 # Workbench J27 flow — fixes from the 2026-12-10 design critique
 
-Status: revision 2 after a Codex adversarial review (section "Review record"). Stage 1 is built and merged (PR #739, 2026-12-10). Stage 6 gained the request page's first screen after a second critique (2026-12-10); its strip and header are built and merged (PR #741, 2026-12-10). Nothing else is built.
+Status: revision 2 after a Codex adversarial review (section "Review record"). Stage 1 is built and merged (PR #739, 2026-12-10). Stage 6 gained the request page's first screen after a second critique (2026-12-10); its strip and header are built and merged (PR #741, 2026-12-10). Stage 2 is built on branch `claude/workbench-next-link` (2026-12-11), not yet merged. Nothing else is built.
 
 ## Owner summary
 
@@ -29,7 +29,7 @@ everything, starting with keeping your place, and to build now.
 | Stage | What changes for a PD | Size |
 |---|---|---|
 | 1 | Back returns to the same list (cycle, tab, filter, search); the browser tab shows the request number | Merged, PR #739 |
-| 2 | "Next →" on the request page opens the next row of the list you came from | Small |
+| 2 | "Next →" on the request page opens the next row of the list you came from | Built, branch `claude/workbench-next-link` |
 | 3 | Initial Assessment: your decision sits beside the evidence, a Save that appears only under what you changed, a warning before leaving with unsaved work, and no "save in this order" rule for PD Notes | Largest |
 | 4 | Fewer filter chips, search on the phase tabs, shorter rows | Medium |
 | 5 | Visual consistency: section switch, headings, keyboard focus, no browser pop-up for Run screen | Small |
@@ -54,19 +54,24 @@ for everything (mockup reviewed in session).
   direct links, and links from the stage strip or meeting screens.
 - The browser tab reads "#1003534 · Request Workbench".
 
-## Stage 2 — Next →
+## Stage 2 — Next → (built, branch `claude/workbench-next-link`)
 
 Owner, 2026-12-10: Next opens the next row of the list you came from.
 
-- When the list renders, it saves a snapshot of the rows exactly as shown (after filter,
-  search, scope, closed and test toggles, and discipline grouping) under a new random id,
-  and each row link carries that id. Two tabs, or the same list rendered twice, get
-  different snapshots, so one never overwrites the order another is following. No extra
-  server read.
-- A snapshot holds only record ids in order, the signed-in staff member's id and a
-  timestamp: no search text, names or request numbers, as with the opened-requests store
-  (`shared/utils/useOpenedRequests.js` header). At most five snapshots, dropped after a
-  day; a snapshot for another signed-in person is ignored.
+- Each order a list draws (after filter, search, scope, closed and test toggles, and
+  discipline grouping) gets a random id in that list, and each row link carries it as
+  `list`. The list saves the snapshot under that id only when a row is about to be opened
+  (pointer down, key down or context menu on a row link), not on every render, so typing
+  a search cannot push out a snapshot another tab is following (built 2026-12-11; the
+  earlier "saves when the list renders" wording would have let a few keystrokes evict
+  it). Two tabs, or the same list mounted twice, get different ids. One storage key per
+  snapshot, so tabs never rewrite each other's. No extra server read.
+- A snapshot holds record ids in order, each row's phase key, the signed-in profile id
+  and a timestamp: no search text, names or request numbers. The phase key lets Next land
+  on the tab a list click would: an unseen request on its Overview, a seen one on its
+  phase (owner, 2026-12-11). Contract: `shared/utils/listSnapshots.js` header. At most
+  five snapshots, dropped after a day; a snapshot for another signed-in person is
+  ignored.
 - The request page header shows "Next →" beside Back when this request is in its snapshot
   and is not last. Next opens the row that was below it in the order you saw, even if this
   request or that one has since left the filter. It does not re-check the filter; the row
@@ -74,6 +79,8 @@ Owner, 2026-12-10: Next opens the next row of the list you came from.
   address, so Back and Next keep working down the list.
 - No link when: there is no snapshot id, storage is unusable, the snapshot is gone, or the
   request is last.
+- Only the J27 list rows (All requests and the phase tabs) carry a snapshot id. Requests
+  opened from the Peer Review follow-up panel, Find or anywhere else show Back but no Next.
 - No "Previous" link; Back covers it (owner, 2026-12-10).
 
 ## Stage 3 — Initial Assessment decision panel

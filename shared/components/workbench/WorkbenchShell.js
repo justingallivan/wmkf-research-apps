@@ -81,7 +81,7 @@ const sameLocation = (a, b) => WORKBENCH_LOCATION_KEYS.every((key) => a[key] ===
 // `phaseRelease`: the server's merge-dark admission
 // (lib/utils/workbench-phase-release.js). Without it the shell never chooses
 // or anticipates the J27 layout, so it never reads J27 rows.
-export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = false, phaseRelease = false }) {
+export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = false, phaseRelease = false, viewerProfileId = null }) {
   const router = useRouter();
 
   // URL-mirrored state. Local state is the render source; every change is
@@ -281,6 +281,8 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
     // from it returns here (critique 2026-12-10, keep my place).
     // On the J27 lists the scope shown can be a default worked out from the caller's
     // assignments; Back records it as chosen so it cannot flip if they change meanwhile.
+    // The signed-in profile, so a list's saved order is offered as Next only to them (critique Stage 2).
+    viewerProfileId,
     backQuery: buildWorkbenchHref({
       ...location, programId, cycleCode: cycleCode || '',
       ...(stageLayout ? { scope: stageScope, scopeSet: true } : {}),
