@@ -32,6 +32,7 @@ import { readEmailSignaturePreference } from '../../shared/config/reviewerFinder
 import ReviewersTab from '../../shared/components/reviewers/ReviewersTab';
 import ReviewsTab from '../../shared/components/workbench/ReviewsTab';
 import ConsultantFeedbackSection from '../../shared/components/workbench/ConsultantFeedbackSection';
+import { deriveRecorded } from '../../lib/services/workbench/j27-read-model';
 import { isChairsRecommendationEditable } from '../../shared/config/j27Scoring';
 import ScoringCard from '../../shared/components/workbench/ScoringCard';
 import ProposalTab, { FieldPrimer, ProposalReadLine } from '../../shared/components/workbench/ProposalTab';
@@ -95,6 +96,8 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   const [error, setError] = useState(null);
   const [errorRequestId, setErrorRequestId] = useState(null);
   const ctxLoadGeneration = useRef(0);
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  const [draftRemoved, setDraftRemoved] = useState(false);
   const tabScrollerRef = useRef(null);
   const routeRequestId = typeof requestId === 'string' && requestId ? requestId : null;
   // Exact match: isGuid trims, but the load below compares the untrimmed route id.
@@ -278,35 +281,60 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     } : null);
   }, [listId, viewerProfileId, routeRequestId, routeIsRecordId, routeKey, backQuery]);
   const nextHref = nextLink && nextLink.forKey === routeKey ? nextLink.href : null;
-  const loadCtx = useCallback(async (id) => {
+  // Read at refresh completion, including edits made while the request was pending.
+  const draftRef = useRef({});
+  const reportDraft = useCallback((part, lostWork) => {
+    draftRef.current[part] = lostWork;
+  }, []);
+  const loadCtx = useCallback(async (id, previous = null) => {
     const loadGeneration = (ctxLoadGeneration.current += 1);
     const ownerGeneration = routeGeneration;
+    setRefreshFailed(false);
     setError(null);
     setErrorRequestId(null);
+    const current = () => ctxLoadGeneration.current === loadGeneration && routeKey === id.toLowerCase()
+      && routeStateRef.current.generation === ownerGeneration;
     try {
       const envelope = await requestEnvelope(`/api/workbench/resolve-request?requestId=${encodeURIComponent(id)}`, {
         tolerantBody: true,
       });
-      if (!envelope.ok) throw new Error(envelope.data.error || `Failed to load request (${envelope.status})`);
+      if (!envelope.ok) throw Object.assign(
+        new Error(envelope.data?.error || `Failed to load request (${envelope.status})`), { status: envelope.status });
       if (envelope.data?.success !== true || typeof envelope.data.requestId !== 'string'
+        || (previous && typeof envelope.data.phaseLayout !== 'boolean')
+        || (previous && envelope.data.phaseLayout && (
+          (envelope.data.programDirectorId !== null && typeof envelope.data.programDirectorId !== 'string')
+          || (envelope.data.phaseIStatus !== null && !Number.isInteger(envelope.data.phaseIStatus))))
         || envelope.data.requestId.toLowerCase() !== id.toLowerCase()) {
         throw new Error('Request context did not match the requested request');
       }
-      if (ctxLoadGeneration.current === loadGeneration && routeKey === id.toLowerCase()) {
-        setCtx(envelope.data);
-        setCtxOwnerGeneration(ownerGeneration);
+      if (!current()) return false;
+      const next = envelope.data;
+      const drafts = draftRef.current;
+      if (previous && ((!next.phaseLayout && (drafts.notes || drafts.assessment || drafts.recommendation))
+        || (drafts.recommendation && recommendationKey(previous) !== recommendationKey(next)))) {
+        setDraftRemoved(true);
       }
+      setCtx(next);
+      setCtxOwnerGeneration(ownerGeneration);
+      return true;
     } catch (e) {
-      if (ctxLoadGeneration.current === loadGeneration && routeKey === id.toLowerCase()) {
+      if (!current()) return false;
+      if (previous && ![401, 403, 404].includes(e.status)) {
+        setRefreshFailed(true);
+      } else {
         setCtx(null);
         setCtxOwnerGeneration(-1);
         setError(e.message);
         setErrorRequestId(id);
+        setDraftRemoved(false);
       }
+      return false;
     }
   }, [routeKey, routeGeneration]);
 
   useEffect(() => {
+    setDraftRemoved(false);
     ctxLoadGeneration.current += 1;
     setCtx(null);
     setCtxOwnerGeneration(-1);
@@ -318,14 +346,14 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     };
   }, [requestId, routeIsRecordId, loadCtx]);
 
-  const refreshPhaseIStatus = () => {
-    if (routeStateRef.current.generation !== routeGeneration) return undefined;
+  const refreshPhaseIStatus = async () => {
+    if (routeStateRef.current.generation !== routeGeneration) return false;
     // A save on this page makes the Overview's earlier memo reads stale: drop them so
     // the reloaded server context decides the strip (Codex PR 2 review).
     setJ27Facts((prev) => (prev.overview
       ? { ...prev, overview: { ...prev.overview, rationale: undefined, review: undefined, visit: undefined } }
       : prev));
-    return loadCtx(routeRequestId);
+    return loadCtx(routeRequestId, visibleContext);
   };
 
   const selectTab = async (key, nextSection) => {
@@ -402,6 +430,9 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
             {[headerTitle && headerNumber ? `#${headerNumber}` : null, visibleContext.cycleLabel, visibleContext.grantProgram, visibleContext.institution].filter(Boolean).join(' · ')}
           </p>
         )}
+        {refreshFailed && visibleContext && <p role="alert">Couldn’t refresh this request’s status.{' '}
+          <button type="button" className="underline" onClick={refreshPhaseIStatus}>Retry</button></p>}
+        {draftRemoved && visibleContext && <p role="alert">This request changed; your unsaved text could not be kept.</p>}
         {visibleError && <p className="text-sm text-amber-600 mt-1">Couldn’t load request details: {visibleError}</p>}
       </div>
 
@@ -602,7 +633,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
 
       {showInitialRationale && (editingInitialRationale || rationaleEditorRequestId === routeRequestId) && (
         <div hidden={!editingInitialRationale} className="mt-4">
-          <AssessmentForm key={routeRequestId} requestId={routeRequestId}
+          <AssessmentForm reportDraft={reportDraft} recommendationKey={recommendationKey(visibleContext)} key={routeRequestId} requestId={routeRequestId}
             canManage={canManage && !previewReadOnly} claudeRationale={visibleContext?.intake?.rationale}
             phaseIStatus={visibleContext?.phaseIStatus} onSaved={refreshPhaseIStatus} />
         </div>
@@ -614,7 +645,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       )}
       {phaseLayout && routeRequestId && (showPdNotes || pdNotesRequestId === routeRequestId) && (
         <div hidden={!showPdNotes}>
-          <PdNotesPanel key={`pd-notes:${routeRequestId}`} requestId={routeRequestId} readOnly={previewReadOnly} />
+          <PdNotesPanel reportDraft={reportDraft} key={`pd-notes:${routeRequestId}`} requestId={routeRequestId} readOnly={previewReadOnly} />
         </div>
       )}
       {showChairsRecommendation && activeTab === 'proposal' && isChairsRecommendationEditable(visibleContext.phaseIStatus) && (
@@ -661,4 +692,12 @@ export default function WorkbenchRequestGuard(props) {
       <WorkbenchRequest {...props} />
     </RequireAppAccess>
   );
+}
+
+// A recommendation belongs to the current lead and closes when triage decides.
+function recommendationKey(context) {
+  const status = context.phaseIStatus;
+  const recorded = deriveRecorded(status);
+  const open = !recorded.unmapped && ['unset', 'scored'].includes(recorded.scoring);
+  return `${context.programDirectorId?.toLowerCase()}:${open ? 'open' : status}`;
 }

@@ -406,7 +406,7 @@ test('an unseen list link (tab=overview) keeps the loading card and Retry when t
   expect(opened()).toEqual(['0a0a0a0a-0000-4000-8000-00000000000a']);
 });
 
-test.each([503, 403])('recommendation refresh with %s clears the assessment', async status => {
+test.each([503, 200, 401, 403, 404, 0, 'removed'])('recommendation refresh with %s preserves drafts only on transient failure', async status => {
   tabName = 'initial-assessment';
   render(<WorkbenchRequest staffReviewSummary initialRationaleEnabled />);
   const reply = async (path, data, code = 200) => act(async () => {
@@ -421,8 +421,29 @@ test.each([503, 403])('recommendation refresh with %s clears the assessment', as
   await reply(endpoint + '?mode=recommendation&requestId=' + routeId, { canRecommend: true, recommendation: null });
   fireEvent.change(screen.getByRole('textbox', { name: 'Staff rationale' }), { target: { value: 'Mine' } });
   fireEvent.click(screen.getByLabelText('Save for now'));
+  if (status === 0) {
+    const pendingFetch = global.fetch.getMockImplementation();
+    global.fetch.mockImplementation(url => String(url).endsWith(context)
+      ? Promise.reject(new Error('Offline')) : pendingFetch(url));
+  }
   fireEvent.click(screen.getByText('Save recommendation'));
   await reply(endpoint, { success: true, recommendation: { recommendation: 'save' } });
-  await reply(context, { error: 'Unavailable' }, status);
-  expect(screen.queryByRole('textbox', { name: 'Staff rationale' })).toBeNull();
+  if (status === 'removed') {
+    await reply(context, { success: true, requestId: routeId, phaseLayout: false });
+    expect(screen.getByText(/your unsaved text could not be kept/)).toBeInTheDocument();
+  } else if (status === 0) {
+    global.fetch.mockImplementation(url => new Promise(resolve => pending.set(String(url), resolve)));
+  } else {
+    await reply(context, { error: 'Unavailable' }, status);
+  }
+  if ([401, 403, 404, 'removed'].includes(status)) {
+    expect(screen.queryByRole('textbox', { name: 'Staff rationale' })).toBeNull();
+    return;
+  }
+  expect(screen.getByText(/Couldn’t refresh/)).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Staff rationale' })).toHaveValue('Mine');
+  fireEvent.click(screen.getByText('Retry'));
+  await reply(context, { success: true, requestId: routeId, phaseLayout: true, phaseIStatus: 100000004, programDirectorId: 'user-1' });
+  expect(screen.queryByText(/Couldn’t refresh/)).toBeNull();
+  expect(screen.getByRole('textbox', { name: 'Staff rationale' })).toHaveValue('Mine');
 });

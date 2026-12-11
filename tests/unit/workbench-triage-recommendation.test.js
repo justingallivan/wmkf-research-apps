@@ -60,7 +60,7 @@ test('a standard Triage reason posts without notes; a save error is shown', asyn
   render(<TriageRecommendation requestId="request" onSaved={onSaved} />);
   fireEvent.click(await screen.findByRole('radio', { name: 'Triage' }));
   fireEvent.change(screen.getByRole('combobox', { name: 'Reason' }), { target: { value: TRIAGE_RECOMMENDATION_REASONS[0].value } });
-  requestJson.mockRejectedValueOnce(new Error('Only the lead Program Director can recommend for this proposal.'));
+  requestJson.mockRejectedValueOnce(Object.assign(new Error('Only the lead Program Director can recommend for this proposal.'), { status: 403 }));
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save recommendation' })); });
   expect(posts()[0][1].body).toEqual({ requestId: 'request', mode: 'recommendation', recommendation: 'triage', reason: TRIAGE_RECOMMENDATION_REASONS[0].value });
   expect(screen.getByRole('alert')).toHaveTextContent('Only the lead Program Director can recommend');
@@ -99,4 +99,34 @@ test('after a recorded decision the block is read-only and says why', async () =
   expect(screen.getByText('Decision recorded: Not Scored. The recommendation can no longer change.')).toBeInTheDocument();
   expect(screen.queryByRole('radio')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Save recommendation' })).not.toBeInTheDocument();
+});
+
+test('hidden Other survives reselection and an uncertain save, then clears on a confirmed different choice', async () => {
+  const reportDraft = jest.fn();
+  const standard = TRIAGE_RECOMMENDATION_REASONS[0].value;
+  const recommendation = { recommendation: 'triage', reason: standard, notes: '' };
+  requestJson.mockResolvedValueOnce(record({ recommendation }));
+  render(<TriageRecommendation requestId="request" reportDraft={reportDraft} onSaved={onSaved} />);
+  const select = await screen.findByRole('combobox');
+  const choose = value => fireEvent.change(select, { target: { value } });
+  choose(OTHER_TRIAGE_REASON);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Private draft' } });
+  choose(standard);
+  const button = screen.getByText('Save recommendation');
+  expect(button).toBeDisabled();
+  expect(reportDraft).toHaveBeenLastCalledWith('recommendation', true);
+  choose(OTHER_TRIAGE_REASON);
+  expect(screen.getByRole('textbox')).toHaveValue('Private draft');
+  fireEvent.click(screen.getByLabelText('Save for now'));
+  requestJson.mockResolvedValueOnce({});
+  fireEvent.click(button);
+  await screen.findByRole('alert');
+  expect(reportDraft).toHaveBeenLastCalledWith('recommendation', true);
+  requestJson.mockResolvedValueOnce({ success: true, recommendation: { recommendation: 'save', reason: null, notes: '' } });
+  fireEvent.click(button);
+  await screen.findByText(/^Saved\./);
+  expect(reportDraft).toHaveBeenLastCalledWith('recommendation', false);
+  fireEvent.click(screen.getByLabelText('Triage'));
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: OTHER_TRIAGE_REASON } });
+  expect(screen.getByRole('textbox')).toHaveValue('');
 });

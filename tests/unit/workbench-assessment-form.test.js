@@ -225,19 +225,186 @@ describe('when the page’s Phase I status changes', () => {
   });
 });
 
-test('a version conflict stops after one POST without a read', async () => {
+const versionConflict = Object.assign(new Error('Changed'), { status: 409, payload: { code: 'version_changed' } });
+const fresh = { ...scored, version: 'W/"2"' };
+const mine = { ...fresh, rationale: 'Mine', version: 'W/"3"' };
+const edit = () => fireEvent.change(screen.getByRole('textbox', { name: 'Staff rationale' }), { target: { value: 'Mine' } });
+const submit = () => fireEvent.click(screen.getByText('Save assessment'));
+const reason = value => fireEvent.change(screen.getByRole('combobox'), { target: { value } });
+function hideOther() {
+  reason(OTHER_TRIAGE_REASON);
+  fireEvent.change(screen.getByRole('textbox', { name: 'Other rationale' }), { target: { value: 'Private draft' } });
+  reason(base.reason);
+}
+
+test('a PD Notes version bump retries exactly the original payload with a fresh version', async () => {
   await open(scored);
-  fireEvent.change(screen.getByRole('textbox', { name: 'Staff rationale' }), { target: { value: 'Mine' } });
-  requestJson.mockRejectedValueOnce(Object.assign(new Error('Changed'), { status: 409, payload: { code: 'version_changed' } }));
-  fireEvent.click(screen.getByText('Save assessment'));
+  edit();
+  requestJson.mockRejectedValueOnce(versionConflict).mockResolvedValueOnce(fresh)
+    .mockResolvedValueOnce({ success: true }).mockResolvedValueOnce(mine);
+  submit();
+  await screen.findByText('Assessment saved.');
+  expect(posts()).toHaveLength(2);
+  expect(posts()[1][1].body).toEqual({ ...posts()[0][1].body, version: fresh.version });
+});
+
+test.each([
+  { rationale: 'Another' }, { reason: 682090001 }, { notes: 'Other' }, { status: 'unset' },
+  { rationaleEditable: false }, { reasonEditable: true }, { version: undefined }, { version: 'bad' },
+  { version: base.version },
+])('no retry after a changed or invalid snapshot %j', async delta => {
+  await open(scored);
+  edit();
+  requestJson.mockRejectedValueOnce(versionConflict).mockResolvedValueOnce({ ...fresh, ...delta });
+  submit();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Changed');
+  expect(posts()).toHaveLength(1);
+  expect(screen.getByDisplayValue('Mine')).toBeInTheDocument();
+});
+
+test.each(['status_changed', 'stale_format', undefined, 'unknown'])('no retry or read for code %s', async code => {
+  await open(scored);
+  edit();
+  requestJson.mockRejectedValueOnce(Object.assign(new Error('Refused'), { status: 409, payload: { code } }));
+  submit();
   await screen.findByRole('alert');
   expect(requestJson).toHaveBeenCalledTimes(2);
 });
 
-test('an empty receipt proceeds to readback and reports its error', async () => {
+test.each([true, false])('a failed conflict read or second conflict stops (read failed %s)', async failed => {
   await open(scored);
-  fireEvent.change(screen.getByRole('textbox', { name: 'Staff rationale' }), { target: { value: 'Mine' } });
-  requestJson.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('Read failed'));
-  fireEvent.click(screen.getByText('Save assessment'));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Read failed');
+  edit();
+  requestJson.mockRejectedValueOnce(versionConflict);
+  if (failed) requestJson.mockRejectedValueOnce(new Error('Offline'));
+  else requestJson.mockResolvedValueOnce(fresh).mockRejectedValueOnce(versionConflict);
+  submit();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Changed');
+  expect(posts()).toHaveLength(failed ? 1 : 2);
+  expect(requestJson).toHaveBeenCalledTimes(failed ? 3 : 4);
+});
+
+test.each(['departure', 'status'])('pending retry stops on %s', async change => {
+  requestJson.mockResolvedValue(scored);
+  const view = render(<AssessmentForm requestId="request" canManage onSaved={onSaved} />);
+  await screen.findByTestId('advisor-picks');
+  edit();
+  let resolve;
+  requestJson.mockRejectedValueOnce(versionConflict).mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+  await act(async () => submit());
+  if (change === 'departure') view.unmount();
+  else view.rerender(<AssessmentForm requestId="request" canManage phaseIStatus={707510006} onSaved={onSaved} />);
+  await act(async () => resolve(fresh));
+  expect(posts()).toHaveLength(1);
+});
+
+test.each([{}, null, { success: false }, new Error('Offline')])('unconfirmed receipt %j keeps the draft without readback', async receipt => {
+  await open(scored);
+  edit();
+  if (receipt instanceof Error) requestJson.mockRejectedValueOnce(receipt);
+  else requestJson.mockResolvedValueOnce(receipt);
+  submit();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t confirm the save');
+  expect(screen.getByDisplayValue('Mine')).toBeInTheDocument();
+  expect(requestJson).toHaveBeenCalledTimes(2);
+  expect(onSaved).not.toHaveBeenCalled();
+});
+
+test.each([true, false])('only submitted fields count as saved with hidden text (read failure %s)', async failed => {
+  const reportDraft = jest.fn();
+  await open(chairsNo, { reportDraft });
+  hideOther();
+  edit();
+  requestJson.mockResolvedValueOnce({ success: true });
+  if (failed) requestJson.mockRejectedValueOnce(new Error('Offline'));
+  else requestJson.mockResolvedValueOnce({ ...chairsNo, rationale: 'Mine', version: fresh.version });
+  submit();
+  await screen.findByText(failed ? 'Saved. Reload to keep editing.' : 'Assessment saved.');
+  expect(posts()[0][1].body).not.toHaveProperty('notes');
+  expect(reportDraft).toHaveBeenLastCalledWith('assessment', true);
+  expect(screen.getByText('Save assessment')).toBeDisabled();
+  reason(OTHER_TRIAGE_REASON);
+  expect(screen.getByDisplayValue('Private draft')).toBeInTheDocument();
+});
+
+test('hidden Other alone stops automatic reload on a status change', async () => {
+  requestJson.mockResolvedValue(chairsNo);
+  const view = render(<AssessmentForm requestId="request" canManage onSaved={onSaved} />);
+  await screen.findByTestId('advisor-picks');
+  hideOther();
+  expect(screen.getByText('Save assessment')).toBeDisabled();
+  view.rerender(<AssessmentForm requestId="request" canManage phaseIStatus={100000004} onSaved={onSaved} />);
+  expect(screen.getByRole('alert')).toHaveTextContent('status changed');
+  reason(OTHER_TRIAGE_REASON);
+  expect(screen.getByDisplayValue('Private draft')).toBeInTheDocument();
+  expect(requestJson).toHaveBeenCalledTimes(1);
+});
+
+test.each([true, false])('a failed page refresh cannot mask reconciliation (conflict %s)', async conflict => {
+  await open(scored);
+  edit();
+  onSaved.mockRejectedValueOnce(new Error('Offline'));
+  requestJson.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce(conflict ? notScored : mine);
+  await act(async () => submit());
+  if (conflict) {
+    expect(screen.getByRole('alert')).toHaveTextContent('saved assessment changed');
+    expect(screen.getByLabelText('Your unsaved text')).toHaveValue('Mine');
+    expect(screen.getByText('Copy')).toBeInTheDocument();
+  } else {
+    expect(screen.getByText('Assessment saved.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  }
+});
+
+test('saving a different reason abandons the local explanation without clearing stored notes', async () => {
+  const reportDraft = jest.fn();
+  await open(chairsNo, { reportDraft });
+  hideOther();
+  reason(682090001);
+  requestJson.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ ...chairsNo, reason: 682090001, version: fresh.version });
+  submit();
+  await screen.findByText('Assessment saved.');
+  expect(reportDraft).toHaveBeenLastCalledWith('assessment', false);
+  reason(OTHER_TRIAGE_REASON);
+  expect(screen.getByRole('textbox', { name: 'Other rationale' })).toHaveValue(base.notes);
+});
+
+jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ getById: jest.fn(), updateById: jest.fn() }));
+jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({ linkedCycleCode: () => 'J27', linkedCycleExpand: () => 'cycle' }));
+jest.mock('../../lib/services/workbench/not-scored-reason-service', () => ({ getReasonMetadata: jest.fn() }));
+jest.mock('../../lib/utils/auth', () => ({ getUserRole: jest.fn() }));
+jest.mock('@vercel/postgres', () => ({ sql: jest.fn() }));
+
+test('a conditional write 412 translated by saveAssessment drives the guarded retry', async () => {
+  const { getById, updateById } = require('../../lib/dataverse/adapters/grant-request');
+  const { saveAssessment } = require('../../lib/services/workbench/assessment-service');
+  const row = { akoya_requestid: 'request', _wmkf_programdirector_value: 'lead', wmkf_phaseistatus: 100000004 };
+  getById.mockResolvedValueOnce({ ...row, _etag: base.version }).mockResolvedValueOnce({ ...row, _etag: fresh.version });
+  updateById.mockRejectedValueOnce(Object.assign(new Error('Precondition failed'), { status: 412 })).mockResolvedValueOnce({});
+  async function write(url, { body }) {
+    try {
+      await saveAssessment({ ...body, actor: 'lead', beforeWrite: jest.fn() });
+      return { success: true };
+    } catch (error) {
+      throw Object.assign(new Error(error.message), { status: error.httpStatus, payload: { code: error.code } });
+    }
+  }
+  await open(scored);
+  edit();
+  requestJson.mockImplementationOnce(write).mockResolvedValueOnce(fresh).mockImplementationOnce(write).mockResolvedValueOnce(mine);
+  submit();
+  await screen.findByText('Assessment saved.');
+  expect(updateById.mock.calls.map(([, , options]) => options.ifMatch)).toEqual([base.version, fresh.version]);
+});
+
+test('a confirmed save with malformed readback retires the version and counts submitted text as saved', async () => {
+  const reportDraft = jest.fn();
+  await open(scored, { reportDraft });
+  edit();
+  requestJson.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({});
+  submit();
+  await screen.findByText('Saved. Reload to keep editing.');
+  expect(reportDraft).toHaveBeenLastCalledWith('assessment', false);
+  edit();
+  expect(screen.getByText('Save assessment')).toBeDisabled();
+  expect(screen.getByText('Reload saved assessment')).toBeInTheDocument();
 });
