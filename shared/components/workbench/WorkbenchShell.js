@@ -277,6 +277,14 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
     onShowClosedChange: (showClosed) => navigate({ showClosed }),
     standing: location.standing,
     onStandingChange: (standing) => navigate({ standing }),
+    // This list's address with the resolved program and cycle, so a request opened
+    // from it returns here (critique 2026-12-10, keep my place).
+    // On the J27 lists the scope shown can be a default worked out from the caller's
+    // assignments; Back records it as chosen so it cannot flip if they change meanwhile.
+    backQuery: buildWorkbenchHref({
+      ...location, programId, cycleCode: cycleCode || '',
+      ...(stageLayout ? { scope: stageScope, scopeSet: true } : {}),
+    }).split('?')[1] || '',
   };
   const sectionSwitch = stageLayout && STAGE_SECTION[view]
     ? <SectionSwitch section={section} second={STAGE_SECTION[view]} onChange={(next) => navigate({ view, section: next, search: '' })} />
@@ -347,7 +355,7 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
             <p className="mb-3 text-sm text-gray-600">
               Search current and past requests. Search options do not change the Workbench context.
             </p>
-            <RequestLocator key={programId} programId={programId} />
+            <RequestLocator key={programId} programId={programId} backQuery={listProps.backQuery} />
           </div>
         )}
       </div>
@@ -398,6 +406,7 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
           <ReviewerFollowUpPanel
             key={programId}
             programId={programId}
+            backQuery={listProps.backQuery}
             cycleCode={cycleCode}
             loadingCycles={!cyclesReady && !cyclesError}
             previewReadOnly={previewReadOnly}
@@ -433,6 +442,7 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
         <ReviewerFollowUpPanel
           key={programId}
           programId={programId}
+          backQuery={listProps.backQuery}
           cycleCode={cycleCode}
           loadingCycles={!cyclesReady && !cyclesError}
           previewReadOnly={previewReadOnly}

@@ -48,6 +48,7 @@ import { requestEnvelope } from '../../shared/utils/api-request';
 import { classifyTarget } from '../../lib/dataverse/core/interlock';
 import { isGuid } from '../../lib/utils/guid';
 import { recordOpened } from '../../shared/utils/useOpenedRequests';
+import { workbenchBackHref } from '../../shared/components/workbench/workbench-location';
 
 // Implemented tabs: Overview, Proposal, Initial Assessment, Reviewers, Reviews,
 // Review Panel (S511; visible only with the `review-panel` app grant — `gate`),
@@ -259,6 +260,8 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   // Resolved by GUID — which the route always has — so it loads on direct/
   // bookmarked links too, not only when the dashboard passes ?n= (Codex S209).
   const requestNumber = typeof router.query.n === 'string' ? router.query.n : null;
+  // The list this request was opened from (critique 2026-12-10, keep my place).
+  const backQuery = typeof router.query.back === 'string' ? router.query.back : '';
   const loadCtx = useCallback(async (id) => {
     const loadGeneration = (ctxLoadGeneration.current += 1);
     const ownerGeneration = routeGeneration;
@@ -319,7 +322,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
         .map((name) => [name, router.query[name]]))
       : {};
     try { await router.push(
-      { pathname: `/workbench/${requestId}`, query: { ...reviewerQuery, ...(requestNumber ? { n: requestNumber } : {}), tab: destination?.[0] || key, ...((destination?.[1] || nextSection) ? { section: destination?.[1] || nextSection } : {}) } },
+      { pathname: `/workbench/${requestId}`, query: { ...reviewerQuery, ...(requestNumber ? { n: requestNumber } : {}), ...(backQuery ? { back: backQuery } : {}), tab: destination?.[0] || key, ...((destination?.[1] || nextSection) ? { section: destination?.[1] || nextSection } : {}) } },
       undefined,
       { shallow: true },
     ); } catch (navigationError) { if (!navigationError?.cancelled) throw navigationError; }
@@ -355,13 +358,15 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     );
   }
 
+  // One browser tab per request opened from the list: name each by its number.
   const headerNumber = visibleContext?.requestNumber || requestNumber || null;
   const headerTitle = typeof visibleContext?.title === 'string' && visibleContext.title.trim() ? visibleContext.title.trim() : null;
+  const pageTitle = headerNumber ? `#${headerNumber} · Request Workbench` : 'Request Workbench';
 
   return (
-    <Layout title="Request Workbench">
+    <Layout title={pageTitle}>
       <div className="mb-4">
-        <Link href="/workbench" className="text-sm text-gray-500 hover:text-gray-700">← Back to Workbench</Link>
+        <Link href={workbenchBackHref(backQuery)} className="text-sm text-gray-500 hover:text-gray-700">← Back to Workbench</Link>
       </div>
 
       <div className="mb-6">

@@ -1,4 +1,4 @@
-import { buildWorkbenchHref, readWorkbenchQuery, resolveWorkbenchView, isStageLayout, WORKBENCH_LOCATION_KEYS } from '../../shared/components/workbench/workbench-location';
+import { buildWorkbenchHref, readWorkbenchQuery, workbenchBackHref, withListSearch, resolveWorkbenchView, isStageLayout, WORKBENCH_LOCATION_KEYS } from '../../shared/components/workbench/workbench-location';
 
 describe('readWorkbenchQuery', () => {
   test('defaults: Request list, server program, unresolved cycle, my requests, Set Aside hidden', () => {
@@ -109,5 +109,42 @@ describe('J27 Research layout keys', () => {
     for (const view of ['requests', 'reviewer-follow-up', 'staff-deliberations', 'initial-assessments', 'final-writeups', 'awardees']) {
       expect(from(view)).toEqual({ view, section: '' });
     }
+  });
+});
+
+describe('workbenchBackHref (keep my place, critique 2026-12-10)', () => {
+  test('returns to the list the request was opened from', () => {
+    const back = 'view=initial-assessment&programId=p1&cycleCode=J27&scope=all&standing=needs-step&q=brain';
+    expect(workbenchBackHref(back)).toBe('/workbench?view=initial-assessment&programId=p1&cycleCode=J27&scope=all&q=brain&standing=needs-step');
+    expect(workbenchBackHref(`?${back}`)).toBe(workbenchBackHref(back));
+    expect(workbenchBackHref([back])).toBe(workbenchBackHref(back));
+  });
+
+  test('missing, unknown or hostile values return to the Workbench, never elsewhere', () => {
+    for (const value of [undefined, null, '', 42, 'x'.repeat(1001)]) expect(workbenchBackHref(value)).toBe('/workbench');
+    for (const value of ['//evil.test', 'https://evil.test/workbench', 'javascript:alert(1)', '/workbench/AAAAAAAA-0000-4000-8000-000000000000']) {
+      expect(workbenchBackHref(value)).toBe('/workbench');
+    }
+    // Unknown keys and invalid values are dropped; known ones survive.
+    expect(workbenchBackHref('cycleCode=J27&next=https://evil.test&view=bogus&standing=bogus')).toBe('/workbench?cycleCode=J27');
+  });
+});
+
+describe('withListSearch and long searches (Codex review of PR #739)', () => {
+  test('the row carries the search on screen, not the address\'s lagging copy', () => {
+    const back = 'view=requests&cycleCode=J27&q=old';
+    expect(withListSearch(back, ' brain ')).toBe('cycleCode=J27&q=brain');
+    expect(withListSearch(back, '')).toBe('cycleCode=J27');
+    expect(withListSearch('', 'brain')).toBe('');
+  });
+
+  test('a 200-character non-Latin search round-trips with its cycle and tab', () => {
+    const search = '脳'.repeat(200);
+    const back = withListSearch('view=initial-assessment&programId=94cab30b-958f-ee11-8179-000d3a341e8f&cycleCode=J27&scope=all&standing=needs-step&closed=1', search);
+    const href = new URL(workbenchBackHref(back), 'https://x.test');
+    expect(href.pathname).toBe('/workbench');
+    expect(href.searchParams.get('cycleCode')).toBe('J27');
+    expect(href.searchParams.get('view')).toBe('initial-assessment');
+    expect(href.searchParams.get('q')).toBe(search);
   });
 });

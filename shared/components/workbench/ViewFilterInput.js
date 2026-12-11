@@ -10,6 +10,7 @@
  * carries the empty string into the URL after its own pause, so Clear does not
  * call a second, separate URL-write path.
  */
+import { WORKBENCH_SEARCH_MAX } from './workbench-location';
 
 /**
  * @param {object} props
@@ -33,6 +34,7 @@ export default function ViewFilterInput({ id, label, placeholder, value, onChang
         <input
           id={id}
           type="search"
+          maxLength={WORKBENCH_SEARCH_MAX}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           placeholder={placeholder}

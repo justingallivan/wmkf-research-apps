@@ -63,6 +63,13 @@ test('the link: Overview when unseen, the phase when seen or when the set is unu
   expect(j27RequestHref({ ...row, requestNumber: null }, new Set())).toBe('/workbench/AAAAAAAA-0000-4000-8000-000000000000?tab=overview');
 });
 
+test('the link carries the list it came from, so Back returns there', () => {
+  const row = { requestId: 'AAAAAAAA-0000-4000-8000-000000000000', requestNumber: '1009001', j27: { phase: 'initial-assessment' } };
+  const href = j27RequestHref(row, null, 'view=initial-assessment&cycleCode=J27&standing=needs-step');
+  expect(new URL(href, 'https://x.test').searchParams.get('back')).toBe('view=initial-assessment&cycleCode=J27&standing=needs-step');
+  expect(j27RequestHref(row, null, '')).not.toContain('back=');
+});
+
 test('the hook reads on first render and follows other tabs, including clear()', () => {
   window.localStorage.setItem(OPENED_REQUESTS_KEY, JSON.stringify([guid(1)]));
   const { result } = renderHook(() => useOpenedRequests());
