@@ -299,7 +299,7 @@ between meetings.
 | Integrity obligations (disposition, hold, screen needed) | Answered (D93, question 7; D88, new question 2); needs its own short plan | Keep the integrity inbox's population (completed, flagged, automated, unreviewed, current lead, eligible); `screen-needed` covers Recommended Invite **and** Invited, and only a queued or running job suppresses it; test manual flagged, held automated, superseded and reassigned cases |
 | Overview and the rest of the request page | The integrity and later-phase contracts | Keep Open Reports and the saved-work section; add the page's integrity remediation facts, which the page merge does not carry today |
 | Deliberations before the presentation (D87 (6)) | Ask model 5.2 contracts (who schedules; PD questions, D68) | Remove the D65 branches at `j27CycleRows.js:45` and `:132-135` |
-| Peer Review | Answered (D93); needs its own short plan | Rollup buckets; retire `completed < 3` and "Read the reviewer reports" |
+| Peer Review | Answered (D93); needs its own short plan | Rollup buckets; retire "Read the reviewer reports" (`completed < 3` for Identify reviewers was replaced by D94's shortfall rule) |
 | Triage meeting cards | Owner choice | The ask model asks for obligations on the meeting cards; deferred, the meeting screen keeps its own checks |
 | Retiring `J27_TASKS`, `taskKeys`, `primaryTask`, the blocker display, `rowLine` | A replacement-or-retention table for every legacy key, blocker, filter and destination, including Final Assessment's `write-board-draft` and `start-group-review`, and a cross-phase "Rationale needed" | Not scheduled |
 | Phase-list part B | Built 2026-12-10 (branch `claude/j27-phase-list-part-b`, PR #738) | Phase-list plan section 10 |

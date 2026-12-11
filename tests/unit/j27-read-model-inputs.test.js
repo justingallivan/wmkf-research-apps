@@ -167,7 +167,7 @@ describe('composition', () => {
     expect(stage.input.request.cycleCode).toBe('J27');
     expect(j27DashboardDto(stage)).toEqual({
       phase: 'initial-assessment', basis: 'partial', primaryTask: 'record-scoring', taskKeys: ['record-scoring'],
-      blockerKeys: [], recorded: stage.recorded, outcome: 'none', timing: null, review: null, triageRecommendation: null,
+      blockerKeys: [], recorded: stage.recorded, outcome: 'none', timing: null, review: null, triageRecommendation: null, reviewerShortfall: null,
       // Ask model PR 1, not rendered yet (shape pinned in j27-obligations.test.js).
       ask: stage.ask,
     });

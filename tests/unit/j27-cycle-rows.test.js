@@ -8,6 +8,7 @@ import {
 import {
   isClosedRow, standingKey, rowChip, rowLine, rowNotes, outstandingReviews, matchesPhaseFilters, matchesSearch, matchesShowing, rowsForTab,
   standingCounts, needsRationale, tabCounts, degradedEverywhere, earlierTaskKeys, J27_SHOWING_KEYS, J27_SHOWING_LABEL,
+  reviewerShortfallText,
 } from '../../shared/utils/j27CycleRows';
 
 const INVITED = 100000003;
@@ -471,5 +472,21 @@ describe('later-phase lists', () => {
     const before = deliberations({ timing: 'before', primaryTask: 'read-reports', taskKeys: ['read-reports'] });
     expect(rowLine(before).kind).toBe('none');
     expect(tabCounts([after, before]).deliberations).toBe(1);
+  });
+});
+
+describe('the reason under "Next: Identify reviewers" (owner, 2026-12-10, D94)', () => {
+  test('says how many are needed and how many are out', () => {
+    expect(reviewerShortfallText({ needed: 3, onTrack: 2, notInvited: 0 })).toBe('3 reviewers needed, only 2 invitations out');
+    expect(reviewerShortfallText({ needed: 3, onTrack: 1, notInvited: 1 })).toBe('3 reviewers needed, only 1 invitation out, 1 candidate not yet invited');
+    expect(reviewerShortfallText({ needed: 3, onTrack: 0, notInvited: 0 })).toBe('3 reviewers needed, no invitations out');
+  });
+  test('says nothing without the counts', () => {
+    expect(reviewerShortfallText(null)).toBeNull();
+    expect(reviewerShortfallText({ needed: 3 })).toBeNull();
+  });
+  test('the row line carries the reason', () => {
+    const r = { j27: { phase: 'peer-review', basis: 'full', taskKeys: ['identify-reviewers'], blockerKeys: [], primaryTask: 'identify-reviewers', reviewerShortfall: { needed: 3, onTrack: 2, notInvited: 0 } } };
+    expect(rowLine(r)).toMatchObject({ kind: 'next', key: 'identify-reviewers', note: '3 reviewers needed, only 2 invitations out' });
   });
 });

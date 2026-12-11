@@ -35,6 +35,16 @@ export const J27_ASK_FILTER_KEYS = Object.freeze(['needs-step', 'needs-attention
 const RETIRED_TASKS = new Set(['record-chairs-recommendation']);
 
 const OPTIONAL_TASKS = new Set(J27_TASKS.filter((task) => task.secondary).map((task) => task.key));
+/** "3 reviewers needed, only 2 invitations out" (owner, 2026-12-10, D94); null without the counts. */
+export function reviewerShortfallText(shortfall) {
+  if (!shortfall || typeof shortfall !== 'object') return null;
+  const { needed, onTrack, notInvited } = shortfall;
+  if (![needed, onTrack, notInvited].every(Number.isFinite)) return null;
+  const out = onTrack === 0 ? 'no invitations out' : `only ${onTrack} ${onTrack === 1 ? 'invitation' : 'invitations'} out`;
+  const waiting = notInvited > 0 ? `, ${notInvited} ${notInvited === 1 ? 'candidate' : 'candidates'} not yet invited` : '';
+  return `${needed} reviewers needed, ${out}${waiting}`;
+}
+
 const stageOf = (row) => (row && row.j27 && typeof row.j27 === 'object' ? row.j27 : null);
 const TASK_PHASE = Object.fromEntries(J27_TASKS.map((task) => [task.key, task.phase]));
 
@@ -186,7 +196,7 @@ export function rowLine(row) {
     return { kind: 'wait', key: 'chairs-outcome-pending', text: J27_WAIT_LABEL['chairs-outcome-pending'] };
   }
   if (stage.phase === 'peer-review' && taskKeys.includes('identify-reviewers')) {
-    return { kind: 'next', key: 'identify-reviewers', text: J27_TASK_LABEL['identify-reviewers'] };
+    return { kind: 'next', key: 'identify-reviewers', text: J27_TASK_LABEL['identify-reviewers'], note: reviewerShortfallText(stage.reviewerShortfall) };
   }
   if (blockerKeys.includes('phase-two-status-pending')) {
     return { kind: 'wait', key: 'phase-two-status-pending', text: J27_WAIT_LABEL['phase-two-status-pending'] };
