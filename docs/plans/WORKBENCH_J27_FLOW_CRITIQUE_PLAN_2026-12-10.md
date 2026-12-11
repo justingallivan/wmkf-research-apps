@@ -3,7 +3,7 @@ title: Workbench J27 flow — fixes from the 2026-12-10 design critique
 domain: workbench
 kind: plan
 status: draft
-summary: "Plan for every finding of the 2026-12-10 Impeccable critique of the J27 Workbench flow from All requests through Initial Assessment (25/40). Stage 1, Back returns to the list a request was opened from and the tab is titled by request number, is built (PR #739). Then a Next link to the next row of the list you came from, the Initial Assessment decision panel (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes warning, no PD Notes save order), the filter chips and row height, polish, wording and status-once, and minor layout notes. A second critique of the request page's first screen added a focal next-step strip and a title-first header to Stage 6. Owner answers 2026-12-10: all findings in scope; Next follows the list; build now; the filter chips, the Overview status card, PD Notes placement and row height may change; per-part Saves that appear on change. Revision 2 after a Codex adversarial review (review record)."
+summary: "Plan for every finding of the 2026-12-10 Impeccable critique of the J27 Workbench flow from All requests through Initial Assessment (25/40). Stage 1, Back returns to the list a request was opened from and the tab is titled by request number, is built (PR #739). Then a Next link to the next row of the list you came from, the Initial Assessment decision panel (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes warning, no PD Notes save order), the filter chips and row height, polish, wording and status-once, and minor layout notes. A second critique of the request page's first screen added a focal next-step strip and a title-first header to Stage 6 (built, PR #741). Owner answers 2026-12-10: all findings in scope; Next follows the list; build now; the filter chips, the Overview status card, PD Notes placement and row height may change; per-part Saves that appear on change. Revision 2 after a Codex adversarial review (review record)."
 canonical: false
 cataloged: 2026-12-10
 last_verified: 2026-12-10
@@ -18,7 +18,7 @@ related:
 
 # Workbench J27 flow — fixes from the 2026-12-10 design critique
 
-Status: revision 2 after a Codex adversarial review (section "Review record"). Stage 1 is built (PR #739, not merged). Nothing else is built. Stage 6 gained the request page's first screen after a second critique (2026-12-10).
+Status: revision 2 after a Codex adversarial review (section "Review record"). Stage 1 is built (PR #739, not merged). Stage 6 gained the request page's first screen after a second critique (2026-12-10); its strip and header are built (PR #741, stacked on #740, not merged). Nothing else is built.
 
 ## Owner summary
 
@@ -214,7 +214,8 @@ strip and the header next, on their own branch and PR; leave the card regrouping
   at body size, weight 500-600, with its reason (D94); one dark button that opens the tab
   where the step is done. An amber left edge when the next step is yours, as on the list
   rows (owner), and a quiet strip otherwise. The bottom next-step card folds into the strip,
-  so the next step is said once, at the top.
+  so the next step is said once, at the top. Built (PR #741): with no strip (an out-of-scope
+  cycle) the card still leads.
 - **The header leads with the request.** The title is the heading (semibold, not bold); "#number
   · cycle · program · institution" is the line below; the status chip sits on the heading row.
 - **Later, not in that PR:** regroup the Overview into at most four regions (the strip; the
