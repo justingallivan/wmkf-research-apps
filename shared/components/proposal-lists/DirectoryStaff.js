@@ -20,10 +20,19 @@ function Publication({ snapshot, run }) {
   const [ack, setAck] = useState([]);
   const { items, pending, incomplete, excluded, hash } = snapshot;
   const problems = items.filter(item => item.problem);
+  const marked = [], uncertain = [];
+  for (const row of excluded) {
+    if (['marker_and_run_valid', 'synthetic_run_missing_or_invalid'].includes(row.reason)) marked.push('#' + row.number);
+    else uncertain.push(row);
+  }
   return <div className="space-y-3">
-    <h3 className="text-lg font-semibold">{items.length} ready · {pending.length} pending · {excluded.length} test or uncertain</h3>
-    {excluded.length > 0 && <details><summary>Review excluded test and uncertain requests</summary>
-      {excluded.map(({number, reason}, i) => <p key={i}>#{number} · {reason.replaceAll('_',' ')}</p>)}
+    <h3 className="text-lg font-semibold">{items.length} ready · {pending.length} pending</h3>
+    {marked.length > 0 && <details>
+      <summary className="cursor-pointer">{marked.length} test {marked.length === 1 ? 'request' : 'requests'} automatically excluded</summary>
+      <p>{marked.join(', ')}</p>
+    </details>}
+    {uncertain.length > 0 && <details><summary>Review excluded requests with uncertain test status ({uncertain.length})</summary>
+      {uncertain.map(({number, reason}, i) => <p key={i}>#{number} · {reason.replaceAll('_',' ')}</p>)}
     </details>}
     {pending.length > 0 && <p>Excluded until marked ready: {pending.join(', ')}</p>}
     <p>{items.filter(r => r.branch === 'Unassigned' || r.group === 'Unassigned').length} unassigned · {problems.length} PDF exceptions</p>

@@ -56,3 +56,23 @@ test('missing institution does not prevent inspection of the rest of a draft', (
   fireEvent.click(screen.getByText('Browse all proposals'));
   expect(screen.getAllByRole('article')).toHaveLength(2);
 });
+
+test('marked tests are automatically excluded without staff acknowledgement', async () => {
+  const DirectoryStaff = require('../../shared/components/proposal-lists/DirectoryStaff').default;
+  const previous = global.fetch;
+  const snapshot = {items:[], pending:[], incomplete:[], excluded:[
+    {number:'101',reason:'marker_and_run_valid'},
+    {number:'102',reason:'synthetic_run_missing_or_invalid'},
+    {number:'103',reason:'ordinary_marker_with_run'},
+  ]};
+  global.fetch = jest.fn(async () => ({ok:true,json:async()=>({members:[], snapshot})}));
+  try {
+    render(<DirectoryStaff />);
+    fireEvent.click(await screen.findByText('Check proposals and PDFs'));
+    const summary = await screen.findByText('2 test requests automatically excluded');
+    expect(summary.closest('details').open).toBe(false);
+    expect(summary.closest('details').textContent).toContain('#101, #102');
+    expect(screen.getByText(/uncertain test status/).closest('details').textContent).toContain('#103');
+    expect(screen.getByText('Recheck and approve').disabled).toBe(false);
+  } finally { global.fetch = previous; }
+});
