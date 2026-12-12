@@ -8,8 +8,7 @@ import { staffValueToHtml, staffVisibleText, STAFF_HTML_FORMAT } from '../../uti
 import NotScoredReasonFields from './NotScoredReasonFields';
 import StaffText from './StaffText';
 import StaffTextEditor from './StaffTextEditor';
-import AdvisorPicks from './AdvisorPicks';
-import TriageRecommendation from './TriageRecommendation';
+import DecisionSaveLine from './DecisionSaveLine';
 
 const endpoint = '/api/workbench/initial-assessment-rationale';
 const read = requestId => requestJson(`${endpoint}?mode=assessment&requestId=${encodeURIComponent(requestId)}`);
@@ -43,7 +42,7 @@ function validReadback(value) {
 // Keyed by request and kept mounted across tabs. Choices only change local drafts.
 // The Staff rationale is the one-page Chairs rationale: the lead PD or a superuser
 // (canManage) edits it; others read it. claudeRationale is the intake draft.
-export default function AssessmentForm({ requestId, canManage, claudeRationale, phaseIStatus, onSaved, reportDraft, recommendationKey }) {
+export default function AssessmentForm({ requestId, canManage, claudeRationale, phaseIStatus, onSaved, reportDraft, previewReadOnly = false }) {
   const [record, setRecord] = useState(null);
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -115,7 +114,7 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
   const valid = (!rationaleChanged || (draft.rationale.length <= 10000 && !rationaleProblem))
     && (!reasonChanged || (record.options.some(option => option.value === draft.reason && option.available)
       && (draft.reason !== OTHER_TRIAGE_REASON || (draft.notes.trim() && draft.notes.length <= record.maxLength))));
-  const canSubmit = validVersion(record?.version) && valid && (rationaleChanged || reasonChanged)
+  const canSubmit = !previewReadOnly && validVersion(record?.version) && valid && (rationaleChanged || reasonChanged)
     && (!rationaleChanged || canManage);
   async function save(event) {
     event.preventDefault();
@@ -183,7 +182,6 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
       && (draft.notes !== record.notes || conflictFields?.notes !== undefined) && draft.notes,
   ].filter(Boolean).join('\n') : '';
   return <section className="mb-4 rounded-xl border bg-white p-5" aria-label="Initial assessment">
-    <TriageRecommendation reportDraft={reportDraft} key={`recommendation:${requestId}:${recommendationKey}`} requestId={requestId} onSaved={onSaved} />
     <h2 className="text-base font-semibold">Scoring</h2>
     {record && draft && <form className="mt-3 space-y-4" onSubmit={save}>
       <p className="text-sm text-gray-700">{statusLine(record)}</p>
@@ -205,17 +203,21 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
       </section>}
       {record.reasonEditable && <>
         <NotScoredReasonFields reason={draft.reason} otherRationale={draft.notes} options={record.options} maxLength={record.maxLength}
-          disabled={busy} onReasonChange={value => change('reason', value)} onOtherRationaleChange={value => change('notes', value)} />
+          disabled={busy || previewReadOnly} onReasonChange={value => change('reason', value)} onOtherRationaleChange={value => change('notes', value)} />
         {draft.reason !== OTHER_TRIAGE_REASON && record.notes && <div className="text-sm"><h3 className="font-medium">Existing Invite/Decline Notes</h3><p className="whitespace-pre-wrap text-gray-700">{record.notes}</p></div>}
       </>}
-      {(record.rationaleEditable || record.reasonEditable) && <Button type="submit" size="sm" loading={busy} disabled={!canSubmit}>Save assessment</Button>}
+      <DecisionSaveLine part="assessment" dirty={lostWork} busy={busy} canSubmit={canSubmit}
+        saved={saved && record.version} onDiscard={() => {
+          setDraft(record); setRationaleProblem(null); setConflictFields(null);
+          setLoadCount(count => count + 1); setSaved(false);
+          if (record.version) setError('');
+        }}>
+        {record.version && ((record.rationaleEditable && record.rationale.trim()) || (record.reasonEditable && (record.reason != null || record.notes.trim())))
+          ? savedLabel(record.savedAt) : record.version && record.rationaleEditable && canManage ? 'Not yet written' : null}
+      </DecisionSaveLine>
     </form>}
-    {record && <AdvisorPicks key={requestId} requestId={requestId} />}
     {!record && busy && <p role="status">Loading assessment…</p>}
     {saved && !record.version && <p role="status" className="mt-2 text-sm">Saved. Reload to keep editing.</p>}
-    {record?.version && !busy && (saved || !lostWork)
-      && ((record.rationaleEditable && record.rationale.trim()) || (record.reasonEditable && (record.reason != null || record.notes.trim())))
-      && <p role="status" className="mt-2 text-sm">{savedLabel(record.savedAt)}</p>}
     {hiddenText && !record.version && <div className="mt-3 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
       <label className="block font-medium text-amber-900">Your unsaved text
         <textarea readOnly value={hiddenText} rows={4} className="mt-1 block w-full rounded-md border border-gray-300 bg-white p-2 font-normal text-gray-900" />

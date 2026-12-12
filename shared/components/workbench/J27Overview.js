@@ -1,3 +1,4 @@
+import { triageRecommendationReasonLabel } from '../../config/triageRecommendationReasons';
 import { staffVisibleText } from '../../utils/staff-html';
 import { deriveRecorded } from '../../../lib/services/workbench/j27-read-model';
 import { useEffect, useState } from 'react';
@@ -61,7 +62,17 @@ function initialAssessmentDecision(context) {
     case CHAIRS_RECOMMENDATION_STATUS.yes: return 'Recommended Invite';
     case CHAIRS_RECOMMENDATION_STATUS.no: return 'Recommended Do Not Invite';
     default:
-      if (isScoringEditable(context.phaseIStatus)) return 'No decision recorded';
+      if (isScoringEditable(context.phaseIStatus)) {
+        // Meeting placement can override the band, and Above also includes unreviewed requests.
+        const history = context.j27?.input?.recommendationHistory;
+        const lead = history?.status === 'present' ? history.lead : null;
+        if (lead?.value === 'save') return 'Recommended Save for now · waiting for the triage meeting';
+        if (lead?.value === 'triage') {
+          const reason = triageRecommendationReasonLabel(lead.reason);
+          return `Recommended Triage${reason ? ': ' + reason : ''} · waiting for the triage meeting`;
+        }
+        return 'No decision recorded';
+      }
       return context.phaseIStatusLabel ? `Status · ${context.phaseIStatusLabel}` : 'Couldn’t check the decision';
   }
 }

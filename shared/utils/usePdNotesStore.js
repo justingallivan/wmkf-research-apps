@@ -51,7 +51,7 @@ export function usePdNotesStore({ fetchImpl } = {}) {
   const [version, setVersion] = useState(0);
   const next = () => { counter.current += 1; return counter.current; };
 
-  const get = (requestId) => ref.current[requestId] || blank(requestId);
+  const get = useCallback((requestId) => ref.current[requestId] || blank(requestId), []);
   const update = useCallback((requestId, change) => {
     const previous = ref.current[requestId] || { ...blank(requestId), gen: next() };
     ref.current = { ...ref.current, [requestId]: { ...previous, ...change(previous) } };
@@ -91,6 +91,15 @@ export function usePdNotesStore({ fetchImpl } = {}) {
     // fetchImpl is fixed for the store's life.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [update]);
+
+  const discard = useCallback((requestId) => {
+    const entry = get(requestId);
+    if (entry.saving || entry.status === 'idle') return;
+    update(requestId, e => ({
+      seq: next(), draft: e.loadedNotes, resetKey: e.resetKey + 1,
+      status: e.status === 'loading' ? 'idle' : e.status, error: '', notice: '',
+    }));
+  }, [get, update]);
 
   const setDraft = useCallback((requestId, html) => {
     update(requestId, () => ({ draft: html, seq: next(), notice: '' }));
@@ -168,5 +177,5 @@ export function usePdNotesStore({ fetchImpl } = {}) {
   const entries = ref.current;
   // `version` makes the returned object change whenever an entry does.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => ({ entries, get, load, setDraft, save, open, close, reconcile, dismiss }), [version]);
+  return useMemo(() => ({ entries, get, load, setDraft, save, open, close, reconcile, dismiss, discard }), [version]);
 }

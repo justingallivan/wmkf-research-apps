@@ -27,15 +27,16 @@ test('reads the recommendation for this request', async () => {
 test('the lead PD sees the radios and saves Save for now', async () => {
   requestJson.mockResolvedValueOnce(record());
   render(<TriageRecommendation requestId="request" onSaved={onSaved} />);
-  const save = await screen.findByRole('button', { name: 'Save recommendation' });
-  expect(save).toBeDisabled();
+  await screen.findByText('No recommendation yet');
+  expect(screen.queryByRole('button', { name: 'Save recommendation' })).toBeNull();
   fireEvent.click(screen.getByRole('radio', { name: 'Save for now' }));
+  const save = screen.getByRole('button', { name: 'Save recommendation' });
   requestJson.mockResolvedValueOnce({ success: true, recommendation: { recommendation: 'save', reason: null, notes: '', updatedAt: '2026-12-10T01:30:00Z' } });
   await act(async () => { fireEvent.click(save); });
   expect(posts()).toEqual([[endpoint, { method: 'POST', body: { requestId: 'request', mode: 'recommendation', recommendation: 'save' } }]]);
   expect(onSaved).toHaveBeenCalledTimes(1);
-  expect(screen.getByText('Saved Dec 9')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Save recommendation' })).toBeDisabled();
+  expect(screen.getByText('Saved just now')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Save recommendation' })).toBeNull();
 });
 
 test('Triage needs a reason, and Other needs an explanation, before Save enables', async () => {
@@ -112,7 +113,7 @@ test('hidden Other survives reselection and an uncertain save, then clears on a 
   choose(OTHER_TRIAGE_REASON);
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Private draft' } });
   choose(standard);
-  const button = screen.getByText('Save recommendation');
+  const button = screen.getByRole('button', { name: 'Save recommendation' });
   expect(button).toBeDisabled();
   expect(reportDraft).toHaveBeenLastCalledWith('recommendation', true);
   choose(OTHER_TRIAGE_REASON);
@@ -124,9 +125,29 @@ test('hidden Other survives reselection and an uncertain save, then clears on a 
   expect(reportDraft).toHaveBeenLastCalledWith('recommendation', true);
   requestJson.mockResolvedValueOnce({ success: true, recommendation: { recommendation: 'save', reason: null, notes: '' } });
   fireEvent.click(button);
-  await screen.findByText('Saved');
+  await screen.findByText('Saved just now');
   expect(reportDraft).toHaveBeenLastCalledWith('recommendation', false);
   fireEvent.click(screen.getByLabelText('Triage'));
   fireEvent.change(screen.getByRole('combobox'), { target: { value: OTHER_TRIAGE_REASON } });
   expect(screen.getByRole('textbox')).toHaveValue('');
+});
+
+test('preview is read-only even for the lead', async () => {
+  requestJson.mockResolvedValueOnce(record());
+  render(<TriageRecommendation requestId="request" previewReadOnly />);
+  await screen.findByText('No recommendation yet');
+  expect(screen.queryByRole('radio')).toBeNull();
+});
+
+test('Discard abandons even a hidden Other draft', async () => {
+  requestJson.mockResolvedValueOnce(record({ recommendation: { recommendation: 'save' } }));
+  render(<TriageRecommendation requestId="request" />);
+  fireEvent.click(await screen.findByLabelText('Triage'));
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: OTHER_TRIAGE_REASON } });
+  fireEvent.change(screen.getByLabelText('Other rationale'), { target: { value: 'Discard me' } });
+  fireEvent.click(screen.getByLabelText('Save for now'));
+  fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+  expect(screen.queryByText('Unsaved changes')).toBeNull();
+  fireEvent.click(screen.getByLabelText('Triage'));
+  expect(screen.getByRole('combobox')).toHaveValue('');
 });

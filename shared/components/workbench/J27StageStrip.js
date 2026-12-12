@@ -18,6 +18,13 @@ const ASK_SENTENCE_TONE = { mine: 'font-medium text-amber-900', help: 'font-medi
 
 // Critique plan Stage 6 (first screen): the section of a phase tab where a step is done.
 // Steps not listed open their phase tab's first section.
+const ASK_SECTION = {
+  recommend: 'proposal',
+  'write-rationale': 'proposal',
+  'record-drop-reason': 'proposal',
+  'review-integrity': 'integrity',
+};
+
 const STEP_SECTION = {
   'review-integrity': 'integrity',
   'identify-reviewers': 'panel',
@@ -98,7 +105,7 @@ export function visibleBlockerKeys(blockerKeys, phase = null) {
  * @param {string|null} [props.currentSection]
  */
 export default function J27StageStrip({ stage, viewer = null, viewerIsLead = false, leadName = null,
-  onOpenStep = null, currentTab = null, currentSection = null }) {
+  canOpenIntegrity = false, onOpenStep = null, currentTab = null, currentSection = null }) {
   if (!stage || stage.phase === 'unclassified') return null;
   const blockers = visibleBlockerKeys(stage.blockerKeys, stage.phase);
   const note = BASIS_NOTE[stage.basis];
@@ -106,15 +113,21 @@ export default function J27StageStrip({ stage, viewer = null, viewerIsLead = fal
   const askView = j27AskRowView({ j27: stage, viewerIsLead, programDirector: leadName }, viewer, { keepRepeated: true });
   if (askView) {
     const askKey = askView.headline?.key;
+    const section = ASK_SECTION[askKey];
+    const actionable = section && onOpenStep && (section !== 'integrity' || canOpenIntegrity);
     return (
       <StripFrame owed={askView.counted === true}
-        action={<StepButton target={askKey ? stepTarget(askKey) : null} currentTab={currentTab} currentSection={currentSection} onOpenStep={onOpenStep} />}>
+        action={<StepButton target={!section && askKey ? stepTarget(askKey) : null} currentTab={currentTab} currentSection={currentSection} onOpenStep={onOpenStep} />}>
         <PhaseHeading stage={stage}>
           <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${J27_CHIP_TONE_CLASS[askView.chip.tone] || J27_CHIP_TONE_CLASS.neutral}`}>{askView.chip.label}</span>
           {askView.band && <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${J27_CHIP_TONE_CLASS[askView.bandTone] || J27_CHIP_TONE_CLASS.neutral}`}>{askView.band}</span>}
         </PhaseHeading>
         {askView.headline?.sentence && (
-          <p className={`text-base ${ASK_SENTENCE_TONE[askView.headline.tone] || ASK_SENTENCE_TONE.muted}`}>{askView.headline.sentence}</p>
+          <p className={`text-base ${ASK_SENTENCE_TONE[askView.headline.tone] || ASK_SENTENCE_TONE.muted}`}>
+            {actionable ? <button type="button" className="text-left underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-600"
+              onClick={() => onOpenStep('initial-assessment', section, askKey)}>{askView.headline.sentence}</button>
+              : askView.headline.sentence}
+          </p>
         )}
         {note && <p className="text-gray-500">{note}</p>}
         {askView.lines.length > 0 && <p className="text-gray-600">{askView.lines.join('. ')}.</p>}

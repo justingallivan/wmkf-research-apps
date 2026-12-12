@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, waitFor, fireEvent, render, screen } from '@testing-library/react';
 import { reportDraft, leaveMessage } from '../../shared/components/workbench/useRequestLeaveGuard';
 import AssessmentForm, { statusLine } from '../../shared/components/workbench/AssessmentForm';
 import { requestJson } from '../../shared/utils/api-request';
@@ -33,7 +33,7 @@ beforeEach(() => { jest.resetAllMocks(); requestJson.mockResolvedValue(unset); }
 async function open(record, props = {}) {
   requestJson.mockResolvedValue(record);
   render(<AssessmentForm requestId="request" canManage onSaved={onSaved} {...props} />);
-  await screen.findByTestId('advisor-picks');
+  await waitFor(() => expect(document.querySelector('form')).toBeTruthy());
 }
 
 describe('the read-only status line (slice 2b, section 5c)', () => {
@@ -43,7 +43,7 @@ describe('the read-only status line (slice 2b, section 5c)', () => {
     expect(screen.getByText('Scored / Not Scored is set when a triage meeting confirms it. Lead Program Directors recommend above.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save assessment' })).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Staff rationale' })).toBeNull();
-    expect(screen.getByTestId('triage-recommendation')).toHaveTextContent('request');
+    expect(screen.queryByTestId('triage-recommendation')).toBeNull();
   });
   it.each([
     [{ ...scored, closedAt: '2026-12-10T01:30:00.000Z' }, 'Scored at the triage meeting, December 9, 2026'],
@@ -72,7 +72,7 @@ describe('saving', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Reason' }), { target: { value: 682090001 } });
     requestJson.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ ...notScored, reason: 682090001, version: 'W/"2"' });
     fireEvent.click(screen.getByRole('button', { name: 'Save assessment' }));
-    await screen.findByText('Saved');
+    await screen.findByText('Saved just now');
     expect(posts()).toEqual([[
       '/api/workbench/initial-assessment-rationale', { method: 'POST', body: { requestId: 'request', mode: 'assessment', version: base.version, reason: 682090001 } },
     ]]);
@@ -86,7 +86,7 @@ describe('saving', () => {
     requestJson.mockResolvedValueOnce({ success: true })
       .mockResolvedValueOnce({ ...chairsNo, rationale: 'Revised', reason: OTHER_TRIAGE_REASON, notes: 'Other text', version: 'W/"2"' });
     fireEvent.click(screen.getByRole('button', { name: 'Save assessment' }));
-    await screen.findByText('Saved');
+    await screen.findByText('Saved just now');
     expect(posts()[0][1].body).toEqual({ requestId: 'request', mode: 'assessment', version: base.version,
       rationale: 'Revised', format: 'html-1', reason: OTHER_TRIAGE_REASON, notes: 'Other text' });
   });
@@ -101,7 +101,7 @@ describe('saving', () => {
     await open(scored); fireEvent.change(screen.getByRole('textbox', { name: 'Staff rationale' }), { target: { value: 'My draft' } });
     requestJson.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ ...scored, status: 'chairs-yes', rationale: 'My draft', version: 'W/"2"' });
     fireEvent.click(screen.getByRole('button', { name: 'Save assessment' })); await screen.findByRole('alert');
-    expect(screen.getByRole('button', { name: 'Save assessment' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Save assessment' })).toBeNull();
   });
   it('blocks a second submit while the first save is pending', async () => {
     await open(notScored);
@@ -114,7 +114,7 @@ describe('saving', () => {
     let resolve; requestJson.mockImplementationOnce(() => new Promise(done => { resolve = done; })).mockResolvedValue(unset);
     const view = render(<AssessmentForm key="old" requestId="old" canManage onSaved={onSaved} />);
     view.rerender(<AssessmentForm key="new" requestId="new" canManage onSaved={onSaved} />);
-    await screen.findByTestId('advisor-picks');
+    await waitFor(() => expect(document.querySelector('form')).toBeTruthy());
     await act(async () => resolve({ ...scored, rationale: 'Wrong request' }));
     expect(screen.queryByText('Wrong request')).toBeNull();
   });
@@ -179,7 +179,7 @@ describe('the Staff rationale', () => {
   });
   it('an untouched rationale with stored edge whitespace is not dirty', async () => {
     await open({ ...scored, rationale: 'Prior text ' });
-    expect(screen.getByRole('button', { name: 'Save assessment' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Save assessment' })).toBeNull();
   });
 });
 
@@ -215,7 +215,7 @@ describe('when the page’s Phase I status changes', () => {
     view.rerender(<AssessmentForm requestId="request" canManage phaseIStatus={707510006} onSaved={onSaved} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('could not be read');
     expect(screen.getByRole('button', { name: 'Reload saved assessment' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save assessment' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Save assessment' })).toBeNull();
   });
   it('an unchanged status does not reload', async () => {
     requestJson.mockResolvedValue(scored);
@@ -230,7 +230,7 @@ const versionConflict = Object.assign(new Error('Changed'), { status: 409, paylo
 const fresh = { ...scored, version: 'W/"2"' };
 const mine = { ...fresh, rationale: 'Mine', version: 'W/"3"' };
 const edit = () => fireEvent.change(screen.getByRole('textbox', { name: 'Staff rationale' }), { target: { value: 'Mine' } });
-const submit = () => fireEvent.click(screen.getByText('Save assessment'));
+const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Save assessment' }));
 const reason = value => fireEvent.change(screen.getByRole('combobox'), { target: { value } });
 function hideOther() {
   reason(OTHER_TRIAGE_REASON);
@@ -244,7 +244,7 @@ test('a PD Notes version bump retries exactly the original payload with a fresh 
   requestJson.mockRejectedValueOnce(versionConflict).mockResolvedValueOnce(fresh)
     .mockResolvedValueOnce({ success: true }).mockResolvedValueOnce(mine);
   submit();
-  await screen.findByText('Saved');
+  await screen.findByText('Saved just now');
   expect(posts()).toHaveLength(2);
   expect(posts()[1][1].body).toEqual({ ...posts()[0][1].body, version: fresh.version });
 });
@@ -287,7 +287,7 @@ test.each([true, false])('a failed conflict read or second conflict stops (read 
 test.each(['departure', 'status'])('pending retry stops on %s', async change => {
   requestJson.mockResolvedValue(scored);
   const view = render(<AssessmentForm requestId="request" canManage onSaved={onSaved} />);
-  await screen.findByTestId('advisor-picks');
+  await waitFor(() => expect(document.querySelector('form')).toBeTruthy());
   edit();
   let resolve;
   requestJson.mockRejectedValueOnce(versionConflict).mockImplementationOnce(() => new Promise(done => { resolve = done; }));
@@ -319,10 +319,11 @@ test.each([true, false])('only submitted fields count as saved with hidden text 
   if (failed) requestJson.mockRejectedValueOnce(new Error('Offline'));
   else requestJson.mockResolvedValueOnce({ ...chairsNo, rationale: 'Mine', version: fresh.version });
   submit();
-  await screen.findByText(failed ? 'Saved. Reload to keep editing.' : 'Saved');
+  await waitFor(() => expect(posts()).toHaveLength(1));
+  if (failed) await screen.findByText('Saved. Reload to keep editing.');
   expect(posts()[0][1].body).not.toHaveProperty('notes');
   expect(reportDraft).toHaveBeenLastCalledWith('assessment', true);
-  expect(screen.getByText('Save assessment')).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Save assessment' })).toBeDisabled();
   reason(OTHER_TRIAGE_REASON);
   expect(screen.getByDisplayValue('Private draft')).toBeInTheDocument();
 });
@@ -330,11 +331,11 @@ test.each([true, false])('only submitted fields count as saved with hidden text 
 test('hidden Other alone stops automatic reload on a status change', async () => {
   requestJson.mockResolvedValue(chairsNo);
   const view = render(<AssessmentForm reportDraft={reportDraft} requestId="request" canManage onSaved={onSaved} />);
-  await screen.findByTestId('advisor-picks');
+  await waitFor(() => expect(document.querySelector('form')).toBeTruthy());
   expect(leaveMessage(null)).toBeNull();
   hideOther();
   expect(leaveMessage(null)).toContain('unsaved assessment');
-  expect(screen.getByText('Save assessment')).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Save assessment' })).toBeDisabled();
   view.rerender(<AssessmentForm reportDraft={reportDraft} requestId="request" canManage phaseIStatus={100000004} onSaved={onSaved} />);
   expect(screen.getByRole('alert')).toHaveTextContent('status changed');
   reason(OTHER_TRIAGE_REASON);
@@ -353,7 +354,7 @@ test.each([true, false])('a failed page refresh cannot mask reconciliation (conf
     expect(screen.getByLabelText('Your unsaved text')).toHaveValue('Mine');
     expect(screen.getByText('Copy')).toBeInTheDocument();
   } else {
-    expect(screen.getByText('Saved')).toBeInTheDocument();
+    expect(screen.getByText('Saved just now')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
   }
 });
@@ -365,7 +366,7 @@ test('saving a different reason abandons the local explanation without clearing 
   reason(682090001);
   requestJson.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ ...chairsNo, reason: 682090001, version: fresh.version });
   submit();
-  await screen.findByText('Saved');
+  await screen.findByText('Saved just now');
   expect(reportDraft).toHaveBeenLastCalledWith('assessment', false);
   reason(OTHER_TRIAGE_REASON);
   expect(screen.getByRole('textbox', { name: 'Other rationale' })).toHaveValue(base.notes);
@@ -395,7 +396,7 @@ test('a conditional write 412 translated by saveAssessment drives the guarded re
   edit();
   requestJson.mockImplementationOnce(write).mockResolvedValueOnce(fresh).mockImplementationOnce(write).mockResolvedValueOnce(mine);
   submit();
-  await screen.findByText('Saved');
+  await screen.findByText('Saved just now');
   expect(updateById.mock.calls.map(([, , options]) => options.ifMatch)).toEqual([base.version, fresh.version]);
 });
 
@@ -408,7 +409,7 @@ test('a confirmed save with malformed readback retires the version and counts su
   await screen.findByText('Saved. Reload to keep editing.');
   expect(reportDraft).toHaveBeenLastCalledWith('assessment', false);
   edit();
-  expect(screen.getByText('Save assessment')).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Save assessment' })).toBeNull();
   expect(screen.getByText('Reload saved assessment')).toBeInTheDocument();
 });
 
@@ -422,4 +423,20 @@ test('shows the Pacific save date only for a nonempty visible assessment', async
 test('hidden reason and notes do not date an empty rationale', async () => {
   await open({ ...scored, rationale: '', savedAt: '2026-12-10T01:30:00Z' });
   expect(screen.queryByText(/^Saved( |$)/)).toBeNull();
+});
+
+test('Discard resets rationale and hidden Other text together', async () => {
+  await open(chairsNo);
+  hideOther();
+  edit();
+  fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+  expect(screen.queryByText('Unsaved changes')).toBeNull();
+  expect(screen.getByRole('textbox', { name: 'Staff rationale' })).toHaveValue(base.rationale);
+  reason(OTHER_TRIAGE_REASON);
+  expect(screen.getByLabelText('Other rationale')).toHaveValue(base.notes);
+});
+
+test('preview disables the reason select', async () => {
+  await open(chairsNo, { previewReadOnly: true, canManage: false });
+  expect(screen.getByRole('combobox')).toBeDisabled();
 });

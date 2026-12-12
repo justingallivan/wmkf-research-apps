@@ -207,3 +207,17 @@ test('with the strip showing, the card keeps only the saved work', async () => {
   expect(screen.queryByRole('heading', { name: 'Staff review summary saved' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Open Reports' })).toBeNull();
 });
+
+test.each([
+  [{ status: 'present', lead: null }, null, 'No decision recorded'],
+  [{ status: 'unavailable' }, null, 'No decision recorded'],
+  [{ status: 'present', lead: { value: 'save' } }, null, 'Recommended Save for now · waiting for the triage meeting'],
+  [{ status: 'present', lead: { value: 'triage', reason: 682090004 } }, null, 'Recommended Triage: Feasibility · waiting for the triage meeting'],
+  [{ status: 'present', lead: { value: 'triage', reason: 682090007 } }, null, 'Recommended Triage: Other · waiting for the triage meeting'],
+  [{ status: 'present', lead: { value: 'save' } }, SCORING_STATUS.no, 'Not Scored'],
+])('decision line uses current lead history %j while status %s is open', async (recommendationHistory, phaseIStatus, expected) => {
+  renderOverview({ status: { phaseIStatus, j27: { input: {
+    recommendationHistory, band: { status: 'present', band: 'above', placed: true },
+  } } } });
+  expect(await screen.findByText(expected)).toBeVisible();
+});

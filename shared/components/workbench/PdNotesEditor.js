@@ -5,10 +5,10 @@
  * reply. `PdNotesPanel` is the request page's card around it.
  */
 import { savedLabel } from '../../utils/j27AskView';
-import { useEffect } from 'react';
+import DecisionSaveLine from './DecisionSaveLine';
 import StaffTextEditor from './StaffTextEditor';
 import { Button } from '../Layout';
-import { isDirty, PD_NOTES_MAX, usePdNotesStore } from '../../utils/usePdNotesStore';
+import { isDirty, PD_NOTES_MAX } from '../../utils/usePdNotesStore';
 
 export function PdNotesEditor({ entry, store, readOnly = false, showSaveDate = false, labelId }) {
   if (!entry || entry.status === 'idle' || entry.status === 'loading') {
@@ -52,7 +52,13 @@ export function PdNotesEditor({ entry, store, readOnly = false, showSaveDate = f
           </Button>
         </div>
       )}
-      {!readOnly && (
+      {showSaveDate ? (
+        <DecisionSaveLine part="PD Notes" dirty={dirty && !readOnly} busy={entry.saving}
+          canSubmit={!entry.conflict && !tooLong} onDiscard={() => store.discard(entry.requestId)}
+          saved={Boolean(entry.notice && entry.loadedNotes.trim())}>
+          {entry.loadedNotes.trim() ? savedLabel(entry.savedAt) : entry.notice || 'No notes yet'}
+        </DecisionSaveLine>
+      ) : !readOnly && (
         <div className="flex flex-wrap items-center gap-3">
           <Button size="sm" type="submit" loading={entry.saving}
             disabled={!dirty || entry.conflict || tooLong}>
@@ -60,31 +66,14 @@ export function PdNotesEditor({ entry, store, readOnly = false, showSaveDate = f
           </Button>
         </div>
       )}
-      {showSaveDate && !dirty && !entry.saving && !entry.conflict && entry.loadedNotes.trim()
-        && <p className="text-sm" role="status">{savedLabel(entry.savedAt)}</p>}
-      {(!showSaveDate || !entry.loadedNotes.trim()) && entry.notice && <p className="text-sm" role="status">{entry.notice}</p>}
+      {!showSaveDate && entry.notice && <p className="text-sm" role="status">{entry.notice}</p>}
       {entry.error && <p className="text-sm text-red-700" role="alert">{entry.error}</p>}
     </form>
   );
 }
 
-/**
- * The request page's PD Notes card (Overview and Initial Assessment). The page
- * keys it by request and mounts it on the first visit to either tab. Renders
- * nothing where PD Notes are switched off (404).
- */
-export default function PdNotesPanel({ requestId, reportDraft, readOnly = false }) {
-  const store = usePdNotesStore();
+export default function PdNotesPanel({ requestId, store, readOnly = false }) {
   const entry = store.entries[requestId];
-  useEffect(() => {
-    store.load(requestId);
-    // Mount once for the keyed request.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  useEffect(() => {
-    reportDraft?.('notes', isDirty(entry));
-    return () => reportDraft?.('notes', false);
-  }, [reportDraft, entry]);
   if (entry?.status === 'unavailable') return null;
   return (
     <section aria-labelledby="pd-notes-heading" className="mt-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">

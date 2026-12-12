@@ -9,6 +9,10 @@
 import { j27IntegrityTarget, j27ChairsRecommendationEnabled, j27ChairsRecommendationRehearsalRequestId, j27IntegritySimulationRequestIds } from '../../lib/utils/j27-integrity-readiness';
 import { rationaleFieldReady, reviewSummaryFieldsReady, rosterFieldReady } from '../../lib/utils/workbench-field-readiness';
 import { workbenchPhaseReleaseAdmitted } from '../../lib/utils/workbench-phase-release';
+import TriageRecommendation from '../../shared/components/workbench/TriageRecommendation';
+import AdvisorPicks from '../../shared/components/workbench/AdvisorPicks';
+import { usePdNotesStore, isDirty } from '../../shared/utils/usePdNotesStore';
+import { staffVisibleText } from '../../shared/utils/staff-html';
 import AssessmentForm from '../../shared/components/workbench/AssessmentForm';
 import MeetingRoster from '../../shared/components/workbench/MeetingRoster';
 import StaffVisitAssessment from '../../shared/components/workbench/StaffVisitAssessment';
@@ -164,7 +168,6 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   const routeKey = routeRequestId || '';
   const [visitEditorRequestId, setVisitEditorRequestId] = useState(null);
   const [rationaleEditorRequestId, setRationaleEditorRequestId] = useState(null);
-  const [pdNotesRequestId, setPdNotesRequestId] = useState(null);
   // Step E (plan C7): facts the tabs already load, keyed by request so a
   // navigation never carries one request's reads into another's stage.
   const [j27Facts, setJ27Facts] = useState({ requestId: null });
@@ -233,7 +236,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     waitingForContext: staffReviewSummary && !visibleContext };
   const { phaseTabs, visibleTabs, phaseLinkPending, legacySections, phase, section, visibleSections, activeTab }
     = resolveRequestTab(router.query, router.asPath, layout);
-  useRequestLeaveGuard(routeKey, (query, hash) => resolveRequestTab(query, hash, layout));
+
   const reviewerSurfaceReadOnly = previewReadOnly && ['reviewers', 'reviews'].includes(activeTab);
   const editingInitialRationale = showInitialRationale && activeTab === 'proposal';
 
@@ -247,11 +250,91 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     if (activeTab === 'staff-deliberations') setVisitEditorRequestId(routeRequestId);
   }, [activeTab, routeRequestId]);
 
-  // PD Notes on Overview and every Initial Assessment section (owner, 2026-12-09):
-  // mounted on the first visit to either, then hidden on other tabs so a draft survives.
-  const showPdNotes = phaseLayout && (phase === 'overview' || phase === 'initial-assessment');
-  // Set during render (React's "adjusting state when a prop changes"), not in an effect.
-  if (showPdNotes && routeRequestId && pdNotesRequestId !== routeRequestId) setPdNotesRequestId(routeRequestId);
+  const panelOpen = phaseLayout && activeTab === 'proposal';
+  const keepAssessment = showInitialRationale && (panelOpen || rationaleEditorRequestId === routeKey);
+  const notesStore = usePdNotesStore();
+  const { load: loadNotes, dismiss, get: getNotes } = notesStore;
+  const notes = notesStore.entries[routeKey];
+  const needsNotes = phaseLayout && (phase === 'overview' || phase === 'initial-assessment');
+  useEffect(() => {
+    // Recheck the live entry for Strict Mode's second effect.
+    if (needsNotes && getNotes(routeKey).status === 'idle') loadNotes(routeKey);
+  }, [needsNotes, routeKey, notes?.status, loadNotes, getNotes]);
+  const notesDirty = phaseLayout && isDirty(notes);
+  useEffect(() => {
+    reportDraft('notes', notesDirty);
+    return () => reportDraft('notes', false);
+  }, [notesDirty, routeKey]);
+
+  const [focusRequest, setFocusRequest] = useState(null);
+  const navigation = useRef(null);
+  const events = router.events;
+  // The router may render the new request before it emits completion.
+  const committedNotesId = useRef(routeKey);
+  if (!committedNotesId.current && routeKey) committedNotesId.current = routeKey;
+  useEffect(() => {
+    if (!events) return;
+    const cancel = () => { navigation.current = null; setFocusRequest(null); };
+    const start = url => {
+      const target = navigation.current;
+      // Next may emit the start asynchronously. Consume only our own first start.
+      const { pathname, searchParams } = new URL(url, window.location.href);
+      if (target && !target.started && pathname.toLowerCase() === '/workbench/' + target.id
+        && searchParams.get('tab') === 'initial-assessment'
+        && searchParams.get('section') === target.section) target.started = true;
+      else cancel();
+    };
+    const departed = url => {
+      const path = new URL(url, window.location.href).pathname.toLowerCase();
+      const next = path.match(/^\/workbench\/([^/]+)\/?$/)?.[1] || '';
+      if (committedNotesId.current && committedNotesId.current !== next) dismiss(committedNotesId.current);
+      committedNotesId.current = next;
+    };
+    events.on('routeChangeStart', start);
+    events.on('hashChangeStart', cancel);
+    events.on('routeChangeComplete', departed);
+    return () => {
+      events.off('routeChangeStart', start);
+      events.off('hashChangeStart', cancel);
+      events.off('routeChangeComplete', departed);
+    };
+  }, [events, dismiss]);
+  useRequestLeaveGuard(routeKey, (query, hash) => resolveRequestTab(query, hash, layout));
+
+  useEffect(() => {
+    if (!focusRequest || focusRequest.id !== routeKey || phase !== 'initial-assessment'
+      || section !== focusRequest.section) return;
+    const region = document.getElementById(section === 'integrity' ? 'integrity-section' : 'decision-panel');
+    if (!region) return;
+    const selectors = {
+      recommend: 'input[type="radio"]',
+      'write-rationale': '[aria-label="Staff rationale"] [contenteditable="true"], textarea[aria-label="Staff rationale"]',
+      'record-drop-reason': '[aria-label="Initial assessment"] select',
+      notes: '[aria-labelledby="pd-notes-heading"] [contenteditable="true"], [aria-labelledby="pd-notes-heading"] textarea',
+      'review-integrity': '#integrity-review-notes',
+    };
+    const focus = () => {
+      const control = (focusRequest.key === 'recommend' && region.querySelector('input[type="radio"]:checked'))
+        || region.querySelector(selectors[focusRequest.key]);
+      if (!control) return false;
+      control.scrollIntoView?.({ block: 'center' });
+      if (!control.disabled && !control.readOnly) control.focus({ preventScroll: true });
+      setFocusRequest(null);
+      return true;
+    };
+    if (focus()) return;
+    const fallback = {
+      recommend: '[aria-label="Triage recommendation"]',
+      'write-rationale': '[aria-label="Staff rationale"]',
+      'record-drop-reason': '[aria-label="Initial assessment"]',
+      notes: '[aria-labelledby="pd-notes-heading"]',
+    }[focusRequest.key];
+    const place = fallback && region.querySelector(fallback);
+    (place || region).scrollIntoView?.({ block: 'start' });
+    const observer = new MutationObserver(() => { if (focus()) observer.disconnect(); });
+    observer.observe(region, { childList: true, subtree: true, attributes: true, attributeFilter: ['contenteditable'] });
+    return () => observer.disconnect();
+  }, [focusRequest, phase, section, routeKey]);
 
   // Returning to the Overview from another tab reads the reviewer counts again;
   // the first load already reads them, so it is not counted as a return.
@@ -360,7 +443,15 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     return loadCtx(routeRequestId, visibleContext);
   };
 
-  const selectTab = async (key, nextSection) => {
+  const selectTab = async (key, nextSection, focusKey) => {
+    const target = focusKey && { id: routeKey, key: focusKey, section: nextSection };
+    navigation.current = null;
+    if (target && phase === key && section === nextSection) {
+      setFocusRequest(target);
+      return;
+    }
+    navigation.current = target;
+    setFocusRequest(null);
     const destination = phaseLayout ? legacySections[key] : null;
     const destinationPhase = destination?.[0] || key;
     const openingRoster = key === 'peer-review' && (!nextSection || nextSection === 'panel');
@@ -369,11 +460,18 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
         .filter((name) => (!openingRoster || name === 'proposalFile') && typeof router.query[name] === 'string')
         .map((name) => [name, router.query[name]]))
       : {};
-    try { await router.push(
-      { pathname: `/workbench/${requestId}`, query: { ...reviewerQuery, ...(requestNumber ? { n: requestNumber } : {}), ...(backQuery ? { back: backQuery } : {}), ...(listId ? { list: listId } : {}), tab: destination?.[0] || key, ...((destination?.[1] || nextSection) ? { section: destination?.[1] || nextSection } : {}) } },
-      undefined,
-      { shallow: true },
-    ); } catch (navigationError) { if (!navigationError?.cancelled) throw navigationError; }
+    try {
+      const pushed = router.push(
+        { pathname: `/workbench/${requestId}`, query: { ...reviewerQuery, ...(requestNumber ? { n: requestNumber } : {}), ...(backQuery ? { back: backQuery } : {}), ...(listId ? { list: listId } : {}), tab: destination?.[0] || key, ...((destination?.[1] || nextSection) ? { section: destination?.[1] || nextSection } : {}) } },
+        undefined,
+        { shallow: true },
+      );
+      if (await pushed !== false && target && navigation.current === target) setFocusRequest(target);
+    } catch (navigationError) {
+      if (!navigationError?.cancelled) throw navigationError;
+    } finally {
+      if (navigation.current === target) navigation.current = null;
+    }
   };
 
   // Fail-closed UI gate. Protected mutation routes independently enforce their
@@ -446,6 +544,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           viewer={validJ27Viewer(visibleContext?.viewer)}
           viewerIsLead={visibleContext?.viewerIsLead === true}
           leadName={visibleContext?.programDirector || null}
+          canOpenIntegrity={hasAccess('integrity-screener') === true}
           onOpenStep={phaseLayout ? selectTab : null}
           currentTab={phaseLayout ? phase : null}
           currentSection={phaseLayout ? section : null}
@@ -493,7 +592,30 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       )}
 
 
-      {phaseLinkPending ? (
+      <div className={panelOpen ? 'grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px]' : undefined}>
+        <aside id="decision-panel" hidden={!panelOpen} aria-label="Your decision"
+          className="min-w-0 space-y-4 lg:sticky lg:top-4 lg:col-start-2 lg:row-start-1 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
+          <h2 className="text-lg font-semibold text-gray-900">Your decision</h2>
+          {keepAssessment && <TriageRecommendation key={`recommendation:${routeKey}:${recommendationKey(visibleContext)}`}
+            requestId={routeKey} previewReadOnly={previewReadOnly} reportDraft={reportDraft} onSaved={refreshPhaseIStatus} />}
+          {keepAssessment && <AssessmentForm reportDraft={reportDraft} key={routeKey} requestId={routeKey}
+            previewReadOnly={previewReadOnly} canManage={canManage && !previewReadOnly} claudeRationale={visibleContext?.intake?.rationale}
+            phaseIStatus={visibleContext?.phaseIStatus} onSaved={refreshPhaseIStatus} />}
+          {phaseLayout && (needsNotes || notes) && <PdNotesPanel key={`pd-notes:${routeKey}`} store={notesStore}
+            requestId={routeKey} readOnly={previewReadOnly} />}
+          {keepAssessment && <AdvisorPicks key={`advisors:${routeKey}`} requestId={routeKey} />}
+        </aside>
+        <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+          {phaseLayout && phase === 'overview' && notes?.status !== 'unavailable' && (
+            <button type="button" onClick={() => selectTab('initial-assessment', 'proposal', 'notes')}
+              className="mb-4 flex w-full items-center gap-2 rounded-xl border border-gray-200 bg-white px-5 py-3 text-left text-sm focus-visible:ring-2 focus-visible:ring-blue-600">
+              <span className="shrink-0 font-semibold underline">PD Notes</span>
+              <span className="truncate">{notes?.status === 'error' ? 'Couldn’t load PD Notes'
+                : notes?.status !== 'ready' ? 'Loading PD Notes…' : staffVisibleText(notes.draft).trim().split('\n')[0] || 'No notes yet'}</span>
+              {notesDirty && <span className="shrink-0 text-xs text-amber-900">Unsaved changes</span>}
+            </button>
+          )}
+          {phaseLinkPending ? (
         <Card hover={false}>
           <p className="text-sm text-gray-600" role="status">
             {visibleError ? 'Request details are required to open this phase.' : 'Loading request details…'}
@@ -535,7 +657,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       ) : activeTab === 'proposal' ? (
         phaseLayout ? (
           // Phase layout: Claude's intake findings and the on-demand Field Primer;
-          // the scoring cards render below the switch so drafts survive tab changes.
+          // the decision panel stays mounted beside this evidence.
           <div className="space-y-4">
             <ProposalReadLine key={`proposal-read:${routeRequestId}`} requestId={routeRequestId} />
             <IntakeFindings intake={visibleContext?.intake} />
@@ -559,7 +681,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           <ProposalTab key={routeRequestId || ''} context={visibleContext} requestId={routeRequestId || ''} />
         )
       ) : activeTab === 'integrity' ? (
-        <IntegrityTab key={routeRequestId || ''} requestId={routeRequestId || ''} onReviewSaved={refreshPhaseIStatus} />
+        <div id="integrity-section"><IntegrityTab key={routeRequestId || ''} requestId={routeRequestId || ''} onReviewSaved={refreshPhaseIStatus} /></div>
       ) : activeTab === 'initial-writeup' ? (
         <InitialAssessmentTab
           key={routeKey}
@@ -635,22 +757,10 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
         </Card>
       )}
 
-      {showInitialRationale && (editingInitialRationale || rationaleEditorRequestId === routeRequestId) && (
-        <div hidden={!editingInitialRationale} className="mt-4">
-          <AssessmentForm reportDraft={reportDraft} recommendationKey={recommendationKey(visibleContext)} key={routeRequestId} requestId={routeRequestId}
-            canManage={canManage && !previewReadOnly} claudeRationale={visibleContext?.intake?.rationale}
-            phaseIStatus={visibleContext?.phaseIStatus} onSaved={refreshPhaseIStatus} />
-        </div>
-      )}
       {editingInitialRationale && (
         // Board and consultant replies can be recorded while triage is under
         // way (D83 (11)); the same section also stays on Peer Review → Reports.
         <ConsultantFeedbackSection key={`feedback:${routeRequestId}`} requestId={routeRequestId} previewReadOnly={previewReadOnly} />
-      )}
-      {phaseLayout && routeRequestId && (showPdNotes || pdNotesRequestId === routeRequestId) && (
-        <div hidden={!showPdNotes}>
-          <PdNotesPanel reportDraft={reportDraft} key={`pd-notes:${routeRequestId}`} requestId={routeRequestId} readOnly={previewReadOnly} />
-        </div>
       )}
       {showChairsRecommendation && activeTab === 'proposal' && isChairsRecommendationEditable(visibleContext.phaseIStatus) && (
         <div className="mt-4">
@@ -663,6 +773,9 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           />
         </div>
       )}
+
+        </div>
+      </div>
 
       {phaseLayout && (activeTab === 'staff-deliberations' || visitEditorRequestId === routeRequestId) && (
         <div hidden={activeTab !== 'staff-deliberations'} className="mt-4">

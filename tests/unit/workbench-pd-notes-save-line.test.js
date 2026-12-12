@@ -13,7 +13,7 @@ jest.mock('../../shared/components/Layout', () => ({ Button: ({ children, ...pro
 
 const store = { setDraft: jest.fn(), save: jest.fn(), reload: jest.fn(), discard: jest.fn() };
 const entry = (over) => ({ status: 'ready', loadedNotes: '<p>A</p>', draft: '<p>A</p>', savedAt: '2026-12-09T20:00:00Z',
-  saving: false, conflict: false, error: '', notice: 'PD Notes saved.', resetKey: 0, ...over });
+  saving: false, conflict: false, error: '', notice: '', resetKey: 0, ...over });
 
 test('saved notes show their date on the panel', () => {
   render(<PdNotesEditor showSaveDate entry={entry()} store={store} labelId="x" />);
@@ -27,13 +27,13 @@ test('saved notes without a ledger date show plain Saved', () => {
 });
 
 test('saving empty notes still confirms the save on the panel', () => {
-  render(<PdNotesEditor showSaveDate entry={entry({ loadedNotes: '', draft: '', savedAt: null })} store={store} labelId="x" />);
+  render(<PdNotesEditor showSaveDate entry={entry({ notice: 'PD Notes saved.', loadedNotes: '', draft: '', savedAt: null })} store={store} labelId="x" />);
   expect(screen.getByText('PD Notes saved.')).toBeTruthy();
   expect(screen.queryByText('Saved')).toBeNull();
 });
 
 test('meeting cards keep the save notice and show no date', () => {
-  render(<PdNotesEditor entry={entry()} store={store} labelId="x" />);
+  render(<PdNotesEditor entry={entry({ notice: 'PD Notes saved.' })} store={store} labelId="x" />);
   expect(screen.getByText('PD Notes saved.')).toBeTruthy();
   expect(screen.queryByText('Saved Dec 9')).toBeNull();
 });

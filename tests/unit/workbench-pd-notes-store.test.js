@@ -303,10 +303,41 @@ test.each([
   const previous = global.fetch;
   global.fetch = jest.fn(() => reply(200, { notes, savedAt, notesHash: hash(notes) }));
   try {
-    render(<PdNotesPanel requestId={id} />);
+    const { result } = renderHook(() => usePdNotesStore());
+    await act(() => result.current.load(id));
+    render(<PdNotesPanel store={result.current} requestId={id} />);
     await screen.findByText(/Staff only/);
-    expect(screen.queryByRole('status')?.textContent ?? null).toBe(expected);
+    expect(screen.queryByRole('status')?.textContent ?? null).toBe(expected ?? 'No notes yet');
   } finally {
     global.fetch = previous;
   }
+});
+
+test('discard invalidates a pending replacement, keeps a conflict and reseeds the editor', async () => {
+  const { state, fetchImpl } = server();
+  const { result } = setup(fetchImpl);
+  await act(() => result.current.load(id));
+  act(() => result.current.setDraft(id, mine));
+  state.notes = B;
+  await act(() => result.current.save(id));
+  let release;
+  fetchImpl.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+  act(() => { result.current.load(id, { replace: true }); });
+  act(() => result.current.discard(id));
+  await act(async () => release(reply(200, { notes: B, notesHash: hash(B) })));
+  expect(result.current.entries[id]).toMatchObject({ draft: A, resetKey: 2, conflict: true });
+});
+
+test('discard during save leaves the submitted draft intact', async () => {
+  const { fetchImpl } = server();
+  const { result } = setup(fetchImpl);
+  await act(() => result.current.load(id));
+  act(() => result.current.setDraft(id, mine));
+  await act(async () => {
+    const saving = result.current.save(id);
+    result.current.discard(id);
+    expect(result.current.get(id).draft).toBe(mine);
+    await saving;
+  });
+  expect(result.current.entries[id].loadedNotes).toBe(mine);
 });
