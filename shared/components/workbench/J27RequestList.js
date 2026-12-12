@@ -314,7 +314,8 @@ export default function J27RequestList({
   // Group by discipline (owner, 2026-12-09): every J27 list tab, All requests included
   // (owner, same day), remembered in this browser.
   const [groupedChoice, setGrouped] = useGroupByDiscipline();
-  // First visit opens Overview (owner, 2026-12-09): requests this browser has opened.
+  // First visit opens Overview (owner, 2026-12-09; Current layout only, see j27RequestHref `landing`):
+  // requests this browser has opened.
   const opened = useOpenedRequests();
   const grouping = groupedChoice ? groupByDiscipline(visible) : null;
   const groupToggle = hasSnapshot && (

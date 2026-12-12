@@ -10,15 +10,16 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 let routeId = '0a0a0a0a-0000-4000-8000-00000000000a';
 let routeTab = 'overview';
 let routeSection;
+let routeList;
 let superuser = false;
 let accessLoading = false;
 const pending = new Map();
 const push = jest.fn();
 
 jest.mock('../../lib/services/settings-service', () => ({ getSettingStrict: jest.fn(async () => ({ found: false, value: null, revision: null })) }));
-jest.mock('next/router', () => ({ useRouter: () => ({ query: { requestId: routeId, tab: routeTab, ...(routeSection ? { section: routeSection } : {}) }, push }) }));
-jest.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { profileName: 'Test User', dynamicsSystemuserId: 'user-1' } } }) }));
-jest.mock('next/link', () => function LinkStub({ children }) { return <a href="#">{children}</a>; });
+jest.mock('next/router', () => ({ useRouter: () => ({ query: { requestId: routeId, tab: routeTab, ...(routeSection ? { section: routeSection } : {}), ...(routeList ? { list: routeList } : {}) }, push }) }));
+jest.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { profileName: 'Test User', dynamicsSystemuserId: 'user-1', profileId: 7 } } }) }));
+jest.mock('next/link', () => function LinkStub({ children, href }) { return <a href={typeof href === 'string' ? href : '#'}>{children}</a>; });
 jest.mock('../../shared/components/Layout', () => ({ __esModule: true, default: ({ children }) => <div>{children}</div>, Card: ({ children }) => <div>{children}</div>,
   Button: ({ children, variant: _variant, size: _size, ...props }) => <button type="button" {...props}>{children}</button> }));
 jest.mock('../../shared/components/RequireAppAccess', () => function RequireAppAccessStub({ children }) { return children; });
@@ -65,7 +66,7 @@ const resolved = (stageInput = input, extra = {}) => ({ ok: true, json: async ()
 const askInput = { ...input, request: { ...input.request, requestStatus: 'Phase I Pending', phaseIStatus: CHAIRS_RECOMMENDATION_STATUS.yes } };
 
 beforeEach(() => {
-  routeTab = 'overview'; routeSection = undefined; superuser = false; accessLoading = false; pending.clear(); push.mockClear();
+  routeTab = 'overview'; routeSection = undefined; routeList = undefined; superuser = false; accessLoading = false; pending.clear(); push.mockClear();
   window.localStorage.clear();
   global.fetch = jest.fn((url) => new Promise((resolve) => pending.set(String(url), resolve)));
 });
@@ -163,6 +164,18 @@ describe('the request page', () => {
   // PR 2: the Overview's new order, the PI in the title line, intake findings leave Initial Assessment.
   const facts = { title: 'Vent nitrogen', institution: 'Example State University', cycleLabel: 'June 2027',
     programDirector: 'C. Okafor', proposalInfo: { pi: 'A. Rivera' }, intake: { status: 'present', rationale: 'Radar on rovers.' } };
+  test('Next: in v2 an unopened next request opens on its phase; off, on Overview', async () => {
+    const { saveListSnapshot } = jest.requireActual('../../shared/utils/listSnapshots');
+    routeList = '00000501-1111-4000-8000-000000000000';
+    const NEXT = '0b0b0b0b-0000-4000-8000-00000000000b';
+    expect(saveListSnapshot(routeList, 7, [{ requestId: routeId, phase: 'peer-review' }, { requestId: NEXT, phase: 'initial-assessment' }])).toBe(true);
+    let view = await open({ requestLayout: 'on' });
+    expect(screen.getByRole('link', { name: 'Next →' }).getAttribute('href')).toContain(`/workbench/${NEXT}?tab=initial-assessment`);
+    view.unmount(); pending.clear();
+    view = await open({});
+    expect(screen.getByRole('link', { name: 'Next →' }).getAttribute('href')).toContain(`/workbench/${NEXT}?tab=overview`);
+  });
+
   test('on: the line under the title names the PI and no budget; off it is unchanged', async () => {
     let view = await open({ requestLayout: 'on' }, input, facts);
     expect(screen.getByText(/^#1000384 · PI: A\. Rivera · Example State University · June 2027 · .*Lead PD: C\. Okafor$/)).toBeInTheDocument();
