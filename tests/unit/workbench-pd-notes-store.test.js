@@ -307,7 +307,8 @@ test.each([
     await act(() => result.current.load(id));
     render(<PdNotesPanel store={result.current} requestId={id} />);
     await screen.findByText(/Staff only/);
-    expect(screen.queryByRole('status')?.textContent ?? null).toBe(expected ?? 'No notes yet');
+    // Empty notes need no label: the empty editor shows it (owner 2026-12-12).
+    expect(screen.queryByRole('status')?.textContent ?? null).toBe(expected ?? '');
   } finally {
     global.fetch = previous;
   }

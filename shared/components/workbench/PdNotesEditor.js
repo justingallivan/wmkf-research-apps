@@ -56,7 +56,8 @@ export function PdNotesEditor({ entry, store, readOnly = false, showSaveDate = f
         <DecisionSaveLine part="PD Notes" dirty={dirty && !readOnly} busy={entry.saving}
           canSubmit={!entry.conflict && !tooLong} onDiscard={() => store.discard(entry.requestId)}
           saved={Boolean(entry.notice && entry.loadedNotes.trim())}>
-          {entry.loadedNotes.trim() ? savedLabel(entry.savedAt) : entry.notice || 'No notes yet'}
+          {/* An empty editor already shows there are no notes (owner 2026-12-12). */}
+          {entry.loadedNotes.trim() ? savedLabel(entry.savedAt) : entry.notice || ''}
         </DecisionSaveLine>
       ) : !readOnly && (
         <div className="flex flex-wrap items-center gap-3">
