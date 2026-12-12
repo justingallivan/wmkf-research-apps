@@ -72,10 +72,18 @@ const ANSWERS = [
 
 /**
  * Applicant summary answers (Overview). Folded under the abstract in today's layout;
- * `asCard` (layout v2) gives them their own card, open by default and still foldable.
+ * `asCard` (layout v2 Overview) gives them their own card, open by default and still foldable;
+ * `plain` (layout v2 Initial Assessment) lists them in full inside "The proposal" card.
  */
-export function ApplicantAnswers({ intake, asCard = false }) {
+export function ApplicantAnswers({ intake, asCard = false, plain = false }) {
   if (!intake) return null;
+  if (plain) {
+    return intake.status === 'unavailable' ? <p className="mt-4 text-sm text-amber-600">{UNAVAILABLE}</p> : (
+      <div className="mt-4 space-y-4 border-t border-gray-100 pt-4">
+        {ANSWERS.map(([key, label]) => <Item key={key} label={label}><Text value={intake[key]} /></Item>)}
+      </div>
+    );
+  }
   if (asCard) {
     return (
       <Card hover={false}>

@@ -18,7 +18,9 @@ const endpoint = '/api/workbench/proposal-lists';
  * Preview deployment shows the ticks disabled (the server refuses them too).
  * Mounted keyed by request ID, so a request change remounts it.
  */
-export default function AdvisorPicks({ requestId }) {
+// `step` (layout v2): inside the "What to do here" card's Suggest advisors step, which carries
+// the heading; no card or heading of its own.
+export default function AdvisorPicks({ requestId, step = false }) {
   const [state, setState] = useState(null);
   const [hidden, setHidden] = useState(false);
   const [saving, setSaving] = useState(null);
@@ -61,8 +63,8 @@ export default function AdvisorPicks({ requestId }) {
     ['Board members', advisorList.filter(advisor => advisor.roleType === 'Board')],
     ['Consultants', advisorList.filter(advisor => advisor.roleType === 'Consultant')],
   ] : [];
-  return <section aria-label="Advisors recommended to consult" className="rounded-xl border border-gray-200 bg-white p-5">
-    <h2 className="text-base font-semibold">Advisors recommended to consult</h2>
+  return <section aria-label="Advisors recommended to consult" className={step ? '' : 'rounded-xl border border-gray-200 bg-white p-5'}>
+    {!step && <h2 className="text-base font-semibold">Advisors recommended to consult</h2>}
     <p className="mt-1 text-sm text-gray-600">Tick who should read this proposal. Each tick saves as you click; the CSO emails them from Share Proposals, so ticking contacts no one.{' '}
       <Link href="/proposal-lists?tab=advisors" className="text-blue-700 underline">Open in Share Proposals</Link></p>
     {!state && !error && <p role="status" className="mt-2 text-sm">Loading advisors…</p>}
