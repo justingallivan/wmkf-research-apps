@@ -4,6 +4,8 @@ import { deriveRecorded } from '../../../lib/services/workbench/j27-read-model';
 import { useEffect, useState } from 'react';
 import { SCORING_STATUS, isScoringEditable, CHAIRS_RECOMMENDATION_STATUS } from '../../config/j27Scoring';
 import { requestEnvelope } from '../../utils/api-request';
+import { J27_PHASE_LABEL } from '../../config/j27Labels';
+import { J27_PHASE_TABS } from '../../utils/j27CycleRows';
 
 const terminalClasses = new Set(['DECIDED_AWARD', 'DECIDED_NO_AWARD', 'WITHDRAWN']);
 function memoPresent(record, field) {
@@ -77,6 +79,51 @@ function initialAssessmentDecision(context) {
   }
 }
 
+// Layout v2 Overview (owner 2026-12-12, option A): the four phases as steps across, done /
+// current / not reached, with a few words under each. No dates yet.
+function shortDecision(context) {
+  const text = initialAssessmentDecision(context);
+  return text.replace(/^Status · /, '').replace(/^Recommended (Save for now|Triage)/, '$1').replace(/ · waiting for the triage meeting$/, '');
+}
+
+function PhaseSteps({ context, currentPhase, handoff, received }) {
+  const finished = terminalClasses.has(context.statusClass);
+  const at = finished ? J27_PHASE_TABS.length : J27_PHASE_TABS.indexOf(currentPhase);
+  const notes = {
+    'initial-assessment': shortDecision(context),
+    'peer-review': Number.isFinite(received) && received > 0 ? `${received} ${received === 1 ? 'report' : 'reports'} in` : '',
+    deliberations: handoff?.visit ? 'Assessment saved' : '',
+    'final-assessment': finished ? (context.requestStatus || '') : '',
+  };
+  return (
+    <ol className="mt-3 flex" aria-label="Phases">
+      {J27_PHASE_TABS.map((tab, i) => {
+        const state = at < 0 ? 'unknown' : i < at ? 'done' : i === at ? 'current' : 'ahead';
+        const reached = state === 'done' || state === 'current';
+        return (
+          <li key={tab} className="relative flex-1 text-center" aria-current={state === 'current' ? 'step' : undefined}>
+            {i < J27_PHASE_TABS.length - 1 && (
+              <span aria-hidden="true" className={`absolute top-[10px] h-0.5 left-[calc(50%+15px)] right-[calc(-50%+15px)] ${state === 'done' ? 'bg-green-800' : 'bg-gray-300'}`} />
+            )}
+            {state === 'done' ? (
+              <span aria-hidden="true" className="inline-flex h-[22px] w-[22px] items-center justify-center rounded-full bg-green-800">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5L20 7" /></svg>
+              </span>
+            ) : (
+              <span aria-hidden="true" className={`inline-block h-[22px] w-[22px] rounded-full bg-white ${state === 'current' ? 'border-[3px] border-gray-900' : 'border-2 border-gray-300'}`} />
+            )}
+            <p className={`mt-2 text-sm font-semibold ${reached ? 'text-gray-900' : 'text-gray-500'}`}>
+              {J27_PHASE_LABEL[tab]}
+              <span className="sr-only">{state === 'done' ? ' (done)' : state === 'current' ? ' (current)' : state === 'ahead' ? ' (not reached)' : ''}</span>
+            </p>
+            {reached && notes[tab] && <p className="text-xs text-gray-600">{notes[tab]}</p>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function savedLabel(value) {
   if (value === undefined) return 'Unavailable in this setup';
   if (value === null) return 'Couldn’t check';
@@ -85,7 +132,7 @@ function savedLabel(value) {
 
 export default function J27Overview({ context, requestId, reviewerProgress,
   initialRationaleEnabled, chairsRecommendationEnabled, meetingRosterEnabled, onOpenReports, onJ27Facts = null,
-  nextStepInStrip = false, title = null }) {
+  nextStepInStrip = false, title = null, currentPhase = null }) {
   const [loaded, setLoaded] = useState(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -134,18 +181,19 @@ export default function J27Overview({ context, requestId, reviewerProgress,
     <section aria-labelledby="j27-overview-heading" className="rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
       {/* Critique plan Stage 6: when the strip shows, it says the next step, so this card
           keeps only the saved work. Without a strip (an out-of-scope cycle) it still leads. */}
-      <h2 id="j27-overview-heading" className={nextStepInStrip ? 'text-base font-semibold text-gray-900' : 'text-xl font-semibold text-gray-900'}>
-        {nextStepInStrip ? (title || 'Saved staff work') : (action?.heading || 'Checking what’s saved…')}
+      <h2 id="j27-overview-heading" className={nextStepInStrip || title ? 'text-base font-semibold text-gray-900' : 'text-xl font-semibold text-gray-900'}>
+        {title || (nextStepInStrip ? 'Saved staff work' : (action?.heading || 'Checking what’s saved…'))}
       </h2>
-      {nextStepInStrip && !handoff && <p className="mt-2 text-sm text-gray-600" role="status">Checking what’s saved…</p>}
-      {!nextStepInStrip && action?.detail && <p className="mt-2 max-w-prose text-sm text-gray-700">{action.detail}</p>}
-      {!nextStepInStrip && action?.reports && onOpenReports && (
+      {(nextStepInStrip || title) && !handoff && <p className="mt-2 text-sm text-gray-600" role="status">Checking what’s saved…</p>}
+      {!nextStepInStrip && !title && action?.detail && <p className="mt-2 max-w-prose text-sm text-gray-700">{action.detail}</p>}
+      {!nextStepInStrip && !title && action?.reports && onOpenReports && (
         <button type="button" onClick={onOpenReports}
           className="mt-2 min-h-11 rounded-md text-sm font-semibold text-blue-800 underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-600">
           Open Reports
         </button>
       )}
-      {handoff && (
+      {title && handoff && <PhaseSteps context={context} currentPhase={currentPhase} handoff={handoff} received={received} />}
+      {!title && handoff && (
         <dl aria-label="Saved staff work"
           className={`grid gap-4 text-sm ${nextStepInStrip ? 'mt-3' : 'mt-4 border-t border-gray-200 pt-4'} sm:grid-cols-2 ${showPeerReview && showDeliberations ? 'lg:grid-cols-3' : ''}`}>
           <div>
