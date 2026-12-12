@@ -678,6 +678,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           reviewerProgress={visibleContext?.j27 ? j27ReviewerProgress : null}
           nextStepInStrip={Boolean(j27Stage && j27Stage.phase !== 'unclassified')}
           layoutV2={layoutV2}
+          currentPhase={layoutV2 ? (j27StatusModelForPage?.workspace || null) : null}
           railNotes={layoutV2 ? <PdNotesPanel key={`pd-notes:${routeKey}`} store={notesStore}
             requestId={routeKey} readOnly={previewReadOnly} /> : null}
         />

@@ -68,3 +68,23 @@ test('without v2 the Overview keeps its current order and ignores the notes slot
   expect(screen.queryByRole('heading', { name: 'Intake findings' })).toBeNull();
   expect(screen.getByText('Applicant’s summary answers').closest('details')).not.toHaveAttribute('open');
 });
+
+test('v2: where this request has been shows the four phases as steps, done, current and not reached', async () => {
+  renderOverview({ layoutV2: true, currentPhase: 'peer-review' });
+  const steps = await screen.findByRole('list', { name: 'Phases' });
+  const items = within(steps).getAllByRole('listitem');
+  expect(items.map((li) => li.textContent)).toEqual([
+    'Initial Assessment (done)Scored',
+    'Peer Review (current)1 report in',
+    'Deliberations (not reached)',
+    'Final Assessment (not reached)',
+  ]);
+  expect(items[1]).toHaveAttribute('aria-current', 'step');
+});
+
+test('v2: the Initial Assessment step gives the recommendation in a few words', async () => {
+  renderOverview({ layoutV2: true, currentPhase: 'initial-assessment',
+    context: { ...context, phaseIStatus: null, j27: { input: { recommendationHistory: { status: 'present', lead: { value: 'triage', reason: null } } } } } });
+  const steps = await screen.findByRole('list', { name: 'Phases' });
+  expect(within(steps).getAllByRole('listitem')[0]).toHaveTextContent('Initial Assessment (current)Triage');
+});

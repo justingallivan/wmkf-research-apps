@@ -98,7 +98,7 @@ function ReviewerProgress({ state, showHint }) {
   );
 }
 
-export default function OverviewTab({ context, requestId, onSelectTab, j27Handoffs, initialRationaleEnabled, chairsRecommendationEnabled, meetingRosterEnabled, onJ27Facts = null, reviewerProgress: pageProgress = null, nextStepInStrip = false, layoutV2 = false, railNotes = null }) {
+export default function OverviewTab({ context, requestId, onSelectTab, j27Handoffs, initialRationaleEnabled, chairsRecommendationEnabled, meetingRosterEnabled, onJ27Facts = null, reviewerProgress: pageProgress = null, nextStepInStrip = false, layoutV2 = false, railNotes = null, currentPhase = null }) {
   // A 2027-or-later request page loads the rollup itself and reports it to the
   // strip (C7 amendment, 2026-11-12); this tab then reads that state and fetches nothing.
   const ownProgress = useReviewerProgress(pageProgress ? null : requestId);
@@ -194,7 +194,7 @@ export default function OverviewTab({ context, requestId, onSelectTab, j27Handof
     <J27Overview key={requestId} context={context} requestId={requestId}
       reviewerProgress={reviewerProgress} onJ27Facts={onJ27Facts} nextStepInStrip={nextStepInStrip}
       onOpenReports={onSelectTab ? () => onSelectTab('reviews') : null}
-      title={layoutV2 ? 'Where this request has been' : null}
+      title={layoutV2 ? 'Where this request has been' : null} currentPhase={currentPhase}
       initialRationaleEnabled={initialRationaleEnabled} chairsRecommendationEnabled={chairsRecommendationEnabled} meetingRosterEnabled={meetingRosterEnabled} />
   );
 
