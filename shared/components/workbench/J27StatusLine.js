@@ -40,7 +40,9 @@ export function j27StatusModel({ stage, viewer = null, viewerIsLead = false, lea
   if (askView) {
     const askKey = askView.headline?.key;
     return {
-      askView, workspace, openSection: openSection(!ASK_SECTION[askKey] && askKey ? stepTarget(askKey) : null), blockers, note, basis: stage.basis,
+      // The sentence only reports (owner 2026-12-12), so the Overview button opens the asked step.
+      askView, workspace, openSection: openSection(ASK_SECTION[askKey] ? { tab: 'initial-assessment', section: ASK_SECTION[askKey] } : askKey ? stepTarget(askKey) : null),
+      focusKey: ASK_SECTION[askKey] ? askKey : null, blockers, note, basis: stage.basis,
       chips: [{ label: askView.chip.label, tone: askView.chip.tone },
         ...(askView.band ? [{ label: askView.band, tone: askView.bandTone }] : [])],
       sentence: askView.headline?.sentence ? { text: askView.headline.sentence, tone: askView.headline.tone, askKey: askView.headline.key } : null,
@@ -72,8 +74,8 @@ export function j27StatusModel({ stage, viewer = null, viewerIsLead = false, lea
  */
 export function J27StatusLine({ model, currentTab = null, onOpenStep = null, canOpenIntegrity = false }) {
   const sentence = model?.sentence;
-  const section = sentence?.askKey ? ASK_SECTION[sentence.askKey] : null;
-  const actionable = section && onOpenStep && (section !== 'integrity' || canOpenIntegrity);
+  // Integrity opens only for those who can use it; others land on the phase.
+  const section = model?.openSection === 'integrity' && !canOpenIntegrity ? null : model?.openSection;
   const openHere = currentTab === 'overview' && Boolean(onOpenStep);
   return (
     <div aria-label="Where this request stands" role="group" data-testid="j27-status-line"
@@ -84,16 +86,14 @@ export function J27StatusLine({ model, currentTab = null, onOpenStep = null, can
         ))}
         {sentence && (
           <p className={`min-w-0 ${SENTENCE_TONE[sentence.tone] || SENTENCE_TONE.muted}`}>
-            {actionable ? <button type="button" className="text-left underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-600"
-              onClick={() => onOpenStep('initial-assessment', section, sentence.askKey)}>{sentence.text}</button>
-              : sentence.text}
+            {sentence.text}
           </p>
         )}
       </div>
       {model?.workspace && (
         <Button type="button" size="sm" className={openHere ? 'shrink-0' : 'shrink-0 invisible'}
           aria-hidden={openHere ? undefined : 'true'} tabIndex={openHere ? undefined : -1}
-          onClick={openHere ? () => onOpenStep(model.workspace, model.openSection || undefined) : undefined}>
+          onClick={openHere ? () => onOpenStep(model.workspace, section || undefined, section ? model.focusKey || undefined : undefined) : undefined}>
           Open {J27_PHASE_LABEL[model.workspace]} →
         </Button>
       )}

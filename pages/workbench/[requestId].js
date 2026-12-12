@@ -19,6 +19,7 @@ import StaffVisitAssessment from '../../shared/components/workbench/StaffVisitAs
 import StaffReviewSummary from '../../shared/components/workbench/StaffReviewSummary';
 import OfframpControl from '../../shared/components/workbench/OfframpControl';
 import PdNotesPanel from '../../shared/components/workbench/PdNotesEditor';
+import InitialAssessmentJobs from '../../shared/components/workbench/InitialAssessmentJobs';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/router';
 import { useSession } from 'next-auth/react';
@@ -40,7 +41,7 @@ import { deriveRecorded } from '../../lib/services/workbench/j27-read-model';
 import { isChairsRecommendationEditable } from '../../shared/config/j27Scoring';
 import ScoringCard from '../../shared/components/workbench/ScoringCard';
 import ProposalTab, { FieldPrimer, ProposalReadLine } from '../../shared/components/workbench/ProposalTab';
-import { IntakeFindings } from '../../shared/components/workbench/IntakeFields';
+import { ApplicantAnswers, IntakeFindings } from '../../shared/components/workbench/IntakeFields';
 import IntegrityTab from '../../shared/components/workbench/IntegrityTab';
 import OverviewTab from '../../shared/components/workbench/OverviewTab';
 import AwardeeTab from '../../shared/components/workbench/AwardeeTab';
@@ -327,6 +328,9 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       const control = (focusRequest.key === 'recommend' && region.querySelector('input[type="radio"]:checked'))
         || region.querySelector(selectors[focusRequest.key]);
       if (!control) return false;
+      // Layout v2: PD Notes sit in a folded step of the "What to do here" card.
+      const fold = control.closest('details');
+      if (fold && !fold.open) fold.open = true;
       control.scrollIntoView?.({ block: 'center' });
       if (!control.disabled && !control.readOnly) control.focus({ preventScroll: true });
       setFocusRequest(null);
@@ -636,15 +640,28 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       <div className={panelOpen ? 'grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px]' : undefined}>
         <aside id="decision-panel" hidden={!panelOpen} aria-label="Your decision"
           className="min-w-0 space-y-4 lg:sticky lg:top-4 lg:col-start-2 lg:row-start-1 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
+          {layoutV2 ? <>
+            {/* Layout v2 PR 3: the "What to do here" card; Scoring (when a meeting has set it) follows. */}
+            {keepAssessment && <InitialAssessmentJobs key={`jobs:${routeKey}`} requestId={routeKey} notesStore={notesStore}
+              recommendationKey={`recommendation:${routeKey}:${recommendationKey(visibleContext)}`}
+              required={j27StatusModelForPage?.sentence?.askKey === 'recommend'} readOnly={previewReadOnly}
+              reportDraft={reportDraft} onSaved={refreshPhaseIStatus} />}
+            {keepAssessment && <AssessmentForm reportDraft={reportDraft} key={routeKey} requestId={routeKey}
+              previewReadOnly={previewReadOnly} canManage={canManage && !previewReadOnly} claudeRationale={visibleContext?.intake?.rationale}
+              phaseIStatus={visibleContext?.phaseIStatus} onSaved={refreshPhaseIStatus} />}
+            {/* Without the card (no rationale access) PD Notes keep their own panel, as in v1. Overview has its own copy. */}
+            {!keepAssessment && phaseLayout && (needsNotes || notes) && phase !== 'overview' && <PdNotesPanel key={`pd-notes:${routeKey}`} store={notesStore}
+              requestId={routeKey} readOnly={previewReadOnly} />}
+          </> : <>
           {keepAssessment && <TriageRecommendation key={`recommendation:${routeKey}:${recommendationKey(visibleContext)}`}
             requestId={routeKey} previewReadOnly={previewReadOnly} reportDraft={reportDraft} onSaved={refreshPhaseIStatus} />}
           {keepAssessment && <AssessmentForm reportDraft={reportDraft} key={routeKey} requestId={routeKey}
             previewReadOnly={previewReadOnly} canManage={canManage && !previewReadOnly} claudeRationale={visibleContext?.intake?.rationale}
             phaseIStatus={visibleContext?.phaseIStatus} onSaved={refreshPhaseIStatus} />}
-          {/* Layout v2 Overview mounts PD Notes in its right column; one editor per page. */}
-          {phaseLayout && (needsNotes || notes) && !(layoutV2 && phase === 'overview') && <PdNotesPanel key={`pd-notes:${routeKey}`} store={notesStore}
+          {phaseLayout && (needsNotes || notes) && <PdNotesPanel key={`pd-notes:${routeKey}`} store={notesStore}
             requestId={routeKey} readOnly={previewReadOnly} />}
           {keepAssessment && <AdvisorPicks key={`advisors:${routeKey}`} requestId={routeKey} />}
+          </>}
         </aside>
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
           {phaseLayout && !layoutV2 && phase === 'overview' && notes?.status !== 'unavailable' && (
@@ -705,8 +722,18 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           // the decision panel stays mounted beside this evidence.
           <div className="space-y-4">
             {/* One card opens the evidence column, level with the recommendation card. */}
-            {/* Layout v2: intake findings live on Overview (owner 2026-12-11). */}
-            {visibleContext?.intake && !layoutV2
+            {/* Layout v2: one card with the whole proposal, so a PD reads and decides on this tab;
+                intake findings live on Overview (owner 2026-12-11). */}
+            {layoutV2 ? (
+              <Card hover={false}>
+                <ProposalReadLine key={`proposal-read:${routeRequestId}`} requestId={routeRequestId} inCard />
+                <p className="text-xs uppercase tracking-wide text-gray-500">Abstract</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">
+                  {visibleContext?.proposalInfo?.abstract || <span className="text-gray-500">No abstract on the request.</span>}
+                </p>
+                <ApplicantAnswers intake={visibleContext?.intake} plain />
+              </Card>
+            ) : visibleContext?.intake
               ? <IntakeFindings intake={visibleContext.intake}
                 lead={<ProposalReadLine key={`proposal-read:${routeRequestId}`} requestId={routeRequestId} inCard />} />
               : <ProposalReadLine key={`proposal-read:${routeRequestId}`} requestId={routeRequestId} />}

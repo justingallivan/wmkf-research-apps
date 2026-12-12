@@ -41,7 +41,7 @@ import { REQUEST_LAYOUT_KEY, resolveRequestLayout } from '../../shared/component
 import { PHASE_I_CHAIRS } from '../../lib/services/workbench/j27-read-model';
 import { CHAIRS_RECOMMENDATION_STATUS } from '../../shared/config/j27Scoring';
 import { deriveJ27PageStage } from '../../shared/utils/j27PageStage';
-import { j27StatusModel } from '../../shared/components/workbench/J27StatusLine';
+import { J27StatusLine, j27StatusModel } from '../../shared/components/workbench/J27StatusLine';
 
 const RESEARCH = '94cab30b-958f-ee11-8179-000d3a341e8f';
 const NL = { status: 'not-loaded' };
@@ -118,6 +118,29 @@ describe('j27StatusModel', () => {
   });
 });
 
+describe('J27StatusLine (PR 3: the sentence only reports)', () => {
+  const ask = (askKey, section) => ({ workspace: 'initial-assessment', openSection: section, focusKey: askKey, chips: [],
+    sentence: { text: 'Recommend before the next triage meeting', tone: 'mine', askKey } });
+  test('the sentence is plain text; the Overview button opens the asked step and focuses it', () => {
+    const onOpenStep = jest.fn();
+    render(<J27StatusLine model={ask('recommend', 'proposal')} currentTab="overview" onOpenStep={onOpenStep} />);
+    expect(screen.queryByRole('button', { name: 'Recommend before the next triage meeting' })).toBeNull();
+    expect(screen.getByText('Recommend before the next triage meeting').tagName).toBe('P');
+    fireEvent.click(screen.getByRole('button', { name: 'Open Initial Assessment →' }));
+    expect(onOpenStep).toHaveBeenCalledWith('initial-assessment', 'proposal', 'recommend');
+  });
+  test('an integrity ask opens Integrity only for those who can use it', () => {
+    const onOpenStep = jest.fn();
+    const view = render(<J27StatusLine model={ask('review-integrity', 'integrity')} currentTab="overview" onOpenStep={onOpenStep} canOpenIntegrity />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open Initial Assessment →' }));
+    expect(onOpenStep).toHaveBeenLastCalledWith('initial-assessment', 'integrity', 'review-integrity');
+    view.unmount();
+    render(<J27StatusLine model={ask('review-integrity', 'integrity')} currentTab="overview" onOpenStep={onOpenStep} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open Initial Assessment →' }));
+    expect(onOpenStep).toHaveBeenLastCalledWith('initial-assessment', undefined, undefined);
+  });
+});
+
 describe('the request page', () => {
   test('with the switch off the page keeps the v1 strip and offers no toggle', async () => {
     await open({});
@@ -165,6 +188,20 @@ describe('the request page', () => {
     view.unmount(); pending.clear();
     view = await open({}, input, facts);
     expect(screen.getByRole('heading', { name: 'Intake findings' })).toBeInTheDocument();
+  });
+
+  test('on: Initial Assessment reads the whole proposal on the left and has the What to do here card; off it has neither', async () => {
+    routeTab = 'initial-assessment'; routeSection = 'proposal';
+    const withAnswers = { ...facts, proposalInfo: { pi: 'A. Rivera', abstract: 'Applicant abstract' },
+      intake: { status: 'present', scientificQuestion: 'Do vent mats fix nitrogen?' } };
+    let view = await open({ requestLayout: 'on', initialRationaleEnabled: true }, input, withAnswers);
+    expect(screen.getByText('Applicant abstract')).toBeVisible();
+    expect(screen.getByText('Do vent mats fix nitrogen?')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'What to do here' })).toBeInTheDocument();
+    view.unmount(); pending.clear();
+    view = await open({ initialRationaleEnabled: true }, input, withAnswers);
+    expect(screen.queryByRole('region', { name: 'What to do here' })).toBeNull();
+    expect(screen.queryByText('Do vent mats fix nitrogen?')).toBeNull();
   });
 
   test('on: an Initial Assessment request reads as the list row does, chip and sentence on one line', async () => {

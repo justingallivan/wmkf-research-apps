@@ -5,6 +5,7 @@ import { requestJson } from '../../utils/api-request';
 import { OTHER_TRIAGE_REASON } from '../../config/triageReasons';
 import { triageRecommendationReasonLabel } from '../../config/triageRecommendationReasons';
 import NotScoredReasonFields from './NotScoredReasonFields';
+import JobStepHead from './JobStepHead';
 
 const endpoint = '/api/workbench/initial-assessment-rationale';
 const read = requestId => requestJson(`${endpoint}?mode=recommendation&requestId=${encodeURIComponent(requestId)}`);
@@ -12,12 +13,16 @@ const EMPTY = { recommendation: '', reason: null, notes: '' };
 
 // The lead PD's recommendation before a triage meeting (D83 (9), (16)). It is
 // working state only; a meeting confirms the disposition. Keyed by request.
-export default function TriageRecommendation({ requestId, onSaved, reportDraft, previewReadOnly = false }) {
+// `step` (layout v2): step 1 of the "What to do here" card, no card of its own; `required`
+// when the viewer is asked to recommend. Once saved it shows a short receipt with Change,
+// and before a choice its Save stays in view, disabled.
+export default function TriageRecommendation({ requestId, onSaved, reportDraft, previewReadOnly = false, step = false, required = false, number = 1 }) {
   const [record, setRecord] = useState(null);
   const [draft, setDraft] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [editing, setEditing] = useState(false);
   const generation = useRef(0);
 
   async function load() {
@@ -82,6 +87,7 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
         return;
       }
       setSaved(true);
+      setEditing(false);
       setRecord(previous => ({ ...previous, recommendation: result.recommendation }));
       // This save replaces the whole recommendation. A different choice
       // deliberately abandons hidden Other text only after confirmation.
@@ -109,17 +115,27 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
     : savedRec ? 'You can change this until a triage meeting confirms it.'
       : 'Read the proposal, then recommend Save for now or Triage before the next triage meeting.';
 
-  return <section aria-label="Triage recommendation" className="space-y-3 rounded-xl border border-gray-200 bg-white p-5">
-    <div>
+  const receipt = step && editable && savedRec && !lostWork && !editing;
+  return <section aria-label="Triage recommendation" className={step ? 'space-y-3' : 'space-y-3 rounded-xl border border-gray-200 bg-white p-5'}>
+    {step ? <div>
+      <JobStepHead number={number} done={Boolean(savedRec)} title={editable ? 'Recommend' : 'Lead PD recommendation'}
+        tag={editable && !savedRec ? (required ? 'Required' : null) : null} />
+      {!receipt && <p className="mt-1 pl-8 text-sm text-gray-600">{task}</p>}
+    </div> : <div>
       <h2 className="text-base font-semibold">{editable ? 'Your recommendation' : 'Lead PD recommendation'}</h2>
       <p className="mt-1 text-sm text-gray-600">{task}</p>
-    </div>
-    {!editable ? <>
+    </div>}
+    {receipt ? <div className="pl-8">
+      <p className="text-sm text-gray-900"><span className="font-semibold">{summary}</span> · {savedLabel(savedRec.updatedAt)}</p>
+      <p className="mt-1 text-sm text-gray-600">You can change this until a triage meeting confirms it.{' '}
+        <button type="button" className="font-medium text-blue-800 underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-600"
+          onClick={() => setEditing(true)}>Change</button></p>
+    </div> : !editable ? <>
       <p className="text-sm text-gray-900">{record.hasLeadPd ? summary : 'This proposal has no lead Program Director yet.'}</p>
       {savedRec?.recommendation === 'triage' && savedRec.reason === OTHER_TRIAGE_REASON && savedRec.notes
         && <p className="whitespace-pre-wrap text-sm text-gray-700">{savedRec.notes}</p>}
       {savedRec && <DecisionSaveLine>{savedLabel(savedRec.updatedAt)}</DecisionSaveLine>}
-    </> : <form className="space-y-3" onSubmit={save}>
+    </> : <form className={step ? 'space-y-3 pl-8' : 'space-y-3'} onSubmit={save}>
       <fieldset className="flex flex-wrap gap-4 text-sm">
         <legend className="sr-only">Recommendation</legend>
         <label className="flex items-center gap-2"><input type="radio" name={`recommendation-${requestId}`} value="save"
@@ -131,7 +147,7 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
         options={record.reasons.map(option => ({ ...option, available: true }))} maxLength={record.notesMaxLength} disabled={busy}
         onReasonChange={value => change('reason', value)} onOtherRationaleChange={value => change('notes', value)} />}
       <DecisionSaveLine part="recommendation" dirty={lostWork} busy={busy} canSubmit={canSubmit} saved={saved}
-        saveLabel="Save recommendation" onDiscard={() => { setDraft({ ...EMPTY, ...savedRec }); setError(''); }}>
+        saveLabel="Save recommendation" showSave={step} onDiscard={() => { setDraft({ ...EMPTY, ...savedRec }); setError(''); setEditing(false); }}>
         {savedRec ? savedLabel(savedRec.updatedAt) : summary}
       </DecisionSaveLine>
     </form>}

@@ -16,7 +16,7 @@ related:
 
 # Workbench request page layout v2
 
-Status: in progress. PR 1 merged as #751 (`92a4105dd`, 2026-12-11); Production runs with `WORKBENCH_REQUEST_LAYOUT=testers` (owner go), so only superusers see the Current/New toggle. PR 2 (Overview) merged as #752 (`5bafe6f72`, 2026-12-12). PRs 3–5 are not built. A Preview reading Production cannot show v2: the phase layout needs a Production deployment or a sandbox target (`lib/utils/workbench-field-readiness.js`).
+Status: in progress. PR 1 merged as #751 (`92a4105dd`, 2026-12-11); Production runs with `WORKBENCH_REQUEST_LAYOUT=testers` (owner go), so only superusers see the Current/New toggle. PR 2 (Overview) merged as #752 (`5bafe6f72`, 2026-12-12). PR 3 (Initial Assessment workspace) is on a branch; PRs 4–5 are not built. A Preview reading Production cannot show v2: the phase layout needs a Production deployment or a sandbox target (`lib/utils/workbench-field-readiness.js`).
 
 ## Why
 
@@ -53,7 +53,7 @@ page "Overview + workspace").
 ### Frame (every tab, both views)
 
 - Back (to the list the request was opened from) and, when opened from a list, Next with
-  "N of M · K recommended".
+  "N of M · K awaiting recommendation" (PR 5).
 - Title (H1) and one metadata line (number, PI, institution, cycle, program, lead PD). The PI's
   name is added (owner, 2026-12-11; from the request context's `proposalInfo.pi`, the field
   Overview's Proposal card shows); the budget is not, as it does not matter at this stage and
@@ -148,8 +148,17 @@ When the trial settles, one PR removes the losing layout and the switch.
 3. **Initial Assessment workspace v2.** Left column with the full proposal card; the job-list card
    wrapping today's `TriageRecommendation`, `PdNotesPanel` and `AdvisorPicks` (their save
    contracts from Stage 3 unchanged); after recommending, step 1 shows its check and date.
+   **Built on branch `claude/layout-v2-ia-workspace` (not yet merged):** `InitialAssessmentJobs`
+   (the card), `JobStepHead`; `TriageRecommendation` `step` (receipt with Change once saved,
+   Required only when the status model's ask is `recommend`, "Lead PD recommendation" for
+   viewers who cannot recommend); `AdvisorPicks` `step`; PD Notes and advisors in `<details>`,
+   still mounted (the page's focus effect unfolds a step before focusing); `AssessmentForm`
+   (Scoring) stays below the card; `ApplicantAnswers` `plain` in "The proposal" card. Tests:
+   `tests/unit/workbench-ia-workspace-v2.test.js` and PR 3 cases in
+   `tests/unit/workbench-request-layout-v2.test.js`.
 4. **Landing rule.** List clicks and Next per "Landing" when v2 is active for the viewer.
-5. **Queue progress.** "N of M · K recommended": the list snapshot gains a per-row
+5. **Queue progress.** "N of M · K awaiting recommendation" (what is left, owner 2026-12-12;
+   was "K recommended"): the list snapshot gains a per-row
    recommended flag (no names or text; `shared/utils/listSnapshots.js` contract bumps `v`),
    and the page counts the current request from its live state so the count moves when you
    save.
@@ -162,9 +171,10 @@ proposed replacing the "What to do here" card with one recommendation panel (Sav
 PD Notes and advisors as quiet links), intake findings back on the workspace, and a status line
 that is plain text. The owner compared both side by side and **kept the "What to do here" card**
 (intake findings stay on Overview only), kept the applicant's answers open on Overview, and
-added the PI's name to the title line (not the budget). Reviewer points not yet decided: a
-plain-text status sentence, a "left to do" queue count, and showing Save before a choice is made
-(today `DecisionSaveLine` shows Save only after a change).
+added the PI's name to the title line (not the budget). The owner then took
+the three smaller reviewer points (2026-12-12): the status sentence is plain text (the Overview
+button carries its link, PR 3), the queue count says what is left (PR 5), and the recommendation's
+Save shows before a choice, disabled until one is made (`DecisionSaveLine` `showSave`, v2 only, PR 3).
 
 ## Open decisions
 
