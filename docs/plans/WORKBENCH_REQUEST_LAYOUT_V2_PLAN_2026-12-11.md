@@ -123,7 +123,7 @@ When the trial settles, one PR removes the losing layout and the switch.
    status line, tabs) on every tab; v2 tabs reuse today's content below the frame. A table of
    where each `J27StageStrip` element goes. The v1 page is unchanged with the switch off
    (tests pin both). **Built on branch `claude/layout-v2-frame` (2026-12-11), not yet merged:**
-   `lib/utils/workbench-request-layout.js`, `shared/components/workbench/request-layout.js`,
+   `lib/utils/workbench-request-layout.js` [RECHECKED after lib/utils/workbench-request-layout.js change: `requestLayoutMode` accepts off/testers/on, else off, pinned in tests/unit/workbench-request-layout-v2.test.js], `shared/components/workbench/request-layout.js`,
    `shared/components/workbench/J27StatusLine.js`, tests in
    `tests/unit/workbench-request-layout-v2.test.js` (everything above the tabs is identical on
    every tab and section). Back keeps "Back to Workbench" and Next stays plain until PR 5.
