@@ -1,6 +1,6 @@
 import { savedLabel } from '../../utils/j27AskView';
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '../Layout';
+import DecisionSaveLine from './DecisionSaveLine';
 import { requestJson } from '../../utils/api-request';
 import { OTHER_TRIAGE_REASON } from '../../config/triageReasons';
 import { triageRecommendationReasonLabel } from '../../config/triageRecommendationReasons';
@@ -12,11 +12,12 @@ const EMPTY = { recommendation: '', reason: null, notes: '' };
 
 // The lead PD's recommendation before a triage meeting (D83 (9), (16)). It is
 // working state only; a meeting confirms the disposition. Keyed by request.
-export default function TriageRecommendation({ requestId, onSaved, reportDraft }) {
+export default function TriageRecommendation({ requestId, onSaved, reportDraft, previewReadOnly = false }) {
   const [record, setRecord] = useState(null);
   const [draft, setDraft] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
   const generation = useRef(0);
 
   async function load() {
@@ -40,7 +41,7 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft }
   }, []);
 
   const savedRec = record?.recommendation;
-  const change = (key, value) => { setDraft(previous => ({ ...previous, [key]: value })); };
+  const change = (key, value) => { setSaved(false); setDraft(previous => ({ ...previous, [key]: value })); };
   const valid = draft.recommendation === 'save' || (draft.recommendation === 'triage'
     && record.reasons.some(option => option.value === draft.reason)
     && (draft.reason !== OTHER_TRIAGE_REASON || (draft.notes.trim() && draft.notes.length <= record.notesMaxLength)));
@@ -53,7 +54,7 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft }
     reportDraft?.('recommendation', lostWork);
     return () => reportDraft?.('recommendation', false);
   }, [reportDraft, lostWork]);
-  const canSubmit = record?.canRecommend && valid && changed;
+  const canSubmit = !previewReadOnly && record?.canRecommend && valid && changed;
 
   if (!record) {
     return <div className="mb-5">{busy ? <p role="status" className="text-sm">Loading recommendation…</p>
@@ -80,6 +81,7 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft }
         setError('Couldn’t confirm the save. Reload to check.');
         return;
       }
+      setSaved(true);
       setRecord(previous => ({ ...previous, recommendation: result.recommendation }));
       // This save replaces the whole recommendation. A different choice
       // deliberately abandons hidden Other text only after confirmation.
@@ -98,15 +100,16 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft }
     : savedRec.recommendation === 'save' ? 'Save for now'
       : `Triage · ${triageRecommendationReasonLabel(savedRec.reason) ?? 'Reason unavailable'}`;
 
-  return <section aria-label="Triage recommendation" className="mb-6 space-y-3 border-b border-gray-200 pb-5">
+  return <section aria-label="Triage recommendation" className="space-y-3 rounded-xl border border-gray-200 bg-white p-5">
     <h2 className="text-base font-semibold">Lead PD recommendation</h2>
-    {!record.canRecommend ? <>
+    {previewReadOnly || !record.canRecommend ? <>
       <p className="text-sm text-gray-900">{record.hasLeadPd ? summary : 'This proposal has no lead Program Director yet.'}</p>
       {savedRec?.recommendation === 'triage' && savedRec.reason === OTHER_TRIAGE_REASON && savedRec.notes
         && <p className="whitespace-pre-wrap text-sm text-gray-700">{savedRec.notes}</p>}
       <p className="text-xs text-gray-500">{record.decided
         ? `Decision recorded: ${record.decided}. The recommendation can no longer change.`
         : 'Only the lead Program Director can recommend. A triage meeting decides.'}</p>
+      {savedRec && <DecisionSaveLine>{savedLabel(savedRec.updatedAt)}</DecisionSaveLine>}
     </> : <form className="space-y-3" onSubmit={save}>
       <fieldset className="flex flex-wrap gap-4 text-sm">
         <legend className="sr-only">Recommendation</legend>
@@ -118,12 +121,12 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft }
       {draft.recommendation === 'triage' && <NotScoredReasonFields reason={draft.reason} otherRationale={draft.notes}
         options={record.reasons.map(option => ({ ...option, available: true }))} maxLength={record.notesMaxLength} disabled={busy}
         onReasonChange={value => change('reason', value)} onOtherRationaleChange={value => change('notes', value)} />}
-      <div className="flex items-center gap-3">
-        <Button type="submit" size="sm" loading={busy} disabled={!canSubmit}>Save recommendation</Button>
-        <p className="text-xs text-gray-500">You can change this until a triage meeting confirms it.</p>
-      </div>
+      <DecisionSaveLine part="recommendation" dirty={lostWork} busy={busy} canSubmit={canSubmit} saved={saved}
+        onDiscard={() => { setDraft({ ...EMPTY, ...savedRec }); setError(''); }}>
+        {savedRec ? savedLabel(savedRec.updatedAt) : summary}
+      </DecisionSaveLine>
+      <p className="text-xs text-gray-500">You can change this until a triage meeting confirms it.</p>
     </form>}
-    {savedRec && !lostWork && !busy && <p role="status" className="text-sm">{savedLabel(savedRec.updatedAt)}</p>}
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
   </section>;
 }
