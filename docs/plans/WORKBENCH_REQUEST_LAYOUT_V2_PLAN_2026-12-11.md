@@ -3,7 +3,7 @@ title: Workbench request page layout v2 — Overview about the request, a worksp
 domain: workbench
 kind: plan
 status: draft
-summary: "Draft for owner review, nothing built. Replaces patch-by-patch fixes to the J27 request page with one model, shaped with the owner 2026-12-11 (Impeccable shape; mockup canvas 'J27 request page: status line options'): a fixed frame (Back, Next with queue position, title, one status line, tabs) that never moves; an Overview that is the same in every stage (abstract, applicant's answers open, Claude's intake findings, Summary for the Program Chairs, where the request has been); a phase workspace that holds that stage's reading and a 'What to do here' job list (Initial Assessment: Recommend required, PD Notes and Suggest advisors optional, a done state that leads to Next). Behind WORKBENCH_REQUEST_LAYOUT (off | testers | on); 'testers' gives superusers a per-browser toggle between layouts. Today's layout is tagged workbench-request-layout-v1 (aa719b854). Five PRs, all Tier 1."
+summary: "Draft for owner review, nothing built. Replaces patch-by-patch fixes to the J27 request page with one model, shaped with the owner 2026-12-11 (Impeccable shape; mockup canvas 'J27 request page: status line options'): a fixed frame (Back, Next with queue position, title, one status line, tabs) that never moves; an Overview that is the same in every stage (abstract, applicant's answers open, Claude's intake findings, Summary for the Program Chairs, where the request has been); a phase workspace that holds that stage's reading and a 'What to do here' job list (Initial Assessment: Recommend required, PD Notes and Suggest advisors optional, after recommending, a Next proposal button). Behind WORKBENCH_REQUEST_LAYOUT (off | testers | on); 'testers' gives superusers a per-browser toggle between layouts. Today's layout is tagged workbench-request-layout-v1 (aa719b854). Five PRs, all Tier 1."
 canonical: false
 cataloged: 2026-12-11
 last_verified: 2026-12-11
@@ -83,8 +83,8 @@ page "Overview + workspace").
      confirms it. Change".
   2. PD Notes, **Optional**: one line until opened.
   3. Suggest advisors, **Optional**: one line until opened; ticks save as you click.
-  - Footer: "Recommend to finish this proposal." → after saving, "Done with this one ·
-    Next proposal →".
+  - Footer: "Recommend to finish this proposal." → after saving, a "Next proposal →"
+    button alone (owner dropped the "Done with this one" note, 2026-12-11).
 - Non-lead viewers: the same card read-only, saying who recommends.
 - After a triage meeting the Scoring / Staff rationale part returns as a step when it has work
   (the Stage 3 rule that hides it before a meeting stays).
@@ -121,7 +121,7 @@ When the trial settles, one PR removes the losing layout and the switch.
    Initial Assessment; "Where this request has been" from `J27Overview`'s saved-work reads.
 3. **Initial Assessment workspace v2.** Left column per the open decision; the job-list card
    wrapping today's `TriageRecommendation`, `PdNotesPanel` and `AdvisorPicks` (their save
-   contracts from Stage 3 unchanged); done state and Next.
+   contracts from Stage 3 unchanged); after recommending, a Next proposal button.
 4. **Landing rule.** List clicks and Next per "Landing" when v2 is active for the viewer.
 5. **Queue progress.** "N of M · K recommended": the list snapshot gains a per-row
    recommended flag (no names or text; `shared/utils/listSnapshots.js` contract bumps `v`),
