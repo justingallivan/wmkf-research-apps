@@ -3,7 +3,7 @@ title: Workbench request page layout v2 — Overview about the request, a worksp
 domain: workbench
 kind: plan
 status: in-progress
-summary: "In progress: owner approved the model and both open decisions 2026-12-11; PR 1 (switch, tester toggle, frame) merged as #751 (92a4105dd); Production has WORKBENCH_REQUEST_LAYOUT=testers (owner, 2026-12-11). Replaces patch-by-patch fixes to the J27 request page with one model, shaped with the owner 2026-12-11 (Impeccable shape; mockup canvas 'J27 request page: status line options'): a fixed frame (Back, Next with queue position, title, one status line, tabs) that never moves; an Overview that is the same in every stage (abstract, applicant's answers open, Claude's intake findings, Summary for the Program Chairs, where the request has been); a phase workspace that holds that stage's reading and a 'What to do here' job list (Initial Assessment: Recommend required, PD Notes and Suggest advisors optional; the check on Recommend is the only finish signal). Behind WORKBENCH_REQUEST_LAYOUT (off | testers | on); 'testers' gives superusers a per-browser toggle between layouts. Today's layout is tagged workbench-request-layout-v1 (aa719b854). Five PRs, all Tier 1."
+summary: "In progress: owner approved the model and both open decisions 2026-12-11; PR 1 (switch, tester toggle, frame) merged as #751 (92a4105dd); PR 2 (Overview) merged as #752 (5bafe6f72); Production has WORKBENCH_REQUEST_LAYOUT=testers (owner, 2026-12-11). Replaces patch-by-patch fixes to the J27 request page with one model, shaped with the owner 2026-12-11 (Impeccable shape; mockup canvas 'J27 request page: status line options'): a fixed frame (Back, Next with queue position, title, one status line, tabs) that never moves; an Overview that is the same in every stage (abstract, applicant's answers open, Claude's intake findings, Summary for the Program Chairs, where the request has been); a phase workspace that holds that stage's reading and a 'What to do here' job list (Initial Assessment: Recommend required, PD Notes and Suggest advisors optional; the check on Recommend is the only finish signal). Behind WORKBENCH_REQUEST_LAYOUT (off | testers | on); 'testers' gives superusers a per-browser toggle between layouts. Today's layout is tagged workbench-request-layout-v1 (aa719b854). Five PRs, all Tier 1."
 canonical: false
 cataloged: 2026-12-11
 last_verified: 2026-12-11
@@ -16,7 +16,7 @@ related:
 
 # Workbench request page layout v2
 
-Status: in progress. PR 1 merged as #751 (`92a4105dd`, 2026-12-11); Production runs with `WORKBENCH_REQUEST_LAYOUT=testers` (owner go), so only superusers see the Current/New toggle. PRs 2–5 are not built. A Preview reading Production cannot show v2: the phase layout needs a Production deployment or a sandbox target (`lib/utils/workbench-field-readiness.js`).
+Status: in progress. PR 1 merged as #751 (`92a4105dd`, 2026-12-11); Production runs with `WORKBENCH_REQUEST_LAYOUT=testers` (owner go), so only superusers see the Current/New toggle. PR 2 (Overview) merged as #752 (`5bafe6f72`, 2026-12-12). PRs 3–5 are not built. A Preview reading Production cannot show v2: the phase layout needs a Production deployment or a sandbox target (`lib/utils/workbench-field-readiness.js`).
 
 ## Why
 
@@ -133,7 +133,7 @@ When the trial settles, one PR removes the losing layout and the switch.
    every tab and section). Back keeps "Back to Workbench" and Next stays plain until PR 5.
 2. **Overview v2.** The order above; Applicant's answers open; Intake findings moved from
    Initial Assessment; "Where this request has been" from `J27Overview`'s saved-work reads.
-   **Built on branch `claude/layout-v2-overview` (not yet merged):** `OverviewTab` takes
+   **Merged as #752 (`5bafe6f72`, 2026-12-12); not yet looked at on Production:** `OverviewTab` takes
    `layoutV2` and `railNotes` (the page's `PdNotesPanel`); `ApplicantAnswers` gains `asCard`
    (open, foldable); the Initial Assessment tab drops `IntakeFindings` in v2; the title line in v2
    reads number · PI · institution · cycle · program · lead PD ("Lead PD: you" for the lead). On
