@@ -149,7 +149,7 @@ One Final Writeup row per request over the same stable SharePoint Word item; the
   `J27StageStrip` with `J27StatusLine` above the tabs and `J27StatusDetails` below them. Hazard:
   in v2 nothing above the tab row may vary by tab, or the tabs move again; the pin is the
   "same on every tab" test in `tests/unit/workbench-request-layout-v2.test.js`.
-  The v2 Overview (#752, #753) and Initial Assessment workspace (PR 3) reuse the same editors:
+  The v2 Overview (#752, #753) and Initial Assessment workspace (#754) reuse the same editors:
   the status sentence is plain text and the Overview button carries its deep link (an Initial
   Assessment ask opens Initial Assessment even in a later phase); the "What to do here" card
   (`InitialAssessmentJobs.js`) folds PD Notes and advisors in `<details>` but keeps them mounted.

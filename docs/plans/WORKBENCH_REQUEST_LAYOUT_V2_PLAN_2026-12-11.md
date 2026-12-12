@@ -3,7 +3,7 @@ title: Workbench request page layout v2 — Overview about the request, a worksp
 domain: workbench
 kind: plan
 status: in-progress
-summary: "In progress: owner approved the model and both open decisions 2026-12-11; PR 1 (switch, tester toggle, frame) merged as #751 (92a4105dd); PR 2 (Overview) merged as #752 (5bafe6f72); Production has WORKBENCH_REQUEST_LAYOUT=testers (owner, 2026-12-11). Replaces patch-by-patch fixes to the J27 request page with one model, shaped with the owner 2026-12-11 (Impeccable shape; mockup canvas 'J27 request page: status line options'): a fixed frame (Back, Next with queue position, title, one status line, tabs) that never moves; an Overview that is the same in every stage (abstract, applicant's answers open, Claude's intake findings, Summary for the Program Chairs, where the request has been); a phase workspace that holds that stage's reading and a 'What to do here' job list (Initial Assessment: Recommend required, PD Notes and Suggest advisors optional; the check on Recommend is the only finish signal). Behind WORKBENCH_REQUEST_LAYOUT (off | testers | on); 'testers' gives superusers a per-browser toggle between layouts. Today's layout is tagged workbench-request-layout-v1 (aa719b854). Five PRs, all Tier 1."
+summary: "In progress: owner approved the model and both open decisions 2026-12-11; PR 1 (switch, tester toggle, frame) merged as #751 (92a4105dd); PR 2 (Overview) merged as #752 (5bafe6f72); PR 3 (Initial Assessment workspace) merged as #754 (e2f3621b7); Production has WORKBENCH_REQUEST_LAYOUT=testers (owner, 2026-12-11). Replaces patch-by-patch fixes to the J27 request page with one model, shaped with the owner 2026-12-11 (Impeccable shape; mockup canvas 'J27 request page: status line options'): a fixed frame (Back, Next with queue position, title, one status line, tabs) that never moves; an Overview that is the same in every stage (abstract, applicant's answers open, Claude's intake findings, Summary for the Program Chairs, where the request has been); a phase workspace that holds that stage's reading and a 'What to do here' job list (Initial Assessment: Recommend required, PD Notes and Suggest advisors optional; the check on Recommend is the only finish signal). Behind WORKBENCH_REQUEST_LAYOUT (off | testers | on); 'testers' gives superusers a per-browser toggle between layouts. Today's layout is tagged workbench-request-layout-v1 (aa719b854). Five PRs, all Tier 1."
 canonical: false
 cataloged: 2026-12-11
 last_verified: 2026-12-11
@@ -16,7 +16,7 @@ related:
 
 # Workbench request page layout v2
 
-Status: in progress. PR 1 merged as #751 (`92a4105dd`, 2026-12-11); Production runs with `WORKBENCH_REQUEST_LAYOUT=testers` (owner go), so only superusers see the Current/New toggle. PR 2 (Overview) merged as #752 (`5bafe6f72`, 2026-12-12). PR 3 (Initial Assessment workspace) is on a branch; PRs 4–5 are not built. A Preview reading Production cannot show v2: the phase layout needs a Production deployment or a sandbox target (`lib/utils/workbench-field-readiness.js`).
+Status: in progress. PR 1 merged as #751 (`92a4105dd`, 2026-12-11); Production runs with `WORKBENCH_REQUEST_LAYOUT=testers` (owner go), so only superusers see the Current/New toggle. PR 2 (Overview) merged as #752 (`5bafe6f72`, 2026-12-12). PR 3 (Initial Assessment workspace) merged as #754 (`e2f3621b7`, 2026-12-12). PRs 4–5 are not built. A Preview reading Production cannot show v2: the phase layout needs a Production deployment or a sandbox target (`lib/utils/workbench-field-readiness.js`).
 
 ## Why
 
@@ -148,7 +148,7 @@ When the trial settles, one PR removes the losing layout and the switch.
 3. **Initial Assessment workspace v2.** Left column with the full proposal card; the job-list card
    wrapping today's `TriageRecommendation`, `PdNotesPanel` and `AdvisorPicks` (their save
    contracts from Stage 3 unchanged); after recommending, step 1 shows its check and date.
-   **Built on branch `claude/layout-v2-ia-workspace` (not yet merged):** `InitialAssessmentJobs`
+   **Merged as #754 (`e2f3621b7`, 2026-12-12):** `InitialAssessmentJobs`
    (the card), `JobStepHead`; `TriageRecommendation` `step` (receipt with Change once saved,
    Required only when the status model's ask is `recommend`, "Lead PD recommendation" for
    viewers who cannot recommend); `AdvisorPicks` `step`; PD Notes and advisors in `<details>`,
