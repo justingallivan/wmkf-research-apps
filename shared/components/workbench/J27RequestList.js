@@ -43,13 +43,18 @@ const PHASES_WITH_A_PAGE_TAB = new Set(['initial-assessment', 'peer-review', 'de
  * The request page: on its Overview when this browser has not opened it before
  * (`opened` is the set from useOpenedRequests), otherwise on its current phase.
  * With no usable set (`null`), the phase, as before (first-visit plan 2.3).
+ *
+ * `landing` (layout v2 PR 4, docs/plans/WORKBENCH_REQUEST_LAYOUT_V2_PLAN_2026-12-11.md
+ * "Landing"): 'phase' opens the current phase's workspace whether or not it was opened
+ * before (a phase tab of the list, or Next); 'overview' opens Overview (All requests).
  */
-export function j27RequestHref(row, opened = null, back = '', list = '') {
+export function j27RequestHref(row, opened = null, back = '', list = '', landing = null) {
   const params = new URLSearchParams();
   const unseen = opened instanceof Set && !opened.has(String(row.requestId || '').trim().toLowerCase());
+  const phaseTab = PHASES_WITH_A_PAGE_TAB.has(row.j27?.phase) ? row.j27.phase : null;
   // Explicit Overview, so the page keeps its loading card and Retry (plan 2.3).
-  if (unseen) params.set('tab', 'overview');
-  else if (PHASES_WITH_A_PAGE_TAB.has(row.j27?.phase)) params.set('tab', row.j27.phase);
+  if (landing === 'overview' || (landing !== 'phase' && unseen)) params.set('tab', 'overview');
+  else if (phaseTab) params.set('tab', phaseTab);
   if (row.requestNumber) params.set('n', row.requestNumber);
   // The list's own query, so the request page's Back returns here (workbenchBackHref).
   if (back) params.set('back', back);
@@ -105,7 +110,7 @@ function AskColumn({ view }) {
   );
 }
 
-function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null, back = '', list = '' }) {
+function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null, back = '', list = '', landing = null }) {
   const chip = view ? null : rowChip(row);
   const line = view ? { kind: 'none' } : rowLine(row);
   const notes = rowNotes(row, { suppressDegraded });
@@ -126,7 +131,7 @@ function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null,
           {/* Stretched link: the whole row opens the request, and it is a real
               link (new tab, copy address). */}
           <Link
-            href={j27RequestHref(row, opened, back, list)}
+            href={j27RequestHref(row, opened, back, list, landing)}
             data-request-row=""
             className="shrink-0 font-semibold tabular-nums text-gray-900 after:absolute after:inset-0 after:content-[''] focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-gray-500"
           >
@@ -253,6 +258,7 @@ export default function J27RequestList({
   onShowTestRequestsChange = () => {},
   backQuery = '',
   viewerProfileId = null,
+  layoutV2 = false,
 }) {
   const snapshotIds = useRef(new Map());
   const viewer = rowsState.viewer ?? null;
@@ -308,7 +314,8 @@ export default function J27RequestList({
   // Group by discipline (owner, 2026-12-09): every J27 list tab, All requests included
   // (owner, same day), remembered in this browser.
   const [groupedChoice, setGrouped] = useGroupByDiscipline();
-  // First visit opens Overview (owner, 2026-12-09): requests this browser has opened.
+  // First visit opens Overview (owner, 2026-12-09; Current layout only, see j27RequestHref `landing`):
+  // requests this browser has opened.
   const opened = useOpenedRequests();
   const grouping = groupedChoice ? groupByDiscipline(visible) : null;
   const groupToggle = hasSnapshot && (
@@ -369,6 +376,7 @@ export default function J27RequestList({
           opened={opened}
           back={rowBack}
           list={listId || ''}
+          landing={layoutV2 ? (allRequests ? 'overview' : 'phase') : null}
         />
       ))}
     </ul>

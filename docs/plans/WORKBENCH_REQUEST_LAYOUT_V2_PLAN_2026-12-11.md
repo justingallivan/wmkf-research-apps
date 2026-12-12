@@ -161,6 +161,16 @@ When the trial settles, one PR removes the losing layout and the switch.
    `tests/unit/workbench-ia-workspace-v2.test.js` and PR 3 cases in
    `tests/unit/workbench-request-layout-v2.test.js`.
 4. **Landing rule.** List clicks and Next per "Landing" when v2 is active for the viewer.
+   **Built on branch `claude/layout-v2-landing` (not yet merged):** `j27RequestHref` takes
+   `landing` ('phase' | 'overview' | null for today's rule); `pages/workbench.js` resolves the
+   same switch and per-browser choice (`requestLayoutMode`, `useRequestLayout`) and passes
+   `layoutV2` through `WorkbenchShell` to `J27RequestList`; the request page's Next passes
+   'phase' in v2. A row whose phase has no page tab (closed) gets no tab, as today. A phase tab of
+   the list holds only rows in that phase (`rowsForTab`), so the row's phase is the tab's. The rule
+   reaches every list drawn by `J27RequestList` (All requests and the four phase tabs' request
+   lists); the Drafts and Reviewer follow-up panels keep their own links. Tests: v2
+   cases in `tests/unit/j27-opened-requests.test.js`, `tests/unit/workbench-next-link.test.js`,
+   `tests/unit/workbench-shell-j27-layout.test.js` and `tests/unit/workbench-request-layout-v2.test.js` (Next).
 5. **Queue progress.** "N of M · K awaiting recommendation" (what is left, owner 2026-12-12;
    was "K recommended"): the list snapshot gains a per-row
    recommended flag (no names or text; `shared/utils/listSnapshots.js` contract bumps `v`),

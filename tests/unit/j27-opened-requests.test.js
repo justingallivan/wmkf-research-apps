@@ -63,6 +63,15 @@ test('the link: Overview when unseen, the phase when seen or when the set is unu
   expect(j27RequestHref({ ...row, requestNumber: null }, new Set())).toBe('/workbench/AAAAAAAA-0000-4000-8000-000000000000?tab=overview');
 });
 
+test('layout v2 landing: phase lists and Next open the phase whether seen or not; All requests opens Overview', () => {
+  const row = { requestId: 'AAAAAAAA-0000-4000-8000-000000000000', requestNumber: '1009001', j27: { phase: 'initial-assessment' } };
+  const seen = new Set(['aaaaaaaa-0000-4000-8000-000000000000']);
+  expect(j27RequestHref(row, new Set(), '', '', 'phase')).toBe('/workbench/AAAAAAAA-0000-4000-8000-000000000000?tab=initial-assessment&n=1009001');
+  expect(j27RequestHref(row, seen, '', '', 'overview')).toBe('/workbench/AAAAAAAA-0000-4000-8000-000000000000?tab=overview&n=1009001');
+  // A phase with no page tab (closed, unclassified): no tab, the page picks.
+  expect(j27RequestHref({ ...row, j27: { phase: 'decided' } }, new Set(), '', '', 'phase')).toBe('/workbench/AAAAAAAA-0000-4000-8000-000000000000?n=1009001');
+});
+
 test('the link carries the list it came from, so Back returns there', () => {
   const row = { requestId: 'AAAAAAAA-0000-4000-8000-000000000000', requestNumber: '1009001', j27: { phase: 'initial-assessment' } };
   const href = j27RequestHref(row, null, 'view=initial-assessment&cycleCode=J27&standing=needs-step');
