@@ -2,8 +2,8 @@
 title: Workbench critique Stage 3 — Initial Assessment decision panel, build plan
 domain: workbench
 kind: plan
-status: draft
-summary: "PRs 1-3 merged (PR #744, #746, #748, 2026-12-11). Build plan for Stage 3 of the J27 Workbench flow critique (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes guard, no PD Notes save order, a save date on every part). Revision 4 after two Codex reviews (gpt-6.3-astra, medium; every finding checked against source and folded in). Four PRs: (1) save contract, Tier 2: a same-request refresh never unmounts editors, coded 409s, one guarded retry on a version conflict, distinct post-write outcomes, one hidden-text policy; (2) one request-page leave guard, Tier 1, in both layouts, asking only about drafts a navigation would destroy; (3) save dates, Tier 2: a Postgres ledger (migration 125) whose date shows only while the field still holds the Workbench-saved content; (4) layout, save lines, request-scoped PD Notes and an actionable strip sentence for every Initial Assessment ask, Tier 1. Owner: dates on every part; checks on Production."
+status: complete
+summary: "Complete: PRs 1-4 merged and checked on Production (PR #744, #746, #748, #749, 2026-12-11). Build plan for Stage 3 of the J27 Workbench flow critique (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes guard, no PD Notes save order, a save date on every part). Revision 4 after two Codex reviews (gpt-6.3-astra, medium; every finding checked against source and folded in). Four PRs: (1) save contract, Tier 2: a same-request refresh never unmounts editors, coded 409s, one guarded retry on a version conflict, distinct post-write outcomes, one hidden-text policy; (2) one request-page leave guard, Tier 1, in both layouts, asking only about drafts a navigation would destroy; (3) save dates, Tier 2: a Postgres ledger (migration 125) whose date shows only while the field still holds the Workbench-saved content; (4) layout, save lines, request-scoped PD Notes and an actionable strip sentence for every Initial Assessment ask, Tier 1. Owner: dates on every part; checks on Production."
 canonical: false
 cataloged: 2026-12-11
 last_verified: 2026-12-11
@@ -21,7 +21,8 @@ owner answers). This plan says how to build it, checked against source on 2026-1
 #741 and #742. Status: revision 4 after the second Codex review (section "Review record"). PR 1 is
 merged (PR #744, merge `aa5ed2f25`, 2026-12-11) and checked on Production; PR 2 is merged (PR #746,
 merge `7cffa2e6d`, 2026-12-11) and checked on Production; PR 3 is merged (PR #748, merge `843612859`,
-2026-12-11; migration 125 applied to Production first) and checked on Production; PR 4 is not built.
+2026-12-11; migration 125 applied to Production first) and checked on Production; PR 4 is merged (PR #749,
+merge `6c5892eee`, 2026-12-11) and checked on Production. Stage 3 is complete.
 
 ## What a PD will see
 
@@ -248,6 +249,20 @@ date, a mismatch (another writer) or a missing row shows none; a partial assessm
 hashes the full tuple; the route-to-store path keeps `savedAt` for PD Notes; a missing table.
 
 ## PR 4 — layout, save lines, PD Notes placement, strip targets
+
+Merged: PR #749 (merge `6c5892eee`, 2026-12-11). Built by Codex (`gpt-6.3-astra`, medium), reviewed
+by Claude. Deviation accepted: step 26 reads `j27.input.recommendationHistory.lead`
+(`j27-read-model-inputs.js:180, 187`), not `band`, because a meeting placement can override the
+band and Above includes unreviewed requests. PD Notes now show in the panel on Initial Assessment's
+Assessment section and as the Overview line, not under Integrity. Checked on Production the same day
+at 1397px on #1003594 and #1003534 (no saves): the Overview line shows the recommendation or "No
+decision recorded"; the Overview PD Notes line opens the panel with focus in PD Notes; the panel is
+a 400px sticky column with no horizontal overflow; the strip's recommend sentence opens the panel and
+focuses the first choice. Not checked by an agent: the narrow (stacked) layout and 200% zoom (the
+browser tool could not resize the window), and the sticky panel on a request whose evidence column
+is longer than the panel (both checked requests were shorter, so the panel scrolled with the page).
+The panel's height is capped to the window, so with every part shown the advisors are reached by
+scrolling inside the panel.
 
 19. **Panel and tree.** The request page owns the panel. One wrapper renders in the same tree
     position on every tab, and the editors inside keep their component types and request keys;

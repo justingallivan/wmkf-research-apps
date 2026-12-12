@@ -141,6 +141,20 @@ One Final Writeup row per request over the same stable SharePoint Word item; the
   `shared/components`]. Plain links that build `/workbench/<id>?…` (for example
   `ReviewerManagePanel`'s Reviews link) drop both, as they dropped `back` after Stage 1.
 
+- **Request-page decision panel and leave guard (critique Stage 3, PRs #744, #746, #748, #749,
+  2026-12-11; `docs/plans/WORKBENCH_STAGE3_DECISION_PANEL_BUILD_PLAN_2026-12-11.md`).** One
+  page-owned leave guard (`shared/components/workbench/useRequestLeaveGuard.js`) installs the
+  request page's `beforePopState`, route, hash and `beforeunload` handlers; editors only call
+  `reportDraft(part, lostWork, message, priority, survives)`. Hazards: an editor on the request
+  page must report through the registry, never install its own router handlers (separate
+  installations reset each other's `beforePopState`); `survives(destination)` uses
+  `resolveRequestTab`, the same resolver the page renders with. The decision panel
+  (`#decision-panel`) stays mounted, hidden, on other tabs, and the page owns the PD Notes store
+  (dismissed only after a completed move to another request). Save dates come from the Postgres
+  ledger `workbench_field_saves` (migration 125, `lib/services/workbench/field-save-ledger.js`):
+  a date shows only while the field's hash matches, and every ledger failure falls back to plain
+  "Saved" without failing the save.
+
 - **Single-page Workbench shell (PR #204, `claude/workbench-shell`, 2026-09-08).** `pages/workbench.js`
   is a guard around `shared/components/workbench/WorkbenchShell.js`. The URL owns the shell state
   (`shared/components/workbench/workbench-location.js`: `view`, `programId`, `cycleCode`, `scope`,
