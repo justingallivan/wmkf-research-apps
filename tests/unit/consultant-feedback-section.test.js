@@ -815,3 +815,44 @@ test('reassigning a shared entry to a Board member turns sharing off and lets th
   expect(body.consultantRosterId).toBe(2);
   expect(body).not.toHaveProperty('shared');
 });
+
+describe('collapseWhenEmpty (Initial Assessment, critique 2026-12-11)', () => {
+  test('with no entries it is one quiet action, and nothing while loading', async () => {
+    let finish;
+    global.fetch = jest.fn((url) => (String(url).includes('/consultants')
+      ? Promise.resolve(jsonResponse({ items: [] }))
+      : new Promise((done) => { finish = () => done(jsonResponse({ items: [] })); })));
+    const view = render(<ConsultantFeedbackSection requestId={REQUEST_ID} collapseWhenEmpty />);
+    expect(view.container).toBeEmptyDOMElement();
+    await act(async () => finish());
+    const add = await screen.findByRole('button', { name: 'Add Board or consultant feedback' });
+    expect(screen.queryByRole('heading', { name: 'Consultant and Board feedback' })).toBeNull();
+    expect(screen.queryByText('No consultant feedback recorded yet.')).toBeNull();
+    await userEvent.click(add);
+    expect(screen.getByRole('heading', { name: 'Consultant and Board feedback' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Shared on proposal review packet/ })).toBeChecked();
+  });
+
+  test('entries show the full section', async () => {
+    mockFetchSequence({ items: [{
+      id: '9', receivedOn: '2026-12-01', bodyHtml: '<p>Looks strong.</p>', shared: true,
+      consultant: { rosterId: 1, name: 'Ada Lovelace', affiliation: 'Analytical Engines' }, oneOff: false,
+      updatedAt: '2026-12-01T00:00:00Z',
+    }] });
+    render(<ConsultantFeedbackSection requestId={REQUEST_ID} collapseWhenEmpty />);
+    expect(await screen.findByRole('heading', { name: 'Consultant and Board feedback' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add Board or consultant feedback' })).toBeNull();
+  });
+
+  test('read-only Preview disables the quiet action', async () => {
+    mockFetchSequence();
+    render(<ConsultantFeedbackSection requestId={REQUEST_ID} collapseWhenEmpty previewReadOnly />);
+    expect(await screen.findByRole('button', { name: 'Add Board or consultant feedback' })).toBeDisabled();
+  });
+
+  test('without the prop the empty state is unchanged (Peer Review → Reports)', async () => {
+    mockFetchSequence();
+    render(<ConsultantFeedbackSection requestId={REQUEST_ID} />);
+    expect(await screen.findByText('No consultant feedback recorded yet.')).toBeInTheDocument();
+  });
+});

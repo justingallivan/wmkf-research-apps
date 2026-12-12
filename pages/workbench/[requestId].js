@@ -548,6 +548,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           onOpenStep={phaseLayout ? selectTab : null}
           currentTab={phaseLayout ? phase : null}
           currentSection={phaseLayout ? section : null}
+          besideRecommendation={panelOpen && keepAssessment}
         />
       )}
 
@@ -595,7 +596,6 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       <div className={panelOpen ? 'grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px]' : undefined}>
         <aside id="decision-panel" hidden={!panelOpen} aria-label="Your decision"
           className="min-w-0 space-y-4 lg:sticky lg:top-4 lg:col-start-2 lg:row-start-1 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
-          <h2 className="text-lg font-semibold text-gray-900">Your decision</h2>
           {keepAssessment && <TriageRecommendation key={`recommendation:${routeKey}:${recommendationKey(visibleContext)}`}
             requestId={routeKey} previewReadOnly={previewReadOnly} reportDraft={reportDraft} onSaved={refreshPhaseIStatus} />}
           {keepAssessment && <AssessmentForm reportDraft={reportDraft} key={routeKey} requestId={routeKey}
@@ -659,8 +659,11 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           // Phase layout: Claude's intake findings and the on-demand Field Primer;
           // the decision panel stays mounted beside this evidence.
           <div className="space-y-4">
-            <ProposalReadLine key={`proposal-read:${routeRequestId}`} requestId={routeRequestId} />
-            <IntakeFindings intake={visibleContext?.intake} />
+            {/* One card opens the evidence column, level with the recommendation card. */}
+            {visibleContext?.intake
+              ? <IntakeFindings intake={visibleContext.intake}
+                lead={<ProposalReadLine key={`proposal-read:${routeRequestId}`} requestId={routeRequestId} inCard />} />
+              : <ProposalReadLine key={`proposal-read:${routeRequestId}`} requestId={routeRequestId} />}
             {visibleContext && (
               <Card hover={false}>
                 <FieldPrimer
@@ -760,7 +763,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       {editingInitialRationale && (
         // Board and consultant replies can be recorded while triage is under
         // way (D83 (11)); the same section also stays on Peer Review → Reports.
-        <ConsultantFeedbackSection key={`feedback:${routeRequestId}`} requestId={routeRequestId} previewReadOnly={previewReadOnly} />
+        <ConsultantFeedbackSection key={`feedback:${routeRequestId}`} requestId={routeRequestId} previewReadOnly={previewReadOnly} collapseWhenEmpty />
       )}
       {showChairsRecommendation && activeTab === 'proposal' && isChairsRecommendationEditable(visibleContext.phaseIStatus) && (
         <div className="mt-4">

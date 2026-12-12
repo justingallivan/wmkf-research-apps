@@ -279,7 +279,7 @@ describe('request page first screen', () => {
   });
 });
 
-test('the recommendation sentence waits for a slow radio group and works again on Assessment', async () => {
+test('the recommendation sentence waits for a slow radio group; beside the card the strip steps aside', async () => {
   const page = () => <WorkbenchRequest staffReviewSummary initialRationaleEnabled />;
   const view = render(page());
   const data = await resolved(routeId, true, { ...input, request: { ...input.request, phaseIStatus: null } }).json();
@@ -295,8 +295,9 @@ test('the recommendation sentence waits for a slow radio group and works again o
   await act(async () => pending.get(url)({ ok: true, json: async () => ({ canRecommend: true, recommendation: null, reasons: [] }) }));
   expect(screen.getByLabelText('Save for now')).toHaveFocus();
   fireEvent.click(screen.getByLabelText('Triage'));
-  fireEvent.click(action());
-  expect(screen.getByLabelText('Triage')).toHaveFocus();
+  // Critique 2026-12-11: on Assessment the recommendation card says the same thing, so
+  // the strip (chip, "Recommend…" sentence) is not shown beside it.
+  expect(screen.queryByLabelText('Where this request stands')).toBeNull();
   routeTab = 'overview';
   view.rerender(page());
   routeTab = 'initial-assessment';

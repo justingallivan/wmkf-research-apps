@@ -181,6 +181,13 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
     (!record.reasonEditable || draft.reason !== OTHER_TRIAGE_REASON)
       && (draft.notes !== record.notes || conflictFields?.notes !== undefined) && draft.notes,
   ].filter(Boolean).join('\n') : '';
+  // Before a triage meeting (status unset) nothing here can be edited and the card would
+  // only explain that; it stays mounted (draft reporting) but renders nothing until there
+  // is a status, an error or unsaved text to show (critique 2026-12-11). The first load
+  // is quiet too, so a card that will vanish never flashes "Loading assessment…".
+  if (!record && busy && !error) return null;
+  if (record?.version && record.status === 'unset' && !record.rationaleEditable && !record.reasonEditable
+    && !error && !hiddenText && !lostWork) return null;
   return <section className="mb-4 rounded-xl border bg-white p-5" aria-label="Initial assessment">
     <h2 className="text-base font-semibold">Scoring</h2>
     {record && draft && <form className="mt-3 space-y-4" onSubmit={save}>

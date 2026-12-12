@@ -37,13 +37,23 @@ async function open(record, props = {}) {
 }
 
 describe('the read-only status line (slice 2b, section 5c)', () => {
-  it('has no Scored / Not Scored control and no Save before a triage meeting decides', async () => {
-    await open(unset);
-    expect(screen.queryByRole('combobox', { name: 'Scoring decision' })).toBeNull();
-    expect(screen.getByText('Scored / Not Scored is set when a triage meeting confirms it. Lead Program Directors recommend above.')).toBeInTheDocument();
+  it('renders nothing before a triage meeting decides, and nothing while it first loads', async () => {
+    let resolve; requestJson.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+    const view = render(<AssessmentForm requestId="request" canManage onSaved={onSaved} />);
+    expect(view.container).toBeEmptyDOMElement();
+    await act(async () => resolve(unset));
+    expect(requestJson).toHaveBeenCalledTimes(1);
+    expect(view.container).toBeEmptyDOMElement();
     expect(screen.queryByRole('button', { name: 'Save assessment' })).toBeNull();
-    expect(screen.queryByRole('textbox', { name: 'Staff rationale' })).toBeNull();
     expect(screen.queryByTestId('triage-recommendation')).toBeNull();
+    // The explanation still exists for any surface that shows the line.
+    expect(statusLine(unset)).toBe('Scored / Not Scored is set when a triage meeting confirms it. Lead Program Directors recommend above.');
+  });
+  it('still shows a load error before a meeting', async () => {
+    requestJson.mockRejectedValueOnce(new Error('Could not load the assessment.'));
+    render(<AssessmentForm requestId="request" canManage onSaved={onSaved} />);
+    expect(await screen.findByText('Could not load the assessment.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reload saved assessment' })).toBeInTheDocument();
   });
   it.each([
     [{ ...scored, closedAt: '2026-12-10T01:30:00.000Z' }, 'Scored at the triage meeting, December 9, 2026'],
@@ -111,7 +121,7 @@ describe('saving', () => {
     expect(posts()).toHaveLength(1);
   });
   it('ignores an old request load after the component is replaced', async () => {
-    let resolve; requestJson.mockImplementationOnce(() => new Promise(done => { resolve = done; })).mockResolvedValue(unset);
+    let resolve; requestJson.mockImplementationOnce(() => new Promise(done => { resolve = done; })).mockResolvedValue(notScored);
     const view = render(<AssessmentForm key="old" requestId="old" canManage onSaved={onSaved} />);
     view.rerender(<AssessmentForm key="new" requestId="new" canManage onSaved={onSaved} />);
     await waitFor(() => expect(document.querySelector('form')).toBeTruthy());
