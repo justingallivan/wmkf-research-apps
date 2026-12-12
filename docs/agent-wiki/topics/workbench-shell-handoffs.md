@@ -141,7 +141,7 @@ One Final Writeup row per request over the same stable SharePoint Word item; the
   `shared/components`]. Plain links that build `/workbench/<id>?…` (for example
   `ReviewerManagePanel`'s Reviews link) drop both, as they dropped `back` after Stage 1.
 
-- **Request page layout v2 switch (branch `claude/layout-v2-frame`, not yet merged;
+- **Request page layout v2 switch (PR #751, merged 2026-12-11; Production `testers`;
   `docs/plans/WORKBENCH_REQUEST_LAYOUT_V2_PLAN_2026-12-11.md`).** `WORKBENCH_REQUEST_LAYOUT`
   (`off` | `testers` | `on`, anything else `off`; `lib/utils/workbench-request-layout.js`) picks the
   J27 request page layout; in `testers` superusers switch per browser
