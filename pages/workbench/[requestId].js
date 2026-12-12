@@ -168,7 +168,6 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   const routeKey = routeRequestId || '';
   const [visitEditorRequestId, setVisitEditorRequestId] = useState(null);
   const [rationaleEditorRequestId, setRationaleEditorRequestId] = useState(null);
-
   // Step E (plan C7): facts the tabs already load, keyed by request so a
   // navigation never carries one request's reads into another's stage.
   const [j27Facts, setJ27Facts] = useState({ requestId: null });
@@ -278,9 +277,11 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     const cancel = () => { navigation.current = null; setFocusRequest(null); };
     const start = url => {
       const target = navigation.current;
-      const params = new URL(url, window.location.href).searchParams;
-      if (target && !target.started && params.get('tab') === 'initial-assessment'
-        && params.get('section') === target.section) target.started = true;
+      // Next may emit the start asynchronously. Consume only our own first start.
+      const { pathname, searchParams } = new URL(url, window.location.href);
+      if (target && !target.started && pathname.toLowerCase() === '/workbench/' + target.id
+        && searchParams.get('tab') === 'initial-assessment'
+        && searchParams.get('section') === target.section) target.started = true;
       else cancel();
     };
     const departed = url => {
@@ -444,12 +445,13 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
 
   const selectTab = async (key, nextSection, focusKey) => {
     const target = focusKey && { id: routeKey, key: focusKey, section: nextSection };
-    navigation.current = target;
-    setFocusRequest(null);
+    navigation.current = null;
     if (target && phase === key && section === nextSection) {
       setFocusRequest(target);
       return;
     }
+    navigation.current = target;
+    setFocusRequest(null);
     const destination = phaseLayout ? legacySections[key] : null;
     const destinationPhase = destination?.[0] || key;
     const openingRoster = key === 'peer-review' && (!nextSection || nextSection === 'panel');
@@ -613,7 +615,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
               {notesDirty && <span className="shrink-0 text-xs text-amber-900">Unsaved changes</span>}
             </button>
           )}
-      {phaseLinkPending ? (
+          {phaseLinkPending ? (
         <Card hover={false}>
           <p className="text-sm text-gray-600" role="status">
             {visibleError ? 'Request details are required to open this phase.' : 'Loading request details…'}

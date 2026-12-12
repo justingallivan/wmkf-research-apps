@@ -559,3 +559,29 @@ test('Strict Mode reads notes once per visit and ignores the first A reply after
   await act(async () => stale(reply('Stale')));
   expect(screen.getByRole('button', { name: /PD Notes Fresh/ })).toBeVisible();
 });
+
+test.each([[200, 'No notes yet'], [503, 'Couldn’t load PD Notes'], [404, null]])('Overview notes response %s', async (status, expected) => {
+  render(<WorkbenchRequest staffReviewSummary />);
+  await act(async () => pending.get('/api/workbench/resolve-request?requestId=' + routeId)(
+    { ok: true, json: async () => ({ success: true, requestId: routeId, phaseLayout: true }) }));
+  await act(async () => pending.get('/api/workbench/pd-notes?requestId=' + routeId)(
+    { ok: status === 200, status, json: async () => ({ notes: '', notesHash: 'a'.repeat(64) }) }));
+  const excerpt = screen.queryByRole('button', { name: /PD Notes/ });
+  if (expected) expect(excerpt).toHaveTextContent(expected);
+  else expect(excerpt).toBeNull();
+});
+
+test('another navigation cancels focus while notes are loading', async () => {
+  const handlers = {};
+  mockNavigation = { events: { on: (key, fn) => { handlers[key] = fn; }, off: jest.fn() } };
+  const view = render(<WorkbenchRequest staffReviewSummary />);
+  await act(async () => pending.get('/api/workbench/resolve-request?requestId=' + routeId)(
+    { ok: true, json: async () => ({ success: true, requestId: routeId, phaseLayout: true }) }));
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: /Loading PD Notes/ })));
+  tabName = 'initial-assessment';
+  view.rerender(<WorkbenchRequest staffReviewSummary />);
+  act(() => handlers.hashChangeStart('/workbench/' + routeId + '#details'));
+  await act(async () => pending.get('/api/workbench/pd-notes?requestId=' + routeId)(
+    { ok: true, json: async () => ({ notes: '', notesHash: 'a'.repeat(64) }) }));
+  expect(screen.getByRole('textbox', { name: 'PD Notes' })).not.toHaveFocus();
+});

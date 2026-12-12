@@ -5,7 +5,7 @@
  * recomputes it as the tabs report their reads; a navigation never carries one
  * request's facts into another's stage.
  */
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 let routeId = '0a0a0a0a-0000-4000-8000-00000000000a';
 let routeTab = 'overview';
@@ -31,7 +31,7 @@ jest.mock('../../shared/components/workbench/OverviewTab', () => function Overvi
 });
 for (const name of ['ReviewersTab']) jest.mock(`../../shared/components/reviewers/${name}`, () => function TabStub() { return <div />; });
 for (const name of ['ReviewsTab', 'ProposalTab', 'StatusTab', 'AwardeeTab', 'InitialAssessmentTab', 'StaffDeliberationsTab', 'ReviewPanelTab', 'FinalWriteupTab']) {
-  jest.mock(`../../shared/components/workbench/${name}`, () => ({ __esModule: true, default: function TabStub() { return <div />; }, FieldPrimer: function PrimerStub() { return <div />; } }));
+  jest.mock(`../../shared/components/workbench/${name}`, () => ({ __esModule: true, default: function TabStub() { return <div />; }, ProposalReadLine: function ReadStub() { return <div />; }, FieldPrimer: function PrimerStub() { return <div />; } }));
 }
 
 import { WorkbenchRequest } from '../../pages/workbench/[requestId]';
@@ -277,4 +277,30 @@ describe('request page first screen', () => {
     await act(async () => { overviewFacts({ progress: { status: 'ready', data: { counts: { candidates: 2, received: 0 } } } }); });
     expect(screen.getByRole('button', { name: 'Open Peer Review' })).toBeVisible();
   });
+});
+
+test('the recommendation sentence waits for a slow radio group and works again on Assessment', async () => {
+  const page = () => <WorkbenchRequest staffReviewSummary initialRationaleEnabled />;
+  const view = render(page());
+  const data = await resolved(routeId, true, { ...input, request: { ...input.request, phaseIStatus: null } }).json();
+  const viewer = { superuser: false, mapped: true, integrityScreener: true, rationaleFieldReady: true, impersonation: true };
+  await act(async () => pending.get('/api/workbench/resolve-request?requestId=' + routeId)(
+    { ok: true, json: async () => ({ ...data, viewer, viewerIsLead: true }) }));
+  const action = () => within(screen.getByLabelText('Where this request stands')).getByRole('button');
+  await act(async () => fireEvent.click(action()));
+  routeTab = 'initial-assessment';
+  routeSection = 'proposal';
+  view.rerender(page());
+  const url = '/api/workbench/initial-assessment-rationale?mode=recommendation&requestId=' + routeId;
+  await act(async () => pending.get(url)({ ok: true, json: async () => ({ canRecommend: true, recommendation: null, reasons: [] }) }));
+  expect(screen.getByLabelText('Save for now')).toHaveFocus();
+  fireEvent.click(screen.getByLabelText('Triage'));
+  fireEvent.click(action());
+  expect(screen.getByLabelText('Triage')).toHaveFocus();
+  routeTab = 'overview';
+  view.rerender(page());
+  routeTab = 'initial-assessment';
+  view.rerender(page());
+  expect(screen.getByLabelText('Triage')).toBeChecked();
+  expect(global.fetch.mock.calls.filter(([path]) => path === url)).toHaveLength(1);
 });
