@@ -10,6 +10,17 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — June Board proposal directory launched (Session 725)
+
+**Milestone** — Staff can share the early Research pool by discipline and subgroup before scoring.
+**Sessions** — 725, December 11, 2026.
+**Ship state** [VERIFIED via production staff check and owner screenshot]
+- Staff approved 508 proposals. The check excluded 28 tests and found no PDF exceptions.
+- Personal links support revocation, expiration and visible institution flags. Staff send links manually.
+- Explicit replacement approval updates existing links. Staff PDFs resolve on demand.
+**Why it matters** — Board members can browse the full ready pool without an account or a staff-curated shortlist.
+**Pointers** — [Directory data and access](docs/atlas/postgres-board-directory.md), `09a5c6850`, `af9c3e625`, `5aec75d36`.
+
 ## December 2026 — Workbench Proposal reader overlaps document reads in Production (Session 723)
 
 **Milestone** — Shipped the smaller server change so staff can get the Proposal link sooner when a request spans multiple SharePoint libraries.
