@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  *
  * PD Notes on the request page (docs/plans/J27_PD_NOTES_PLAN_2026-12-09.md,
- * owner 2026-12-09): shown on Overview and every Initial Assessment section,
+ * owner 2026-12-09): loaded on Overview and every Initial Assessment section,
  * not on the later phases; mounted once per request and hidden, not
  * unmounted, on other tabs so a draft survives; read-only on a Preview that
  * reads Production; absent from the legacy layout.
@@ -67,9 +67,10 @@ test.each([
   ['Initial Assessment, Assessment section', { tab: 'initial-assessment', section: 'proposal' }],
   ['Initial Assessment, Integrity section', { tab: 'initial-assessment', section: 'integrity' }],
   ['Initial Assessment, legacy writeup section', { tab: 'initial-assessment', section: 'assessment' }],
-])('shown on %s', async (_label, query) => {
+])('loaded on %s', async (_label, query) => {
   await show(query);
-  expect(visible()).toBe(true);
+  expect(visible()).toBe(query.section === 'proposal');
+  expect(pending.has('/api/workbench/pd-notes?requestId=' + requestId)).toBe(true);
   expect(screen.getByTestId('pd-notes')).toHaveAttribute('data-request', requestId);
 });
 
@@ -89,7 +90,7 @@ test('mounted once, then hidden (not unmounted) on a later phase, and shown agai
   view.rerender(<WorkbenchRequest staffReviewSummary />);
   expect(screen.getByTestId('pd-notes')).toBeInTheDocument();
   expect(visible()).toBe(false);
-  routeQuery = { requestId, tab: 'overview' };
+  routeQuery = { requestId, tab: 'initial-assessment' };
   view.rerender(<WorkbenchRequest staffReviewSummary />);
   expect(visible()).toBe(true);
   expect(mounts).toBe(1);

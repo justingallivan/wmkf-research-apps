@@ -25,7 +25,7 @@ jest.mock('../../shared/components/workbench/StaffTextEditor', () => ({
       onChange={(event) => onChange(event.target.value, { problem: null })} />
   ),
 }));
-jest.mock('../../shared/components/Layout', () => ({ __esModule: true, default: ({ children }) => <div>{children}</div>, Card: ({ children }) => <div>{children}</div>, Button: ({ children, type, disabled, onClick }) => <button type={type} disabled={disabled} onClick={onClick}>{children}</button> }));
+jest.mock('../../shared/components/Layout', () => ({ __esModule: true, default: ({ children }) => <div>{children}</div>, Card: ({ children }) => <div>{children}</div>, Button: ({ children, type, disabled, onClick, ...props }) => <button aria-label={props['aria-label']} type={type} disabled={disabled} onClick={onClick}>{children}</button> }));
 jest.mock('../../shared/components/RequireAppAccess', () => function RequireAppAccessStub({ children }) { return children; });
 jest.mock('../../shared/context/AppAccessContext', () => ({ useAppAccess: () => ({ isSuperuser: false, hasAccess: () => true }) }));
 jest.mock('../../shared/context/ProfileContext', () => ({ useProfile: () => ({ preferences: {} }) }));
@@ -312,14 +312,14 @@ test('J27 Initial Assessment hides the Word option and keeps the rationale draft
   expect(screen.queryByTestId('legacy-initial-assessment')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Word assessment' })).toBeNull();
   // Phase layout: the proposal's View / Download line leads (owner review, 2026-12-06), then
-  // Claude's intake findings and the Field Primer; Scoring sits below them. The full
+  // Claude's intake findings and the Field Primer; Scoring precedes the evidence in DOM order. The full
   // documents list stays on the Overview.
   expect(screen.queryByText('Proposal and AI intake findings')).toBeNull();
   expect(screen.queryByTestId('proposal')).toBeNull();
   expect(screen.getByTestId('proposal-read-line').compareDocumentPosition(screen.getByRole('heading', { name: 'Intake findings' }))
     & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByTestId('field-primer').compareDocumentPosition(screen.getByRole('heading', { name: 'Scoring', exact: true }))
-    & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Intake findings' }).compareDocumentPosition(screen.getByTestId('field-primer'))
     & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByText('Radar on rovers.')).toBeVisible();
@@ -429,7 +429,7 @@ test.each([503, 200, 401, 403, 404, 0, 'removed'])('recommendation refresh with 
     global.fetch.mockImplementation(url => String(url).endsWith(context)
       ? Promise.reject(new Error('Offline')) : pendingFetch(url));
   }
-  fireEvent.click(screen.getByText('Save recommendation'));
+  fireEvent.click(screen.getByRole('button', { name: 'Save recommendation' }));
   await reply(endpoint, { success: true, recommendation: { recommendation: 'save' } });
   if (status === 'removed') {
     await reply(context, { success: true, requestId: routeId, phaseLayout: false });
@@ -483,7 +483,8 @@ test('request links protect visible and hidden drafts, but tab switches and GUID
   tabName = 'overview';
   view.rerender(<WorkbenchRequest staffReviewSummary initialRationaleEnabled />);
   expect(editor).not.toBeVisible();
-  expect(notes).toBeVisible();
+  expect(notes).not.toBeVisible();
+  expect(screen.getByRole('button', { name: /PD Notes My notes Unsaved changes/ })).toBeVisible();
   expect(notes).toHaveValue('My notes');
   expect(editor).toHaveValue('Mine');
   expect(global.fetch.mock.calls.filter(([url]) => url.includes('resolve-request'))).toHaveLength(1);
@@ -513,4 +514,48 @@ test('legacy aliases, writeup hash, sections and awardee bookmarks use the rende
   expect(resolve('initial-assessment', 'assessment')).toBe('initial-writeup');
   expect(resolve('overview', 'awardee')).toBe('awardee');
   expect(resolve('proposal')).toBe('overview');
+});
+
+test('Overview excerpt opens proposal and waits for the non-lead notes editor without a second GET', async () => {
+  const view = render(<WorkbenchRequest staffReviewSummary />);
+  await act(async () => pending.get('/api/workbench/resolve-request?requestId=' + routeId)(
+    { ok: true, json: async () => ({ success: true, requestId: routeId, phaseLayout: true }) }));
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: /Loading PD Notes/ })));
+  tabName = 'initial-assessment';
+  view.rerender(<WorkbenchRequest staffReviewSummary />);
+  const url = '/api/workbench/pd-notes?requestId=' + routeId;
+  await act(async () => pending.get(url)({ ok: true, json: async () => ({
+    notes: '<p>First line</p><p>Second line</p>', notesHash: 'a'.repeat(64),
+  }) }));
+  const editor = screen.getByRole('textbox', { name: 'PD Notes' });
+  expect(editor).toHaveFocus();
+  tabName = 'overview';
+  view.rerender(<WorkbenchRequest staffReviewSummary />);
+  expect(screen.getByRole('button', { name: /PD Notes First line/ })).not.toHaveTextContent('Second line');
+  expect(global.fetch.mock.calls.filter(([path]) => path === url)).toHaveLength(1);
+});
+
+test('Strict Mode reads notes once per visit and ignores the first A reply after A → B → A', async () => {
+  const { StrictMode } = require('react');
+  const handlers = {};
+  mockNavigation = { events: { on: (key, fn) => { handlers[key] = fn; }, off: jest.fn() } };
+  const page = () => <StrictMode><WorkbenchRequest staffReviewSummary /></StrictMode>;
+  const view = render(page());
+  const first = routeId;
+  const enter = async id => {
+    routeId = id;
+    view.rerender(page());
+    act(() => handlers.routeChangeComplete('/workbench/' + id));
+    await act(async () => pending.get('/api/workbench/resolve-request?requestId=' + id)(
+      { ok: true, json: async () => ({ success: true, requestId: id, phaseLayout: true }) }));
+    return pending.get('/api/workbench/pd-notes?requestId=' + id);
+  };
+  const stale = await enter(first);
+  await enter('0b0b0b0b-0000-4000-8000-00000000000b');
+  const fresh = await enter(first);
+  expect(global.fetch.mock.calls.filter(([url]) => url.includes('pd-notes'))).toHaveLength(3);
+  const reply = notes => ({ ok: true, json: async () => ({ notes, notesHash: 'a'.repeat(64) }) });
+  await act(async () => fresh(reply('Fresh')));
+  await act(async () => stale(reply('Stale')));
+  expect(screen.getByRole('button', { name: /PD Notes Fresh/ })).toBeVisible();
 });

@@ -406,3 +406,32 @@ describe('the strip\'s next step in Deliberations (Codex build review 3, round 2
     expect(screen.queryByText(/^Next:/)).toBeNull();
   });
 });
+
+describe.each(['overview', 'proposal', 'integrity'])('Initial Assessment sentence from %s', place => {
+  test.each([
+    ['recommend', null, 'proposal'],
+    ['write-rationale', CHAIRS_RECOMMENDATION_STATUS.yes, 'proposal'],
+    ['record-drop-reason', 100000005, 'proposal'],
+    ['review-integrity', CHAIRS_RECOMMENDATION_STATUS.yes, 'integrity'],
+  ])('%s targets its control even on the current section', (key, phaseIStatus, section) => {
+    const stage = deriveJ27PageStage(serverInput({ phaseIStatus }, {
+      lead: { ...PRESENT, assigned: true }, recommendationHistory: { ...PRESENT, lead: null, previousLead: null },
+      dropReason: { ...PRESENT, value: null }, band: ABSENT, admission: { ...PRESENT, value: 'admitted' },
+      integrityRehearsal: { ...PRESENT, value: false }, integrityJob: { ...PRESENT, jobState: null, latestDecision: null },
+      ...(section === 'integrity' && { rationale: PRESENT, integrity: { ...PRESENT, latest: { flagged: true, reviewed: false, provenance: 'automated' } } }),
+    }));
+    const onOpenStep = jest.fn();
+    const props = { stage, viewerIsLead: true, onOpenStep, currentTab: place === 'overview' ? place : 'initial-assessment',
+      currentSection: place, viewer: { superuser: false, mapped: true, integrityScreener: true, rationaleFieldReady: true, impersonation: true } };
+    const view = render(<J27StageStrip {...props} canOpenIntegrity />);
+    const action = screen.getByRole('button');
+    expect(action).not.toHaveTextContent(/^Open /);
+    fireEvent.click(action);
+    expect(onOpenStep).toHaveBeenCalledWith('initial-assessment', section, key);
+    if (section === 'integrity') {
+      view.rerender(<J27StageStrip {...props} canOpenIntegrity={false} />);
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.getByText(action.textContent)).toBeVisible();
+    }
+  });
+});
