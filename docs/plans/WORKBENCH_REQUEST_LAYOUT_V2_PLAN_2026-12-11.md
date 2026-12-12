@@ -133,6 +133,14 @@ When the trial settles, one PR removes the losing layout and the switch.
    every tab and section). Back keeps "Back to Workbench" and Next stays plain until PR 5.
 2. **Overview v2.** The order above; Applicant's answers open; Intake findings moved from
    Initial Assessment; "Where this request has been" from `J27Overview`'s saved-work reads.
+   **Built on branch `claude/layout-v2-overview` (not yet merged):** `OverviewTab` takes
+   `layoutV2` and `railNotes` (the page's `PdNotesPanel`); `ApplicantAnswers` gains `asCard`
+   (open, foldable); the Initial Assessment tab drops `IntakeFindings` in v2; the title line in v2
+   reads number · PI · institution · cycle · program · lead PD ("Lead PD: you" for the lead). On
+   the v2 Overview the page's decision panel does not mount its own `PdNotesPanel`, so there is
+   one PD Notes editor per page (drafts live in `usePdNotesStore`). "Where this request has been" is `J27Overview`'s saved-work list retitled: it says
+   what was saved per phase, not yet when. Tests: `tests/unit/workbench-overview-v2.test.js` and
+   PR 2 cases in `tests/unit/workbench-request-layout-v2.test.js`.
 3. **Initial Assessment workspace v2.** Left column with the full proposal card; the job-list card
    wrapping today's `TriageRecommendation`, `PdNotesPanel` and `AdvisorPicks` (their save
    contracts from Stage 3 unchanged); after recommending, step 1 shows its check and date.

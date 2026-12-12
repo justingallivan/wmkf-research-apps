@@ -551,7 +551,14 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
         </div>
         {visibleContext && (
           <p className="text-sm text-gray-500 mt-1">
-            {[headerTitle && headerNumber ? `#${headerNumber}` : null, visibleContext.cycleLabel, visibleContext.grantProgram, visibleContext.institution].filter(Boolean).join(' · ')}
+            {(layoutV2
+              // Layout v2 (plan PR 2, owner 2026-12-11): the PI's name joins the line; the budget does not.
+              ? [headerTitle && headerNumber ? `#${headerNumber}` : null,
+                visibleContext.proposalInfo?.pi ? `PI: ${visibleContext.proposalInfo.pi}` : null,
+                visibleContext.institution, visibleContext.cycleLabel, visibleContext.grantProgram,
+                visibleContext.viewerIsLead === true ? 'Lead PD: you' : visibleContext.programDirector ? `Lead PD: ${visibleContext.programDirector}` : null]
+              : [headerTitle && headerNumber ? `#${headerNumber}` : null, visibleContext.cycleLabel, visibleContext.grantProgram, visibleContext.institution]
+            ).filter(Boolean).join(' · ')}
           </p>
         )}
         {refreshFailed && visibleContext && <p role="alert" className="text-sm text-amber-600 mt-1">Couldn’t refresh this request’s status.{' '}
@@ -634,12 +641,13 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           {keepAssessment && <AssessmentForm reportDraft={reportDraft} key={routeKey} requestId={routeKey}
             previewReadOnly={previewReadOnly} canManage={canManage && !previewReadOnly} claudeRationale={visibleContext?.intake?.rationale}
             phaseIStatus={visibleContext?.phaseIStatus} onSaved={refreshPhaseIStatus} />}
-          {phaseLayout && (needsNotes || notes) && <PdNotesPanel key={`pd-notes:${routeKey}`} store={notesStore}
+          {/* Layout v2 Overview mounts PD Notes in its right column; one editor per page. */}
+          {phaseLayout && (needsNotes || notes) && !(layoutV2 && phase === 'overview') && <PdNotesPanel key={`pd-notes:${routeKey}`} store={notesStore}
             requestId={routeKey} readOnly={previewReadOnly} />}
           {keepAssessment && <AdvisorPicks key={`advisors:${routeKey}`} requestId={routeKey} />}
         </aside>
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-          {phaseLayout && phase === 'overview' && notes?.status !== 'unavailable' && (
+          {phaseLayout && !layoutV2 && phase === 'overview' && notes?.status !== 'unavailable' && (
             <button type="button" onClick={() => selectTab('initial-assessment', 'proposal', 'notes')}
               className="mb-4 flex w-full items-center gap-2 rounded-xl border border-gray-200 bg-white px-5 py-3 text-left text-sm focus-visible:ring-2 focus-visible:ring-blue-600">
               <span className="shrink-0 font-semibold underline">PD Notes</span>
@@ -669,6 +677,9 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           onJ27Facts={visibleContext?.j27 ? reportJ27Facts : null}
           reviewerProgress={visibleContext?.j27 ? j27ReviewerProgress : null}
           nextStepInStrip={Boolean(j27Stage && j27Stage.phase !== 'unclassified')}
+          layoutV2={layoutV2}
+          railNotes={layoutV2 ? <PdNotesPanel key={`pd-notes:${routeKey}`} store={notesStore}
+            requestId={routeKey} readOnly={previewReadOnly} /> : null}
         />
       ) : activeTab === 'reviewers' ? (
         <ReviewersTab
@@ -693,7 +704,8 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           // the decision panel stays mounted beside this evidence.
           <div className="space-y-4">
             {/* One card opens the evidence column, level with the recommendation card. */}
-            {visibleContext?.intake
+            {/* Layout v2: intake findings live on Overview (owner 2026-12-11). */}
+            {visibleContext?.intake && !layoutV2
               ? <IntakeFindings intake={visibleContext.intake}
                 lead={<ProposalReadLine key={`proposal-read:${routeRequestId}`} requestId={routeRequestId} inCard />} />
               : <ProposalReadLine key={`proposal-read:${routeRequestId}`} requestId={routeRequestId} />}

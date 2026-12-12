@@ -5,7 +5,7 @@
  * WORKBENCH_REQUEST_LAYOUT switch, the testers' per-browser choice, and a frame above the
  * tabs that is the same on every tab, so the tabs never move.
  */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 let routeId = '0a0a0a0a-0000-4000-8000-00000000000a';
 let routeTab = 'overview';
@@ -27,7 +27,9 @@ jest.mock('../../shared/context/ProfileContext', () => ({ useProfile: () => ({ p
 jest.mock('../../shared/config/reviewerFinderPreferences', () => ({ readEmailSignaturePreference: () => ({}) }));
 jest.mock('../../shared/components/reviewers/reviewer-modes', () => ({ computeCanManage: () => false }));
 jest.mock('../../lib/dataverse/core/interlock', () => ({ classifyTarget: () => 'sandbox' }));
-jest.mock('../../shared/components/workbench/OverviewTab', () => function OverviewStub() { return <div data-testid="overview" />; });
+jest.mock('../../shared/components/workbench/OverviewTab', () => function OverviewStub({ layoutV2, railNotes }) {
+  return <div data-testid="overview" data-layout={layoutV2 ? 'v2' : 'v1'}>{railNotes}</div>;
+});
 for (const name of ['ReviewersTab']) jest.mock(`../../shared/components/reviewers/${name}`, () => function TabStub() { return <div />; });
 for (const name of ['ReviewsTab', 'ProposalTab', 'StatusTab', 'AwardeeTab', 'InitialAssessmentTab', 'StaffDeliberationsTab', 'ReviewPanelTab', 'FinalWriteupTab']) {
   jest.mock(`../../shared/components/workbench/${name}`, () => ({ __esModule: true, default: function TabStub() { return <div />; }, ProposalReadLine: function ReadStub() { return <div />; }, FieldPrimer: function PrimerStub() { return <div />; } }));
@@ -58,7 +60,7 @@ const input = {
   admission: { status: 'present', value: 'admitted' }, integrityRehearsal: { status: 'present', value: false },
 };
 const RESOLVE = `/api/workbench/resolve-request?requestId=${routeId}`;
-const resolved = (stageInput = input) => ({ ok: true, json: async () => ({ success: true, requestId: routeId, requestNumber: '1000384', cycleCode: 'J27', phaseLayout: true, j27: { phase: 'peer-review', input: stageInput } }) });
+const resolved = (stageInput = input, extra = {}) => ({ ok: true, json: async () => ({ success: true, requestId: routeId, requestNumber: '1000384', cycleCode: 'J27', phaseLayout: true, j27: { phase: 'peer-review', input: stageInput }, ...extra }) });
 // Recommended to the Chairs: an Initial Assessment ask.
 const askInput = { ...input, request: { ...input.request, requestStatus: 'Phase I Pending', phaseIStatus: CHAIRS_RECOMMENDATION_STATUS.yes } };
 
@@ -68,9 +70,9 @@ beforeEach(() => {
   global.fetch = jest.fn((url) => new Promise((resolve) => pending.set(String(url), resolve)));
 });
 
-async function open(props, stageInput) {
+async function open(props, stageInput, extra) {
   const view = render(<WorkbenchRequest staffReviewSummary {...props} />);
-  await act(async () => { pending.get(RESOLVE)(resolved(stageInput)); });
+  await act(async () => { pending.get(RESOLVE)(resolved(stageInput, extra)); });
   await screen.findByRole('navigation', { name: 'Request sections' });
   return view;
 }
@@ -133,6 +135,36 @@ describe('the request page', () => {
     expect(push).toHaveBeenCalledWith(expect.objectContaining({ query: expect.objectContaining({ tab: 'peer-review' }) }), undefined, expect.anything());
     // The strip's other facts sit below the tabs.
     expect(screen.getByLabelText('More about where this request stands')).toHaveTextContent('Some facts load as you open tabs.');
+  });
+
+  // PR 2: the Overview's new order, the PI in the title line, intake findings leave Initial Assessment.
+  const facts = { title: 'Vent nitrogen', institution: 'Example State University', cycleLabel: 'June 2027',
+    programDirector: 'C. Okafor', proposalInfo: { pi: 'A. Rivera' }, intake: { status: 'present', rationale: 'Radar on rovers.' } };
+  test('on: the line under the title names the PI and no budget; off it is unchanged', async () => {
+    let view = await open({ requestLayout: 'on' }, input, facts);
+    expect(screen.getByText(/^#1000384 · PI: A\. Rivera · Example State University · June 2027 · .*Lead PD: C\. Okafor$/)).toBeInTheDocument();
+    expect(screen.queryByText(/\$/)).toBeNull();
+    expect(screen.getByTestId('overview')).toHaveAttribute('data-layout', 'v2');
+    // PD Notes move from the one-line link above the content into the Overview's right column.
+    expect(within(screen.getByTestId('overview')).getByRole('heading', { name: 'PD Notes' })).toBeInTheDocument();
+    // One editor on the page: the hidden decision panel does not mount a second copy.
+    expect(document.querySelectorAll('#pd-notes-heading')).toHaveLength(1);
+    view.unmount(); pending.clear();
+    view = await open({}, input, facts);
+    expect(screen.queryByText(/PI: /)).toBeNull();
+    expect(screen.getByTestId('overview')).toHaveAttribute('data-layout', 'v1');
+    expect(within(screen.getByTestId('overview')).queryByRole('heading', { name: 'PD Notes' })).toBeNull();
+  });
+
+  test('on: Initial Assessment no longer shows the intake findings (they are on Overview); off it still does', async () => {
+    routeTab = 'initial-assessment'; routeSection = 'proposal';
+    let view = await open({ requestLayout: 'on' }, input, facts);
+    expect(screen.queryByRole('heading', { name: 'Intake findings' })).toBeNull();
+    // PD Notes stay in the decision panel here, once.
+    expect(document.querySelectorAll('#pd-notes-heading')).toHaveLength(1);
+    view.unmount(); pending.clear();
+    view = await open({}, input, facts);
+    expect(screen.getByRole('heading', { name: 'Intake findings' })).toBeInTheDocument();
   });
 
   test('on: an Initial Assessment request reads as the list row does, chip and sentence on one line', async () => {
