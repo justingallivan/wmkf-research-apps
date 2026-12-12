@@ -1,0 +1,143 @@
+---
+title: Workbench request page layout v2 — Overview about the request, a workspace per phase
+domain: workbench
+kind: plan
+status: draft
+summary: "Draft for owner review, nothing built. Replaces patch-by-patch fixes to the J27 request page with one model, shaped with the owner 2026-12-11 (Impeccable shape; mockup canvas 'J27 request page: status line options'): a fixed frame (Back, Next with queue position, title, one status line, tabs) that never moves; an Overview that is the same in every stage (abstract, applicant's answers open, Claude's intake findings, Summary for the Program Chairs, where the request has been); a phase workspace that holds that stage's reading and a 'What to do here' job list (Initial Assessment: Recommend required, PD Notes and Suggest advisors optional, a done state that leads to Next). Behind WORKBENCH_REQUEST_LAYOUT (off | testers | on); 'testers' gives superusers a per-browser toggle between layouts. Today's layout is tagged workbench-request-layout-v1 (aa719b854). Five PRs, all Tier 1."
+canonical: false
+cataloged: 2026-12-11
+last_verified: 2026-12-11
+owner: product-engineering
+related:
+  - docs/plans/WORKBENCH_J27_FLOW_CRITIQUE_PLAN_2026-12-10.md
+  - docs/plans/WORKBENCH_STAGE3_DECISION_PANEL_BUILD_PLAN_2026-12-11.md
+  - DESIGN.md
+---
+
+# Workbench request page layout v2
+
+Status: draft for owner review. Nothing is built.
+
+## Why
+
+Since 2026-12-10 the J27 request page has been fixed one finding at a time (critique Stages
+1–3, the strip, PR #750). Each fix moved something another fix depended on: the strip above
+the tabs repeated the decision panel, hiding it made the tabs jump, and the reading a PD needs
+was split between Overview and Initial Assessment. On 2026-12-11 the owner asked for a strategy
+instead of patches. This plan is that strategy, shaped with the owner (Impeccable `shape`) and
+checked against a mockup canvas (claude.ai artifact "J27 request page: status line options",
+page "Overview + workspace").
+
+## Owner decisions (2026-12-11)
+
+- **Who and when:** the lead PD working their queue in Initial Assessment season. Other
+  viewers keep working but do not drive the design. Later phases keep today's structure
+  until their season.
+- **What they do:** read on the page (the PDF is rarely needed early), recommend, move on.
+- **Overview is about the request, not the stage.** It looks the same in every stage except
+  the status line and the "Where this request has been" rows.
+- **Each phase tab is that stage's workspace:** the reading for this stage's decision beside
+  the decision.
+- **Status line under the title** (option B), not inline with it.
+- **Overview order:** abstract, applicant's answers (open by default), Claude's intake findings,
+  Summary for the Program Chairs, where this request has been. Intake findings live on Overview
+  only, not on Initial Assessment.
+- **Dynamics request status** ("Recorded request status") is left off Overview for now.
+- **Queue position** ("4 of 28 · 12 recommended") shows beside Next.
+- **Initial Assessment right column:** "What to do here", one required step and two optional.
+  Owner: "not in love with it but willing to try it".
+- **Revert path:** keep today's layout selectable; testers can switch back and forth.
+
+## The model
+
+### Frame (every tab, both views)
+
+- Back (to the list the request was opened from) and, when opened from a list, Next with
+  "N of M · K recommended".
+- Title (H1) and one metadata line (number, cycle, program, institution, lead PD).
+- **One status line:** a chip and one sentence of state (for example "No recommendation yet ·
+  Next triage meeting: Jan 6"); on Overview, one action button to the current phase's workspace.
+  It never gives an instruction on a workspace; the workspace does.
+- Tabs. Nothing above the tabs appears or disappears by tab, so the tabs never move.
+- Replaces `J27StageStrip` in v2. Its other content (blockers, other open steps, previous lead,
+  "changed since placed") moves into the workspace's job list or the Overview's stage rows;
+  PR 1 lists where each goes before removing anything.
+
+### Overview (same in every stage)
+
+- Left: Abstract; Applicant's answers (open, can be hidden); Intake findings (rationale, fit
+  check); Summary for the Program Chairs (editable as today); Where this request has been (one
+  row per phase: what was saved and when; replaces "Saved staff work").
+- Right: Proposal (View PDF, Download, short title, PI, co-investigators, institution,
+  requested and total budget, Board meeting); PD Notes; Keywords; Documents (folded).
+- Leaves Overview: Reviewer counts (the status line and the Peer Review row carry them),
+  Recorded request status, the one-line PD Notes link above the content.
+
+### Initial Assessment workspace
+
+- Left: The proposal (View PDF, Download, abstract and applicant's answers; **open decision**,
+  below), Field primer, "Add Board or consultant feedback".
+- Right, "What to do here": "Recommend this proposal. The rest is optional."
+  1. Recommend, **Required**: Save for now / Triage (reason when Triage). After saving: a check,
+     "Save for now · Recommended Dec 11", "You can change this until the triage meeting
+     confirms it. Change".
+  2. PD Notes, **Optional**: one line until opened.
+  3. Suggest advisors, **Optional**: one line until opened; ticks save as you click.
+  - Footer: "Recommend to finish this proposal." → after saving, "Done with this one ·
+    Next proposal →".
+- Non-lead viewers: the same card read-only, saying who recommends.
+- After a triage meeting the Scoring / Staff rationale part returns as a step when it has work
+  (the Stage 3 rule that hides it before a meeting stays).
+
+### Landing
+
+- From a phase tab of the list, or Next: that phase's workspace.
+- From All requests: Overview.
+- This replaces the 2026-12-11 Next rule (unseen → Overview, seen → phase). v2 only; v1 keeps it.
+
+## The switch
+
+`WORKBENCH_REQUEST_LAYOUT`, read server-side in the request page's `getServerSideProps`
+beside the existing flags (`pages/workbench/[requestId].js`, `previewReadOnly` and friends):
+
+| Value | Who sees v2 |
+|---|---|
+| unset or `off` | nobody: today's layout (v1) |
+| `testers` | superusers get a "New layout / Current layout" toggle in the request header; the choice is kept per browser (`localStorage`), default current |
+| `on` | everyone |
+
+Any other value is treated as `off`. Reverting is a Vercel env change and a redeploy; no code.
+The list's landing rule follows the same switch and the same per-browser choice.
+`workbench-request-layout-v1` (tag on `aa719b854`) marks the layout live before the trial.
+When the trial settles, one PR removes the losing layout and the switch.
+
+## PRs (each Tier 1: branch, CI, owner go, Production check with the switch on `testers`)
+
+1. **Switch and frame.** The flag, the tester toggle, and the v2 frame (Back/Next, title,
+   status line, tabs) on every tab; v2 tabs reuse today's content below the frame. A table of
+   where each `J27StageStrip` element goes. The v1 page is unchanged with the switch off
+   (tests pin both).
+2. **Overview v2.** The order above; Applicant's answers open; Intake findings moved from
+   Initial Assessment; "Where this request has been" from `J27Overview`'s saved-work reads.
+3. **Initial Assessment workspace v2.** Left column per the open decision; the job-list card
+   wrapping today's `TriageRecommendation`, `PdNotesPanel` and `AdvisorPicks` (their save
+   contracts from Stage 3 unchanged); done state and Next.
+4. **Landing rule.** List clicks and Next per "Landing" when v2 is active for the viewer.
+5. **Queue progress.** "N of M · K recommended": the list snapshot gains a per-row
+   recommended flag (no names or text; `shared/utils/listSnapshots.js` contract bumps `v`),
+   and the page counts the current request from its live state so the count moves when you
+   save.
+
+## Open decisions
+
+1. **Workspace reading:** keep the abstract and applicant's answers in full on the workspace
+   (read and decide without switching tabs; repeats Overview), or a short Proposal card with
+   View PDF and a link to the answers on Overview.
+2. **Overview action label:** "Open Initial Assessment →" or a verb ("Recommend →").
+3. **Remaining critique stages 4–7** (filters and rows, polish, wording, minor): re-sort under
+   this plan once PRs 1–3 are on Production.
+
+## Not in scope
+
+The triage meeting screen, Peer Review / Deliberations / Final Assessment workspaces (same
+pattern later), the list's filters, embedded PDFs, phone layouts (DESIGN.md: desktop first).
