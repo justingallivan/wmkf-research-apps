@@ -141,7 +141,8 @@ When the trial settles, one PR removes the losing layout and the switch.
    one PD Notes editor per page (drafts live in `usePdNotesStore`). "Where this request has been" was first `J27Overview`'s saved-work list retitled; the owner
    found it hard to read (2026-12-12) and chose option A of three mocks: the four phases as steps
    across (check = done, ring = current, grey = not reached) with a few words under each
-   (`PhaseSteps` in `J27Overview.js`; current phase from the status model's `workspace`). No
+   (`PhaseSteps` in `J27Overview.js`; current phase from the status model's `workspace`;
+   merged as #753, `7eaa1f843`). No
    dates yet: adding them needs the save dates in the page's reads. Tests: `tests/unit/workbench-overview-v2.test.js` and
    PR 2 cases in `tests/unit/workbench-request-layout-v2.test.js`.
 3. **Initial Assessment workspace v2.** Left column with the full proposal card; the job-list card
