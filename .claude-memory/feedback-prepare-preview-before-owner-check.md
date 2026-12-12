@@ -28,6 +28,13 @@ fails), or announce a Preview as ready before it can sign in and read data. Neve
 the prod-read flag without the owner's explicit yes
 ([[feedback-never-self-authorize-prod-dataverse-reads]]).
 
+**Also check the Preview can show the change at all (S727, 2026-12-11).** The J27 phase
+layout (Overview / Initial Assessment / … tabs) appears only on a Production deployment or a
+Preview whose Dataverse target is the sandbox (`lib/utils/workbench-field-readiness.js`). A
+Preview reading Production shows the legacy tabs, so request-page phase-layout work cannot be
+checked there; check it on Production behind a switch instead (layout v2 used
+`WORKBENCH_REQUEST_LAYOUT=testers`).
+
 **Why:** it recurs on every branch Preview. In S724 the owner hit both failures in turn
 for PR #739: the raw URL failed sign-in, then "Failed to load dashboard" because the
 interlock denied the production read (`deployment=preview target=production … prod read
