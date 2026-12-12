@@ -10,6 +10,18 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — Workbench Initial Assessment decision panel (Session 726)
+
+**Milestone** — Critique Stage 3 shipped: the PD's decision sits beside the evidence, with one leave warning and a save date on every part.
+**Sessions** — 726 (Claude reviewing, Codex `gpt-6.3-astra` building), December 11, 2026.
+**Ship state** [VERIFIED via merged PRs, Production deploys and Chrome checks on Production]
+- PR #744 (Tier 2): drafts survive a failed refresh; one guarded retry ends the PD Notes save order; distinct save outcomes.
+- PR #746: one page-owned leave guard replaces the per-editor router guards.
+- PR #748 (Tier 2): migration 125 `workbench_field_saves` applied to Production before merge; "Saved Dec 11" shows only while the content still matches.
+- PR #749: "Your decision" panel beside the intake findings, actionable strip sentences, Overview recommendation line.
+**Why it matters** — PDs can record and confirm their Initial Assessment without losing drafts or guessing what was saved.
+**Pointers** — `docs/plans/WORKBENCH_STAGE3_DECISION_PANEL_BUILD_PLAN_2026-12-11.md`; merges `aa5ed2f25`, `7cffa2e6d`, `843612859`, `6c5892eee`.
+
 ## December 2026 — June Board proposal directory launched (Session 725)
 
 **Milestone** — Staff can share the early Research pool by discipline and subgroup before scoring.
