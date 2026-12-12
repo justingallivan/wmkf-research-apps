@@ -75,8 +75,8 @@ page "Overview + workspace").
 
 ### Initial Assessment workspace
 
-- Left: The proposal (View PDF, Download, abstract and applicant's answers; **open decision**,
-  below), Field primer, "Add Board or consultant feedback".
+- Left: The proposal (View PDF, Download, abstract and all applicant's answers in
+  full, repeating Overview so a PD reads and decides on one tab; owner 2026-12-11), Field primer, "Add Board or consultant feedback".
 - Right, "What to do here": "Recommend this proposal. The rest is optional."
   1. Recommend, **Required**: Save for now / Triage (reason when Triage). After saving: a check,
      "Save for now · Recommended Dec 11", "You can change this until the triage meeting
@@ -119,7 +119,7 @@ When the trial settles, one PR removes the losing layout and the switch.
    (tests pin both).
 2. **Overview v2.** The order above; Applicant's answers open; Intake findings moved from
    Initial Assessment; "Where this request has been" from `J27Overview`'s saved-work reads.
-3. **Initial Assessment workspace v2.** Left column per the open decision; the job-list card
+3. **Initial Assessment workspace v2.** Left column with the full proposal card; the job-list card
    wrapping today's `TriageRecommendation`, `PdNotesPanel` and `AdvisorPicks` (their save
    contracts from Stage 3 unchanged); after recommending, step 1 shows its check and date.
 4. **Landing rule.** List clicks and Next per "Landing" when v2 is active for the viewer.
@@ -130,9 +130,7 @@ When the trial settles, one PR removes the losing layout and the switch.
 
 ## Open decisions
 
-1. **Workspace reading:** keep the abstract and applicant's answers in full on the workspace
-   (read and decide without switching tabs; repeats Overview), or a short Proposal card with
-   View PDF and a link to the answers on Overview.
+1. ~~Workspace reading~~ — decided 2026-12-11: full (abstract and answers on the workspace).
 2. **Overview action label:** "Open Initial Assessment →" or a verb ("Recommend →").
 3. **Remaining critique stages 4–7** (filters and rows, polish, wording, minor): re-sort under
    this plan once PRs 1–3 are on Production.
