@@ -632,9 +632,16 @@ export function ProposalLinks({ requestId, docs, error }) {
  * The proposal's View / Download line at the top of the phase-layout Initial
  * Assessment, so staff read where they recommend (owner, 2026-12-06 review).
  */
-export function ProposalReadLine({ requestId }) {
+export function ProposalReadLine({ requestId, inCard = false }) {
   const { docs, error } = useProposalDocuments(requestId || null);
-  return (
+  // inCard: the first row of the Intake findings card on Initial Assessment, so the
+  // evidence column opens on one card level with the decision panel.
+  return inCard ? (
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4">
+      <h2 className="text-base font-semibold text-gray-900">The proposal</h2>
+      <span className="text-sm">{proposalLinksBody({ requestId, docs, error })}</span>
+    </div>
+  ) : (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-5 py-3">
       <span className="text-sm font-semibold text-gray-900">Proposal</span>
       <span className="text-sm">{proposalLinksBody({ requestId, docs, error })}</span>

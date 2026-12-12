@@ -25,6 +25,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { requestJson, requestEnvelope } from '../../utils/api-request';
 import RichReviewEditor from '../external/RichReviewEditor';
+import { Button } from '../Layout';
 
 // Slice 2 attachments (docs/plans/CONSULTANT_FEEDBACK_PLAN_2026-09-14.md §4):
 // PDF or DOCX only, one per entry. The server (`getUploadMaxMb`, an
@@ -214,7 +215,10 @@ function emptyForm() {
   };
 }
 
-export default function ConsultantFeedbackSection({ requestId, previewReadOnly = false }) {
+// collapseWhenEmpty (Initial Assessment only, critique 2026-12-11): with no entries the
+// section is one quiet "Add Board or consultant feedback" action, not a heading and an
+// empty state; loading shows nothing. Entries, an error or an open form show it in full.
+export default function ConsultantFeedbackSection({ requestId, previewReadOnly = false, collapseWhenEmpty = false }) {
   const [items, setItems] = useState([]);
   const [itemsRequestId, setItemsRequestId] = useState(null);
   const [consultants, setConsultants] = useState([]);
@@ -623,6 +627,19 @@ export default function ConsultantFeedbackSection({ requestId, previewReadOnly =
   }, [requestId, load]);
 
   const disabledTitle = previewReadOnly ? 'Disabled in read-only Preview' : undefined;
+
+  if (collapseWhenEmpty && !currentFormOpen && !currentError && !error) {
+    if (loading || !requestLoaded) return null;
+    if (currentItems.length === 0) {
+      return (
+        <div className="mt-6">
+          <Button type="button" variant="link" onClick={openAddForm} disabled={previewReadOnly} title={disabledTitle}>
+            Add Board or consultant feedback
+          </Button>
+        </div>
+      );
+    }
+  }
 
   return (
     <section aria-labelledby="consultant-feedback-heading" className="mt-6">

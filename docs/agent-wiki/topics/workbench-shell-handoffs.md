@@ -153,7 +153,12 @@ One Final Writeup row per request over the same stable SharePoint Word item; the
   (dismissed only after a completed move to another request). Save dates come from the Postgres
   ledger `workbench_field_saves` (migration 125, `lib/services/workbench/field-save-ledger.js`):
   a date shows only while the field's hash matches, and every ledger failure falls back to plain
-  "Saved" without failing the save.
+  "Saved" without failing the save. Panel clarity follow-up (2026-12-11, branch
+  `claude/ia-panel-clarity`): beside the recommendation card the strip renders only when
+  `stripRepeatsRecommendation` is false; `AssessmentForm` returns null before a meeting but stays
+  mounted (it still reports drafts); `ConsultantFeedbackSection` takes `collapseWhenEmpty` on
+  Initial Assessment only. A test mocking `shared/components/Layout` around the request page
+  must export `Button`.
 
 - **Single-page Workbench shell (PR #204, `claude/workbench-shell`, 2026-09-08).** `pages/workbench.js`
   is a guard around `shared/components/workbench/WorkbenchShell.js`. The URL owns the shell state

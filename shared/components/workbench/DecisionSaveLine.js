@@ -10,13 +10,13 @@ function RecentSave({ children }) {
   return recent ? 'Saved just now' : children;
 }
 
-export default function DecisionSaveLine({ part, dirty, busy, canSubmit, onDiscard, saved, children }) {
+export default function DecisionSaveLine({ part, dirty, busy, canSubmit, onDiscard, saved, saveLabel = 'Save', children }) {
   return <div className="flex h-10 flex-nowrap items-center gap-2 text-sm text-gray-700">
     <span role="status" aria-live="polite" className="min-w-0">
       {dirty ? (busy ? 'Saving…' : 'Unsaved changes') : saved ? <RecentSave>{children}</RecentSave> : children}
     </span>
     {dirty && <>
-      <Button type="submit" size="sm" aria-label={`Save ${part}`} disabled={busy || !canSubmit}>Save</Button>
+      <Button type="submit" size="sm" aria-label={`Save ${part}`} disabled={busy || !canSubmit}>{saveLabel}</Button>
       <Button type="button" variant="link" disabled={busy} onClick={onDiscard}>Discard</Button>
     </>}
   </div>;

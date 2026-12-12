@@ -297,7 +297,7 @@ lines 104-110) with one read-only line:
 
 | Status | Line |
 |---|---|
-| unset / Pending | "Scored / Not Scored is set when a triage meeting confirms it." (existing text) |
+| unset / Pending | "Scored / Not Scored is set when a triage meeting confirms it." (existing text; since 2026-12-11, branch `claude/ia-panel-clarity`, the J27 Assessment panel hides the card in this state) |
 | Scored | "Scored at the triage meeting, <date>"; "Scored" alone when there is no close log (set by hand) |
 | Not Scored | "Not Scored: <reason>" (Other shows its text) |
 | Chairs Yes / No | "Recommended to the Chairs, <date>" / "Not recommended to the Chairs: <reason>" |

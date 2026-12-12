@@ -34,6 +34,10 @@ merge `6c5892eee`, 2026-12-11) and checked on Production. Stage 3 is complete.
 - PD Notes leaves the Overview; the Overview shows a one-line excerpt that opens the editor.
 - The strip's button opens the place for every Initial Assessment ask; on that place it focuses
   the control.
+- Revised after the owner's check (2026-12-11, branch `claude/ia-panel-clarity`, not yet merged):
+  no "Your decision" heading; the recommendation card states the task; the strip, the empty
+  pre-meeting Scoring card and the empty feedback section step aside on this section. Detail:
+  the critique plan, "Panel clarity follow-up".
 
 ## Current state the build depends on
 

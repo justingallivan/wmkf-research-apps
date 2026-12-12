@@ -151,3 +151,23 @@ test('Discard abandons even a hidden Other draft', async () => {
   fireEvent.click(screen.getByLabelText('Triage'));
   expect(screen.getByRole('combobox')).toHaveValue('');
 });
+
+test('the card says the task first: what to do before a recommendation, until when after one', async () => {
+  requestJson.mockResolvedValueOnce(record());
+  const view = render(<TriageRecommendation requestId="request" onSaved={onSaved} />);
+  expect(await screen.findByRole('heading', { name: 'Your recommendation' })).toBeInTheDocument();
+  expect(screen.getByText('Read the proposal, then recommend Save for now or Triage before the next triage meeting.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('radio', { name: 'Save for now' }));
+  expect(screen.getByRole('button', { name: 'Save recommendation' })).toHaveTextContent('Save recommendation');
+  view.unmount();
+  requestJson.mockResolvedValueOnce(record({ recommendation: { recommendation: 'save', reason: null, notes: '', updatedAt: '2026-12-10T01:30:00Z' } }));
+  render(<TriageRecommendation requestId="request" onSaved={onSaved} />);
+  expect(await screen.findByText('You can change this until a triage meeting confirms it.')).toBeInTheDocument();
+});
+
+test('a non-lead reads "Lead PD recommendation" and who recommends, first', async () => {
+  requestJson.mockResolvedValueOnce(record({ canRecommend: false }));
+  render(<TriageRecommendation requestId="request" onSaved={onSaved} />);
+  expect(await screen.findByRole('heading', { name: 'Lead PD recommendation' })).toBeInTheDocument();
+  expect(screen.getByText('Only the lead Program Director can recommend. A triage meeting decides.')).toBeInTheDocument();
+});

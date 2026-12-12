@@ -10,7 +10,7 @@
  */
 import { J27_BLOCKERS, J27_OUTCOMES, J27_PHASES, J27_TASKS } from '../../../lib/services/workbench/j27-read-model';
 
-import { J27_BLOCKER_LABEL, J27_DEGRADED_NOTE, J27_OUTCOME_LABEL, J27_PHASE_LABEL, J27_TASK_LABEL } from '../../config/j27Labels';
+import { J27_ASK_WAITING_LABEL, J27_BLOCKER_LABEL, J27_DEGRADED_NOTE, J27_OUTCOME_LABEL, J27_PHASE_LABEL, J27_TASK_LABEL } from '../../config/j27Labels';
 import { earlierTaskKeys, rowLine } from '../../utils/j27CycleRows';
 import { J27_CHIP_TONE_CLASS, j27AskRowView } from '../../utils/j27AskView';
 
@@ -95,6 +95,23 @@ export function visibleBlockerKeys(blockerKeys, phase = null) {
 }
 
 /**
+ * True when, beside the Initial Assessment recommendation card, the strip would only
+ * repeat it (critique 2026-12-11): a recommendation chip with no meeting band, no other
+ * open step, no blocker, at most the recommendation date or the lead's recommendation,
+ * and a headline that is either nothing, the wait for the next triage meeting, or the
+ * viewer's own "recommend" step (the card says what to do). Anything else keeps the strip.
+ */
+export function stripRepeatsRecommendation(askView, { blockers = [], basis = null } = {}) {
+  if (!askView || askView.chip?.kind !== 'recommendation' || askView.band) return false;
+  if (askView.tags.length > 0 || blockers.length > 0 || basis === 'degraded') return false;
+  if (!askView.lines.every((line) => /^(Recommended |Lead PD: )/.test(line))) return false;
+  const headline = askView.headline;
+  return !headline
+    || (headline.kind === 'waiting' && headline.text === J27_ASK_WAITING_LABEL['triage-meeting'])
+    || (headline.kind === 'owed' && headline.key === 'recommend' && headline.tone === 'mine');
+}
+
+/**
  * @param {object} props
  * @param {object} props.stage        the page stage (deriveJ27PageStage), with `ask` in Initial Assessment
  * @param {object|null} [props.viewer] the resolve response's viewer, validated (validJ27Viewer)
@@ -103,14 +120,16 @@ export function visibleBlockerKeys(blockerKeys, phase = null) {
  * @param {function|null} [props.onOpenStep] (tab, section) => void; the page's selectTab, phase layout only
  * @param {string|null} [props.currentTab] the open phase tab, so the button never points at it
  * @param {string|null} [props.currentSection]
+ * @param {boolean} [props.besideRecommendation] the recommendation card is on screen; hide what it repeats
  */
 export default function J27StageStrip({ stage, viewer = null, viewerIsLead = false, leadName = null,
-  canOpenIntegrity = false, onOpenStep = null, currentTab = null, currentSection = null }) {
+  canOpenIntegrity = false, onOpenStep = null, currentTab = null, currentSection = null, besideRecommendation = false }) {
   if (!stage || stage.phase === 'unclassified') return null;
   const blockers = visibleBlockerKeys(stage.blockerKeys, stage.phase);
   const note = BASIS_NOTE[stage.basis];
   // Ask model PR 2: an Initial Assessment request reads as it does on the list, in full sentences.
   const askView = j27AskRowView({ j27: stage, viewerIsLead, programDirector: leadName }, viewer, { keepRepeated: true });
+  if (askView && besideRecommendation && stripRepeatsRecommendation(askView, { blockers, basis: stage.basis })) return null;
   if (askView) {
     const askKey = askView.headline?.key;
     const section = ASK_SECTION[askKey];

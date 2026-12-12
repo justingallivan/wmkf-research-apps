@@ -77,7 +77,7 @@ export default function PdNotesPanel({ requestId, store, readOnly = false }) {
   if (entry?.status === 'unavailable') return null;
   return (
     <section aria-labelledby="pd-notes-heading" className="mt-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
-      <h2 id="pd-notes-heading" className="mb-2 text-lg font-semibold text-gray-900">PD Notes</h2>
+      <h2 id="pd-notes-heading" className="mb-2 text-base font-semibold text-gray-900">PD Notes</h2>
       <PdNotesEditor showSaveDate entry={entry} store={store} readOnly={readOnly} labelId="pd-notes-heading" />
     </section>
   );

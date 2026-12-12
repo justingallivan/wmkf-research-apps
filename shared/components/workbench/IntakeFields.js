@@ -140,11 +140,13 @@ export function KeywordsCard({ intake }) {
 }
 
 /** Claude's intake findings (Initial Assessment). */
-export function IntakeFindings({ intake }) {
+export function IntakeFindings({ intake, lead = null }) {
   if (!intake) return null;
+  const Heading = lead ? 'h3' : 'h2';
   return (
     <Card hover={false}>
-      <h2 className="text-base font-semibold text-gray-900 mb-1">Intake findings</h2>
+      {lead}
+      <Heading className="text-base font-semibold text-gray-900 mb-1">Intake findings</Heading>
       <p className="text-sm text-gray-600 mb-4">Written by Claude when the application came in.</p>
       {intake.status === 'unavailable' ? (
         <p className="text-sm text-amber-600">{UNAVAILABLE}</p>
