@@ -11,20 +11,27 @@ import { WorkbenchShell } from '../shared/components/workbench/WorkbenchShell';
 import { j27IntegrityTarget } from '../lib/utils/j27-integrity-readiness';
 import { resolvePreviewReadOnly } from '../lib/services/workbench/preview-read-only';
 import { workbenchPhaseReleaseAdmitted } from '../lib/utils/workbench-phase-release';
+import { requestLayoutMode } from '../lib/utils/workbench-request-layout';
+import { useAppAccess } from '../shared/context/AppAccessContext';
+import { useRequestLayout } from '../shared/components/workbench/request-layout';
 
 export async function getServerSideProps() {
   return { props: {
     previewReadOnly: resolvePreviewReadOnly(),
     j27IntegrityEnabled: Boolean(j27IntegrityTarget()),
     phaseRelease: workbenchPhaseReleaseAdmitted(),
+    requestLayout: requestLayoutMode(),
   } };
 }
 
-export default function WorkbenchGuard(props) {
+export default function WorkbenchGuard({ requestLayout = 'off', ...props }) {
   const { data: session } = useSession();
+  // Layout v2 PR 4: the request page's switch and per-browser choice decide where a row opens.
+  const { isSuperuser, isLoading: accessLoading } = useAppAccess();
+  const layoutV2 = useRequestLayout(requestLayout, { isSuperuser, accessLoading }).v2;
   return (
     <RequireAppAccess appKey="reviewers">
-      <WorkbenchShell {...props} viewerProfileId={session?.user?.profileId ?? null} />
+      <WorkbenchShell {...props} layoutV2={layoutV2} viewerProfileId={session?.user?.profileId ?? null} />
     </RequireAppAccess>
   );
 }

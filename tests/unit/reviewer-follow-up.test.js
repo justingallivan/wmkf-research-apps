@@ -784,7 +784,7 @@ describe('reviewer follow-up preview safety', () => {
     process.env.DYNAMICS_URL = `https://${PRODUCTION_HOSTS[0]}`;
 
     await expect(getServerSideProps()).resolves.toEqual({
-      props: { previewReadOnly: true, j27IntegrityEnabled: false, phaseRelease: true },
+      props: { previewReadOnly: true, j27IntegrityEnabled: false, phaseRelease: true, requestLayout: 'off' },
     });
   });
 
@@ -792,13 +792,13 @@ describe('reviewer follow-up preview safety', () => {
     process.env.VERCEL_ENV = 'preview';
     process.env.DYNAMICS_URL = `https://${SANDBOX_HOSTS[0]}`;
     await expect(getServerSideProps()).resolves.toEqual({
-      props: { previewReadOnly: false, j27IntegrityEnabled: false, phaseRelease: true },
+      props: { previewReadOnly: false, j27IntegrityEnabled: false, phaseRelease: true, requestLayout: 'off' },
     });
 
     process.env.VERCEL_ENV = 'production';
     process.env.DYNAMICS_URL = `https://${PRODUCTION_HOSTS[0]}`;
     await expect(getServerSideProps()).resolves.toEqual({
-      props: { previewReadOnly: false, j27IntegrityEnabled: false, phaseRelease: false },
+      props: { previewReadOnly: false, j27IntegrityEnabled: false, phaseRelease: false, requestLayout: 'off' },
     });
   });
 
@@ -816,7 +816,7 @@ describe('reviewer follow-up preview safety', () => {
     process.env.DYNAMICS_URL = 'https://unregistered-target.example';
 
     await expect(getServerSideProps()).resolves.toEqual({
-      props: { previewReadOnly: true, j27IntegrityEnabled: false, phaseRelease: true },
+      props: { previewReadOnly: true, j27IntegrityEnabled: false, phaseRelease: true, requestLayout: 'off' },
     });
   });
 });

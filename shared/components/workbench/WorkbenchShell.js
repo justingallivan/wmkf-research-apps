@@ -81,8 +81,10 @@ const sameLocation = (a, b) => WORKBENCH_LOCATION_KEYS.every((key) => a[key] ===
 // `phaseRelease`: the server's merge-dark admission
 // (lib/utils/workbench-phase-release.js). Without it the shell never chooses
 // or anticipates the J27 layout, so it never reads J27 rows.
-export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = false, phaseRelease = false, viewerProfileId = null }) {
+export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = false, phaseRelease = false, viewerProfileId = null, layoutV2 = false }) {
   const router = useRouter();
+  // layoutV2 (PR 4): the page resolves the same switch and per-browser choice as the request page;
+  // it decides where a row opens.
 
   // URL-mirrored state. Local state is the render source; every change is
   // written to the URL (push for navigations, replace for filter tweaks), and
@@ -263,6 +265,7 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
   const activeViewMeta = layoutPending ? null : (stageLayout ? J27_VIEWS : VIEWS)[view];
   const listProps = {
     rowsState,
+    layoutV2,
     showTestRequests,
     onShowTestRequestsChange: setShowTestRequests,
     loadingCycles: !cyclesReady && !cyclesError && !explicitCycleArm,

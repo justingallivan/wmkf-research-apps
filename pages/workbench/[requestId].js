@@ -384,9 +384,10 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     const next = listId && routeIsRecordId ? nextInListSnapshot(listId, viewerProfileId, routeRequestId) : null;
     setNextLink(next ? {
       forKey: routeKey,
-      href: j27RequestHref({ requestId: next.requestId, j27: { phase: next.phase } }, openedSet(), backQuery, listId),
+      // Layout v2 PR 4: Next opens the next request's phase workspace.
+      href: j27RequestHref({ requestId: next.requestId, j27: { phase: next.phase } }, openedSet(), backQuery, listId, layoutV2 ? 'phase' : null),
     } : null);
-  }, [listId, viewerProfileId, routeRequestId, routeIsRecordId, routeKey, backQuery]);
+  }, [listId, viewerProfileId, routeRequestId, routeIsRecordId, routeKey, backQuery, layoutV2]);
   const nextHref = nextLink && nextLink.forKey === routeKey ? nextLink.href : null;
   const loadCtx = useCallback(async (id, previous = null) => {
     const loadGeneration = (ctxLoadGeneration.current += 1);
