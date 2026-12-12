@@ -72,7 +72,7 @@ describe('saving', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Reason' }), { target: { value: 682090001 } });
     requestJson.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ ...notScored, reason: 682090001, version: 'W/"2"' });
     fireEvent.click(screen.getByRole('button', { name: 'Save assessment' }));
-    await screen.findByText('Assessment saved.');
+    await screen.findByText('Saved');
     expect(posts()).toEqual([[
       '/api/workbench/initial-assessment-rationale', { method: 'POST', body: { requestId: 'request', mode: 'assessment', version: base.version, reason: 682090001 } },
     ]]);
@@ -86,7 +86,7 @@ describe('saving', () => {
     requestJson.mockResolvedValueOnce({ success: true })
       .mockResolvedValueOnce({ ...chairsNo, rationale: 'Revised', reason: OTHER_TRIAGE_REASON, notes: 'Other text', version: 'W/"2"' });
     fireEvent.click(screen.getByRole('button', { name: 'Save assessment' }));
-    await screen.findByText('Assessment saved.');
+    await screen.findByText('Saved');
     expect(posts()[0][1].body).toEqual({ requestId: 'request', mode: 'assessment', version: base.version,
       rationale: 'Revised', format: 'html-1', reason: OTHER_TRIAGE_REASON, notes: 'Other text' });
   });
@@ -244,7 +244,7 @@ test('a PD Notes version bump retries exactly the original payload with a fresh 
   requestJson.mockRejectedValueOnce(versionConflict).mockResolvedValueOnce(fresh)
     .mockResolvedValueOnce({ success: true }).mockResolvedValueOnce(mine);
   submit();
-  await screen.findByText('Assessment saved.');
+  await screen.findByText('Saved');
   expect(posts()).toHaveLength(2);
   expect(posts()[1][1].body).toEqual({ ...posts()[0][1].body, version: fresh.version });
 });
@@ -319,7 +319,7 @@ test.each([true, false])('only submitted fields count as saved with hidden text 
   if (failed) requestJson.mockRejectedValueOnce(new Error('Offline'));
   else requestJson.mockResolvedValueOnce({ ...chairsNo, rationale: 'Mine', version: fresh.version });
   submit();
-  await screen.findByText(failed ? 'Saved. Reload to keep editing.' : 'Assessment saved.');
+  await screen.findByText(failed ? 'Saved. Reload to keep editing.' : 'Saved');
   expect(posts()[0][1].body).not.toHaveProperty('notes');
   expect(reportDraft).toHaveBeenLastCalledWith('assessment', true);
   expect(screen.getByText('Save assessment')).toBeDisabled();
@@ -353,7 +353,7 @@ test.each([true, false])('a failed page refresh cannot mask reconciliation (conf
     expect(screen.getByLabelText('Your unsaved text')).toHaveValue('Mine');
     expect(screen.getByText('Copy')).toBeInTheDocument();
   } else {
-    expect(screen.getByText('Assessment saved.')).toBeInTheDocument();
+    expect(screen.getByText('Saved')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
   }
 });
@@ -365,7 +365,7 @@ test('saving a different reason abandons the local explanation without clearing 
   reason(682090001);
   requestJson.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ ...chairsNo, reason: 682090001, version: fresh.version });
   submit();
-  await screen.findByText('Assessment saved.');
+  await screen.findByText('Saved');
   expect(reportDraft).toHaveBeenLastCalledWith('assessment', false);
   reason(OTHER_TRIAGE_REASON);
   expect(screen.getByRole('textbox', { name: 'Other rationale' })).toHaveValue(base.notes);
@@ -395,7 +395,7 @@ test('a conditional write 412 translated by saveAssessment drives the guarded re
   edit();
   requestJson.mockImplementationOnce(write).mockResolvedValueOnce(fresh).mockImplementationOnce(write).mockResolvedValueOnce(mine);
   submit();
-  await screen.findByText('Assessment saved.');
+  await screen.findByText('Saved');
   expect(updateById.mock.calls.map(([, , options]) => options.ifMatch)).toEqual([base.version, fresh.version]);
 });
 
@@ -410,4 +410,16 @@ test('a confirmed save with malformed readback retires the version and counts su
   edit();
   expect(screen.getByText('Save assessment')).toBeDisabled();
   expect(screen.getByText('Reload saved assessment')).toBeInTheDocument();
+});
+
+test('shows the Pacific save date only for a nonempty visible assessment', async () => {
+  await open({ ...scored, savedAt: '2026-12-10T01:30:00Z' });
+  expect(screen.getByText('Saved Dec 9')).toBeInTheDocument();
+  edit();
+  expect(screen.queryByText('Saved Dec 9')).toBeNull();
+});
+
+test('hidden reason and notes do not date an empty rationale', async () => {
+  await open({ ...scored, rationale: '', savedAt: '2026-12-10T01:30:00Z' });
+  expect(screen.queryByText(/^Saved( |$)/)).toBeNull();
 });

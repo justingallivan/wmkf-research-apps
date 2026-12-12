@@ -30,11 +30,11 @@ test('the lead PD sees the radios and saves Save for now', async () => {
   const save = await screen.findByRole('button', { name: 'Save recommendation' });
   expect(save).toBeDisabled();
   fireEvent.click(screen.getByRole('radio', { name: 'Save for now' }));
-  requestJson.mockResolvedValueOnce({ success: true, recommendation: { recommendation: 'save', reason: null, notes: '' } });
+  requestJson.mockResolvedValueOnce({ success: true, recommendation: { recommendation: 'save', reason: null, notes: '', updatedAt: '2026-12-10T01:30:00Z' } });
   await act(async () => { fireEvent.click(save); });
   expect(posts()).toEqual([[endpoint, { method: 'POST', body: { requestId: 'request', mode: 'recommendation', recommendation: 'save' } }]]);
   expect(onSaved).toHaveBeenCalledTimes(1);
-  expect(screen.getByText(/^Saved\./)).toBeInTheDocument();
+  expect(screen.getByText('Saved Dec 9')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Save recommendation' })).toBeDisabled();
 });
 
@@ -124,7 +124,7 @@ test('hidden Other survives reselection and an uncertain save, then clears on a 
   expect(reportDraft).toHaveBeenLastCalledWith('recommendation', true);
   requestJson.mockResolvedValueOnce({ success: true, recommendation: { recommendation: 'save', reason: null, notes: '' } });
   fireEvent.click(button);
-  await screen.findByText(/^Saved\./);
+  await screen.findByText('Saved');
   expect(reportDraft).toHaveBeenLastCalledWith('recommendation', false);
   fireEvent.click(screen.getByLabelText('Triage'));
   fireEvent.change(screen.getByRole('combobox'), { target: { value: OTHER_TRIAGE_REASON } });

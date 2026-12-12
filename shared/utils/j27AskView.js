@@ -40,6 +40,11 @@ export function shortDate(value) {
   return Number.isNaN(date.getTime()) ? null : DATE_FORMAT.format(date);
 }
 
+export function savedLabel(savedAt) {
+  const date = shortDate(savedAt);
+  return date ? `Saved ${date}` : 'Saved';
+}
+
 /** "Save for now", "Triage: Feasibility", or null. */
 function recommendationLabel(fact) {
   if (!fact || typeof fact !== 'object') return null;

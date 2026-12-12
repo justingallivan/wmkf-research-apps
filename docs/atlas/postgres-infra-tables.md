@@ -1342,6 +1342,14 @@ filtered by `target_host`. The band follows `deriveBand`; a failed read, or no p
 leaves the band unknown and never derives Above or Below.
 
 
+### `workbench_field_saves` (migration 125, Production application and verification pending)
+
+**Ownership.** Dataverse owns the staff fields. Only `assessment-service.js` and `pd-notes-service.js` access this optional Postgres ledger through `lib/services/workbench/field-save-ledger.js`. Each changed PATCH records the acting session systemuser UUID in `saved_by`, the save time in `saved_at` and a SHA-256 digest in `value_hash`. No staff text is stored.
+
+**Isolation and retention.** The primary key combines the lower-case Dataverse hostname from `DYNAMICS_URL` (`target_host`), `request_id` and `part` (`assessment` or `pd-notes`). Deployments sharing Postgres cannot read another target's dates. Keep one row per part for the life of the request, with no purge job. A no-op leaves the date unchanged. An older timestamp cannot overwrite a newer row.
+
+**Failure behavior.** Missing rows, different content and ledger failures give no date. Errors are logged without staff content and do not fail the Dataverse operation. A failed upsert can leave an older matching date visible. See [request field ownership](dataverse-akoya-request.md).
+
 ### `triage_close_runs` (migration 121; on `main` via #714, Session 716; applied to Production 2026-12-07; migration 122 columns merged to `main` 2026-12-07 (#715, `61425e03e`), Vercel deploy succeeded; migration 122 applied to Production 2026-12-07 by the owner via `scripts/apply-migrations.js`)
 
 One row per triage meeting close run (`docs/plans/J27_TRIAGE_SLICE_2B_BUILD_PLAN_2026-12-07.md`, build order

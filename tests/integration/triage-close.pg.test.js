@@ -136,8 +136,9 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
     await mockPool.query(migration('096_j27_integrity_jobs.sql'));
     for (const name of ['114_triage_recommendations.sql', '115_triage_recommendations_target.sql', '116_triage_meeting.sql',
       '121_triage_close_runs.sql', '122_triage_close_items.sql', '122_triage_close_items.sql',
-      '123_triage_final_close.sql', '123_triage_final_close.sql']) {
-      await mockPool.query(migration(name)); // 122 and 123 twice: safe to replay
+      '123_triage_final_close.sql', '123_triage_final_close.sql',
+      '125_workbench_field_saves.sql', '125_workbench_field_saves.sql']) {
+      await mockPool.query(migration(name)); // 122, 123 and 125 twice: safe to replay
     }
   });
   afterAll(async () => {
@@ -153,6 +154,19 @@ const testRequest = (n) => request(n, { wmkf_istestrequest: true, wmkf_testcreat
       await mockPool.query(`DELETE FROM ${t}`);
     }
     await mockPool.query("INSERT INTO triage_meeting_driver (target_host, cycle_code, driver_systemuser_id, driver_name) VALUES ($1, 'J27', $2, 'Driver')", [HOST, DRIVER]);
+  });
+
+  test('a delayed field save cannot replace a newer date, actor or hash', async () => {
+    const { recordFieldSave, readSavedAt } = require('../../lib/services/workbench/field-save-ledger');
+    const request = crypto.randomUUID();
+    const value = { notesHash: 'a'.repeat(64) };
+    expect(await recordFieldSave(request, 'pd-notes', value, PD)).toBeTruthy();
+    const { rows } = await mockPool.query(
+      "UPDATE workbench_field_saves SET saved_at = NOW() + INTERVAL '1 day' WHERE request_id = $1 RETURNING saved_at", [request]);
+    expect(await recordFieldSave(request, 'pd-notes', { notesHash: 'b'.repeat(64) }, DRIVER)).toBeNull();
+    expect(await readSavedAt(request, 'pd-notes', value)).toBe(rows[0].saved_at.toISOString());
+    const result = await mockPool.query('SELECT saved_by FROM workbench_field_saves WHERE request_id = $1', [request]);
+    expect(result.rows).toEqual([{ saved_by: PD }]);
   });
 
   function conditionalPatch(rid, patch, { ifMatch }) {

@@ -5,6 +5,8 @@
  * any mapped staff member may save, and a save compares the notes themselves
  * (a hash) with a fresh ETag on the PATCH, retried once on 412.
  */
+import { sql } from '@vercel/postgres';
+jest.mock('@vercel/postgres', () => ({ sql: jest.fn() }));
 import handler, { config } from '../../pages/api/workbench/pd-notes';
 import { getById, updateById } from '../../lib/dataverse/adapters/grant-request';
 import { requireAppAccess } from '../../lib/utils/auth';
@@ -47,6 +49,7 @@ function setting(rollout) {
 
 beforeEach(() => {
   jest.resetAllMocks();
+  sql.mockResolvedValue({ rows: [] });
   process.env = { ...originalEnv, VERCEL_ENV: 'production', DYNAMICS_URL: 'https://wmkf.crm.dynamics.com',
     WORKBENCH_PRODUCTION_SCHEMA_READY: 'on', WORKBENCH_PHASE_RELEASE: 'on', WORKBENCH_PD_NOTES_READY: 'on',
     DYNAMICS_IMPERSONATION_ENABLED: 'true' };
@@ -164,12 +167,12 @@ describe('route guards', () => {
 
 describe('read', () => {
   test('returns the stored notes and their hash', async () => {
-    expect(await call('GET')).toEqual({ status: 200, body: { notes: saved, notesHash: hashNotes(saved) } });
+    expect(await call('GET')).toEqual({ status: 200, body: { notes: saved, savedAt: null, notesHash: hashNotes(saved) } });
   });
 
   test('empty notes read as an empty string', async () => {
     getById.mockResolvedValue(row(null));
-    expect((await call('GET')).body).toEqual({ notes: '', notesHash: hashNotes('') });
+    expect((await call('GET')).body).toEqual({ notes: '', savedAt: null, notesHash: hashNotes('') });
   });
 
   test.each([['an older cycle', 'D26'], ['a missing cycle link', undefined]])('%s is not found', async (_label, cycleCode) => {
@@ -192,7 +195,7 @@ describe('save', () => {
   test('any mapped staff member saves with the fresh ETag, and gets the new base', async () => {
     getById.mockResolvedValue(row(saved, 'W/"99"'));
     const result = await call('POST', { actor: 'spoofed' });
-    expect(result).toEqual({ status: 200, body: { success: true, notes: mine, notesHash: hashNotes(mine) } });
+    expect(result).toEqual({ status: 200, body: { success: true, notes: mine, savedAt: null, notesHash: hashNotes(mine) } });
     expect(updateById).toHaveBeenCalledWith(requestId, { wmkf_pdnotes: mine }, writeOptions('W/"99"'));
   });
 
@@ -285,8 +288,36 @@ describe('staff only', () => {
   });
 });
 
-test('a repeated POST returns the existing fingerprint without a save time or another PATCH', async () => {
+test('a repeated POST returns the existing fingerprint and matching date without another PATCH', async () => {
   getById.mockResolvedValue(row(mine));
-  expect(await call('POST')).toEqual({ status: 200, body: { success: true, notes: mine, notesHash: hashNotes(mine) } });
+  sql.mockResolvedValue({ rows: [{ value_hash: hashNotes(mine), saved_at: date }] });
+  expect(await call('POST')).toEqual({ status: 200, body: { success: true, notes: mine, savedAt: date, notesHash: hashNotes(mine) } });
   expect(updateById).not.toHaveBeenCalled();
+  expect(sql).toHaveBeenCalledTimes(1);
+  expect(sql.mock.calls[0][0].join('?')).toMatch(/SELECT/);
+});
+
+const date = '2026-12-10T01:30:00.000Z';
+test('GET dates only matching content and POST dates the successful retry once', async () => {
+  sql.mockResolvedValue({ rows: [{ value_hash: hashNotes(saved), saved_at: date }] });
+  expect((await call('GET')).body.savedAt).toBe(date);
+  getById.mockResolvedValueOnce(row(mine));
+  expect((await call('GET')).body.savedAt).toBeNull();
+  sql.mockClear();
+  updateById.mockRejectedValueOnce({ status: 412 });
+  expect((await call('POST')).body.savedAt).toBe(date);
+  expect(sql).toHaveBeenCalledTimes(1);
+  expect(sql.mock.invocationCallOrder[0]).toBeGreaterThan(updateById.mock.invocationCallOrder[1]);
+  expect(sql.mock.calls[0].slice(1)).toEqual(['wmkf.crm.dynamics.com', requestId, 'pd-notes', actor, hashNotes(mine)]);
+});
+
+test('missing ledger never retries the PATCH, fails a read or logs staff text', async () => {
+  const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+  sql.mockRejectedValue(Object.assign(new Error(mine), { code: '42P01', status: 412 }));
+  expect(await call('GET')).toMatchObject({ status: 200, body: { savedAt: null } });
+  expect(await call('POST')).toMatchObject({ status: 200, body: { savedAt: null, success: true } });
+  expect(updateById).toHaveBeenCalledTimes(1);
+  expect(log).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify(log.mock.calls)).not.toContain(mine);
+  log.mockRestore();
 });

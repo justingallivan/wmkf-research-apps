@@ -4,9 +4,13 @@
  * mounted, late loads never overwrite a newer draft, and a request that leaves
  * the meeting keeps its unsaved draft for copying.
  */
-import { act, renderHook } from '@testing-library/react';
+import PdNotesPanel from '../../shared/components/workbench/PdNotesEditor';
+import { act, render, renderHook, screen } from '@testing-library/react';
 import { createHash } from 'crypto';
 import { isDirty, usePdNotesStore } from '../../shared/utils/usePdNotesStore';
+
+jest.mock('../../shared/components/workbench/StaffTextEditor', () => () => null);
+jest.mock('../../shared/components/Layout', () => ({ Button: () => null }));
 
 const id = '11111111-1111-4111-8111-111111111111';
 const other = '33333333-3333-4333-8333-333333333333';
@@ -28,14 +32,14 @@ function reply(status, body) {
 function server(initial = A) {
   const state = { notes: initial, posts: [] };
   const fetchImpl = jest.fn(async (url, init = {}) => {
-    if (!init.method || init.method === 'GET') return reply(200, { notes: state.notes, notesHash: hash(state.notes) });
+    if (!init.method || init.method === 'GET') return reply(200, { notes: state.notes, notesHash: hash(state.notes), savedAt: '2026-12-09T12:00:00Z' });
     const body = JSON.parse(init.body);
     state.posts.push(body);
     if (state.notes !== body.notes && hash(state.notes) !== body.baseHash) {
       return reply(409, { error: 'Someone else changed the PD Notes.', code: 'notes_changed' });
     }
     state.notes = body.notes;
-    return reply(200, { success: true, notes: body.notes, notesHash: hash(body.notes) });
+    return reply(200, { success: true, notes: body.notes, notesHash: hash(body.notes), savedAt: '2026-12-10T12:00:00Z' });
   });
   return { state, fetchImpl };
 }
@@ -48,12 +52,12 @@ test('open loads the notes; editing marks the entry unsaved; save advances the b
   const { state, fetchImpl } = server();
   const { result } = setup(fetchImpl);
   await act(async () => { result.current.open(id, '1003544'); });
-  expect(result.current.entries[id]).toMatchObject({ open: true, status: 'ready', draft: A, baseHash: hash(A), requestNumber: '1003544' });
+  expect(result.current.entries[id]).toMatchObject({ savedAt: '2026-12-09T12:00:00Z', open: true, status: 'ready', draft: A, baseHash: hash(A), requestNumber: '1003544' });
   act(() => result.current.setDraft(id, mine));
   expect(isDirty(result.current.entries[id])).toBe(true);
   await act(async () => { await result.current.save(id); });
   expect(state.notes).toBe(mine);
-  expect(result.current.entries[id]).toMatchObject({ saving: false, loadedNotes: mine, baseHash: hash(mine), notice: 'PD Notes saved.' });
+  expect(result.current.entries[id]).toMatchObject({ savedAt: '2026-12-10T12:00:00Z', saving: false, loadedNotes: mine, baseHash: hash(mine), notice: 'PD Notes saved.' });
   expect(isDirty(result.current.entries[id])).toBe(false);
 });
 
@@ -289,4 +293,20 @@ test('a load reply with a malformed hash is an error', async () => {
   const { result } = setup(fetchImpl);
   await act(async () => { result.current.open(id); });
   expect(result.current.entries[id].status).toBe('error');
+});
+
+test.each([
+  [A, '2026-12-10T01:30:00Z', 'Saved Dec 9'],
+  [A, null, 'Saved'],
+  ['', '2026-12-10T01:30:00Z', null],
+])('request PD Notes render %j with date %j', async (notes, savedAt, expected) => {
+  const previous = global.fetch;
+  global.fetch = jest.fn(() => reply(200, { notes, savedAt, notesHash: hash(notes) }));
+  try {
+    render(<PdNotesPanel requestId={id} />);
+    await screen.findByText(/Staff only/);
+    expect(screen.queryByRole('status')?.textContent ?? null).toBe(expected);
+  } finally {
+    global.fetch = previous;
+  }
 });
