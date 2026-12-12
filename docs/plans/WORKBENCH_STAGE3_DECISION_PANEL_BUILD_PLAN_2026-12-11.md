@@ -3,7 +3,7 @@ title: Workbench critique Stage 3 — Initial Assessment decision panel, build p
 domain: workbench
 kind: plan
 status: draft
-summary: "PRs 1-2 merged (PR #744, #746, 2026-12-11). Build plan for Stage 3 of the J27 Workbench flow critique (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes guard, no PD Notes save order, a save date on every part). Revision 4 after two Codex reviews (gpt-6.3-astra, medium; every finding checked against source and folded in). Four PRs: (1) save contract, Tier 2: a same-request refresh never unmounts editors, coded 409s, one guarded retry on a version conflict, distinct post-write outcomes, one hidden-text policy; (2) one request-page leave guard, Tier 1, in both layouts, asking only about drafts a navigation would destroy; (3) save dates, Tier 2: a Postgres ledger (migration 125) whose date shows only while the field still holds the Workbench-saved content; (4) layout, save lines, request-scoped PD Notes and an actionable strip sentence for every Initial Assessment ask, Tier 1. Owner: dates on every part; checks on Production."
+summary: "PRs 1-3 merged (PR #744, #746, #748, 2026-12-11). Build plan for Stage 3 of the J27 Workbench flow critique (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes guard, no PD Notes save order, a save date on every part). Revision 4 after two Codex reviews (gpt-6.3-astra, medium; every finding checked against source and folded in). Four PRs: (1) save contract, Tier 2: a same-request refresh never unmounts editors, coded 409s, one guarded retry on a version conflict, distinct post-write outcomes, one hidden-text policy; (2) one request-page leave guard, Tier 1, in both layouts, asking only about drafts a navigation would destroy; (3) save dates, Tier 2: a Postgres ledger (migration 125) whose date shows only while the field still holds the Workbench-saved content; (4) layout, save lines, request-scoped PD Notes and an actionable strip sentence for every Initial Assessment ask, Tier 1. Owner: dates on every part; checks on Production."
 canonical: false
 cataloged: 2026-12-11
 last_verified: 2026-12-11
@@ -20,7 +20,8 @@ Parent: `docs/plans/WORKBENCH_J27_FLOW_CRITIQUE_PLAN_2026-12-10.md`, section "St
 owner answers). This plan says how to build it, checked against source on 2026-12-11 after PRs
 #741 and #742. Status: revision 4 after the second Codex review (section "Review record"). PR 1 is
 merged (PR #744, merge `aa5ed2f25`, 2026-12-11) and checked on Production; PR 2 is merged (PR #746,
-merge `7cffa2e6d`, 2026-12-11) and checked on Production; PRs 3-4 are not built.
+merge `7cffa2e6d`, 2026-12-11) and checked on Production; PR 3 is merged (PR #748, merge `843612859`,
+2026-12-11; migration 125 applied to Production first) and checked on Production; PR 4 is not built.
 
 ## What a PD will see
 
@@ -185,6 +186,15 @@ Back/Forward; a case-only GUID change; the legacy `#deliberations-writeup` addre
 
 ## PR 3 — save dates (server)
 
+Merged: PR #748 (merge `843612859`, 2026-12-11) after migration 125 was applied to the Production
+database (only pending file; tracker row, six columns, primary key and both checks verified
+read-only). Built by Codex (`gpt-6.3-astra`, medium), reviewed by Claude (fix: the panel's PD
+Notes card still confirms an empty save). Checked on Production on test request #1003517: plain
+"Saved" before the first ledger save, "Saved Dec 11" on the rationale and PD Notes after saving and
+after a reload, two ledger rows and no text stored. One unexplained "Staff rationale is
+unavailable." (the route's admission 404) on a first load of #1003594 did not recur in three
+watched reloads.
+
 Owner, 2026-12-11: every part shows when it was saved. Only the recommendation records a time
 today (`triage-recommendation-service.js:47`); the Staff rationale, the decline reason and PD
 Notes are Dataverse fields written by several paths: this panel, the legacy rationale editor
@@ -290,6 +300,14 @@ hashes the full tuple; the route-to-store path keeps `savedAt` for PD Notes; a m
     read-only, loading or absent gets the scroll without focus. When the Integrity section is not
     available to the viewer, `review-integrity` has no action (the sentence stays text). The
     separate "Open <tab>" button is removed for these four keys.
+26. **Overview "Saved staff work" line** (owner, 2026-12-11). Before a triage meeting records a
+    decision, the Initial Assessment line reads "No decision recorded" even when the lead PD has
+    recommended (`J27Overview.js:57-66` reads only `wmkf_phaseistatus`). While the status is still
+    open and a recommendation exists, it shows the recommendation, for example "Recommended Triage:
+    Feasibility · waiting for the triage meeting" or "Recommended Save for now · waiting for the
+    triage meeting", from the same J27 facts the strip uses (the `band` input,
+    `j27-obligations.js`); with no recommendation it stays "No decision recorded"; a recorded
+    decision shows as today; a failed read of the recommendation shows "No decision recorded".
 
 Tests: draft, switch tab, return: same text, same undo history, one mount and one GET per
 editor on ordinary tab switches (a deliberate reload or status change may read again); PD Notes in the panel for a non-lead staff member and with the rationale editor off;
@@ -297,7 +315,9 @@ GET counts and a delayed reply across A → B → A; a cancelled departure keeps
 excerpt's states and focus; Discard restores each part including hidden fields; Discard during
 a pending load and during a save; Strict Mode double effects; all four strip keys from Overview,
 Assessment and Integrity, with a slow editor mount and with Integrity unavailable; keyboard
-from each editor to its Save and Discard; focus visible after scrolling inside the panel.
+from each editor to its Save and Discard; focus visible after scrolling inside the panel; the
+Overview line for no recommendation, Save for now, Triage with a reason, Triage with Other, a
+recorded decision, and a failed recommendation read.
 
 ## Owner decisions (2026-12-11)
 

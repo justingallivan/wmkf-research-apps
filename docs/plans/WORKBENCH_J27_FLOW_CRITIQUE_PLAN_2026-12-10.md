@@ -94,7 +94,7 @@ the strip has no target for three Initial Assessment asks, PD Notes must stay re
 distribution guard mounts only in the legacy layout. Owner, 2026-12-11: a save date on every part (a
 new save-date PR with a Postgres ledger) and checks on Production instead of Preview for this stage;
 PRs 1 and 3 are Tier 2 and keep Tier 2's other steps (build plan, "Release"). PR 1 (save contract)
-is merged (PR #744, 2026-12-11) and checked on Production; PR 2 (leave guard) is merged (PR #746, 2026-12-11) and checked on Production.
+is merged (PR #744, 2026-12-11) and checked on Production; PR 2 (leave guard) is merged (PR #746, 2026-12-11) and checked on Production; PR 3 (save dates, migration 125) is merged (PR #748, 2026-12-11) and checked on Production.
 
 Today the Assessment section stacks: the proposal link, Intake findings, the Field primer,
 then the Lead PD recommendation (third card, about 900px down), Scoring and Staff
