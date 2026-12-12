@@ -189,6 +189,20 @@ The triage meeting cards are unchanged (D92).
   and closing the tab, and an unsaved narrative against a tab switch;
 - PD Notes for a non-lead staff member and with the rationale editor off.
 
+**Panel clarity follow-up (owner check of #749 on #1003594 and an Impeccable critique, 28/40,
+2026-12-11; branch `claude/ia-panel-clarity`, not yet merged):** the recommendation card opens
+with the task ("Read the proposal, then recommend…", or "You can change this until a triage
+meeting confirms it"), headed "Your recommendation" for the lead and "Lead PD recommendation"
+otherwise, and its Save reads "Save recommendation"; the page-level "Your decision" heading is
+gone. Beside the card the stage strip hides only when it would repeat it
+(`stripRepeatsRecommendation` in `J27StageStrip.js`; a band, another open step, a blocker, a
+previous lead or a changed-since-placed line keep it). The Scoring card renders nothing before a
+triage meeting (status unset, nothing editable) and during its first load. The proposal's View /
+Download links are the first row of the Intake findings card. On Initial Assessment an empty
+Consultant and Board feedback section is one "Add Board or consultant feedback" action (Peer
+Review → Reports unchanged). Advisors is a card and says ticks save as you click. The triage
+chip keeps the list's shared colours (owner, same day).
+
 ## Stage 4 — filters and rows
 
 Owner, 2026-12-10: the chips and row height may change.
@@ -251,7 +265,8 @@ strip and the header next, on their own branch and PR; leave the card regrouping
   - "Above the line", "Bubble" and "Below" get a one-line explanation where they first
     appear on the list.
   - "Scored / Not Scored is set when a triage meeting confirms it" becomes "The triage
-    meeting sets whether this is scored."
+    meeting sets whether this is scored." (Since the Stage 3 panel clarity follow-up the
+    J27 Assessment panel no longer shows this line before a meeting.)
   - "Some facts load as you open tabs." becomes "More detail appears as you open tabs."
 - **Your recommendation:** after a decision, "Lead PD recommendation: Save for now" reads
   "Your recommendation before the meeting: Save for now" (or the lead's name when it is not

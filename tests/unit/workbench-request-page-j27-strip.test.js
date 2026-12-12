@@ -305,3 +305,25 @@ test('the recommendation sentence waits for a slow radio group; beside the card 
   expect(screen.getByLabelText('Triage')).toBeChecked();
   expect(global.fetch.mock.calls.filter(([path]) => path === url)).toHaveLength(1);
 });
+
+test('beside the card, a strip with more to say stays and its recommendation sentence still refocuses', async () => {
+  const page = () => <WorkbenchRequest staffReviewSummary initialRationaleEnabled />;
+  routeTab = 'initial-assessment';
+  routeSection = 'proposal';
+  const view = render(page());
+  // A previous lead's recommendation is something the card does not show, so the strip stays.
+  const stageInput = { ...input, request: { ...input.request, phaseIStatus: null },
+    recommendationHistory: { status: 'present', lead: null, previousLead: { value: 'save', reason: null, updatedAt: '2026-12-01T00:00:00Z' } } };
+  const data = await resolved(routeId, true, stageInput).json();
+  const viewer = { superuser: false, mapped: true, integrityScreener: true, rationaleFieldReady: true, impersonation: true };
+  await act(async () => pending.get('/api/workbench/resolve-request?requestId=' + routeId)(
+    { ok: true, json: async () => ({ ...data, viewer, viewerIsLead: true }) }));
+  const url = '/api/workbench/initial-assessment-rationale?mode=recommendation&requestId=' + routeId;
+  await act(async () => pending.get(url)({ ok: true, json: async () => ({ canRecommend: true, recommendation: null, reasons: [] }) }));
+  const strip = screen.getByLabelText('Where this request stands');
+  expect(within(strip).getByText(/Previous lead: Save for now/)).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('Triage'));
+  fireEvent.click(within(strip).getByRole('button'));
+  expect(screen.getByLabelText('Triage')).toHaveFocus();
+  view.unmount();
+});
