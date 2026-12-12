@@ -62,7 +62,7 @@ export function PdNotesEditor({ entry, store, readOnly = false, showSaveDate = f
       )}
       {showSaveDate && !dirty && !entry.saving && !entry.conflict && entry.loadedNotes.trim()
         && <p className="text-sm" role="status">{savedLabel(entry.savedAt)}</p>}
-      {!showSaveDate && entry.notice && <p className="text-sm" role="status">{entry.notice}</p>}
+      {(!showSaveDate || !entry.loadedNotes.trim()) && entry.notice && <p className="text-sm" role="status">{entry.notice}</p>}
       {entry.error && <p className="text-sm text-red-700" role="alert">{entry.error}</p>}
     </form>
   );
