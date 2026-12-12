@@ -153,7 +153,11 @@ When the trial settles, one PR removes the losing layout and the switch.
    Required only when the status model's ask is `recommend`, "Lead PD recommendation" for
    viewers who cannot recommend); `AdvisorPicks` `step`; PD Notes and advisors in `<details>`,
    still mounted (the page's focus effect unfolds a step before focusing); `AssessmentForm`
-   (Scoring) stays below the card; `ApplicantAnswers` `plain` in "The proposal" card. Tests:
+   (Scoring) stays below the card; `ApplicantAnswers` `plain` in "The proposal" card. The card
+   drops its PD Notes step while Overview shows (one editor per page); Change has a Cancel; the
+   "Recommend this proposal" lede goes once a recommendation is recorded. With the sentence plain,
+   the Overview button carries its link: an Initial Assessment ask opens Initial Assessment
+   (`buttonTab`) even when the request is in a later phase. Tests:
    `tests/unit/workbench-ia-workspace-v2.test.js` and PR 3 cases in
    `tests/unit/workbench-request-layout-v2.test.js`.
 4. **Landing rule.** List clicks and Next per "Landing" when v2 is active for the viewer.

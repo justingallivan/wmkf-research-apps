@@ -47,6 +47,10 @@ describe('step 1, Recommend', () => {
     expect(screen.queryByText('Required')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Change' }));
     expect(screen.getByRole('radio', { name: 'Save for now' })).toBeChecked();
+    // Nothing changed: Cancel goes back to the receipt.
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument();
   });
 
   test('without step the card is as today: no Save until there is a change', async () => {
@@ -84,6 +88,21 @@ describe('the What to do here card', () => {
     expect(screen.getByTestId('notes-editor')).toBeInTheDocument();
     expect(steps[2]).toHaveTextContent('Suggest advisors');
     expect(screen.getByTestId('advisors')).toHaveAttribute('data-step', 'true');
+  });
+
+  test('the lede goes once a recommendation is recorded', async () => {
+    requestJson.mockResolvedValueOnce(record({ recommendation: SAVED }));
+    render(<InitialAssessmentJobs requestId="request" required recommendationKey="k" notesStore={store({ status: 'ready', draft: '', loadedNotes: '' })} />);
+    await screen.findByRole('button', { name: 'Change' });
+    expect(screen.queryByText('Recommend this proposal. The rest is optional.')).toBeNull();
+  });
+
+  test('without notes (Overview showing) the card has two steps and no PD Notes editor', async () => {
+    requestJson.mockResolvedValueOnce(record());
+    render(<InitialAssessmentJobs requestId="request" withNotes={false} recommendationKey="k" notesStore={store({ status: 'ready', draft: '', loadedNotes: '' })} />);
+    await screen.findByRole('radio', { name: 'Save for now' });
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.queryByTestId('notes-editor')).toBeNull();
   });
 
   test('unsaved PD Notes say so on the folded line; not asked to recommend, no Required line', async () => {

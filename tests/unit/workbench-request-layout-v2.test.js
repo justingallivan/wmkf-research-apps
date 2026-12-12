@@ -119,7 +119,7 @@ describe('j27StatusModel', () => {
 });
 
 describe('J27StatusLine (PR 3: the sentence only reports)', () => {
-  const ask = (askKey, section) => ({ workspace: 'initial-assessment', openSection: section, focusKey: askKey, chips: [],
+  const ask = (askKey, section) => ({ workspace: 'peer-review', buttonTab: 'initial-assessment', openSection: section, focusKey: askKey, chips: [],
     sentence: { text: 'Recommend before the next triage meeting', tone: 'mine', askKey } });
   test('the sentence is plain text; the Overview button opens the asked step and focuses it', () => {
     const onOpenStep = jest.fn();
@@ -188,6 +188,17 @@ describe('the request page', () => {
     view.unmount(); pending.clear();
     view = await open({}, input, facts);
     expect(screen.getByRole('heading', { name: 'Intake findings' })).toBeInTheDocument();
+  });
+
+  test('on: after visiting Initial Assessment, Overview still has one PD Notes editor', async () => {
+    routeTab = 'initial-assessment'; routeSection = 'proposal';
+    const view = await open({ requestLayout: 'on', initialRationaleEnabled: true }, input, facts);
+    expect(screen.getByRole('region', { name: 'What to do here' })).toBeInTheDocument();
+    expect(document.querySelectorAll('#pd-notes-heading')).toHaveLength(1);
+    routeTab = 'overview'; routeSection = undefined;
+    view.rerender(<WorkbenchRequest staffReviewSummary requestLayout="on" initialRationaleEnabled />);
+    expect(screen.getByTestId('overview')).toHaveAttribute('data-layout', 'v2');
+    expect(document.querySelectorAll('#pd-notes-heading')).toHaveLength(1);
   });
 
   test('on: Initial Assessment reads the whole proposal on the left and has the What to do here card; off it has neither', async () => {

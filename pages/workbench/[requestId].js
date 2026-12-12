@@ -645,6 +645,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
             {keepAssessment && <InitialAssessmentJobs key={`jobs:${routeKey}`} requestId={routeKey} notesStore={notesStore}
               recommendationKey={`recommendation:${routeKey}:${recommendationKey(visibleContext)}`}
               required={j27StatusModelForPage?.sentence?.askKey === 'recommend'} readOnly={previewReadOnly}
+              withNotes={phase !== 'overview'}
               reportDraft={reportDraft} onSaved={refreshPhaseIStatus} />}
             {keepAssessment && <AssessmentForm reportDraft={reportDraft} key={routeKey} requestId={routeKey}
               previewReadOnly={previewReadOnly} canManage={canManage && !previewReadOnly} claudeRationale={visibleContext?.intake?.rationale}

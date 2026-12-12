@@ -16,7 +16,7 @@ const EMPTY = { recommendation: '', reason: null, notes: '' };
 // `step` (layout v2): step 1 of the "What to do here" card, no card of its own; `required`
 // when the viewer is asked to recommend. Once saved it shows a short receipt with Change,
 // and before a choice its Save stays in view, disabled.
-export default function TriageRecommendation({ requestId, onSaved, reportDraft, previewReadOnly = false, step = false, required = false, number = 1 }) {
+export default function TriageRecommendation({ requestId, onSaved, reportDraft, previewReadOnly = false, step = false, required = false, number = 1, onRecorded = null }) {
   const [record, setRecord] = useState(null);
   const [draft, setDraft] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
@@ -60,6 +60,8 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
     return () => reportDraft?.('recommendation', false);
   }, [reportDraft, lostWork]);
   const canSubmit = !previewReadOnly && record?.canRecommend && valid && changed;
+  const hasRecorded = Boolean(savedRec);
+  useEffect(() => { onRecorded?.(hasRecorded); }, [onRecorded, hasRecorded]);
 
   if (!record) {
     return <div className="mb-5">{busy ? <p role="status" className="text-sm">Loading recommendation…</p>
@@ -127,6 +129,8 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
     </div>}
     {receipt ? <div className="pl-8">
       <p className="text-sm text-gray-900"><span className="font-semibold">{summary}</span> · {savedLabel(savedRec.updatedAt)}</p>
+      {savedRec.recommendation === 'triage' && savedRec.reason === OTHER_TRIAGE_REASON && savedRec.notes
+        && <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">{savedRec.notes}</p>}
       <p className="mt-1 text-sm text-gray-600">You can change this until a triage meeting confirms it.{' '}
         <button type="button" className="font-medium text-blue-800 underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-600"
           onClick={() => setEditing(true)}>Change</button></p>
@@ -150,6 +154,8 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
         saveLabel="Save recommendation" showSave={step} onDiscard={() => { setDraft({ ...EMPTY, ...savedRec }); setError(''); setEditing(false); }}>
         {savedRec ? savedLabel(savedRec.updatedAt) : summary}
       </DecisionSaveLine>
+      {step && editing && !lostWork && <button type="button" className="text-sm font-medium text-blue-800 underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-600"
+        onClick={() => setEditing(false)}>Cancel</button>}
     </form>}
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
   </section>;

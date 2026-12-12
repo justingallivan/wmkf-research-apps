@@ -7,11 +7,12 @@
  * Where each J27StageStrip element goes in v2 (PR 1):
  *   phase heading (h2)           the active tab names the phase; the Overview button names it too
  *   ask chip, meeting band       status line, chips
- *   ask headline sentence        status line, sentence (still opens its step where it did)
+ *   ask headline sentence        status line, sentence; plain text since PR 3 (owner 2026-12-12)
  *   later-phase "Next: …" line   status line, sentence
  *   outcome chip                 status line, chip
- *   "Open <phase>" step button   status line, one "Open <current phase> →" button on Overview only;
- *                                it opens the step's section when the step is in that phase
+ *   "Open <phase>" step button   status line, one "Open <phase> →" button on Overview only: the
+ *                                current phase, or Initial Assessment for an Initial Assessment ask;
+ *                                it opens (and focuses) the step's section, as the sentence link did
  *   amber owed edge              dropped: the sentence's tone says it is the viewer's
  *   basis note, ask lines,       J27StatusDetails below the tabs, until PRs 2–3 give them homes
  *   "Also open", earlier-phase
@@ -40,9 +41,13 @@ export function j27StatusModel({ stage, viewer = null, viewerIsLead = false, lea
   if (askView) {
     const askKey = askView.headline?.key;
     return {
-      // The sentence only reports (owner 2026-12-12), so the Overview button opens the asked step.
-      askView, workspace, openSection: openSection(ASK_SECTION[askKey] ? { tab: 'initial-assessment', section: ASK_SECTION[askKey] } : askKey ? stepTarget(askKey) : null),
-      focusKey: ASK_SECTION[askKey] ? askKey : null, blockers, note, basis: stage.basis,
+      // The sentence only reports (owner 2026-12-12), so the Overview button opens the asked
+      // step. An Initial Assessment ask (recommend, rationale, drop reason, integrity) is done on
+      // that tab even after the request has moved on, so the button goes there.
+      askView, workspace, blockers,
+      ...(ASK_SECTION[askKey]
+        ? { buttonTab: 'initial-assessment', openSection: ASK_SECTION[askKey], focusKey: askKey }
+        : { buttonTab: workspace, openSection: openSection(askKey ? stepTarget(askKey) : null), focusKey: null }), note, basis: stage.basis,
       chips: [{ label: askView.chip.label, tone: askView.chip.tone },
         ...(askView.band ? [{ label: askView.band, tone: askView.bandTone }] : [])],
       sentence: askView.headline?.sentence ? { text: askView.headline.sentence, tone: askView.headline.tone, askKey: askView.headline.key } : null,
@@ -57,7 +62,7 @@ export function j27StatusModel({ stage, viewer = null, viewerIsLead = false, lea
   const earlier = earlierTaskKeys({ j27: stage });
   const outcome = stage.outcome && stage.outcome !== 'none' ? J27_OUTCOME_LABEL[stage.outcome] : null;
   return {
-    askView: null, workspace, openSection: openSection(line.kind === 'next' ? stepTarget(line.key) : null), blockers, note, basis: stage.basis,
+    askView: null, workspace, buttonTab: workspace, openSection: openSection(line.kind === 'next' ? stepTarget(line.key) : null), blockers, note, basis: stage.basis,
     chips: [{ label: J27_PHASE_LABEL[stage.phase] || stage.phase, tone: 'neutral' }, ...(outcome ? [{ label: outcome, tone: 'neutral' }] : [])],
     sentence: line.kind === 'next' ? { text: `Next: ${line.text}${line.note ? ` · ${line.note}` : ''}`, tone: 'neutral' }
       : line.kind === 'none' ? null : { text: line.text, tone: 'muted' },
@@ -90,11 +95,11 @@ export function J27StatusLine({ model, currentTab = null, onOpenStep = null, can
           </p>
         )}
       </div>
-      {model?.workspace && (
+      {model?.buttonTab && (
         <Button type="button" size="sm" className={openHere ? 'shrink-0' : 'shrink-0 invisible'}
           aria-hidden={openHere ? undefined : 'true'} tabIndex={openHere ? undefined : -1}
-          onClick={openHere ? () => onOpenStep(model.workspace, section || undefined, section ? model.focusKey || undefined : undefined) : undefined}>
-          Open {J27_PHASE_LABEL[model.workspace]} →
+          onClick={openHere ? () => onOpenStep(model.buttonTab, section || undefined, section ? model.focusKey || undefined : undefined) : undefined}>
+          Open {J27_PHASE_LABEL[model.buttonTab]} →
         </Button>
       )}
     </div>

@@ -7,6 +7,7 @@
  *   3. Suggest advisors, Optional: one line until opened; `AdvisorPicks` stays mounted, ticks save as you click.
  * Save contracts are those of the wrapped components; this card only arranges them.
  */
+import { useState } from 'react';
 import { staffVisibleText } from '../../utils/staff-html';
 import { isDirty } from '../../utils/usePdNotesStore';
 import AdvisorPicks from './AdvisorPicks';
@@ -23,18 +24,20 @@ function notesPreview(entry) {
 }
 
 export default function InitialAssessmentJobs({ requestId, notesStore, required = false, readOnly = false,
-  showRecommendation = true, recommendationKey, reportDraft, onSaved }) {
+  showRecommendation = true, withNotes = true, recommendationKey, reportDraft, onSaved }) {
   const notes = notesStore.entries[requestId];
-  const showNotes = notes?.status !== 'unavailable';
+  // withNotes false while the page shows Overview, which has its own PD Notes editor: one per page.
+  const showNotes = withNotes && notes?.status !== 'unavailable';
+  const [recorded, setRecorded] = useState(false);
   let n = 0;
   return (
     <section aria-labelledby="ia-jobs-heading" className="rounded-xl border border-gray-200 bg-white p-5">
       <h2 id="ia-jobs-heading" className="text-base font-semibold text-gray-900">What to do here</h2>
-      {required && <p className="mt-1 text-sm text-gray-600">Recommend this proposal. The rest is optional.</p>}
+      {required && !recorded && <p className="mt-1 text-sm text-gray-600">Recommend this proposal. The rest is optional.</p>}
       <ol className="mt-4 divide-y divide-gray-200 [&>li]:py-4 [&>li:first-child]:pt-0 [&>li:last-child]:pb-0">
         {showRecommendation && (
           <li><TriageRecommendation key={recommendationKey} step required={required} number={++n}
-            requestId={requestId} previewReadOnly={readOnly} reportDraft={reportDraft} onSaved={onSaved} /></li>
+            requestId={requestId} previewReadOnly={readOnly} reportDraft={reportDraft} onSaved={onSaved} onRecorded={setRecorded} /></li>
         )}
         {showNotes && (
           <li>
@@ -44,7 +47,7 @@ export default function InitialAssessmentJobs({ requestId, notesStore, required 
                 <span className="min-w-0 truncate text-sm text-gray-600 group-open:hidden">{notesPreview(notes)}</span>
                 {isDirty(notes) && <span className="shrink-0 text-xs text-amber-900">Unsaved changes</span>}
               </summary>
-              <div aria-labelledby="pd-notes-heading" className="mt-2 pl-8">
+              <div role="group" aria-labelledby="pd-notes-heading" className="mt-2 pl-8">
                 <p className="mb-2 text-sm text-gray-600">Staff only. Never shown to the Chairs or Board.</p>
                 <PdNotesEditor showSaveDate entry={notes} store={notesStore} readOnly={readOnly} labelId="pd-notes-heading" />
               </div>
