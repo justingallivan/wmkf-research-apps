@@ -5,6 +5,13 @@
  * (folded; the staff version's links sit in the snapshot), reviewer counts (folded), and last the
  * next-step card, which stays mounted because its reads feed the stage strip.
  * The legacy layout keeps its original order.
+ *
+ * Layout v2 (`layoutV2`, WORKBENCH_REQUEST_LAYOUT; plan
+ * docs/plans/WORKBENCH_REQUEST_LAYOUT_V2_PLAN_2026-12-11.md, PR 2): the same in every stage.
+ * Left: abstract, applicant's answers (open), Claude's intake findings, the Summary for the
+ * Program Chairs, where this request has been. Right: the proposal's facts with its links,
+ * keywords, PD Notes (`railNotes`, from the page), documents (folded). Reviewer counts and the
+ * recorded Dynamics status are not shown; the status line says where the request stands.
  */
 
 import { useEffect } from 'react';
@@ -13,7 +20,7 @@ import { StatusBadge } from './StatusTab';
 import J27Overview from './J27Overview';
 import RequestNarrativesCard from './RequestNarrativesCard';
 import { OverviewDocuments, ProposalLinks, useProposalDocuments } from './ProposalTab';
-import { ApplicantAnswers, KeywordsCard } from './IntakeFields';
+import { ApplicantAnswers, IntakeFindings, KeywordsCard } from './IntakeFields';
 import useReviewerProgress from './useReviewerProgress';
 
 const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
@@ -91,7 +98,7 @@ function ReviewerProgress({ state, showHint }) {
   );
 }
 
-export default function OverviewTab({ context, requestId, onSelectTab, j27Handoffs, initialRationaleEnabled, chairsRecommendationEnabled, meetingRosterEnabled, onJ27Facts = null, reviewerProgress: pageProgress = null, nextStepInStrip = false }) {
+export default function OverviewTab({ context, requestId, onSelectTab, j27Handoffs, initialRationaleEnabled, chairsRecommendationEnabled, meetingRosterEnabled, onJ27Facts = null, reviewerProgress: pageProgress = null, nextStepInStrip = false, layoutV2 = false, railNotes = null }) {
   // A 2027-or-later request page loads the rollup itself and reports it to the
   // strip (C7 amendment, 2026-11-12); this tab then reads that state and fetches nothing.
   const ownProgress = useReviewerProgress(pageProgress ? null : requestId);
@@ -183,6 +190,52 @@ export default function OverviewTab({ context, requestId, onSelectTab, j27Handof
   );
   if (!j27Handoffs) return <div className="space-y-4"><RequestNarrativesCard requestId={requestId} />{details}</div>;
 
+  const history = (
+    <J27Overview key={requestId} context={context} requestId={requestId}
+      reviewerProgress={reviewerProgress} onJ27Facts={onJ27Facts} nextStepInStrip={nextStepInStrip}
+      onOpenReports={onSelectTab ? () => onSelectTab('reviews') : null}
+      title={layoutV2 ? 'Where this request has been' : null}
+      initialRationaleEnabled={initialRationaleEnabled} chairsRecommendationEnabled={chairsRecommendationEnabled} meetingRosterEnabled={meetingRosterEnabled} />
+  );
+
+  if (layoutV2) {
+    return (
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 space-y-4">
+          {context && (
+            <Section title="Abstract">
+              <p className="text-sm text-gray-700 whitespace-pre-wrap">
+                {info.abstract || <span className="text-gray-500">No abstract on the request.</span>}
+              </p>
+            </Section>
+          )}
+          {context && <ApplicantAnswers intake={context.intake} asCard />}
+          {context && <IntakeFindings intake={context.intake} />}
+          <RequestNarrativesCard requestId={requestId} readFirst />
+          {history}
+        </div>
+        <aside aria-label="About this proposal" className="min-w-0 space-y-4">
+          {context && (
+            <Section title="Proposal">
+              <dl className="space-y-3">
+                {context.intake?.shortTitle && <Field label="Short title">{context.intake.shortTitle}</Field>}
+                <Field label="Principal Investigator">{info.pi}</Field>
+                <Field label="Co-Investigators">{coPIs.length ? coPIs.join(', ') : '—'}</Field>
+                <Field label="Institution">{context.institution}</Field>
+                <Field label="Requested · Total budget">{`${money(info.requestedAmount)} · ${money(info.totalProjectBudget)}`}</Field>
+                <Field label="Board Meeting">{formatMeetingDate(context.meetingDate)}</Field>
+              </dl>
+              <ProposalLinks requestId={requestId} docs={documents.docs} error={documents.error} />
+            </Section>
+          )}
+          {context && <KeywordsCard intake={context.intake} />}
+          {railNotes}
+          <OverviewDocuments requestId={requestId} docs={documents.docs} error={documents.error} />
+        </aside>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       {context && (
@@ -209,10 +262,7 @@ export default function OverviewTab({ context, requestId, onSelectTab, j27Handof
         <summary className="cursor-pointer text-sm font-semibold">Reviewer counts</summary>
         <div className="mt-4"><ReviewerProgress state={reviewerProgress} showHint={false} /></div>
       </details>
-      <J27Overview key={requestId} context={context} requestId={requestId}
-        reviewerProgress={reviewerProgress} onJ27Facts={onJ27Facts} nextStepInStrip={nextStepInStrip}
-        onOpenReports={onSelectTab ? () => onSelectTab('reviews') : null}
-        initialRationaleEnabled={initialRationaleEnabled} chairsRecommendationEnabled={chairsRecommendationEnabled} meetingRosterEnabled={meetingRosterEnabled} />
+      {history}
     </div>
   );
 }

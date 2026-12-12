@@ -70,9 +70,34 @@ const ANSWERS = [
   ['animalModels', 'Animal models'],
 ];
 
-/** Folded applicant summary answers (Overview, under the abstract). */
-export function ApplicantAnswers({ intake }) {
+/**
+ * Applicant summary answers (Overview). Folded under the abstract in today's layout;
+ * `asCard` (layout v2) gives them their own card, open by default and still foldable.
+ */
+export function ApplicantAnswers({ intake, asCard = false }) {
   if (!intake) return null;
+  if (asCard) {
+    return (
+      <Card hover={false}>
+        <details open className="group">
+          <summary className="flex cursor-pointer list-none items-center [&::-webkit-details-marker]:hidden justify-between text-base font-semibold text-gray-900 focus-visible:ring-2 focus-visible:ring-blue-600">
+            <h2>Applicant’s answers</h2>
+            <span className="text-sm font-medium text-gray-600 group-open:hidden">Show</span>
+            <span className="hidden text-sm font-medium text-gray-600 group-open:inline">Hide</span>
+          </summary>
+          {intake.status === 'unavailable' ? (
+            <p className="mt-3 text-sm text-amber-600">{UNAVAILABLE}</p>
+          ) : (
+            <div className="mt-3 space-y-4">
+              {ANSWERS.map(([key, label]) => (
+                <Item key={key} label={label}><Text value={intake[key]} /></Item>
+              ))}
+            </div>
+          )}
+        </details>
+      </Card>
+    );
+  }
   return (
     <details className="mt-4">
       <summary className="cursor-pointer text-sm font-medium text-gray-700">Applicant’s summary answers</summary>
@@ -139,7 +164,7 @@ export function KeywordsCard({ intake }) {
   );
 }
 
-/** Claude's intake findings (Initial Assessment). */
+/** Claude's intake findings (Initial Assessment; in layout v2, Overview). */
 export function IntakeFindings({ intake, lead = null }) {
   if (!intake) return null;
   const Heading = lead ? 'h3' : 'h2';
