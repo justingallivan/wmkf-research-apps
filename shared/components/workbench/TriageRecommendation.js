@@ -1,3 +1,4 @@
+import { savedLabel } from '../../utils/j27AskView';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../Layout';
 import { requestJson } from '../../utils/api-request';
@@ -16,7 +17,6 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft }
   const [draft, setDraft] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [saved, setSaved] = useState(false);
   const generation = useRef(0);
 
   async function load() {
@@ -40,7 +40,7 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft }
   }, []);
 
   const savedRec = record?.recommendation;
-  const change = (key, value) => { setDraft(previous => ({ ...previous, [key]: value })); setSaved(false); };
+  const change = (key, value) => { setDraft(previous => ({ ...previous, [key]: value })); };
   const valid = draft.recommendation === 'save' || (draft.recommendation === 'triage'
     && record.reasons.some(option => option.value === draft.reason)
     && (draft.reason !== OTHER_TRIAGE_REASON || (draft.notes.trim() && draft.notes.length <= record.notesMaxLength)));
@@ -64,7 +64,7 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft }
     event.preventDefault();
     if (busy || !canSubmit) return;
     const current = generation.current;
-    setBusy(true); setError(''); setSaved(false);
+    setBusy(true); setError('');
     try {
       const body = { requestId, mode: 'recommendation', recommendation: draft.recommendation };
       if (draft.recommendation === 'triage') {
@@ -84,7 +84,6 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft }
       // This save replaces the whole recommendation. A different choice
       // deliberately abandons hidden Other text only after confirmation.
       if (lostWork) setDraft({ ...EMPTY, ...result.recommendation });
-      setSaved(true);
       try { await onSaved?.(); } catch { /* The page owns the refresh notice. */ }
     } catch (failure) {
       if (current === generation.current) {
@@ -121,9 +120,10 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft }
         onReasonChange={value => change('reason', value)} onOtherRationaleChange={value => change('notes', value)} />}
       <div className="flex items-center gap-3">
         <Button type="submit" size="sm" loading={busy} disabled={!canSubmit}>Save recommendation</Button>
-        <p className="text-xs text-gray-500">{saved ? 'Saved. ' : ''}You can change this until a triage meeting confirms it.</p>
+        <p className="text-xs text-gray-500">You can change this until a triage meeting confirms it.</p>
       </div>
     </form>}
+    {savedRec && !lostWork && !busy && <p role="status" className="text-sm">{savedLabel(savedRec.updatedAt)}</p>}
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
   </section>;
 }

@@ -194,7 +194,7 @@ test('combined assessment GET reports the recorded status and which editors appl
   const res = response();
   await handler({ method: 'GET', query: { requestId, mode: 'assessment' } }, res);
   expect(res.status).toHaveBeenCalledWith(200);
-  expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ status: 'chairs-no', rationaleEditable: true, reasonEditable: true, closedAt: null }));
+  expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ status: 'chairs-no', rationaleEditable: true, reasonEditable: true, closedAt: null, savedAt: null }));
   expect(res.json.mock.calls[0][0]).not.toHaveProperty('canDecide');
 });
 test('combined assessment validates version before entering its service', async () => {

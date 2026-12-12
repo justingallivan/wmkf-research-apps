@@ -1,3 +1,4 @@
+import { savedLabel } from '../../utils/j27AskView';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../Layout';
 import { requestJson } from '../../utils/api-request';
@@ -211,7 +212,10 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
     </form>}
     {record && <AdvisorPicks key={requestId} requestId={requestId} />}
     {!record && busy && <p role="status">Loading assessment…</p>}
-    {saved && <p role="status" className="mt-2 text-sm">{record.version ? 'Assessment saved.' : 'Saved. Reload to keep editing.'}</p>}
+    {saved && !record.version && <p role="status" className="mt-2 text-sm">Saved. Reload to keep editing.</p>}
+    {record?.version && !busy && (saved || !lostWork)
+      && ((record.rationaleEditable && record.rationale.trim()) || (record.reasonEditable && (record.reason != null || record.notes.trim())))
+      && <p role="status" className="mt-2 text-sm">{savedLabel(record.savedAt)}</p>}
     {hiddenText && !record.version && <div className="mt-3 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
       <label className="block font-medium text-amber-900">Your unsaved text
         <textarea readOnly value={hiddenText} rows={4} className="mt-1 block w-full rounded-md border border-gray-300 bg-white p-2 font-normal text-gray-900" />

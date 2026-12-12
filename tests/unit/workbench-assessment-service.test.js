@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { createHash } from 'crypto';
 import { getAssessment, saveAssessment, assessmentStatus } from '../../lib/services/workbench/assessment-service';
 import { getById, updateById } from '../../lib/dataverse/adapters/grant-request';
 import { getReasonMetadata } from '../../lib/services/workbench/not-scored-reason-service';
@@ -57,10 +58,12 @@ describe('getAssessment', () => {
     sql.mockRejectedValue(new Error('down'));
     jest.spyOn(console, 'error').mockImplementation(() => {});
     expect(await getAssessment('request')).toMatchObject({ status: 'scored', closedAt: null });
-    sql.mockReset();
+    sql.mockClear();
+    sql.mockResolvedValue({ rows: [] });
     getById.mockResolvedValue({ ...row, wmkf_phaseistatus: UNSET });
     expect(await getAssessment('request')).toMatchObject({ closedAt: null });
-    expect(sql).not.toHaveBeenCalled();
+    expect(sql).toHaveBeenCalledTimes(1);
+    expect(sql.mock.calls[0][0].join('?')).toContain('workbench_field_saves');
   });
 });
 
@@ -151,4 +154,34 @@ describe('saveAssessment by status', () => {
   it('does not write an identical assessment again', async () => {
     await expect(saveAssessment({ ...input(), reason: row.wmkf_declinereason })).resolves.toEqual({ success: true, changed: false }); expect(updateById).not.toHaveBeenCalled();
   });
+});
+
+it('dates a partial PATCH using the complete normalized tuple, including hidden notes', async () => {
+  const savedAt = '2026-12-10T01:30:00.000Z';
+  const original = { ...row, wmkf_initialassessmentrationale: ' Saved rationale ', wmkf_denialnotes: ' Existing notes ' };
+  getById.mockResolvedValue(original);
+  expect((await getAssessment('request')).savedAt).toBeNull();
+  sql.mockClear();
+  expect(await saveAssessment(input())).toEqual({ success: true, changed: true });
+  expect(updateById.mock.calls[0][1]).toEqual({ wmkf_declinereason: input().reason });
+  const hash = createHash('sha256').update(JSON.stringify(['Saved rationale', input().reason, original.wmkf_denialnotes])).digest('hex');
+  expect(sql.mock.calls[0].slice(1)).toEqual(['wmkf.crm.dynamics.com', 'request', 'assessment', 'lead', hash]);
+  expect(sql.mock.calls[0][0].join('?')).toMatch(/WHERE workbench_field_saves.saved_at <= EXCLUDED.saved_at/);
+  sql.mockResolvedValue({ rows: [{ saved_at: savedAt, value_hash: hash }] });
+  expect((await getAssessment('request')).savedAt).toBeNull();
+  getById.mockResolvedValue({ ...original, wmkf_declinereason: input().reason });
+  expect((await getAssessment('request')).savedAt).toBe(savedAt);
+  sql.mockClear();
+  expect(await saveAssessment(input())).toEqual({ success: true, changed: false });
+  expect(sql).not.toHaveBeenCalled();
+});
+
+it('keeps a successful assessment PATCH when ledger host resolution fails', async () => {
+  const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+  delete process.env.DYNAMICS_URL;
+  expect(await saveAssessment(input())).toEqual({ success: true, changed: true });
+  expect((await getAssessment('request')).savedAt).toBeNull();
+  expect(sql).not.toHaveBeenCalled();
+  expect(log).toHaveBeenCalledTimes(2);
+  log.mockRestore();
 });

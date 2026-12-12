@@ -24,6 +24,7 @@ const blank = (requestId) => ({
   // idle | loading | ready | unavailable | error
   status: 'idle',
   loadedNotes: '',
+  savedAt: null,
   baseHash: null,
   draft: '',
   saving: false,
@@ -77,7 +78,7 @@ export function usePdNotesStore({ fetchImpl } = {}) {
       if (get(requestId).seq !== seq) return;
       if (typeof data?.notes !== 'string' || !HASH.test(data?.notesHash ?? '')) throw new Error('PD Notes could not be loaded.');
       update(requestId, (e) => ({
-        status: 'ready', loadedNotes: data.notes, baseHash: data.notesHash, draft: data.notes,
+        status: 'ready', loadedNotes: data.notes, savedAt: data.savedAt ?? null, baseHash: data.notesHash, draft: data.notes,
         conflict: false, error: '', notice: '', resetKey: e.resetKey + 1,
       }));
     } catch (failure) {
@@ -116,7 +117,7 @@ export function usePdNotesStore({ fetchImpl } = {}) {
         setVersion((v) => v + 1);
         return;
       }
-      updateLive(requestId, gen, () => ({ loadedNotes: saved.notes, baseHash: saved.notesHash, notice: 'PD Notes saved.' }));
+      updateLive(requestId, gen, () => ({ loadedNotes: saved.notes, savedAt: saved.savedAt ?? null, baseHash: saved.notesHash, notice: 'PD Notes saved.' }));
     } catch (failure) {
       const code = failure?.payload?.code;
       updateLive(requestId, gen, () => ({
