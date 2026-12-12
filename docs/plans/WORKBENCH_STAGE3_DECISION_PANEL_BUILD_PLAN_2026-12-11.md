@@ -3,7 +3,7 @@ title: Workbench critique Stage 3 — Initial Assessment decision panel, build p
 domain: workbench
 kind: plan
 status: draft
-summary: "PR 1 merged (PR #744, 2026-12-11). Build plan for Stage 3 of the J27 Workbench flow critique (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes guard, no PD Notes save order, a save date on every part). Revision 4 after two Codex reviews (gpt-6.3-astra, medium; every finding checked against source and folded in). Four PRs: (1) save contract, Tier 2: a same-request refresh never unmounts editors, coded 409s, one guarded retry on a version conflict, distinct post-write outcomes, one hidden-text policy; (2) one request-page leave guard, Tier 1, in both layouts, asking only about drafts a navigation would destroy; (3) save dates, Tier 2: a Postgres ledger (migration 124) whose date shows only while the field still holds the Workbench-saved content; (4) layout, save lines, request-scoped PD Notes and an actionable strip sentence for every Initial Assessment ask, Tier 1. Owner: dates on every part; checks on Production."
+summary: "PRs 1-2 merged (PR #744, #746, 2026-12-11). Build plan for Stage 3 of the J27 Workbench flow critique (decision beside the evidence, per-part Saves shown on change, one page-level unsaved-changes guard, no PD Notes save order, a save date on every part). Revision 4 after two Codex reviews (gpt-6.3-astra, medium; every finding checked against source and folded in). Four PRs: (1) save contract, Tier 2: a same-request refresh never unmounts editors, coded 409s, one guarded retry on a version conflict, distinct post-write outcomes, one hidden-text policy; (2) one request-page leave guard, Tier 1, in both layouts, asking only about drafts a navigation would destroy; (3) save dates, Tier 2: a Postgres ledger (migration 125) whose date shows only while the field still holds the Workbench-saved content; (4) layout, save lines, request-scoped PD Notes and an actionable strip sentence for every Initial Assessment ask, Tier 1. Owner: dates on every part; checks on Production."
 canonical: false
 cataloged: 2026-12-11
 last_verified: 2026-12-11
@@ -19,7 +19,8 @@ related:
 Parent: `docs/plans/WORKBENCH_J27_FLOW_CRITIQUE_PLAN_2026-12-10.md`, section "Stage 3" (design and
 owner answers). This plan says how to build it, checked against source on 2026-12-11 after PRs
 #741 and #742. Status: revision 4 after the second Codex review (section "Review record"). PR 1 is
-merged (PR #744, merge `aa5ed2f25`, 2026-12-11) and checked on Production; PRs 2-4 are not built.
+merged (PR #744, merge `aa5ed2f25`, 2026-12-11) and checked on Production; PR 2 is merged (PR #746,
+merge `7cffa2e6d`, 2026-12-11) and checked on Production; PRs 3-4 are not built.
 
 ## What a PD will see
 
@@ -126,6 +127,14 @@ non-Other reason, choose Other and type, switch back, another action refreshes s
 
 ## PR 2 — one leave guard for the request page
 
+Merged: PR #746 (merge `7cffa2e6d`, 2026-12-11). Built by Codex (`gpt-6.3-astra`, medium), reviewed
+by Claude. Checked on Production the same day on #1003594 (prompt answered Stay through a page
+stub; the guard code ran unchanged): a same-request tab switch and Back within the request do not
+ask; Back to the list, Next and leaving Overview with an unsaved narrative ask once, and Stay keeps
+the address, page and text; reload raises the browser's leave prompt. Deviation accepted: Overview
+and Deliberations render exclusively, so narratives and distribution are never open together; the
+combined priority is tested in a harness and at the registry level.
+
 7. **Registry.** New `shared/components/workbench/useRequestLeaveGuard.js`: a module-level
    registry (the Admin guard is the pattern only; it stays unchanged). An editor reports
    `{ lostWork, message, priority, survives }`, where `survives(destination)` says whether it
@@ -190,8 +199,8 @@ again. The assessment part (rationale, reason and Other notes) has one date: a r
 dates the part. PD Notes saved from a triage meeting card date PD Notes too (shared endpoint);
 the meeting card's screen is unchanged.
 
-13. **Ledger.** `lib/db/migrations/124_workbench_field_saves.sql` (124 is next today; check at
-    build), additive `CREATE TABLE IF NOT EXISTS`, following migration 121: `target_host TEXT`,
+13. **Ledger.** `lib/db/migrations/125_workbench_field_saves.sql` (124 went to the board directory,
+    PR #747; check again at build), additive `CREATE TABLE IF NOT EXISTS`, following migration 121: `target_host TEXT`,
     `request_id UUID`, `part TEXT CHECK (part IN ('assessment','pd-notes'))`, `saved_at
     TIMESTAMPTZ`, `saved_by UUID` (the acting systemuser), `value_hash TEXT CHECK (~
     '^[0-9a-f]{64}$')`, primary key `(target_host, request_id, part)`, a table comment. No staff
@@ -310,7 +319,7 @@ from each editor to its Save and Discard; focus visible after scrolling inside t
 | 4 layout | 1 | Client layout; no new contract |
 
 Each PR, in order: its own branch; characterization tests of today's behavior before changing
-it (Tier 2); the tests above and CI green; for PR 3, migration 124 applied to the Production
+it (Tier 2); the tests above and CI green; for PR 3, migration 125 applied to the Production
 database and verified; the last-known-good Production deployment and the rollback step (Vercel
 promote of that deployment; PR 3's table is additive and can stay) recorded in the PR; the
 owner's explicit go; merge; the owner's check on Production. The owner's Production choice
