@@ -38,6 +38,8 @@ import { requestLayoutMode } from '../../lib/utils/workbench-request-layout';
 import { REQUEST_LAYOUT_KEY, resolveRequestLayout } from '../../shared/components/workbench/request-layout';
 import { PHASE_I_CHAIRS } from '../../lib/services/workbench/j27-read-model';
 import { CHAIRS_RECOMMENDATION_STATUS } from '../../shared/config/j27Scoring';
+import { deriveJ27PageStage } from '../../shared/utils/j27PageStage';
+import { j27StatusModel } from '../../shared/components/workbench/J27StatusLine';
 
 const RESEARCH = '94cab30b-958f-ee11-8179-000d3a341e8f';
 const NL = { status: 'not-loaded' };
@@ -73,12 +75,12 @@ async function open(props, stageInput) {
   return view;
 }
 
-/** Everything above the tab row, as markup, without the Overview-only button. */
+/** Everything above the tab row, as markup, minus the attributes that hide the button off Overview. */
 function frameAboveTabs(container) {
   const tabRow = container.querySelector('nav[aria-label="Request sections"]').parentElement;
   const parts = [];
   for (let node = tabRow.previousElementSibling; node; node = node.previousElementSibling) parts.unshift(node.outerHTML);
-  return parts.join('').replace(/<button[^>]*>Open [^<]*→<\/button>/, '');
+  return parts.join('').replace(/ (aria-hidden|tabindex)="[^"]*"/g, '').replace(/ invisible/g, '');
 }
 
 describe('requestLayoutMode', () => {
@@ -99,6 +101,18 @@ describe('resolveRequestLayout', () => {
     expect(resolveRequestLayout('testers', 'v2', { isSuperuser: true })).toEqual({ v2: true, pending: false, canToggle: true });
     expect(resolveRequestLayout('testers', 'v1', { isSuperuser: true })).toEqual({ v2: false, pending: false, canToggle: true });
     expect(resolveRequestLayout('testers', 'v2', { isSuperuser: false })).toEqual({ v2: false, pending: false, canToggle: false });
+  });
+});
+
+describe('j27StatusModel', () => {
+  test('the Overview button opens the section where the next step is done, as the v1 step button did', () => {
+    const stage = deriveJ27PageStage(input, { progress: { status: 'ready', data: { counts: { candidates: 2, received: 0 } } } });
+    const model = j27StatusModel({ stage });
+    expect(model.sentence.text).toBe('Next: Send reviewer invitations');
+    expect(model).toMatchObject({ workspace: 'peer-review', openSection: 'panel' });
+  });
+  test('a fact still loading gives no sentence and no section', () => {
+    expect(j27StatusModel({ stage: deriveJ27PageStage(input, {}) })).toMatchObject({ sentence: null, openSection: null, note: 'Some facts load as you open tabs.' });
   });
 });
 
@@ -139,6 +153,8 @@ describe('the request page', () => {
       view.unmount();
     }
     expect(frames[0][2]).toContain('data-testid="j27-status-line"');
+    // The button's slot is in the frame on every tab, so the text wraps the same way everywhere.
+    expect(frames[0][2]).toContain('Open Peer Review →');
     expect(frames[0][2]).toContain('Peer Review');
     for (const [, , frame] of frames) expect(frame).toBe(frames[0][2]);
   });

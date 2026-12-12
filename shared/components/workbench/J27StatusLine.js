@@ -10,7 +10,8 @@
  *   ask headline sentence        status line, sentence (still opens its step where it did)
  *   later-phase "Next: …" line   status line, sentence
  *   outcome chip                 status line, chip
- *   "Open <phase>" step button   status line, one "Open <current phase> →" button on Overview only
+ *   "Open <phase>" step button   status line, one "Open <current phase> →" button on Overview only;
+ *                                it opens the step's section when the step is in that phase
  *   amber owed edge              dropped: the sentence's tone says it is the viewer's
  *   basis note, ask lines,       J27StatusDetails below the tabs, until PRs 2–3 give them homes
  *   "Also open", earlier-phase
@@ -20,7 +21,7 @@ import { J27_BLOCKER_LABEL, J27_DEGRADED_NOTE, J27_OUTCOME_LABEL, J27_PHASE_LABE
 import { earlierTaskKeys, rowLine } from '../../utils/j27CycleRows';
 import { J27_CHIP_TONE_CLASS, j27AskRowView } from '../../utils/j27AskView';
 import { Button } from '../Layout';
-import { stripRepeatsRecommendation, visibleBlockerKeys } from './J27StageStrip';
+import { stepTarget, stripRepeatsRecommendation, visibleBlockerKeys } from './J27StageStrip';
 
 const SENTENCE_TONE = { mine: 'font-medium text-amber-900', help: 'font-medium text-amber-900', muted: 'text-gray-600', neutral: 'font-medium text-gray-900' };
 const ASK_SECTION = { recommend: 'proposal', 'write-rationale': 'proposal', 'record-drop-reason': 'proposal', 'review-integrity': 'integrity' };
@@ -34,9 +35,12 @@ export function j27StatusModel({ stage, viewer = null, viewerIsLead = false, lea
   const note = BASIS_NOTE[stage.basis] || null;
   const workspace = WORKSPACE_PHASES.has(stage.phase) ? stage.phase : null;
   const askView = j27AskRowView({ j27: stage, viewerIsLead, programDirector: leadName }, viewer, { keepRepeated: true });
+  // The section of the current phase where the next step is done, as v1's step button opened it.
+  const openSection = (target) => (target && target.tab === workspace ? target.section : null);
   if (askView) {
+    const askKey = askView.headline?.key;
     return {
-      askView, workspace, blockers, note, basis: stage.basis,
+      askView, workspace, openSection: openSection(!ASK_SECTION[askKey] && askKey ? stepTarget(askKey) : null), blockers, note, basis: stage.basis,
       chips: [{ label: askView.chip.label, tone: askView.chip.tone },
         ...(askView.band ? [{ label: askView.band, tone: askView.bandTone }] : [])],
       sentence: askView.headline?.sentence ? { text: askView.headline.sentence, tone: askView.headline.tone, askKey: askView.headline.key } : null,
@@ -51,7 +55,7 @@ export function j27StatusModel({ stage, viewer = null, viewerIsLead = false, lea
   const earlier = earlierTaskKeys({ j27: stage });
   const outcome = stage.outcome && stage.outcome !== 'none' ? J27_OUTCOME_LABEL[stage.outcome] : null;
   return {
-    askView: null, workspace, blockers, note, basis: stage.basis,
+    askView: null, workspace, openSection: openSection(line.kind === 'next' ? stepTarget(line.key) : null), blockers, note, basis: stage.basis,
     chips: [{ label: J27_PHASE_LABEL[stage.phase] || stage.phase, tone: 'neutral' }, ...(outcome ? [{ label: outcome, tone: 'neutral' }] : [])],
     sentence: line.kind === 'next' ? { text: `Next: ${line.text}${line.note ? ` · ${line.note}` : ''}`, tone: 'neutral' }
       : line.kind === 'none' ? null : { text: line.text, tone: 'muted' },
@@ -60,30 +64,36 @@ export function j27StatusModel({ stage, viewer = null, viewerIsLead = false, lea
 }
 
 /**
- * The status line: chips, one sentence and, on Overview, "Open <current phase> →". Its
- * height is reserved (min-h-9, the small button's height) so the tabs below never move
- * when the button comes and goes. `model` null while the request loads: an empty reserved row.
+ * The status line: chips, one sentence and "Open <current phase> →". The button's slot is on
+ * every tab and outside the wrapping text, so the text wraps the same way everywhere and the
+ * tabs below never move; off Overview the button is invisible and out of the tab order. Its
+ * height is reserved (min-h-9, the small button's height). `model` null while the request
+ * loads: an empty reserved row.
  */
 export function J27StatusLine({ model, currentTab = null, onOpenStep = null, canOpenIntegrity = false }) {
   const sentence = model?.sentence;
   const section = sentence?.askKey ? ASK_SECTION[sentence.askKey] : null;
   const actionable = section && onOpenStep && (section !== 'integrity' || canOpenIntegrity);
-  const showOpen = model?.workspace && currentTab === 'overview' && onOpenStep;
+  const openHere = currentTab === 'overview' && Boolean(onOpenStep);
   return (
     <div aria-label="Where this request stands" role="group" data-testid="j27-status-line"
-      className="mt-3 flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-      {model?.chips.map((chip) => (
-        <span key={chip.label} className={`rounded-md px-2 py-0.5 text-xs font-semibold ${J27_CHIP_TONE_CLASS[chip.tone] || J27_CHIP_TONE_CLASS.neutral}`}>{chip.label}</span>
-      ))}
-      {sentence && (
-        <p className={`min-w-0 ${SENTENCE_TONE[sentence.tone] || SENTENCE_TONE.muted}`}>
-          {actionable ? <button type="button" className="text-left underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-600"
-            onClick={() => onOpenStep('initial-assessment', section, sentence.askKey)}>{sentence.text}</button>
-            : sentence.text}
-        </p>
-      )}
-      {showOpen && (
-        <Button type="button" size="sm" className="ml-auto" onClick={() => onOpenStep(model.workspace)}>
+      className="mt-3 flex min-h-9 items-center gap-4 text-sm">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+        {model?.chips.map((chip) => (
+          <span key={chip.label} className={`rounded-md px-2 py-0.5 text-xs font-semibold ${J27_CHIP_TONE_CLASS[chip.tone] || J27_CHIP_TONE_CLASS.neutral}`}>{chip.label}</span>
+        ))}
+        {sentence && (
+          <p className={`min-w-0 ${SENTENCE_TONE[sentence.tone] || SENTENCE_TONE.muted}`}>
+            {actionable ? <button type="button" className="text-left underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-600"
+              onClick={() => onOpenStep('initial-assessment', section, sentence.askKey)}>{sentence.text}</button>
+              : sentence.text}
+          </p>
+        )}
+      </div>
+      {model?.workspace && (
+        <Button type="button" size="sm" className={openHere ? 'shrink-0' : 'shrink-0 invisible'}
+          aria-hidden={openHere ? undefined : 'true'} tabIndex={openHere ? undefined : -1}
+          onClick={openHere ? () => onOpenStep(model.workspace, model.openSection || undefined) : undefined}>
           Open {J27_PHASE_LABEL[model.workspace]} →
         </Button>
       )}

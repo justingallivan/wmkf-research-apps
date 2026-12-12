@@ -32,6 +32,7 @@ export function resolveRequestLayout(mode, choice, { isSuperuser = false, access
 export function useRequestLayout(mode, { isSuperuser = false, accessLoading = false } = {}) {
   const [choice, setChoiceState] = useState(null);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is read after mount so server and first client render agree
     if (mode === 'testers') setChoiceState(readChoice());
   }, [mode]);
   const setChoice = useCallback((next) => {
