@@ -56,7 +56,7 @@ page "Overview + workspace").
   "N of M · K recommended".
 - Title (H1) and one metadata line (number, cycle, program, institution, lead PD).
 - **One status line:** a chip and one sentence of state (for example "No recommendation yet ·
-  Next triage meeting: Jan 6"); on Overview, one action button to the current phase's workspace.
+  Next triage meeting: Jan 6"); on Overview, one action button to the current phase's workspace, labelled "Open <phase> →".
   It never gives an instruction on a workspace; the workspace does.
 - Tabs. Nothing above the tabs appears or disappears by tab, so the tabs never move.
 - Replaces `J27StageStrip` in v2. Its other content (blockers, other open steps, previous lead,
@@ -131,7 +131,8 @@ When the trial settles, one PR removes the losing layout and the switch.
 ## Open decisions
 
 1. ~~Workspace reading~~ — decided 2026-12-11: full (abstract and answers on the workspace).
-2. **Overview action label:** "Open Initial Assessment →" or a verb ("Recommend →").
+2. ~~Overview action label~~ — decided 2026-12-11: name the tab ("Open Initial Assessment →",
+   "Open Peer Review →"), the same for every viewer; the status sentence says what to do.
 3. **Remaining critique stages 4–7** (filters and rows, polish, wording, minor): re-sort under
    this plan once PRs 1–3 are on Production.
 
