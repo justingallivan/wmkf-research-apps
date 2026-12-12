@@ -284,3 +284,9 @@ describe('staff only', () => {
     ]);
   });
 });
+
+test('a repeated POST returns the existing fingerprint without a save time or another PATCH', async () => {
+  getById.mockResolvedValue(row(mine));
+  expect(await call('POST')).toEqual({ status: 200, body: { success: true, notes: mine, notesHash: hashNotes(mine) } });
+  expect(updateById).not.toHaveBeenCalled();
+});

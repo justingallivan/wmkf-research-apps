@@ -152,3 +152,11 @@ describe('saveAssessment by status', () => {
     await expect(saveAssessment({ ...input(), reason: row.wmkf_declinereason })).resolves.toEqual({ success: true, changed: false }); expect(updateById).not.toHaveBeenCalled();
   });
 });
+
+it('reads the assessment without a field save time and patches only the changed reason', async () => {
+  expect(await getAssessment('request')).not.toHaveProperty('savedAt');
+  sql.mockClear();
+  expect(await saveAssessment(input())).toEqual({ success: true, changed: true });
+  expect(updateById.mock.calls[0][1]).toEqual({ wmkf_declinereason: input().reason });
+  expect(sql).not.toHaveBeenCalled();
+});
