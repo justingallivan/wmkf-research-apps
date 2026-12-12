@@ -75,7 +75,7 @@ page "Overview + workspace").
   check); Summary for the Program Chairs (editable as today); Where this request has been (one
   row per phase: what was saved and when; replaces "Saved staff work").
 - Right: Proposal (View PDF, Download, short title, PI, co-investigators, institution,
-  requested and total budget, Board meeting); PD Notes; Keywords; Documents (folded).
+  requested and total budget, Board meeting); Keywords; PD Notes (after Keywords, owner 2026-12-11); Documents (folded).
 - Leaves Overview: Reviewer counts (the status line and the Peer Review row carry them),
   Recorded request status, the one-line PD Notes link above the content.
 
