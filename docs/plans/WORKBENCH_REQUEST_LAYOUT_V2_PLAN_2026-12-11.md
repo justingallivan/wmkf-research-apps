@@ -2,8 +2,8 @@
 title: Workbench request page layout v2 — Overview about the request, a workspace per phase
 domain: workbench
 kind: plan
-status: draft
-summary: "Draft for owner review, nothing built. Replaces patch-by-patch fixes to the J27 request page with one model, shaped with the owner 2026-12-11 (Impeccable shape; mockup canvas 'J27 request page: status line options'): a fixed frame (Back, Next with queue position, title, one status line, tabs) that never moves; an Overview that is the same in every stage (abstract, applicant's answers open, Claude's intake findings, Summary for the Program Chairs, where the request has been); a phase workspace that holds that stage's reading and a 'What to do here' job list (Initial Assessment: Recommend required, PD Notes and Suggest advisors optional; the check on Recommend is the only finish signal). Behind WORKBENCH_REQUEST_LAYOUT (off | testers | on); 'testers' gives superusers a per-browser toggle between layouts. Today's layout is tagged workbench-request-layout-v1 (aa719b854). Five PRs, all Tier 1."
+status: in-progress
+summary: "In progress: owner approved the model and both open decisions 2026-12-11; PR 1 (switch, tester toggle, frame) built on branch claude/layout-v2-frame, not yet merged. Replaces patch-by-patch fixes to the J27 request page with one model, shaped with the owner 2026-12-11 (Impeccable shape; mockup canvas 'J27 request page: status line options'): a fixed frame (Back, Next with queue position, title, one status line, tabs) that never moves; an Overview that is the same in every stage (abstract, applicant's answers open, Claude's intake findings, Summary for the Program Chairs, where the request has been); a phase workspace that holds that stage's reading and a 'What to do here' job list (Initial Assessment: Recommend required, PD Notes and Suggest advisors optional; the check on Recommend is the only finish signal). Behind WORKBENCH_REQUEST_LAYOUT (off | testers | on); 'testers' gives superusers a per-browser toggle between layouts. Today's layout is tagged workbench-request-layout-v1 (aa719b854). Five PRs, all Tier 1."
 canonical: false
 cataloged: 2026-12-11
 last_verified: 2026-12-11
@@ -16,7 +16,7 @@ related:
 
 # Workbench request page layout v2
 
-Status: draft for owner review. Nothing is built.
+Status: in progress. PR 1 is built on branch `claude/layout-v2-frame` and not yet merged; PRs 2–5 are not built.
 
 ## Why
 
@@ -61,7 +61,13 @@ page "Overview + workspace").
 - Tabs. Nothing above the tabs appears or disappears by tab, so the tabs never move.
 - Replaces `J27StageStrip` in v2. Its other content (blockers, other open steps, previous lead,
   "changed since placed") moves into the workspace's job list or the Overview's stage rows;
-  PR 1 lists where each goes before removing anything.
+  PR 1 lists where each goes before removing anything: the table is the header comment of
+  `shared/components/workbench/J27StatusLine.js`. In PR 1 the facts with no v2 home yet (basis
+  note, ask lines, "Also open", earlier-phase tasks, blockers) sit below the tabs.
+- **Status sentence in PR 1** is the list's sentence (the ask headline, or the later-phase "Next:"
+  line), the same words as today's strip. The mock's "Next triage meeting: Jan 6" and "2 of 3
+  reports in · Reviews due Mar 1" were made-up examples; neither date nor count is added to the
+  status line in PR 1.
 
 ### Overview (same in every stage)
 
@@ -116,7 +122,11 @@ When the trial settles, one PR removes the losing layout and the switch.
 1. **Switch and frame.** The flag, the tester toggle, and the v2 frame (Back/Next, title,
    status line, tabs) on every tab; v2 tabs reuse today's content below the frame. A table of
    where each `J27StageStrip` element goes. The v1 page is unchanged with the switch off
-   (tests pin both).
+   (tests pin both). **Built on branch `claude/layout-v2-frame` (2026-12-11), not yet merged:**
+   `lib/utils/workbench-request-layout.js` [RECHECKED after lib/utils/workbench-request-layout.js change: `requestLayoutMode` accepts off/testers/on, else off, pinned in tests/unit/workbench-request-layout-v2.test.js], `shared/components/workbench/request-layout.js`,
+   `shared/components/workbench/J27StatusLine.js`, tests in
+   `tests/unit/workbench-request-layout-v2.test.js` (everything above the tabs is identical on
+   every tab and section). Back keeps "Back to Workbench" and Next stays plain until PR 5.
 2. **Overview v2.** The order above; Applicant's answers open; Intake findings moved from
    Initial Assessment; "Where this request has been" from `J27Overview`'s saved-work reads.
 3. **Initial Assessment workspace v2.** Left column with the full proposal card; the job-list card

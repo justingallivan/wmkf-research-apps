@@ -57,6 +57,9 @@ import { openedSet, recordOpened } from '../../shared/utils/useOpenedRequests';
 import { nextInListSnapshot } from '../../shared/utils/listSnapshots';
 import { j27RequestHref } from '../../shared/components/workbench/J27RequestList';
 import { workbenchBackHref } from '../../shared/components/workbench/workbench-location';
+import { requestLayoutMode } from '../../lib/utils/workbench-request-layout';
+import { useRequestLayout } from '../../shared/components/workbench/request-layout';
+import { J27StatusDetails, J27StatusLine, j27StatusModel } from '../../shared/components/workbench/J27StatusLine';
 
 // Implemented tabs: Overview, Proposal, Initial Assessment, Reviewers, Reviews,
 // Review Panel (S511; visible only with the `review-panel` app grant — `gate`),
@@ -147,10 +150,11 @@ export function resolveRequestTab(query, asPath, { phaseLayout, showAwardee, sho
   return { phaseTabs, visibleTabs, phaseLinkPending, legacySections, phase, section, visibleSections, activeTab };
 }
 
-export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary = false, meetingRosterEnabled = false, initialRationaleEnabled = false, chairsRecommendationEnabled = false, chairsRecommendationRehearsalRequestId = null, integritySimulationIds = [], automaticIntegrityEnabled = false }) {
+export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary = false, meetingRosterEnabled = false, initialRationaleEnabled = false, chairsRecommendationEnabled = false, chairsRecommendationRehearsalRequestId = null, integritySimulationIds = [], automaticIntegrityEnabled = false, requestLayout = 'off' }) {
   const router = useRouter();
   const { data: session } = useSession();
-  const { isSuperuser, hasAccess } = useAppAccess();
+  const { isSuperuser, hasAccess, isLoading: accessLoading } = useAppAccess();
+  const layoutChoice = useRequestLayout(requestLayout, { isSuperuser, accessLoading });
   const { preferences } = useProfile();
   const requestId = typeof router.query.requestId === 'string' ? router.query.requestId.toLowerCase() : null;
 
@@ -238,6 +242,12 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     = resolveRequestTab(router.query, router.asPath, layout);
 
   const reviewerSurfaceReadOnly = previewReadOnly && ['reviewers', 'reviews'].includes(activeTab);
+  // Layout v2 (WORKBENCH_REQUEST_LAYOUT): only the phase shell has the v2 frame.
+  const layoutV2 = phaseLayout && layoutChoice.v2;
+  const j27StatusModelForPage = useMemo(() => (layoutV2 && j27Stage ? j27StatusModel({
+    stage: j27Stage, viewer: validJ27Viewer(visibleContext?.viewer),
+    viewerIsLead: visibleContext?.viewerIsLead === true, leadName: visibleContext?.programDirector || null,
+  }) : null), [layoutV2, j27Stage, visibleContext]);
   const editingInitialRationale = showInitialRationale && activeTab === 'proposal';
 
 
@@ -516,6 +526,18 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
         {nextHref && (
           <Link href={nextHref} className="text-sm text-gray-500 hover:text-gray-700">Next →</Link>
         )}
+        {phaseLayout && layoutChoice.canToggle && (
+          <div role="group" aria-label="Page layout (testers only)" className="ml-auto flex items-center gap-1 text-xs text-gray-500">
+            <span className="mr-1">Layout</span>
+            {[['v1', 'Current'], ['v2', 'New']].map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={(layoutV2 ? 'v2' : 'v1') === value}
+                onClick={() => layoutChoice.setChoice(value)}
+                className={`rounded-md px-2 py-1 font-medium focus-visible:ring-2 focus-visible:ring-blue-600 ${(layoutV2 ? 'v2' : 'v1') === value ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="mb-6">
@@ -536,9 +558,13 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           <button type="button" className="font-medium underline" onClick={refreshPhaseIStatus}>Retry</button></p>}
         {draftRemoved && visibleContext && <p role="alert" className="text-sm text-amber-600 mt-1">This request changed; your unsaved text could not be kept.</p>}
         {visibleError && <p className="text-sm text-amber-600 mt-1">Couldn’t load request details: {visibleError}</p>}
+        {layoutV2 && (
+          <J27StatusLine model={j27StatusModelForPage} currentTab={phase}
+            onOpenStep={selectTab} canOpenIntegrity={hasAccess('integrity-screener') === true} />
+        )}
       </div>
 
-      {j27Stage && (
+      {j27Stage && !layoutV2 && !layoutChoice.pending && (
         <J27StageStrip
           stage={j27Stage}
           viewer={validJ27Viewer(visibleContext?.viewer)}
@@ -552,7 +578,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
         />
       )}
 
-      {reviewerSurfaceReadOnly && (
+      {reviewerSurfaceReadOnly && !layoutV2 && (
         <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950" role="status">
           <span className="font-semibold">Preview is read-only for reviewer work.</span>{' '}
           This Preview is not connected to the reviewer sandbox. Reviewer changes are disabled here.
@@ -592,6 +618,13 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
         </nav>
       )}
 
+      {layoutV2 && reviewerSurfaceReadOnly && (
+        <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950" role="status">
+          <span className="font-semibold">Preview is read-only for reviewer work.</span>{' '}
+          This Preview is not connected to the reviewer sandbox. Reviewer changes are disabled here.
+        </div>
+      )}
+      {layoutV2 && <J27StatusDetails model={j27StatusModelForPage} besideRecommendation={panelOpen && keepAssessment} />}
 
       <div className={panelOpen ? 'grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px]' : undefined}>
         <aside id="decision-panel" hidden={!panelOpen} aria-label="Your decision"
@@ -803,6 +836,7 @@ export async function getServerSideProps() {
     chairsRecommendationRehearsalRequestId: j27ChairsRecommendationRehearsalRequestId(),
     integritySimulationIds: j27IntegritySimulationRequestIds(),
     automaticIntegrityEnabled: Boolean(j27IntegrityTarget()),
+    requestLayout: requestLayoutMode(),
   } };
 }
 

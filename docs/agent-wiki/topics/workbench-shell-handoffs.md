@@ -141,6 +141,15 @@ One Final Writeup row per request over the same stable SharePoint Word item; the
   `shared/components`]. Plain links that build `/workbench/<id>?…` (for example
   `ReviewerManagePanel`'s Reviews link) drop both, as they dropped `back` after Stage 1.
 
+- **Request page layout v2 switch (branch `claude/layout-v2-frame`, not yet merged;
+  `docs/plans/WORKBENCH_REQUEST_LAYOUT_V2_PLAN_2026-12-11.md`).** `WORKBENCH_REQUEST_LAYOUT`
+  (`off` | `testers` | `on`, anything else `off`; `lib/utils/workbench-request-layout.js`) picks the
+  J27 request page layout; in `testers` superusers switch per browser
+  (`shared/components/workbench/request-layout.js`, key `wmkf.requestLayout`). v2 replaces
+  `J27StageStrip` with `J27StatusLine` above the tabs and `J27StatusDetails` below them. Hazard:
+  in v2 nothing above the tab row may vary by tab, or the tabs move again; the pin is the
+  "same on every tab" test in `tests/unit/workbench-request-layout-v2.test.js`.
+
 - **Request-page decision panel and leave guard (critique Stage 3, PRs #744, #746, #748, #749,
   2026-12-11; `docs/plans/WORKBENCH_STAGE3_DECISION_PANEL_BUILD_PLAN_2026-12-11.md`).** One
   page-owned leave guard (`shared/components/workbench/useRequestLeaveGuard.js`) installs the
