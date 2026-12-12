@@ -54,7 +54,10 @@ page "Overview + workspace").
 
 - Back (to the list the request was opened from) and, when opened from a list, Next with
   "N of M · K recommended".
-- Title (H1) and one metadata line (number, cycle, program, institution, lead PD).
+- Title (H1) and one metadata line (number, PI, institution, cycle, program, lead PD). The PI's
+  name is added (owner, 2026-12-11; from the request context's `proposalInfo.pi`, the field
+  Overview's Proposal card shows); the budget is not, as it does not matter at this stage and
+  stays in the Proposal card.
 - **One status line:** a chip and one sentence of state (for example "No recommendation yet ·
   Next triage meeting: Jan 6"); on Overview, one action button to the current phase's workspace, labelled "Open <phase> →".
   It never gives an instruction on a workspace; the workspace does.
@@ -71,7 +74,8 @@ page "Overview + workspace").
 
 ### Overview (same in every stage)
 
-- Left: Abstract; Applicant's answers (open, can be hidden); Intake findings (rationale, fit
+- Left: Abstract; Applicant's answers (open, can be hidden; owner confirmed open over the
+  reviewer suggestion to fold them, 2026-12-11); Intake findings (rationale, fit
   check); Summary for the Program Chairs (editable as today); Where this request has been (one
   row per phase: what was saved and when; replaces "Saved staff work").
 - Right: Proposal (View PDF, Download, short title, PI, co-investigators, institution,
