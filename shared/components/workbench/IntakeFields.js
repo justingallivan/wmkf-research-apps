@@ -89,7 +89,7 @@ export function ApplicantAnswers({ intake, asCard = false, plain = false }) {
       <Card hover={false}>
         <details open className="group">
           <summary className="flex cursor-pointer list-none items-center [&::-webkit-details-marker]:hidden justify-between text-base font-semibold text-gray-900 focus-visible:ring-2 focus-visible:ring-blue-600">
-            <h2>Applicant’s answers</h2>
+            <h2 className="text-base font-semibold text-gray-900">Applicant’s answers</h2>
             <span className="text-sm font-medium text-gray-600 group-open:hidden">Show</span>
             <span className="hidden text-sm font-medium text-gray-600 group-open:inline">Hide</span>
           </summary>
