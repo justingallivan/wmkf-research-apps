@@ -142,6 +142,18 @@ When the trial settles, one PR removes the losing layout and the switch.
    and the page counts the current request from its live state so the count moves when you
    save.
 
+## Outside design review (2026-12-11)
+
+Codex (gpt-6.3-astra, medium) and Neon (Gemini 4 Neon, xhigh) reviewed the model read-only from
+a brief on the issues so far. Both endorsed the model, the fixed frame and the landing rule. Both
+proposed replacing the "What to do here" card with one recommendation panel (Save always shown,
+PD Notes and advisors as quiet links), intake findings back on the workspace, and a status line
+that is plain text. The owner compared both side by side and **kept the "What to do here" card**
+(intake findings stay on Overview only), kept the applicant's answers open on Overview, and
+added the PI's name to the title line (not the budget). Reviewer points not yet decided: a
+plain-text status sentence, a "left to do" queue count, and showing Save before a choice is made
+(today `DecisionSaveLine` shows Save only after a change).
+
 ## Open decisions
 
 1. ~~Workspace reading~~ — decided 2026-12-11: full (abstract and answers on the workspace).
