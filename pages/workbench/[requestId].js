@@ -555,7 +555,8 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
               // Layout v2 (plan PR 2, owner 2026-12-11): the PI's name joins the line; the budget does not.
               ? [headerTitle && headerNumber ? `#${headerNumber}` : null,
                 visibleContext.proposalInfo?.pi ? `PI: ${visibleContext.proposalInfo.pi}` : null,
-                visibleContext.institution, visibleContext.cycleLabel, visibleContext.grantProgram]
+                visibleContext.institution, visibleContext.cycleLabel, visibleContext.grantProgram,
+                visibleContext.viewerIsLead === true ? 'Lead PD: you' : visibleContext.programDirector ? `Lead PD: ${visibleContext.programDirector}` : null]
               : [headerTitle && headerNumber ? `#${headerNumber}` : null, visibleContext.cycleLabel, visibleContext.grantProgram, visibleContext.institution]
             ).filter(Boolean).join(' · ')}
           </p>
@@ -640,7 +641,8 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           {keepAssessment && <AssessmentForm reportDraft={reportDraft} key={routeKey} requestId={routeKey}
             previewReadOnly={previewReadOnly} canManage={canManage && !previewReadOnly} claudeRationale={visibleContext?.intake?.rationale}
             phaseIStatus={visibleContext?.phaseIStatus} onSaved={refreshPhaseIStatus} />}
-          {phaseLayout && (needsNotes || notes) && <PdNotesPanel key={`pd-notes:${routeKey}`} store={notesStore}
+          {/* Layout v2 Overview mounts PD Notes in its right column; one editor per page. */}
+          {phaseLayout && (needsNotes || notes) && !(layoutV2 && phase === 'overview') && <PdNotesPanel key={`pd-notes:${routeKey}`} store={notesStore}
             requestId={routeKey} readOnly={previewReadOnly} />}
           {keepAssessment && <AdvisorPicks key={`advisors:${routeKey}`} requestId={routeKey} />}
         </aside>

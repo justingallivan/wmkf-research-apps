@@ -139,14 +139,16 @@ describe('the request page', () => {
 
   // PR 2: the Overview's new order, the PI in the title line, intake findings leave Initial Assessment.
   const facts = { title: 'Vent nitrogen', institution: 'Example State University', cycleLabel: 'June 2027',
-    proposalInfo: { pi: 'A. Rivera' }, intake: { status: 'present', rationale: 'Radar on rovers.' } };
+    programDirector: 'C. Okafor', proposalInfo: { pi: 'A. Rivera' }, intake: { status: 'present', rationale: 'Radar on rovers.' } };
   test('on: the line under the title names the PI and no budget; off it is unchanged', async () => {
     let view = await open({ requestLayout: 'on' }, input, facts);
-    expect(screen.getByText(/^#1000384 · PI: A\. Rivera · Example State University · June 2027/)).toBeInTheDocument();
+    expect(screen.getByText(/^#1000384 · PI: A\. Rivera · Example State University · June 2027 · .*Lead PD: C\. Okafor$/)).toBeInTheDocument();
     expect(screen.queryByText(/\$/)).toBeNull();
     expect(screen.getByTestId('overview')).toHaveAttribute('data-layout', 'v2');
     // PD Notes move from the one-line link above the content into the Overview's right column.
     expect(within(screen.getByTestId('overview')).getByRole('heading', { name: 'PD Notes' })).toBeInTheDocument();
+    // One editor on the page: the hidden decision panel does not mount a second copy.
+    expect(document.querySelectorAll('#pd-notes-heading')).toHaveLength(1);
     view.unmount(); pending.clear();
     view = await open({}, input, facts);
     expect(screen.queryByText(/PI: /)).toBeNull();
@@ -158,6 +160,8 @@ describe('the request page', () => {
     routeTab = 'initial-assessment'; routeSection = 'proposal';
     let view = await open({ requestLayout: 'on' }, input, facts);
     expect(screen.queryByRole('heading', { name: 'Intake findings' })).toBeNull();
+    // PD Notes stay in the decision panel here, once.
+    expect(document.querySelectorAll('#pd-notes-heading')).toHaveLength(1);
     view.unmount(); pending.clear();
     view = await open({}, input, facts);
     expect(screen.getByRole('heading', { name: 'Intake findings' })).toBeInTheDocument();

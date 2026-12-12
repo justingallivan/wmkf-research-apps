@@ -136,8 +136,9 @@ When the trial settles, one PR removes the losing layout and the switch.
    **Built on branch `claude/layout-v2-overview` (not yet merged):** `OverviewTab` takes
    `layoutV2` and `railNotes` (the page's `PdNotesPanel`); `ApplicantAnswers` gains `asCard`
    (open, foldable); the Initial Assessment tab drops `IntakeFindings` in v2; the title line in v2
-   reads number · PI · institution · cycle · program (lead PD is not on today's line and was not
-   added). "Where this request has been" is `J27Overview`'s saved-work list retitled: it says
+   reads number · PI · institution · cycle · program · lead PD ("Lead PD: you" for the lead). On
+   the v2 Overview the page's decision panel does not mount its own `PdNotesPanel`, so there is
+   one PD Notes editor per page (drafts live in `usePdNotesStore`). "Where this request has been" is `J27Overview`'s saved-work list retitled: it says
    what was saved per phase, not yet when. Tests: `tests/unit/workbench-overview-v2.test.js` and
    PR 2 cases in `tests/unit/workbench-request-layout-v2.test.js`.
 3. **Initial Assessment workspace v2.** Left column with the full proposal card; the job-list card
