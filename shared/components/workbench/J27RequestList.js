@@ -21,7 +21,7 @@ import ReviewerStatusIndicator from './ReviewerStatusIndicator';
 import { isTestRequestRow } from '../../utils/useShowTestRequests';
 import { useGroupByDiscipline } from '../../utils/useGroupByDiscipline';
 import { useOpenedRequests } from '../../utils/useOpenedRequests';
-import { newListSnapshotId, saveListSnapshot } from '../../utils/listSnapshots';
+import { awaitingRecommendation, newListSnapshotId, saveListSnapshot } from '../../utils/listSnapshots';
 import {
   J27_ASK_BLOCKED_LIST_NOTE, J27_ASK_FILTER_LABEL, J27_DEGRADED_LIST_NOTE, J27_PHASE_LABEL, J27_STANDING_LABEL,
   J27_NEEDS_STEP_UNAVAILABLE,
@@ -337,9 +337,9 @@ export default function J27RequestList({
   const shownRows = grouping?.available
     ? grouping.sections.flatMap((s) => s.groups.flatMap((g) => g.rows))
     : visible;
-  const snapshotRows = shownRows.map((row) => ({ requestId: row.requestId, phase: row.j27?.phase ?? null }));
-  const orderKey = viewerProfileId !== null && viewerProfileId !== undefined && viewerProfileId !== '' && snapshotRows.length > 1
-    ? JSON.stringify([String(viewerProfileId), snapshotRows.map((r) => [r.requestId, r.phase])])
+  const snapshotRows = shownRows.map((row) => ({ requestId: row.requestId, phase: row.j27?.phase ?? null, awaiting: awaitingRecommendation(row.j27) }));
+  const orderKey = viewerProfileId !== null && viewerProfileId !== undefined && viewerProfileId !== '' && snapshotRows.length > (layoutV2 ? 0 : 1)
+    ? JSON.stringify([String(viewerProfileId), snapshotRows])
     : '';
   let listId = null;
   if (orderKey && typeof window !== 'undefined') {

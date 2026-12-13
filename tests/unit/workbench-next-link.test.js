@@ -12,13 +12,13 @@ jest.mock('../../shared/components/Layout', () => ({ Card: ({ children }) => <di
 jest.mock('../../shared/components/workbench/ReviewerStatusIndicator', () => ({ __esModule: true, default: () => null }));
 
 import {
-  LIST_SNAPSHOT_CAP, LIST_SNAPSHOT_MAX_AGE_MS, LIST_SNAPSHOT_PREFIX, newListSnapshotId, nextInListSnapshot, saveListSnapshot,
+  LIST_SNAPSHOT_CAP, LIST_SNAPSHOT_MAX_AGE_MS, LIST_SNAPSHOT_PREFIX, newListSnapshotId, nextInListSnapshot, listQueue, awaitingRecommendation, saveListSnapshot,
 } from '../../shared/utils/listSnapshots';
 import J27RequestList from '../../shared/components/workbench/J27RequestList';
 
 const guid = (n) => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`;
 const SNAP = guid(900);
-const rows3 = [{ requestId: guid(1), phase: 'initial-assessment' }, { requestId: guid(2), phase: 'peer-review' }, { requestId: guid(3), phase: null }];
+const rows3 = [{ requestId: guid(1), phase: 'initial-assessment', awaiting: true }, { requestId: guid(2), phase: 'peer-review' }, { requestId: guid(3), phase: null }];
 const snapshotKeys = () => Object.keys(window.localStorage).filter((k) => k.startsWith(LIST_SNAPSHOT_PREFIX));
 
 beforeEach(() => {
@@ -30,12 +30,22 @@ beforeEach(() => {
 });
 
 describe('the snapshot store', () => {
-  test('saves ids and phase keys only, and gives the row below', () => {
+  test('saves only ids, phase keys and recommendation flags, and gives the row below', () => {
     expect(saveListSnapshot(SNAP, 7, rows3, 1000)).toBe(true);
     const stored = JSON.parse(window.localStorage.getItem(LIST_SNAPSHOT_PREFIX + SNAP));
-    expect(stored).toEqual({ v: 1, p: '7', t: 1000, r: [[guid(1), 'initial-assessment'], [guid(2), 'peer-review'], [guid(3), null]] });
+    expect(stored).toEqual({ v: 2, p: '7', t: 1000, r: [[guid(1), 'initial-assessment', true], [guid(2), 'peer-review', null], [guid(3), null, null]] });
     expect(nextInListSnapshot(SNAP, 7, guid(1), 2000)).toEqual({ requestId: guid(2), phase: 'peer-review' });
     expect(nextInListSnapshot(SNAP, '7', guid(2).toUpperCase(), 2000)).toEqual({ requestId: guid(3), phase: null });
+  });
+
+  test('only known, outstanding lead recommendations count', () => {
+    const stage = (obligations) => ({ phase: 'initial-assessment', ask: { standing: { recognised: true }, obligations } });
+    expect(awaitingRecommendation(stage([{ key: 'recommend' }]))).toBe(true);
+    expect(awaitingRecommendation(stage([{ key: 'recommend', cannotTell: true }]))).toBeNull();
+    expect(awaitingRecommendation(stage([{ key: 'write-rationale' }]))).toBe(false);
+    expect(awaitingRecommendation({ phase: 'peer-review' })).toBe(false);
+    saveListSnapshot(SNAP, 7, rows3);
+    expect(listQueue(SNAP, 7, guid(3))).toMatchObject({ position: 3, total: 3, awaitingOthers: null, next: null });
   });
 
   test('no Next: last row, not in it, another profile, expired, malformed id, gone', () => {
@@ -96,6 +106,16 @@ describe('the list', () => {
     <J27RequestList tab="requests" scope="all" onScopeChange={() => {}} search="" onSearchChange={() => {}}
       rowsState={state(rows)} backQuery="cycleCode=J27" viewerProfileId={7} {...props} />,
   );
+
+  test('v2 snapshots the displayed recommendation obligations, including a one-row queue', () => {
+    const row = listRow(1, 'Alpha');
+    row.j27.ask = { standing: { recognised: true, key: 'unscored' }, recommendation: null,
+      obligations: [{ key: 'recommend', open: true, accountable: 'lead', countable: true }] };
+    renderList([row], { layoutV2: true });
+    const id = hrefOf('Alpha').searchParams.get('list');
+    fireEvent.pointerDown(screen.getByText('Alpha').closest('li').querySelector('a'));
+    expect(JSON.parse(window.localStorage.getItem(LIST_SNAPSHOT_PREFIX + id)).r).toEqual([[guid(1), 'initial-assessment', true]]);
+  });
 
   test('row links carry the list id; nothing is saved until a row is about to open', () => {
     renderList([listRow(1, 'Alpha'), listRow(2, 'Beta')]);
