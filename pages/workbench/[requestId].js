@@ -55,7 +55,7 @@ import { classifyTarget } from '../../lib/dataverse/core/interlock';
 import useRequestLeaveGuard, { hasDraft, reportDraft } from '../../shared/components/workbench/useRequestLeaveGuard';
 import { isGuid } from '../../lib/utils/guid';
 import { openedSet, recordOpened } from '../../shared/utils/useOpenedRequests';
-import { nextInListSnapshot } from '../../shared/utils/listSnapshots';
+import { awaitingRecommendation, LIST_SNAPSHOT_PREFIX, listQueue, markRecommendationSaved } from '../../shared/utils/listSnapshots';
 import { j27RequestHref } from '../../shared/components/workbench/J27RequestList';
 import { workbenchBackHref } from '../../shared/components/workbench/workbench-location';
 import { requestLayoutMode } from '../../lib/utils/workbench-request-layout';
@@ -379,16 +379,30 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   // mount, since storage is only in the browser.
   const listId = typeof router.query.list === 'string' && isGuid(router.query.list) ? router.query.list.trim().toLowerCase() : '';
   const viewerProfileId = session?.user?.profileId ?? null;
-  const [nextLink, setNextLink] = useState(null);
+  const [queue, setQueue] = useState(null);
+  const [savedGeneration, setSavedGeneration] = useState(null);
   useEffect(() => {
-    const next = listId && routeIsRecordId ? nextInListSnapshot(listId, viewerProfileId, routeRequestId) : null;
-    setNextLink(next ? {
-      forKey: routeKey,
-      // Layout v2 PR 4: Next opens the next request's phase workspace.
-      href: j27RequestHref({ requestId: next.requestId, j27: { phase: next.phase } }, openedSet(), backQuery, listId, layoutV2 ? 'phase' : null),
-    } : null);
+    const readQueue = () => {
+      const snapshot = listId && routeIsRecordId ? listQueue(listId, viewerProfileId, routeRequestId) : null;
+      const next = snapshot?.next;
+      const href = next ? j27RequestHref({ requestId: next.requestId, j27: { phase: next.phase } },
+        openedSet(), backQuery, listId, layoutV2 ? 'phase' : null) : null;
+      setQueue(snapshot ? { ...snapshot, href, listId, viewerProfileId, routeKey } : null);
+    };
+    readQueue();
+    if (!listId) return undefined;
+    const onStorage = (event) => {
+      if (event.key === null || event.key === LIST_SNAPSHOT_PREFIX + listId) readQueue();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, [listId, viewerProfileId, routeRequestId, routeIsRecordId, routeKey, backQuery, layoutV2]);
-  const nextHref = nextLink && nextLink.forKey === routeKey ? nextLink.href : null;
+  const currentQueue = queue?.routeKey === routeKey && queue.listId === listId && queue.viewerProfileId === viewerProfileId ? queue : null;
+  const nextHref = currentQueue?.href;
+  // A confirmed save counts immediately, even if the subsequent context refresh fails.
+  const awaiting = savedGeneration === routeGeneration ? false : awaitingRecommendation(j27Stage);
+  const remaining = currentQueue?.awaitingOthers != null && awaiting != null
+    ? currentQueue.awaitingOthers + Number(awaiting) : null;
   const loadCtx = useCallback(async (id, previous = null) => {
     const loadGeneration = (ctxLoadGeneration.current += 1);
     const ownerGeneration = routeGeneration;
@@ -417,6 +431,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
         || (hasDraft('recommendation') && recommendationKey(previous) !== recommendationKey(next)))) {
         setDraftRemoved(true);
       }
+      setSavedGeneration(null);
       setCtx(next);
       setCtxOwnerGeneration(ownerGeneration);
       return true;
@@ -456,6 +471,13 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       ? { ...prev, overview: { ...prev.overview, rationale: undefined, review: undefined, visit: undefined } }
       : prev));
     return loadCtx(routeRequestId, visibleContext);
+  };
+
+  const recommendationSaved = () => {
+    if (routeStateRef.current.generation !== routeGeneration) return;
+    setSavedGeneration(routeGeneration);
+    markRecommendationSaved(listId, viewerProfileId, routeKey);
+    return refreshPhaseIStatus();
   };
 
   const selectTab = async (key, nextSection, focusKey) => {
@@ -526,10 +548,15 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
 
   return (
     <Layout title={pageTitle}>
-      <div className="mb-4 flex items-center gap-4">
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1">
         <Link href={workbenchBackHref(backQuery)} className="text-sm text-gray-500 hover:text-gray-700">← Back to Workbench</Link>
         {nextHref && (
           <Link href={nextHref} className="text-sm text-gray-500 hover:text-gray-700">Next →</Link>
+        )}
+        {layoutV2 && currentQueue?.position && (
+          <span role="status" className="text-sm tabular-nums text-gray-600">
+            {currentQueue.position} of {currentQueue.total}{remaining != null && ` · ${remaining} awaiting recommendation`}
+          </span>
         )}
         {phaseLayout && layoutChoice.canToggle && (
           <div role="group" aria-label="Page layout (testers only)" className="ml-auto flex items-center gap-1 text-xs text-gray-500">
@@ -647,7 +674,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
               recommendationKey={`recommendation:${routeKey}:${recommendationKey(visibleContext)}`}
               required={j27StatusModelForPage?.sentence?.askKey === 'recommend'} readOnly={previewReadOnly}
               withNotes={phase !== 'overview'}
-              reportDraft={reportDraft} onSaved={refreshPhaseIStatus} />}
+              reportDraft={reportDraft} onSaved={recommendationSaved} />}
             {keepAssessment && <AssessmentForm reportDraft={reportDraft} key={routeKey} requestId={routeKey}
               previewReadOnly={previewReadOnly} canManage={canManage && !previewReadOnly} claudeRationale={visibleContext?.intake?.rationale}
               phaseIStatus={visibleContext?.phaseIStatus} onSaved={refreshPhaseIStatus} />}
@@ -656,7 +683,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
               requestId={routeKey} readOnly={previewReadOnly} />}
           </> : <>
           {keepAssessment && <TriageRecommendation key={`recommendation:${routeKey}:${recommendationKey(visibleContext)}`}
-            requestId={routeKey} previewReadOnly={previewReadOnly} reportDraft={reportDraft} onSaved={refreshPhaseIStatus} />}
+            requestId={routeKey} previewReadOnly={previewReadOnly} reportDraft={reportDraft} onSaved={recommendationSaved} />}
           {keepAssessment && <AssessmentForm reportDraft={reportDraft} key={routeKey} requestId={routeKey}
             previewReadOnly={previewReadOnly} canManage={canManage && !previewReadOnly} claudeRationale={visibleContext?.intake?.rationale}
             phaseIStatus={visibleContext?.phaseIStatus} onSaved={refreshPhaseIStatus} />}

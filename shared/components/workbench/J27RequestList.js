@@ -1,7 +1,7 @@
 /**
  * The J27 Research cycle page's request list: one row shape on every request
  * tab (design brief docs/plans/J27_CYCLE_PAGE_DESIGN_BRIEF_2026-11-09.md).
- * Left: who the request is (number and institution / title / PI and PD).
+ * Left: who the request is (number and title / institution, PI and PD).
  * Right: where it stands (chip) and what is next (one line).
  *
  * Read-only. The shell loads the rows once (useJ27CycleRows) and owns every
@@ -21,14 +21,14 @@ import ReviewerStatusIndicator from './ReviewerStatusIndicator';
 import { isTestRequestRow } from '../../utils/useShowTestRequests';
 import { useGroupByDiscipline } from '../../utils/useGroupByDiscipline';
 import { useOpenedRequests } from '../../utils/useOpenedRequests';
-import { newListSnapshotId, saveListSnapshot } from '../../utils/listSnapshots';
+import { awaitingRecommendation, newListSnapshotId, saveListSnapshot } from '../../utils/listSnapshots';
 import {
   J27_ASK_BLOCKED_LIST_NOTE, J27_ASK_FILTER_LABEL, J27_DEGRADED_LIST_NOTE, J27_PHASE_LABEL, J27_STANDING_LABEL,
   J27_NEEDS_STEP_UNAVAILABLE,
 } from '../../config/j27Labels';
 import {
   J27_ASK_FILTER_KEYS, J27_SHOWING_KEYS, J27_SHOWING_LABEL, J27_STANDING_KEYS, degradedEverywhere, isHiddenClosedRow, matchesPhaseFilters,
-  chipToneKey, groupByDiscipline, matchesSearch, matchesShowing, rowChip, rowLine, rowNotes, rowsForTab, standingCounts,
+  chipToneKey, groupByDiscipline, matchesSearch, matchesShowing, rowChip, rowLine, rowNotes, rowsForTab, standingCounts, personalStepBreakdown,
 } from '../../utils/j27CycleRows';
 import { J27_CHIP_TONE_CLASS, j27AskRowView } from '../../utils/j27AskView';
 
@@ -66,8 +66,8 @@ export function j27RequestHref(row, opened = null, back = '', list = '', landing
 
 // Peer Review rows add reviewer progress at the right, as on today's Request
 // list; no other tab shows it (owner, 2026-11-09).
-const ROW_GRID = 'lg:grid-cols-[minmax(0,1fr)_22rem]';
-const ROW_GRID_WITH_REVIEWERS = 'lg:grid-cols-[minmax(0,1fr)_18rem_16rem]';
+const ROW_GRID = 'lg:grid-cols-[minmax(0,1fr)_19rem]';
+const ROW_GRID_WITH_REVIEWERS = 'lg:grid-cols-[minmax(0,1fr)_16rem_16rem]';
 
 // Ask model PR 2 (B6): your own work amber; other people's muted, with their name.
 const ASK_HEADLINE_TONE = {
@@ -86,17 +86,17 @@ function AskColumn({ view }) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className={`inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold ${toneClass(view.chip.tone)}`}>
+        <span className={`inline-flex max-w-full items-center break-words rounded-md px-2 py-0.5 text-xs font-semibold ${toneClass(view.chip.tone)}`}>
           {view.chip.label}
         </span>
         {view.band && (
-          <span className={`inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold ${toneClass(view.bandTone)}`}>
+          <span className={`inline-flex max-w-full items-center break-words rounded-md px-2 py-0.5 text-xs font-semibold ${toneClass(view.bandTone)}`}>
             {view.band}
           </span>
         )}
       </div>
       {view.headline?.text && (
-        <p className={`mt-1 text-sm ${ASK_HEADLINE_TONE[view.headline.tone] || ASK_HEADLINE_TONE.muted}`}>{view.headline.text}</p>
+        <p className={`mt-0.5 text-sm ${ASK_HEADLINE_TONE[view.headline.tone] || ASK_HEADLINE_TONE.muted}`}>{view.headline.text}</p>
       )}
       {view.lines.map((text) => <p key={text} className="mt-0.5 text-xs text-gray-500">{text}</p>)}
       {view.tags.length > 0 && (
@@ -125,41 +125,39 @@ function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null,
     row.programDirector && `PD: ${row.programDirector}`,
   ].filter(Boolean);
   return (
-    <li className={`relative grid grid-cols-1 gap-x-8 gap-y-2 px-4 py-3 transition-colors ${owed ? 'shadow-[inset_4px_0_0_theme(colors.amber.400)]' : ''} hover:bg-gray-50 focus-within:bg-gray-50 lg:items-start ${showReviewers ? ROW_GRID_WITH_REVIEWERS : ROW_GRID}`}>
+    <li className={`relative grid grid-cols-1 gap-x-5 gap-y-2 px-4 py-2.5 transition-colors ${owed ? 'shadow-[inset_4px_0_0_theme(colors.amber.400)]' : ''} hover:bg-gray-50 focus-within:bg-gray-50 lg:items-start ${showReviewers ? ROW_GRID_WITH_REVIEWERS : ROW_GRID}`}>
       <div className="min-w-0">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-baseline gap-2">
           {/* Stretched link: the whole row opens the request, and it is a real
               link (new tab, copy address). */}
           <Link
             href={j27RequestHref(row, opened, back, list, landing)}
             data-request-row=""
-            className="shrink-0 font-semibold tabular-nums text-gray-900 after:absolute after:inset-0 after:content-[''] focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-gray-500"
+            className="shrink-0 text-sm font-semibold tabular-nums text-gray-900 after:absolute after:inset-0 after:content-[''] focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-gray-500"
           >
             #{row.requestNumber}
           </Link>
           <TestRequestBadge isTestRequest={row.isTestRequest} />
-          {row.institution && <span className="min-w-0 truncate text-sm text-gray-900">{row.institution}</span>}
+          <span className="min-w-0 break-words text-sm font-semibold text-gray-900 md:truncate" title={row.title || undefined}>
+            {row.title || 'Untitled request'}
+          </span>
         </div>
-        <div className="mt-0.5 truncate text-sm text-gray-700" title={row.title || undefined}>
-          {row.title || 'Untitled request'}
+        <div className="mt-1 flex min-w-0 flex-wrap gap-x-4 text-xs text-gray-500">
+          {row.institution && <span className="min-w-0 truncate" title={row.institution}>{row.institution}</span>}
+          {people.map((person) => <span key={person.slice(0, 3)} className="min-w-0 truncate" title={person}>{person}</span>)}
         </div>
-        {people.length > 0 && (
-          <div className="mt-0.5 flex min-w-0 flex-wrap gap-x-4 text-xs text-gray-500">
-            {people.map((person) => <span key={person.slice(0, 3)} className="min-w-0 truncate">{person}</span>)}
-          </div>
-        )}
       </div>
       <div className="min-w-0">
         {view && <AskColumn view={view} />}
         {chip && (
-          <span className={`inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold ${chipTone(chip)}`}>
+          <span className={`inline-flex max-w-full items-center break-words rounded-md px-2 py-0.5 text-xs font-semibold ${chipTone(chip)}`}>
             {chip.label}
           </span>
         )}
-        {line.kind === 'next' && <p className="mt-1 text-sm text-gray-900">Next: {line.text}</p>}
+        {line.kind === 'next' && <p className="mt-0.5 text-sm text-gray-900">Next: {line.text}</p>}
         {line.kind === 'next' && line.note && <p className="text-sm text-gray-600">{line.note}</p>}
-        {line.kind === 'wait' && <p className="mt-1 text-sm text-gray-600">{line.text}</p>}
-        {line.kind === 'idle' && <p className="mt-1 text-sm text-gray-500">{line.text}</p>}
+        {line.kind === 'wait' && <p className="mt-0.5 text-sm text-gray-600">{line.text}</p>}
+        {line.kind === 'idle' && <p className="mt-0.5 text-sm text-gray-500">{line.text}</p>}
         {notes.map((note) => (
           <p key={note.key ? `${note.kind}-${note.key}` : note.kind} className={`mt-0.5 text-xs ${note.kind === 'outstanding' || note.kind === 'earlier' ? 'font-medium text-amber-800' : 'text-gray-500'}`}>{note.text}</p>
         ))}
@@ -177,9 +175,8 @@ function PlaceholderRows() {
   return (
     <ul aria-hidden="true" className="divide-y divide-gray-200 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
       {[0, 1, 2, 3, 4].map((index) => (
-        <li key={index} className="grid grid-cols-1 gap-x-8 gap-y-2 px-4 py-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <li key={index} className="grid grid-cols-1 gap-x-5 gap-y-2 px-4 py-2.5 lg:grid-cols-[minmax(0,1fr)_19rem]">
           <div className="space-y-2">
-            <div className="h-4 w-2/5 rounded bg-gray-100" />
             <div className="h-4 w-4/5 rounded bg-gray-100" />
             <div className="h-3 w-1/3 rounded bg-gray-100" />
           </div>
@@ -208,7 +205,7 @@ const EMPTY_PHASE = {
  * @param {'my'|'all'} props.scope        the scope in effect
  * @param {number} [props.myCount]
  * @param {Function} props.onScopeChange
- * @param {string} props.search           All requests only
+ * @param {string} props.search           Current list
  * @param {Function} props.onSearchChange
  * @param {string} props.showing          All requests only
  * @param {Function} props.onShowingChange
@@ -272,14 +269,16 @@ export default function J27RequestList({
   // Over this tab's rows only, so a note never describes rows another tab lists (Codex PR 2 review).
   const allDegraded = degradedEverywhere(tabRows);
   // B14/B15: one "listed by default" rule; a closed row that still owes a drop reason stays listed.
-  const closedCount = tabRows.filter(isHiddenClosedRow).length;
-  const query = allRequests ? searchInput : '';
+  const query = searchInput;
+  const matching = tabRows.filter(row => matchesSearch(row, query));
+  const closedCount = matching.filter(isHiddenClosedRow).length;
   // Back returns to this list with the search on screen, not the address's lagging copy.
-  const rowBack = withListSearch(backQuery, allRequests ? searchInput : search);
+  const rowBack = withListSearch(backQuery, searchInput);
   const standingFilter = tab === 'initial-assessment' ? standing : '';
   const byStanding = tab === 'initial-assessment' ? standingCounts(tabRows, viewer) : null;
-  const visible = tabRows.filter((row) => (allRequests
-    ? matchesShowing(row, showing) && matchesSearch(row, query)
+  const breakdown = byStanding?.['needs-step'] ? personalStepBreakdown(tabRows, viewer) : '';
+  const visible = matching.filter((row) => (allRequests
+    ? matchesShowing(row, showing)
     : matchesPhaseFilters(row, { showClosed, standing: standingFilter, viewer })));
   // A site-level block (field off, read-only, not admitted) is said once above the
   // list when it applies to every listed row that owes something (ask model 1.3).
@@ -337,9 +336,9 @@ export default function J27RequestList({
   const shownRows = grouping?.available
     ? grouping.sections.flatMap((s) => s.groups.flatMap((g) => g.rows))
     : visible;
-  const snapshotRows = shownRows.map((row) => ({ requestId: row.requestId, phase: row.j27?.phase ?? null }));
-  const orderKey = viewerProfileId !== null && viewerProfileId !== undefined && viewerProfileId !== '' && snapshotRows.length > 1
-    ? JSON.stringify([String(viewerProfileId), snapshotRows.map((r) => [r.requestId, r.phase])])
+  const snapshotRows = shownRows.map((row) => ({ requestId: row.requestId, phase: row.j27?.phase ?? null, awaiting: awaitingRecommendation(row.j27) }));
+  const orderKey = viewerProfileId !== null && viewerProfileId !== undefined && viewerProfileId !== '' && snapshotRows.length > (layoutV2 ? 0 : 1)
+    ? JSON.stringify([String(viewerProfileId), snapshotRows])
     : '';
   let listId = null;
   if (orderKey && typeof window !== 'undefined') {
@@ -353,7 +352,7 @@ export default function J27RequestList({
   };
 
   const countLine = (
-    <p className={`${allRequests ? 'mb-4' : `flex ${TOOLBAR_CONTROL_HEIGHT_CLASS} items-center`} text-sm text-gray-600`} aria-live="polite">
+    <p className="mb-3 text-sm text-gray-600" aria-live="polite">
       <span>
         <span className="font-semibold text-gray-900">{visible.length}</span> request{visible.length === 1 ? '' : 's'}
         {hiddenLink && <> · {hiddenLink}</>}
@@ -393,64 +392,81 @@ export default function J27RequestList({
       <div className="mb-2 flex flex-wrap items-end gap-4">
         {leading}
         <ScopeSegment scope={scope} onChange={onScopeChange} myCount={scopeMyCount} allCount={scopeAllCount} showLabel={allRequests} />
-        {allRequests ? (
-          <>
-            <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm font-medium text-gray-700">
-              Search
-              <input
-                type="search"
-                maxLength={WORKBENCH_SEARCH_MAX}
-                value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
-                placeholder="PI, institution, title or number"
-                className={`${TOOLBAR_CONTROL_HEIGHT_CLASS} w-full max-w-md rounded-xl border border-gray-300 bg-white px-4 text-base font-normal text-gray-900 shadow-sm placeholder:text-gray-500 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-400/30`}
-              />
-            </label>
-            <label className="flex w-56 flex-col gap-1.5 text-sm font-medium text-gray-700">
-              Showing
-              <select
-                value={showing}
-                onChange={(event) => onShowingChange(event.target.value)}
-                className={`${TOOLBAR_SELECT_CLASS} font-normal`}
-              >
-                {J27_SHOWING_KEYS.map((key) => <option key={key} value={key}>{J27_SHOWING_LABEL[key]}</option>)}
-              </select>
-            </label>
-          </>
-        ) : (
-          <>
-          {byStanding && (
-            <div role="group" aria-label="Standing" className={`flex ${TOOLBAR_CONTROL_HEIGHT_CLASS} flex-wrap items-center gap-2`}>
-              {['', ...J27_ASK_FILTER_KEYS, ...J27_STANDING_KEYS].map((key) => {
-                const count = key ? byStanding[key] : null;
-                const selected = standingFilter === key;
-                // Phase-list plan part A: a chip with nothing to list is hidden, unless selected.
-                // A count that cannot be computed (no viewer) is hidden the same way, never shown as 0.
-                if (key && (count === 0 || count === null) && !selected) return null;
-                return (
-                  <button
-                    key={key || 'all'}
-                    type="button"
-                    disabled={Boolean(key) && count === 0}
-                    aria-pressed={selected}
-                    onClick={() => onStandingChange(key)}
-                    className={`rounded-full border px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
-                      selected ? 'border-gray-900 bg-gray-200 text-gray-900' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
-                    }`}
-                  >
-                    {key ? `${J27_ASK_FILTER_LABEL[key] || J27_STANDING_LABEL[key]}${count === null ? '' : ` (${count})`}` : 'All'}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          </>
+        <label className="flex min-w-0 flex-1 basis-56 flex-col gap-1.5 text-sm font-medium text-gray-700">
+          <span className={allRequests ? undefined : 'sr-only'}>Search</span>
+          <input
+            type="search"
+            maxLength={WORKBENCH_SEARCH_MAX}
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            placeholder="PI, institution, title or number"
+            className={`${TOOLBAR_CONTROL_HEIGHT_CLASS} w-full max-w-md rounded-xl border border-gray-300 bg-white px-4 text-base font-normal text-gray-900 placeholder:text-gray-500 shadow-sm focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-400/30`}
+          />
+        </label>
+        {allRequests && (
+          <label className="flex w-56 flex-col gap-1.5 text-sm font-medium text-gray-700">
+            Showing
+            <select
+              value={showing}
+              onChange={(event) => onShowingChange(event.target.value)}
+              className={`${TOOLBAR_SELECT_CLASS} font-normal`}
+            >
+              {J27_SHOWING_KEYS.map((key) => <option key={key} value={key}>{J27_SHOWING_LABEL[key]}</option>)}
+            </select>
+          </label>
         )}
-        {!allRequests && hasSnapshot && !showLoading && countLine}
         {tab === 'initial-assessment' && meetingHref && <TriageMeetingButton href={meetingHref} />}
       </div>
-
-      {allRequests && hasSnapshot && !showLoading && countLine}
+      {byStanding && hasSnapshot && !showLoading && (
+        <div role="group" aria-label="Standing" className="mb-2 flex flex-wrap items-start gap-2">
+          {['', ...J27_ASK_FILTER_KEYS].map((key) => {
+            const count = key ? byStanding[key] : null;
+            const selected = standingFilter === key;
+            // Phase-list plan part A: a chip with nothing to list is hidden, unless selected.
+            // A count that cannot be computed (no viewer) is hidden the same way, never shown as 0.
+            if (key && (count === 0 || count === null) && !selected) return null;
+            return (
+              <div key={key || 'all'} className="flex flex-col items-start gap-1">
+                <button
+                  type="button"
+                  disabled={Boolean(key) && count === 0}
+                  aria-pressed={selected}
+                  aria-describedby={key === 'needs-step' && breakdown ? 'personal-steps' : undefined}
+                  onClick={() => onStandingChange(key)}
+                  className={`rounded-full border px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+                    selected ? 'border-gray-900 bg-gray-200 text-gray-900' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                  }`}
+                >
+                  {key ? `${J27_ASK_FILTER_LABEL[key]}${count === null ? '' : ` (${count})`}` : 'All'}
+                </button>
+                {key === 'needs-step' && breakdown && (
+                  <span id="personal-steps" className="pl-2 text-xs text-gray-600">{breakdown}</span>
+                )}
+              </div>
+            );
+          })}
+          <div className="relative max-w-full">
+            <select
+              aria-label="More standings"
+              value={J27_STANDING_KEYS.includes(standingFilter) ? standingFilter : ''}
+              onChange={(event) => onStandingChange(event.target.value)}
+              className={`w-full appearance-none rounded-full border pl-3 pr-8 py-1.5 text-sm font-semibold ${
+                J27_STANDING_KEYS.includes(standingFilter) ? 'border-gray-900 bg-gray-200 text-gray-900' : 'border-gray-300 bg-white text-gray-700'
+              }`}
+            >
+              <option value="">{J27_STANDING_KEYS.includes(standingFilter) ? 'All standings' : 'More'}</option>
+              {J27_STANDING_KEYS.map(key => (
+                <option key={key} value={key} disabled={!byStanding[key]}>{J27_STANDING_LABEL[key]} ({byStanding[key]})</option>
+              ))}
+            </select>
+            <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"
+              className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-600">
+              <path d="m4 6 4 4 4-4" />
+            </svg>
+          </div>
+        </div>
+      )}
+      {hasSnapshot && !showLoading && countLine}
       {hasSnapshot && !showLoading && siteBlockSaidOnce && (
         <p className="-mt-3 mb-4 text-xs text-gray-500">{J27_ASK_BLOCKED_LIST_NOTE}</p>
       )}

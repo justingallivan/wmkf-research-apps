@@ -235,3 +235,38 @@ describe('group by discipline', () => {
     expect(window.localStorage.getItem('wmkf.groupByDiscipline')).toBe('1');
   });
 });
+
+test('More includes Scored at zero on a saved link and selects another standing', () => {
+  const change = jest.fn();
+  const rows = [row({ phaseI: 707510005 }), row({ phaseI: 100000005, dropReason: { status: 'present', value: 682090004 } })];
+  render(<List rowsState={state(rows)} standing="scored" onStandingChange={change} />);
+  const more = screen.getByRole('combobox', { name: 'More standings' });
+  expect(more).toHaveDisplayValue('Scored (0)');
+  expect(screen.queryByText(/closed request hidden/)).toBeNull();
+  expect(within(more).getByRole('option', { name: 'Recommended Invite (1)' })).toBeEnabled();
+  fireEvent.change(more, { target: { value: 'recommended' } });
+  expect(change).toHaveBeenCalledWith('recommended');
+});
+
+test('personal breakdown counts the first actionable step once and excludes other leads', () => {
+  const mine = row({});
+  mine.j27.ask.obligations.push({ ...mine.j27.ask.obligations[0], key: 'review-integrity' });
+  render(<List rowsState={state([mine, row({ phaseI: 707510005 }), row({}, { mine: false })])} />);
+  expect(screen.getByRole('button', { name: 'Needs a step (2)' })).toHaveAccessibleDescription('1 to recommend · 1 rationale');
+});
+
+test.each(['initial-assessment', 'peer-review', 'deliberations', 'final-assessment'])('%s search filters immediately and Back keeps the query', tab => {
+  const rows = [row({}, { title: 'Brain work' }), row({}, { title: 'Ocean work' })];
+  for (const r of rows) r.j27 = { ...r.j27, phase: tab, ask: tab === 'initial-assessment' ? r.j27.ask : null };
+  render(<List tab={tab} rowsState={state(rows)} backQuery={`view=${tab}&cycleCode=J27`} />);
+  const box = screen.getByRole('searchbox', { name: 'Search' });
+  fireEvent.change(box, { target: { value: 'brain' } });
+  expect(screen.queryByText('Ocean work')).toBeNull();
+  const href = screen.getByText('Brain work').closest('li').querySelector('a').getAttribute('href');
+  const back = new URLSearchParams(new URL(href, 'https://x.test').searchParams.get('back'));
+  expect(back.get('q')).toBe('brain');
+  expect(back.get('view')).toBe(tab);
+  fireEvent.change(box, { target: { value: 'nothing' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+  expect(screen.getByText('Ocean work')).toBeInTheDocument();
+});
