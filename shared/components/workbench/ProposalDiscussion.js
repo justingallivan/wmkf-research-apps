@@ -19,10 +19,48 @@ function SignedInDiscussion(props) {
   const { data, status } = useSession();
   const user = data?.user;
   if (status !== 'authenticated' || user?.userType !== 'staff' || !user.profileId) return null;
-  return <Controls key={user.profileId + ':' + props.requestId} {...props} />;
+  return <Eligibility key={user.profileId + ':' + props.requestId} {...props} />;
 }
 
-function Controls({ requestId, store, disabled }) {
+function Eligibility(props) {
+  const { requestId } = props;
+  const [eligible, setEligible] = useState(false);
+  useEffect(() => {
+    let pending;
+    async function refresh() {
+      pending?.abort();
+      const controller = new AbortController();
+      pending = controller;
+      try {
+        const reply = await requestEnvelope('/api/workbench/proposal-discussion', {
+          method: 'POST',
+          body: { action: 'capability', requestId },
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) setEligible(reply.ok && reply.data?.eligible === true);
+      } catch {
+        if (!controller.signal.aborted) setEligible(false);
+      }
+    }
+    refresh();
+    let timer;
+    function schedule() {
+      clearTimeout(timer);
+      if (!document.hidden) timer = setTimeout(refresh, 300);
+    }
+    window.addEventListener('focus', schedule);
+    document.addEventListener('visibilitychange', schedule);
+    return () => {
+      pending?.abort();
+      clearTimeout(timer);
+      window.removeEventListener('focus', schedule);
+      document.removeEventListener('visibilitychange', schedule);
+    };
+  }, [requestId]);
+  return eligible ? <Controls {...props} onDeny={() => setEligible(false)} /> : null;
+}
+
+function Controls({ requestId, store, disabled, onDeny }) {
   const [selected, setSelected] = useState(null);
   const [discussion, setDiscussion] = useState(null);
   const [draft, setDraft] = useState('');
@@ -50,21 +88,39 @@ function Controls({ requestId, store, disabled }) {
     setBusy(true);
     setMessage('');
     try {
-      const { ok, data: body } = await requestEnvelope('/api/workbench/proposal-discussion', {
+      const {
+        ok,
+        status,
+        data: body,
+      } = await requestEnvelope('/api/workbench/proposal-discussion', {
         method: 'POST',
         tolerantBody: true,
         signal: controller.signal,
         body: {
           requestId,
-          action,
+          action: action === 'append' ? 'check' : action,
           reference: discussion?.reference,
           fingerprint: selected?.fingerprint,
         },
       });
       if (controller.signal.aborted) return;
       if (!ok || !body || !Object.keys(body).length) {
+        if ([401, 403, 404].includes(status)) return onDeny();
         setMessage(body?.error || 'Could not access discussion.');
         setSelected(null);
+        return;
+      }
+      if (action === 'append') {
+        if (
+          body.discussion?.reference !== discussion.reference ||
+          body.discussion?.draft !== discussion.draft
+        )
+          return onDeny();
+        if (!store.appendDiscussion(requestId, draft, discussion.reference)) {
+          setMessage('Already added, unavailable or over the PD Notes limit.');
+          return;
+        }
+        setMessage('Added to unsaved PD Notes. Review before saving.');
         return;
       }
       if (action === 'prepare') setSelected(body);
@@ -145,13 +201,7 @@ function Controls({ requestId, store, disabled }) {
                     type="button"
                     className={link}
                     disabled={disabled || busy || !draft.trim()}
-                    onClick={() => {
-                      if (!store.appendDiscussion(requestId, draft, discussion.reference)) {
-                        setMessage('Already added, unavailable or over the PD Notes limit.');
-                        return;
-                      }
-                      setMessage('Added to unsaved PD Notes. Review before saving.');
-                    }}
+                    onClick={() => run('append')}
                   >
                     Append to unsaved PD Notes
                   </button>

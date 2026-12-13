@@ -595,7 +595,7 @@ is needed. Only Claude Team holds the OAuth client secret. Workbench pins the pu
 IDs, approved staff object IDs, tenant, origin and target. The Entra administrator tracks expiry and
 creates the replacement. The Team owner updates the connector and verifies sign-in before the
 administrator revokes the old secret. Never paste tokens or client secrets into logs or tickets.
-Before connecting, implement the [limited pilot controls](plans/WORKBENCH_CLAUDE_OAUTH_PILOT_2026-12-12.md).
+Before connecting, rehearse the [limited pilot controls](plans/WORKBENCH_CLAUDE_OAUTH_PILOT_2026-12-12.md).
 For emergency shutdown, disable the runtime policy and advance its generation first. Verify denial
 with an existing token, then disable the client and server flags and remove connector access.
 

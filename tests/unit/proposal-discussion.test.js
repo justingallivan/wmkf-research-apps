@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import { generateKeyPair, SignJWT } from 'jose';
 import { randomUUID } from 'node:crypto';
+import { SANDBOX_HOSTS } from '../../lib/dataverse/core/target-registry';
 import { PDFDocument } from 'pdf-lib';
 import { sql } from '@vercel/postgres';
 import { listAppKeysForUser } from '../../lib/services/app-access-service';
@@ -37,21 +38,24 @@ const env = {
   PROPOSAL_DISCUSSION_STAFF_OIDS: oid,
   PROPOSAL_DISCUSSION_ORIGIN: 'https://pilot.example.org',
   NEXTAUTH_URL: 'https://pilot.example.org',
-  DYNAMICS_URL: 'https://sandbox.example.org',
-  PROPOSAL_DISCUSSION_TARGET: 'sandbox.example.org',
+  DYNAMICS_URL: 'https://' + SANDBOX_HOSTS[0],
+  PROPOSAL_DISCUSSION_TARGET: SANDBOX_HOSTS[0],
 };
 const req = { headers: { host: 'pilot.example.org' } };
-const config = discussionConfig(req, env);
+const config = { ...discussionConfig(req, env), realm: randomUUID() };
 
 test('deployment, target and switch fail closed', () => {
   expect(config.ids).toEqual([oid]);
+  for (const key of ['NEXTAUTH_URL', 'DYNAMICS_URL', 'PROPOSAL_DISCUSSION_ORIGIN']) {
+    expect(discussionConfig(req, { ...env, [key]: 'invalid' })).toBeNull();
+  }
   expect(discussionConfig(req, { ...env, PROPOSAL_DISCUSSION_ENABLED: undefined })).toBeNull();
   expect(discussionConfig(req, { ...env, DYNAMICS_URL: 'https://other.example.org' })).toBeNull();
   expect(discussionConfig({ headers: { host: 'other.example.org' } }, env)).toBeNull();
 });
 test('only a delegated confidential-client Entra token for this resource works', async () => {
   const { publicKey, privateKey } = await generateKeyPair('RS256');
-  async function verify(overrides) {
+  async function verify(overrides, issuer = config.issuer) {
     const token = await new SignJWT({
       oid,
       ver: '2.0',
@@ -63,7 +67,7 @@ test('only a delegated confidential-client Entra token for this resource works',
       ...overrides,
     })
       .setProtectedHeader({ alg: 'RS256' })
-      .setIssuer(config.issuer)
+      .setIssuer(issuer)
       .setSubject('staff')
       .setIssuedAt()
       .setNotBefore('0s')
@@ -71,6 +75,9 @@ test('only a delegated confidential-client Entra token for this resource works',
       .sign(privateKey);
     return verifyProposalToken('Bearer ' + token, config, publicKey);
   }
+  expect(config.authorizationServer).toBe('https://login.microsoftonline.com/' + tenant + '/oauth21/2026-08');
+  expect(config.issuer).toBe('https://login.microsoftonline.com/' + tenant + '/v2.0');
+  await expect(verify({}, config.authorizationServer)).rejects.toThrow();
   expect(await verify({})).toBe(oid);
   for (const change of [
     { idtyp: 'app' },
@@ -134,12 +141,17 @@ test('pilot allowlist, active mapping, browser profile and fresh grant must all 
   sql
     .mockResolvedValueOnce({ rows: [] })
     .mockResolvedValueOnce({ rows: [{ id: 7 }, { id: 8 }] })
-    .mockResolvedValue({ rows: [{ id: 7 }] });
+    .mockResolvedValue({ rows: [{ id: 7, allowed: true }] });
   expect(await discussionActor(config, oid)).toBeNull();
   expect(await discussionActor(config, oid)).toBeNull();
   expect(await discussionActor(config, oid, 8)).toBeNull();
   expect(listAppKeysForUser).not.toHaveBeenCalled();
   listAppKeysForUser.mockResolvedValueOnce(['reviewers']).mockResolvedValueOnce([]);
-  expect(await discussionActor(config, oid, 7)).toEqual({ realm: config.realm, oid, profile: 7 });
+  expect(await discussionActor(config, oid, 7)).toEqual({
+    realm: config.realm,
+    oid,
+    profile: 7,
+    environment: config.environment,
+  });
   expect(await discussionActor(config, oid)).toBeNull();
 });

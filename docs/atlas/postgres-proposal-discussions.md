@@ -1,6 +1,6 @@
 # Workbench proposal discussions with Claude
 
-[VERIFIED via migration 126 and lib/services/workbench/discussion] Branch implementation.
+[VERIFIED via migrations 126–127 and lib/services/workbench/discussion] Branch implementation.
 [PLANNED] Remote pilot. No hosted setup, migration application or release is implied.
 
 ## Boundaries
@@ -24,7 +24,7 @@ A failed read does not authorize a first draft.
 ## Ownership and retention
 
 Postgres `proposal_discussions` has one row per deployment realm, profile, Entra object
-and request. The realm binds origin, Dataverse host, tenant and API audience.
+and request. The realm is the current policy generation, binding environment, canonical origin, Dataverse host, tenant, API, client and allowlists.
 The browser starts and checks the discussion. The connector supplies only a reference
 and a page or notes. The store in `lib/services/workbench/discussion/store.js` checks
 ownership and expiry in each query. Identical draft retries succeed, conflicting drafts
@@ -40,11 +40,75 @@ ETag and staff attribution. In sandbox, inspect the draft near Proposal without 
 on production-only PD Notes. Private draft edits are local until appended and saved.
 A saved note survives discussion cleanup.
 
+## Live policy and quota contract
+
+[VERIFIED via migration 127 and `lib/services/workbench/discussion/pilot.js`, branch only]
+Postgres `proposal_discussion_pilots` starts empty. The release operator owns the row
+per environment and canonical origin. No HTTP handler can provision or enable it.
+The server reads it without caching for each call, including discovery. Deployment,
+registered target, canonical host, tenant, API and confidential client must match.
+The staff object ID must appear in both server configuration and policy. The
+request GUID must be listed in that policy. The browser only receives a boolean
+from the staff capability action. It rechecks on focus and visibility changes, and checks the current
+private draft before appending. Owner close remains possible after phase closure
+while the policy and staff grant are valid.
+
+Every policy insert or update generates a new UUID. A stop, restart or list edit
+invalidates **all** references for that policy. Old rows become inaccessible until
+cleanup. A shared row lock checks the generation and membership in the same SQL
+statement that starts a discussion, reads a draft, finishes a page or stages notes.
+The release operator should warn testers to finish drafts before a planned change.
+A shutdown cannot retract bytes delivered before revocation.
+
+Postgres `proposal_discussion_quotas` tracks an Entra object ID per environment.
+A separate 90-check rolling minute budget covers mapped staff requests before
+the fresh Dataverse grant check. The capability action changes only quota and
+audit state. It cannot create discussions or change grants.
+Prepare, confirm and page rendering share 30 reservations per rolling minute
+and two concurrent slots. Work releases its own ticket in a finally block.
+Abandoned tickets expire after 75 seconds, longer than either route's 60-second
+limit. Daily maintenance removes quota rows idle over 24 hours and discussions
+whose policy generation is no longer enabled, in addition to expired discussions.
+Route logs contain operation, status, duration, page count, tool outcome when
+applicable and a pseudonymous actor tag for mapped staff. The database generates
+the policy's HMAC key. The tag stays stable across a policy update. Never include
+the key in operator receipts. Workbench stores no raw OAuth tokens.
+
+## Operator procedure for an approved sandbox
+
+[PLANNED] Verify the database, migration ledger, host and test assignments with
+the release owner. Use an operator database session with bound parameters. Create
+the row disabled, populating `environment` (preview for Vercel Preview), `origin`,
+`target_host`, `tenant_id`, `api_id`, `client_id`, `staff_oids` and `request_ids`.
+Use exactly Justin's verified directory object and approved synthetic requests.
+Leave generation and audit key to the database. Restrict policy changes to
+release operators. Verify least-privilege runtime access, including the row
+locks used by the store, before connecting. Check the selected row and both lists in the
+restricted session. For approval, set enabled true only for the reviewed
+environment, origin and generation. Require exactly one changed row and confirm
+the generation changed. An empty policy, missing database or disabled row denies
+discovery. No URL should remain reachable from a pre-policy build.
+
+For emergency stop, use the verified environment and origin without a stale
+generation condition. Execute the following parameterized statement in the
+approved database, commit immediately and verify one disabled row plus 404 from
+the routes. If this cannot be verified, block ingress to both routes immediately.
+
+```sql
+UPDATE proposal_discussion_pilots SET enabled = false
+WHERE environment = $1 AND origin = $2
+RETURNING enabled;
+```
+
+Rehearse without live data using
+`node --experimental-test-module-mocks --test scripts/test-proposal-discussion-pilot.mjs`.
+This uses in-memory PostgreSQL, migrations 126 and 127 and the store's real SQL.
+
 ## Pilot configuration and release prerequisites
 
 [PLANNED] Follow the [OAuth and limited pilot plan](../plans/WORKBENCH_CLAUDE_OAUTH_PILOT_2026-12-12.md)
 for release order and approval gates. The configuration below is insufficient for launch by itself.
-Implement and rehearse runtime revocation, request eligibility, UI visibility and throttling before
+Rehearse runtime revocation, request eligibility, UI visibility and throttling before
 Justin connects. Only after Justin passes both waves may approved PDs join.
 
 1. Obtain owner approval for Claude Team retention, permitted document classes and other
@@ -57,7 +121,7 @@ Justin connects. Only after Justin passes both waves may approved PDs join.
    with the OAuth client ID and secret. The client secret stays in that connector.
    Each PD connects individually. No Anthropic API keys, Claude session tokens or
    per-device MCP configuration belong in Workbench.
-3. Apply migration 126 with `node scripts/apply-migrations.js` to the approved database
+3. Apply migrations 126 and 127 with `node scripts/apply-migrations.js` to the approved database
    before shipping the maintenance job. Fresh installations use the same migration chain.
    Pin `AZURE_AD_TENANT_ID`, `NEXTAUTH_URL` and `DYNAMICS_URL`. Set server-only
    `PROPOSAL_DISCUSSION_API_ID`, `PROPOSAL_DISCUSSION_CLIENT_ID`,
@@ -86,7 +150,8 @@ was used. This does not establish remote OAuth interoperability.
 OpenID configuration returned HTTP 200 without `code_challenge_methods_supported`.
 The RFC 8414 path for the same issuer returned HTTP 404. The
 [MCP authorization specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
-requires advertised PKCE support. The branch still advertises the conventional issuer.
+requires advertised PKCE support. The branch advertises the versioned authorization
+server for discovery and verifies v2 tokens against the separate tenant v2 issuer.
 [VERIFIED via `scripts/probe-proposal-oauth-discovery.mjs`, 2026-12-12] The versioned
 Entra OAuth 2.1 endpoints returned HTTP 200 and advertised S256. Compatibility with
 the registered Claude client is untested and blocks release. Do not disable
@@ -102,6 +167,6 @@ follow-up fixes. The reviews led to file/version pinning, explicit disabled beha
 scheduled draft cleanup, serial page reservations with retry headroom, image fallback,
 and owner revocation independent of phase admission. The editor uses paragraphs of
 lines of runs. Multiline round-trip and unsaved edit tests cover that contract.
-Before connecting, measure simultaneous readers, enforce per-user limits across
+Before connecting, measure simultaneous readers, rehearse the per-user limits across
 requests and approve the page-access audit policy. The pilot tracks attempts per
 discussion and does not keep a permanent record of each page in Claude.

@@ -10,6 +10,14 @@ import {
 } from '../../lib/services/workbench/discussion/access';
 import { admittedRequest, proposalSnapshot } from '../../lib/services/workbench/discussion/document';
 import { renderProposalPage } from '../../lib/services/workbench/discussion/render';
+import { loadPilot, permitsRequest, withDocumentBudget } from '../../lib/services/workbench/discussion/pilot';
+jest.mock('../../lib/services/workbench/discussion/pilot', () => ({
+  auditCall: () => ({}),
+  auditActor: () => 'synthetic',
+  loadPilot: jest.fn(),
+  permitsRequest: jest.fn(),
+  withDocumentBudget: jest.fn(),
+}));
 import * as store from '../../lib/services/workbench/discussion/store';
 jest.mock('../../lib/utils/auth', () => ({ requireAppAccess: jest.fn() }));
 jest.mock('../../lib/dataverse/core/context', () => ({ withDalContext: (_, fn) => fn() }));
@@ -41,7 +49,8 @@ const origin = 'https://pilot.example.org',
 const config = {
   origin,
   resource,
-  issuer: 'https://issuer.example.org',
+  issuer: 'https://issuer.example.org/v2.0',
+  authorizationServer: 'https://issuer.example.org/oauth21/2026-08',
   scope: resource + '/Proposal.Discuss',
 };
 async function request(handler, body, overrides = {}) {
@@ -76,6 +85,9 @@ const call = (args = { reference, page: 1 }, name = 'wmkf_read_proposal_page') =
   request(remote, { id: 1, jsonrpc: '2.0', method: 'tools/call', params: { name, arguments: args } });
 beforeEach(() => {
   jest.resetAllMocks();
+  loadPilot.mockImplementation(async (cfg) => cfg);
+  permitsRequest.mockResolvedValue(true);
+  withDocumentBudget.mockImplementation(async (a, work) => ({ value: await work() }));
   discussionConfig.mockReturnValue(config);
   requireAppAccess.mockResolvedValue({
     profileId: 7,
@@ -161,4 +173,59 @@ test('draft tool rejects extra identity, oversized, control and unknown inputs',
   store.stage.mockResolvedValue(true);
   await call({ reference, notes: 'draft' }, name);
   expect(store.stage).toHaveBeenCalledWith(actor, reference, 'draft');
+});
+
+test('metadata separates discovery from issuer and shuts down before authentication', async () => {
+  const meta = await request(remote, {}, { method: 'GET', query: { metadata: '1' } });
+  expect(meta.data.authorization_servers).toEqual([config.authorizationServer]);
+  loadPilot.mockResolvedValue(null);
+  expect((await call()).statusCode).toBe(404);
+  expect((await request(remote, {}, { method: 'GET', query: { metadata: '1' } })).statusCode).toBe(404);
+  expect(verifyProposalToken).not.toHaveBeenCalled();
+});
+test('request eligibility gates staff and tool calls before Dataverse, including existing references', async () => {
+  expect((await request(staff, { requestId, action: 'capability' })).data).toEqual({ eligible: true });
+  admittedRequest.mockClear();
+  permitsRequest.mockResolvedValue(false);
+  expect((await request(staff, { requestId, action: 'capability' })).data).toEqual({ eligible: false });
+  for (const action of ['prepare', 'check', 'begin'])
+    expect((await request(staff, { requestId, action })).statusCode).toBe(404);
+  expect((await call()).data.result.isError).toBe(true);
+  expect((await call({ reference, notes: 'old' }, 'wmkf_return_draft')).data.result.isError).toBe(true);
+  expect(admittedRequest).not.toHaveBeenCalled();
+  expect(store.stage).not.toHaveBeenCalled();
+});
+test('shutdown after rendering still denies page delivery', async () => {
+  permitsRequest.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  expect((await call()).data.result.isError).toBe(true);
+  expect(renderProposalPage).toHaveBeenCalled();
+});
+test('budget exhaustion prevents downloads on both paths', async () => {
+  withDocumentBudget.mockResolvedValue({ limited: true });
+  expect((await request(staff, { requestId, action: 'prepare' })).statusCode).toBe(429);
+  expect((await call()).data.result.isError).toBe(true);
+  expect(proposalSnapshot).not.toHaveBeenCalled();
+});
+
+test('unreachable signing keys do not challenge Claude to sign in again', async () => {
+  verifyProposalToken.mockRejectedValueOnce(Object.assign(Error('network'), { code: 'ERR_JWKS_TIMEOUT' }));
+  const outage = await call();
+  expect(outage.statusCode).toBe(503);
+  expect(outage.headers['WWW-Authenticate']).toBeUndefined();
+  verifyProposalToken.mockRejectedValueOnce(Object.assign(Error('expired'), { code: 'ERR_JWT_EXPIRED' }));
+  expect((await call()).statusCode).toBe(401);
+  expect(discussionActor).not.toHaveBeenCalled();
+});
+
+test('metadata and draft checks respect the per-user upstream limit', async () => {
+  discussionActor.mockResolvedValue({ limited: true });
+  expect((await call()).statusCode).toBe(429);
+  expect((await request(staff, { action: 'check', requestId })).statusCode).toBe(429);
+  expect(admittedRequest).not.toHaveBeenCalled();
+  expect(store.current).not.toHaveBeenCalled();
+});
+test('plain text drafts with Windows line breaks are normalized before staging', async () => {
+  store.stage.mockResolvedValue(true);
+  await call({ reference, notes: 'First\r\nSecond' }, 'wmkf_return_draft');
+  expect(store.stage).toHaveBeenCalledWith(actor, reference, 'First\nSecond');
 });
