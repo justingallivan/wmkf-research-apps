@@ -169,7 +169,7 @@ export default function WorkbenchViewsNav({ activeKey, cycleCode, programId = ''
                   title={words}
                   className={`inline-flex min-w-6 items-center justify-center rounded-full px-1.5 py-0.5 text-xs tabular-nums ${stale || count === 0 ? 'bg-gray-100 text-gray-500' : 'bg-amber-50 text-amber-900'}`}
                 >
-                  <span aria-hidden="true">{countLabels[view.key] ? words : count}</span><span className="sr-only">{`, ${words}`}</span>
+                  <span aria-hidden="true">{count}</span><span className="sr-only">{`, ${words}`}</span>
                 </span>
               )}
             </Link>

@@ -112,7 +112,7 @@ test('"Needs work" lists what the badge counts; "Needs attention" the recovery r
   const { rerender } = render(<List rowsState={state(rows)} standing="needs-step" onStandingChange={onStandingChange} />);
   expect(screen.getByText('Mine')).toBeInTheDocument();
   expect(screen.queryByText('Theirs')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Needs work (1)' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Needs work' })).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(screen.getByRole('button', { name: 'Needs attention (1)' }));
   expect(onStandingChange).toHaveBeenCalledWith('needs-attention');
   rerender(<List rowsState={state(rows)} standing="needs-attention" />);
@@ -130,7 +130,8 @@ test('a Not Scored request owing its drop reason stays listed; closed hidden cou
   render(<List rowsState={state(rows)} />);
   expect(screen.getByText('Owes a reason')).toBeInTheDocument();
   expect(screen.queryByText('Has its reason')).toBeNull();
-  expect(screen.getByRole('button', { name: '1 closed request hidden' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'View options' }));
+  expect(screen.getByRole('checkbox', { name: 'Include closed requests (1)' })).not.toBeChecked();
 });
 
 test('a site-level block is said once above the list, not on every row', () => {
@@ -205,7 +206,8 @@ describe('group by discipline', () => {
     ];
     const { unmount } = render(<List rowsState={state(rows)} />);
     expect(screen.queryByRole('heading', { name: /Life Sciences/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Group by discipline' }));
+    fireEvent.click(screen.getByRole('button', { name: 'View options' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Group by discipline' }));
     expect(screen.getByRole('heading', { name: 'Life Sciences (1)' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Neuroscience (1)' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'No discipline keyword (1)' })).toBeInTheDocument();
@@ -214,7 +216,8 @@ describe('group by discipline', () => {
     unmount();
     render(<List rowsState={state(rows)} />);
     expect(screen.getByRole('heading', { name: 'Life Sciences (1)' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Show as one list' }));
+    fireEvent.click(screen.getByRole('button', { name: 'By discipline' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'One list' }));
     expect(screen.queryByRole('heading', { name: 'Life Sciences (1)' })).toBeNull();
     expect(window.localStorage.getItem('wmkf.groupByDiscipline')).toBeNull();
   });
@@ -229,7 +232,8 @@ describe('group by discipline', () => {
 
   test('the All requests tab groups too, sharing the remembered choice', () => {
     render(<J27RequestList tab="requests" scope="all" onScopeChange={() => {}} rowsState={state([withDiscipline(row({}, { title: 'Brain work' }), life('Neuroscience'))])} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Group by discipline' }));
+    fireEvent.click(screen.getByRole('button', { name: 'View options' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Group by discipline' }));
     expect(screen.getByRole('heading', { name: 'Life Sciences (1)' })).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Life Sciences' })).getByText('Brain work')).toBeInTheDocument();
     expect(window.localStorage.getItem('wmkf.groupByDiscipline')).toBe('1');
@@ -252,7 +256,7 @@ test('personal breakdown counts the first actionable step once and excludes othe
   const mine = row({});
   mine.j27.ask.obligations.push({ ...mine.j27.ask.obligations[0], key: 'review-integrity' });
   render(<List rowsState={state([mine, row({ phaseI: 707510005 }), row({}, { mine: false })])} />);
-  expect(screen.getByRole('button', { name: 'Needs work (2)' })).toHaveAccessibleDescription('1 to recommend · 1 rationale');
+  expect(screen.getByRole('button', { name: 'Needs work' })).toHaveAccessibleDescription('1 to recommend · 1 rationale');
 });
 
 test.each(['initial-assessment', 'peer-review', 'deliberations', 'final-assessment'])('%s search filters immediately and Back keeps the query', tab => {
@@ -286,14 +290,20 @@ test('personal task links isolate my first outstanding task and preserve the sel
   const rows = [row({}, { title: 'Mine' }), row({}, { mine: false, title: 'Theirs' }), row({ phaseI: 707510005 }, { title: 'Write up' })];
   const onStandingChange = jest.fn();
   const { rerender } = render(<List rowsState={state(rows)} onStandingChange={onStandingChange} />);
+  const menu = screen.getByRole('button', { name: 'Needs work' });
+  expect(menu).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(menu);
+  expect(screen.getByRole('button', { name: 'All my outstanding work (2)' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '1 to recommend' }));
+  expect(menu).toHaveFocus();
+  expect(menu).toHaveAttribute('aria-expanded', 'false');
   expect(onStandingChange).toHaveBeenCalledWith('my-recommend');
   rerender(<List rowsState={state(rows)} standing="my-recommend" />);
-  expect(screen.getByRole('button', { name: '1 to recommend' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'To recommend' })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getAllByRole('link')).toHaveLength(1);
   expect(screen.getByText('Mine')).toBeVisible();
   rerender(<List rowsState={state(rows.slice(1))} standing="my-recommend" />);
-  expect(screen.getByRole('button', { name: '0 to recommend' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'To recommend' })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByText(/No work left in this group/)).toBeVisible();
 });
 
@@ -329,9 +339,24 @@ test('the compact menu can clear a saved personal filter without a viewer', () =
 test('personal results explain the subset and keep visible test requests identifiable', () => {
   const rows = [{ ...row({}), isTestRequest: true }, row({ phaseI: 707510005 })];
   render(<List scope="my" showTestRequests rowsState={state(rows)} standing="my-recommend" />);
-  expect(screen.getByText('1', { selector: 'span.font-semibold' }).closest('p'))
-    .toHaveTextContent('1 awaiting your recommendation · 2 open assigned to you');
+  expect(screen.getByRole('button', { name: 'Clear filters' }).parentElement)
+    .toHaveTextContent('1 of 2 requests');
   expect(screen.getByRole('link', { name: /^Test request: #/ })).toBeVisible();
   expect(screen.getByText('TEST')).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Needs work' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'To recommend' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('one task type is a direct filter, and Escape dismisses display options without changing the filter', () => {
+  const change = jest.fn();
+  render(<List rowsState={state([row({})])} onStandingChange={change} />);
+  const work = screen.getByRole('button', { name: 'Needs work' });
+  expect(work).not.toHaveAttribute('aria-expanded');
+  fireEvent.click(work);
+  expect(change).toHaveBeenCalledWith('needs-step');
+  const display = screen.getByRole('button', { name: 'View options' });
+  fireEvent.click(display);
+  fireEvent.keyDown(screen.getByRole('radio', { name: 'One list' }), { key: 'Escape' });
+  expect(display).toHaveFocus();
+  expect(display).toHaveAttribute('aria-expanded', 'false');
+  expect(change).toHaveBeenCalledTimes(1);
 });
