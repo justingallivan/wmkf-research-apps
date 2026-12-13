@@ -131,7 +131,7 @@ function Controls({ requestId, store, disabled, onDeny }) {
         setDraft(row?.draft || '');
         if (action === 'end') setMessage('Discussion closed. Claude history is unchanged.');
         else if (!row) setMessage('No active discussion.');
-        else if (!row.draft) setMessage('Ask Claude to return a draft, then check again here.');
+        else if (!row.draft && action === 'check') setMessage('No draft yet. Check again after Claude returns it.');
       }
     } catch {
       if (!controller.signal.aborted)
@@ -176,9 +176,16 @@ function Controls({ requestId, store, disabled, onDeny }) {
       {discussion && (
         <div className="space-y-2 rounded-lg border bg-white p-3">
           {!discussion.draft && (
-            <a className={link} href={desktopLink(discussion.reference)}>
-              Open Claude Desktop and press Send
-            </a>
+            <>
+              <a className={link} href={desktopLink(discussion.reference)}>
+                Open Claude Desktop
+              </a>
+              <p>
+                Press Send in your WMKF chat. To bring notes back, ask Claude to return a draft, then
+                choose Check for draft in PD Notes. Access ends at{' '}
+                {new Date(discussion.expires_at).toLocaleTimeString()}.
+              </p>
+            </>
           )}
           {discussion.draft && (
             <>

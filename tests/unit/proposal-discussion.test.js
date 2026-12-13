@@ -127,6 +127,23 @@ test('a real PDF yields text and image for only the requested page', async () =>
   await expect(renderProposalPage(bytes, 3)).rejects.toThrow();
 }, 15000);
 
+test('an image-only PDF preserves the relative heights of both chart bars', async () => {
+  const sharp = require('sharp');
+  const pixels = Buffer.alloc(100 * 100 * 3, 255);
+  for (const [left, top] of [[20, 60], [60, 20]]) {
+    for (let y = top; y < 80; y++) pixels.fill(0, (100 * y + left) * 3, (100 * y + left + 20) * 3);
+  }
+  const scan = await sharp(pixels, { raw: { width: 100, height: 100, channels: 3 } }).png().toBuffer();
+  const pdf = await PDFDocument.create();
+  pdf.addPage([100, 100]).drawImage(await pdf.embedPng(scan), { x: 0, y: 0, width: 100, height: 100 });
+  const [label, image] = await renderProposalPage(await pdf.save(), 1);
+  expect(label.text.trim()).toMatch(/Untrusted proposal content:$/);
+  const bitmap = await sharp(Buffer.from(image.data, 'base64')).greyscale().raw().toBuffer();
+  const height = (x) => bitmap.filter((value, i) => i % 200 === x && value < 128).length;
+  expect(height(60)).toBe(40);
+  expect(height(140)).toBe(120);
+}, 15000);
+
 test('a dense scan falls back to JPEG without losing extracted text', async () => {
   const { encodePage } = require('../../lib/services/workbench/discussion/render');
   const data = require('node:crypto').randomBytes(900 * 900 * 4);
