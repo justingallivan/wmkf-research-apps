@@ -2,11 +2,11 @@
 title: Workbench request page layout v2 — Overview about the request, a workspace per phase
 domain: workbench
 kind: plan
-status: in-progress
-summary: "In progress: owner approved the model and both open decisions 2026-12-11; PR 1 (switch, tester toggle, frame) merged as #751 (92a4105dd); PR 2 (Overview) merged as #752 (5bafe6f72); PR 3 (Initial Assessment workspace) merged as #754 (e2f3621b7); PR 4 (landing) merged as #756 (de89f4530); Production has WORKBENCH_REQUEST_LAYOUT=on since 2026-12-12 (owner: everyone on the new layout, no toggle; testers 2026-12-11 to 12-12). Replaces patch-by-patch fixes to the J27 request page with one model, shaped with the owner 2026-12-11 (Impeccable shape; mockup canvas 'J27 request page: status line options'): a fixed frame (Back, Next with queue position, title, one status line, tabs) that never moves; an Overview that is the same in every stage (abstract, applicant's answers open, Claude's intake findings, Summary for the Program Chairs, where the request has been); a phase workspace that holds that stage's reading and a 'What to do here' job list (Initial Assessment: Recommend required, PD Notes and Suggest advisors optional; the check on Recommend is the only finish signal). Behind WORKBENCH_REQUEST_LAYOUT (off | testers | on); 'testers' gives superusers a per-browser toggle between layouts. Today's layout is tagged workbench-request-layout-v1 (aa719b854). Five PRs, all Tier 1."
+status: shipped
+summary: "All five J27 request layout steps shipped through #757, including the phase workspace, Overview, landing rules and queue progress. Personal queue and compact toolbar refinements followed in #758–#762."
 canonical: false
 cataloged: 2026-12-11
-last_verified: 2026-12-11
+last_verified: 2026-12-13
 owner: product-engineering
 related:
   - docs/plans/WORKBENCH_J27_FLOW_CRITIQUE_PLAN_2026-12-10.md
@@ -16,7 +16,7 @@ related:
 
 # Workbench request page layout v2
 
-Status: in progress. PR 1 merged as #751 (`92a4105dd`, 2026-12-11); Production ran with `WORKBENCH_REQUEST_LAYOUT=testers` from 2026-12-11 and has `on` since 2026-12-12 (owner: everyone sees the new layout, no toggle; redeployed `wmkfresearchapps-btpm002r4`). Reverting is setting `testers` or `off` and redeploying; the Current layout's code stays (tag `workbench-request-layout-v1`). PR 2 (Overview) merged as #752 (`5bafe6f72`, 2026-12-12). PR 3 (Initial Assessment workspace) merged as #754 (`e2f3621b7`, 2026-12-12). PR 4 (landing) merged as #756 (`de89f4530`, 2026-12-12). PR 5 is not built. A Preview reading Production cannot show v2: the phase layout needs a Production deployment or a sandbox target (`lib/utils/workbench-field-readiness.js`).
+**Shipped.** PR 1 merged as #751 (`92a4105dd`, 2026-12-11); Production ran with `WORKBENCH_REQUEST_LAYOUT=testers` from 2026-12-11 and has `on` since 2026-12-12 (owner: everyone sees the new layout, no toggle; redeployed `wmkfresearchapps-btpm002r4`). Reverting is setting `testers` or `off` and redeploying; the Current layout's code stays (tag `workbench-request-layout-v1`). PR 2 (Overview) merged as #752 (`5bafe6f72`, 2026-12-12). PR 3 (Initial Assessment workspace) merged as #754 (`e2f3621b7`, 2026-12-12). PR 4 (landing) merged as #756 (`de89f4530`, 2026-12-12). PR 5 merged as #757 (`420af0d96`, 2026-12-12). A Preview reading Production cannot show v2: the phase layout needs a Production deployment or a sandbox target (`lib/utils/workbench-field-readiness.js`).
 
 ## Why
 
@@ -43,7 +43,7 @@ page "Overview + workspace").
   Summary for the Program Chairs, where this request has been. Intake findings live on Overview
   only, not on Initial Assessment.
 - **Dynamics request status** ("Recorded request status") is left off Overview for now.
-- **Queue position** ("4 of 28 · 12 recommended") shows beside Next.
+- **Queue position** shows beside Next. The owner changed the count to outstanding recommendations on 2026-12-12.
 - **Initial Assessment right column:** "What to do here", one required step and two optional.
   Owner: "not in love with it but willing to try it".
 - **Revert path:** keep today's layout selectable; testers can switch back and forth.
@@ -130,10 +130,10 @@ When the trial settles, one PR removes the losing layout and the switch.
    `lib/utils/workbench-request-layout.js` [RECHECKED after lib/utils/workbench-request-layout.js change: `requestLayoutMode` accepts off/testers/on, else off, pinned in tests/unit/workbench-request-layout-v2.test.js], `shared/components/workbench/request-layout.js`,
    `shared/components/workbench/J27StatusLine.js`, tests in
    `tests/unit/workbench-request-layout-v2.test.js` (everything above the tabs is identical on
-   every tab and section). Back keeps "Back to Workbench" and Next stays plain until PR 5.
+   every tab and section). PR 5 subsequently added progress beside Next.
 2. **Overview v2.** The order above; Applicant's answers open; Intake findings moved from
    Initial Assessment; "Where this request has been" from `J27Overview`'s saved-work reads.
-   **Merged as #752 (`5bafe6f72`, 2026-12-12); not yet looked at on Production:** `OverviewTab` takes
+   **Merged as #752 (`5bafe6f72`, 2026-12-12). Checked in production during Session 728:** `OverviewTab` takes
    `layoutV2` and `railNotes` (the page's `PdNotesPanel`); `ApplicantAnswers` gains `asCard`
    (open, foldable); the Initial Assessment tab drops `IntakeFindings` in v2; the title line in v2
    reads number · PI · institution · cycle · program · lead PD ("Lead PD: you" for the lead). On
@@ -171,11 +171,13 @@ When the trial settles, one PR removes the losing layout and the switch.
    lists); the Drafts and Reviewer follow-up panels keep their own links. Tests: v2
    cases in `tests/unit/j27-opened-requests.test.js`, `tests/unit/workbench-next-link.test.js`,
    `tests/unit/workbench-shell-j27-layout.test.js` and `tests/unit/workbench-request-layout-v2.test.js` (Next).
-5. **Queue progress.** "N of M · K awaiting recommendation" (what is left, owner 2026-12-12;
-   was "K recommended"): the list snapshot gains a per-row
-   recommended flag (no names or text; `shared/utils/listSnapshots.js` contract bumps `v`),
-   and the page counts the current request from its live state so the count moves when you
-   save.
+5. **Queue progress.** Merged as #757 (`420af0d96`, 2026-12-12). The list records displayed
+   order and a per-row awaiting-recommendation flag (true, false or unknown) in the v2
+   `shared/utils/listSnapshots.js` contract. The request page uses live state for the current
+   row. Confirmed saves update its snapshot flag. Persisted rows exclude names, titles and
+   request numbers. Follow-up work through #762 added personal shortcuts, Previous and a
+   compact toolbar. See `tests/unit/workbench-next-link.test.js` and
+   `tests/unit/workbench-request-layout-v2.test.js`.
 
 ## Outside design review (2026-12-11)
 
@@ -195,8 +197,8 @@ Save shows before a choice, disabled until one is made (`DecisionSaveLine` `show
 1. ~~Workspace reading~~ — decided 2026-12-11: full (abstract and answers on the workspace).
 2. ~~Overview action label~~ — decided 2026-12-11: name the tab ("Open Initial Assessment →",
    "Open Peer Review →"), the same for every viewer; the status sentence says what to do.
-3. **Remaining critique stages 4–7** (filters and rows, polish, wording, minor): re-sort under
-   this plan once PRs 1–3 are on Production.
+3. **Remaining critique stages 4–7** (filters and rows, polish, wording, minor): compare any
+   remaining proposals against #757–#762 before scheduling additional work.
 
 ## Not in scope
 

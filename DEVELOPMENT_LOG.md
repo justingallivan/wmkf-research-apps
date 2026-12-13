@@ -10,6 +10,17 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — J27 personal assessment queue and progress tracking (Session 728)
+
+**Milestone** — Program directors can open their outstanding work and move through requests in the order they selected.
+**Sessions** — 728, December 12–13, 2026.
+**Ship state** [VERIFIED via merged PRs and Vercel at release]
+- #757–#759 added queue position, remaining recommendations, phase search and recovery after interrupted reviews.
+- #760–#761 added personal shortcuts from All requests, preserved navigation context and moved PDF access up on Overview.
+- #762 consolidated personal work and display preferences in the shared request toolbar.
+**Why it matters** — Reviewers can resume a filtered list without reconstructing their place after each decision.
+**Pointers** — `docs/plans/WORKBENCH_REQUEST_LAYOUT_V2_PLAN_2026-12-11.md`, `420af0d96`, `e82c335a0`, `4fb1bcebb`, `1835d6ccc`, `b5269c9f4`, `d5438576f`.
+
 ## December 2026 — J27 request page phase layout live for everyone (Session 727)
 
 **Milestone** — The J27 request page moved to the phase layout (plan `WORKBENCH_REQUEST_LAYOUT_V2`); Production `WORKBENCH_REQUEST_LAYOUT=on` since 2026-12-12, no toggle.
