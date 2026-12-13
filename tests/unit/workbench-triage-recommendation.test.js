@@ -177,3 +177,23 @@ test.each([[true, 'Your'], [false, 'Alex Lee’s'], [undefined, 'Lead PD']])('af
   render(<TriageRecommendation requestId="request" step />);
   expect(await screen.findByRole('heading', { name: new RegExp(label + ' recommendation before the meeting') })).toBeVisible();
 });
+
+test('a meeting decision during editing preserves the draft and prevents another stale save', async () => {
+  requestJson.mockResolvedValueOnce(record());
+  render(<TriageRecommendation step requestId="request" />);
+  const keep = await screen.findByRole('radio', { name: 'Save for now' });
+  fireEvent.click(keep);
+  requestJson.mockRejectedValueOnce(Object.assign(new Error('Decision recorded.'), { status: 409 }));
+  const save = screen.getByRole('button', { name: 'Save recommendation' });
+  fireEvent.click(save);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Decision recorded. Your edits are still here.');
+  expect(keep).toBeChecked();
+  expect(save).toBeDisabled();
+});
+
+test('a failed initial read can be retried in place', async () => {
+  requestJson.mockRejectedValueOnce(new Error('Unavailable')).mockResolvedValueOnce(record());
+  render(<TriageRecommendation step requestId="request" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+  expect(await screen.findByRole('radio', { name: 'Triage' })).toBeVisible();
+});

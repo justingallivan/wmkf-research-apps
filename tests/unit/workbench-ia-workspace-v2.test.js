@@ -77,7 +77,8 @@ describe('the What to do here card', () => {
     render(<InitialAssessmentJobs requestId="request" required recommendationKey="k"
       notesStore={store({ status: 'ready', draft: 'First line\nSecond', loadedNotes: 'First line\nSecond' })} />);
     const card = screen.getByRole('region', { name: 'What to do here' });
-    expect(within(card).getByText('Recommend this proposal. The rest is optional.')).toBeInTheDocument();
+    expect(await within(card).findByText('Make a recommendation')).toBeVisible();
+    expect(within(card).getByRole('radio', { name: 'Save for now' })).toHaveAccessibleDescription('Keep the proposal under consideration.');
     await screen.findByRole('radio', { name: 'Save for now' });
     const steps = within(card).getAllByRole('listitem');
     expect(steps).toHaveLength(3);

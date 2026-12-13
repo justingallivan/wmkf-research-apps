@@ -8,7 +8,7 @@
  * filter in the URL; this component filters and renders. Chip, line, filters
  * and counts are decided in shared/utils/j27CycleRows.js.
  */
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import TestRequestsToggle from './TestRequestsToggle';
 import Link from 'next/link';
 import { Card } from '../Layout';
@@ -132,7 +132,8 @@ function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null,
               link (new tab, copy address). */}
           <Link
             href={j27RequestHref(row, opened, back, list, landing)}
-            data-request-row=""
+            data-request-row={row.requestId}
+            aria-label={`#${row.requestNumber} ${row.title || 'Untitled request'}`}
             className="shrink-0 text-sm font-semibold tabular-nums text-gray-900 after:absolute after:inset-0 after:content-[''] focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-gray-500"
           >
             #{row.requestNumber}
@@ -276,7 +277,9 @@ export default function J27RequestList({
   const rowBack = withListSearch(backQuery, searchInput);
   const standingFilter = tab === 'initial-assessment' ? standing : '';
   const byStanding = tab === 'initial-assessment' ? standingCounts(tabRows, viewer) : null;
-  const breakdown = byStanding?.['needs-step'] ? personalStepBreakdown(tabRows, viewer) : '';
+  const personalFilter = standingFilter?.startsWith('my-');
+  const breakdown = byStanding && (byStanding['needs-step'] || personalFilter)
+    ? personalStepBreakdown(tabRows, viewer, standingFilter) : [];
   const visible = matching.filter((row) => (allRequests
     ? matchesShowing(row, showing)
     : matchesPhaseFilters(row, { showClosed, standing: standingFilter, viewer })));
@@ -351,6 +354,24 @@ export default function J27RequestList({
     if (listId && event.target?.closest?.('a[data-request-row]')) saveListSnapshot(listId, viewerProfileId, snapshotRows);
   };
 
+  // Return to the same link after async loading. A completed task may have
+  // left this filter, in which case resume at the nearest remaining position.
+  const listRef = useRef(null);
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current || !hasSnapshot || loading || showLoading) return;
+    const match = /^#request-([a-f0-9-]{36})-(\d+)$/.exec(window.location.hash);
+    if (!match) return;
+    const links = Array.from(listRef.current.querySelectorAll('a[data-request-row]'));
+    const target = links.find(link => link.dataset.requestRow.toLowerCase() === match[1])
+      || links[Math.min(Number(match[2]), links.length) - 1];
+    restored.current = true;
+    if (target) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView?.({ block: 'center' });
+    }
+  }, [hasSnapshot, loading, showLoading]);
+
   const countLine = (
     <p className="mb-3 text-sm text-gray-600" aria-live="polite">
       <span>
@@ -384,6 +405,7 @@ export default function J27RequestList({
   return (
     <section
       aria-label={allRequests ? 'All requests' : J27_PHASE_LABEL[tab]}
+      ref={listRef}
       onPointerDownCapture={saveSnapshot}
       onKeyDownCapture={saveSnapshot}
       onContextMenuCapture={saveSnapshot}
@@ -422,25 +444,35 @@ export default function J27RequestList({
           {['', ...J27_ASK_FILTER_KEYS].map((key) => {
             const count = key ? byStanding[key] : null;
             const selected = standingFilter === key;
+            const parent = key === 'needs-step' && personalFilter;
             // Phase-list plan part A: a chip with nothing to list is hidden, unless selected.
             // A count that cannot be computed (no viewer) is hidden the same way, never shown as 0.
-            if (key && (count === 0 || count === null) && !selected) return null;
+            if (key && (count === 0 || count === null) && !selected && !parent) return null;
             return (
               <div key={key || 'all'} className="flex flex-col items-start gap-1">
                 <button
                   type="button"
                   disabled={Boolean(key) && count === 0}
                   aria-pressed={selected}
-                  aria-describedby={key === 'needs-step' && breakdown ? 'personal-steps' : undefined}
+                  aria-describedby={key === 'needs-step' && breakdown.length ? 'personal-steps' : undefined}
                   onClick={() => onStandingChange(key)}
                   className={`rounded-full border px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
-                    selected ? 'border-gray-900 bg-gray-200 text-gray-900' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                    selected || parent ? 'border-gray-900 bg-gray-200 text-gray-900' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
                   }`}
                 >
                   {key ? `${J27_ASK_FILTER_LABEL[key]}${count === null ? '' : ` (${count})`}` : 'All'}
                 </button>
-                {key === 'needs-step' && breakdown && (
-                  <span id="personal-steps" className="pl-2 text-xs text-gray-600">{breakdown}</span>
+                {key === 'needs-step' && breakdown.length > 0 && (
+                  <span id="personal-steps" role="group" aria-label="Filter by your next task" className="flex flex-wrap items-center gap-1 border-l-2 border-gray-300 pl-1 text-sm text-gray-700">
+                    {breakdown.map(({ key: filter, text }, index) => (
+                      <span key={filter}>
+                        {index > 0 && '· '}
+                        <button type="button" aria-pressed={standingFilter === filter}
+                          className="min-h-7 rounded-md px-1.5 underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-600 aria-pressed:bg-gray-900 aria-pressed:font-semibold aria-pressed:text-white aria-pressed:no-underline"
+                          onClick={() => onStandingChange(filter)}>{text}</button>
+                      </span>
+                    ))}
+                  </span>
                 )}
               </div>
             );
@@ -454,7 +486,7 @@ export default function J27RequestList({
                 J27_STANDING_KEYS.includes(standingFilter) ? 'border-gray-900 bg-gray-200 text-gray-900' : 'border-gray-300 bg-white text-gray-700'
               }`}
             >
-              <option value="">{J27_STANDING_KEYS.includes(standingFilter) ? 'All standings' : 'More'}</option>
+              <option value="">{J27_STANDING_KEYS.includes(standingFilter) ? 'All standings' : 'More standings'}</option>
               {J27_STANDING_KEYS.map(key => (
                 <option key={key} value={key} disabled={!byStanding[key]}>{J27_STANDING_LABEL[key]} ({byStanding[key]})</option>
               ))}
@@ -466,6 +498,9 @@ export default function J27RequestList({
           </div>
         </div>
       )}
+      {hasSnapshot && !showLoading && standingFilter === 'needs-attention' && (
+        <p className="mb-2 text-sm text-gray-700">These requests lack a lead PD, need a drop reason or have an unclear status. They may be assigned to someone else.</p>
+      )}
       {hasSnapshot && !showLoading && countLine}
       {hasSnapshot && !showLoading && siteBlockSaidOnce && (
         <p className="-mt-3 mb-4 text-xs text-gray-500">{J27_ASK_BLOCKED_LIST_NOTE}</p>
@@ -474,9 +509,10 @@ export default function J27RequestList({
         <p className="-mt-3 mb-4 text-xs text-gray-500">{J27_DEGRADED_LIST_NOTE}</p>
       )}
       {hasSnapshot && !showLoading && Array.from(askViews.values()).some(view => view?.chip.kind === 'band' || (view?.band && view.band !== J27_BAND_UNKNOWN_LABEL)) && (
-        <p className="mb-3 text-sm text-gray-600">
-          Above the line means still in consideration. Bubble means undecided. Below means proposed for Not Scored.
-        </p>
+        <details className="mb-3 text-sm text-gray-700">
+          <summary className="w-fit cursor-pointer underline underline-offset-2">What do the triage bands mean?</summary>
+          <p className="mt-1">Above the line means still in consideration. Bubble means undecided. Below means proposed for Not Scored.</p>
+        </details>
       )}
 
       {error && (
@@ -504,7 +540,9 @@ export default function J27RequestList({
                   ? 'No requests to show for this program, cycle and scope.'
                   : `No requests ended as ${J27_SHOWING_LABEL[showing]}.`)
                 : standingFilter
-                  ? (standingFilter === 'needs-step'
+                  ? (personalFilter
+                    ? (!viewer ? J27_NEEDS_STEP_UNAVAILABLE : 'No work left in this group. Choose All to see the other requests.')
+                    : standingFilter === 'needs-step'
                     ? (byStanding?.['needs-step'] === null
                       ? J27_NEEDS_STEP_UNAVAILABLE
                       : `Nothing in ${J27_PHASE_LABEL[tab]} needs work from you.`)

@@ -152,14 +152,14 @@ test('rows link to the request page: Overview until this browser opens it, then 
   const rows = [{ ...ROWS[2], requestId: A }, { ...ROWS[0], requestId: B }];
   mockFetch({ rows });
   const first = open('/workbench');
-  expect(await screen.findByRole('link', { name: '#1009020' })).toHaveAttribute('href', `/workbench/${A}?tab=overview&n=1009020${back}`);
-  expect(screen.getByRole('link', { name: '#1009001' })).toHaveAttribute('href', `/workbench/${B}?tab=overview&n=1009001${back}`);
+  expect(await screen.findByRole('link', { name: '#1009020 Deep-ocean carbon cycling' })).toHaveAttribute('href', `/workbench/${A}?tab=overview&n=1009020${back}`);
+  expect(screen.getByRole('link', { name: '#1009001 Mapping signalling lipids' })).toHaveAttribute('href', `/workbench/${B}?tab=overview&n=1009001${back}`);
   first.unmount();
 
   window.localStorage.setItem('wmkf.openedRequests', JSON.stringify([A.toLowerCase()]));
   open('/workbench');
-  expect(await screen.findByRole('link', { name: '#1009020' })).toHaveAttribute('href', `/workbench/${A}?tab=peer-review&n=1009020${back}`);
-  expect(screen.getByRole('link', { name: '#1009001' })).toHaveAttribute('href', `/workbench/${B}?tab=overview&n=1009001${back}`);
+  expect(await screen.findByRole('link', { name: '#1009020 Deep-ocean carbon cycling' })).toHaveAttribute('href', `/workbench/${A}?tab=peer-review&n=1009020${back}`);
+  expect(screen.getByRole('link', { name: '#1009001 Mapping signalling lipids' })).toHaveAttribute('href', `/workbench/${B}?tab=overview&n=1009001${back}`);
 });
 
 test('layout v2: phase tabs open the phase for an unopened request; All requests opens Overview even once opened', async () => {
@@ -167,17 +167,17 @@ test('layout v2: phase tabs open the phase for an unopened request; All requests
   mockFetch({ rows: [{ ...ROWS[2], requestId: A }] });
   window.localStorage.setItem('wmkf.openedRequests', JSON.stringify([A.toLowerCase()]));
   const first = open('/workbench', { phaseRelease: true, layoutV2: true });
-  expect(await screen.findByRole('link', { name: '#1009020' })).toHaveAttribute('href', expect.stringContaining('?tab=overview&'));
+  expect(await screen.findByRole('link', { name: '#1009020 Deep-ocean carbon cycling' })).toHaveAttribute('href', expect.stringContaining('?tab=overview&'));
   first.unmount();
   window.localStorage.clear();
   open(`/workbench?view=peer-review&programId=${RESEARCH}&cycleCode=J27`, { phaseRelease: true, layoutV2: true });
-  expect(await screen.findByRole('link', { name: '#1009020' })).toHaveAttribute('href', expect.stringContaining('?tab=peer-review&'));
+  expect(await screen.findByRole('link', { name: '#1009020 Deep-ocean carbon cycling' })).toHaveAttribute('href', expect.stringContaining('?tab=peer-review&'));
 });
 
 test('unusable browser storage keeps today’s phase links', async () => {
   window.localStorage.setItem('wmkf.openedRequests', '{"not":"a list"}');
   open('/workbench');
-  expect(await screen.findByRole('link', { name: '#1009020' })).toHaveAttribute('href', `/workbench/r3?tab=peer-review&n=1009020&back=${encodeURIComponent('programId=94cab30b-958f-ee11-8179-000d3a341e8f&cycleCode=J27&scope=my')}`);
+  expect(await screen.findByRole('link', { name: '#1009020 Deep-ocean carbon cycling' })).toHaveAttribute('href', `/workbench/r3?tab=peer-review&n=1009020&back=${encodeURIComponent('programId=94cab30b-958f-ee11-8179-000d3a341e8f&cycleCode=J27&scope=my')}`);
 });
 
 test('search filters the loaded rows and offers to clear when nothing matches', async () => {

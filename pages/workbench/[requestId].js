@@ -384,10 +384,9 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   useEffect(() => {
     const readQueue = () => {
       const snapshot = listId && routeIsRecordId ? listQueue(listId, viewerProfileId, routeRequestId) : null;
-      const next = snapshot?.next;
-      const href = next ? j27RequestHref({ requestId: next.requestId, j27: { phase: next.phase } },
+      const linkTo = next => next ? j27RequestHref({ requestId: next.requestId, j27: { phase: next.phase } },
         openedSet(), backQuery, listId, layoutV2 ? 'phase' : null) : null;
-      setQueue(snapshot ? { ...snapshot, href, listId, viewerProfileId, routeKey } : null);
+      setQueue(snapshot ? { ...snapshot, href: linkTo(snapshot.next), previousHref: linkTo(snapshot.previous), listId, viewerProfileId, routeKey } : null);
     };
     readQueue();
     if (!listId) return undefined;
@@ -399,6 +398,8 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   }, [listId, viewerProfileId, routeRequestId, routeIsRecordId, routeKey, backQuery, layoutV2]);
   const currentQueue = queue?.routeKey === routeKey && queue.listId === listId && queue.viewerProfileId === viewerProfileId ? queue : null;
   const nextHref = currentQueue?.href;
+  const returnAnchor = layoutV2 && currentQueue?.position && backQuery
+    ? `#request-${routeRequestId.toLowerCase()}-${currentQueue.position}` : '';
   // A confirmed save counts immediately, even if the subsequent context refresh fails.
   const awaiting = savedGeneration === routeGeneration ? false : awaitingRecommendation(j27Stage);
   const remaining = currentQueue?.awaitingOthers != null && awaiting != null
@@ -549,13 +550,18 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   return (
     <Layout title={pageTitle}>
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <Link href={workbenchBackHref(backQuery)} className="text-sm text-gray-500 hover:text-gray-700">← Back to Workbench</Link>
+        <Link href={workbenchBackHref(backQuery) + returnAnchor} className="text-sm text-gray-500 hover:text-gray-700">← Back to Workbench</Link>
+        {layoutV2 && currentQueue?.previousHref && (
+          <Link href={currentQueue.previousHref} className="text-sm text-gray-700 hover:underline">← Previous</Link>
+        )}
         {nextHref && (
           <Link href={nextHref} className="text-sm text-gray-500 hover:text-gray-700">Next →</Link>
         )}
         {layoutV2 && currentQueue?.position && (
           <span role="status" className="text-sm tabular-nums text-gray-600">
-            {currentQueue.position} of {currentQueue.total}{remaining != null && ` · ${remaining} awaiting recommendation`}
+            {currentQueue.position} of {currentQueue.total}{remaining != null && (remaining === 0
+              ? ' · No outstanding recommendations in this list'
+              : ` · ${remaining} awaiting recommendation in this list`)}
           </span>
         )}
         {phaseLayout && layoutChoice.canToggle && (

@@ -184,21 +184,21 @@ describe('the request page', () => {
     saveListSnapshot(routeList, 7, [routeId, other].map(requestId => ({ requestId, phase: 'initial-assessment', awaiting: true })));
     const stage = { ...askInput, request: { ...askInput.request, phaseIStatus: null } };
     await open({ requestLayout: 'on', initialRationaleEnabled: true }, stage, facts);
-    expect(screen.getByText('1 of 2 · 2 awaiting recommendation')).toBeVisible();
+    expect(screen.getByText('1 of 2 · 2 awaiting recommendation in this list')).toBeVisible();
     const endpoint = '/api/workbench/initial-assessment-rationale';
     const respond = (url, data) => act(async () => pending.get(url)({ ok: true, json: async () => ({ success: true, ...data }) }));
     await respond(endpoint + '?mode=recommendation&requestId=' + routeId, { canRecommend: true, reasons: [] });
     fireEvent.click(screen.getByRole('radio', { name: 'Save for now' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save recommendation' }));
-    expect(screen.getByText('1 of 2 · 2 awaiting recommendation')).toBeVisible();
+    expect(screen.getByText('1 of 2 · 2 awaiting recommendation in this list')).toBeVisible();
     await respond(endpoint, { recommendation: { recommendation: 'save' } });
-    expect(screen.getByText('1 of 2 · 1 awaiting recommendation')).toBeVisible();
+    expect(screen.getByText('1 of 2 · 1 awaiting recommendation in this list')).toBeVisible();
     expect(listQueue(routeList, 7, other)).toMatchObject({ position: 2, total: 2, next: null, awaitingOthers: 0 });
     await act(async () => pending.get(RESOLVE)({ ok: false, status: 503, json: async () => ({ error: 'Unavailable' }) }));
-    expect(screen.getByText('1 of 2 · 1 awaiting recommendation')).toBeVisible();
+    expect(screen.getByText('1 of 2 · 1 awaiting recommendation in this list')).toBeVisible();
     markRecommendationSaved(routeList, 7, other);
     act(() => window.dispatchEvent(new StorageEvent('storage', { key: LIST_SNAPSHOT_PREFIX + routeList })));
-    expect(screen.getByText('1 of 2 · 0 awaiting recommendation')).toBeVisible();
+    expect(screen.getByText('1 of 2 · No outstanding recommendations in this list')).toBeVisible();
   });
 
   test('the last request uses live status over the snapshot and hides uncertain counts', async () => {
@@ -206,7 +206,7 @@ describe('the request page', () => {
     routeList = '00000501-1111-4000-8000-000000000000';
     saveListSnapshot(routeList, 7, [{ requestId: routeId, phase: 'initial-assessment', awaiting: true }]);
     const view = await open({ requestLayout: 'on' }, input, facts);
-    expect(screen.getByText('1 of 1 · 0 awaiting recommendation')).toBeVisible();
+    expect(screen.getByText('1 of 1 · No outstanding recommendations in this list')).toBeVisible();
     expect(screen.queryByRole('link', { name: 'Next →' })).toBeNull();
     view.unmount(); pending.clear();
     await open({ requestLayout: 'on' }, { ...askInput, request: { ...askInput.request, phaseIStatus: null },

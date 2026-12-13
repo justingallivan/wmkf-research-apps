@@ -276,7 +276,33 @@ test('the meeting band explanation appears once and follows the filtered rows', 
   rows[0].j27.ask.band = { band: 'above', placed: true };
   rows[1].j27.ask.band = { band: 'bubble', placed: true };
   render(<List rowsState={state(rows)} />);
+  fireEvent.click(screen.getByText('What do the triage bands mean?'));
   expect(screen.getByText(/Bubble means undecided/)).toBeVisible();
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Third' } });
   expect(screen.queryByText(/Bubble means undecided/)).toBeNull();
+});
+
+test('personal task links isolate my first outstanding task and preserve the selected empty group', () => {
+  const rows = [row({}, { title: 'Mine' }), row({}, { mine: false, title: 'Theirs' }), row({ phaseI: 707510005 }, { title: 'Write up' })];
+  const onStandingChange = jest.fn();
+  const { rerender } = render(<List rowsState={state(rows)} onStandingChange={onStandingChange} />);
+  fireEvent.click(screen.getByRole('button', { name: '1 to recommend' }));
+  expect(onStandingChange).toHaveBeenCalledWith('my-recommend');
+  rerender(<List rowsState={state(rows)} standing="my-recommend" />);
+  expect(screen.getByRole('button', { name: '1 to recommend' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getAllByRole('link')).toHaveLength(1);
+  expect(screen.getByText('Mine')).toBeVisible();
+  rerender(<List rowsState={state(rows.slice(1))} standing="my-recommend" />);
+  expect(screen.getByRole('button', { name: '0 to recommend' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText(/No work left in this group/)).toBeVisible();
+});
+
+test('returning to a filtered queue focuses the next row if the original left the queue', () => {
+  window.location.hash = '#request-00000501-1111-4000-8000-000000000000-2';
+  try {
+    render(<List rowsState={state([row({}), row({})])} />);
+    expect(screen.getAllByRole('link')[1]).toHaveFocus();
+  } finally {
+    window.location.hash = '';
+  }
 });

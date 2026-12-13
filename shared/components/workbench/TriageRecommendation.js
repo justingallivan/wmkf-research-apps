@@ -16,11 +16,12 @@ const EMPTY = { recommendation: '', reason: null, notes: '' };
 // `step` (layout v2): step 1 of the "What to do here" card, no card of its own; `required`
 // when the viewer is asked to recommend. Once saved it shows a short receipt with Change,
 // and before a choice its Save stays in view, disabled.
-export default function TriageRecommendation({ requestId, onSaved, reportDraft, previewReadOnly = false, step = false, required = false, number = 1, onRecorded = null }) {
+export default function TriageRecommendation({ requestId, onSaved, reportDraft, previewReadOnly = false, step = false, required = false, number = 1 }) {
   const [record, setRecord] = useState(null);
   const [draft, setDraft] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [blocked, setBlocked] = useState(false);
   const [saved, setSaved] = useState(false);
   const [editing, setEditing] = useState(false);
   const generation = useRef(0);
@@ -59,13 +60,12 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
     reportDraft?.('recommendation', lostWork);
     return () => reportDraft?.('recommendation', false);
   }, [reportDraft, lostWork]);
-  const canSubmit = !previewReadOnly && record?.canRecommend && valid && changed;
-  const hasRecorded = Boolean(savedRec);
-  useEffect(() => { onRecorded?.(hasRecorded); }, [onRecorded, hasRecorded]);
+  const canSubmit = !blocked && !previewReadOnly && record?.canRecommend && valid && changed;
 
   if (!record) {
     return <div className="mb-5">{busy ? <p role="status" className="text-sm">Loading recommendation…</p>
-      : error && <p role="alert" className="text-sm text-red-700">{error}</p>}</div>;
+      : error && <p role="alert" className="text-sm text-red-700">{error}{' '}
+        <button type="button" className="underline" onClick={load}>Try again</button></p>}</div>;
   }
 
   async function save(event) {
@@ -97,7 +97,12 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
       try { await onSaved?.(); } catch { /* The page owns the refresh notice. */ }
     } catch (failure) {
       if (current === generation.current) {
-        setError(failure.status >= 400 ? failure.message : 'Couldn’t confirm the save. Reload to check.');
+        if (failure.status === 409 || failure.status === 403) {
+          setBlocked(true);
+          setError(failure.message);
+        } else {
+          setError(failure.status >= 400 && failure.status < 500 ? failure.message : 'Couldn’t confirm the save. Reload to check.');
+        }
       }
     } finally {
       if (current === generation.current) setBusy(false);
@@ -120,12 +125,12 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
   const { viewerIsLead, leadName } = record;
   const leadLabel = viewerIsLead === true ? 'Your' : viewerIsLead === false && leadName ? `${leadName}’s` : 'Lead PD';
   const readOnlyTitle = record.decided && savedRec ? `${leadLabel} recommendation before the meeting` : 'Lead PD recommendation';
-  const receipt = step && editable && savedRec && !lostWork && !editing;
+  const receipt = !blocked && step && editable && savedRec && !lostWork && !editing;
   return <section aria-label="Triage recommendation" className={step ? 'space-y-3' : 'space-y-3 rounded-xl border border-gray-200 bg-white p-5'}>
     {step ? <div>
-      <JobStepHead number={number} done={Boolean(savedRec)} title={editable ? 'Recommend' : readOnlyTitle}
+      <JobStepHead number={number} done={Boolean(savedRec)} title={editable ? (savedRec ? 'Recommend' : 'Make a recommendation') : readOnlyTitle}
         tag={editable && !savedRec ? (required ? 'Required' : null) : null} />
-      {!receipt && <p className="mt-1 pl-8 text-sm text-gray-600">{task}</p>}
+      {!receipt && !editable && <p className="mt-1 pl-8 text-sm text-gray-600">{task}</p>}
     </div> : <div>
       <h2 className="text-lg font-semibold">{editable ? 'Your recommendation' : readOnlyTitle}</h2>
       <p className="mt-1 text-sm text-gray-600">{task}</p>
@@ -143,23 +148,32 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
         && <p className="whitespace-pre-wrap text-sm text-gray-700">{savedRec.notes}</p>}
       {savedRec && <DecisionSaveLine>{savedLabel(savedRec.updatedAt)}</DecisionSaveLine>}
     </> : <form className={step ? 'space-y-3 pl-8' : 'space-y-3'} onSubmit={save}>
-      <fieldset className="flex flex-wrap gap-4 text-sm">
+      {step && !blocked && <p className="text-sm text-gray-600">You can change your recommendation until a triage meeting confirms it.</p>}
+      <fieldset className={step ? 'space-y-3 text-sm' : 'flex flex-wrap gap-4 text-sm'}>
         <legend className="sr-only">Recommendation</legend>
-        <label className="flex items-center gap-2"><input type="radio" name={`recommendation-${requestId}`} value="save"
-          checked={draft.recommendation === 'save'} disabled={busy} onChange={() => change('recommendation', 'save')} />Save for now</label>
-        <label className="flex items-center gap-2"><input type="radio" name={`recommendation-${requestId}`} value="triage"
-          checked={draft.recommendation === 'triage'} disabled={busy} onChange={() => change('recommendation', 'triage')} />Triage</label>
+        <label className="flex cursor-pointer items-baseline gap-2"><input type="radio" name={`recommendation-${requestId}`} value="save"
+          aria-label="Save for now" aria-describedby={step ? `save-hint-${requestId}` : undefined}
+          checked={draft.recommendation === 'save'} disabled={busy} onChange={() => change('recommendation', 'save')} />
+          <span>Save for now{step && <span id={`save-hint-${requestId}`} className="block text-gray-600">Keep the proposal under consideration.</span>}</span>
+        </label>
+        <label className="flex cursor-pointer items-baseline gap-2"><input type="radio" name={`recommendation-${requestId}`} value="triage"
+          aria-label="Triage" aria-describedby={step ? `triage-hint-${requestId}` : undefined}
+          checked={draft.recommendation === 'triage'} disabled={busy} onChange={() => change('recommendation', 'triage')} />
+          <span>Triage{step && <span id={`triage-hint-${requestId}`} className="block text-gray-600">Recommend dropping the proposal and give a reason.</span>}</span>
+        </label>
       </fieldset>
       {draft.recommendation === 'triage' && <NotScoredReasonFields reason={draft.reason} otherRationale={draft.notes}
         options={record.reasons.map(option => ({ ...option, available: true }))} maxLength={record.notesMaxLength} disabled={busy}
         onReasonChange={value => change('reason', value)} onOtherRationaleChange={value => change('notes', value)} />}
       <DecisionSaveLine part="recommendation" dirty={lostWork} busy={busy} canSubmit={canSubmit} saved={saved}
-        saveLabel="Save recommendation" showSave={step} onDiscard={() => { setDraft({ ...EMPTY, ...savedRec }); setError(''); setEditing(false); }}>
+        saveLabel="Save recommendation" showSave={step} onDiscard={() => { setDraft({ ...EMPTY, ...savedRec }); if (!blocked) setError(''); setEditing(false); }}>
         {savedRec ? savedLabel(savedRec.updatedAt) : summary}
       </DecisionSaveLine>
-      {step && editing && !lostWork && <button type="button" className="text-sm font-medium text-blue-800 underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-600"
+      {step && !blocked && editing && !lostWork && <button type="button" className="text-sm font-medium text-blue-800 underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-600"
         onClick={() => setEditing(false)}>Cancel</button>}
     </form>}
-    {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    {error && <p role="alert" className="text-sm text-red-700">{error}
+      {lostWork && ' Your edits are still here. Copy any notes before reloading.'}
+      {blocked && ' Reload to check the latest decision before trying again.'}</p>}
   </section>;
 }

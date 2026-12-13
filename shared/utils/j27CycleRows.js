@@ -286,6 +286,7 @@ export function matchesShowing(row, showing = 'open') {
  * Assessment a chosen standing lists just the open rows that stand there.
  */
 export function matchesPhaseFilters(row, { showClosed = false, standing = '', viewer = null } = {}) {
+  if (standing?.startsWith('my-')) return personalStanding(row, viewer) === standing;
   if (standing === 'needs-step') return Boolean(j27AskRowView(row, viewer)?.counted);
   if (standing === 'needs-attention') return Boolean(j27AskRowView(row, viewer)?.attention);
   if (standing === 'rationale-needed') return needsRationale(row);
@@ -302,24 +303,29 @@ export function rowsForTab(rows, tab) {
 
 // One request per bucket, in the ask model’s priority order. A request may
 // also need an integrity review, but the personal badge counts it only once.
-export function personalStepBreakdown(rows, viewer) {
-  if (!viewer) return '';
+function personalStanding(row, viewer) {
+  const ask = askOf(row);
+  if (!viewer || !ask) return null;
+  const step = projectAsk(ask, { viewer, viewerIsLead: row.viewerIsLead }).find(p => p.counted);
+  return step ? `my-${step.key}` : null;
+}
+
+export function personalStepBreakdown(rows, viewer, selected) {
+  if (!viewer) return [];
   const counts = new Map();
   for (const row of rows) {
-    const ask = askOf(row);
-    if (!ask) continue;
-    const step = projectAsk(ask, { viewer, viewerIsLead: row.viewerIsLead }).find(p => p.counted);
-    if (step) counts.set(step.key, (counts.get(step.key) || 0) + 1);
+    const key = personalStanding(row, viewer);
+    if (key) counts.set(key, (counts.get(key) || 0) + 1);
   }
   return [
-    ['recommend', 'to recommend'],
-    ['write-rationale', 'rationale'],
-    ['review-integrity', 'integrity review'],
-    ['record-drop-reason', 'drop reason'],
+    ['my-recommend', 'to recommend'],
+    ['my-write-rationale', 'rationale'],
+    ['my-review-integrity', 'integrity review'],
+    ['my-record-drop-reason', 'drop reason'],
   ].flatMap(([key, label]) => {
-    const n = counts.get(key);
-    return n ? [`${n} ${label}${n > 1 && key !== 'recommend' ? 's' : ''}`] : [];
-  }).join(' · ');
+    const n = counts.get(key) || 0;
+    return n || selected === key ? [{ key, text: `${n} ${label}${n !== 1 && key !== 'my-recommend' ? 's' : ''}` }] : [];
+  });
 }
 
 /** Number of open rows per Initial Assessment standing, and per ask filter, for the filter chips. */

@@ -13,7 +13,7 @@ function RecentSave({ children }) {
 // showSave (layout v2 recommendation only): Save stays in view, disabled until there is
 // something to save, so the step always shows how it is finished. Discard stays dirty-only.
 export default function DecisionSaveLine({ part, dirty, busy, canSubmit, onDiscard, saved, saveLabel = 'Save', showSave = false, children }) {
-  return <div className="flex h-10 flex-nowrap items-center gap-2 text-sm text-gray-700">
+  return <div className={`flex items-center gap-2 text-sm text-gray-700 ${showSave ? 'min-h-10 flex-wrap [&>button]:whitespace-nowrap' : 'h-10 flex-nowrap'}`}>
     <span role="status" aria-live="polite" className="min-w-0">
       {dirty ? (busy ? 'Saving…' : 'Unsaved changes') : saved ? <RecentSave>{children}</RecentSave> : children}
     </span>
