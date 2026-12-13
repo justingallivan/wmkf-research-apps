@@ -26,7 +26,7 @@ jest.mock('../../shared/components/RequireAppAccess', () => function RequireAppA
 jest.mock('../../shared/context/AppAccessContext', () => ({ useAppAccess: () => ({ isSuperuser: superuser, isLoading: accessLoading, hasAccess: () => true }) }));
 jest.mock('../../shared/context/ProfileContext', () => ({ useProfile: () => ({ preferences: {} }) }));
 jest.mock('../../shared/config/reviewerFinderPreferences', () => ({ readEmailSignaturePreference: () => ({}) }));
-jest.mock('../../shared/components/reviewers/reviewer-modes', () => ({ computeCanManage: () => false }));
+jest.mock('../../shared/components/reviewers/reviewer-modes', () => ({ ...jest.requireActual('../../shared/components/reviewers/reviewer-modes'), computeCanManage: () => false }));
 jest.mock('../../lib/dataverse/core/interlock', () => ({ classifyTarget: () => 'sandbox' }));
 jest.mock('../../shared/components/workbench/OverviewTab', () => function OverviewStub({ layoutV2, railNotes }) {
   return <div data-testid="overview" data-layout={layoutV2 ? 'v2' : 'v1'}>{railNotes}</div>;
@@ -152,6 +152,7 @@ describe('the request page', () => {
 
   test('on: one status line above the tabs, the Overview button opens the current phase, the v1 strip is gone', async () => {
     await open({ requestLayout: 'on' });
+    expect(screen.getByRole('navigation', { name: 'Request navigation' })).toHaveTextContent(/^← Back to Workbench$/);
     const line = screen.getByTestId('j27-status-line');
     expect(line).toHaveTextContent('Peer Review');
     expect(document.querySelector('section[aria-label="Where this request stands"]')).toBeNull();
@@ -164,6 +165,17 @@ describe('the request page', () => {
   // PR 2: the Overview's new order, the PI in the title line, intake findings leave Initial Assessment.
   const facts = { title: 'Vent nitrogen', institution: 'Example State University', cycleLabel: 'June 2027',
     programDirector: 'C. Okafor', proposalInfo: { pi: 'A. Rivera' }, intake: { status: 'present', rationale: 'Radar on rovers.' } };
+  test('first visit opens Overview, later visits resume the last tab and explicit destinations win', async () => {
+    for (const [tab, label] of [[undefined, 'Overview'], ['peer-review', 'Peer Review'],
+      [undefined, 'Peer Review'], ['overview', 'Overview'], [undefined, 'Overview']]) {
+      routeTab = tab;
+      const view = await open({ requestLayout: 'on' });
+      expect(screen.getByRole('button', { name: label, current: 'page' })).toBeVisible();
+      view.unmount();
+      pending.clear();
+    }
+  });
+
   test('pending v2 navigation shows only the destination identity and its neighbours', async () => {
     const { saveListSnapshot } = jest.requireActual('../../shared/utils/listSnapshots');
     routeList = '00000501-1111-4000-8000-000000000000';
@@ -178,16 +190,16 @@ describe('the request page', () => {
     await act(async () => pending.get(RESOLVE)({ ok: false, status: 503, json: async () => ({ error: 'Unavailable' }) }));
     expect(screen.getByText('2 of 3')).toBeVisible();
     expect(screen.getByRole('link', { name: '← Previous' }).getAttribute('href')).toContain(ids[0]);
-    expect(screen.getByRole('link', { name: 'Next →' }).getAttribute('href')).toContain('tab=initial-assessment');
+    expect(screen.getByRole('link', { name: 'Next →' }).getAttribute('href')).not.toContain('tab=');
   });
 
-  test('Next: in v2 an unopened next request opens on its phase; off, on Overview', async () => {
+  test('Next: v2 defers to the destination, v1 explicitly opens Overview', async () => {
     const { saveListSnapshot } = jest.requireActual('../../shared/utils/listSnapshots');
     routeList = '00000501-1111-4000-8000-000000000000';
     const NEXT = '0b0b0b0b-0000-4000-8000-00000000000b';
     expect(saveListSnapshot(routeList, 7, [{ requestId: routeId, phase: 'peer-review' }, { requestId: NEXT, phase: 'initial-assessment' }])).toBe(true);
     let view = await open({ requestLayout: 'on' });
-    expect(screen.getByRole('link', { name: 'Next →' }).getAttribute('href')).toContain(`/workbench/${NEXT}?tab=initial-assessment`);
+    expect(screen.getByRole('link', { name: 'Next →' }).getAttribute('href')).toContain(`/workbench/${NEXT}?list=`);
     view.unmount(); pending.clear();
     view = await open({});
     expect(screen.getByRole('link', { name: 'Next →' }).getAttribute('href')).toContain(`/workbench/${NEXT}?tab=overview`);
@@ -201,21 +213,23 @@ describe('the request page', () => {
     saveListSnapshot(routeList, 7, [routeId, other].map(requestId => ({ requestId, phase: 'initial-assessment', awaiting: true })));
     const stage = { ...askInput, request: { ...askInput.request, phaseIStatus: null } };
     await open({ requestLayout: 'on', initialRationaleEnabled: true }, stage, facts);
-    expect(screen.getByText('1 of 2 · 2 awaiting recommendation in this list')).toBeVisible();
+    expect(screen.getByText('1 of 2')).toBeVisible();
+    expect(screen.queryByRole('link', { name: '← Previous' })).toBeNull();
+    expect(screen.getByText('2 awaiting recommendation in this list')).toBeVisible();
     const endpoint = '/api/workbench/initial-assessment-rationale';
     const respond = (url, data) => act(async () => pending.get(url)({ ok: true, json: async () => ({ success: true, ...data }) }));
     await respond(endpoint + '?mode=recommendation&requestId=' + routeId, { canRecommend: true, reasons: [] });
     fireEvent.click(screen.getByRole('radio', { name: 'Save for now' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save recommendation' }));
-    expect(screen.getByText('1 of 2 · 2 awaiting recommendation in this list')).toBeVisible();
+    expect(screen.getByText('2 awaiting recommendation in this list')).toBeVisible();
     await respond(endpoint, { recommendation: { recommendation: 'save' } });
-    expect(screen.getByText('1 of 2 · 1 awaiting recommendation in this list')).toBeVisible();
+    expect(screen.getByText('1 awaiting recommendation in this list')).toBeVisible();
     expect(listQueue(routeList, 7, other)).toMatchObject({ position: 2, total: 2, next: null, awaitingOthers: 0 });
     await act(async () => pending.get(RESOLVE)({ ok: false, status: 503, json: async () => ({ error: 'Unavailable' }) }));
-    expect(screen.getByText('1 of 2 · 1 awaiting recommendation in this list')).toBeVisible();
+    expect(screen.getByText('1 awaiting recommendation in this list')).toBeVisible();
     markRecommendationSaved(routeList, 7, other);
     act(() => window.dispatchEvent(new StorageEvent('storage', { key: LIST_SNAPSHOT_PREFIX + routeList })));
-    expect(screen.getByText('1 of 2 · No outstanding recommendations in this list')).toBeVisible();
+    expect(screen.getByText('No outstanding recommendations in this list')).toBeVisible();
   });
 
   test('the last request uses live status over the snapshot and hides uncertain counts', async () => {
@@ -223,7 +237,8 @@ describe('the request page', () => {
     routeList = '00000501-1111-4000-8000-000000000000';
     saveListSnapshot(routeList, 7, [{ requestId: routeId, phase: 'initial-assessment', awaiting: true }]);
     const view = await open({ requestLayout: 'on' }, input, facts);
-    expect(screen.getByText('1 of 1 · No outstanding recommendations in this list')).toBeVisible();
+    expect(screen.getByText('1 of 1')).toBeVisible();
+    expect(screen.getByText('No outstanding recommendations in this list')).toBeVisible();
     expect(screen.queryByRole('link', { name: 'Next →' })).toBeNull();
     view.unmount(); pending.clear();
     await open({ requestLayout: 'on' }, { ...askInput, request: { ...askInput.request, phaseIStatus: null },

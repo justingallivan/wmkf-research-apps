@@ -151,12 +151,12 @@ describe('the list', () => {
     expect(nextInListSnapshot(id, 7, guid(1))).toEqual({ requestId: guid(2), phase: 'initial-assessment' });
   });
 
-  test('layout v2: a phase tab opens the phase workspace even for an unopened request; All requests opens Overview', () => {
+  test('layout v2: phase and All requests links let the destination resume', () => {
     const view = renderList([listRow(1, 'Alpha')], { tab: 'initial-assessment', layoutV2: true });
-    expect(hrefOf('Alpha').searchParams.get('tab')).toBe('initial-assessment');
+    expect(hrefOf('Alpha').searchParams.get('tab')).toBeNull();
     view.unmount();
     renderList([listRow(1, 'Alpha')], { layoutV2: true });
-    expect(hrefOf('Alpha').searchParams.get('tab')).toBe('overview');
+    expect(hrefOf('Alpha').searchParams.get('tab')).toBeNull();
   });
 
   test('without v2 an unopened request still opens on Overview from a phase tab', () => {

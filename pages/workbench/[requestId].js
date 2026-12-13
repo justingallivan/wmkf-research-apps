@@ -54,7 +54,7 @@ import { requestEnvelope } from '../../shared/utils/api-request';
 import { classifyTarget } from '../../lib/dataverse/core/interlock';
 import useRequestLeaveGuard, { hasDraft, reportDraft } from '../../shared/components/workbench/useRequestLeaveGuard';
 import { isGuid } from '../../lib/utils/guid';
-import { openedSet, recordOpened } from '../../shared/utils/useOpenedRequests';
+import { openedSet, recordOpened, lastRequestTab, rememberRequestTab } from '../../shared/utils/useOpenedRequests';
 import { awaitingRecommendation, LIST_SNAPSHOT_PREFIX, listQueue, markRecommendationSaved } from '../../shared/utils/listSnapshots';
 import { j27RequestHref } from '../../shared/components/workbench/J27RequestList';
 import { workbenchBackHref } from '../../shared/components/workbench/workbench-location';
@@ -96,7 +96,7 @@ const LEGACY_TAB_ALIASES = {
 // Preserve the existing section key for saved links.
 const AI_REVIEW_PANEL = { key: 'group-review', label: 'AI Review Panel' };
 
-export function resolveRequestTab(query, asPath, { phaseLayout, showAwardee, showInitialRationale, hasAccess, waitingForContext }) {
+export function resolveRequestTab(query, asPath, { phaseLayout, showAwardee, showInitialRationale, hasAccess, waitingForContext, resumeTab }) {
   const phaseTabs = [
     { key: 'overview', label: 'Overview' },
     { key: 'initial-assessment', label: 'Initial Assessment' },
@@ -107,7 +107,8 @@ export function resolveRequestTab(query, asPath, { phaseLayout, showAwardee, sho
   ];
   const visibleTabs = phaseLayout ? phaseTabs : visibleTabsFor(hasAccess);
   const visibleTabKeys = new Set(visibleTabs.map((t) => t.key));
-  const rawTabParam = typeof query.tab === 'string' ? query.tab : null;
+  const defaultTab = (phaseLayout || waitingForContext) && query.tab == null ? resumeTab : null;
+  const rawTabParam = typeof query.tab === 'string' ? query.tab : defaultTab;
   const phaseLinkPending = waitingForContext
     && ['initial-assessment', 'peer-review', 'deliberations', 'final-assessment', 'overview', 'awardee'].includes(rawTabParam);
   const tabParam = rawTabParam ? (LEGACY_TAB_ALIASES[rawTabParam] || rawTabParam) : null;
@@ -153,6 +154,8 @@ export function resolveRequestTab(query, asPath, { phaseLayout, showAwardee, sho
     : (tabParam && visibleTabKeys.has(tabParam) ? tabParam : 'overview');
   return { phaseTabs, visibleTabs, phaseLinkPending, legacySections, phase, section, visibleSections, activeTab };
 }
+
+const queueLinkClass = 'rounded-md border border-gray-300 bg-white px-1 py-2 text-center font-medium hover:border-gray-400 hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-blue-600 sm:px-3';
 
 export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary = false, meetingRosterEnabled = false, initialRationaleEnabled = false, chairsRecommendationEnabled = false, chairsRecommendationRehearsalRequestId = null, integritySimulationIds = [], automaticIntegrityEnabled = false, requestLayout = 'off' }) {
   const router = useRouter();
@@ -240,7 +243,13 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   const showChairsRecommendation = showInitialRationale && chairsRecommendationEnabled && (rehearsalIds.length
     ? rehearsalIds.includes(routeKey) : visibleContext.isTestRequest === true);
   const showAwardee = phaseLayout && visibleContext.statusClass === 'DECIDED_AWARD';
-  const layout = { phaseLayout, showAwardee, showInitialRationale, hasAccess,
+  const viewerProfileId = session?.user?.profileId ?? null;
+  // Snapshot on entry only. Switching tabs must not rewrite the destination
+  // of a previous history entry that had no explicit tab.
+  const resumeTab = useMemo(() => layoutChoice.v2 && staffReviewSummary
+    ? lastRequestTab(viewerProfileId, routeKey) : null,
+  [layoutChoice.v2, staffReviewSummary, viewerProfileId, routeKey]);
+  const layout = { resumeTab, phaseLayout, showAwardee, showInitialRationale, hasAccess,
     waitingForContext: staffReviewSummary && !visibleContext };
   const { phaseTabs, visibleTabs, phaseLinkPending, legacySections, phase, section, visibleSections, activeTab }
     = resolveRequestTab(router.query, router.asPath, layout);
@@ -248,6 +257,9 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   const reviewerSurfaceReadOnly = previewReadOnly && ['reviewers', 'reviews'].includes(activeTab);
   // Layout v2 (WORKBENCH_REQUEST_LAYOUT): only the phase shell has the v2 frame.
   const layoutV2 = phaseLayout && layoutChoice.v2;
+  useEffect(() => {
+    if (layoutV2 && openedRequestId) rememberRequestTab(viewerProfileId, openedRequestId, phase);
+  }, [layoutV2, openedRequestId, viewerProfileId, phase]);
   const j27StatusModelForPage = useMemo(() => (layoutV2 && j27Stage ? j27StatusModel({
     stage: j27Stage, viewer: validJ27Viewer(visibleContext?.viewer),
     viewerIsLead: visibleContext?.viewerIsLead === true, leadName: visibleContext?.programDirector || null,
@@ -383,7 +395,6 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   // Next opens the row below this one, on the tab a list click would; read after
   // mount, since storage is only in the browser.
   const listId = typeof router.query.list === 'string' && isGuid(router.query.list) ? router.query.list.trim().toLowerCase() : '';
-  const viewerProfileId = session?.user?.profileId ?? null;
   // Keep list navigation available while the destination is resolving.
   // The phase workspace itself still waits for server admission.
   const queueV2 = layoutV2 || (layoutChoice.v2 && staffReviewSummary && !visibleContext);
@@ -393,7 +404,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     const readQueue = () => {
       const snapshot = listId && routeIsRecordId ? listQueue(listId, viewerProfileId, routeRequestId) : null;
       const linkTo = next => next ? j27RequestHref({ requestId: next.requestId, j27: { phase: next.phase } },
-        openedSet(), backQuery, listId, queueV2 ? 'phase' : null) : null;
+        openedSet(), backQuery, listId, queueV2 ? 'resume' : null) : null;
       setQueue(snapshot ? { ...snapshot, href: linkTo(snapshot.next), previousHref: linkTo(snapshot.previous), listId, viewerProfileId, routeKey } : null);
     };
     readQueue();
@@ -559,20 +570,38 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
 
   return (
     <Layout title={pageTitle}>
-      <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${layoutV2 ? 'mb-2' : 'mb-4'}`}>
-        <Link href={workbenchBackHref(backQuery) + returnAnchor} className="text-sm text-gray-500 hover:text-gray-700">← Back to Workbench</Link>
-        {queueV2 && currentQueue?.previousHref && (
-          <Link href={currentQueue.previousHref} className="text-sm text-gray-700 hover:underline">← Previous</Link>
-        )}
-        {nextHref && (
-          <Link href={nextHref} className="text-sm text-gray-500 hover:text-gray-700">Next →</Link>
-        )}
-        {queueV2 && currentQueue?.position && (
-          <span role="status" className="text-sm tabular-nums text-gray-600">
-            {currentQueue.position} of {currentQueue.total}{remaining != null && (remaining === 0
-              ? ' · No outstanding recommendations in this list'
-              : ` · ${remaining} awaiting recommendation in this list`)}
-          </span>
+      <div className={queueV2 ? 'mb-3 flex flex-wrap items-center gap-2' : 'mb-4 flex flex-wrap items-center gap-x-4 gap-y-1'}>
+        {queueV2 ? (
+          <nav aria-label="Request navigation" className="grid w-full items-center gap-x-4 gap-y-2 text-base text-gray-700 md:grid-cols-[1fr_auto_1fr]">
+            <Link href={workbenchBackHref(backQuery) + returnAnchor} className="w-fit py-1 font-medium hover:text-gray-900 hover:underline">
+              ← Back to Workbench
+            </Link>
+            {currentQueue?.position && (
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 tabular-nums sm:gap-3 md:grid-cols-[7rem_auto_7rem]">
+                {currentQueue.previousHref && (
+                  <Link href={currentQueue.previousHref} className={queueLinkClass}>← Previous</Link>
+                )}
+                <span role="status" className="col-start-2 row-start-1 text-center font-medium">
+                  {currentQueue.position} of {currentQueue.total}
+                </span>
+                {nextHref && (
+                  <Link href={nextHref} className={`col-start-3 row-start-1 ${queueLinkClass}`}>Next →</Link>
+                )}
+              </div>
+            )}
+            {currentQueue?.position && remaining != null && (
+              <span role="status" className="text-center text-sm text-gray-600 md:col-span-3 lg:col-span-1 lg:text-right">
+                {remaining === 0 ? 'No outstanding recommendations in this list' : `${remaining} awaiting recommendation in this list`}
+              </span>
+            )}
+          </nav>
+        ) : (
+          <>
+            <Link href={workbenchBackHref(backQuery)} className="text-sm text-gray-500 hover:text-gray-700">← Back to Workbench</Link>
+            {nextHref && (
+              <Link href={nextHref} className="text-sm text-gray-500 hover:text-gray-700">Next →</Link>
+            )}
+          </>
         )}
         {phaseLayout && layoutChoice.canToggle && (
           <div role="group" aria-label="Page layout (testers only)" className="ml-auto flex items-center gap-1 text-xs text-gray-500">

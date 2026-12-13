@@ -102,3 +102,38 @@ export function useOpenedRequests() {
   }, []);
   return opened;
 }
+
+// Layout v2 remembers only top-level tabs, per browser profile and signed-in viewer.
+// Keep the v1 seen set intact for the fallback layout.
+const requestTabs = new Set(['overview', 'initial-assessment', 'peer-review', 'deliberations', 'final-assessment', 'awardee']);
+
+function storedTabs(viewer) {
+  const key = 'wmkf.requestTabs.' + viewer;
+  let entries;
+  try {
+    entries = JSON.parse(window.localStorage.getItem(key));
+  } catch {
+    entries = null;
+  }
+  const valid = Array.isArray(entries) ? entries.filter(pair =>
+    Array.isArray(pair) && pair.length === 2 && isGuid(pair[0]) && requestTabs.has(pair[1])) : [];
+  return { key, tabs: new Map(valid.slice(-OPENED_REQUESTS_CAP)) };
+}
+
+export function lastRequestTab(viewer, id) {
+  if (!viewer || !isGuid(id)) return 'overview';
+  return storedTabs(viewer).tabs.get(id.toLowerCase()) || 'overview';
+}
+
+export function rememberRequestTab(viewer, id, tab) {
+  if (!viewer || !isGuid(id) || !requestTabs.has(tab)) return;
+  const { key, tabs } = storedTabs(viewer);
+  const request = id.toLowerCase();
+  tabs.delete(request);
+  tabs.set(request, tab);
+  try {
+    window.localStorage.setItem(key, JSON.stringify([...tabs].slice(-OPENED_REQUESTS_CAP)));
+  } catch {
+    // Browser storage is optional.
+  }
+}
