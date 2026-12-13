@@ -123,4 +123,38 @@ test('private discussions, rollback and per-user budgets', async (t) => {
   assert.equal(await store.purgeExpiredDiscussions(), 0);
   await db.exec("UPDATE proposal_discussions SET expires_at=now()-interval '1 second'");
   assert.equal(await store.purgeExpiredDiscussions(), 1);
+
+  // Empty lists never imply access. Only a deliberate one-person production
+  // policy may defer document selection to Workbench's phase and PDF checks.
+  await assert.rejects(
+    db.exec("UPDATE proposal_discussion_pilots SET request_ids='{}'"),
+    /check constraint/,
+  );
+  await assert.rejects(
+    db.exec("UPDATE proposal_discussion_pilots SET all_admitted_requests=true, request_ids='{}'"),
+    /check constraint/,
+  );
+  await db.exec("UPDATE proposal_discussion_pilots SET environment='production', all_admitted_requests=true, request_ids='{}'");
+  await assert.rejects(
+    db.exec("UPDATE proposal_discussion_pilots SET staff_oids=array_append(staff_oids,gen_random_uuid())"),
+    /check constraint/,
+  );
+  const prod = { ...cfg, environment: 'production' };
+  const solo = { ...a, environment: 'production', realm: (await loadPilot(prod)).realm };
+  assert(await permitsRequest(solo, request));
+  assert(await permitsRequest(solo, other));
+  const outsider = { ...solo, oid: other };
+  assert(!(await permitsRequest(outsider, request)));
+  assert(!(await store.begin(outsider, request, 'fake')));
+  const discussion = await store.begin(solo, request, 'confirmed');
+  assert(!(await store.current(solo, other)));
+  assert(!(await store.lookup(outsider, discussion.reference)));
+  assert(await store.reservePage(solo, discussion.reference));
+  assert(await store.finishPage(solo, discussion.reference, 1, true));
+  assert(await store.stage(solo, discussion.reference, 'private'));
+  assert.equal((await store.current(solo, request)).draft, 'private');
+  await db.exec('UPDATE proposal_discussion_pilots SET enabled=false');
+  assert(!(await permitsRequest(solo, request)));
+  assert(!(await store.current(solo, request)));
+  assert(!(await store.stage(solo, discussion.reference, 'private')));
 });

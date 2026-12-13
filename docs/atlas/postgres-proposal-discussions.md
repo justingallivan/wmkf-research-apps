@@ -48,7 +48,10 @@ per environment and canonical origin. No HTTP handler can provision or enable it
 The server reads it without caching for each call, including discovery. Deployment,
 registered target, canonical host, tenant, API and confidential client must match.
 The staff object ID must appear in both server configuration and policy. The
-request GUID must be listed in that policy. The browser only receives a boolean
+request GUID must be listed unless the operator explicitly enables
+`all_admitted_requests` (default false). That option requires production, exactly
+one staff identity and an empty request list. It preserves phase admission,
+document confirmation and per-reference ownership. The browser only receives a boolean
 from the staff capability action. It rechecks on focus and visibility changes, and checks the current
 private draft before appending. Owner close remains possible after phase closure
 while the policy and staff grant are valid.
@@ -74,13 +77,14 @@ applicable and a pseudonymous actor tag for mapped staff. The database generates
 the policy's HMAC key. The tag stays stable across a policy update. Never include
 the key in operator receipts. Workbench stores no raw OAuth tokens.
 
-## Operator procedure for an approved sandbox
+## Operator procedure for the existing Workbench deployment
 
 [PLANNED] Verify the database, migration ledger, host and test assignments with
 the release owner. Use an operator database session with bound parameters. Create
-the row disabled, populating `environment` (preview for Vercel Preview), `origin`,
+the row disabled, populating `environment` (production for this pilot), `origin`,
 `target_host`, `tenant_id`, `api_id`, `client_id`, `staff_oids` and `request_ids`.
-Use exactly Justin's verified directory object and approved synthetic requests.
+Use Justin's verified directory object alone, set `all_admitted_requests=true`
+and leave `request_ids` empty. Return to explicit request IDs before adding staff.
 Leave generation and audit key to the database. Restrict policy changes to
 release operators. Verify least-privilege runtime access, including the row
 locks used by the store, before connecting. Check the selected row and both lists in the
@@ -109,11 +113,11 @@ This uses in-memory PostgreSQL, migrations 126 and 127 and the store's real SQL.
 [PLANNED] Follow the [OAuth and limited pilot plan](../plans/WORKBENCH_CLAUDE_OAUTH_PILOT_2026-12-12.md)
 for release order and approval gates. The configuration below is insufficient for launch by itself.
 Rehearse runtime revocation, request eligibility, UI visibility and throttling before
-Justin connects. Only after Justin passes both waves may approved PDs join.
+Justin connects. Only after Justin approves expansion may approved PDs join.
 
 1. Obtain owner approval for Claude Team retention, permitted document classes and other
-   tools in the chat. Use only synthetic proposals for the first remote smoke test.
-   Start with an isolated HTTPS sandbox deployment, never a Preview reading Production.
+   tools in the chat. Justin may choose real proposals already available to him after the
+   no-document sign-in checks on the existing production host.
 2. Register a dedicated single-tenant Entra API with v2 access tokens and delegated
    `Proposal.Discuss` scope under the Application ID URI `https://<verified-host>/api/external/proposal-mcp` (the exact MCP resource URL). Set `requestedAccessTokenVersion` to 2. Use a separate confidential
    OAuth client for Claude, with `https://claude.ai/api/mcp/auth_callback` as Web redirect.
@@ -136,7 +140,7 @@ Justin connects. Only after Justin passes both waves may approved PDs join.
    credential. Test two users, revoked access, stale references and simultaneous tabs.
    Check dense figures, scans, long documents and deployed worker memory and latency.
    Compare output to source pages. Confirm private draft review and explicit save separately.
-5. Do not promote until the remote flow passes and an owner approves. To stop new access,
+5. Do not expand until the remote flow passes and an owner approves. To stop new access,
    turn off the runtime policy and advance its generation first. Then disable the server flag, redeploy, disable the Entra client and remove the Team
    connector. Leave cleanup active. Review already-shared Claude history separately.
 

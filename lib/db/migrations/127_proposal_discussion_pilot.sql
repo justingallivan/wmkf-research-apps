@@ -8,11 +8,16 @@ CREATE TABLE IF NOT EXISTS proposal_discussion_pilots (
   client_id uuid NOT NULL,
   enabled boolean NOT NULL DEFAULT false,
   staff_oids uuid[] NOT NULL DEFAULT '{}',
+  all_admitted_requests boolean NOT NULL DEFAULT false,
   request_ids uuid[] NOT NULL DEFAULT '{}',
   generation uuid NOT NULL UNIQUE,
   audit_key uuid NOT NULL DEFAULT gen_random_uuid(),
   PRIMARY KEY (environment, origin),
-  CHECK (NOT enabled OR (cardinality(staff_oids)>0 AND cardinality(request_ids)>0))
+  -- Broader document selection is an explicit single-user production decision.
+  CHECK (NOT all_admitted_requests OR
+    (environment='production' AND cardinality(staff_oids)=1 AND cardinality(request_ids)=0)),
+  CHECK (NOT enabled OR (cardinality(staff_oids)>0 AND
+    (all_admitted_requests OR cardinality(request_ids)>0)))
 );
 
 -- Any change invalidates every reference, including disable followed by re-enable.
