@@ -355,16 +355,16 @@ export default function J27RequestList({
   };
 
   // Return to the same link after async loading. A completed task may have
-  // left this filter, in which case resume at the nearest remaining position.
+  // left this filter. Resume at its successor, since earlier rows may also have left.
   const listRef = useRef(null);
   const restored = useRef(false);
   useEffect(() => {
     if (restored.current || !hasSnapshot || loading || showLoading) return;
-    const match = /^#request-([a-f0-9-]{36})-(\d+)$/.exec(window.location.hash);
+    const match = /^#request-([a-f0-9-]{36})-([a-f0-9-]{36}|end)$/.exec(window.location.hash);
     if (!match) return;
     const links = Array.from(listRef.current.querySelectorAll('a[data-request-row]'));
-    const target = links.find(link => link.dataset.requestRow.toLowerCase() === match[1])
-      || links[Math.min(Number(match[2]), links.length) - 1];
+    const byId = id => links.find(link => link.dataset.requestRow?.toLowerCase() === id);
+    const target = byId(match[1]) || byId(match[2]) || links[links.length - 1];
     restored.current = true;
     if (target) {
       target.focus({ preventScroll: true });

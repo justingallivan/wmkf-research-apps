@@ -297,11 +297,12 @@ test('personal task links isolate my first outstanding task and preserve the sel
   expect(screen.getByText(/No work left in this group/)).toBeVisible();
 });
 
-test('returning to a filtered queue focuses the next row if the original left the queue', () => {
-  window.location.hash = '#request-00000501-1111-4000-8000-000000000000-2';
+test('Back after completing two requests focuses the first remaining successor', () => {
+  const successor = '00000502-1111-4000-8000-000000000000';
+  window.location.hash = '#request-00000501-1111-4000-8000-000000000000-' + successor;
   try {
-    render(<List rowsState={state([row({}), row({})])} />);
-    expect(screen.getAllByRole('link')[1]).toHaveFocus();
+    render(<List rowsState={state([{ ...row({}), requestId: successor }, row({}), row({})])} />);
+    expect(screen.getAllByRole('link')[0]).toHaveFocus();
   } finally {
     window.location.hash = '';
   }

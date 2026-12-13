@@ -399,7 +399,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   const currentQueue = queue?.routeKey === routeKey && queue.listId === listId && queue.viewerProfileId === viewerProfileId ? queue : null;
   const nextHref = currentQueue?.href;
   const returnAnchor = layoutV2 && currentQueue?.position && backQuery
-    ? `#request-${routeRequestId.toLowerCase()}-${currentQueue.position}` : '';
+    ? `#request-${routeRequestId.toLowerCase()}-${currentQueue.next?.requestId || 'end'}` : '';
   // A confirmed save counts immediately, even if the subsequent context refresh fails.
   const awaiting = savedGeneration === routeGeneration ? false : awaitingRecommendation(j27Stage);
   const remaining = currentQueue?.awaitingOthers != null && awaiting != null

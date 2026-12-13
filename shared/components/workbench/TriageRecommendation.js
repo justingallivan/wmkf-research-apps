@@ -94,7 +94,7 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
       if (result?.success !== true || confirmed?.recommendation !== body.recommendation
         || (confirmed.reason ?? null) !== (body.reason ?? null)
         || (confirmed.notes ?? '') !== (body.notes?.trim() ?? '')) {
-        setError('Couldn’t confirm the save. Reload to check.');
+        setError('Couldn’t confirm the save. Your edits are still here. Copy any notes before reloading to check.');
         return;
       }
       returnFocus.current = focusAfterSave;
@@ -108,10 +108,17 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
     } catch (failure) {
       if (current === generation.current) {
         if (failure.status === 409 || failure.status === 403) {
-          setBlocked(true);
-          setError(failure.message);
+          // A meeting close may be temporary. Recheck eligibility without
+          // replacing the draft or automatically retrying a write.
+          const fresh = failure.status === 409 ? await read(requestId).catch(() => null) : null;
+          if (current !== generation.current) return;
+          const retryable = fresh?.canRecommend === true && !fresh.decided
+            && (savedRec ? Boolean(savedRec.updatedAt) && fresh.recommendation?.updatedAt === savedRec.updatedAt
+              : fresh.recommendation === null);
+          setBlocked(!retryable);
+          setError(retryable ? 'The proposal was busy. Your edits are still here. Try saving again in a moment.' : failure.message);
         } else {
-          setError(failure.status >= 400 && failure.status < 500 ? failure.message : 'Couldn’t confirm the save. Reload to check.');
+          setError(failure.status >= 400 && failure.status < 500 ? failure.message : 'Couldn’t confirm the save. Your edits are still here. Copy any notes before reloading to check.');
         }
       }
     } finally {
@@ -185,7 +192,7 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
         onClick={() => { returnFocus.current = true; setEditing(false); }}>Cancel</button>}
     </form>}
     {error && <p role="alert" className="text-sm text-red-700">{error}
-      {lostWork && ' Your edits are still here. Copy any notes before reloading.'}
+      {lostWork && blocked && ' Your edits are still here. Copy any notes before reloading.'}
       {blocked && ' Reload to check the latest decision before trying again.'}</p>}
   </section>;
 }
