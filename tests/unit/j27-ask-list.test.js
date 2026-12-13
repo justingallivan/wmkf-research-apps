@@ -216,7 +216,10 @@ describe('group by discipline', () => {
     unmount();
     render(<List rowsState={state(rows)} />);
     expect(screen.getByRole('heading', { name: 'Life Sciences (1)' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'By discipline' }));
+    const options = screen.getByRole('button', { name: 'View options' });
+    expect(options).toHaveAccessibleDescription('By discipline');
+    expect(options).not.toHaveAttribute('aria-pressed');
+    fireEvent.click(options);
     fireEvent.click(screen.getByRole('radio', { name: 'One list' }));
     expect(screen.queryByRole('heading', { name: 'Life Sciences (1)' })).toBeNull();
     expect(window.localStorage.getItem('wmkf.groupByDiscipline')).toBeNull();
@@ -299,11 +302,11 @@ test('personal task links isolate my first outstanding task and preserve the sel
   expect(menu).toHaveAttribute('aria-expanded', 'false');
   expect(onStandingChange).toHaveBeenCalledWith('my-recommend');
   rerender(<List rowsState={state(rows)} standing="my-recommend" />);
-  expect(screen.getByRole('button', { name: 'To recommend' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'To recommend' })).toHaveAttribute('aria-current', 'true');
   expect(screen.getAllByRole('link')).toHaveLength(1);
   expect(screen.getByText('Mine')).toBeVisible();
   rerender(<List rowsState={state(rows.slice(1))} standing="my-recommend" />);
-  expect(screen.getByRole('button', { name: 'To recommend' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'To recommend' })).toHaveAttribute('aria-current', 'true');
   expect(screen.getByText(/No work left in this group/)).toBeVisible();
 });
 
@@ -343,7 +346,7 @@ test('personal results explain the subset and keep visible test requests identif
     .toHaveTextContent('1 of 2 requests');
   expect(screen.getByRole('link', { name: /^Test request: #/ })).toBeVisible();
   expect(screen.getByText('TEST')).toBeVisible();
-  expect(screen.getByRole('button', { name: 'To recommend' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'To recommend' })).toHaveAttribute('aria-current', 'true');
 });
 
 test('one task type is a direct filter, and Escape dismisses display options without changing the filter', () => {
@@ -355,7 +358,8 @@ test('one task type is a direct filter, and Escape dismisses display options wit
   expect(change).toHaveBeenCalledWith('needs-step');
   const display = screen.getByRole('button', { name: 'View options' });
   fireEvent.click(display);
-  fireEvent.keyDown(screen.getByRole('radio', { name: 'One list' }), { key: 'Escape' });
+  expect(screen.getByRole('radio', { name: 'One list' })).toBeVisible();
+  fireEvent.keyDown(document.body, { key: 'Escape' });
   expect(display).toHaveFocus();
   expect(display).toHaveAttribute('aria-expanded', 'false');
   expect(change).toHaveBeenCalledTimes(1);

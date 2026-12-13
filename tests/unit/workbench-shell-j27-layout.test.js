@@ -183,7 +183,10 @@ test('unusable browser storage keeps today’s phase links', async () => {
 test('search filters the loaded rows and offers to clear when nothing matches', async () => {
   open('/workbench');
   await screen.findByText('Mapping signalling lipids');
+  const openCount = screen.getAllByRole('listitem').length;
+  expect(openCount).toBeLessThan(ROWS.length);
   fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'lakeshore' } });
+  expect(screen.getByRole('button', { name: 'Clear filters' }).parentElement).toHaveTextContent(`1 of ${openCount} requests`);
   expect(screen.queryByText('Mapping signalling lipids')).not.toBeInTheDocument();
   expect(screen.getByText('Programmable lattices')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'zzz' } });
@@ -333,7 +336,7 @@ test('test requests are hidden by default, counted, and shown on request; the ch
   // A later visit remembers the choice; Hide puts it back.
   open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all`);
   expect(await screen.findByText('TEST: Factory clone')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Tests shown' }));
+  fireEvent.click(screen.getByRole('button', { name: 'View options' }));
   fireEvent.click(screen.getByRole('checkbox', { name: 'Include test requests (1)' }));
   await waitFor(() => expect(screen.queryByText('TEST: Factory clone')).not.toBeInTheDocument());
   expect(window.localStorage.getItem('wmkf.showTestRequests')).toBeNull();
@@ -349,7 +352,7 @@ test('a panel shares the one Show choice with the lists', async () => {
   expect(screen.getByTestId('reviewer-follow-up')).toHaveAttribute('data-show-tests', 'true');
   fireEvent.click(screen.getByRole('button', { name: 'Requests' }));
   expect(await screen.findByText('TEST: peer stage')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Tests shown' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'View options' })).toHaveAccessibleDescription('Tests shown');
 });
 
 test('phase-tab scope counts follow the tab, and shown test requests count; a stage with only hidden tests says so', async () => {
@@ -383,7 +386,7 @@ test('a standing whose only request is a hidden test says no request has that st
   window.localStorage.setItem('wmkf.showTestRequests', '1');
   open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all&standing=save-for-now`);
   expect(await screen.findByText('TEST: Factory clone')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Tests shown' }));
+  fireEvent.click(screen.getByRole('button', { name: 'View options' }));
   fireEvent.click(screen.getByRole('checkbox', { name: 'Include test requests (1)' }));
   expect(await screen.findByText('No requests in Initial Assessment are Save for now.')).toBeInTheDocument();
   expect(screen.queryByText(/No requests are in Initial Assessment/)).not.toBeInTheDocument();
@@ -517,7 +520,9 @@ describe('ask model rows through the shell', () => {
     expect(await screen.findByText('Also mine')).toBeVisible();
     const clear = screen.getByRole('button', { name: 'Clear filters' });
     expect(clear.parentElement).toHaveTextContent('1 of 4 requests');
+    clear.focus();
     fireEvent.click(clear);
+    expect(screen.getByRole('searchbox')).toHaveFocus();
     expect(await screen.findByText('Theirs')).toBeVisible();
     expect(screen.getByRole('searchbox')).toHaveValue('');
     expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();

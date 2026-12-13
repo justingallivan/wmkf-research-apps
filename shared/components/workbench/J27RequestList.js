@@ -8,7 +8,7 @@
  * filter in the URL; this component filters and renders. Chip, line, filters
  * and counts are decided in shared/utils/j27CycleRows.js.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Card } from '../Layout';
 import ScopeSegment from './ScopeSegment';
@@ -241,27 +241,34 @@ function ListDisclosure({ label, description, active, alignRight = false, childr
   const [open, setOpen] = useState(false);
   const root = useRef(null);
   const trigger = useRef(null);
+  const stateId = useId();
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
   useEffect(() => {
     if (!open) return;
     const dismiss = event => {
       if (!root.current?.contains(event.target)) setOpen(false);
     };
+    // A pointer click can open the disclosure without focusing its trigger.
+    const escape = event => { if (event.key === 'Escape') close(); };
+    document.addEventListener('keydown', escape);
     document.addEventListener('pointerdown', dismiss);
     document.addEventListener('focusin', dismiss);
     return () => {
+      document.removeEventListener('keydown', escape);
       document.removeEventListener('pointerdown', dismiss);
       document.removeEventListener('focusin', dismiss);
     };
   }, [open]);
-  const close = () => {
-    setOpen(false);
-    trigger.current?.focus();
-  };
   return (
-    <div ref={root} className={alignRight ? 'ml-auto max-w-full' : 'max-w-full'}
-      onKeyDown={event => { if (open && event.key === 'Escape') close(); }}>
-      <button ref={trigger} type="button" aria-expanded={open} aria-describedby={description}
-        aria-pressed={active} onClick={() => setOpen(!open)}
+    <div ref={root} className={alignRight ? 'ml-auto max-w-full' : 'max-w-full'}>
+      {alignRight && active && <span id={stateId} hidden>{label}</span>}
+      <button ref={trigger} type="button" aria-expanded={open}
+        aria-label={alignRight ? 'View options' : undefined}
+        aria-describedby={alignRight && active ? stateId : description}
+        aria-current={!alignRight && active ? 'true' : undefined} onClick={() => setOpen(!open)}
         className={`inline-flex max-w-full items-center gap-2 border px-3 py-1.5 text-sm font-semibold hover:border-gray-500 focus-visible:ring-2 focus-visible:ring-blue-600 ${alignRight ? 'rounded-lg' : 'rounded-full'} ${active ? 'border-gray-900 bg-gray-200 text-gray-900' : alignRight ? 'border-transparent text-gray-700' : 'border-gray-300 bg-white text-gray-700'}`}>
         {alignRight && <svg aria-hidden="true" className="h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
           <path d="M1 6h4m4 0h10M1 14h10m4 0h4" /><circle cx="7" cy="6" r="2" /><circle cx="13" cy="14" r="2" />
@@ -304,6 +311,7 @@ export default function J27RequestList({
   const snapshotIds = useRef(new Map());
   const viewer = rowsState.viewer ?? null;
   const allRequests = tab === 'requests';
+  const searchRef = useRef(null);
   const [searchInput, setSearchInput] = useUrlMirroredInput(search, onSearchChange);
   const { rows, hasSnapshot, loading, error, reload } = rowsState;
 
@@ -396,7 +404,9 @@ export default function J27RequestList({
   ));
   const filtered = searching || Boolean(standingFilter) || (allRequests && showing !== 'open');
   const showResultCount = filtered || (allRequests && (scope === 'all' || visible.length !== myCount));
-  const total = allRequests ? tabRows.length : scopeBasis?.length;
+  const total = allRequests
+    ? (showing === 'open' && searching ? tabRows.filter(row => matchesShowing(row, showing)).length : tabRows.length)
+    : scopeBasis?.length;
   const selectedTask = breakdown.find(item => item.key === standingFilter);
   const taskName = {
     'my-recommend': 'To recommend',
@@ -483,6 +493,7 @@ export default function J27RequestList({
           </svg>
           <span className="sr-only">Search</span>
           <input
+            ref={searchRef}
             type="search"
             maxLength={WORKBENCH_SEARCH_MAX}
             value={searchInput}
@@ -590,6 +601,7 @@ export default function J27RequestList({
         <div aria-live="polite" className={showResultCount ? 'mb-2 text-sm text-gray-600' : 'sr-only'}>
           <span className="font-semibold text-gray-900">{visible.length}</span>{filtered && ` of ${total}`} request{(filtered ? total : visible.length) === 1 ? '' : 's'}
           {filtered && <> · <button type="button" className="underline" onClick={() => {
+            searchRef.current?.focus();
             setSearchInput('');
             if (onClearFilters) onClearFilters();
             else if (allRequests) onShowingChange('open');
