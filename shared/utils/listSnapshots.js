@@ -23,6 +23,10 @@ export const LIST_SNAPSHOT_PREFIX = 'wmkf.listSnapshot.';
 export const LIST_SNAPSHOT_CAP = 5;
 export const LIST_SNAPSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
+// Display hint for same-tab transitions only. Keep just the last opened
+// list in memory. Never add numbers to localStorage or use them for lookups.
+let activeNumbers = null;
+
 const PHASE_RE = /^[a-z][a-z-]{0,39}$/;
 
 const cleanGuid = (value) => (isGuid(value) ? String(value).trim().toLowerCase() : null);
@@ -78,6 +82,9 @@ export function saveListSnapshot(id, profileId, rows, now = Date.now()) {
   if (!snapshotId || !profile || !Array.isArray(rows) || typeof window === 'undefined') return false;
   const key = LIST_SNAPSHOT_PREFIX + snapshotId;
   try {
+    if (activeNumbers?.key !== key || activeNumbers.profile !== profile) {
+      activeNumbers = { key, profile, numbers: new Map(rows.map(row => [cleanGuid(row?.requestId), row?.requestNumber])) };
+    }
     if (window.localStorage.getItem(key) !== null) return true;
     const r = rows
       .map((row) => [cleanGuid(row?.requestId), typeof row?.phase === 'string' && PHASE_RE.test(row.phase) ? row.phase : null,
@@ -134,7 +141,9 @@ export function listQueue(id, profileId, requestId, now = Date.now()) {
   const others = rows.filter((_, i) => i !== index);
   const awaitingOthers = others.every(row => typeof row[2] === 'boolean')
     ? others.filter(row => row[2]).length : null;
-  return { next, previous: neighbour(rows[index - 1]), position: index + 1, total: rows.length, awaitingOthers };
+  const number = activeNumbers?.key === found.key && activeNumbers.profile === entry.p
+    ? activeNumbers.numbers.get(cleanGuid(requestId)) : null;
+  return { ...(number ? { requestNumber: number } : {}), next, previous: neighbour(rows[index - 1]), position: index + 1, total: rows.length, awaitingOthers };
 }
 
 export function nextInListSnapshot(id, profileId, requestId, now = Date.now()) {

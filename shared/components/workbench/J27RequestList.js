@@ -98,7 +98,9 @@ function AskColumn({ view }) {
       {view.headline?.text && (
         <p className={`mt-0.5 text-sm ${ASK_HEADLINE_TONE[view.headline.tone] || ASK_HEADLINE_TONE.muted}`}>{view.headline.text}</p>
       )}
-      {view.lines.map((text) => <p key={text} className="mt-0.5 text-xs text-gray-500">{text}</p>)}
+      {view.lines.length > 0 && <div className="flex flex-wrap gap-x-2 text-xs text-gray-600">
+        {view.lines.map(text => <span key={text}>{text}</span>)}
+      </div>}
       {view.tags.length > 0 && (
         <ul className="mt-1 flex flex-wrap gap-1.5">
           {view.tags.map((tag) => (
@@ -125,7 +127,7 @@ function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null,
     row.programDirector && `PD: ${row.programDirector}`,
   ].filter(Boolean);
   return (
-    <li className={`relative grid grid-cols-1 gap-x-5 gap-y-2 px-4 py-2.5 transition-colors ${owed ? 'shadow-[inset_4px_0_0_theme(colors.amber.400)]' : ''} hover:bg-gray-50 focus-within:bg-gray-50 lg:items-start ${showReviewers ? ROW_GRID_WITH_REVIEWERS : ROW_GRID}`}>
+    <li className={`relative grid grid-cols-1 gap-x-5 gap-y-2 px-3 py-2 transition-colors ${owed ? 'shadow-[inset_4px_0_0_theme(colors.amber.400)]' : ''} hover:bg-gray-50 focus-within:bg-gray-50 lg:items-start ${showReviewers ? ROW_GRID_WITH_REVIEWERS : ROW_GRID}`}>
       <div className="min-w-0">
         <div className="flex min-w-0 items-baseline gap-2">
           {/* Stretched link: the whole row opens the request, and it is a real
@@ -226,10 +228,9 @@ const EMPTY_PHASE = {
  * not match the meeting's own (Codex review, 2026-12-06).
  */
 function TriageMeetingButton({ href }) {
-  // Phase-list plan part A: one solid-ink button at the right end of the control row.
   return (
     <a href={href} target="_blank" rel="noopener noreferrer"
-      className={`ml-auto inline-flex ${TOOLBAR_CONTROL_HEIGHT_CLASS} items-center justify-center rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white transition-all duration-200 hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2`}>
+      className="ml-auto inline-flex min-h-8 items-center text-sm font-medium text-gray-700 underline underline-offset-2 hover:text-gray-900 focus-visible:ring-2 focus-visible:ring-blue-600">
       Open triage meeting
     </a>
   );
@@ -251,6 +252,7 @@ export default function J27RequestList({
   standing = '',
   onStandingChange = () => {},
   leading = null,
+  onOpenTask = null,
   meetingHref = null,
   showTestRequests = false,
   onShowTestRequestsChange = () => {},
@@ -278,8 +280,10 @@ export default function J27RequestList({
   const standingFilter = tab === 'initial-assessment' ? standing : '';
   const byStanding = tab === 'initial-assessment' ? standingCounts(tabRows, viewer) : null;
   const personalFilter = standingFilter?.startsWith('my-');
-  const breakdown = byStanding && (byStanding['needs-step'] || personalFilter)
-    ? personalStepBreakdown(tabRows, viewer, standingFilter) : [];
+  const breakdown = allRequests && onOpenTask
+    ? personalStepBreakdown(rowsForTab(tabRows, 'initial-assessment'), viewer)
+    : byStanding && (byStanding['needs-step'] || personalFilter)
+      ? personalStepBreakdown(tabRows, viewer, standingFilter) : [];
   const visible = matching.filter((row) => (allRequests
     ? matchesShowing(row, showing)
     : matchesPhaseFilters(row, { showClosed, standing: standingFilter, viewer })));
@@ -339,7 +343,7 @@ export default function J27RequestList({
   const shownRows = grouping?.available
     ? grouping.sections.flatMap((s) => s.groups.flatMap((g) => g.rows))
     : visible;
-  const snapshotRows = shownRows.map((row) => ({ requestId: row.requestId, phase: row.j27?.phase ?? null, awaiting: awaitingRecommendation(row.j27) }));
+  const snapshotRows = shownRows.map((row) => ({ requestId: row.requestId, requestNumber: row.requestNumber, phase: row.j27?.phase ?? null, awaiting: awaitingRecommendation(row.j27) }));
   const orderKey = viewerProfileId !== null && viewerProfileId !== undefined && viewerProfileId !== '' && snapshotRows.length > (layoutV2 ? 0 : 1)
     ? JSON.stringify([String(viewerProfileId), snapshotRows])
     : '';
@@ -372,8 +376,11 @@ export default function J27RequestList({
     }
   }, [hasSnapshot, loading, showLoading]);
 
+  const standingOptions = byStanding && J27_STANDING_KEYS.map(key => (
+    <option key={key} value={key} disabled={!byStanding[key]}>{J27_STANDING_LABEL[key]} ({byStanding[key]})</option>
+  ));
   const countLine = (
-    <p className="mb-3 text-sm text-gray-600" aria-live="polite">
+    <p className="mb-2 text-sm text-gray-600" aria-live="polite">
       <span>
         <span className="font-semibold text-gray-900">{visible.length}</span> request{visible.length === 1 ? '' : 's'}
         {hiddenLink && <> · {hiddenLink}</>}
@@ -411,11 +418,30 @@ export default function J27RequestList({
       onContextMenuCapture={saveSnapshot}
       onClickCapture={saveSnapshot}
     >
-      <div className="mb-2 flex flex-wrap items-end gap-x-4 gap-y-2">
+      {hasSnapshot && !showLoading && (breakdown.length > 0 || meetingHref) && (
+        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+          {breakdown.length > 0 && (
+            <div role="group" aria-labelledby="tasks-heading" className="flex flex-wrap items-center gap-1 text-sm">
+              <span id="personal-steps" hidden>{breakdown.map(item => item.text).join(' · ')}</span>
+              <span id="tasks-heading" className="mr-1 font-medium text-gray-700">{allRequests ? 'My Initial Assessment tasks' : 'My tasks'}{error && ' (not current)'}</span>
+              {breakdown.map(({ key, text }) => (
+                <button key={key} type="button" aria-pressed={allRequests ? undefined : standingFilter === key}
+                  onClick={() => allRequests ? onOpenTask(key) : onStandingChange(key)}
+                  className="rounded-full border border-amber-200 bg-amber-50 px-1.5 py-1 sm:px-2.5 font-semibold text-amber-950 hover:border-gray-600 focus-visible:ring-2 focus-visible:ring-blue-600 aria-pressed:border-gray-900 aria-pressed:bg-gray-900 aria-pressed:text-white">
+                  {text}
+                </button>
+              ))}
+            </div>
+          )}
+          {tab === 'initial-assessment' && meetingHref && <TriageMeetingButton href={meetingHref} />}
+        </div>
+      )}
+      <div className="mb-2 flex flex-wrap items-end gap-2">
         {leading}
-        <ScopeSegment scope={scope} onChange={onScopeChange} myCount={scopeMyCount} allCount={scopeAllCount} showLabel={allRequests} />
+        <ScopeSegment scope={scope} onChange={onScopeChange} myCount={scopeMyCount} allCount={scopeAllCount} showLabel={false}
+          countBasis={allRequests || (showClosed && !standingFilter) ? 'total' : 'open'} />
         <label className="flex min-w-0 flex-1 basis-56 flex-col gap-1.5 text-sm font-medium text-gray-700">
-          <span className={allRequests ? undefined : 'sr-only'}>Search</span>
+          <span className="sr-only">Search</span>
           <input
             type="search"
             maxLength={WORKBENCH_SEARCH_MAX}
@@ -427,7 +453,7 @@ export default function J27RequestList({
         </label>
         {allRequests && (
           <label className="flex w-56 flex-col gap-1.5 text-sm font-medium text-gray-700">
-            Showing
+            <span className="sr-only">Showing</span>
             <select
               value={showing}
               onChange={(event) => onShowingChange(event.target.value)}
@@ -437,10 +463,20 @@ export default function J27RequestList({
             </select>
           </label>
         )}
-        {tab === 'initial-assessment' && meetingHref && <TriageMeetingButton href={meetingHref} />}
       </div>
       {byStanding && hasSnapshot && !showLoading && (
         <div role="group" aria-label="Standing" className="mb-2 flex flex-wrap items-center gap-1.5">
+          <select aria-label="Filter requests" className="w-full rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm sm:hidden"
+            value={standingFilter} onChange={event => onStandingChange(event.target.value)}>
+            <option value="">All standings</option>
+            {J27_ASK_FILTER_KEYS.map(key => (
+              <option key={key} value={key} disabled={!byStanding[key]}>
+                {J27_ASK_FILTER_LABEL[key]}{byStanding[key] != null && ` (${byStanding[key]})`}
+              </option>
+            ))}
+            {breakdown.map(({ key, text }) => <option key={key} value={key}>{text}</option>)}
+            {standingOptions}
+          </select>
           {['', ...J27_ASK_FILTER_KEYS].map((key) => {
             const count = key ? byStanding[key] : null;
             const selected = standingFilter === key;
@@ -456,7 +492,7 @@ export default function J27RequestList({
                 aria-pressed={selected}
                 aria-describedby={key === 'needs-step' && breakdown.length ? 'personal-steps' : undefined}
                 onClick={() => onStandingChange(key)}
-                className={`rounded-full border px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`hidden sm:inline-flex rounded-full border px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
                   selected ? 'border-gray-900 bg-gray-200 text-gray-900'
                     : parent ? 'border-gray-900 bg-gray-100 text-gray-900' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
                 }`}
@@ -465,7 +501,7 @@ export default function J27RequestList({
               </button>
             );
           })}
-          <div className="relative max-w-full">
+          <div className="relative hidden max-w-full sm:block">
             <select
               aria-label="More standings"
               value={J27_STANDING_KEYS.includes(standingFilter) ? standingFilter : ''}
@@ -475,28 +511,13 @@ export default function J27RequestList({
               }`}
             >
               <option value="">{J27_STANDING_KEYS.includes(standingFilter) ? 'All standings' : 'More standings'}</option>
-              {J27_STANDING_KEYS.map(key => (
-                <option key={key} value={key} disabled={!byStanding[key]}>{J27_STANDING_LABEL[key]} ({byStanding[key]})</option>
-              ))}
+              {standingOptions}
             </select>
             <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"
               className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-600">
               <path d="m4 6 4 4 4-4" />
             </svg>
           </div>
-          {breakdown.length > 0 && (
-            <div role="group" aria-labelledby="tasks-heading" className="flex w-full flex-wrap items-center gap-1 text-sm">
-              <span id="personal-steps" hidden>{breakdown.map(item => item.text).join(' · ')}</span>
-              <span id="tasks-heading" className="mr-1 font-medium text-gray-700">My tasks</span>
-              {breakdown.map(({ key, text }) => (
-                <button key={key} type="button" aria-pressed={standingFilter === key}
-                  onClick={() => onStandingChange(key)}
-                  className="rounded-full border border-gray-300 bg-white px-1.5 py-1 sm:px-2.5 font-medium text-gray-700 hover:border-gray-600 focus-visible:ring-2 focus-visible:ring-blue-600 aria-pressed:border-gray-900 aria-pressed:bg-gray-900 aria-pressed:text-white">
-                  {text}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       )}
       {hasSnapshot && !showLoading && standingFilter === 'needs-attention' && (

@@ -265,10 +265,10 @@ test('someone who leads no requests opens on All in program; an explicit Assigne
   // switch to "Assigned to me" if the caller gets an assignment meanwhile.
   const rowHref = screen.getByText('Mapping signalling lipids').closest('li').querySelector('a').getAttribute('href');
   expect(new URLSearchParams(new URL(rowHref, 'https://x.test').searchParams.get('back')).get('scope')).toBe('all');
-  fireEvent.click(screen.getByRole('button', { name: 'Assigned to me (0)' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Assigned to me (0 total)' }));
   await waitFor(() => expect(routerState.query.scope).toBe('my'));
   await waitFor(() => expect(rowFetches().at(-1)).toBe(`/api/workbench/dashboard?cycleCode=J27&scope=my&programId=${RESEARCH}`));
-  expect(screen.getByRole('button', { name: 'Assigned to me (0)' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Assigned to me (0 total)' })).toHaveAttribute('aria-pressed', 'true');
   first.unmount();
 
   mockFetch({ myCount: 3 });
@@ -320,11 +320,11 @@ test('test requests are hidden by default, counted, and shown on request; the ch
   expect(screen.queryByText('TEST: Factory clone')).not.toBeInTheDocument();
   expect(screen.getByText('Marker unreadable')).toBeInTheDocument();
   // The tab count and the standing options follow the list: the hidden test row is not counted.
-  const standing = within(screen.getByRole('group', { name: 'Standing' }));
-  expect(standing.getByRole('option', { name: 'No recommendation yet (2)' })).toBeEnabled();
+  const more = within(screen.getByRole('combobox', { name: 'More standings' }));
+  expect(more.getByRole('option', { name: 'No recommendation yet (2)' })).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
   expect(await screen.findByText('TEST: Factory clone')).toBeInTheDocument();
-  expect(standing.getByRole('option', { name: 'No recommendation yet (3)' })).toBeEnabled();
+  expect(more.getByRole('option', { name: 'No recommendation yet (3)' })).toBeEnabled();
   expect(window.localStorage.getItem('wmkf.showTestRequests')).toBe('1');
   first.unmount();
 
@@ -355,12 +355,12 @@ test('phase-tab scope counts follow the tab, and shown test requests count; a st
   mockFetch({ myCount: 3, rows: [ROWS[0], peerTest] });
   open(`/workbench?view=peer-review&programId=${RESEARCH}&cycleCode=J27&scope=all`);
   expect(await screen.findByText('Only test requests are in Peer Review, and they are hidden.')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Assigned to me (0)' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'All in program (0)' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Assigned to me (0 open)' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'All in program (0 open)' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
   expect(await screen.findByText('TEST: in peer review')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Assigned to me (1)' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'All in program (1)' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Assigned to me (1 open)' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'All in program (1 open)' })).toBeInTheDocument();
 });
 
 test('on Assigned to me, a phase tab counts its own rows and All in program has no count', async () => {
@@ -369,7 +369,7 @@ test('on Assigned to me, a phase tab counts its own rows and All in program has 
   open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=my`);
   await screen.findByText('Mapping signalling lipids');
   const listed = within(screen.getByRole('region', { name: 'Initial Assessment' })).getAllByRole('listitem').length;
-  expect(screen.getByRole('button', { name: `Assigned to me (${listed})` })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: `Assigned to me (${listed} open)` })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'All in program' })).toBeInTheDocument();
 });
 
@@ -411,15 +411,16 @@ test('Initial Assessment filters by standing and disables empty options in More'
   open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27`);
   await screen.findByText('Mapping signalling lipids');
   const standing = within(screen.getByRole('group', { name: 'Standing' }));
+  const more = within(standing.getByRole('combobox', { name: 'More standings' }));
   expect(standing.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
-  expect(standing.getByRole('option', { name: 'No recommendation yet (1)' })).toBeEnabled();
+  expect(more.getByRole('option', { name: 'No recommendation yet (1)' })).toBeEnabled();
   // The menu keeps the full set of standings, including Scored.
-  expect(standing.getByRole('option', { name: 'Save for now (0)' })).toBeDisabled();
-  expect(standing.getByRole('option', { name: 'Triage (0)' })).toBeDisabled();
-  expect(standing.getByRole('option', { name: 'Scored (0)' })).toBeDisabled();
+  expect(more.getByRole('option', { name: 'Save for now (0)' })).toBeDisabled();
+  expect(more.getByRole('option', { name: 'Triage (0)' })).toBeDisabled();
+  expect(more.getByRole('option', { name: 'Scored (0)' })).toBeDisabled();
   // Its recommended row has no record-rationale task, so Rationale needed is empty.
-  expect(standing.getByRole('option', { name: 'Rationale needed (0)' })).toBeDisabled();
-  expect(standing.getByRole('option', { name: 'Recommended Invite (1)' })).toBeEnabled();
+  expect(more.getByRole('option', { name: 'Rationale needed (0)' })).toBeDisabled();
+  expect(more.getByRole('option', { name: 'Recommended Invite (1)' })).toBeEnabled();
   fireEvent.change(standing.getByRole('combobox', { name: 'More standings' }), { target: { value: 'recommended' } });
   await waitFor(() => expect(screen.queryByText('Mapping signalling lipids')).not.toBeInTheDocument());
   expect(screen.getByText('Programmable lattices')).toBeInTheDocument();
@@ -502,6 +503,25 @@ describe('ask model rows through the shell', () => {
     askRow('a4', '1009104', 'Mine, recommended', { history: { status: 'present', lead: { value: 'save', reason: null, updatedAt: '2026-12-12T18:00:00Z' }, previousLead: null } }),
   ];
   const badge = () => within(screen.getByRole('navigation', { name: 'Workbench views' })).getByTitle(/need you/);
+
+  test('All requests opens my task across the current scope without carrying an unrelated search', async () => {
+    mockFetch({ rows, viewer: VIEWER });
+    open(`/workbench?programId=${RESEARCH}&cycleCode=J27&scope=all&q=Theirs`);
+    const shortcut = await screen.findByRole('button', { name: '2 to recommend' });
+    expect(screen.getByRole('searchbox')).toHaveValue('Theirs');
+    expect(badge()).toHaveTextContent('2 need you');
+    fireEvent.click(shortcut);
+    expect(await screen.findByText('Mine to recommend')).toBeVisible();
+    expect(screen.getByText('Also mine')).toBeVisible();
+    expect(screen.queryByText('Theirs')).toBeNull();
+    expect(screen.getByRole('button', { name: '2 to recommend' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+    expect(routerState.query).toMatchObject({ view: 'initial-assessment', scope: 'all', cycleCode: 'J27', standing: 'my-recommend' });
+    const compact = screen.getByRole('combobox', { name: 'Filter requests' });
+    expect(compact).toHaveValue('my-recommend');
+    fireEvent.change(compact, { target: { value: '' } });
+    expect(await screen.findByText('Theirs')).toBeVisible();
+  });
 
   test('the Initial Assessment badge says "2 need you" and the list shows the headlines', async () => {
     mockFetch({ rows, viewer: VIEWER });

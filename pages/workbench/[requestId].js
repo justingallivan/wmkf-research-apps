@@ -20,7 +20,7 @@ import StaffReviewSummary from '../../shared/components/workbench/StaffReviewSum
 import OfframpControl from '../../shared/components/workbench/OfframpControl';
 import PdNotesPanel from '../../shared/components/workbench/PdNotesEditor';
 import InitialAssessmentJobs from '../../shared/components/workbench/InitialAssessmentJobs';
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/router';
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
@@ -61,6 +61,9 @@ import { workbenchBackHref } from '../../shared/components/workbench/workbench-l
 import { requestLayoutMode } from '../../lib/utils/workbench-request-layout';
 import { useRequestLayout } from '../../shared/components/workbench/request-layout';
 import { J27StatusDetails, J27StatusLine, j27StatusModel } from '../../shared/components/workbench/J27StatusLine';
+
+// Resolve same-tab queue navigation before paint without touching storage on the server.
+const useQueueLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 // Implemented tabs: Overview, Proposal, Initial Assessment, Reviewers, Reviews,
 // Review Panel (S511; visible only with the `review-panel` app grant — `gate`),
@@ -331,7 +334,9 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       // Layout v2: PD Notes sit in a folded step of the "What to do here" card.
       const fold = control.closest('details');
       if (fold && !fold.open) fold.open = true;
-      control.scrollIntoView?.({ block: 'center' });
+      // Avoid scrolling a visible decision out of context when the radio
+      // buttons mount after the rest of the proposal.
+      control.scrollIntoView?.({ block: focusRequest.key === 'recommend' ? 'nearest' : 'center' });
       if (!control.disabled && !control.readOnly) control.focus({ preventScroll: true });
       setFocusRequest(null);
       return true;
@@ -344,7 +349,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       notes: '[aria-labelledby="pd-notes-heading"]',
     }[focusRequest.key];
     const place = fallback && region.querySelector(fallback);
-    (place || region).scrollIntoView?.({ block: 'start' });
+    if (focusRequest.key !== 'recommend') (place || region).scrollIntoView?.({ block: 'start' });
     const observer = new MutationObserver(() => { if (focus()) observer.disconnect(); });
     observer.observe(region, { childList: true, subtree: true, attributes: true, attributeFilter: ['contenteditable'] });
     return () => observer.disconnect();
@@ -379,13 +384,16 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   // mount, since storage is only in the browser.
   const listId = typeof router.query.list === 'string' && isGuid(router.query.list) ? router.query.list.trim().toLowerCase() : '';
   const viewerProfileId = session?.user?.profileId ?? null;
+  // Keep list navigation available while the destination is resolving.
+  // The phase workspace itself still waits for server admission.
+  const queueV2 = layoutV2 || (layoutChoice.v2 && staffReviewSummary && !visibleContext && !visibleError);
   const [queue, setQueue] = useState(null);
   const [savedGeneration, setSavedGeneration] = useState(null);
-  useEffect(() => {
+  useQueueLayoutEffect(() => {
     const readQueue = () => {
       const snapshot = listId && routeIsRecordId ? listQueue(listId, viewerProfileId, routeRequestId) : null;
       const linkTo = next => next ? j27RequestHref({ requestId: next.requestId, j27: { phase: next.phase } },
-        openedSet(), backQuery, listId, layoutV2 ? 'phase' : null) : null;
+        openedSet(), backQuery, listId, queueV2 ? 'phase' : null) : null;
       setQueue(snapshot ? { ...snapshot, href: linkTo(snapshot.next), previousHref: linkTo(snapshot.previous), listId, viewerProfileId, routeKey } : null);
     };
     readQueue();
@@ -395,10 +403,10 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [listId, viewerProfileId, routeRequestId, routeIsRecordId, routeKey, backQuery, layoutV2]);
+  }, [listId, viewerProfileId, routeRequestId, routeIsRecordId, routeKey, backQuery, queueV2]);
   const currentQueue = queue?.routeKey === routeKey && queue.listId === listId && queue.viewerProfileId === viewerProfileId ? queue : null;
   const nextHref = currentQueue?.href;
-  const returnAnchor = layoutV2 && currentQueue?.position && backQuery
+  const returnAnchor = queueV2 && currentQueue?.position && backQuery
     ? `#request-${routeRequestId.toLowerCase()}-${currentQueue.next?.requestId || 'end'}` : '';
   // A confirmed save counts immediately, even if the subsequent context refresh fails.
   const awaiting = savedGeneration === routeGeneration ? false : awaitingRecommendation(j27Stage);
@@ -543,21 +551,23 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   }
 
   // One browser tab per request opened from the list: name each by its number.
-  const headerNumber = visibleContext?.requestNumber || requestNumber || null;
+  const headerNumber = visibleContext?.requestNumber || requestNumber || (queueV2 && currentQueue?.requestNumber) || null;
+  const loadingPosition = queueV2 && currentQueue?.position && !visibleContext && !visibleError
+    ? `Request ${currentQueue.position} of ${currentQueue.total}` : null;
   const headerTitle = typeof visibleContext?.title === 'string' && visibleContext.title.trim() ? visibleContext.title.trim() : null;
-  const pageTitle = headerNumber ? `#${headerNumber} · Request Workbench` : 'Request Workbench';
+  const pageTitle = headerNumber ? `#${headerNumber} · Request Workbench` : loadingPosition || 'Request Workbench';
 
   return (
     <Layout title={pageTitle}>
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1">
         <Link href={workbenchBackHref(backQuery) + returnAnchor} className="text-sm text-gray-500 hover:text-gray-700">← Back to Workbench</Link>
-        {layoutV2 && currentQueue?.previousHref && (
+        {queueV2 && currentQueue?.previousHref && (
           <Link href={currentQueue.previousHref} className="text-sm text-gray-700 hover:underline">← Previous</Link>
         )}
         {nextHref && (
           <Link href={nextHref} className="text-sm text-gray-500 hover:text-gray-700">Next →</Link>
         )}
-        {layoutV2 && currentQueue?.position && (
+        {queueV2 && currentQueue?.position && (
           <span role="status" className="text-sm tabular-nums text-gray-600">
             {currentQueue.position} of {currentQueue.total}{remaining != null && (remaining === 0
               ? ' · No outstanding recommendations in this list'
@@ -583,7 +593,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
             Without a title (loading, error) the number stays the heading (Identity-Always). */}
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-semibold text-gray-900 text-balance">
-            {headerTitle || (headerNumber ? `Request #${headerNumber}` : 'Request Workbench')}
+            {headerTitle || (headerNumber ? `Request #${headerNumber}` : loadingPosition || 'Request Workbench')}
           </h1>
           <TestRequestBadge isTestRequest={visibleContext?.isTestRequest} />
         </div>
