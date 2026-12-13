@@ -411,7 +411,7 @@ export default function J27RequestList({
       onContextMenuCapture={saveSnapshot}
       onClickCapture={saveSnapshot}
     >
-      <div className="mb-2 flex flex-wrap items-end gap-4">
+      <div className="mb-2 flex flex-wrap items-end gap-x-4 gap-y-2">
         {leading}
         <ScopeSegment scope={scope} onChange={onScopeChange} myCount={scopeMyCount} allCount={scopeAllCount} showLabel={allRequests} />
         <label className="flex min-w-0 flex-1 basis-56 flex-col gap-1.5 text-sm font-medium text-gray-700">
@@ -440,7 +440,7 @@ export default function J27RequestList({
         {tab === 'initial-assessment' && meetingHref && <TriageMeetingButton href={meetingHref} />}
       </div>
       {byStanding && hasSnapshot && !showLoading && (
-        <div role="group" aria-label="Standing" className="mb-2 flex flex-wrap items-start gap-2">
+        <div role="group" aria-label="Standing" className="mb-2 flex flex-wrap items-center gap-1.5">
           {['', ...J27_ASK_FILTER_KEYS].map((key) => {
             const count = key ? byStanding[key] : null;
             const selected = standingFilter === key;
@@ -449,32 +449,20 @@ export default function J27RequestList({
             // A count that cannot be computed (no viewer) is hidden the same way, never shown as 0.
             if (key && (count === 0 || count === null) && !selected && !parent) return null;
             return (
-              <div key={key || 'all'} className="flex flex-col items-start gap-1">
-                <button
-                  type="button"
-                  disabled={Boolean(key) && count === 0}
-                  aria-pressed={selected}
-                  aria-describedby={key === 'needs-step' && breakdown.length ? 'personal-steps' : undefined}
-                  onClick={() => onStandingChange(key)}
-                  className={`rounded-full border px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
-                    selected || parent ? 'border-gray-900 bg-gray-200 text-gray-900' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
-                  }`}
-                >
-                  {key ? `${J27_ASK_FILTER_LABEL[key]}${count === null ? '' : ` (${count})`}` : 'All'}
-                </button>
-                {key === 'needs-step' && breakdown.length > 0 && (
-                  <span id="personal-steps" role="group" aria-label="Filter by your next task" className="flex flex-wrap items-center gap-1 border-l-2 border-gray-300 pl-1 text-sm text-gray-700">
-                    {breakdown.map(({ key: filter, text }, index) => (
-                      <span key={filter}>
-                        {index > 0 && '· '}
-                        <button type="button" aria-pressed={standingFilter === filter}
-                          className="min-h-7 rounded-md px-1.5 underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-600 aria-pressed:bg-gray-900 aria-pressed:font-semibold aria-pressed:text-white aria-pressed:no-underline"
-                          onClick={() => onStandingChange(filter)}>{text}</button>
-                      </span>
-                    ))}
-                  </span>
-                )}
-              </div>
+              <button
+                key={key || 'all'}
+                type="button"
+                disabled={Boolean(key) && count === 0}
+                aria-pressed={selected}
+                aria-describedby={key === 'needs-step' && breakdown.length ? 'personal-steps' : undefined}
+                onClick={() => onStandingChange(key)}
+                className={`rounded-full border px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+                  selected ? 'border-gray-900 bg-gray-200 text-gray-900'
+                    : parent ? 'border-gray-900 bg-gray-100 text-gray-900' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                }`}
+              >
+                {key ? `${J27_ASK_FILTER_LABEL[key]}${count === null ? '' : ` (${count})`}` : 'All'}
+              </button>
             );
           })}
           <div className="relative max-w-full">
@@ -496,6 +484,19 @@ export default function J27RequestList({
               <path d="m4 6 4 4 4-4" />
             </svg>
           </div>
+          {breakdown.length > 0 && (
+            <div role="group" aria-labelledby="tasks-heading" className="flex w-full flex-wrap items-center gap-1 text-sm">
+              <span id="personal-steps" hidden>{breakdown.map(item => item.text).join(' · ')}</span>
+              <span id="tasks-heading" className="mr-1 font-medium text-gray-700">My tasks</span>
+              {breakdown.map(({ key, text }) => (
+                <button key={key} type="button" aria-pressed={standingFilter === key}
+                  onClick={() => onStandingChange(key)}
+                  className="rounded-full border border-gray-300 bg-white px-1.5 py-1 sm:px-2.5 font-medium text-gray-700 hover:border-gray-600 focus-visible:ring-2 focus-visible:ring-blue-600 aria-pressed:border-gray-900 aria-pressed:bg-gray-900 aria-pressed:text-white">
+                  {text}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
       {hasSnapshot && !showLoading && standingFilter === 'needs-attention' && (

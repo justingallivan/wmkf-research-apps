@@ -25,6 +25,14 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
   const [saved, setSaved] = useState(false);
   const [editing, setEditing] = useState(false);
   const generation = useRef(0);
+  const changeButton = useRef(null);
+  const returnFocus = useRef(false);
+  useEffect(() => {
+    if (returnFocus.current && changeButton.current) {
+      returnFocus.current = false;
+      if (document.activeElement === document.body) changeButton.current.focus();
+    }
+  }, [editing, saved, busy]);
 
   async function load() {
     const current = ++generation.current;
@@ -71,6 +79,7 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
   async function save(event) {
     event.preventDefault();
     if (busy || !canSubmit) return;
+    const focusAfterSave = step && event.currentTarget.contains(document.activeElement);
     const current = generation.current;
     setBusy(true); setError('');
     try {
@@ -88,6 +97,7 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
         setError('Couldn’t confirm the save. Reload to check.');
         return;
       }
+      returnFocus.current = focusAfterSave;
       setSaved(true);
       setEditing(false);
       setRecord(previous => ({ ...previous, recommendation: result.recommendation }));
@@ -128,7 +138,8 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
   const receipt = !blocked && step && editable && savedRec && !lostWork && !editing;
   return <section aria-label="Triage recommendation" className={step ? 'space-y-3' : 'space-y-3 rounded-xl border border-gray-200 bg-white p-5'}>
     {step ? <div>
-      <JobStepHead number={number} done={Boolean(savedRec)} title={editable ? (savedRec ? 'Recommend' : 'Make a recommendation') : readOnlyTitle}
+      <JobStepHead number={number} done={editable ? receipt : Boolean(savedRec)}
+        title={editable ? (receipt ? 'Recommendation saved' : savedRec ? 'Change recommendation' : 'Make a recommendation') : readOnlyTitle}
         tag={editable && !savedRec ? (required ? 'Required' : null) : null} />
       {!receipt && !editable && <p className="mt-1 pl-8 text-sm text-gray-600">{task}</p>}
     </div> : <div>
@@ -136,11 +147,12 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
       <p className="mt-1 text-sm text-gray-600">{task}</p>
     </div>}
     {receipt ? <div className="pl-8">
-      <p className="text-sm text-gray-900"><span className="font-semibold">{summary}</span> · {savedLabel(savedRec.updatedAt)}</p>
+      <p id={`receipt-${requestId}`} className="text-sm text-gray-900"><span className="font-semibold">{summary}</span> · {savedLabel(savedRec.updatedAt)}</p>
       {savedRec.recommendation === 'triage' && savedRec.reason === OTHER_TRIAGE_REASON && savedRec.notes
         && <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">{savedRec.notes}</p>}
       <p className="mt-1 text-sm text-gray-600">You can change this until a triage meeting confirms it.{' '}
         <button type="button" className="font-medium text-blue-800 underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-600"
+          ref={changeButton} aria-describedby={`receipt-${requestId}`}
           onClick={() => setEditing(true)}>Change</button></p>
     </div> : !editable ? <>
       <p className="text-sm text-gray-900">{record.hasLeadPd ? summary : 'This proposal has no lead Program Director yet.'}</p>
@@ -153,12 +165,12 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
         <legend className="sr-only">Recommendation</legend>
         <label className="flex cursor-pointer items-baseline gap-2"><input type="radio" name={`recommendation-${requestId}`} value="save"
           aria-label="Save for now" aria-describedby={step ? `save-hint-${requestId}` : undefined}
-          checked={draft.recommendation === 'save'} disabled={busy} onChange={() => change('recommendation', 'save')} />
+          autoFocus={editing && savedRec?.recommendation === 'save'} checked={draft.recommendation === 'save'} disabled={busy} onChange={() => change('recommendation', 'save')} />
           <span>Save for now{step && <span id={`save-hint-${requestId}`} className="block text-gray-600">Keep the proposal under consideration.</span>}</span>
         </label>
         <label className="flex cursor-pointer items-baseline gap-2"><input type="radio" name={`recommendation-${requestId}`} value="triage"
           aria-label="Triage" aria-describedby={step ? `triage-hint-${requestId}` : undefined}
-          checked={draft.recommendation === 'triage'} disabled={busy} onChange={() => change('recommendation', 'triage')} />
+          autoFocus={editing && savedRec?.recommendation === 'triage'} checked={draft.recommendation === 'triage'} disabled={busy} onChange={() => change('recommendation', 'triage')} />
           <span>Triage{step && <span id={`triage-hint-${requestId}`} className="block text-gray-600">Recommend dropping the proposal and give a reason.</span>}</span>
         </label>
       </fieldset>
@@ -166,11 +178,11 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
         options={record.reasons.map(option => ({ ...option, available: true }))} maxLength={record.notesMaxLength} disabled={busy}
         onReasonChange={value => change('reason', value)} onOtherRationaleChange={value => change('notes', value)} />}
       <DecisionSaveLine part="recommendation" dirty={lostWork} busy={busy} canSubmit={canSubmit} saved={saved}
-        saveLabel="Save recommendation" showSave={step} onDiscard={() => { setDraft({ ...EMPTY, ...savedRec }); if (!blocked) setError(''); setEditing(false); }}>
+        saveLabel="Save recommendation" showSave={step} onDiscard={() => { returnFocus.current = editing; setDraft({ ...EMPTY, ...savedRec }); if (!blocked) setError(''); setEditing(false); }}>
         {savedRec ? savedLabel(savedRec.updatedAt) : summary}
       </DecisionSaveLine>
       {step && !blocked && editing && !lostWork && <button type="button" className="text-sm font-medium text-blue-800 underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-600"
-        onClick={() => setEditing(false)}>Cancel</button>}
+        onClick={() => { returnFocus.current = true; setEditing(false); }}>Cancel</button>}
     </form>}
     {error && <p role="alert" className="text-sm text-red-700">{error}
       {lostWork && ' Your edits are still here. Copy any notes before reloading.'}
