@@ -42,15 +42,17 @@ describe('step 1, Recommend', () => {
     requestJson.mockResolvedValueOnce({ success: true, recommendation: SAVED });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save recommendation' })); });
     expect(screen.queryByRole('radio')).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Recommend (done)' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Recommendation saved (done)' })).toBeInTheDocument();
     expect(screen.getByText('Save for now')).toBeInTheDocument();
     expect(screen.queryByText('Required')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Change' }));
     expect(screen.getByRole('radio', { name: 'Save for now' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Save for now' })).toHaveFocus();
+    expect(screen.getByRole('heading', { name: 'Change recommendation' })).toBeVisible();
     // Nothing changed: Cancel goes back to the receipt.
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('radio')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change' })).toHaveFocus();
   });
 
   test('without step the card is as today: no Save until there is a change', async () => {
@@ -77,7 +79,8 @@ describe('the What to do here card', () => {
     render(<InitialAssessmentJobs requestId="request" required recommendationKey="k"
       notesStore={store({ status: 'ready', draft: 'First line\nSecond', loadedNotes: 'First line\nSecond' })} />);
     const card = screen.getByRole('region', { name: 'What to do here' });
-    expect(within(card).getByText('Recommend this proposal. The rest is optional.')).toBeInTheDocument();
+    expect(await within(card).findByText('Make a recommendation')).toBeVisible();
+    expect(within(card).getByRole('radio', { name: 'Save for now' })).toHaveAccessibleDescription('Keep the proposal under consideration.');
     await screen.findByRole('radio', { name: 'Save for now' });
     const steps = within(card).getAllByRole('listitem');
     expect(steps).toHaveLength(3);

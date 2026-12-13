@@ -148,3 +148,7 @@ describe('withListSearch and long searches (Codex review of PR #739)', () => {
     expect(href.searchParams.get('q')).toBe(search);
   });
 });
+
+test.each(['my-recommend', 'my-write-rationale', 'my-review-integrity', 'my-record-drop-reason'])('Back retains personal task filter %s', standing => {
+  expect(workbenchBackHref('standing=' + standing)).toContain('standing=' + standing);
+});

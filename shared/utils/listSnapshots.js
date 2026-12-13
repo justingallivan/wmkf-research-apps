@@ -125,14 +125,16 @@ export function listQueue(id, profileId, requestId, now = Date.now()) {
   if (!found) return null;
   const { entry, index } = found;
   const rows = entry.r;
-  const below = rows[index + 1];
-  const nextId = Array.isArray(below) ? cleanGuid(below[0]) : null;
-  const next = nextId ? { requestId: nextId, phase: typeof below[1] === 'string' && PHASE_RE.test(below[1]) ? below[1] : null } : null;
+  function neighbour(pair) {
+    const id = Array.isArray(pair) ? cleanGuid(pair[0]) : null;
+    return id ? { requestId: id, phase: typeof pair[1] === 'string' && PHASE_RE.test(pair[1]) ? pair[1] : null } : null;
+  }
+  const next = neighbour(rows[index + 1]);
   if (entry.v === 1 || !rows.every(row => Array.isArray(row) && cleanGuid(row[0]))) return { next };
   const others = rows.filter((_, i) => i !== index);
   const awaitingOthers = others.every(row => typeof row[2] === 'boolean')
     ? others.filter(row => row[2]).length : null;
-  return { next, position: index + 1, total: rows.length, awaitingOthers };
+  return { next, previous: neighbour(rows[index - 1]), position: index + 1, total: rows.length, awaitingOthers };
 }
 
 export function nextInListSnapshot(id, profileId, requestId, now = Date.now()) {
