@@ -12,6 +12,9 @@ jest.mock('../../lib/services/meeting-tracker-recordings/manual-video-pair-runti
  * @jest-environment node
  */
 
+jest.mock('../../lib/services/workbench/discussion/store', () => ({
+  purgeExpiredDiscussions: jest.fn(async () => 0),
+}));
 jest.mock('../../lib/utils/cron-auth', () => ({ verifyCronSecret: jest.fn(() => true) }));
 jest.mock('../../lib/services/alert-service', () => ({
   __esModule: true,
@@ -75,6 +78,7 @@ jest.mock('../../lib/services/maintenance-service', () => ({
   },
 }));
 
+import { purgeExpiredDiscussions } from '../../lib/services/workbench/discussion/store';
 import handler from '../../pages/api/cron/maintenance';
 import MaintenanceService from '../../lib/services/maintenance-service';
 import FeedbackService from '../../lib/services/feedback-service';
@@ -90,6 +94,27 @@ function makeRes() {
 }
 
 beforeEach(() => { jest.clearAllMocks(); });
+
+it('counts expired proposal discussions in the maintenance total', async () => {
+  purgeExpiredDiscussions.mockResolvedValueOnce(3);
+  const res = makeRes();
+  await handler({ method: 'POST', headers: {} }, res);
+  expect(purgeExpiredDiscussions).toHaveBeenCalledTimes(1);
+  expect(res.body.results.proposalDiscussions).toBe(3);
+  expect(res.body.totalDeleted).toBe(3);
+  expect(res.body.ok).toBe(true);
+});
+
+it('reports discussion purge failure without exposing details or skipping later tasks', async () => {
+  purgeExpiredDiscussions.mockRejectedValueOnce(new Error('private database detail'));
+  const res = makeRes();
+  await handler({ method: 'POST', headers: {} }, res);
+  expect(res.body.results.proposalDiscussions).toEqual({ error: 'Discussion cleanup failed' });
+  expect(res.body.failedSubtasks).toContain('proposalDiscussions');
+  expect(res.body.ok).toBe(false);
+  expect(FeedbackService.cleanupOldFeedback).toHaveBeenCalled();
+  expect(MaintenanceService.completeRun).toHaveBeenCalledWith(1, expect.objectContaining({ status: 'failed' }));
+});
 
 it('records the transcription publication reconciler schema-not-ready result without failing maintenance', async () => {
   const res = makeRes();
