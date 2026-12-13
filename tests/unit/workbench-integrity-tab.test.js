@@ -107,10 +107,16 @@ test('empty request people are explained and cannot be screened', async () => {
 });
 
 test('canceling the credit confirmation makes no run request', async () => {
-  window.confirm.mockReturnValue(false);
   render(<IntegrityTab requestId={requestId} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Run screen' }));
-  expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('Claude and SerpAPI credits for each person'));
+  expect(window.confirm).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Cancel' }), { key: 'Escape' });
+  expect(screen.getByRole('button', { name: 'Run screen' })).toHaveFocus();
+  fireEvent.click(screen.getByRole('button', { name: 'Run screen' }));
+  expect(screen.getByText(/Claude and SerpAPI credits for each person/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('button', { name: 'Confirm and run screen' })).toBeNull();
   expect(requestEnvelope).toHaveBeenCalledTimes(1);
 });
 
@@ -121,6 +127,7 @@ test('failed rerun preserves the saved result and exposes an error', async () =>
   render(<IntegrityTab requestId={requestId} />);
   expect(await screen.findByText('No concerns reported')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Run screen' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and run screen' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Gateway timeout Completion may be uncertain. The previous saved screen is still shown; reload it before running again.');
   expect(screen.getByText('Latest saved screen')).toBeInTheDocument();
   expect(screen.getByText('No concerns reported')).toBeInTheDocument();
@@ -146,6 +153,7 @@ test('a malformed or mismatched successful rerun keeps the previous saved screen
   render(<IntegrityTab requestId={requestId} />);
   expect(await screen.findByText('No concerns reported')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Run screen' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and run screen' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Completion may be uncertain. The previous saved screen is still shown');
   expect(screen.getByText('No concerns reported')).toBeInTheDocument();
 });
@@ -288,6 +296,7 @@ test('a new run never keeps an old approval visible when review-context refresh 
   render(<IntegrityTab requestId={requestId} />);
   expect(await screen.findByText('Integrity review complete')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Run screen' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and run screen' }));
   expect(await screen.findByText(/staff review status is unknown/i)).toBeInTheDocument();
   expect(screen.queryByText('Integrity review complete')).toBeNull();
   expect(screen.getByText(/Run .* · 0 items reported/)).toBeInTheDocument();
@@ -313,7 +322,9 @@ test('while review is pending, run and reload are blocked; while run is pending,
   requestEnvelope.mockResolvedValueOnce(ok(loaded)).mockImplementationOnce(() => new Promise((resolve) => { resolveRun = resolve; }));
   render(<IntegrityTab requestId={requestId} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Run screen' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and run screen' }));
   expect(screen.getByRole('button', { name: 'Screening…' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Screening…' }).closest('[role="status"]')).toHaveFocus();
   expect(screen.queryByRole('button', { name: 'Record approval' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Place on hold' })).toBeNull();
   resolveRun(ok({ requestId, people: [person], run: savedRun }));
@@ -354,4 +365,15 @@ test('current policy shows PubPeer as manual without an incomplete or clean PubP
   expect(screen.getByText('No concerns reported by automated sources')).toBeInTheDocument();
   expect(screen.queryByText('Incomplete screen')).toBeNull();
   expect(screen.getByText(/No manual check is recorded/)).toBeInTheDocument();
+});
+
+test('a new request never inherits an open credit confirmation', async () => {
+  requestEnvelope.mockResolvedValueOnce(ok(loaded)).mockResolvedValueOnce(ok({ ...loaded, requestId: 'request-b' }));
+  const view = render(<IntegrityTab requestId={requestId} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Run screen' }));
+  expect(screen.getByRole('button', { name: 'Confirm and run screen' })).toBeVisible();
+  view.rerender(<IntegrityTab requestId="request-b" />);
+  expect(await screen.findByRole('button', { name: 'Run screen' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Confirm and run screen' })).toBeNull();
+  expect(requestEnvelope).toHaveBeenCalledTimes(2);
 });

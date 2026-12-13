@@ -32,7 +32,7 @@ export default function InitialAssessmentJobs({ requestId, notesStore, required 
   let n = 0;
   return (
     <section aria-labelledby="ia-jobs-heading" className="rounded-xl border border-gray-200 bg-white p-5">
-      <h2 id="ia-jobs-heading" className="text-base font-semibold text-gray-900">What to do here</h2>
+      <h2 id="ia-jobs-heading" className="text-lg font-semibold text-gray-900">What to do here</h2>
       {required && !recorded && <p className="mt-1 text-sm text-gray-600">Recommend this proposal. The rest is optional.</p>}
       <ol className="mt-4 divide-y divide-gray-200 [&>li]:py-4 [&>li:first-child]:pt-0 [&>li:last-child]:pb-0">
         {showRecommendation && (

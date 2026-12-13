@@ -551,3 +551,11 @@ test('a phase search link limits the closed toggle to matches and combines with 
   expect(screen.getByText('Programmable lattices')).toBeInTheDocument();
   expect(screen.queryByText('Mapping signalling lipids')).toBeNull();
 });
+
+test('while the cycle is unknown the landing shows rows and announces loading', () => {
+  global.fetch = jest.fn(() => new Promise(() => {}));
+  open('/workbench');
+  const loading = screen.getByRole('status', { name: 'Loading Workbench' });
+  expect(loading).toHaveTextContent('Loading Workbench…');
+  expect(loading.querySelectorAll('ul[aria-hidden="true"] > li')).toHaveLength(5);
+});

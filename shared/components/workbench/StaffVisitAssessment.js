@@ -76,7 +76,7 @@ export default function StaffVisitAssessment({ requestId, readOnly = false }) {
 
   return (
     <section className="mb-4 rounded-lg border bg-white p-4" aria-labelledby="staff-visit-heading">
-      <h2 id="staff-visit-heading" className="text-base font-semibold">Staff assessment of the presentation</h2>
+      <h2 id="staff-visit-heading" className="text-lg font-semibold">Staff assessment of the presentation</h2>
       <p id="staff-visit-guidance" className="mt-1 text-sm text-gray-600">
         Record the tone of the presentation, what it clarified, and any concerns that remained.
       </p>

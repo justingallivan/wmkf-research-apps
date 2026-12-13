@@ -26,7 +26,7 @@ import { stepTarget, stripRepeatsRecommendation, visibleBlockerKeys } from './J2
 
 const SENTENCE_TONE = { mine: 'font-medium text-amber-900', help: 'font-medium text-amber-900', muted: 'text-gray-600', neutral: 'font-medium text-gray-900' };
 const ASK_SECTION = { recommend: 'proposal', 'write-rationale': 'proposal', 'record-drop-reason': 'proposal', 'review-integrity': 'integrity' };
-const BASIS_NOTE = { partial: 'Some facts load as you open tabs.', degraded: J27_DEGRADED_NOTE };
+const BASIS_NOTE = { partial: 'More detail appears as you open tabs.', degraded: J27_DEGRADED_NOTE };
 const WORKSPACE_PHASES = new Set(['initial-assessment', 'peer-review', 'deliberations', 'final-assessment']);
 
 /** Pure: what the v2 frame and details say for a page stage. Null for no stage or an unclassified one. */

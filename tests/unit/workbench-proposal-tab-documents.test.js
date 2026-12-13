@@ -82,7 +82,7 @@ test('renders Reviewer Materials first, followed by canonical AI Materials, with
   expect(screen.queryByText('Some document folders couldn’t be read.')).not.toBeInTheDocument();
 
   const narrativeRow = screen.getByText('Proposal Narrative').closest('li');
-  const view = within(narrativeRow).getByRole('link', { name: 'View' });
+  const view = within(narrativeRow).getByRole('link', { name: 'View PDF' });
   const download = within(narrativeRow).getByRole('link', { name: 'Download' });
   expect(view).toHaveAttribute('href', expect.stringContaining('ProposalNarrative_1002379.pdf'));
   expect(view).toHaveAttribute('href', expect.stringContaining('disposition=inline'));
@@ -90,14 +90,14 @@ test('renders Reviewer Materials first, followed by canonical AI Materials, with
 
   const reviewerSection = reviewerHeading.parentElement;
   const reviewerRow = within(reviewerSection).getByText('Proposal_1002379.pdf').closest('li');
-  expect(within(reviewerRow).getByRole('link', { name: 'View' }))
+  expect(within(reviewerRow).getByRole('link', { name: 'View PDF' }))
     .toHaveAttribute('href', expect.stringContaining('Reviewer+Materials'));
   expect(within(reviewerRow).getByRole('link', { name: 'Download' }))
     .toHaveAttribute('href', expect.stringContaining('Proposal_1002379.pdf'));
 
   const phaseIISection = screen.getByText('Phase II documents').parentElement;
   const phaseIIRow = within(phaseIISection).getByText('Proposal_1002379.pdf').closest('li');
-  const phaseIIView = within(phaseIIRow).getByRole('link', { name: 'View' });
+  const phaseIIView = within(phaseIIRow).getByRole('link', { name: 'View PDF' });
   const phaseIIViewUrl = new URL(phaseIIView.getAttribute('href'), 'http://localhost');
   expect(phaseIIViewUrl.searchParams.get('folder')).toBe(`${ROOT}/Phase II`);
   expect(within(phaseIIRow).getByRole('link', { name: 'Download' }))
@@ -262,7 +262,7 @@ describe('single-submission layout (J27 onward)', () => {
         }),
       });
       render(<ProposalReadLine requestId={REQUEST_ID} />);
-      expect(await screen.findByRole('link', { name: 'View' })).toHaveAttribute('href', expect.stringContaining('Caltech_Staff-Version_1002379.pdf'));
+      expect(await screen.findByRole('link', { name: 'View PDF' })).toHaveAttribute('href', expect.stringContaining('Caltech_Staff-Version_1002379.pdf'));
       expect(screen.getByText('Proposal')).toBeInTheDocument();
     });
 
@@ -324,7 +324,7 @@ describe('single-submission layout (J27 onward)', () => {
       });
       render(<ProposalReadLine requestId={REQUEST_ID} />);
       expect(await screen.findByText('Project Narrative (more than one staff version found; keep one in SharePoint)')).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'View' })).toHaveAttribute('href', expect.stringContaining('Project-Narrative_1002379.pdf'));
+      expect(screen.getByRole('link', { name: 'View PDF' })).toHaveAttribute('href', expect.stringContaining('Project-Narrative_1002379.pdf'));
     });
 
     test('the Individual files row names a duplicated staff version', async () => {

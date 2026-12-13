@@ -159,6 +159,9 @@ function PersonResult({ result }) {
 export default function IntegrityTab({ requestId, onReviewSaved = null }) {
   const [record, setRecord] = useState(null);
   const [loadingRequestId, setLoadingRequestId] = useState(requestId || null);
+  const runTrigger = useRef(null);
+  const runStatus = useRef(null);
+  const [confirmPeople, setConfirmPeople] = useState(null);
   const [runningRequestId, setRunningRequestId] = useState(null);
   const [error, setError] = useState(null);
   const [loadedRequestId, setLoadedRequestId] = useState(null);
@@ -181,6 +184,8 @@ export default function IntegrityTab({ requestId, onReviewSaved = null }) {
     setLoadingRequestId(id || null);
     setError(null);
     setRunningRequestId(null);
+    runTrigger.current = null;
+    setConfirmPeople(null);
     setUncertainRun(false);
     setReviewNotes('');
     setRefreshingRun(false);
@@ -223,10 +228,21 @@ export default function IntegrityTab({ requestId, onReviewSaved = null }) {
   // contact Dataverse reports as deleted even when the junction kept a name.
   const missingNames = people.filter((person) => person?.identityUnavailable === true || !String(person?.name || '').trim());
 
+  const automaticScreen = currentRecord?.automaticScreen;
+  const automaticPending = automaticScreen === 'queued' || automaticScreen === 'running';
+
+  const runDisabled = currentRecord?.simulated || automaticPending || !people.length || !requestId
+    || missingNames.length > 0 || uncertainRun || reviewUncertain || reviewSubmitting || refreshingRun || running;
+  const confirming = !runDisabled && confirmPeople === people;
+  useEffect(() => {
+    if (confirming || !runTrigger.current) return;
+    if (running) runStatus.current?.focus();
+    else if (!runDisabled) runTrigger.current.focus();
+    runTrigger.current = null;
+  }, [confirming, running, runDisabled]);
   const runScreen = async () => {
-    if (!requestId || running || reviewSubmitting || refreshingRun || uncertainRun || reviewUncertain || people.length === 0 || missingNames.length > 0) return;
-    const confirmed = window.confirm(`Run an integrity screen for ${people.length} ${people.length === 1 ? 'person' : 'people'}? This uses Claude and SerpAPI credits for each person. PubPeer is not checked automatically.`);
-    if (!confirmed) return;
+    if (!confirming) return;
+    setConfirmPeople(null);
     const id = requestId;
     const current = generation.current;
     let screenSaved = false;
@@ -372,9 +388,6 @@ export default function IntegrityTab({ requestId, onReviewSaved = null }) {
     }
   };
 
-  const automaticScreen = currentRecord?.automaticScreen;
-  const automaticPending = automaticScreen === 'queued' || automaticScreen === 'running';
-
   if (loadingRequestId === requestId) {
     return <Card hover={false}><p className="text-sm text-gray-600" role="status">Loading integrity information…</p></Card>;
   }
@@ -394,10 +407,28 @@ export default function IntegrityTab({ requestId, onReviewSaved = null }) {
             <h2 className="text-lg font-semibold text-gray-900">Integrity screen</h2>
             <p className="mt-1 max-w-3xl text-sm text-gray-600">Screens the request’s PI and Co-PIs using public integrity sources. Results support human review and are not a determination of misconduct.</p>
           </div>
-          <Button onClick={runScreen} disabled={currentRecord?.simulated || automaticPending || !people.length || !requestId || missingNames.length > 0 || uncertainRun || reviewUncertain || reviewSubmitting || refreshingRun} loading={running}>
-            {running ? 'Screening…' : 'Run screen'}
-          </Button>
+          <div ref={runStatus} role={running ? 'status' : undefined} tabIndex={-1} className="rounded-lg focus-visible:ring-2 focus-visible:ring-blue-600">
+            <Button type="button" onClick={event => {
+              runTrigger.current = event.currentTarget;
+              setConfirmPeople(people);
+            }} disabled={runDisabled || confirming} loading={running}>
+              {running ? 'Screening…' : 'Run screen'}
+            </Button>
+          </div>
         </div>
+        {confirming && (
+          <div role="group" aria-labelledby="screen-confirm"
+            onKeyDown={event => { if (event.key === 'Escape') setConfirmPeople(null); }}
+            className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
+            <p id="screen-confirm" className="text-sm text-gray-900">
+              Run an integrity screen for {people.length} {people.length === 1 ? 'person' : 'people'}? This uses Claude and SerpAPI credits for each person. PubPeer is not checked automatically.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-3">
+              <Button type="button" variant="secondary" autoFocus onClick={() => setConfirmPeople(null)}>Cancel</Button>
+              <Button type="button" onClick={runScreen}>Confirm and run screen</Button>
+            </div>
+          </div>
+        )}
         {currentRecord?.simulated && <p className="mt-3 text-sm text-gray-700">Rehearsal with simulated findings.</p>}
         {automaticPending && (
           <div className="mt-3 flex flex-wrap items-center gap-3">

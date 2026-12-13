@@ -117,14 +117,17 @@ export default function TriageRecommendation({ requestId, onSaved, reportDraft, 
     : savedRec ? 'You can change this until a triage meeting confirms it.'
       : 'Read the proposal, then recommend Save for now or Triage before the next triage meeting.';
 
+  const { viewerIsLead, leadName } = record;
+  const leadLabel = viewerIsLead === true ? 'Your' : viewerIsLead === false && leadName ? `${leadName}’s` : 'Lead PD';
+  const readOnlyTitle = record.decided && savedRec ? `${leadLabel} recommendation before the meeting` : 'Lead PD recommendation';
   const receipt = step && editable && savedRec && !lostWork && !editing;
   return <section aria-label="Triage recommendation" className={step ? 'space-y-3' : 'space-y-3 rounded-xl border border-gray-200 bg-white p-5'}>
     {step ? <div>
-      <JobStepHead number={number} done={Boolean(savedRec)} title={editable ? 'Recommend' : 'Lead PD recommendation'}
+      <JobStepHead number={number} done={Boolean(savedRec)} title={editable ? 'Recommend' : readOnlyTitle}
         tag={editable && !savedRec ? (required ? 'Required' : null) : null} />
       {!receipt && <p className="mt-1 pl-8 text-sm text-gray-600">{task}</p>}
     </div> : <div>
-      <h2 className="text-base font-semibold">{editable ? 'Your recommendation' : 'Lead PD recommendation'}</h2>
+      <h2 className="text-lg font-semibold">{editable ? 'Your recommendation' : readOnlyTitle}</h2>
       <p className="mt-1 text-sm text-gray-600">{task}</p>
     </div>}
     {receipt ? <div className="pl-8">

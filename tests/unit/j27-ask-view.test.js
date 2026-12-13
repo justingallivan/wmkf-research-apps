@@ -224,7 +224,7 @@ describe('closed rows and the listed-by-default rule (B14, B15, B11)', () => {
 });
 
 describe('filters share the badge rule (B10, B11)', () => {
-  test('"Needs a step" lists exactly the counted rows; "Needs attention" the recovery rows', () => {
+  test('"Needs work" lists exactly the counted rows; "Needs attention" the recovery rows', () => {
     const mine = row();
     const theirs = row({}, { viewerIsLead: false });
     const noLead = row({ lead: false });
@@ -269,7 +269,7 @@ describe('Codex PR 2 review fixes', () => {
     expect(integrityTexts).toHaveLength(1);
     expect(integrityTexts[0]).toMatch(/cannot be recorded on this site/);
   });
-  test('with no viewer, "Needs a step" is unavailable, not zero', () => {
+  test('with no viewer, "Needs work" is unavailable, not zero', () => {
     expect(standingCounts([row()], null)['needs-step']).toBeNull();
     expect(standingCounts([row()], ME)['needs-step']).toBe(1);
   });

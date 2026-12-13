@@ -56,7 +56,7 @@ export default function ScoringCard({ context, canManage, refresh, automaticInte
 
   return (
     <Card hover={false} className="mb-4">
-      <h2 className="text-base font-semibold text-gray-900">Recommendation to Chairs</h2>
+      <h2 className="text-lg font-semibold text-gray-900">Recommendation to Chairs</h2>
       {automaticIntegrityEnabled && !current && (
         <p className="mt-1 text-sm text-gray-600">Saving Recommended Invite schedules an Integrity Screen in the background.</p>
       )}

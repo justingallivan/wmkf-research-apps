@@ -192,7 +192,7 @@ describe('strip', () => {
     const strip = screen.getByLabelText('Where this request stands');
     expect(strip).toHaveTextContent('Peer Review');
     expect(strip).toHaveTextContent('Next: Identify reviewers');
-    expect(strip).toHaveTextContent('Some facts load as you open tabs.');
+    expect(strip).toHaveTextContent('More detail appears as you open tabs.');
     expect(strip).toHaveTextContent('Pending Committee Review');
     expect(strip).not.toHaveTextContent('end has not been verified');
   });

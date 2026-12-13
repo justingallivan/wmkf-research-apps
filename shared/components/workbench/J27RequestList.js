@@ -24,7 +24,7 @@ import { useOpenedRequests } from '../../utils/useOpenedRequests';
 import { awaitingRecommendation, newListSnapshotId, saveListSnapshot } from '../../utils/listSnapshots';
 import {
   J27_ASK_BLOCKED_LIST_NOTE, J27_ASK_FILTER_LABEL, J27_DEGRADED_LIST_NOTE, J27_PHASE_LABEL, J27_STANDING_LABEL,
-  J27_NEEDS_STEP_UNAVAILABLE,
+  J27_NEEDS_STEP_UNAVAILABLE, J27_BAND_UNKNOWN_LABEL,
 } from '../../config/j27Labels';
 import {
   J27_ASK_FILTER_KEYS, J27_SHOWING_KEYS, J27_SHOWING_LABEL, J27_STANDING_KEYS, degradedEverywhere, isHiddenClosedRow, matchesPhaseFilters,
@@ -171,7 +171,7 @@ function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null,
   );
 }
 
-function PlaceholderRows() {
+export function PlaceholderRows() {
   return (
     <ul aria-hidden="true" className="divide-y divide-gray-200 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
       {[0, 1, 2, 3, 4].map((index) => (
@@ -473,6 +473,11 @@ export default function J27RequestList({
       {hasSnapshot && !showLoading && allDegraded && visible.length > 0 && (
         <p className="-mt-3 mb-4 text-xs text-gray-500">{J27_DEGRADED_LIST_NOTE}</p>
       )}
+      {hasSnapshot && !showLoading && Array.from(askViews.values()).some(view => view?.chip.kind === 'band' || (view?.band && view.band !== J27_BAND_UNKNOWN_LABEL)) && (
+        <p className="mb-3 text-sm text-gray-600">
+          Above the line means still in consideration. Bubble means undecided. Below means proposed for Not Scored.
+        </p>
+      )}
 
       {error && (
         <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
@@ -484,7 +489,7 @@ export default function J27RequestList({
       {loading && hasSnapshot && <p className="mb-3 text-xs text-gray-500" role="status">Updating…</p>}
 
       {error && !hasSnapshot ? null : showLoading ? (
-        <div role="status" aria-label="Loading requests"><PlaceholderRows /></div>
+        <div role="status" aria-label="Loading requests"><span className="sr-only">Loading requests…</span><PlaceholderRows /></div>
       ) : visible.length === 0 ? (
         <Card hover={false}>
           {searching ? (
@@ -502,7 +507,7 @@ export default function J27RequestList({
                   ? (standingFilter === 'needs-step'
                     ? (byStanding?.['needs-step'] === null
                       ? J27_NEEDS_STEP_UNAVAILABLE
-                      : `Nothing in ${J27_PHASE_LABEL[tab]} needs a step from you.`)
+                      : `Nothing in ${J27_PHASE_LABEL[tab]} needs work from you.`)
                     : standingFilter === 'needs-attention'
                     ? `No requests in ${J27_PHASE_LABEL[tab]} need attention.`
                     : standingFilter === 'rationale-needed'

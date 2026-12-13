@@ -27,18 +27,21 @@ export default function AdvisorPicks({ requestId, step = false }) {
   const [error, setError] = useState('');
   const [confirmUntick, setConfirmUntick] = useState(null);
   const mounted = useRef(true);
+  const listRef = useRef(null);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
+    let active = true;
     mounted.current = true;
     requestJson(`${endpoint}?requestId=${encodeURIComponent(requestId)}`)
-      .then(result => { if (mounted.current) setState(result); })
+      .then(result => { if (active) setState(result); })
       .catch(failure => {
-        if (!mounted.current) return;
+        if (!active) return;
         if (failure.status === 503) setHidden(true);
-        else setError(failure.message);
+        else setError('We couldn’t load the advisor list.');
       });
-    return () => { mounted.current = false; };
-  }, [requestId]);
+    return () => { active = false; mounted.current = false; };
+  }, [requestId, reload]);
 
   async function toggle(rosterId, picked) {
     if (saving !== null) return;
@@ -51,7 +54,9 @@ export default function AdvisorPicks({ requestId, step = false }) {
       });
       if (mounted.current) setState(result);
     } catch (failure) {
-      if (mounted.current) setError(failure.message);
+      if (mounted.current) setError(failure.status === 409
+        ? 'The advisor list may have changed. Reload it to check your selection.'
+        : 'We couldn’t confirm that change. Reload the advisor list to check your selection.');
     } finally {
       if (mounted.current) setSaving(null);
     }
@@ -63,8 +68,8 @@ export default function AdvisorPicks({ requestId, step = false }) {
     ['Board members', advisorList.filter(advisor => advisor.roleType === 'Board')],
     ['Consultants', advisorList.filter(advisor => advisor.roleType === 'Consultant')],
   ] : [];
-  return <section aria-label="Advisors recommended to consult" className={step ? '' : 'rounded-xl border border-gray-200 bg-white p-5'}>
-    {!step && <h2 className="text-base font-semibold">Advisors recommended to consult</h2>}
+  return <section ref={listRef} tabIndex={-1} aria-label="Advisors recommended to consult" className={step ? '' : 'rounded-xl border border-gray-200 bg-white p-5'}>
+    {!step && <h2 className="text-lg font-semibold">Advisors recommended to consult</h2>}
     <p className="mt-1 text-sm text-gray-600">Tick who should read this proposal. Each tick saves as you click; the CSO emails them from Share Proposals, so ticking contacts no one.{' '}
       <Link href="/proposal-lists?tab=advisors" className="text-blue-700 underline">Open in Share Proposals</Link></p>
     {!state && !error && <p role="status" className="mt-2 text-sm">Loading advisors…</p>}
@@ -76,7 +81,7 @@ export default function AdvisorPicks({ requestId, step = false }) {
           {advisors.map(advisor => (
             <li key={advisor.rosterId} className="flex flex-wrap items-center gap-2 text-sm">
               <label className="flex items-center gap-2">
-                <input type="checkbox" checked={advisor.picked} disabled={saving !== null || state.readOnly}
+                <input type="checkbox" checked={advisor.picked} disabled={saving !== null || state.readOnly || Boolean(error)}
                   onChange={event => {
                     if (!event.target.checked && linkWentOut(advisor.email)) setConfirmUntick(advisor.rosterId);
                     else toggle(advisor.rosterId, event.target.checked);
@@ -100,7 +105,12 @@ export default function AdvisorPicks({ requestId, step = false }) {
       </div>
     ))}
     {state?.emailStatusUnavailable && <p className="mt-2 text-xs text-gray-600">Email statuses could not be loaded.</p>}
-    {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+    {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}{' '}
+      <button type="button" className="font-medium underline" disabled={saving !== null} onClick={() => {
+        listRef.current?.focus();
+        setConfirmUntick(null); setState(null); setError(''); setReload(n => n + 1);
+      }}>{state ? 'Reload list' : 'Try again'}</button>
+    </p>}
   </section>;
 }
 

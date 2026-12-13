@@ -40,7 +40,7 @@ function formatMeetingDate(iso) {
 function Field({ label, children }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <dt className="text-xs uppercase tracking-wide text-gray-400">{label}</dt>
+      <dt className="text-xs font-medium text-gray-500">{label}</dt>
       <dd className="text-sm text-gray-900">{children ?? '—'}</dd>
     </div>
   );
@@ -51,7 +51,7 @@ function Section({ title, action, children, embedded }) {
   return (
     <Container {...(embedded ? {} : { hover: false })}>
       <div className="flex items-center justify-between mb-3">
-        <h2 className="text-base font-semibold text-gray-900">{title}</h2>
+        <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
         {action}
       </div>
       {children}
@@ -123,14 +123,16 @@ export default function OverviewTab({ context, requestId, onSelectTab, j27Handof
       <Field label="Requested Amount">{money(info.requestedAmount)}</Field>
       <Field label="Total Project Budget">{money(info.totalProjectBudget)}</Field>
       <Field label="Program">{context.grantProgram}</Field>
-      <Field label={j27Handoffs ? "Recorded request status" : "Status"}>
-        {context.requestStatus ? (
-          <span className="inline-flex items-center gap-2">
-            {context.requestStatus}
-            <StatusBadge statusClass={context.statusClass} />
-          </span>
-        ) : '—'}
-      </Field>
+      {!j27Handoffs && (
+        <Field label="Status">
+          {context.requestStatus ? (
+            <span className="inline-flex items-center gap-2">
+              {context.requestStatus}
+              <StatusBadge statusClass={context.statusClass} />
+            </span>
+          ) : '—'}
+        </Field>
+      )}
     </dl>
   );
 
@@ -204,7 +206,7 @@ export default function OverviewTab({ context, requestId, onSelectTab, j27Handof
         <div className="min-w-0 space-y-4">
           {context && (
             <Section title="Abstract">
-              <p className="text-sm text-gray-700 whitespace-pre-wrap">
+              <p className="max-w-[75ch] text-sm text-gray-700 whitespace-pre-wrap">
                 {info.abstract || <span className="text-gray-500">No abstract on the request.</span>}
               </p>
             </Section>
@@ -241,15 +243,23 @@ export default function OverviewTab({ context, requestId, onSelectTab, j27Handof
       {context && (
         <Section title="Request snapshot">
           {context.intake?.shortTitle && (
-            <p className="mb-4 text-sm text-gray-900"><span className="text-xs uppercase tracking-wide text-gray-400 mr-2">Short title</span>{context.intake.shortTitle}</p>
+            <p className="mb-4 text-sm text-gray-900"><span className="text-xs font-medium text-gray-500 mr-2">Short title</span>{context.intake.shortTitle}</p>
           )}
           {snapshotFields}
+          <details className="mt-3 text-sm">
+            <summary className="cursor-pointer font-medium text-gray-700">Record details</summary>
+            <dl className="mt-2">
+              <Field label="Recorded request status">
+                {context.requestStatus ? <>{context.requestStatus} <StatusBadge statusClass={context.statusClass} /></> : '—'}
+              </Field>
+            </dl>
+          </details>
           <ProposalLinks requestId={requestId} docs={documents.docs} error={documents.error} />
         </Section>
       )}
       {context && (
         <Section title="Abstract">
-          <p className="text-sm text-gray-700 whitespace-pre-wrap">
+          <p className="max-w-[75ch] text-sm text-gray-700 whitespace-pre-wrap">
             {info.abstract || <span className="text-gray-500">No abstract on the request.</span>}
           </p>
           <ApplicantAnswers intake={context.intake} />

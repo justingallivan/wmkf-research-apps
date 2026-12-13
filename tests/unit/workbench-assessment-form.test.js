@@ -47,13 +47,16 @@ describe('the read-only status line (slice 2b, section 5c)', () => {
     expect(screen.queryByRole('button', { name: 'Save assessment' })).toBeNull();
     expect(screen.queryByTestId('triage-recommendation')).toBeNull();
     // The explanation still exists for any surface that shows the line.
-    expect(statusLine(unset)).toBe('Scored / Not Scored is set when a triage meeting confirms it. Lead Program Directors recommend above.');
+    expect(statusLine(unset)).toBe('The triage meeting sets whether this is scored.');
   });
   it('still shows a load error before a meeting', async () => {
     requestJson.mockRejectedValueOnce(new Error('Could not load the assessment.'));
     render(<AssessmentForm requestId="request" canManage onSaved={onSaved} />);
-    expect(await screen.findByText('Could not load the assessment.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Reload saved assessment' })).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('The assessment could not be read.');
+    requestJson.mockResolvedValueOnce(scored);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'Scoring' })).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
   it.each([
     [{ ...scored, closedAt: '2026-12-10T01:30:00.000Z' }, 'Scored at the triage meeting, December 9, 2026'],
@@ -268,7 +271,7 @@ test.each([
   edit();
   requestJson.mockRejectedValueOnce(versionConflict).mockResolvedValueOnce({ ...fresh, ...delta });
   submit();
-  expect(await screen.findByRole('alert')).toHaveTextContent('Changed');
+  expect(await screen.findByRole('alert')).toHaveTextContent('saved assessment changed');
   expect(posts()).toHaveLength(1);
   expect(screen.getByDisplayValue('Mine')).toBeInTheDocument();
 });
@@ -289,7 +292,7 @@ test.each([true, false])('a failed conflict read or second conflict stops (read 
   if (failed) requestJson.mockRejectedValueOnce(new Error('Offline'));
   else requestJson.mockResolvedValueOnce(fresh).mockRejectedValueOnce(versionConflict);
   submit();
-  expect(await screen.findByRole('alert')).toHaveTextContent('Changed');
+  expect(await screen.findByRole('alert')).toHaveTextContent('saved assessment changed');
   expect(posts()).toHaveLength(failed ? 1 : 2);
   expect(requestJson).toHaveBeenCalledTimes(failed ? 3 : 4);
 });
@@ -449,4 +452,24 @@ test('Discard resets rationale and hidden Other text together', async () => {
 test('preview disables the reason select', async () => {
   await open(chairsNo, { previewReadOnly: true, canManage: false });
   expect(screen.getByRole('combobox')).toBeDisabled();
+});
+
+test.each([
+  [400, null, 'Nothing was saved'],
+  [403, null, 'permission'],
+  [404, null, 'no longer available'],
+  [409, 'status_changed', 'status changed'],
+  [409, 'stale_format', 'text format changed'],
+  [503, null, 'unavailable right now'],
+  [504, null, 'Couldn’t confirm'],
+])('assessment save response %s (%s) preserves the draft and explains recovery', async (status, code, message) => {
+  await open(scored);
+  edit();
+  requestJson.mockRejectedValueOnce(Object.assign(new Error('internal failure'), { status, payload: { code } }));
+  submit();
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent(message);
+  expect(alert).not.toHaveTextContent('internal failure');
+  expect(screen.getByDisplayValue('Mine')).toBeVisible();
+  expect(posts()).toHaveLength(1);
 });

@@ -56,7 +56,12 @@ it('shows a save failure and keeps the saved ticks', async () => {
     .mockRejectedValueOnce(Object.assign(new Error('That person is not offered as an advisor.'), { status: 409 }));
   render(<AdvisorPicks requestId="request" />);
   fireEvent.click(await screen.findByRole('checkbox', { name: 'Edward Stolper' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('not offered as an advisor');
+  expect(await screen.findByRole('alert')).toHaveTextContent('The advisor list may have changed');
+  expect(screen.getByRole('alert')).not.toHaveTextContent('not offered as an advisor');
+  requestJson.mockResolvedValueOnce(picks());
+  fireEvent.click(screen.getByRole('button', { name: 'Reload list' }));
+  expect(await screen.findByRole('checkbox', { name: 'Edward Stolper' })).toBeEnabled();
+  expect(requestJson.mock.calls.at(-1)[0]).toContain('?requestId=request');
   expect(screen.getByRole('checkbox', { name: 'Edward Stolper' })).not.toBeChecked();
 });
 

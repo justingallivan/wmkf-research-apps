@@ -181,7 +181,7 @@ export default function J27Overview({ context, requestId, reviewerProgress,
     <section aria-labelledby="j27-overview-heading" className="rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
       {/* Critique plan Stage 6: when the strip shows, it says the next step, so this card
           keeps only the saved work. Without a strip (an out-of-scope cycle) it still leads. */}
-      <h2 id="j27-overview-heading" className={nextStepInStrip || title ? 'text-base font-semibold text-gray-900' : 'text-xl font-semibold text-gray-900'}>
+      <h2 id="j27-overview-heading" className="text-lg font-semibold text-gray-900">
         {title || (nextStepInStrip ? 'Saved staff work' : (action?.heading || 'Checking what’s saved…'))}
       </h2>
       {(nextStepInStrip || title) && !handoff && <p className="mt-2 text-sm text-gray-600" role="status">Checking what’s saved…</p>}

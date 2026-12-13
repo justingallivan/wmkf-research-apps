@@ -2,7 +2,7 @@
  * Ask model PR 2: what an Initial Assessment row (and the request page strip)
  * shows, for one viewer (docs/plans/J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md
  * section 4). Pure. One view per row; the row, the Initial Assessment badge, the
- * "Needs a step" and "Needs attention" filters and the strip all read it, so they
+ * "Needs work" and "Needs attention" filters and the strip all read it, so they
  * cannot disagree (B9, B10).
  *
  * Input: a dashboard row whose `j27.ask` the server derived (PR 1), its
@@ -289,7 +289,7 @@ export function j27AskRowView(row, viewer, { siteBlockSaidOnce = false, keepRepe
     headline,
     tags,
     lines: recommendationLines(ask, chip),
-    // B9/B10: counts in the personal badge and lists under "Needs a step".
+    // B9/B10: counts in the personal badge and lists under "Needs work".
     counted: projected.some((p) => p.counted),
     // B11: no lead PD, a drop reason owed (or unreadable), anything that cannot be told.
     // Also any obligation, capability or waiting state the row shows as "Cannot tell".

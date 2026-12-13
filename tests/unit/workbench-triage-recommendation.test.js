@@ -171,3 +171,9 @@ test('a non-lead reads "Lead PD recommendation" and who recommends, first', asyn
   expect(await screen.findByRole('heading', { name: 'Lead PD recommendation' })).toBeInTheDocument();
   expect(screen.getByText('Only the lead Program Director can recommend. A triage meeting decides.')).toBeInTheDocument();
 });
+
+test.each([[true, 'Your'], [false, 'Alex Lee’s'], [undefined, 'Lead PD']])('after a decision the prior recommendation identifies the lead (%s)', async (viewerIsLead, label) => {
+  requestJson.mockResolvedValue(record({ canRecommend: false, decided: 'Not Scored', viewerIsLead, leadName: 'Alex Lee', recommendation: { recommendation: 'save' } }));
+  render(<TriageRecommendation requestId="request" step />);
+  expect(await screen.findByRole('heading', { name: new RegExp(label + ' recommendation before the meeting') })).toBeVisible();
+});
