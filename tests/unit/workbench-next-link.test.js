@@ -12,7 +12,7 @@ jest.mock('../../shared/components/Layout', () => ({ Card: ({ children }) => <di
 jest.mock('../../shared/components/workbench/ReviewerStatusIndicator', () => ({ __esModule: true, default: () => null }));
 
 import {
-  LIST_SNAPSHOT_CAP, LIST_SNAPSHOT_MAX_AGE_MS, LIST_SNAPSHOT_PREFIX, newListSnapshotId, nextInListSnapshot, listQueue, awaitingRecommendation, saveListSnapshot,
+  LIST_SNAPSHOT_CAP, LIST_SNAPSHOT_MAX_AGE_MS, LIST_SNAPSHOT_PREFIX, newListSnapshotId, nextInListSnapshot, listQueue, awaitingRecommendation, markRecommendationSaved, saveListSnapshot,
 } from '../../shared/utils/listSnapshots';
 import J27RequestList from '../../shared/components/workbench/J27RequestList';
 
@@ -46,6 +46,28 @@ describe('the snapshot store', () => {
     expect(awaitingRecommendation({ phase: 'peer-review' })).toBe(false);
     saveListSnapshot(SNAP, 7, rows3);
     expect(listQueue(SNAP, 7, guid(3))).toMatchObject({ position: 3, total: 3, awaitingOthers: null, next: null });
+  });
+
+  test('confirmed saves preserve expiry, tolerate unavailable storage and leave v1 links intact', () => {
+    const key = LIST_SNAPSHOT_PREFIX + SNAP;
+    const t = Date.now() - 500;
+    markRecommendationSaved(SNAP, 7, guid(1));
+    expect(window.localStorage.getItem(key)).toBeNull();
+    const old = JSON.stringify({ v: 1, p: '7', t, r: [[guid(1), null], [guid(2), null]] });
+    window.localStorage.setItem(key, old);
+    markRecommendationSaved(SNAP, 7, guid(1));
+    expect(window.localStorage.getItem(key)).toBe(old);
+    expect(listQueue(SNAP, 7, guid(1))).toEqual({ next: { requestId: guid(2), phase: null } });
+    window.localStorage.removeItem(key);
+    saveListSnapshot(SNAP, 7, rows3, t);
+    markRecommendationSaved(SNAP, 8, guid(1));
+    expect(JSON.parse(window.localStorage.getItem(key)).r[0][2]).toBe(true);
+    markRecommendationSaved(SNAP, 7, guid(1));
+    const saved = JSON.parse(window.localStorage.getItem(key));
+    expect(saved.t).toBe(t);
+    expect(saved.r[0][2]).toBe(false);
+    jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied'); });
+    expect(() => markRecommendationSaved(SNAP, 7, guid(2))).not.toThrow();
   });
 
   test('no Next: last row, not in it, another profile, expired, malformed id, gone', () => {

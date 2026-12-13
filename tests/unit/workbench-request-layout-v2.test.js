@@ -177,7 +177,7 @@ describe('the request page', () => {
   });
 
   test('counts live work, carries a confirmed save to the last row and keeps Next in order', async () => {
-    const { saveListSnapshot, listQueue } = jest.requireActual('../../shared/utils/listSnapshots');
+    const { saveListSnapshot, listQueue, markRecommendationSaved, LIST_SNAPSHOT_PREFIX } = jest.requireActual('../../shared/utils/listSnapshots');
     routeTab = 'initial-assessment'; routeSection = 'proposal';
     routeList = '00000501-1111-4000-8000-000000000000';
     const other = '0b0b0b0b-0000-4000-8000-00000000000b';
@@ -194,6 +194,11 @@ describe('the request page', () => {
     await respond(endpoint, { recommendation: { recommendation: 'save' } });
     expect(screen.getByText('1 of 2 · 1 awaiting recommendation')).toBeVisible();
     expect(listQueue(routeList, 7, other)).toMatchObject({ position: 2, total: 2, next: null, awaitingOthers: 0 });
+    await act(async () => pending.get(RESOLVE)({ ok: false, status: 503, json: async () => ({ error: 'Unavailable' }) }));
+    expect(screen.getByText('1 of 2 · 1 awaiting recommendation')).toBeVisible();
+    markRecommendationSaved(routeList, 7, other);
+    act(() => window.dispatchEvent(new StorageEvent('storage', { key: LIST_SNAPSHOT_PREFIX + routeList })));
+    expect(screen.getByText('1 of 2 · 0 awaiting recommendation')).toBeVisible();
   });
 
   test('the last request uses live status over the snapshot and hides uncertain counts', async () => {

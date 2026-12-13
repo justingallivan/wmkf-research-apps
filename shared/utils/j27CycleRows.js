@@ -12,7 +12,7 @@ import {
   J27_DEGRADED_NOTE, J27_IDLE_LABEL, J27_MISSING_STEP_LABEL, J27_OUTCOME_LABEL, J27_PHASE_LABEL, J27_REVIEWER_SHORT_LABEL, J27_REVIEWER_STAGE_LABEL,
   J27_REVIEW_STANDING_LABEL, J27_STANDING_LABEL, J27_TASK_LABEL, J27_TIMING_LABEL, J27_WAIT_LABEL,
 } from '../config/j27Labels';
-import { askOf, j27AskRowView, needYouCount } from './j27AskView';
+import { askOf, j27AskRowView, needYouCount, projectAsk } from './j27AskView';
 
 /** Tabs whose list is a phase filter over the shared rows. */
 export const J27_PHASE_TABS = Object.freeze(['initial-assessment', 'peer-review', 'deliberations', 'final-assessment']);
@@ -298,6 +298,28 @@ export function rowsForTab(rows, tab) {
   const list = Array.isArray(rows) ? rows : [];
   if (!J27_PHASE_TABS.includes(tab)) return list;
   return list.filter((row) => stageOf(row)?.phase === tab);
+}
+
+// One request per bucket, in the ask model’s priority order. A request may
+// also need an integrity review, but the personal badge counts it only once.
+export function personalStepBreakdown(rows, viewer) {
+  if (!viewer) return '';
+  const counts = new Map();
+  for (const row of rows) {
+    const ask = askOf(row);
+    if (!ask) continue;
+    const step = projectAsk(ask, { viewer, viewerIsLead: row.viewerIsLead }).find(p => p.counted);
+    if (step) counts.set(step.key, (counts.get(step.key) || 0) + 1);
+  }
+  return [
+    ['recommend', 'to recommend'],
+    ['write-rationale', 'rationale'],
+    ['review-integrity', 'integrity review'],
+    ['record-drop-reason', 'drop reason'],
+  ].flatMap(([key, label]) => {
+    const n = counts.get(key);
+    return n ? [`${n} ${label}${n > 1 && key !== 'recommend' ? 's' : ''}`] : [];
+  }).join(' · ');
 }
 
 /** Number of open rows per Initial Assessment standing, and per ask filter, for the filter chips. */
