@@ -325,3 +325,13 @@ test('the compact menu can clear a saved personal filter without a viewer', () =
   fireEvent.change(menu, { target: { value: '' } });
   expect(onStandingChange).toHaveBeenCalledWith('');
 });
+
+test('personal results explain the subset and keep visible test requests identifiable', () => {
+  const rows = [{ ...row({}), isTestRequest: true }, row({ phaseI: 707510005 })];
+  render(<List scope="my" showTestRequests rowsState={state(rows)} standing="my-recommend" />);
+  expect(screen.getByText('1', { selector: 'span.font-semibold' }).closest('p'))
+    .toHaveTextContent('1 awaiting your recommendation · 2 open assigned to you');
+  expect(screen.getByRole('link', { name: /^Test request: #/ })).toBeVisible();
+  expect(screen.getByText('TEST')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Needs work' })).toBeVisible();
+});

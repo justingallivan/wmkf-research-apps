@@ -620,7 +620,8 @@ function proposalLinksBody({ requestId, docs, error }) {
   return body;
 }
 
-export function ProposalLinks({ requestId, docs, error }) {
+export function ProposalLinks({ requestId, docs, error, inHeading = false }) {
+  if (inHeading) return <div className="min-w-0 text-sm">{proposalLinksBody({ requestId, docs, error })}</div>;
   return (
     <div className="mt-4 flex flex-col gap-0.5">
       <dt className="text-xs uppercase tracking-wide text-gray-400">Proposal</dt>

@@ -50,7 +50,7 @@ function Section({ title, action, children, embedded }) {
   const Container = embedded ? 'section' : Card;
   return (
     <Container {...(embedded ? {} : { hover: false })}>
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
         {action}
       </div>
@@ -201,11 +201,12 @@ export default function OverviewTab({ context, requestId, onSelectTab, j27Handof
   );
 
   if (layoutV2) {
+    const proposalActions = <ProposalLinks inHeading requestId={requestId} docs={documents.docs} error={documents.error} />;
     return (
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-4">
           {context && (
-            <Section title="Abstract">
+            <Section title="Abstract" action={<div className="min-w-0 lg:hidden">{proposalActions}</div>}>
               <p className="max-w-[75ch] text-sm text-gray-700 whitespace-pre-wrap">
                 {info.abstract || <span className="text-gray-500">No abstract on the request.</span>}
               </p>
@@ -218,7 +219,7 @@ export default function OverviewTab({ context, requestId, onSelectTab, j27Handof
         </div>
         <aside aria-label="About this proposal" className="min-w-0 space-y-4">
           {context && (
-            <Section title="Proposal">
+            <Section title="Proposal" action={<div className="hidden min-w-0 lg:block">{proposalActions}</div>}>
               <dl className="space-y-3">
                 {context.intake?.shortTitle && <Field label="Short title">{context.intake.shortTitle}</Field>}
                 <Field label="Principal Investigator">{info.pi}</Field>
@@ -227,7 +228,6 @@ export default function OverviewTab({ context, requestId, onSelectTab, j27Handof
                 <Field label="Requested · Total budget">{`${money(info.requestedAmount)} · ${money(info.totalProjectBudget)}`}</Field>
                 <Field label="Board Meeting">{formatMeetingDate(context.meetingDate)}</Field>
               </dl>
-              <ProposalLinks requestId={requestId} docs={documents.docs} error={documents.error} />
             </Section>
           )}
           {context && <KeywordsCard intake={context.intake} />}

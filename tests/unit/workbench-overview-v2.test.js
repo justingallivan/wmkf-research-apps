@@ -89,3 +89,20 @@ test('v2: the Initial Assessment step gives the recommendation in a few words', 
   const steps = await screen.findByRole('list', { name: 'Phases' });
   expect(within(steps).getAllByRole('listitem')[0]).toHaveTextContent('Initial Assessment (current)Triage');
 });
+
+test('the Proposal heading offers the staff PDF before investigator metadata with one document read', async () => {
+  reads['proposal-documents'] = { success: true, layout: 'single-submission',
+    staffVersion: { found: true, name: 'staff.pdf', library: 'Requests', folder: 'A' } };
+  try {
+    renderOverview({ layoutV2: true });
+    const heading = screen.getByRole('heading', { name: 'Proposal' });
+    const link = await within(heading.parentElement).findByRole('link', { name: 'View PDF' });
+    expect(link.href).toContain('filename=staff.pdf');
+    expect(link.target).toBe('_blank');
+    const abstract = screen.getByRole('heading', { name: 'Abstract' });
+    expect(within(abstract.parentElement).getByRole('link', { name: 'View PDF' }).href).toBe(link.href);
+    expect(global.fetch.mock.calls.filter(([url]) => String(url).includes('proposal-documents'))).toHaveLength(1);
+  } finally {
+    delete reads['proposal-documents'];
+  }
+});
