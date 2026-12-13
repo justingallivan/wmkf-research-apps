@@ -307,3 +307,21 @@ test('Back after completing two requests focuses the first remaining successor',
     window.location.hash = '';
   }
 });
+
+test('the meeting link remains available while the queue loads and if the read fails', () => {
+  const pending = { ...state([]), hasSnapshot: false, loading: true };
+  const { rerender } = render(<List rowsState={pending} meetingHref="/meeting" />);
+  expect(screen.getByRole('link', { name: 'Open triage meeting' })).toHaveAttribute('href', '/meeting');
+  rerender(<List rowsState={{ ...pending, loading: false, error: 'Unavailable' }} meetingHref="/meeting" />);
+  expect(screen.getByRole('link', { name: 'Open triage meeting' })).toHaveAttribute('href', '/meeting');
+});
+
+test('the compact menu can clear a saved personal filter without a viewer', () => {
+  const onStandingChange = jest.fn();
+  render(<List rowsState={state([row({})], null)} standing="my-recommend" onStandingChange={onStandingChange} />);
+  const menu = screen.getByRole('combobox', { name: 'Filter requests' });
+  expect(menu).toHaveValue('my-recommend');
+  expect(menu).toHaveDisplayValue('Personal task unavailable');
+  fireEvent.change(menu, { target: { value: '' } });
+  expect(onStandingChange).toHaveBeenCalledWith('');
+});
