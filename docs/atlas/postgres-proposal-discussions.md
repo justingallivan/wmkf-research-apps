@@ -158,7 +158,7 @@ requires advertised PKCE support. The branch advertises the versioned authorizat
 server for discovery and verifies v2 tokens against the separate tenant v2 issuer.
 [VERIFIED via `scripts/probe-proposal-oauth-discovery.mjs`, 2026-12-12] The versioned
 Entra OAuth 2.1 endpoints returned HTTP 200 and advertised S256. Compatibility with
-the registered Claude client is untested and blocks release. Do not disable
+the registered Claude client is untested and blocks proposal sharing. The disabled production release can proceed before consent. Do not disable
 PKCE or fabricate metadata. If Claude refuses the exchange, a compatible managed
 authorization provider or a separately reviewed OAuth bridge is needed.
 The [Team connector setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
