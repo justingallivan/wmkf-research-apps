@@ -42,17 +42,18 @@ const PHASES_WITH_A_PAGE_TAB = new Set(['initial-assessment', 'peer-review', 'de
  * (`opened` is the set from useOpenedRequests), otherwise on its current phase.
  * With no usable set (`null`), the phase, as before (first-visit plan 2.3).
  *
- * `landing` (layout v2 PR 4, docs/plans/WORKBENCH_REQUEST_LAYOUT_V2_PLAN_2026-12-11.md
- * "Landing"): 'phase' opens the current phase's workspace whether or not it was opened
- * before (a phase tab of the list, or Next); 'overview' opens Overview (All requests).
+ * In v2 omit tab so the destination can resume the latest visit, even
+ * when the list has stayed open in another window.
  */
 export function j27RequestHref(row, opened = null, back = '', list = '', landing = null) {
   const params = new URLSearchParams();
   const unseen = opened instanceof Set && !opened.has(String(row.requestId || '').trim().toLowerCase());
   const phaseTab = PHASES_WITH_A_PAGE_TAB.has(row.j27?.phase) ? row.j27.phase : null;
   // Explicit Overview, so the page keeps its loading card and Retry (plan 2.3).
-  if (landing === 'overview' || (landing !== 'phase' && unseen)) params.set('tab', 'overview');
-  else if (phaseTab) params.set('tab', phaseTab);
+  if (landing !== 'resume') {
+    if (unseen) params.set('tab', 'overview');
+    else if (phaseTab) params.set('tab', phaseTab);
+  }
   if (row.requestNumber) params.set('n', row.requestNumber);
   // The list's own query, so the request page's Back returns here (workbenchBackHref).
   if (back) params.set('back', back);
@@ -457,7 +458,7 @@ export default function J27RequestList({
           opened={opened}
           back={rowBack}
           list={listId || ''}
-          landing={layoutV2 ? (allRequests ? 'overview' : 'phase') : null}
+          landing={layoutV2 ? 'resume' : null}
         />
       ))}
     </ul>

@@ -26,7 +26,7 @@ jest.mock('../../shared/components/RequireAppAccess', () => function RequireAppA
 jest.mock('../../shared/context/AppAccessContext', () => ({ useAppAccess: () => ({ isSuperuser: superuser, isLoading: accessLoading, hasAccess: () => true }) }));
 jest.mock('../../shared/context/ProfileContext', () => ({ useProfile: () => ({ preferences: {} }) }));
 jest.mock('../../shared/config/reviewerFinderPreferences', () => ({ readEmailSignaturePreference: () => ({}) }));
-jest.mock('../../shared/components/reviewers/reviewer-modes', () => ({ computeCanManage: () => false }));
+jest.mock('../../shared/components/reviewers/reviewer-modes', () => ({ ...jest.requireActual('../../shared/components/reviewers/reviewer-modes'), computeCanManage: () => false }));
 jest.mock('../../lib/dataverse/core/interlock', () => ({ classifyTarget: () => 'sandbox' }));
 jest.mock('../../shared/components/workbench/OverviewTab', () => function OverviewStub({ layoutV2, railNotes }) {
   return <div data-testid="overview" data-layout={layoutV2 ? 'v2' : 'v1'}>{railNotes}</div>;
@@ -164,6 +164,17 @@ describe('the request page', () => {
   // PR 2: the Overview's new order, the PI in the title line, intake findings leave Initial Assessment.
   const facts = { title: 'Vent nitrogen', institution: 'Example State University', cycleLabel: 'June 2027',
     programDirector: 'C. Okafor', proposalInfo: { pi: 'A. Rivera' }, intake: { status: 'present', rationale: 'Radar on rovers.' } };
+  test('first visit opens Overview, later visits resume the last tab and explicit destinations win', async () => {
+    for (const [tab, label] of [[undefined, 'Overview'], ['peer-review', 'Peer Review'],
+      [undefined, 'Peer Review'], ['overview', 'Overview'], [undefined, 'Overview']]) {
+      routeTab = tab;
+      const view = await open({ requestLayout: 'on' });
+      expect(screen.getByRole('button', { name: label, current: 'page' })).toBeVisible();
+      view.unmount();
+      pending.clear();
+    }
+  });
+
   test('pending v2 navigation shows only the destination identity and its neighbours', async () => {
     const { saveListSnapshot } = jest.requireActual('../../shared/utils/listSnapshots');
     routeList = '00000501-1111-4000-8000-000000000000';
@@ -178,16 +189,16 @@ describe('the request page', () => {
     await act(async () => pending.get(RESOLVE)({ ok: false, status: 503, json: async () => ({ error: 'Unavailable' }) }));
     expect(screen.getByText('2 of 3')).toBeVisible();
     expect(screen.getByRole('link', { name: '← Previous' }).getAttribute('href')).toContain(ids[0]);
-    expect(screen.getByRole('link', { name: 'Next →' }).getAttribute('href')).toContain('tab=initial-assessment');
+    expect(screen.getByRole('link', { name: 'Next →' }).getAttribute('href')).not.toContain('tab=');
   });
 
-  test('Next: in v2 an unopened next request opens on its phase; off, on Overview', async () => {
+  test('Next: v2 defers to the destination, v1 explicitly opens Overview', async () => {
     const { saveListSnapshot } = jest.requireActual('../../shared/utils/listSnapshots');
     routeList = '00000501-1111-4000-8000-000000000000';
     const NEXT = '0b0b0b0b-0000-4000-8000-00000000000b';
     expect(saveListSnapshot(routeList, 7, [{ requestId: routeId, phase: 'peer-review' }, { requestId: NEXT, phase: 'initial-assessment' }])).toBe(true);
     let view = await open({ requestLayout: 'on' });
-    expect(screen.getByRole('link', { name: 'Next →' }).getAttribute('href')).toContain(`/workbench/${NEXT}?tab=initial-assessment`);
+    expect(screen.getByRole('link', { name: 'Next →' }).getAttribute('href')).toContain(`/workbench/${NEXT}?list=`);
     view.unmount(); pending.clear();
     view = await open({});
     expect(screen.getByRole('link', { name: 'Next →' }).getAttribute('href')).toContain(`/workbench/${NEXT}?tab=overview`);

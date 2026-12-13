@@ -101,9 +101,16 @@ page "Overview + workspace").
 
 ### Landing
 
-- From a phase tab of the list, or Next: that phase's workspace.
-- From All requests: Overview.
-- This replaces the 2026-12-11 Next rule (unseen → Overview, seen → phase). v2 only; v1 keeps it.
+As of the December 13 revision, All requests, phase lists, Previous and Next omit
+`tab` in v2. The request page opens Overview first and resumes the last top-level
+tab thereafter. Explicit tab links take precedence. Only a successful context load
+for the current route records the resolved tab. A tab that is no longer available
+falls back to Overview.
+
+`shared/utils/useOpenedRequests.js` stores up to 2,000 request GUID and tab pairs
+per viewer in browser localStorage under `wmkf.requestTabs.<profileId>`. Missing or
+unreadable history defaults to Overview. The v1 fallback still uses the original
+seen set and opens previously seen requests on their workflow phase.
 
 ## The switch
 
@@ -160,15 +167,10 @@ When the trial settles, one PR removes the losing layout and the switch.
    (`buttonTab`) even when the request is in a later phase. Tests:
    `tests/unit/workbench-ia-workspace-v2.test.js` and PR 3 cases in
    `tests/unit/workbench-request-layout-v2.test.js`.
-4. **Landing rule.** List clicks and Next per "Landing" when v2 is active for the viewer.
-   **Merged as #756 (`de89f4530`, 2026-12-12):** `j27RequestHref` takes
-   `landing` ('phase' | 'overview' | null for today's rule); `pages/workbench.js` resolves the
-   same switch and per-browser choice (`requestLayoutMode`, `useRequestLayout`) and passes
-   `layoutV2` through `WorkbenchShell` to `J27RequestList`; the request page's Next passes
-   'phase' in v2. A row whose phase has no page tab (closed) gets no tab, as today. A phase tab of
-   the list holds only rows in that phase (`rowsForTab`), so the row's phase is the tab's. The rule
-   reaches every list drawn by `J27RequestList` (All requests and the four phase tabs' request
-   lists); the Drafts and Reviewer follow-up panels keep their own links. Tests: v2
+4. **Landing rule.** #756 (`de89f4530`, 2026-12-12) originally selected the tab
+   by entry point. The December 13 revision uses `j27RequestHref` with `resume`
+   for v2 lists and queue navigation. Drafts and Reviewer follow-up retain their
+   own links. Tests include v2
    cases in `tests/unit/j27-opened-requests.test.js`, `tests/unit/workbench-next-link.test.js`,
    `tests/unit/workbench-shell-j27-layout.test.js` and `tests/unit/workbench-request-layout-v2.test.js` (Next).
 5. **Queue progress.** Merged as #757 (`420af0d96`, 2026-12-12). The list records displayed

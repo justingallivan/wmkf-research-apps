@@ -3,7 +3,7 @@ title: J27 request link — first visit opens Overview
 domain: workbench
 kind: plan
 status: implemented
-summary: "Plan: a request opened from a J27 cycle list for the first time in this browser lands on Overview; later opens land on its current phase tab, as today. Remembered in localStorage (owner, 2026-12-09). Revised after a Codex review (approve with changes, section 6); owner chose the recommendation (any successful open counts, section 7); merged 2026-12-09 (#732, section 8). Since layout v2 PR 4 (2026-12-12) this rule holds for the Current layout only; in the New layout a phase list or Next opens the phase and All requests opens Overview (docs/plans/WORKBENCH_REQUEST_LAYOUT_V2_PLAN_2026-12-11.md, Landing)."
+summary: "Historical v1 rule from #732. First visits open Overview and later visits open the current phase. Layout v2 now resumes the last tab per request and viewer in this browser."
 canonical: false
 cataloged: 2026-12-09
 last_verified: 2026-12-09
@@ -16,6 +16,8 @@ related:
 # J27 request link: first visit opens Overview
 
 **Status:** merged 2026-12-09 (#732, `5eab88eb8`; section 8); the owner's post-merge Production check passed 2026-12-09 (section 8). Tier 1 (UI only, no server or data change).
+
+This plan describes v1 only. See [the v2 landing rule](WORKBENCH_REQUEST_LAYOUT_V2_PLAN_2026-12-11.md#landing) for the December 13 revision.
 
 ## Owner ask (2026-12-09)
 

@@ -6,7 +6,7 @@
  */
 import { act, renderHook } from '@testing-library/react';
 import {
-  OPENED_REQUESTS_CAP, OPENED_REQUESTS_KEY, openedSet, readOpened, recordOpened, resetOpenedRequestsForTest, useOpenedRequests,
+  lastRequestTab, rememberRequestTab, OPENED_REQUESTS_CAP, OPENED_REQUESTS_KEY, openedSet, readOpened, recordOpened, resetOpenedRequestsForTest, useOpenedRequests,
 } from '../../shared/utils/useOpenedRequests';
 import { j27RequestHref } from '../../shared/components/workbench/J27RequestList';
 
@@ -63,13 +63,11 @@ test('the link: Overview when unseen, the phase when seen or when the set is unu
   expect(j27RequestHref({ ...row, requestNumber: null }, new Set())).toBe('/workbench/AAAAAAAA-0000-4000-8000-000000000000?tab=overview');
 });
 
-test('layout v2 landing: phase lists and Next open the phase whether seen or not; All requests opens Overview', () => {
-  const row = { requestId: 'AAAAAAAA-0000-4000-8000-000000000000', requestNumber: '1009001', j27: { phase: 'initial-assessment' } };
-  const seen = new Set(['aaaaaaaa-0000-4000-8000-000000000000']);
-  expect(j27RequestHref(row, new Set(), '', '', 'phase')).toBe('/workbench/AAAAAAAA-0000-4000-8000-000000000000?tab=initial-assessment&n=1009001');
-  expect(j27RequestHref(row, seen, '', '', 'overview')).toBe('/workbench/AAAAAAAA-0000-4000-8000-000000000000?tab=overview&n=1009001');
-  // A phase with no page tab (closed, unclassified): no tab, the page picks.
-  expect(j27RequestHref({ ...row, j27: { phase: 'decided' } }, new Set(), '', '', 'phase')).toBe('/workbench/AAAAAAAA-0000-4000-8000-000000000000?n=1009001');
+test('v2 leaves tab selection to the destination even for previously seen requests', () => {
+  const row = { requestId: guid(1), j27: { phase: 'initial-assessment' } };
+  for (const seen of [null, new Set(), new Set([guid(1)])]) {
+    expect(j27RequestHref(row, seen, '', '', 'resume')).toBe(`/workbench/${guid(1)}`);
+  }
 });
 
 test('the link carries the list it came from, so Back returns there', () => {
@@ -89,4 +87,16 @@ test('the hook reads on first render and follows other tabs, including clear()',
   window.localStorage.clear();
   act(() => { window.dispatchEvent(new StorageEvent('storage', { key: null })); });
   expect(result.current).toEqual(new Set());
+});
+
+test('v2 isolates viewers and requests, validates stored tabs and recovers from malformed data', () => {
+  window.localStorage.setItem('wmkf.requestTabs.7', '{');
+  expect(lastRequestTab(7, guid(1))).toBe('overview');
+  rememberRequestTab(7, guid(1), 'deliberations');
+  rememberRequestTab(7, guid(2), 'initial-assessment');
+  expect(lastRequestTab(7, guid(1))).toBe('deliberations');
+  expect(lastRequestTab(8, guid(1))).toBe('overview');
+  expect(lastRequestTab(7, guid(2))).toBe('initial-assessment');
+  window.localStorage.setItem('wmkf.requestTabs.7', JSON.stringify([[guid(1), 'invalid']]));
+  expect(lastRequestTab(7, guid(1))).toBe('overview');
 });

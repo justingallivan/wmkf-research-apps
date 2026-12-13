@@ -54,7 +54,7 @@ import { requestEnvelope } from '../../shared/utils/api-request';
 import { classifyTarget } from '../../lib/dataverse/core/interlock';
 import useRequestLeaveGuard, { hasDraft, reportDraft } from '../../shared/components/workbench/useRequestLeaveGuard';
 import { isGuid } from '../../lib/utils/guid';
-import { openedSet, recordOpened } from '../../shared/utils/useOpenedRequests';
+import { openedSet, recordOpened, lastRequestTab, rememberRequestTab } from '../../shared/utils/useOpenedRequests';
 import { awaitingRecommendation, LIST_SNAPSHOT_PREFIX, listQueue, markRecommendationSaved } from '../../shared/utils/listSnapshots';
 import { j27RequestHref } from '../../shared/components/workbench/J27RequestList';
 import { workbenchBackHref } from '../../shared/components/workbench/workbench-location';
@@ -96,7 +96,7 @@ const LEGACY_TAB_ALIASES = {
 // Preserve the existing section key for saved links.
 const AI_REVIEW_PANEL = { key: 'group-review', label: 'AI Review Panel' };
 
-export function resolveRequestTab(query, asPath, { phaseLayout, showAwardee, showInitialRationale, hasAccess, waitingForContext }) {
+export function resolveRequestTab(query, asPath, { phaseLayout, showAwardee, showInitialRationale, hasAccess, waitingForContext, resumeTab }) {
   const phaseTabs = [
     { key: 'overview', label: 'Overview' },
     { key: 'initial-assessment', label: 'Initial Assessment' },
@@ -107,7 +107,8 @@ export function resolveRequestTab(query, asPath, { phaseLayout, showAwardee, sho
   ];
   const visibleTabs = phaseLayout ? phaseTabs : visibleTabsFor(hasAccess);
   const visibleTabKeys = new Set(visibleTabs.map((t) => t.key));
-  const rawTabParam = typeof query.tab === 'string' ? query.tab : null;
+  const defaultTab = (phaseLayout || waitingForContext) && query.tab == null ? resumeTab : null;
+  const rawTabParam = typeof query.tab === 'string' ? query.tab : defaultTab;
   const phaseLinkPending = waitingForContext
     && ['initial-assessment', 'peer-review', 'deliberations', 'final-assessment', 'overview', 'awardee'].includes(rawTabParam);
   const tabParam = rawTabParam ? (LEGACY_TAB_ALIASES[rawTabParam] || rawTabParam) : null;
@@ -240,7 +241,13 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   const showChairsRecommendation = showInitialRationale && chairsRecommendationEnabled && (rehearsalIds.length
     ? rehearsalIds.includes(routeKey) : visibleContext.isTestRequest === true);
   const showAwardee = phaseLayout && visibleContext.statusClass === 'DECIDED_AWARD';
-  const layout = { phaseLayout, showAwardee, showInitialRationale, hasAccess,
+  const viewerProfileId = session?.user?.profileId ?? null;
+  // Snapshot on entry only. Switching tabs must not rewrite the destination
+  // of a previous history entry that had no explicit tab.
+  const resumeTab = useMemo(() => layoutChoice.v2 && staffReviewSummary
+    ? lastRequestTab(viewerProfileId, routeKey) : null,
+  [layoutChoice.v2, staffReviewSummary, viewerProfileId, routeKey]);
+  const layout = { resumeTab, phaseLayout, showAwardee, showInitialRationale, hasAccess,
     waitingForContext: staffReviewSummary && !visibleContext };
   const { phaseTabs, visibleTabs, phaseLinkPending, legacySections, phase, section, visibleSections, activeTab }
     = resolveRequestTab(router.query, router.asPath, layout);
@@ -248,6 +255,9 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   const reviewerSurfaceReadOnly = previewReadOnly && ['reviewers', 'reviews'].includes(activeTab);
   // Layout v2 (WORKBENCH_REQUEST_LAYOUT): only the phase shell has the v2 frame.
   const layoutV2 = phaseLayout && layoutChoice.v2;
+  useEffect(() => {
+    if (layoutV2 && openedRequestId) rememberRequestTab(viewerProfileId, openedRequestId, phase);
+  }, [layoutV2, openedRequestId, viewerProfileId, phase]);
   const j27StatusModelForPage = useMemo(() => (layoutV2 && j27Stage ? j27StatusModel({
     stage: j27Stage, viewer: validJ27Viewer(visibleContext?.viewer),
     viewerIsLead: visibleContext?.viewerIsLead === true, leadName: visibleContext?.programDirector || null,
@@ -383,7 +393,6 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   // Next opens the row below this one, on the tab a list click would; read after
   // mount, since storage is only in the browser.
   const listId = typeof router.query.list === 'string' && isGuid(router.query.list) ? router.query.list.trim().toLowerCase() : '';
-  const viewerProfileId = session?.user?.profileId ?? null;
   // Keep list navigation available while the destination is resolving.
   // The phase workspace itself still waits for server admission.
   const queueV2 = layoutV2 || (layoutChoice.v2 && staffReviewSummary && !visibleContext);
@@ -393,7 +402,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
     const readQueue = () => {
       const snapshot = listId && routeIsRecordId ? listQueue(listId, viewerProfileId, routeRequestId) : null;
       const linkTo = next => next ? j27RequestHref({ requestId: next.requestId, j27: { phase: next.phase } },
-        openedSet(), backQuery, listId, queueV2 ? 'phase' : null) : null;
+        openedSet(), backQuery, listId, queueV2 ? 'resume' : null) : null;
       setQueue(snapshot ? { ...snapshot, href: linkTo(snapshot.next), previousHref: linkTo(snapshot.previous), listId, viewerProfileId, routeKey } : null);
     };
     readQueue();
