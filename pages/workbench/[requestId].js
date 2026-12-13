@@ -633,7 +633,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
               type="button"
               onClick={() => selectTab(t.key)}
               aria-current={(phaseLayout ? phase : activeTab) === t.key ? 'page' : undefined}
-              className={`px-3 py-2 text-sm font-medium border-b-2 whitespace-nowrap ${
+              className={`px-3 py-2 text-sm font-medium border-b-2 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 ${
                 (phaseLayout ? phase : activeTab) === t.key
                   ? 'border-gray-900 text-gray-900'
                   : 'border-transparent text-gray-500 hover:text-gray-700'
@@ -650,7 +650,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           {visibleSections.map((item) => (
             <button key={item.key} type="button" onClick={() => selectTab(phase, item.key)}
               aria-current={section === item.key ? 'page' : undefined}
-              className={`rounded-lg px-3 py-2 text-sm font-medium ${section === item.key ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>
+              className={`rounded-lg px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 ${section === item.key ? 'bg-gray-200 text-gray-900' : 'text-gray-600 hover:bg-gray-100'}`}>
               {item.label}
             </button>
           ))}
@@ -757,7 +757,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
               <Card hover={false}>
                 <ProposalReadLine key={`proposal-read:${routeRequestId}`} requestId={routeRequestId} inCard />
                 <p className="text-xs uppercase tracking-wide text-gray-500">Abstract</p>
-                <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">
+                <p className="mt-1 max-w-[75ch] whitespace-pre-wrap text-sm text-gray-700">
                   {visibleContext?.proposalInfo?.abstract || <span className="text-gray-500">No abstract on the request.</span>}
                 </p>
                 <ApplicantAnswers intake={visibleContext?.intake} plain />

@@ -72,7 +72,7 @@ test('the strip renders from the resolve DTO and recomputes when the Overview re
   // Reviewer counts are not loaded yet, so the strip does not claim that nothing is waiting.
   expect(strip).not.toHaveTextContent('Nothing is waiting');
   expect(strip).not.toHaveTextContent('Next:');
-  expect(strip).toHaveTextContent('Some facts load as you open tabs.');
+  expect(strip).toHaveTextContent('More detail appears as you open tabs.');
   await act(async () => { overviewFacts({ progress: { status: 'ready', data: { counts: { candidates: 2, received: 0 } } } }); });
   expect(screen.getByLabelText('Where this request stands')).toHaveTextContent('Next: Send reviewer invitations');
 });
@@ -107,7 +107,7 @@ test('opened on Peer Review, the page loads the reviewer counts itself and the s
   await act(async () => { pending.get(rollupUrl)({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) }); });
   await waitFor(() => expect(screen.getByLabelText('Where this request stands')).toHaveTextContent('Next: Identify reviewers'));
   // Only the counts moved; the other facts still load as their tabs open (C7).
-  expect(strip).toHaveTextContent('Some facts load as you open tabs.');
+  expect(strip).toHaveTextContent('More detail appears as you open tabs.');
   expect(global.fetch.mock.calls.filter(([url]) => String(url).startsWith('/api/workbench/reviewer-rollup'))).toHaveLength(1);
 });
 

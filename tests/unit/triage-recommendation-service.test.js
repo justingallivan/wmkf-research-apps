@@ -54,7 +54,7 @@ jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({
 const requestId = '11111111-1111-4111-8111-111111111111';
 const lead = 'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE';
 const other = '22222222-2222-4222-8222-222222222222';
-const row = { akoya_requestid: requestId, cycleCode: 'J27', _wmkf_programdirector_value: lead };
+const row = { _wmkf_programdirector_value_formatted: 'Alex Lee', akoya_requestid: requestId, cycleCode: 'J27', _wmkf_programdirector_value: lead };
 const STANDARD_REASON = 682090001;
 const HOST = 'orgd9e66399.crm.dynamics.com';
 const originalUrl = process.env.DYNAMICS_URL;
@@ -256,19 +256,19 @@ describe('saveTriageRecommendation', () => {
 describe('getTriageRecommendation', () => {
   test('the lead PD can recommend and reads the lead row', async () => {
     const result = await getTriageRecommendation({ requestId, actor: lead.toLowerCase() });
-    expect(result).toMatchObject({ hasLeadPd: true, canRecommend: true, notesMaxLength: 2000, reasons: offeredTriageRecommendationReasons(new Set()) });
+    expect(result).toMatchObject({ hasLeadPd: true, viewerIsLead: true, leadName: 'Alex Lee', canRecommend: true, notesMaxLength: 2000, reasons: offeredTriageRecommendationReasons(new Set()) });
     expect(result.recommendation).toMatchObject({ recommendation: 'save' });
     expect(bound(sql.mock.calls[0])).toEqual([HOST, requestId, lead.toLowerCase()]);
   });
 
   test('another PD or a null actor reads the lead recommendation but cannot recommend', async () => {
-    expect(await getTriageRecommendation({ requestId, actor: other })).toMatchObject({ canRecommend: false, recommendation: { recommendation: 'save' } });
+    expect(await getTriageRecommendation({ requestId, actor: other })).toMatchObject({ canRecommend: false, viewerIsLead: false, leadName: 'Alex Lee', recommendation: { recommendation: 'save' } });
     expect(await getTriageRecommendation({ requestId, actor: null })).toMatchObject({ canRecommend: false });
   });
 
   test('no lead PD: nothing to read', async () => {
     getById.mockResolvedValue({ ...row, _wmkf_programdirector_value: null });
-    expect(await getTriageRecommendation({ requestId, actor: lead })).toMatchObject({ hasLeadPd: false, canRecommend: false, recommendation: null });
+    expect(await getTriageRecommendation({ requestId, actor: lead })).toMatchObject({ hasLeadPd: false, viewerIsLead: false, leadName: null, canRecommend: false, recommendation: null });
     expect(sql).not.toHaveBeenCalled();
   });
 
@@ -327,7 +327,7 @@ describe('after a recorded decision', () => {
     getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 100000004 });
     expect(await getTriageRecommendation({ requestId, actor: lead })).toMatchObject({ canRecommend: true, decided: null });
     getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 100000005 });
-    expect(await getTriageRecommendation({ requestId, actor: lead })).toMatchObject({ canRecommend: false, decided: 'Not Scored' });
+    expect(await getTriageRecommendation({ requestId, actor: lead })).toMatchObject({ canRecommend: false, viewerIsLead: true, decided: 'Not Scored' });
     getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 707510005 });
     expect((await getTriageRecommendation({ requestId, actor: lead })).canRecommend).toBe(false);
     getById.mockResolvedValue({ ...row, wmkf_phaseistatus: 123 });

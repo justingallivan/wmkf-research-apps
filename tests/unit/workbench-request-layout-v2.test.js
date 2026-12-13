@@ -115,7 +115,7 @@ describe('j27StatusModel', () => {
     expect(model).toMatchObject({ workspace: 'peer-review', openSection: 'panel' });
   });
   test('a fact still loading gives no sentence and no section', () => {
-    expect(j27StatusModel({ stage: deriveJ27PageStage(input, {}) })).toMatchObject({ sentence: null, openSection: null, note: 'Some facts load as you open tabs.' });
+    expect(j27StatusModel({ stage: deriveJ27PageStage(input, {}) })).toMatchObject({ sentence: null, openSection: null, note: 'More detail appears as you open tabs.' });
   });
 });
 
@@ -158,7 +158,7 @@ describe('the request page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open Peer Review →' }));
     expect(push).toHaveBeenCalledWith(expect.objectContaining({ query: expect.objectContaining({ tab: 'peer-review' }) }), undefined, expect.anything());
     // The strip's other facts sit below the tabs.
-    expect(screen.getByLabelText('More about where this request stands')).toHaveTextContent('Some facts load as you open tabs.');
+    expect(screen.getByLabelText('More about where this request stands')).toHaveTextContent('More detail appears as you open tabs.');
   });
 
   // PR 2: the Overview's new order, the PI in the title line, intake findings leave Initial Assessment.

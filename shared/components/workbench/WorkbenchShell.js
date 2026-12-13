@@ -39,7 +39,7 @@ function SectionSwitch({ section, second, onChange }) {
             type="button"
             onClick={() => onChange(key)}
             aria-pressed={section === key}
-            className={`px-4 py-2 text-sm font-semibold ${index ? 'border-l border-gray-300 ' : ''}${section === key ? 'bg-gray-900 text-white' : 'text-gray-700 hover:bg-gray-50'}`}
+            className={`px-4 py-2 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 ${index ? 'border-l border-gray-300 ' : ''}${section === key ? 'bg-gray-200 text-gray-900' : 'text-gray-700 hover:bg-gray-50'}`}
           >
             {label}
           </button>
@@ -67,7 +67,7 @@ import { cycleCodeToLabel } from '../../../lib/utils/cycle-code.js';
 import {
   STAGE_SECTION, WORKBENCH_LOCATION_KEYS, buildWorkbenchHref, readWorkbenchQuery, isStageLayout, isStageLayoutCycle, resolveWorkbenchView,
 } from './workbench-location';
-import J27RequestList from './J27RequestList';
+import J27RequestList, { PlaceholderRows } from './J27RequestList';
 import { useJ27CycleRows } from './useJ27CycleRows';
 import { J27_PHASE_TABS, tabCounts } from '../../utils/j27CycleRows';
 import { needYouLabel } from '../../config/j27Labels';
@@ -398,7 +398,7 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
             : 'No grant cycles are available for this program. Use Find and open a request to look up an individual request.'}
         </div>
       ) : layoutPending ? (
-        <div className="rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-600" role="status">Loading…</div>
+        <div role="status" aria-label="Loading Workbench"><span className="sr-only">Loading Workbench…</span><PlaceholderRows /></div>
       ) : stageLayout && (view === 'requests' || view === 'initial-assessment') ? (
         <J27RequestList key={`${programId}:${view}`} tab={view} {...listProps}
           meetingHref={view === 'initial-assessment' && cycleCode

@@ -28,7 +28,7 @@ export const J27_SHOWING_LABEL = Object.freeze({
 });
 
 export const J27_STANDING_KEYS = Object.freeze(Object.keys(J27_STANDING_LABEL));
-/** Ask model PR 2: the personal "Needs a step" (B10) and "Needs attention" (B11) filters. */
+/** Ask model PR 2: the personal "Needs work" (B10) and "Needs attention" (B11) filters. */
 export const J27_ASK_FILTER_KEYS = Object.freeze(['needs-step', 'needs-attention']);
 
 // B5: the Chairs' recommendation is recorded by the meeting close, never as a PD step.

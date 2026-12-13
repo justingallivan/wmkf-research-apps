@@ -136,13 +136,13 @@ function NarrativeEditor({ requestId, readFirst }) {
     return (
       <Card hover={false}>
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-gray-900">{title}</h2>
+          <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
           {saved?.canEdit && <Button type="button" variant="secondary" size="sm"
             aria-label={`Edit ${title}`} onClick={() => { setNotice(''); setEditing(true); }}>Edit</Button>}
         </div>
         {!saved && !error && <p role="status" className="mt-3 text-sm text-gray-500">Loading request text…</p>}
         {saved && fieldKeys(saved).map(key => (
-          <div key={key} className="mt-3">
+          <div key={key} className="mt-3 max-w-[75ch]">
             {isOnePage(saved) && <h3 className="text-sm font-medium text-gray-900">{REQUEST_NARRATIVE_FIELDS[key].label}</h3>}
             <StaffText value={saved[key]} empty={<p className="text-sm text-gray-700">Not yet provided.</p>} />
           </div>
@@ -157,13 +157,13 @@ function NarrativeEditor({ requestId, readFirst }) {
 
   return (
     <Card hover={false}>
-      <h2 className="text-base font-semibold text-gray-900">{title}</h2>
+      <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
       <p className="mt-1 text-sm text-gray-600">Staff changes are saved only when you choose Save.</p>
       {!draft && !error && <p role="status">Loading request text…</p>}
       {draft && <form onSubmit={save} className="mt-4 space-y-4">
         {fieldKeys(saved).map(key => { const field = REQUEST_NARRATIVE_FIELDS[key]; return <div key={key}>
           <p className="block text-sm font-medium text-gray-900">{field.label}</p>
-          <div className="mt-1">{saved.canEdit ? <StaffTextEditor
+          <div className="mt-1 max-w-[75ch]">{saved.canEdit ? <StaffTextEditor
             value={draft[key]} resetKey={loadCount} disabled={busy} readOnly={needsReload} maxLength={field.maxLength}
             ariaLabel={field.label} toolbarLabel={`${field.label} formatting`}
             onChange={(text, { problem } = {}) => {

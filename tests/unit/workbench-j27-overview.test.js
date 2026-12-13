@@ -119,6 +119,7 @@ test('a saved presentation assessment points to the Draft Writeup and preserves 
   } });
   expect(await screen.findByRole('heading', { name: 'Presentation assessment saved' })).toBeVisible();
   expect(screen.getByText(/Final Assessment shows the Draft Writeup status/)).toBeVisible();
+  expect(screen.getByText('Recorded request status').closest('details')).not.toHaveAttribute('open');
   expect(screen.getByText('Recorded request status').closest('dl')).toHaveTextContent('Phase I Pending');
   expect(screen.getByText('1 report received')).toBeVisible();
   expect(screen.getByText('Attendance · Confirmed')).toBeVisible();

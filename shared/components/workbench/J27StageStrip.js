@@ -78,7 +78,7 @@ export { J27_PHASE_LABEL, J27_TASK_LABEL, J27_BLOCKER_LABEL, J27_OUTCOME_LABEL }
 export { J27_OUTCOMES };
 
 const BASIS_NOTE = {
-  partial: 'Some facts load as you open tabs.',
+  partial: 'More detail appears as you open tabs.',
   degraded: J27_DEGRADED_NOTE,
 };
 

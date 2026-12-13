@@ -19,6 +19,20 @@ const validVersion = version => typeof version === 'string' && /^W\/"[0-9]+"$/.t
 const uncertain = 'Couldn’t confirm the save. Reload to check.';
 const conflictMessage = 'The saved assessment changed. Your unsaved drafts remain here; reload the saved assessment before saving again.';
 
+function saveError({ status, payload }) {
+  switch (status) {
+    case 400: return 'Nothing was saved. Check the selected reason and text limits before trying again.';
+    case 403: return 'You don’t have permission to save this assessment.';
+    case 404: return 'This assessment is no longer available. Nothing was saved.';
+    case 503: return 'Assessment saves are unavailable right now. Try again later.';
+    case 409:
+      if (payload?.code === 'status_changed') return 'The proposal’s status changed. Reload the assessment to see what you can edit.';
+      if (payload?.code === 'stale_format') return 'The text format changed. Copy your draft before refreshing the page.';
+      return conflictMessage;
+    default: return uncertain;
+  }
+}
+
 async function postAssessment(body, record, current) {
   const post = payload => requestJson(endpoint, { method: 'POST', body: payload });
   try {
@@ -64,7 +78,7 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
       setConflictFields(null);
       setRecord(result); setDraft(result); setRationaleProblem(null); setLoadCount(count => count + 1);
     } catch (failure) {
-      if (current === generation.current) setError(failure.message);
+      if (current === generation.current) setError('The assessment could not be read. Try loading it again.');
     } finally {
       if (current === generation.current) setBusy(false);
     }
@@ -135,7 +149,7 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
         receipt = await postAssessment(body, record, current);
       } catch (failure) {
         if (!current()) return;
-        setError(failure.status >= 400 ? failure.message : uncertain);
+        setError(saveError(failure));
         setRecord({ ...record, version: null });
         return;
       }
@@ -189,7 +203,7 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
   if (record?.version && record.status === 'unset' && !record.rationaleEditable && !record.reasonEditable
     && !error && !hiddenText && !lostWork) return null;
   return <section className="mb-4 rounded-xl border bg-white p-5" aria-label="Initial assessment">
-    <h2 className="text-base font-semibold">Scoring</h2>
+    <h2 className="text-lg font-semibold">Scoring</h2>
     {record && draft && <form className="mt-3 space-y-4" onSubmit={save}>
       <p className="text-sm text-gray-700">{statusLine(record)}</p>
       {record.rationaleEditable && <section aria-label="Staff rationale" className="space-y-3">
@@ -234,7 +248,7 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
     {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
     {!busy && (!record || !record.version) && <div className="mt-2 space-y-2">
       {lostWork && <p className="text-sm">Reloading replaces your drafts with the saved assessment.</p>}
-      <Button type="button" size="sm" onClick={load}>Reload saved assessment</Button>
+      <Button type="button" size="sm" onClick={load}>{!record ? 'Try again' : 'Reload saved assessment'}</Button>
     </div>}
   </section>;
 }
@@ -252,7 +266,7 @@ export function statusLine(record) {
   const dated = (label) => record.closedAt ? `${label} at the triage meeting, ${pacificDate(record.closedAt)}` : label;
   const withReason = (label) => { const reason = reasonText(record); return reason ? `${label}: ${reason}` : label; };
   switch (record.status) {
-    case 'unset': return 'Scored / Not Scored is set when a triage meeting confirms it. Lead Program Directors recommend above.';
+    case 'unset': return 'The triage meeting sets whether this is scored.';
     case 'scored': return dated('Scored');
     case 'not-scored': return withReason('Not Scored');
     case 'chairs-yes': return dated('Recommended Invite');

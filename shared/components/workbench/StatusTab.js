@@ -30,7 +30,7 @@ export const CLASS_META = {
 export function StatusBadge({ statusClass }) {
   const meta = CLASS_META[statusClass];
   if (!meta) return null;
-  return <span className={`inline-flex min-h-6 items-center text-[11px] px-2 py-0.5 rounded-full font-semibold ${meta.cls}`}>{meta.label}</span>;
+  return <span className={`inline-flex min-h-6 items-center text-xs px-2 py-0.5 rounded-full font-semibold ${meta.cls}`}>{meta.label}</span>;
 }
 
 export default function StatusTab({ context }) {
@@ -47,7 +47,7 @@ export default function StatusTab({ context }) {
 
   return (
     <Card hover={false}>
-      <h2 className="text-base font-semibold text-gray-900 mb-3">Status</h2>
+      <h2 className="text-lg font-semibold text-gray-900 mb-3">Status</h2>
 
       {status ? (
         <div className="space-y-3">

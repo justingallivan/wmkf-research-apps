@@ -54,7 +54,7 @@ function DocActions({ requestId, file }) {
           target="_blank"
           rel="noopener noreferrer"
         >
-          View
+          View PDF
         </a>
       )}
       <a className="text-sm font-medium text-indigo-600 hover:underline" href={docUrl(requestId, file)}>
@@ -76,7 +76,7 @@ function Field({ label, children }) {
 function Section({ title, children }) {
   return (
     <Card hover={false}>
-      <h2 className="text-base font-semibold text-gray-900 mb-3">{title}</h2>
+      <h2 className="text-lg font-semibold text-gray-900 mb-3">{title}</h2>
       {children}
     </Card>
   );
@@ -341,7 +341,7 @@ export function FieldPrimer({ requestId, initialRaw, exportMeta }) {
   return (
     <div>
       <div className="flex items-center justify-between gap-3 mb-1">
-        <dt className="text-xs uppercase tracking-wide text-gray-400">Field Primer</dt>
+        <dt className="text-sm font-semibold text-gray-900">Field Primer</dt>
         <div className="flex items-center gap-3">
           {envelope && (
             <>
@@ -638,7 +638,7 @@ export function ProposalReadLine({ requestId, inCard = false }) {
   // evidence column opens on one card level with the decision panel.
   return inCard ? (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4">
-      <h2 className="text-base font-semibold text-gray-900">The proposal</h2>
+      <h2 className="text-lg font-semibold text-gray-900">The proposal</h2>
       <span className="text-sm">{proposalLinksBody({ requestId, docs, error })}</span>
     </div>
   ) : (

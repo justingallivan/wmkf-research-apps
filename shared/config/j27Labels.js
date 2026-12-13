@@ -200,7 +200,7 @@ export const J27_ASK_HELP_FALLBACK = 'you cannot record it here';
 /** A site-level block: said once above the list when it applies to every row. */
 export const J27_ASK_BLOCKED_CLAUSE = 'cannot be recorded on this site';
 export const J27_ASK_BLOCKED_LIST_NOTE = 'The steps below cannot be recorded on this site.';
-/** "Needs a step" with no viewer facts: the steps cannot be counted for you. */
+/** "Needs work" with no viewer facts: the steps cannot be counted for you. */
 export const J27_NEEDS_STEP_UNAVAILABLE = 'Your steps cannot be worked out right now. Reload to try again.';
 /** An obligation owed with no lead PD set (a closed row's drop reason). */
 export const J27_ASK_NO_LEAD_CLAUSE = 'no lead PD';
@@ -234,5 +234,5 @@ export function needYouLabel(count) {
 }
 export const J27_BADGE_NOT_CURRENT = 'not current';
 
-/** Initial Assessment filter chips (B10, B11). "Needs a step" uses the badge's rule. */
-export const J27_ASK_FILTER_LABEL = { 'needs-step': 'Needs a step', 'needs-attention': 'Needs attention' };
+/** Initial Assessment filter chips (B10, B11). "Needs work" uses the badge's rule. */
+export const J27_ASK_FILTER_LABEL = { 'needs-step': 'Needs work', 'needs-attention': 'Needs attention' };

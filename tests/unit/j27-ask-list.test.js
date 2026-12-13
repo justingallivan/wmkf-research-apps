@@ -106,20 +106,20 @@ test('keep my place: the search box stops at the length an address keeps', () =>
   expect(screen.getByRole('searchbox')).toHaveAttribute('maxLength', '200');
 });
 
-test('"Needs a step" lists what the badge counts; "Needs attention" the recovery rows; zero shows an empty message', () => {
+test('"Needs work" lists what the badge counts; "Needs attention" the recovery rows; zero shows an empty message', () => {
   const rows = [row({}, { title: 'Mine' }), row({}, { mine: false, title: 'Theirs' }), row({ lead: false }, { title: 'No lead' })];
   const onStandingChange = jest.fn();
   const { rerender } = render(<List rowsState={state(rows)} standing="needs-step" onStandingChange={onStandingChange} />);
   expect(screen.getByText('Mine')).toBeInTheDocument();
   expect(screen.queryByText('Theirs')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Needs a step (1)' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Needs work (1)' })).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(screen.getByRole('button', { name: 'Needs attention (1)' }));
   expect(onStandingChange).toHaveBeenCalledWith('needs-attention');
   rerender(<List rowsState={state(rows)} standing="needs-attention" />);
   expect(screen.getByText('No lead')).toBeInTheDocument();
   expect(screen.queryByText('Mine')).toBeNull();
   rerender(<List rowsState={state([row({}, { mine: false })])} standing="needs-step" />);
-  expect(screen.getByText('Nothing in Initial Assessment needs a step from you.')).toBeInTheDocument();
+  expect(screen.getByText('Nothing in Initial Assessment needs work from you.')).toBeInTheDocument();
 });
 
 test('a Not Scored request owing its drop reason stays listed; closed hidden counts only the rest', () => {
@@ -161,11 +161,11 @@ test('a known zero shows on the personal badge (muted) and can be marked not cur
   expect(within(nav).queryByTitle(/need you/)).toBeNull();
 });
 
-test('a saved "Needs a step" view with no viewer says the steps cannot be worked out, not zero', () => {
+test('a saved "Needs work" view with no viewer says the steps cannot be worked out, not zero', () => {
   render(<List rowsState={state([row({})], null)} standing="needs-step" />);
   const standing = within(screen.getByRole('group', { name: 'Standing' }));
-  expect(standing.getByRole('button', { name: 'Needs a step' })).toHaveAttribute('aria-pressed', 'true');
-  expect(standing.queryByRole('button', { name: /Needs a step \(/ })).toBeNull();
+  expect(standing.getByRole('button', { name: 'Needs work' })).toHaveAttribute('aria-pressed', 'true');
+  expect(standing.queryByRole('button', { name: /Needs work \(/ })).toBeNull();
   expect(screen.getByText('Your steps cannot be worked out right now. Reload to try again.')).toBeInTheDocument();
 });
 
@@ -252,7 +252,7 @@ test('personal breakdown counts the first actionable step once and excludes othe
   const mine = row({});
   mine.j27.ask.obligations.push({ ...mine.j27.ask.obligations[0], key: 'review-integrity' });
   render(<List rowsState={state([mine, row({ phaseI: 707510005 }), row({}, { mine: false })])} />);
-  expect(screen.getByRole('button', { name: 'Needs a step (2)' })).toHaveAccessibleDescription('1 to recommend · 1 rationale');
+  expect(screen.getByRole('button', { name: 'Needs work (2)' })).toHaveAccessibleDescription('1 to recommend · 1 rationale');
 });
 
 test.each(['initial-assessment', 'peer-review', 'deliberations', 'final-assessment'])('%s search filters immediately and Back keeps the query', tab => {
@@ -269,4 +269,14 @@ test.each(['initial-assessment', 'peer-review', 'deliberations', 'final-assessme
   fireEvent.change(box, { target: { value: 'nothing' } });
   fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
   expect(screen.getByText('Ocean work')).toBeInTheDocument();
+});
+
+test('the meeting band explanation appears once and follows the filtered rows', () => {
+  const rows = [row({}, { title: 'First' }), row({}, { title: 'Second' }), row({}, { title: 'Third' })];
+  rows[0].j27.ask.band = { band: 'above', placed: true };
+  rows[1].j27.ask.band = { band: 'bubble', placed: true };
+  render(<List rowsState={state(rows)} />);
+  expect(screen.getByText(/Bubble means undecided/)).toBeVisible();
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Third' } });
+  expect(screen.queryByText(/Bubble means undecided/)).toBeNull();
 });

@@ -55,7 +55,8 @@ test('v2: the left column reads abstract, answers (open), intake findings, summa
 
   expect(screen.queryByRole('heading', { name: 'Request snapshot' })).toBeNull();
   expect(screen.queryByText('Reviewer counts')).toBeNull();
-  expect(screen.queryByText('Recorded request status')).toBeNull();
+  expect(screen.queryByText(/Recorded request status/)).toBeNull();
+  expect(screen.queryByText('Record details')).toBeNull();
   expect(screen.queryByRole('heading', { name: 'Saved staff work' })).toBeNull();
 });
 
