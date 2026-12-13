@@ -175,6 +175,10 @@ describe('the request page', () => {
     expect(screen.getByRole('link', { name: '← Previous' }).getAttribute('href')).toContain(ids[0]);
     expect(screen.getByRole('link', { name: 'Next →' }).getAttribute('href')).toContain(ids[2]);
     expect(JSON.stringify(window.localStorage)).not.toContain('1000101');
+    await act(async () => pending.get(RESOLVE)({ ok: false, status: 503, json: async () => ({ error: 'Unavailable' }) }));
+    expect(screen.getByText('2 of 3')).toBeVisible();
+    expect(screen.getByRole('link', { name: '← Previous' }).getAttribute('href')).toContain(ids[0]);
+    expect(screen.getByRole('link', { name: 'Next →' }).getAttribute('href')).toContain('tab=initial-assessment');
   });
 
   test('Next: in v2 an unopened next request opens on its phase; off, on Overview', async () => {

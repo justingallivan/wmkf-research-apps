@@ -376,6 +376,8 @@ export default function J27RequestList({
     }
   }, [hasSnapshot, loading, showLoading]);
 
+  const showTasks = hasSnapshot && !showLoading && breakdown.length > 0;
+  const showMeeting = tab === 'initial-assessment' && meetingHref;
   const standingOptions = byStanding && J27_STANDING_KEYS.map(key => (
     <option key={key} value={key} disabled={!byStanding[key]}>{J27_STANDING_LABEL[key]} ({byStanding[key]})</option>
   ));
@@ -418,9 +420,9 @@ export default function J27RequestList({
       onContextMenuCapture={saveSnapshot}
       onClickCapture={saveSnapshot}
     >
-      {hasSnapshot && !showLoading && (breakdown.length > 0 || meetingHref) && (
+      {(showTasks || showMeeting) && (
         <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-          {breakdown.length > 0 && (
+          {showTasks && (
             <div role="group" aria-labelledby="tasks-heading" className="flex flex-wrap items-center gap-1 text-sm">
               <span id="personal-steps" hidden>{breakdown.map(item => item.text).join(' · ')}</span>
               <span id="tasks-heading" className="mr-1 font-medium text-gray-700">{allRequests ? 'My Initial Assessment tasks' : 'My tasks'}{error && ' (not current)'}</span>
@@ -433,7 +435,7 @@ export default function J27RequestList({
               ))}
             </div>
           )}
-          {tab === 'initial-assessment' && meetingHref && <TriageMeetingButton href={meetingHref} />}
+          {showMeeting && <TriageMeetingButton href={meetingHref} />}
         </div>
       )}
       <div className="mb-2 flex flex-wrap items-end gap-2">
@@ -474,6 +476,9 @@ export default function J27RequestList({
                 {J27_ASK_FILTER_LABEL[key]}{byStanding[key] != null && ` (${byStanding[key]})`}
               </option>
             ))}
+            {personalFilter && !breakdown.some(item => item.key === standingFilter) && (
+              <option value={standingFilter} disabled>Personal task unavailable</option>
+            )}
             {breakdown.map(({ key, text }) => <option key={key} value={key}>{text}</option>)}
             {standingOptions}
           </select>
@@ -525,10 +530,10 @@ export default function J27RequestList({
       )}
       {hasSnapshot && !showLoading && countLine}
       {hasSnapshot && !showLoading && siteBlockSaidOnce && (
-        <p className="-mt-3 mb-4 text-xs text-gray-500">{J27_ASK_BLOCKED_LIST_NOTE}</p>
+        <p className="-mt-1 mb-4 text-xs text-gray-500">{J27_ASK_BLOCKED_LIST_NOTE}</p>
       )}
       {hasSnapshot && !showLoading && allDegraded && visible.length > 0 && (
-        <p className="-mt-3 mb-4 text-xs text-gray-500">{J27_DEGRADED_LIST_NOTE}</p>
+        <p className="-mt-1 mb-4 text-xs text-gray-500">{J27_DEGRADED_LIST_NOTE}</p>
       )}
       {hasSnapshot && !showLoading && Array.from(askViews.values()).some(view => view?.chip.kind === 'band' || (view?.band && view.band !== J27_BAND_UNKNOWN_LABEL)) && (
         <details className="mb-3 text-sm text-gray-700">

@@ -349,7 +349,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       notes: '[aria-labelledby="pd-notes-heading"]',
     }[focusRequest.key];
     const place = fallback && region.querySelector(fallback);
-    if (focusRequest.key !== 'recommend') (place || region).scrollIntoView?.({ block: 'start' });
+    (place || region).scrollIntoView?.({ block: focusRequest.key === 'recommend' ? 'nearest' : 'start' });
     const observer = new MutationObserver(() => { if (focus()) observer.disconnect(); });
     observer.observe(region, { childList: true, subtree: true, attributes: true, attributeFilter: ['contenteditable'] });
     return () => observer.disconnect();
@@ -386,7 +386,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
   const viewerProfileId = session?.user?.profileId ?? null;
   // Keep list navigation available while the destination is resolving.
   // The phase workspace itself still waits for server admission.
-  const queueV2 = layoutV2 || (layoutChoice.v2 && staffReviewSummary && !visibleContext && !visibleError);
+  const queueV2 = layoutV2 || (layoutChoice.v2 && staffReviewSummary && !visibleContext);
   const [queue, setQueue] = useState(null);
   const [savedGeneration, setSavedGeneration] = useState(null);
   useQueueLayoutEffect(() => {
