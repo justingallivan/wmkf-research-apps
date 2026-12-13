@@ -140,7 +140,7 @@ export default function WorkbenchViewsNav({ activeKey, cycleCode, programId = ''
   }, [resolvedActiveKey]);
 
   return (
-    <nav ref={scrollerRef} aria-label="Workbench views" className="mb-4 overflow-x-auto border-b border-gray-200">
+    <nav ref={scrollerRef} aria-label="Workbench views" className={`overflow-x-auto border-b border-gray-200 ${layout === 'j27' ? 'mb-2' : 'mb-4'}`}>
       <div className="flex min-w-max items-stretch gap-1">
         {layout === 'pending' && <span aria-hidden="true" className="min-h-11" />}
         {(layout === 'pending' ? [] : layout === 'j27' ? J27_VIEW_LIST : VIEW_LIST.filter((view) => visibleForCycle(view, cycleCode))).map((view) => {
@@ -153,7 +153,7 @@ export default function WorkbenchViewsNav({ activeKey, cycleCode, programId = ''
               href={hrefFor(view, cycleCode, programId, scope, scopeSet)}
               shallow
               aria-current={active ? 'page' : undefined}
-              className={`-mb-px inline-flex min-h-11 items-center gap-2 border-b-2 px-4 py-2 text-sm font-semibold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 focus-visible:ring-offset-1 ${
+              className={`-mb-px inline-flex min-h-11 items-center gap-2 border-b-2 ${layout === 'j27' ? 'px-2' : 'px-4'} py-2 text-sm font-semibold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 focus-visible:ring-offset-1 ${
                 active
                   ? 'border-gray-900 text-gray-900'
                   : 'border-transparent text-gray-600 hover:border-gray-300 hover:text-gray-900'
@@ -169,7 +169,7 @@ export default function WorkbenchViewsNav({ activeKey, cycleCode, programId = ''
                   title={words}
                   className={`inline-flex min-w-6 items-center justify-center rounded-full px-1.5 py-0.5 text-xs tabular-nums ${stale || count === 0 ? 'bg-gray-100 text-gray-500' : 'bg-amber-50 text-amber-900'}`}
                 >
-                  <span aria-hidden="true">{count}</span><span className="sr-only">{`, ${words}`}</span>
+                  <span aria-hidden="true">{countLabels[view.key] ? words : count}</span><span className="sr-only">{`, ${words}`}</span>
                 </span>
               )}
             </Link>

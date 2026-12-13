@@ -299,7 +299,7 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
     <Layout title="Workbench">
       {/* DESIGN.md Page Structure: left header with the program/cycle filters
           and request search on the title row; content starts right below. */}
-      <div className="pt-6 pb-5">
+      <div className={stageLayout ? 'py-2' : 'pt-6 pb-5'}>
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
           <h1 className="text-2xl font-semibold text-gray-900">Workbench</h1>
           <div className="flex flex-wrap items-end gap-3">
@@ -387,7 +387,7 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
       />
 
       {/* Phase-list plan part A: the J27 phase tabs drop the description sentence. */}
-      {activeViewMeta?.description && !(stageLayout && J27_PHASE_TABS.includes(view)) && (
+      {activeViewMeta?.description && !(stageLayout && (view === 'requests' || J27_PHASE_TABS.includes(view))) && (
         <p className="mb-5 text-sm text-gray-600">{activeViewMeta.description}</p>
       )}
 
@@ -401,6 +401,10 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
         <div role="status" aria-label="Loading Workbench"><span className="sr-only">Loading Workbench…</span><PlaceholderRows /></div>
       ) : stageLayout && (view === 'requests' || view === 'initial-assessment') ? (
         <J27RequestList key={`${programId}:${view}`} tab={view} {...listProps}
+          onOpenTask={(standing) => navigate({
+            view: 'initial-assessment', programId, cycleCode, scope: stageScope, scopeSet: true,
+            standing, section: '', search: '', showing: 'open', showClosed: false,
+          }, { push: true })}
           meetingHref={view === 'initial-assessment' && cycleCode
             ? `/workbench/triage-meeting?cycleCode=${encodeURIComponent(cycleCode)}` : null} />
       ) : stageLayout && view === 'peer-review' && section !== 'reviewers' ? (

@@ -164,6 +164,23 @@ describe('the request page', () => {
   // PR 2: the Overview's new order, the PI in the title line, intake findings leave Initial Assessment.
   const facts = { title: 'Vent nitrogen', institution: 'Example State University', cycleLabel: 'June 2027',
     programDirector: 'C. Okafor', proposalInfo: { pi: 'A. Rivera' }, intake: { status: 'present', rationale: 'Radar on rovers.' } };
+  test('pending v2 navigation shows only the destination identity and its neighbours', async () => {
+    const { saveListSnapshot } = jest.requireActual('../../shared/utils/listSnapshots');
+    routeList = '00000501-1111-4000-8000-000000000000';
+    const ids = ['0b0b0b0b-0000-4000-8000-00000000000b', routeId, '0c0c0c0c-0000-4000-8000-00000000000c'];
+    saveListSnapshot(routeList, 7, ids.map((requestId, i) => ({ requestId, requestNumber: String(1000100 + i), phase: 'initial-assessment' })));
+    render(<WorkbenchRequest staffReviewSummary requestLayout="on" />);
+    expect(await screen.findByRole('heading', { name: 'Request #1000101' })).toBeVisible();
+    expect(screen.getByText('2 of 3')).toBeVisible();
+    expect(screen.getByRole('link', { name: '← Previous' }).getAttribute('href')).toContain(ids[0]);
+    expect(screen.getByRole('link', { name: 'Next →' }).getAttribute('href')).toContain(ids[2]);
+    expect(JSON.stringify(window.localStorage)).not.toContain('1000101');
+    await act(async () => pending.get(RESOLVE)({ ok: false, status: 503, json: async () => ({ error: 'Unavailable' }) }));
+    expect(screen.getByText('2 of 3')).toBeVisible();
+    expect(screen.getByRole('link', { name: '← Previous' }).getAttribute('href')).toContain(ids[0]);
+    expect(screen.getByRole('link', { name: 'Next →' }).getAttribute('href')).toContain('tab=initial-assessment');
+  });
+
   test('Next: in v2 an unopened next request opens on its phase; off, on Overview', async () => {
     const { saveListSnapshot } = jest.requireActual('../../shared/utils/listSnapshots');
     routeList = '00000501-1111-4000-8000-000000000000';
