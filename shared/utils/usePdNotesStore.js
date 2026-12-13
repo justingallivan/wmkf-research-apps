@@ -12,7 +12,7 @@
  */
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { requestJson } from './api-request';
-import { STAFF_HTML_FORMAT } from './staff-html';
+import { STAFF_HTML_FORMAT, readStaffValue, serializeStaffHtml } from './staff-html';
 
 export const PD_NOTES_MAX = 100000;
 export const PD_NOTES_ENDPOINT = '/api/workbench/pd-notes';
@@ -96,7 +96,7 @@ export function usePdNotesStore({ fetchImpl } = {}) {
     const entry = get(requestId);
     if (entry.saving || entry.status === 'idle') return;
     update(requestId, e => ({
-      seq: next(), draft: e.loadedNotes, resetKey: e.resetKey + 1,
+      seq: next(), draft: e.loadedNotes, discussionReference: null, resetKey: e.resetKey + 1,
       status: e.status === 'loading' ? 'idle' : e.status, error: '', notice: '',
     }));
   }, [get, update]);
@@ -104,6 +104,19 @@ export function usePdNotesStore({ fetchImpl } = {}) {
   const setDraft = useCallback((requestId, html) => {
     update(requestId, () => ({ draft: html, seq: next(), notice: '' }));
   }, [update]);
+
+  const appendDiscussion = useCallback((requestId, text, reference) => {
+    const entry = get(requestId);
+    if (entry.status !== 'ready' || entry.saving || entry.conflict || !text.trim()
+      || entry.discussionReference === reference) return false;
+    const model = readStaffValue(entry.draft);
+    model.paragraphs.push(text.trim().split(/\r?\n/).map(line => line ? [{ text: line, marks: [] }] : []));
+    const draft = serializeStaffHtml(model);
+    if (draft.length > PD_NOTES_MAX) return false;
+    update(requestId, e => ({ draft, seq: next(), resetKey: e.resetKey + 1,
+      notice: '', discussionReference: reference }));
+    return true;
+  }, [get, update]);
 
   const save = useCallback(async (requestId) => {
     const entry = get(requestId);
@@ -177,5 +190,5 @@ export function usePdNotesStore({ fetchImpl } = {}) {
   const entries = ref.current;
   // `version` makes the returned object change whenever an entry does.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => ({ entries, get, load, setDraft, save, open, close, reconcile, dismiss, discard }), [version]);
+  return useMemo(() => ({ entries, get, load, setDraft, appendDiscussion, save, open, close, reconcile, dismiss, discard }), [version]);
 }

@@ -1,0 +1,76 @@
+// Browser side only. Staff must confirm the selected document before a
+// reference becomes usable. The connector cannot call this using its token.
+import { requireAppAccess } from '../../../lib/utils/auth';
+import { isGuid } from '../../../lib/utils/guid';
+import { withDalContext } from '../../../lib/dataverse/core/context';
+import { discussionConfig, discussionActor } from '../../../lib/services/workbench/discussion/access';
+import { admittedRequest, proposalSnapshot } from '../../../lib/services/workbench/discussion/document';
+import {
+  loadPilot,
+  auditActor,
+  auditCall,
+  permitsRequest,
+  withDocumentBudget,
+} from '../../../lib/services/workbench/discussion/pilot';
+import * as store from '../../../lib/services/workbench/discussion/store';
+
+export const maxDuration = 60;
+export const config = { api: { bodyParser: { sizeLimit: '4kb' } } };
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const audit = auditCall(res, 'staff');
+  const unavailable = () =>
+    res.status(404).json({ error: 'Discussion unavailable for this proposal or account.' });
+  try {
+    const cfg = await loadPilot(discussionConfig(req));
+    if (!cfg) return unavailable();
+    if (req.method !== 'POST') return res.status(405).end();
+    if (
+      req.headers.origin !== cfg.origin ||
+      !/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')
+    )
+      return res.status(403).end();
+    const access = await requireAppAccess(req, res, 'reviewers');
+    if (!access) return;
+    const user = access.session.user;
+    if (user.userType !== 'staff' || !access.profileId) return unavailable();
+    const actor = await discussionActor(cfg, user.azureId, access.profileId);
+    if (!actor) return unavailable();
+    audit.actorTag = auditActor(cfg, user.azureId);
+    if (actor.limited) return res.status(429).json({ error: 'Too many checks. Try again in a minute.' });
+    const { requestId, action, reference, fingerprint } = req.body || {};
+    if (!isGuid(requestId) || !['capability', 'prepare', 'begin', 'check', 'end'].includes(action))
+      return res.status(400).end();
+    audit.operation = action;
+    return await withDalContext('proposal-discussion-staff', async () => {
+      if (action === 'end') {
+        if (!isGuid(reference) || !(await store.end(actor, requestId, reference))) return unavailable();
+        return res.json({ ended: true });
+      }
+      const allowed = await permitsRequest(actor, requestId);
+      const request = allowed ? await admittedRequest(requestId) : null;
+      if (action === 'capability')
+        return res.json({ eligible: Boolean(request && (await permitsRequest(actor, requestId))) });
+      if (!request) return unavailable();
+      if (action === 'check')
+        return res.json({ discussion: (await store.current(actor, requestId)) || null });
+      const { limited, value: snapshot } = await withDocumentBudget(actor, () => proposalSnapshot(request));
+      if (limited) return res.status(429).json({ error: 'Discussion busy. Try again in a minute.' });
+      if (!(await permitsRequest(actor, requestId))) return unavailable();
+      if (!snapshot) return unavailable();
+      if (action === 'prepare')
+        return res.json({ filename: snapshot.filename, fingerprint: snapshot.fingerprint });
+      if (snapshot.fingerprint !== fingerprint)
+        return res.status(409).json({ error: 'The proposal changed. Review it again.' });
+      const row = await store.begin(actor, requestId, fingerprint);
+      if (!row && !(await permitsRequest(actor, requestId))) return unavailable();
+      if (!row)
+        return res
+          .status(409)
+          .json({ error: 'An active discussion exists. Check PD Notes before starting another.' });
+      return res.json(row);
+    });
+  } catch {
+    return res.status(503).json({ error: 'Discussion unavailable. Please try again.' });
+  }
+}

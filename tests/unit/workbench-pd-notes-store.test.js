@@ -342,3 +342,24 @@ test('discard during save leaves the submitted draft intact', async () => {
   });
   expect(result.current.entries[id].loadedNotes).toBe(mine);
 });
+
+test('discussion append keeps dirty text, escapes markup, blocks duplicate insertion and never saves', async () => {
+  const { state, fetchImpl } = server();
+  const { result } = setup(fetchImpl);
+  await act(async () => { result.current.open(id, '1003544'); });
+  act(() => result.current.setDraft(id, mine));
+  act(() => { expect(result.current.appendDiscussion(id, '<b>Private</b>', other)).toBe(true); });
+  expect(result.current.get(id).draft).toEqual(mine + '<p>&lt;b&gt;Private&lt;/b&gt;</p>');
+  expect(result.current.appendDiscussion(id, 'Again', other)).toBe(false);
+  expect(result.current.appendDiscussion(id, 'x'.repeat(100000), 'x')).toBe(false);
+  expect(state.posts).toEqual([]);
+});
+
+test('a multiline Claude draft round trips through the canonical editor serializer', async () => {
+  const { fetchImpl } = server();
+  const { result } = setup(fetchImpl);
+  await act(async () => { result.current.open(id, '1003544'); });
+  act(() => { result.current.appendDiscussion(id, 'First & second\nNext line', other); });
+  const { staffValueToHtml } = require('../../shared/utils/staff-html');
+  expect(staffValueToHtml(result.current.get(id).draft)).toBe(A + '<p>First &amp; second<br>Next line</p>');
+});

@@ -588,6 +588,17 @@ An earlier estimate recorded a free tier of 800 scans/month and a paid rate near
 
 ---
 
+## Workbench Claude connector pilot (disabled by default)
+
+See [pilot setup and validation](atlas/postgres-proposal-discussions.md). No model provider credential
+is needed. Only Claude Team holds the OAuth client secret. Workbench pins the public client and API
+IDs, approved staff object IDs, tenant, origin and target. The Entra administrator tracks expiry and
+creates the replacement. The Team owner updates the connector and verifies sign-in before the
+administrator revokes the old secret. Never paste tokens or client secrets into logs or tickets.
+Before connecting, rehearse the [limited pilot controls](plans/WORKBENCH_CLAUDE_OAUTH_PILOT_2026-12-12.md).
+For emergency shutdown, disable the runtime policy and advance its generation first. Verify denial
+with an existing token, then disable the client and server flags and remove connector access.
+
 ## Diagnosing Issues
 
 ### Quick checks

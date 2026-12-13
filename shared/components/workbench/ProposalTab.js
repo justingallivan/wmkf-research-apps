@@ -1,3 +1,4 @@
+import ProposalDiscussion from './ProposalDiscussion';
 /**
  * Request Workbench — Proposal tab.
  *
@@ -624,7 +625,7 @@ export function ProposalLinks({ requestId, docs, error, inHeading = false }) {
   return (
     <div className="mt-4 flex flex-col gap-0.5">
       <dt className="text-xs uppercase tracking-wide text-gray-400">Proposal</dt>
-      <dd className="text-sm text-gray-900">{proposalLinksBody({ requestId, docs, error })}</dd>
+      <dd className="text-sm text-gray-900">{proposalLinksBody({ requestId, docs, error })}<ProposalDiscussion requestId={requestId} /></dd>
     </div>
   );
 }
@@ -641,11 +642,13 @@ export function ProposalReadLine({ requestId, inCard = false }) {
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4">
       <h2 className="text-lg font-semibold text-gray-900">The proposal</h2>
       <span className="text-sm">{proposalLinksBody({ requestId, docs, error })}</span>
+      <ProposalDiscussion requestId={requestId} />
     </div>
   ) : (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-5 py-3">
       <span className="text-sm font-semibold text-gray-900">Proposal</span>
       <span className="text-sm">{proposalLinksBody({ requestId, docs, error })}</span>
+      <ProposalDiscussion requestId={requestId} />
     </div>
   );
 }
