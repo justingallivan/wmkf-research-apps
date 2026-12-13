@@ -155,6 +155,8 @@ export function resolveRequestTab(query, asPath, { phaseLayout, showAwardee, sho
   return { phaseTabs, visibleTabs, phaseLinkPending, legacySections, phase, section, visibleSections, activeTab };
 }
 
+const queueLinkClass = 'rounded-md border border-gray-300 bg-white px-1 py-2 text-center font-medium hover:border-gray-400 hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-blue-600 sm:px-3';
+
 export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary = false, meetingRosterEnabled = false, initialRationaleEnabled = false, chairsRecommendationEnabled = false, chairsRecommendationRehearsalRequestId = null, integritySimulationIds = [], automaticIntegrityEnabled = false, requestLayout = 'off' }) {
   const router = useRouter();
   const { data: session } = useSession();
@@ -568,20 +570,38 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
 
   return (
     <Layout title={pageTitle}>
-      <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${layoutV2 ? 'mb-2' : 'mb-4'}`}>
-        <Link href={workbenchBackHref(backQuery) + returnAnchor} className="text-sm text-gray-500 hover:text-gray-700">← Back to Workbench</Link>
-        {queueV2 && currentQueue?.previousHref && (
-          <Link href={currentQueue.previousHref} className="text-sm text-gray-700 hover:underline">← Previous</Link>
-        )}
-        {nextHref && (
-          <Link href={nextHref} className="text-sm text-gray-500 hover:text-gray-700">Next →</Link>
-        )}
-        {queueV2 && currentQueue?.position && (
-          <span role="status" className="text-sm tabular-nums text-gray-600">
-            {currentQueue.position} of {currentQueue.total}{remaining != null && (remaining === 0
-              ? ' · No outstanding recommendations in this list'
-              : ` · ${remaining} awaiting recommendation in this list`)}
-          </span>
+      <div className={queueV2 ? 'mb-3 flex flex-wrap items-center gap-2' : 'mb-4 flex flex-wrap items-center gap-x-4 gap-y-1'}>
+        {queueV2 ? (
+          <nav aria-label="Request navigation" className="grid w-full items-center gap-x-4 gap-y-2 text-base text-gray-700 md:grid-cols-[1fr_auto_1fr]">
+            <Link href={workbenchBackHref(backQuery) + returnAnchor} className="w-fit py-1 font-medium hover:text-gray-900 hover:underline">
+              ← Back to Workbench
+            </Link>
+            {currentQueue?.position && (
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 tabular-nums sm:gap-3 md:grid-cols-[7rem_auto_7rem]">
+                {currentQueue.previousHref && (
+                  <Link href={currentQueue.previousHref} className={queueLinkClass}>← Previous</Link>
+                )}
+                <span role="status" className="col-start-2 row-start-1 text-center font-medium">
+                  {currentQueue.position} of {currentQueue.total}
+                </span>
+                {nextHref && (
+                  <Link href={nextHref} className={`col-start-3 row-start-1 ${queueLinkClass}`}>Next →</Link>
+                )}
+              </div>
+            )}
+            {currentQueue?.position && remaining != null && (
+              <span role="status" className="text-center text-sm text-gray-600 md:col-span-3 lg:col-span-1 lg:text-right">
+                {remaining === 0 ? 'No outstanding recommendations in this list' : `${remaining} awaiting recommendation in this list`}
+              </span>
+            )}
+          </nav>
+        ) : (
+          <>
+            <Link href={workbenchBackHref(backQuery)} className="text-sm text-gray-500 hover:text-gray-700">← Back to Workbench</Link>
+            {nextHref && (
+              <Link href={nextHref} className="text-sm text-gray-500 hover:text-gray-700">Next →</Link>
+            )}
+          </>
         )}
         {phaseLayout && layoutChoice.canToggle && (
           <div role="group" aria-label="Page layout (testers only)" className="ml-auto flex items-center gap-1 text-xs text-gray-500">
