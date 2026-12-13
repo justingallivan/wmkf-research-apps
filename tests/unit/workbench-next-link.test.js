@@ -34,6 +34,8 @@ describe('the snapshot store', () => {
     expect(saveListSnapshot(SNAP, 7, rows3, 1000)).toBe(true);
     const stored = JSON.parse(window.localStorage.getItem(LIST_SNAPSHOT_PREFIX + SNAP));
     expect(stored).toEqual({ v: 2, p: '7', t: 1000, r: [[guid(1), 'initial-assessment', true], [guid(2), 'peer-review', null], [guid(3), null, null]] });
+    expect(listQueue(SNAP, 7, guid(1), 2000).previous).toBeNull();
+    expect(listQueue(SNAP, 7, guid(2), 2000).previous).toEqual({ requestId: guid(1), phase: 'initial-assessment' });
     expect(nextInListSnapshot(SNAP, 7, guid(1), 2000)).toEqual({ requestId: guid(2), phase: 'peer-review' });
     expect(nextInListSnapshot(SNAP, '7', guid(2).toUpperCase(), 2000)).toEqual({ requestId: guid(3), phase: null });
   });

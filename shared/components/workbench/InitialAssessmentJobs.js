@@ -7,7 +7,6 @@
  *   3. Suggest advisors, Optional: one line until opened; `AdvisorPicks` stays mounted, ticks save as you click.
  * Save contracts are those of the wrapped components; this card only arranges them.
  */
-import { useState } from 'react';
 import { staffVisibleText } from '../../utils/staff-html';
 import { isDirty } from '../../utils/usePdNotesStore';
 import AdvisorPicks from './AdvisorPicks';
@@ -28,16 +27,14 @@ export default function InitialAssessmentJobs({ requestId, notesStore, required 
   const notes = notesStore.entries[requestId];
   // withNotes false while the page shows Overview, which has its own PD Notes editor: one per page.
   const showNotes = withNotes && notes?.status !== 'unavailable';
-  const [recorded, setRecorded] = useState(false);
   let n = 0;
   return (
     <section aria-labelledby="ia-jobs-heading" className="rounded-xl border border-gray-200 bg-white p-5">
       <h2 id="ia-jobs-heading" className="text-lg font-semibold text-gray-900">What to do here</h2>
-      {required && !recorded && <p className="mt-1 text-sm text-gray-600">Recommend this proposal. The rest is optional.</p>}
       <ol className="mt-4 divide-y divide-gray-200 [&>li]:py-4 [&>li:first-child]:pt-0 [&>li:last-child]:pb-0">
         {showRecommendation && (
           <li><TriageRecommendation key={recommendationKey} step required={required} number={++n}
-            requestId={requestId} previewReadOnly={readOnly} reportDraft={reportDraft} onSaved={onSaved} onRecorded={setRecorded} /></li>
+            requestId={requestId} previewReadOnly={readOnly} reportDraft={reportDraft} onSaved={onSaved} /></li>
         )}
         {showNotes && (
           <li>
@@ -58,7 +55,7 @@ export default function InitialAssessmentJobs({ requestId, notesStore, required 
           <details className="group">
             <summary className={SUMMARY}>
               <JobStepHead number={++n} title="Suggest advisors" tag="Optional" as="span" />
-              <span className="min-w-0 truncate text-sm text-gray-600 group-open:hidden">Board members or consultants to read this</span>
+              <span className="min-w-0 text-sm text-gray-600 group-open:hidden">Board members or consultants to read this</span>
             </summary>
             <div className="pl-8"><AdvisorPicks requestId={requestId} step /></div>
           </details>
