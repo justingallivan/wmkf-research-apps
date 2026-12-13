@@ -47,8 +47,10 @@ button,a{display:inline-block;background:#125d60;color:white;font:inherit;paddin
 <small>WORKBENCH PREVIEW · SYNTHETIC ONLY · ${reference}</small>
 <h1>Coastal flood forecasts</h1>
 <details><summary>View proposal · 1 page</summary><img alt="Rendered synthetic proposal" src="data:image/png;base64,${image}"></details>
-<p><a href="${launch}">Discuss with Claude Desktop ↗</a></p>
-<p>Local simulation. The link requires the demo connector. Refresh after a draft returns. Edits reset on reload.</p>
+<p>${process.argv.includes('--demo')
+  ? 'Offline preview · The draft below is a scripted example. Claude is disconnected.'
+  : '<a href="'+launch+'">Discuss with Claude Desktop ↗</a> Refresh after a draft returns.'}</p>
+<p>Edits reset on reload. Nothing is saved to Workbench.</p>
 <h2>PD Notes</h2><pre id="notes">Check site selection.</pre>
 <section ${draft?'':'hidden'}><h2>Returned draft · review before appending</h2>
 <textarea aria-label="Draft" rows="5">${safe}</textarea>
