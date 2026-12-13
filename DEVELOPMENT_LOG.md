@@ -10,6 +10,17 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — Workbench Claude proposal connector deployed disabled (Session 728)
+
+**Milestone** — The proposal discussion service reached production behind two flags and a runtime policy.
+**Sessions** — 728, Codex and Justin, December 13.
+**Ship state** [VERIFIED via PR #763, migration ledger, Graph and production requests]
+- Migrations 126 and 127 applied. Discussions, policies and quotas remained empty.
+- Both Entra apps require assignment. Only Justin was assigned. IT consent is pending.
+- Public discovery and tool calls returned 404. No live Claude connection or proposal sharing occurred.
+**Why it matters** — After activation, staff can confirm a proposal without manual uploads and review a private draft before saving shared notes.
+**Pointers** — Merge `a2591a0c8`, `docs/atlas/postgres-proposal-discussions.md`, `docs/plans/WORKBENCH_CLAUDE_OAUTH_PILOT_2026-12-12.md`.
+
 ## December 2026 — J27 request page phase layout live for everyone (Session 727)
 
 **Milestone** — The J27 request page moved to the phase layout (plan `WORKBENCH_REQUEST_LAYOUT_V2`); Production `WORKBENCH_REQUEST_LAYOUT=on` since 2026-12-12, no toggle.

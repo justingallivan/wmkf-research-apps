@@ -42,7 +42,9 @@ the capability action, runtime policy and quota checks are implemented. The
 [operator procedure](../atlas/postgres-proposal-discussions.md) covers migrations 126 and 127.
 Ordinary NextAuth sign-in is unchanged. The checklist below describes the release requirements.
 
-[PLANNED] Consent, policy provisioning, deployment,
+[VERIFIED December 13 via PR #763, Vercel, migration ledger and HTTP probes] Merge `a2591a0c8` deployed to `dpl_23j5Cmhyh755YgRXbhUVygc4FGtH`. Migrations 126 and 127 applied. All three tables remained empty. Public connector GET and POST returned 404 without a challenge. Signed-out Workbench redirected to sign-in. No rollback or live OAuth test was performed.
+
+[PLANNED] IT consent verification, policy provisioning,
 live OAuth exchange and the tester waves remain outstanding.
 
 - Define `authorizationServer` as `https://login.microsoftonline.com/<tenant>/oauth21/2026-08` using the configured tenant GUID. Publish this value alone in `authorization_servers`. Keep the exact canonical HTTPS MCP endpoint as the resource and the resource plus `/Proposal.Discuss` as the requested scope. Keep the 401 challenge and verify the metadata URL works from outside the deployment. If Claude requires standard discovery, serve the same document at the resource-specific RFC 9728 well-known path with the same disabled behavior. Keep Preview protected.

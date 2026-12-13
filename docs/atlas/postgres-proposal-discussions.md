@@ -1,7 +1,7 @@
 # Workbench proposal discussions with Claude
 
-[VERIFIED via migrations 126–127 and lib/services/workbench/discussion] Branch implementation.
-[PLANNED] Remote pilot. No hosted setup, migration application or release is implied.
+[VERIFIED December 13 via PR #763, migration ledger and production smoke tests] Deployed disabled at `a2591a0c8`. Migrations 126–127 applied. No policies or discussions were provisioned.
+[BLOCKED] Live connection awaits IT consent and activation approval. The workflow below describes enabled behavior.
 
 ## Boundaries
 
@@ -42,7 +42,7 @@ A saved note survives discussion cleanup.
 
 ## Live policy and quota contract
 
-[VERIFIED via migration 127 and `lib/services/workbench/discussion/pilot.js`, branch only]
+[VERIFIED via migration 127 and `lib/services/workbench/discussion/pilot.js`]
 Postgres `proposal_discussion_pilots` starts empty. The release operator owns the row
 per environment and canonical origin. No HTTP handler can provision or enable it.
 The server reads it without caching for each call, including discovery. Deployment,
@@ -154,7 +154,7 @@ was used. This does not establish remote OAuth interoperability.
 OpenID configuration returned HTTP 200 without `code_challenge_methods_supported`.
 The RFC 8414 path for the same issuer returned HTTP 404. The
 [MCP authorization specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
-requires advertised PKCE support. The branch advertises the versioned authorization
+requires advertised PKCE support. The enabled route advertises the versioned authorization
 server for discovery and verifies v2 tokens against the separate tenant v2 issuer.
 [VERIFIED via `scripts/probe-proposal-oauth-discovery.mjs`, 2026-12-12] The versioned
 Entra OAuth 2.1 endpoints returned HTTP 200 and advertised S256. Compatibility with
