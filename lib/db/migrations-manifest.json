@@ -121,6 +121,7 @@
     "122_triage_close_items.sql",
     "123_triage_final_close.sql",
     "124_board_directory.sql",
-    "125_workbench_field_saves.sql"
+    "125_workbench_field_saves.sql",
+    "126_proposal_discussions.sql"
   ]
 }

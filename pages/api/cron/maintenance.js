@@ -24,6 +24,7 @@ import FeedbackService from '../../../lib/services/feedback-service';
 import NotificationService from '../../../lib/services/notification-service';
 import {cleanupManualVideoAudio} from '../../../lib/services/meeting-tracker-recordings/manual-video-pair-runtime';
 import { cleanupInvitations } from '../../../lib/services/meeting-coordination/invitation-service';
+import { purgeExpiredDiscussions } from '../../../lib/services/workbench/discussion/store';
 import { expireSummaryDrafts } from '../../../lib/services/post-presentation-materials/summary-draft-store';
 
 export default async function handler(req, res) {
@@ -40,6 +41,13 @@ export default async function handler(req, res) {
   try {
     // Get configurable retention periods
     const config = await MaintenanceService.getRetentionConfig();
+
+    try {
+      results.proposalDiscussions = await purgeExpiredDiscussions();
+      totalDeleted += results.proposalDiscussions;
+    } catch {
+      results.proposalDiscussions = { error: 'Discussion cleanup failed' };
+    }
 
     // 1. Usage log cleanup
     try {

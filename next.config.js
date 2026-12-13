@@ -84,6 +84,11 @@ const nextConfig = {
   // runtime. Include them explicitly because the filenames are resolved by the
   // shared renderer rather than through a static JavaScript import.
   outputFileTracingIncludes: {
+    '/api/external/proposal-mcp': [
+      './lib/services/workbench/discussion/page-worker.cjs',
+      './node_modules/@hyzyla/pdfium/dist/**',
+      './node_modules/@hyzyla/pdfium/package.json',
+    ],
     '/api/review-manager/export-reviews': ['./shared/templates/reviews/*.docx'],
     '/api/cron/send-review-thankyous': ['./shared/templates/reviews/*.docx'],
     // music-metadata is loaded by a Worker whose entrypoint is resolved at

@@ -1,0 +1,145 @@
+/** @jest-environment node */
+import { generateKeyPair, SignJWT } from 'jose';
+import { randomUUID } from 'node:crypto';
+import { PDFDocument } from 'pdf-lib';
+import { sql } from '@vercel/postgres';
+import { listAppKeysForUser } from '../../lib/services/app-access-service';
+import {
+  discussionActor,
+  discussionConfig,
+  verifyProposalToken,
+} from '../../lib/services/workbench/discussion/access';
+import { renderProposalPage } from '../../lib/services/workbench/discussion/render';
+import { selectProposal, proposalSnapshot } from '../../lib/services/workbench/discussion/document';
+import { GraphService } from '../../lib/services/graph-service';
+import { listProposalDocuments } from '../../lib/services/workbench-proposal-documents';
+
+jest.mock('../../lib/services/graph-service', () => ({
+  GraphService: { downloadFile: jest.fn(), getFileMetadataByPath: jest.fn() },
+}));
+jest.mock('../../lib/services/workbench-proposal-documents', () => ({ listProposalDocuments: jest.fn() }));
+jest.mock('../../lib/dataverse/adapters/grant-request', () => ({}));
+jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({}));
+jest.mock('../../lib/services/workbench/phase-admission', () => ({}));
+jest.mock('../../lib/services/app-access-service', () => ({ listAppKeysForUser: jest.fn() }));
+jest.mock('@vercel/postgres', () => ({ sql: jest.fn() }));
+jest.mock('../../lib/dataverse/core/context', () => ({ withDalContext: (_, fn) => fn() }));
+
+const oid = randomUUID(),
+  tenant = randomUUID(),
+  client = randomUUID(),
+  audience = randomUUID();
+const env = {
+  PROPOSAL_DISCUSSION_ENABLED: 'on',
+  AZURE_AD_TENANT_ID: tenant,
+  PROPOSAL_DISCUSSION_API_ID: audience,
+  PROPOSAL_DISCUSSION_CLIENT_ID: client,
+  PROPOSAL_DISCUSSION_STAFF_OIDS: oid,
+  PROPOSAL_DISCUSSION_ORIGIN: 'https://pilot.example.org',
+  NEXTAUTH_URL: 'https://pilot.example.org',
+  DYNAMICS_URL: 'https://sandbox.example.org',
+  PROPOSAL_DISCUSSION_TARGET: 'sandbox.example.org',
+};
+const req = { headers: { host: 'pilot.example.org' } };
+const config = discussionConfig(req, env);
+
+test('deployment, target and switch fail closed', () => {
+  expect(config.ids).toEqual([oid]);
+  expect(discussionConfig(req, { ...env, PROPOSAL_DISCUSSION_ENABLED: undefined })).toBeNull();
+  expect(discussionConfig(req, { ...env, DYNAMICS_URL: 'https://other.example.org' })).toBeNull();
+  expect(discussionConfig({ headers: { host: 'other.example.org' } }, env)).toBeNull();
+});
+test('only a delegated confidential-client Entra token for this resource works', async () => {
+  const { publicKey, privateKey } = await generateKeyPair('RS256');
+  async function verify(overrides) {
+    const token = await new SignJWT({
+      oid,
+      ver: '2.0',
+      tid: tenant,
+      azp: client,
+      azpacr: '1',
+      scp: 'Proposal.Discuss',
+      aud: audience,
+      ...overrides,
+    })
+      .setProtectedHeader({ alg: 'RS256' })
+      .setIssuer(config.issuer)
+      .setSubject('staff')
+      .setIssuedAt()
+      .setNotBefore('0s')
+      .setExpirationTime('5m')
+      .sign(privateKey);
+    return verifyProposalToken('Bearer ' + token, config, publicKey);
+  }
+  expect(await verify({})).toBe(oid);
+  for (const change of [
+    { idtyp: 'app' },
+    { tid: randomUUID() },
+    { azp: randomUUID() },
+    { azpacr: '0' },
+    { ver: '1.0' },
+    { scp: 'Proposal.DiscussOther' },
+    { oid: null },
+  ])
+    expect(await verify(change)).toBeNull();
+  await expect(verify({ aud: client })).rejects.toThrow();
+});
+test('a selected file must stay at its version across the download', async () => {
+  const requestId = randomUUID(),
+    number = '123';
+  const staffVersion = {
+    name: 'demo.pdf',
+    found: true,
+    library: 'akoya_request',
+    folder: '123_' + requestId.replaceAll('-', '').toUpperCase(),
+  };
+  const narrative = { ...staffVersion, key: 'proposalNarrative', name: 'other.pdf' };
+  const listing = { layout: 'single-submission', staffVersion, aiMaterials: [narrative] };
+  expect(selectProposal(listing)).toBe(staffVersion);
+  expect(selectProposal({ ...listing, staffVersion: { duplicate: true } })).toBeNull();
+  expect(selectProposal({ ...listing, staffVersion: null })).toBe(narrative);
+  listProposalDocuments.mockResolvedValue(listing);
+  const meta = { driveId: 'drive', id: 'item', eTag: 'one', name: staffVersion.name, size: 5 };
+  GraphService.getFileMetadataByPath.mockResolvedValue(meta);
+  GraphService.downloadFile.mockResolvedValue({ buffer: Buffer.from('%PDF-'), filename: staffVersion.name });
+  expect((await proposalSnapshot({ requestId, number })).fingerprint).toHaveLength(64);
+  GraphService.getFileMetadataByPath
+    .mockResolvedValueOnce(meta)
+    .mockResolvedValueOnce({ ...meta, eTag: 'two' });
+  expect(await proposalSnapshot({ requestId, number })).toBeNull();
+});
+test('a real PDF yields text and image for only the requested page', async () => {
+  const pdf = await PDFDocument.create();
+  pdf.addPage().drawText('First');
+  pdf.addPage().drawText('Second');
+  const bytes = await pdf.save();
+  const [label, image] = await renderProposalPage(bytes, 2);
+  expect(label.text).toMatch(/Page 2 of 2.*\nSecond/);
+  expect(label.text).not.toContain('First');
+  expect(Buffer.from(image.data, 'base64').toString('ascii', 1, 4)).toBe('PNG');
+  await expect(renderProposalPage(bytes, 3)).rejects.toThrow();
+}, 15000);
+
+test('a dense scan falls back to JPEG without losing extracted text', async () => {
+  const { encodePage } = require('../../lib/services/workbench/discussion/render');
+  const data = require('node:crypto').randomBytes(900 * 900 * 4);
+  const [label, image] = await encodePage({ data, width: 900, height: 900, count: 1, text: 'Scan', page: 1 });
+  expect(label.text).toContain('Scan');
+  expect(image.mimeType).toBe('image/jpeg');
+});
+
+test('pilot allowlist, active mapping, browser profile and fresh grant must all agree', async () => {
+  expect(await discussionActor(config, randomUUID())).toBeNull();
+  expect(sql).not.toHaveBeenCalled();
+  sql
+    .mockResolvedValueOnce({ rows: [] })
+    .mockResolvedValueOnce({ rows: [{ id: 7 }, { id: 8 }] })
+    .mockResolvedValue({ rows: [{ id: 7 }] });
+  expect(await discussionActor(config, oid)).toBeNull();
+  expect(await discussionActor(config, oid)).toBeNull();
+  expect(await discussionActor(config, oid, 8)).toBeNull();
+  expect(listAppKeysForUser).not.toHaveBeenCalled();
+  listAppKeysForUser.mockResolvedValueOnce(['reviewers']).mockResolvedValueOnce([]);
+  expect(await discussionActor(config, oid, 7)).toEqual({ realm: config.realm, oid, profile: 7 });
+  expect(await discussionActor(config, oid)).toBeNull();
+});

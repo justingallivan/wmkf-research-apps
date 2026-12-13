@@ -46,7 +46,7 @@ export default function InitialAssessmentJobs({ requestId, notesStore, required 
               </summary>
               <div role="group" aria-labelledby="pd-notes-heading" className="mt-2 pl-8">
                 <p className="mb-2 text-sm text-gray-600">Staff only. Never shown to the Chairs or Board.</p>
-                <PdNotesEditor showSaveDate entry={notes} store={notesStore} readOnly={readOnly} labelId="pd-notes-heading" />
+                <PdNotesEditor allowDiscussion showSaveDate entry={notes} store={notesStore} readOnly={readOnly} labelId="pd-notes-heading" />
               </div>
             </details>
           </li>

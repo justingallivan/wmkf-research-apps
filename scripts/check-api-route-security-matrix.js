@@ -22,6 +22,7 @@ const KNOWN_GUARDS = [
   'verifyGranteeToken',
   'verifyBriefingToken',
   'verifyPresentationToken',
+  'verifyProposalToken',
   'verifyProposalListToken',
   'verifyBoardDirectoryToken',
   'verifyAdvisorProposalToken',
