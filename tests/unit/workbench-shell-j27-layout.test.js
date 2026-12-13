@@ -127,8 +127,8 @@ test('a J27 Research cycle opens on All requests with the six tabs, one row per 
 
   // The closed request is hidden and counted; "Everything" lists it.
   expect(screen.queryByText('A set-aside idea')).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '1 closed request hidden' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '1 closed request hidden' }));
+  expect(screen.getByLabelText('Showing')).toHaveValue('open');
+  fireEvent.change(screen.getByLabelText('Showing'), { target: { value: 'everything' } });
   expect(await screen.findByText('A set-aside idea')).toBeInTheDocument();
   expect(screen.getByLabelText('Showing')).toHaveValue('everything');
   expect(routerState.query.showing).toBe('everything');
@@ -183,7 +183,10 @@ test('unusable browser storage keeps today’s phase links', async () => {
 test('search filters the loaded rows and offers to clear when nothing matches', async () => {
   open('/workbench');
   await screen.findByText('Mapping signalling lipids');
+  const openCount = screen.getAllByRole('listitem').length;
+  expect(openCount).toBeLessThan(ROWS.length);
   fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'lakeshore' } });
+  expect(screen.getByRole('button', { name: 'Clear filters' }).parentElement).toHaveTextContent(`1 of ${openCount} requests`);
   expect(screen.queryByText('Mapping signalling lipids')).not.toBeInTheDocument();
   expect(screen.getByText('Programmable lattices')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'zzz' } });
@@ -193,19 +196,20 @@ test('search filters the loaded rows and offers to clear when nothing matches', 
   expect(rowFetches()).toHaveLength(1);
 });
 
-test('phase tabs list only their phase; closed requests are revealed from the count line', async () => {
+test('phase tabs list only their phase; closed requests are revealed from View options', async () => {
   open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27`);
   expect(await screen.findByText('Mapping signalling lipids')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /Initial Assessment/ })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByText('Programmable lattices')).toBeInTheDocument();
   expect(screen.queryByText('Deep-ocean carbon cycling')).not.toBeInTheDocument();
   expect(screen.queryByText('A set-aside idea')).not.toBeInTheDocument();
-  // Phase-list plan part A: no checkbox; the count line says what is hidden and reveals it.
+  // Closed requests stay out of the toolbar until View options opens.
   expect(screen.queryByLabelText('Show closed')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '1 closed request hidden' }));
+  fireEvent.click(screen.getByRole('button', { name: 'View options' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Include closed requests (1)' }));
   expect(await screen.findByText('A set-aside idea')).toBeInTheDocument();
   expect(routerState.query.closed).toBe('1');
-  fireEvent.click(screen.getByRole('button', { name: 'Hide closed requests' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Include closed requests (1)' }));
   await waitFor(() => expect(screen.queryByText('A set-aside idea')).not.toBeInTheDocument());
 });
 
@@ -322,7 +326,8 @@ test('test requests are hidden by default, counted, and shown on request; the ch
   // The tab count and the standing options follow the list: the hidden test row is not counted.
   const more = within(screen.getByRole('combobox', { name: 'More standings' }));
   expect(more.getByRole('option', { name: 'No recommendation yet (2)' })).toBeEnabled();
-  fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
+  fireEvent.click(screen.getByRole('button', { name: 'View options' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Include test requests (1)' }));
   expect(await screen.findByText('TEST: Factory clone')).toBeInTheDocument();
   expect(more.getByRole('option', { name: 'No recommendation yet (3)' })).toBeEnabled();
   expect(window.localStorage.getItem('wmkf.showTestRequests')).toBe('1');
@@ -331,7 +336,8 @@ test('test requests are hidden by default, counted, and shown on request; the ch
   // A later visit remembers the choice; Hide puts it back.
   open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all`);
   expect(await screen.findByText('TEST: Factory clone')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Hide test requests' }));
+  fireEvent.click(screen.getByRole('button', { name: 'View options' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Include test requests (1)' }));
   await waitFor(() => expect(screen.queryByText('TEST: Factory clone')).not.toBeInTheDocument());
   expect(window.localStorage.getItem('wmkf.showTestRequests')).toBeNull();
 });
@@ -346,7 +352,7 @@ test('a panel shares the one Show choice with the lists', async () => {
   expect(screen.getByTestId('reviewer-follow-up')).toHaveAttribute('data-show-tests', 'true');
   fireEvent.click(screen.getByRole('button', { name: 'Requests' }));
   expect(await screen.findByText('TEST: peer stage')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Hide test requests' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'View options' })).toHaveAccessibleDescription('Tests shown');
 });
 
 test('phase-tab scope counts follow the tab, and shown test requests count; a stage with only hidden tests says so', async () => {
@@ -355,12 +361,13 @@ test('phase-tab scope counts follow the tab, and shown test requests count; a st
   mockFetch({ myCount: 3, rows: [ROWS[0], peerTest] });
   open(`/workbench?view=peer-review&programId=${RESEARCH}&cycleCode=J27&scope=all`);
   expect(await screen.findByText('Only test requests are in Peer Review, and they are hidden.')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Assigned to me (0 open)' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'All in program (0 open)' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '1 test request hidden' }));
+  expect(screen.getByRole('button', { name: 'Assigned to me (0)' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'All in program (0)' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'View options' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Include test requests (1)' }));
   expect(await screen.findByText('TEST: in peer review')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Assigned to me (1 open)' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'All in program (1 open)' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Assigned to me (1)' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'All in program (1)' })).toBeInTheDocument();
 });
 
 test('on Assigned to me, a phase tab counts its own rows and All in program has no count', async () => {
@@ -369,7 +376,7 @@ test('on Assigned to me, a phase tab counts its own rows and All in program has 
   open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=my`);
   await screen.findByText('Mapping signalling lipids');
   const listed = within(screen.getByRole('region', { name: 'Initial Assessment' })).getAllByRole('listitem').length;
-  expect(screen.getByRole('button', { name: `Assigned to me (${listed} open)` })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: `Assigned to me (${listed})` })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'All in program' })).toBeInTheDocument();
 });
 
@@ -379,7 +386,8 @@ test('a standing whose only request is a hidden test says no request has that st
   window.localStorage.setItem('wmkf.showTestRequests', '1');
   open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all&standing=save-for-now`);
   expect(await screen.findByText('TEST: Factory clone')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Hide test requests' }));
+  fireEvent.click(screen.getByRole('button', { name: 'View options' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Include test requests (1)' }));
   expect(await screen.findByText('No requests in Initial Assessment are Save for now.')).toBeInTheDocument();
   expect(screen.queryByText(/No requests are in Initial Assessment/)).not.toBeInTheDocument();
 });
@@ -387,7 +395,8 @@ test('a standing whose only request is a hidden test says no request has that st
 test('a list with no test requests offers no test switch', async () => {
   open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all`);
   await screen.findByText('Mapping signalling lipids');
-  expect(screen.queryByRole('button', { name: /test request/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'View options' }));
+  expect(screen.queryByRole('checkbox', { name: /test request/ })).not.toBeInTheDocument();
 });
 
 test('Initial Assessment offers the triage meeting as one button on the control row, without list counts', async () => {
@@ -504,6 +513,25 @@ describe('ask model rows through the shell', () => {
   ];
   const badge = () => within(screen.getByRole('navigation', { name: 'Workbench views' })).getByTitle(/need you/);
 
+  test('Clear filters removes search and standing together but retains scope and display choices', async () => {
+    mockFetch({ rows, viewer: VIEWER });
+    window.localStorage.setItem('wmkf.showTestRequests', '1');
+    open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&scope=all&standing=needs-step&q=Also`);
+    expect(await screen.findByText('Also mine')).toBeVisible();
+    const clear = screen.getByRole('button', { name: 'Clear filters' });
+    expect(clear.parentElement).toHaveTextContent('1 of 4 requests');
+    clear.focus();
+    fireEvent.click(clear);
+    expect(screen.getByRole('searchbox')).toHaveFocus();
+    expect(await screen.findByText('Theirs')).toBeVisible();
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+    expect(routerState.query.scope).toBe('all');
+    expect(routerState.query.standing).toBeUndefined();
+    expect(routerState.query.q).toBeUndefined();
+    expect(window.localStorage.getItem('wmkf.showTestRequests')).toBe('1');
+  });
+
   test('All requests opens my task across the current scope without carrying an unrelated search', async () => {
     mockFetch({ rows, viewer: VIEWER });
     open(`/workbench?programId=${RESEARCH}&cycleCode=J27&scope=all&q=Theirs`);
@@ -514,7 +542,7 @@ describe('ask model rows through the shell', () => {
     expect(await screen.findByText('Mine to recommend')).toBeVisible();
     expect(screen.getByText('Also mine')).toBeVisible();
     expect(screen.queryByText('Theirs')).toBeNull();
-    expect(screen.getByRole('button', { name: '2 to recommend' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'To recommend' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('searchbox')).toHaveValue('');
     expect(routerState.query).toMatchObject({ view: 'initial-assessment', scope: 'all', cycleCode: 'J27', standing: 'my-recommend' });
     const compact = screen.getByRole('combobox', { name: 'Filter requests' });
@@ -559,13 +587,14 @@ test('a phase search link limits the closed toggle to matches and combines with 
   open(`/workbench?view=initial-assessment&programId=${RESEARCH}&cycleCode=J27&q=lakeshore`);
   expect(await screen.findByText('Programmable lattices')).toBeInTheDocument();
   expect(screen.queryByText('Mapping signalling lipids')).toBeNull();
-  expect(screen.queryByText(/closed request hidden/)).toBeNull();
+  expect(screen.queryByRole('checkbox', { name: /Include closed requests/ })).toBeNull();
   const search = screen.getByRole('searchbox', { name: 'Search' });
   expect(search).toHaveValue('lakeshore');
   fireEvent.change(search, { target: { value: 'hillside' } });
-  expect(screen.getByRole('button', { name: '1 closed request hidden' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'View options' }));
+  expect(screen.getByRole('checkbox', { name: 'Include closed requests (1)' })).toBeEnabled();
   fireEvent.change(screen.getByRole('combobox', { name: 'More standings' }), { target: { value: 'recommended' } });
-  expect(screen.queryByText(/closed request hidden/)).toBeNull();
+  expect(screen.queryByRole('checkbox', { name: /Include closed requests/ })).toBeNull();
   expect(screen.queryByText('Programmable lattices')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
   expect(screen.getByText('Programmable lattices')).toBeInTheDocument();

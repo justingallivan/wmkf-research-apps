@@ -280,6 +280,7 @@ export function WorkbenchShell({ previewReadOnly = false, j27IntegrityEnabled = 
     onShowClosedChange: (showClosed) => navigate({ showClosed }),
     standing: location.standing,
     onStandingChange: (standing) => navigate({ standing }),
+    onClearFilters: () => navigate({ search: '', standing: '', showing: 'open' }),
     // This list's address with the resolved program and cycle, so a request opened
     // from it returns here (critique 2026-12-10, keep my place).
     // On the J27 lists the scope shown can be a default worked out from the caller's

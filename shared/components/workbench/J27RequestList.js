@@ -8,8 +8,7 @@
  * filter in the URL; this component filters and renders. Chip, line, filters
  * and counts are decided in shared/utils/j27CycleRows.js.
  */
-import { useEffect, useRef } from 'react';
-import TestRequestsToggle from './TestRequestsToggle';
+import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Card } from '../Layout';
 import ScopeSegment from './ScopeSegment';
@@ -231,9 +230,56 @@ const EMPTY_PHASE = {
 function TriageMeetingButton({ href }) {
   return (
     <a href={href} target="_blank" rel="noopener noreferrer"
-      className="ml-auto inline-flex min-h-8 items-center text-sm font-medium text-gray-700 underline underline-offset-2 hover:text-gray-900 focus-visible:ring-2 focus-visible:ring-blue-600">
+      className="ml-auto inline-flex min-h-12 items-center rounded-xl bg-gray-900 px-2 text-xs sm:px-4 sm:text-sm font-semibold text-white hover:bg-gray-700 focus-visible:ring-2 focus-visible:ring-blue-600">
       Open triage meeting
     </a>
+  );
+}
+
+// Non-modal disclosure: ordinary buttons and form controls keep their native keyboard behavior.
+function ListDisclosure({ label, description, active, alignRight = false, children }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef(null);
+  const trigger = useRef(null);
+  const stateId = useId();
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = event => {
+      if (!root.current?.contains(event.target)) setOpen(false);
+    };
+    // A pointer click can open the disclosure without focusing its trigger.
+    const escape = event => { if (event.key === 'Escape') close(); };
+    document.addEventListener('keydown', escape);
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('keydown', escape);
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+    };
+  }, [open]);
+  return (
+    <div ref={root} className={alignRight ? 'ml-auto max-w-full' : 'max-w-full'}>
+      {alignRight && active && <span id={stateId} hidden>{label}</span>}
+      <button ref={trigger} type="button" aria-expanded={open}
+        aria-label={alignRight ? 'View options' : undefined}
+        aria-describedby={alignRight && active ? stateId : description}
+        aria-current={!alignRight && active ? 'true' : undefined} onClick={() => setOpen(!open)}
+        className={`inline-flex max-w-full items-center gap-2 border px-3 py-1.5 text-sm font-semibold hover:border-gray-500 focus-visible:ring-2 focus-visible:ring-blue-600 ${alignRight ? 'rounded-lg' : 'rounded-full'} ${active ? 'border-gray-900 bg-gray-200 text-gray-900' : alignRight ? 'border-transparent text-gray-700' : 'border-gray-300 bg-white text-gray-700'}`}>
+        {alignRight && <svg aria-hidden="true" className="h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+          <path d="M1 6h4m4 0h10M1 14h10m4 0h4" /><circle cx="7" cy="6" r="2" /><circle cx="13" cy="14" r="2" />
+        </svg>}
+        {label}<span aria-hidden="true">▾</span>
+      </button>
+      {open && <div onClick={event => { if (event.target.closest('button')) close(); }}
+        className={`absolute z-20 mt-1 w-72 max-w-full rounded-xl border border-gray-200 bg-white p-2 text-sm text-gray-900 shadow-lg ${alignRight ? 'right-0' : 'left-0 sm:left-12'}`}>
+        {children}
+      </div>}
+    </div>
   );
 }
 
@@ -252,6 +298,7 @@ export default function J27RequestList({
   onShowClosedChange = () => {},
   standing = '',
   onStandingChange = () => {},
+  onClearFilters,
   leading = null,
   onOpenTask = null,
   meetingHref = null,
@@ -264,6 +311,7 @@ export default function J27RequestList({
   const snapshotIds = useRef(new Map());
   const viewer = rowsState.viewer ?? null;
   const allRequests = tab === 'requests';
+  const searchRef = useRef(null);
   const [searchInput, setSearchInput] = useUrlMirroredInput(search, onSearchChange);
   const { rows, hasSnapshot, loading, error, reload } = rowsState;
 
@@ -293,7 +341,6 @@ export default function J27RequestList({
   const askViews = new Map(visible.map((row) => [row.requestId, j27AskRowView(row, viewer)]));
   const owedViews = [...askViews.values()].filter((view) => view?.headline?.kind === 'owed');
   const siteBlockSaidOnce = owedViews.length > 1 && owedViews.every((view) => view.siteBlocked);
-  const hiddenClosed = (allRequests ? showing === 'open' : !showClosed && !standingFilter) ? closedCount : 0;
   // Phase tabs count the scope from this tab's rows, on the list's open/test basis
   // (owner, 2026-12-08, plan D.1). Only the selected scope's rows are loaded, so
   // "All in program" is counted only while it is selected; rows carry isMine in
@@ -304,20 +351,6 @@ export default function J27RequestList({
   const scopeAllCount = scopeBasis && scope === 'all' ? scopeBasis.length : undefined;
   const searching = query.trim().length > 0;
   const showLoading = loadingCycles || (!hasSnapshot && !error);
-  const revealClosed = () => (allRequests ? onShowingChange('everything') : onShowClosedChange(true));
-  const hiddenLink = hiddenClosed > 0 && (
-    <button type="button" className="underline hover:text-gray-900" onClick={revealClosed}>
-      {hiddenClosed} closed request{hiddenClosed === 1 ? '' : 's'} hidden
-    </button>
-  );
-  // Phase-list plan part A: closed and test controls fold into the count line, in the
-  // test toggle's own pattern; while a standing chip is selected the closed control
-  // would do nothing (the chip lists open rows only), so it is not offered (F5).
-  const closedShownLink = !allRequests && showClosed && !standingFilter && closedCount > 0 && (
-    <button type="button" className="underline hover:text-gray-900" onClick={() => onShowClosedChange(false)}>
-      Hide closed requests
-    </button>
-  );
   // Group by discipline (owner, 2026-12-09): every J27 list tab, All requests included
   // (owner, same day), remembered in this browser.
   const [groupedChoice, setGrouped] = useGroupByDiscipline();
@@ -325,19 +358,6 @@ export default function J27RequestList({
   // requests this browser has opened.
   const opened = useOpenedRequests();
   const grouping = groupedChoice ? groupByDiscipline(visible) : null;
-  const groupToggle = hasSnapshot && (
-    grouping && !grouping.available ? (
-      <>
-        <span>Grouping by discipline is unavailable right now</span>
-        {' · '}
-        <button type="button" className="underline hover:text-gray-900" onClick={() => setGrouped(false)}>Show as one list</button>
-      </>
-    ) : (
-      <button type="button" className="underline hover:text-gray-900" aria-pressed={Boolean(grouping)} onClick={() => setGrouped(!grouping)}>
-        {grouping ? 'Show as one list' : 'Group by discipline'}
-      </button>
-    )
-  );
   // Critique Stage 2: the rows in the order drawn (grouped or not), saved when a
   // row is about to be opened so the request page can offer Next. One id per
   // displayed order in this mount; shared/utils/listSnapshots.js.
@@ -377,30 +397,52 @@ export default function J27RequestList({
     }
   }, [hasSnapshot, loading, showLoading]);
 
-  const showTasks = hasSnapshot && !showLoading && breakdown.length > 0;
+  const showTasks = allRequests && hasSnapshot && !showLoading && breakdown.length > 0;
   const showMeeting = tab === 'initial-assessment' && meetingHref;
   const standingOptions = byStanding && J27_STANDING_KEYS.map(key => (
     <option key={key} value={key} disabled={!byStanding[key]}>{J27_STANDING_LABEL[key]} ({byStanding[key]})</option>
   ));
-  const taskSummary = viewer && personalFilter && {
-    'my-recommend': 'awaiting your recommendation',
-    'my-write-rationale': 'awaiting your rationale',
-    'my-review-integrity': 'awaiting your integrity review',
-    'my-record-drop-reason': 'awaiting your drop reason',
+  const filtered = searching || Boolean(standingFilter) || (allRequests && showing !== 'open');
+  const showResultCount = filtered || (allRequests && (scope === 'all' || visible.length !== myCount));
+  const total = allRequests
+    ? (showing === 'open' && searching ? tabRows.filter(row => matchesShowing(row, showing)).length : tabRows.length)
+    : scopeBasis?.length;
+  const selectedTask = breakdown.find(item => item.key === standingFilter);
+  const taskName = {
+    'my-recommend': 'To recommend',
+    'my-write-rationale': 'Rationale needed',
+    'my-review-integrity': 'Integrity review',
+    'my-record-drop-reason': 'Drop reason needed',
   }[standingFilter];
-  const countLine = (
-    <p className="mb-2 text-sm text-gray-600" aria-live="polite">
-      <span>
-        <span className="font-semibold text-gray-900">{visible.length}</span>{' '}
-        {taskSummary ? (
-          <>{taskSummary}{searching && ' matching your search'}{scope === 'my' && ` · ${scopeMyCount} open assigned to you`}</>
-        ) : <>request{visible.length === 1 ? '' : 's'}</>}
-        {hiddenLink && <> · {hiddenLink}</>}
-        {closedShownLink && <> · {closedShownLink}</>}
-        {testCount > 0 && <> · <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={onShowTestRequestsChange} /></>}
-        {groupToggle && <> · {groupToggle}</>}
-      </span>
-    </p>
+  const showClosedOption = !allRequests && !standingFilter && (showClosed || closedCount > 0);
+  const viewState = [
+    grouping?.available && 'By discipline',
+    showClosedOption && showClosed && 'Closed shown',
+    showTestRequests && testCount > 0 && 'Tests shown',
+  ].filter(Boolean).join(' · ');
+  const viewOptions = (
+    <ListDisclosure alignRight label={viewState || 'View options'} active={Boolean(viewState)}>
+      <fieldset className="border-b border-gray-200 pb-2">
+        <legend className="px-2 py-1 text-xs font-semibold text-gray-600">Display</legend>
+        {[false, true].map(choice => (
+          <label key={String(choice)} className="flex cursor-pointer items-center gap-2 rounded-lg p-2 hover:bg-gray-50">
+            <input type="radio" name="discipline-display" checked={groupedChoice === choice} onChange={() => setGrouped(choice)} />
+            {choice ? 'Group by discipline' : 'One list'}
+          </label>
+        ))}
+      </fieldset>
+      {showClosedOption && <label className="flex cursor-pointer items-center gap-2 rounded-lg p-2 hover:bg-gray-50">
+        <input type="checkbox" checked={showClosed} onChange={event => onShowClosedChange(event.target.checked)} />
+        Include closed requests ({closedCount})
+      </label>}
+      {testCount > 0 && <>
+        <label className="flex cursor-pointer items-center gap-2 rounded-lg p-2 hover:bg-gray-50">
+          <input type="checkbox" checked={showTestRequests} onChange={event => onShowTestRequestsChange(event.target.checked)} />
+          Include test requests ({testCount})
+        </label>
+        <p className="px-2 pb-1 text-xs text-gray-600">Test visibility applies across staff lists in this browser.</p>
+      </>}
+    </ListDisclosure>
   );
 
   const rowList = (list) => (
@@ -430,55 +472,56 @@ export default function J27RequestList({
       onContextMenuCapture={saveSnapshot}
       onClickCapture={saveSnapshot}
     >
-      {(showTasks || showMeeting) && (
-        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-          {showTasks && (
-            <div role="group" aria-labelledby="tasks-heading" className="flex flex-wrap items-center gap-1 text-sm">
-              <span id="personal-steps" hidden>{breakdown.map(item => item.text).join(' · ')}</span>
-              <span id="tasks-heading" className="mr-1 font-medium text-gray-700">{allRequests ? 'My Initial Assessment tasks' : 'My tasks'}{error && ' (not current)'}</span>
-              {breakdown.map(({ key, text }) => (
-                <button key={key} type="button" aria-pressed={allRequests ? undefined : standingFilter === key}
-                  onClick={() => allRequests ? onOpenTask(key) : onStandingChange(key)}
-                  className="rounded-full border border-amber-200 bg-amber-50 px-1.5 py-1 sm:px-2.5 font-semibold text-amber-950 hover:border-gray-600 focus-visible:ring-2 focus-visible:ring-blue-600 aria-pressed:border-gray-900 aria-pressed:bg-gray-900 aria-pressed:text-white">
-                  {text}
-                </button>
-              ))}
-            </div>
-          )}
-          {showMeeting && <TriageMeetingButton href={meetingHref} />}
+      {showTasks && (
+        <div role="group" aria-labelledby="tasks-heading" className="mb-2 flex flex-wrap items-center gap-1 text-sm">
+          <span id="tasks-heading" className="mr-1 font-medium text-gray-700">My Initial Assessment tasks{error && ' (not current)'}</span>
+          {breakdown.map(({ key, text }) => (
+            <button key={key} type="button" onClick={() => onOpenTask(key)}
+              className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 font-semibold text-amber-950 hover:border-gray-600">
+              {text}
+            </button>
+          ))}
         </div>
       )}
-      <div className="mb-2 flex flex-wrap items-end gap-2">
+      <div className="relative mb-3 flex flex-wrap items-end gap-2">
         {leading}
-        <ScopeSegment scope={scope} onChange={onScopeChange} myCount={taskSummary && scope === 'my' ? undefined : scopeMyCount} allCount={scopeAllCount} showLabel={false}
+        <ScopeSegment scope={scope} onChange={onScopeChange} compact={!allRequests} myCount={scopeMyCount} allCount={scopeAllCount} showLabel={false}
           countBasis={allRequests || (showClosed && !standingFilter) ? 'total' : 'open'} />
-        <label className="flex min-w-0 flex-1 basis-56 flex-col gap-1.5 text-sm font-medium text-gray-700">
+        <label className={`relative flex min-w-0 flex-1 flex-col text-sm font-medium text-gray-700 ${showMeeting ? 'basis-32 md:basis-56' : 'basis-56'}`}>
+          <svg aria-hidden="true" className="pointer-events-none absolute left-3 top-4 h-4 w-4 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="10" cy="10" r="7" /><path d="M15 15l6 6" />
+          </svg>
           <span className="sr-only">Search</span>
           <input
+            ref={searchRef}
             type="search"
             maxLength={WORKBENCH_SEARCH_MAX}
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
             placeholder="PI, institution, title or number"
-            className={`${TOOLBAR_CONTROL_HEIGHT_CLASS} w-full max-w-md rounded-xl border border-gray-300 bg-white px-4 text-base font-normal text-gray-900 placeholder:text-gray-500 shadow-sm focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-400/30`}
+            className={`${TOOLBAR_CONTROL_HEIGHT_CLASS} peer w-full max-w-md rounded-xl border border-gray-300 bg-white pl-9 pr-2 text-base font-normal text-gray-900 placeholder:text-gray-500 max-sm:placeholder:text-transparent shadow-sm focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-400/30`}
           />
+          <span aria-hidden="true" className="pointer-events-none absolute left-9 top-3 hidden text-base font-normal text-gray-500 max-sm:peer-placeholder-shown:block after:content-['Search']" />
         </label>
+        {showMeeting && <TriageMeetingButton href={meetingHref} />}
         {allRequests && (
-          <label className="flex w-56 flex-col gap-1.5 text-sm font-medium text-gray-700">
+          <label className="flex w-64 max-w-full flex-col gap-1.5 text-sm font-medium text-gray-700">
             <span className="sr-only">Showing</span>
             <select
               value={showing}
               onChange={(event) => onShowingChange(event.target.value)}
               className={`${TOOLBAR_SELECT_CLASS} font-normal`}
             >
-              {J27_SHOWING_KEYS.map((key) => <option key={key} value={key}>{J27_SHOWING_LABEL[key]}</option>)}
+              {J27_SHOWING_KEYS.map((key) => <option key={key} value={key}>{J27_SHOWING_LABEL[key]}{key === 'open' && closedCount > 0 ? ` (${closedCount} closed hidden)` : ''}</option>)}
             </select>
           </label>
         )}
+        {!byStanding && hasSnapshot && !showLoading && viewOptions}
       </div>
       {byStanding && hasSnapshot && !showLoading && (
-        <div role="group" aria-label="Standing" className="mb-2 flex flex-wrap items-center gap-1.5">
-          <select aria-label="Filter requests" className="w-full rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm sm:hidden"
+        <div role="group" aria-label="Standing" className="relative mb-4 flex flex-wrap items-center gap-1.5">
+          <span id="personal-steps" hidden>{breakdown.map(item => item.text).join(' · ')}</span>
+          <select aria-label="Filter requests" className="w-full rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm min-[380px]:hidden"
             value={standingFilter} onChange={event => onStandingChange(event.target.value)}>
             <option value="">All standings</option>
             {J27_ASK_FILTER_KEYS.map(key => (
@@ -494,11 +537,26 @@ export default function J27RequestList({
           </select>
           {['', ...J27_ASK_FILTER_KEYS].map((key) => {
             const count = key ? byStanding[key] : null;
-            const selected = standingFilter === key;
-            const parent = key === 'needs-step' && personalFilter;
+            const work = key === 'needs-step';
+            const selected = standingFilter === key || (work && personalFilter);
             // Phase-list plan part A: a chip with nothing to list is hidden, unless selected.
             // A count that cannot be computed (no viewer) is hidden the same way, never shown as 0.
-            if (key && (count === 0 || count === null) && !selected && !parent) return null;
+            if (key && (count === 0 || count === null) && !selected) return null;
+            const label = work && personalFilter ? (selectedTask ? taskName : 'Personal task unavailable')
+              : key ? J27_ASK_FILTER_LABEL[key] : 'All';
+            if (work && breakdown.length > 1) return (
+              <div key={key} className="hidden min-[380px]:block">
+                <ListDisclosure label={label} active={selected} description="personal-steps">
+                  {[{ key, text: `All my outstanding work (${count})` }, ...breakdown].map(item => (
+                    <button type="button" key={item.key} aria-pressed={item.key === standingFilter}
+                      className="block w-full rounded-lg p-2 text-left hover:bg-gray-100 aria-pressed:bg-gray-200"
+                      onClick={() => onStandingChange(item.key)}>
+                      {item.text}
+                    </button>
+                  ))}
+                </ListDisclosure>
+              </div>
+            );
             return (
               <button
                 key={key || 'all'}
@@ -507,16 +565,16 @@ export default function J27RequestList({
                 aria-pressed={selected}
                 aria-describedby={key === 'needs-step' && breakdown.length ? 'personal-steps' : undefined}
                 onClick={() => onStandingChange(key)}
-                className={`hidden sm:inline-flex rounded-full border px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`hidden min-[380px]:inline-flex rounded-full border px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
                   selected ? 'border-gray-900 bg-gray-200 text-gray-900'
-                    : parent ? 'border-gray-900 bg-gray-100 text-gray-900' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                    : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
                 }`}
               >
-                {key ? `${J27_ASK_FILTER_LABEL[key]}${count === null || parent ? '' : ` (${count})`}` : 'All'}
+                {label}{key === 'needs-attention' && count !== null && ` (${count})`}
               </button>
             );
           })}
-          <div className="relative hidden max-w-full sm:block">
+          <div className={`relative hidden max-w-full min-[380px]:block ${J27_STANDING_KEYS.includes(standingFilter) ? '' : 'w-40'}`}>
             <select
               aria-label="More standings"
               value={J27_STANDING_KEYS.includes(standingFilter) ? standingFilter : ''}
@@ -533,12 +591,27 @@ export default function J27RequestList({
               <path d="m4 6 4 4 4-4" />
             </svg>
           </div>
+          {viewOptions}
         </div>
       )}
       {hasSnapshot && !showLoading && standingFilter === 'needs-attention' && (
         <p className="mb-2 text-sm text-gray-700">These requests lack a lead PD, need a drop reason or have an unclear status. They may be assigned to someone else.</p>
       )}
-      {hasSnapshot && !showLoading && countLine}
+      {hasSnapshot && !showLoading && (
+        <div aria-live="polite" className={showResultCount ? 'mb-2 text-sm text-gray-600' : 'sr-only'}>
+          <span className="font-semibold text-gray-900">{visible.length}</span>{filtered && ` of ${total}`} request{(filtered ? total : visible.length) === 1 ? '' : 's'}
+          {filtered && <> · <button type="button" className="underline" onClick={() => {
+            searchRef.current?.focus();
+            setSearchInput('');
+            if (onClearFilters) onClearFilters();
+            else if (allRequests) onShowingChange('open');
+            else if (standingFilter) onStandingChange('');
+          }}>Clear filters</button></>}
+        </div>
+      )}
+      {hasSnapshot && !showLoading && grouping && !grouping.available && (
+        <p className="mb-2 text-sm text-gray-600">Grouping by discipline is unavailable right now</p>
+      )}
       {hasSnapshot && !showLoading && siteBlockSaidOnce && (
         <p className="-mt-1 mb-4 text-xs text-gray-500">{J27_ASK_BLOCKED_LIST_NOTE}</p>
       )}
