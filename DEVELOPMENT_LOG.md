@@ -10,6 +10,18 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — J27 request page phase layout live for everyone (Session 727)
+
+**Milestone** — The J27 request page moved to the phase layout (plan `WORKBENCH_REQUEST_LAYOUT_V2`); Production `WORKBENCH_REQUEST_LAYOUT=on` since 2026-12-12, no toggle.
+**Sessions** — 727 (Claude, owner approving each step), December 11–12, 2026.
+**Ship state** [VERIFIED via merged PRs and the Production env value; owner checked each PR on Production]
+- #750 IA panel clarity; #751 switch, frame and status line; #752 Overview (answers open, PI in the title); #753 phase steps for "Where this request has been".
+- #754 Initial Assessment "What to do here" card (Recommend required, PD Notes and advisors optional, Save always shown); #755 heading and empty-notes polish.
+- #756 landing: phase lists and Next open the phase workspace, All requests opens Overview.
+- Revert: set `testers` or `off` and redeploy; Current-layout code kept (tag `workbench-request-layout-v1`).
+**Why it matters** — Every staff user (PDs included once onboarded) now sees one task-first page per phase.
+**Pointers** — `docs/plans/WORKBENCH_REQUEST_LAYOUT_V2_PLAN_2026-12-11.md`; merges `aa719b854`, `92a4105dd`, `5bafe6f72`, `7eaa1f843`, `e2f3621b7`, `cbb790371`, `de89f4530`.
+
 ## December 2026 — Workbench Initial Assessment decision panel (Session 726)
 
 **Milestone** — Critique Stage 3 shipped: the PD's decision sits beside the evidence, with one leave warning and a save date on every part.

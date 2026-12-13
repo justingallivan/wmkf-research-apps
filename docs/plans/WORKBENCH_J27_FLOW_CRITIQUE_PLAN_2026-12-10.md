@@ -190,7 +190,7 @@ The triage meeting cards are unchanged (D92).
 - PD Notes for a non-lead staff member and with the rationale editor off.
 
 **Panel clarity follow-up (owner check of #749 on #1003594 and an Impeccable critique, 28/40,
-2026-12-11; branch `claude/ia-panel-clarity`, not yet merged):** the recommendation card opens
+2026-12-11; merged as #750, `aa719b854`):** the recommendation card opens
 with the task ("Read the proposal, then recommend…", or "You can change this until a triage
 meeting confirms it"), headed "Your recommendation" for the lead and "Lead PD recommendation"
 otherwise, and its Save reads "Save recommendation"; the page-level "Your decision" heading is
