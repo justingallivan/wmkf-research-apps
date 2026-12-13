@@ -13,7 +13,6 @@ import TestRequestsToggle from './TestRequestsToggle';
 import Link from 'next/link';
 import { Card } from '../Layout';
 import ScopeSegment from './ScopeSegment';
-import TestRequestBadge from '../TestRequestBadge';
 import { TOOLBAR_CONTROL_HEIGHT_CLASS, TOOLBAR_SELECT_CLASS } from '../ToolbarSelect';
 import { useUrlMirroredInput } from './useUrlMirroredInput';
 import { WORKBENCH_SEARCH_MAX, withListSearch } from './workbench-location';
@@ -135,12 +134,14 @@ function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null,
           <Link
             href={j27RequestHref(row, opened, back, list, landing)}
             data-request-row={row.requestId}
-            aria-label={`#${row.requestNumber} ${row.title || 'Untitled request'}`}
+            aria-label={`${isTestRequestRow(row) ? 'Test request: ' : ''}#${row.requestNumber} ${row.title || 'Untitled request'}`}
             className="shrink-0 text-sm font-semibold tabular-nums text-gray-900 after:absolute after:inset-0 after:content-[''] focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-gray-500"
           >
             #{row.requestNumber}
           </Link>
-          <TestRequestBadge isTestRequest={row.isTestRequest} />
+          {isTestRequestRow(row) && (
+            <span aria-hidden="true" className="shrink-0 rounded bg-violet-100 px-1.5 py-0.5 text-xs font-bold text-violet-900">TEST</span>
+          )}
           <span className="min-w-0 break-words text-sm font-semibold text-gray-900 md:truncate" title={row.title || undefined}>
             {row.title || 'Untitled request'}
           </span>
@@ -381,10 +382,19 @@ export default function J27RequestList({
   const standingOptions = byStanding && J27_STANDING_KEYS.map(key => (
     <option key={key} value={key} disabled={!byStanding[key]}>{J27_STANDING_LABEL[key]} ({byStanding[key]})</option>
   ));
+  const taskSummary = viewer && personalFilter && {
+    'my-recommend': 'awaiting your recommendation',
+    'my-write-rationale': 'awaiting your rationale',
+    'my-review-integrity': 'awaiting your integrity review',
+    'my-record-drop-reason': 'awaiting your drop reason',
+  }[standingFilter];
   const countLine = (
     <p className="mb-2 text-sm text-gray-600" aria-live="polite">
       <span>
-        <span className="font-semibold text-gray-900">{visible.length}</span> request{visible.length === 1 ? '' : 's'}
+        <span className="font-semibold text-gray-900">{visible.length}</span>{' '}
+        {taskSummary ? (
+          <>{taskSummary}{searching && ' matching your search'}{scope === 'my' && ` · ${scopeMyCount} open assigned to you`}</>
+        ) : <>request{visible.length === 1 ? '' : 's'}</>}
         {hiddenLink && <> · {hiddenLink}</>}
         {closedShownLink && <> · {closedShownLink}</>}
         {testCount > 0 && <> · <TestRequestsToggle count={testCount} shown={showTestRequests} onChange={onShowTestRequestsChange} /></>}
@@ -440,7 +450,7 @@ export default function J27RequestList({
       )}
       <div className="mb-2 flex flex-wrap items-end gap-2">
         {leading}
-        <ScopeSegment scope={scope} onChange={onScopeChange} myCount={scopeMyCount} allCount={scopeAllCount} showLabel={false}
+        <ScopeSegment scope={scope} onChange={onScopeChange} myCount={taskSummary && scope === 'my' ? undefined : scopeMyCount} allCount={scopeAllCount} showLabel={false}
           countBasis={allRequests || (showClosed && !standingFilter) ? 'total' : 'open'} />
         <label className="flex min-w-0 flex-1 basis-56 flex-col gap-1.5 text-sm font-medium text-gray-700">
           <span className="sr-only">Search</span>
@@ -502,7 +512,7 @@ export default function J27RequestList({
                     : parent ? 'border-gray-900 bg-gray-100 text-gray-900' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
                 }`}
               >
-                {key ? `${J27_ASK_FILTER_LABEL[key]}${count === null ? '' : ` (${count})`}` : 'All'}
+                {key ? `${J27_ASK_FILTER_LABEL[key]}${count === null || parent ? '' : ` (${count})`}` : 'All'}
               </button>
             );
           })}

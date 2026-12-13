@@ -559,7 +559,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
 
   return (
     <Layout title={pageTitle}>
-      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1">
+      <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${layoutV2 ? 'mb-2' : 'mb-4'}`}>
         <Link href={workbenchBackHref(backQuery) + returnAnchor} className="text-sm text-gray-500 hover:text-gray-700">← Back to Workbench</Link>
         {queueV2 && currentQueue?.previousHref && (
           <Link href={currentQueue.previousHref} className="text-sm text-gray-700 hover:underline">← Previous</Link>
@@ -588,7 +588,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
         )}
       </div>
 
-      <div className="mb-6">
+      <div className={layoutV2 ? 'mb-2' : 'mb-6'}>
         {/* Critique plan Stage 6: the title leads; the number moves to the metadata line.
             Without a title (loading, error) the number stays the heading (Identity-Always). */}
         <div className="flex flex-wrap items-center gap-2">
@@ -641,7 +641,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       )}
 
       {/* Tab strip */}
-      <div hidden={phaseLinkPending} ref={tabScrollerRef} className="border-b border-gray-200 mb-6 overflow-x-auto">
+      <div hidden={phaseLinkPending} ref={tabScrollerRef} className={`border-b border-gray-200 overflow-x-auto ${layoutV2 ? 'mb-2' : 'mb-6'}`}>
         <nav className="flex gap-1 min-w-max" aria-label="Request sections">
           {visibleTabs.map((t) => (
             <button
@@ -662,7 +662,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       </div>
 
       {visibleSections.length > 0 && (
-        <nav className="flex flex-wrap gap-2 mb-6" aria-label={`${phaseTabs.find((item) => item.key === phase)?.label || 'Phase'} sections`}>
+        <nav className={`flex flex-wrap gap-2 ${layoutV2 ? 'mb-3' : 'mb-6'}`} aria-label={`${phaseTabs.find((item) => item.key === phase)?.label || 'Phase'} sections`}>
           {visibleSections.map((item) => (
             <button key={item.key} type="button" onClick={() => selectTab(phase, item.key)}
               aria-current={section === item.key ? 'page' : undefined}
