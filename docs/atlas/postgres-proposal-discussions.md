@@ -40,7 +40,12 @@ ETag and staff attribution. In sandbox, inspect the draft near Proposal without 
 on production-only PD Notes. Private draft edits are local until appended and saved.
 A saved note survives discussion cleanup.
 
-## Rollout order and stop conditions
+## Pilot configuration and release prerequisites
+
+[PLANNED] Follow the [OAuth and limited pilot plan](../plans/WORKBENCH_CLAUDE_OAUTH_PILOT_2026-12-12.md)
+for release order and approval gates. The configuration below is insufficient for launch by itself.
+Implement and rehearse runtime revocation, request eligibility, UI visibility and throttling before
+Justin connects. Only after Justin passes both waves may approved PDs join.
 
 1. Obtain owner approval for Claude Team retention, permitted document classes and other
    tools in the chat. Use only synthetic proposals for the first remote smoke test.
@@ -68,7 +73,7 @@ A saved note survives discussion cleanup.
    Check dense figures, scans, long documents and deployed worker memory and latency.
    Compare output to source pages. Confirm private draft review and explicit save separately.
 5. Do not promote until the remote flow passes and an owner approves. To stop new access,
-   disable the server flag and redeploy, disable the Entra client and remove the Team
+   turn off the runtime policy and advance its generation first. Then disable the server flag, redeploy, disable the Entra client and remove the Team
    connector. Leave cleanup active. Review already-shared Claude history separately.
 
 ## Feasibility record and open release checks (2026-12-12)
@@ -81,7 +86,10 @@ was used. This does not establish remote OAuth interoperability.
 OpenID configuration returned HTTP 200 without `code_challenge_methods_supported`.
 The RFC 8414 path for the same issuer returned HTTP 404. The
 [MCP authorization specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
-requires advertised PKCE support. Treat this as a release blocker. Do not disable
+requires advertised PKCE support. The branch still advertises the conventional issuer.
+[VERIFIED via `scripts/probe-proposal-oauth-discovery.mjs`, 2026-12-12] The versioned
+Entra OAuth 2.1 endpoints returned HTTP 200 and advertised S256. Compatibility with
+the registered Claude client is untested and blocks release. Do not disable
 PKCE or fabricate metadata. If Claude refuses the exchange, a compatible managed
 authorization provider or a separately reviewed OAuth bridge is needed.
 The [Team connector setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
@@ -94,6 +102,6 @@ follow-up fixes. The reviews led to file/version pinning, explicit disabled beha
 scheduled draft cleanup, serial page reservations with retry headroom, image fallback,
 and owner revocation independent of phase admission. The editor uses paragraphs of
 lines of runs. Multiline round-trip and unsaved edit tests cover that contract.
-Before broader release measure simultaneous readers, decide per-user limits across
+Before connecting, measure simultaneous readers, enforce per-user limits across
 requests and approve the page-access audit policy. The pilot tracks attempts per
 discussion and does not keep a permanent record of each page in Claude.
