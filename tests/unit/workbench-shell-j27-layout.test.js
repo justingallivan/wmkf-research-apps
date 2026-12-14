@@ -608,3 +608,58 @@ test('while the cycle is unknown the landing shows rows and announces loading', 
   expect(loading).toHaveTextContent('Loading Workbench…');
   expect(loading.querySelectorAll('ul[aria-hidden="true"] > li')).toHaveLength(5);
 });
+
+describe('J27 Peer Review progress rehearsal', () => {
+  const href = `/workbench?view=peer-review&programId=${RESEARCH}&cycleCode=J27`;
+  const peer = {
+    ...ROWS[2], ...TEST_ROW, cycleCode: 'J27', workRemaining: 'review',
+    j27: stage({ phase: 'peer-review', primaryTask: 'read-reports', taskKeys: ['read-reports'] }),
+    reviewers: {
+      needed: 3, received: 2, completed: 1, outstanding: 1, candidates: 5,
+      progress: { pending: 1, declined: 1, released: 1, uninvited: 0 },
+    },
+  };
+  beforeEach(() => window.localStorage.setItem('wmkf.showTestRequests', '1'));
+
+  test('one legend, separate progress disclosure, unchanged task, link and ordinary row', async () => {
+    mockFetch({ rows: [peer, ROWS[2], { ...peer, requestId: 't2', requestNumber: '1009902' }] });
+    open(href, { phaseRelease: true, layoutV2: true });
+    const link = await screen.findByRole('link', { name: /#1009901/ });
+    expect(link).toHaveAttribute('href', expect.stringContaining('/workbench/t1?'));
+    expect(screen.getAllByText('Review target: 3')).toHaveLength(1);
+    expect(screen.getAllByTestId('reviewer-progress')).toHaveLength(1);
+    const row = within(link.closest('li'));
+    expect(row.getByText(/Next: Read/i)).toBeInTheDocument();
+    const summary = row.getByLabelText(/Review progress for #1009901: 2 received, 1 awaiting report, 0 open/);
+    expect(summary).toHaveTextContent('✓✓●');
+    const before = global.fetch.mock.calls.length;
+    fireEvent.click(summary);
+    expect(row.getByText(/1 awaiting reply/)).toBeVisible();
+    expect(push).not.toHaveBeenCalled();
+    expect(global.fetch).toHaveBeenCalledTimes(before);
+  });
+
+  test('three receipts plus an invitation never claim completion or a deadline', async () => {
+    const reviewers = { ...peer.reviewers, received: 3, completed: 3, outstanding: 0 };
+    mockFetch({ rows: [{ ...peer, reviewers, workRemaining: 'done',
+      j27: { ...peer.j27, primaryTask: null, taskKeys: [] } }] });
+    open(href, { phaseRelease: true, layoutV2: true });
+    const summary = await screen.findByLabelText(/Review progress for #1009901: 3 received/);
+    fireEvent.click(summary);
+    expect(screen.getByText('1 awaiting reply')).toBeVisible();
+    expect(screen.getByText('3 of 3 closed out')).toBeVisible();
+    expect(screen.queryByText(/Sufficient coverage|Nothing is waiting|overdue/i)).toBeNull();
+  });
+
+  test.each([
+    ['layout v1', false, {}],
+    ['unknown test marker', true, { isTestRequest: null }],
+    ['other cycle', true, { cycleCode: 'D27' }],
+    ['degraded stage', true, { j27: { ...peer.j27, basis: 'degraded' } }],
+  ])('%s retains the legacy indicator', async (_, layoutV2, change) => {
+    mockFetch({ rows: [{ ...peer, ...change }] });
+    open(href, { phaseRelease: true, layoutV2 });
+    expect(await screen.findByTestId('reviewer-progress')).toBeInTheDocument();
+    expect(screen.queryByText('Review target: 3')).toBeNull();
+  });
+});
