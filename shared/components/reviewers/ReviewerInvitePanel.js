@@ -253,7 +253,7 @@ const PENDING_OUTCOME_FAILURES = Object.freeze({
 });
 
 function ReviewerInvitePanelForRequest({
-  shortlist = false, reviewers = [], commitmentsUnavailable = false, hasReports = false,
+  shortlist = false, reviewers = [], commitmentsUnavailable = false, receivedCandidates = [],
   requestId, candidates = [], removedCandidates = [], loading = false, onRefresh, settings = {}, canManage = true, repairSuggestionId = null, invitationHold }) {
   // J27 Chairs hold (owner, 2026-12-05): the server answers per request; only
   // 'allowed' sends. Undefined (a caller that does not pass it) keeps the old
@@ -659,25 +659,27 @@ function ReviewerInvitePanelForRequest({
         </p>
       )}
 
+      {shortlist && (candidates.length > 0 || receivedCandidates.length > 0) && (
+        <ShortlistComparison
+          groups={groups}
+          receivedCandidates={receivedCandidates}
+          batch={selectedNotInvited}
+          disabled={!canManage || loading}
+          toggle={c => toggle(selectionKey(c))}
+          editContact={setEditing}
+          clear={() => setSelected(new Set(selectedPending.map(selectionKey)))}
+          incomplete={commitmentsUnavailable || unverifiedCommitment}
+          firstRound={!receivedCandidates.length && !commitmentsUnavailable && !removedCandidates.length
+            && groups.saved.length + groups.contact.length === candidates.length}
+        />
+      )}
       {candidates.length === 0 ? (
         <p className="text-sm text-gray-600">
           No reviewers awaiting invitation.
         </p>
       ) : (
         <>
-          {shortlist ? (
-            <ShortlistComparison
-              groups={groups}
-              batch={selectedNotInvited}
-              disabled={!canManage || loading}
-              toggle={c => toggle(selectionKey(c))}
-              editContact={setEditing}
-              clear={() => setSelected(new Set(selectedPending.map(selectionKey)))}
-              incomplete={commitmentsUnavailable || unverifiedCommitment}
-              firstRound={!hasReports && !commitmentsUnavailable && !removedCandidates.length
-                && groups.saved.length + groups.contact.length === candidates.length}
-            />
-          ) : (
+          {!shortlist && (
           <p className="text-sm text-gray-600 mb-2">
             Select candidates and send invitations. Each invitation includes a secure accept/decline link; once a
             reviewer accepts they appear in the <span className="font-medium">Track Reviewers</span> tab.

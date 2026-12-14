@@ -123,3 +123,32 @@ test('comparison distinguishes the four next steps and routes missing email to c
   expect(screen.getByRole('dialog')).toHaveTextContent('Editing Cal');
   expect(preview()).toHaveTextContent('(1)');
 });
+
+test('recorded milestones stay separate from selection, including pending and returned reviews', () => {
+  const received = row('Dee', { invited: true, accepted: true, reviewReceivedAt: '2027-01-12' });
+  render(panel([row('Ann'), row('Bea', { invited: true }), row('Cal', { invited: true, accepted: true })], {
+    reviewers: [{ suggestionId: 'Cal', reviewStatus: 'accepted', lifecycleValid: true }],
+    receivedCandidates: [received],
+  }));
+  fireEvent.click(screen.getByText('Compare expertise and sources'));
+  fireEvent.click(check('Ann'));
+  for (const [name, stage] of [['Ann', 'Saved'], ['Bea', 'Invited'], ['Cal', 'Accepted'], ['Dee', 'Received']]) {
+    const rail = screen.getByRole('list', { name: 'Review progress for ' + name });
+    expect(rail.querySelector('[aria-current="step"]')).toHaveTextContent(stage);
+    expect(within(rail).getAllByRole('listitem')).toHaveLength(4);
+  }
+  expect(screen.queryByLabelText('Select Dee')).toBeNull();
+  expect(screen.queryByLabelText('Include Bea in batch')).toBeNull();
+  expect(preview()).toHaveTextContent('(1)');
+});
+
+test('a manual receipt alone does not fabricate earlier milestones or expose batch actions', () => {
+  render(panel([], { receivedCandidates: [row('Ann', { reviewReceivedAt: '2027-01-12' })] }));
+  fireEvent.click(screen.getByText('Compare expertise and sources'));
+  const rail = screen.getByRole('list', { name: 'Review progress for Ann' });
+  expect(rail).toHaveTextContent('Invited (not recorded)');
+  expect(rail).toHaveTextContent('Accepted (not recorded)');
+  expect(rail.querySelector('[aria-current="step"]')).toHaveTextContent('Received');
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.queryByRole('button', { name: /Review drafts/ })).toBeNull();
+});

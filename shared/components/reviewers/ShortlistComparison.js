@@ -1,4 +1,4 @@
-import { Bookmark, SquareCheck, Clock, MailWarning } from 'lucide-react';
+import { Bookmark, Check, Mail, FileCheck, SquareCheck, Clock, MailWarning } from 'lucide-react';
 import { MODE_WORK_REMAINING } from './reviewer-modes';
 
 // The candidate endpoint supplies canRemove from isCandidateOnlyRow. A false
@@ -34,18 +34,55 @@ function source(c) {
   return [...new Set(labels)].join(', ') || 'Source unavailable';
 }
 
+const stages = ['Saved', 'Invited', 'Accepted', 'Received'];
+
+function ReviewerTracker({ candidate: c, state }) {
+  // Staff can enter a report without recording the invitation or acceptance.
+  // Temporary batch selection never advances the saved stage.
+  const reached = [true, Boolean(c.invited || c.emailSentAt),
+    Boolean(c.accepted || c.responseType === 'accepted'), state === 'received'];
+  const current = reached.lastIndexOf(true);
+  return (
+    <ol aria-label={`Review progress for ${c.name}`} className="-mx-3 my-3 flex text-center text-[11px] sm:text-xs">
+      {stages.map((label, i) => {
+        const here = i === current;
+        const received = here && i === 3;
+        const done = reached[i] && !here;
+        return (
+          <li key={label} className="relative flex-1" aria-current={here ? 'step' : undefined}>
+            {i < 3 && (
+              <span aria-hidden="true" className={`absolute left-[calc(50%+10px)] right-[calc(-50%+10px)] top-1.5 h-0.5 ${done && reached[i + 1] ? 'bg-slate-600' : 'bg-gray-300'}`} />
+            )}
+            <span aria-hidden="true" className={`mx-auto mb-1 flex h-3.5 w-3.5 items-center justify-center rounded-full ${received
+              ? 'bg-emerald-700' : done ? 'bg-slate-600' : here ? 'border-[3px] border-blue-600 bg-white' : 'border-2 border-gray-300 bg-white'}`}>
+              {(done || received) && <Check className="h-2.5 w-2.5 text-white" strokeWidth={3.5} />}
+            </span>
+            <span className={received ? 'font-semibold text-emerald-800' : here ? 'font-semibold text-blue-800' : 'text-gray-600'}>
+              {label}
+              {!here && <span className="sr-only">{done ? ' (completed)' : ' (not recorded)'}</span>}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 const appearance = {
+  pending: { label: 'Awaiting reply', Icon: Mail, card: 'border-gray-300 bg-white', ink: 'text-blue-800' },
+  received: { label: 'Report received', Icon: FileCheck, card: 'border-gray-300 bg-white', ink: 'text-emerald-800' },
   active: { label: 'Review owed', Icon: Clock, card: 'border-gray-300 bg-white', ink: 'text-blue-800' },
   selected: { label: 'Selected for invitation', Icon: SquareCheck, card: 'border-blue-600 bg-white outline outline-1 outline-blue-600', ink: 'text-blue-800' },
   reserve: { label: 'In reserve', Icon: Bookmark, card: 'border-gray-300 bg-white', ink: 'text-gray-600' },
   contact: { label: 'Needs email', Icon: MailWarning, card: 'border-amber-400 bg-amber-50 text-amber-950 [&_.text-gray-600]:text-amber-900', ink: 'text-amber-900' },
 };
 
-export default function ShortlistComparison({ groups, batch, clear, toggle, editContact, disabled, firstRound, incomplete }) {
+export default function ShortlistComparison({ groups, receivedCandidates, batch, clear, toggle, editContact, disabled, firstRound, incomplete }) {
   const picked = new Set(batch.map(c => c.suggestionId));
   const reserves = groups.saved.filter(c => !picked.has(c.suggestionId));
   // Keep keyboard focus and visual order stable when someone joins or leaves the batch.
-  const rows = [...groups.active, ...groups.saved, ...groups.contact];
+  const reports = receivedCandidates.filter(c => Number.isFinite(Date.parse(c.reviewReceivedAt)));
+  const rows = [...groups.active, ...groups.saved, ...groups.pending, ...reports, ...groups.contact];
   return (
     <div className="mb-4 space-y-3 text-sm text-gray-700">
       <p>{firstRound
@@ -70,7 +107,8 @@ export default function ShortlistComparison({ groups, batch, clear, toggle, edit
           <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {rows.map(c => {
               const selected = picked.has(c.suggestionId);
-              const state = groups.active.includes(c) ? 'active' : groups.contact.includes(c) ? 'contact'
+              const state = reports.includes(c) ? 'received' : groups.pending.includes(c) ? 'pending'
+                : groups.active.includes(c) ? 'active' : groups.contact.includes(c) ? 'contact'
                 : selected ? 'selected' : 'reserve';
               const { label, Icon, card, ink } = appearance[state];
               return (
@@ -80,12 +118,17 @@ export default function ShortlistComparison({ groups, batch, clear, toggle, edit
                   </p>
                   <h4 className="mt-2 text-base font-semibold text-gray-900">{c.name}</h4>
                   <p className="text-sm text-gray-600">{c.affiliation}</p>
-                  <p className="mt-2">{typeof c.keywords === 'string' && c.keywords.trim()
+                  <ReviewerTracker candidate={c} state={state} />
+                  <p>{typeof c.keywords === 'string' && c.keywords.trim()
                     ? 'Researcher keywords · ' + c.keywords : 'No saved expertise keywords'}</p>
                   {c.reasoning && <p className="mt-2 text-sm">Selection note · {c.reasoning}</p>}
                   <p className="mt-1 text-xs text-gray-600">Source · {source(c)}</p>
                   <div className="mt-auto pt-3">
-                    {state === 'active' ? (
+                    {state === 'received' ? (
+                      <p className="py-1.5 text-sm text-gray-600">Read report in Reports</p>
+                    ) : state === 'pending' ? (
+                      <p className="py-1.5 text-sm text-gray-600">Check response in Track</p>
+                    ) : state === 'active' ? (
                       <p className="py-1.5 text-sm text-gray-600">Follow up in Track</p>
                     ) : state === 'contact' ? (
                       <button type="button" disabled={disabled} onClick={() => editContact(c)}

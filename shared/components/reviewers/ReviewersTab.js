@@ -662,7 +662,7 @@ export default function ReviewersTab({
           shortlist={evaluationLayoutForRequest(requestId, context)}
           reviewers={reviewers}
           commitmentsUnavailable={Boolean(error || loading)}
-          hasReports={candidates.some(c => c.reviewReceivedAt)}
+          receivedCandidates={candidates.filter(c => c.reviewReceivedAt)}
           requestId={requestId}
           candidates={inviteCandidates}
           removedCandidates={removedCandidates}
