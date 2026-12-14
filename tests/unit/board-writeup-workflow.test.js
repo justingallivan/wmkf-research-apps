@@ -10,7 +10,7 @@ import { queueRelease, deliverRelease, dashboard } from '../../lib/services/boar
 import { startArchive, archiveOne } from '../../lib/services/board-writeups/archive';
 import { saveCycle, resumeConfig, saveRole, boardActor } from '../../lib/services/board-writeups/config';
 import { boardMode, boardWorkEnabled } from '../../lib/services/board-writeups/mode';
-import { recover } from '../../lib/services/board-writeups/recovery';
+import { recover, refreezeUnchangedVersions } from '../../lib/services/board-writeups/recovery';
 const ID = '11111111-1111-4111-8111-111111111111';
 const actor = { profileId: 'profile', systemUserId: ID };
 const value = { version: 1, cycle: 'D26', programId: PROGRAM_ID, active: true, rosterConfirmed: true, requestIds: [ID], adminId: ID };
@@ -342,4 +342,44 @@ test('post-Board admin notices link to the setup page archive controls', async (
     if (previousOrigin === undefined) delete process.env.NEXTAUTH_URL; else process.env.NEXTAUTH_URL = previousOrigin;
     if (previousFrom === undefined) delete process.env.NOTIFICATION_EMAIL_FROM; else process.env.NOTIFICATION_EMAIL_FROM = previousFrom;
   }
+});
+
+describe('bulk refreeze of metadata-only source changes', () => {
+  const ID2 = '22222222-2222-4222-8222-222222222222', ID3 = '33333333-3333-4333-8333-333333333333';
+  const held = (versionId = '5.0') => ({ state: 'held', error: 'board_source_changed', uploadStartedAt: null, destination: null, lease: null,
+    source: { driveId: 'board-drive', itemId: 'board-item', eTag: '"{x},8"', versionId, lastModified: '2026-11-04T20:28:14Z', size: 100 } });
+  const setupState = state => {
+    state.archiveStartedAt = '2026-12-14T18:15:42Z';
+    state.releases = { [ID]: { source: { number: '1002833' } }, [ID2]: { source: { number: '1002835' } }, [ID3]: { source: { number: '1002821' } } };
+    state.archives = { [ID]: held(), [ID2]: held(), [ID3]: { ...held(), state: 'archived', error: null, archivedAt: 'x' } };
+    state.archiveManifest = [ID, ID2, ID3].map(requestId => ({ requestId, excluded: false, metadata: {} }));
+  };
+
+  test('queues held writeups whose SharePoint version and modified time are unchanged', async () => {
+    const { state, d } = fixture(); setupState(state);
+    const metadata = jest.fn(async () => ({ id: 'board-item', eTag: '"{x},9"', versionId: '5.0', lastModified: '2026-11-04T20:28:14Z', size: 103 }));
+    const result = await refreezeUnchangedVersions('D26', actor, { ...d, metadata });
+    expect(result).toMatchObject({ queued: 2, skipped: 0 });
+    expect(state.archives[ID].state).toBe('queued');
+    expect(state.archives[ID].source.eTag).toBe('"{x},9"');
+    expect(state.archives[ID3].state).toBe('archived');
+    expect(state.events.filter(e => e.action === 'recovery_requested').map(e => e.details.action)).toEqual(['refreeze', 'refreeze']);
+  });
+
+  test('skips a writeup with a new SharePoint version for individual review', async () => {
+    const { state, d } = fixture(); setupState(state);
+    const metadata = jest.fn(async (_drive, _item) => ({ id: 'board-item', eTag: '"{x},9"', versionId: metadata.mock.calls.length === 1 ? '6.0' : '5.0', lastModified: '2026-11-04T20:28:14Z' }));
+    const result = await refreezeUnchangedVersions('D26', actor, { ...d, metadata });
+    expect(result.skipped).toBe(1);
+    expect(result.results.find(x => x.status === 'skipped')).toMatchObject({ number: '1002833', code: 'board_source_version_changed' });
+    expect(state.archives[ID].state).toBe('held');
+    expect(state.archives[ID2].state).toBe('queued');
+  });
+
+  test('skips when the modified time moved even if the version label did not', async () => {
+    const { state, d } = fixture(); setupState(state);
+    const metadata = jest.fn(async () => ({ id: 'board-item', eTag: '"{x},9"', versionId: '5.0', lastModified: '2026-12-14T18:30:00Z' }));
+    const result = await refreezeUnchangedVersions('D26', actor, { ...d, metadata });
+    expect(result).toMatchObject({ queued: 0, skipped: 2 });
+  });
 });

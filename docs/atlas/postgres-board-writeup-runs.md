@@ -61,7 +61,10 @@ cloud writes were blocked. Neither exercise proves production journal writes,
 a deployed worker upload, a real D26 batch or email delivery. See the
 [bounded rehearsal evidence and remaining limits](../audits/BOARD_ARCHIVE_REHEARSAL_2026-10-27.md).
 
-## Journal contract and migration
+## D26 first real archival — 2026-12-14
+
+[VERIFIED via production logs, owner-run read-only probes and the failure notice, 2026-12-14] Archival started 10:15 a.m. PT. The 11:00 run archived `1002821`. It held the other 22 with `board_source_changed`. For all 22, the eTag, cTag and size (+3–3.6 KB) differed from the frozen manifest. SharePoint `versionId` and `lastModifiedDateTime` were unchanged since 2026-11-04, and no version was added. SharePoint rewrote file metadata in place without a user edit; the trigger is unconfirmed. The Request Document create for `1002821` fell back from the archive actor to the service principal (`0x80040220`, missing Request Document create privilege on the actor). Recovery: `refreezeUnchangedVersions` (`lib/services/board-writeups/recovery.js`, setup-page **Confirm current versions for unchanged writeups**) runs the existing audited `recover(... 'refreeze')` per held entry. It does so only when the version and modified time match the frozen source.
+
 
 [VERIFIED via source and isolated PostgreSQL tests] Migration 085 creates
 `board_writeup_runs`, keyed by Research program GUID and meeting-date cycle

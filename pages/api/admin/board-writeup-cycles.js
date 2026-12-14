@@ -5,7 +5,7 @@ import { withDalContext } from '../../../lib/dataverse/core/context';
 import { boardActor, getRole, getCycle, saveCycle, saveRole, resumeConfig, staffDirectory } from '../../../lib/services/board-writeups/config';
 import { candidates } from '../../../lib/services/board-writeups/source';
 import { reconcile, startArchive, resolveDiscrepancy } from '../../../lib/services/board-writeups/archive';
-import { recover, inspectRecovery } from '../../../lib/services/board-writeups/recovery';
+import { recover, inspectRecovery, refreezeUnchangedVersions } from '../../../lib/services/board-writeups/recovery';
 import { completeCleanup } from '../../../lib/services/board-writeups/service';
 import { cycleDates, cycleDatesOrError } from '../../../lib/services/board-writeups/calendar';
 import { cycleCode, exact, fail } from '../../../lib/services/board-writeups/model';
@@ -44,6 +44,10 @@ export default async function handler(req, res) {
       }
       if (input.action === 'reconcileConfig') return res.json(await resumeConfig(cycle, actor));
       if (input.action === 'archive') return res.json(await startArchive(cycle, actor, input.expectedRevision));
+      if (input.action === 'refreezeUnchanged') {
+        exact(input, ['action', 'cycle']);
+        return res.json(await refreezeUnchangedVersions(cycle, actor));
+      }
       if (input.action === 'recover') return res.json(await recover(cycle, actor, input.resolution));
       if (input.action === 'resolve') return res.json(await resolveDiscrepancy(cycle, actor, input.resolution));
       fail('board_action_invalid', 'Unknown action.', 400);
