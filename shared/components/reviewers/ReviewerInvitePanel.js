@@ -265,6 +265,7 @@ function ReviewerInvitePanelForRequest({
     : invitationHold !== undefined && invitationHold !== 'allowed';
   const [selected, setSelected] = useState(() => new Set());
   const [modal, setModal] = useState(null); // { candidates, allowResend } | null
+  const [verifying, setVerifying] = useState(null);
   const [editing, setEditing] = useState(null); // candidate row being edited | null
   const [removingId, setRemovingId] = useState(null);
   const [releaseModal, setReleaseModal] = useState(null); // { suggestionIds } | null
@@ -556,6 +557,8 @@ function ReviewerInvitePanelForRequest({
   const heldIds = new Set(blocked ? blocked.split(',') : []);
   const heldRows = candidates.filter(c => heldIds.has(c.suggestionId));
   const groups = shortlist ? shortlistGroups(candidates.filter(c => !heldIds.has(c.suggestionId)), commitmentsUnavailable ? [] : reviewers) : null;
+  const needsContact = c => shortlist && isShortlisted(c) && !c.email?.trim();
+  const openContact = c => needsContact(c) ? setVerifying(c) : setEditing(c);
   const sections = shortlist ? [
     ['Saved shortlist', groups.saved],
     ['Needs contact', groups.contact],
@@ -690,7 +693,7 @@ function ReviewerInvitePanelForRequest({
           batch={selectedNotInvited}
           disabled={!canManage || loading}
           toggle={c => toggle(selectionKey(c))}
-          editContact={setEditing}
+          editContact={openContact}
           clear={() => setSelected(new Set(selectedPending.map(selectionKey)))}
           incomplete={commitmentsUnavailable || unverifiedCommitment}
           firstRound={!reviewers.length && !receivedCandidates.length && !commitmentsUnavailable && !removedCandidates.length
@@ -754,9 +757,9 @@ function ReviewerInvitePanelForRequest({
                       <button
                         type="button"
                         disabled={shortlist && !canManage}
-                        onClick={() => setEditing(c)}
+                        onClick={() => openContact(c)}
                         className="text-sm font-medium text-gray-900 hover:text-blue-700 hover:underline truncate text-left"
-                        title="Edit this candidate’s details (name, email, affiliation…)"
+                        title={needsContact(c) ? "Confirm reviewer and email" : "Edit this candidate’s details (name, email, affiliation…)"}
                       >
                         {c.name || '(unnamed)'}
                       </button>
@@ -869,7 +872,7 @@ function ReviewerInvitePanelForRequest({
                   {!c.email && !c.invited && (
                     <div className="mt-1.5 p-2 rounded border border-amber-300 bg-amber-50 text-xs text-amber-800">
                       <span className="font-medium">Contact withheld / identity review required.</span>{' '}
-                      This legacy selected row has no canonical email. Verify the person and add the exact address before inviting.
+                      {needsContact(c) ? 'Check an independent source and add the reviewer’s email.' : 'This legacy selected row has no canonical email. Verify the person and add the exact address before inviting.'}
                     </div>
                   )}
                   {isRepairTarget && canManage && (
@@ -918,15 +921,15 @@ function ReviewerInvitePanelForRequest({
                     )}
                     {/* Explicit edit affordance, mirroring the Find tab's "✏️ Edit
                         contact" (ReviewerSearchSection) so staff don't have to discover
-                        that the name is clickable. Same PATCH-mode modal as the name. */}
+                        that the name is clickable. The name opens the same action. */}
                     {canManage && (
                       <button
                         type="button"
-                        onClick={() => setEditing(c)}
+                        onClick={() => openContact(c)}
                         className="text-gray-500 hover:text-blue-700 flex items-center gap-1"
-                        title="Edit this candidate’s details (name, email, affiliation…)"
+                        title={needsContact(c) ? "Confirm reviewer and email" : "Edit this candidate’s details (name, email, affiliation…)"}
                       >
-                        ✏️ Edit contact
+                        {needsContact(c) ? 'Verify contact' : '✏️ Edit contact'}
                       </button>
                     )}
                   </div>
@@ -1109,6 +1112,36 @@ function ReviewerInvitePanelForRequest({
         />
       )}
 
+      {verifying && canManage && (
+        <CandidateEditModal
+          candidate={verifying}
+          inviteVerification
+          confirmMode
+          nameEditable={false}
+          onClose={() => setVerifying(null)}
+          onConfirm={async ({ email, affiliation }, evidence) => {
+            const current = candidates.find(c => c.suggestionId === verifying.suggestionId);
+            if (loading || !current || !needsContact(current) || !verifying.personEtag ||
+                !verifying.potentialReviewerId || current.personEtag !== verifying.personEtag ||
+                current.potentialReviewerId !== verifying.potentialReviewerId) return false;
+            const { ok, data } = await requestEnvelope('/api/workbench/reviewer-address-trust', {
+              method: 'POST',
+              body: {
+                requestId, suggestionId: verifying.suggestionId, action: 'verify_person_and_address',
+                email, ...evidence,
+                verifiedContact: {
+                  expectedPersonId: verifying.potentialReviewerId,
+                  expectedEmptyEmailEtag: verifying.personEtag,
+                  ...(affiliation !== (verifying.affiliation || '') ? { affiliation } : {}),
+                },
+              },
+              tolerantBody: true,
+            });
+            if (!ok || data?.success !== true) throw new Error(data?.message || data?.error || 'Could not verify this reviewer.');
+            await onRefresh?.();
+          }}
+        />
+      )}
       {editing && (
         <CandidateEditModal
           candidate={editing}

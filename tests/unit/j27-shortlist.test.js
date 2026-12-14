@@ -1,11 +1,11 @@
 /** @jest-environment jsdom */
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import ReviewerInvitePanel from '../../shared/components/reviewers/ReviewerInvitePanel';
 
 jest.mock('../../shared/components/reviewers/InviteEmailModal', () => function Preview({ candidates, reviewEveryDraft }) {
   return <div role="dialog">{reviewEveryDraft && candidates.map(c => c.email).join(', ')}</div>;
 });
-jest.mock('../../shared/utils/api-request', () => ({ requestJson: jest.fn(async () => ({ flaggedPotentialReviewerIds: [] })) }));
+jest.mock('../../shared/utils/api-request', () => ({ requestEnvelope: jest.fn(), requestJson: jest.fn(async () => ({ flaggedPotentialReviewerIds: [] })) }));
 
 const row = (name, extra) => ({
   suggestionId: name, name, email: name + '@example.org', canRemove: true,
@@ -104,10 +104,6 @@ test('comparison order stays stable and an invalid lifecycle never counts as a c
   expect(screen.queryByText('Review owed')).toBeNull();
 });
 
-jest.mock('../../shared/components/reviewers/CandidateEditModal', () => function Editor({ candidate }) {
-  return <div role="dialog">Editing {candidate.name}</div>;
-});
-
 test('comparison distinguishes the four next steps and routes missing email to contact editing', () => {
   render(panel([row('Ann'), row('Bea'), row('Cal', { email: null }),
     row('Dee', { accepted: true, invited: true, canRemove: false })],
@@ -121,8 +117,8 @@ test('comparison distinguishes the four next steps and routes missing email to c
   expect(cards.getByText('Include in batch')).toBeVisible();
   expect(cards.getByText('Follow up in Track')).toBeVisible();
   expect(cards.getByText('Needs email')).toBeVisible();
-  fireEvent.click(cards.getByRole('button', { name: 'Edit contact for Cal' }));
-  expect(screen.getByRole('dialog')).toHaveTextContent('Editing Cal');
+  fireEvent.click(cards.getByRole('button', { name: 'Verify contact for Cal' }));
+  expect(screen.getByText('Confirm reviewer and email')).toBeVisible();
   expect(preview()).toHaveTextContent('(1)');
 });
 
@@ -153,4 +149,30 @@ test('a manual receipt alone does not fabricate earlier milestones or expose bat
   expect(rail.querySelector('[aria-current="step"]')).toHaveTextContent('Received');
   expect(screen.queryByRole('checkbox')).toBeNull();
   expect(screen.queryByRole('button', { name: /Review drafts/ })).toBeNull();
+});
+
+test('Invite verifies a missing address with evidence and keeps the Chairs hold', async () => {
+  const { requestEnvelope } = require('../../shared/utils/api-request');
+  const refresh = jest.fn();
+  const reviewer = row('Ann', { email: null, personEtag: 'v1', potentialReviewerId: 'p',
+    facultyPageUrl: 'https://example.org/ann' });
+  render(panel([reviewer], { onRefresh: refresh, invitationHold: 'held' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Verify contact' }));
+  const verify = screen.getByRole('button', { name: "I've verified this reviewer" });
+  expect(verify).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ann@example.org' } });
+  requestEnvelope.mockResolvedValueOnce({ ok: false, data: { message: 'Address changed' } });
+  fireEvent.click(verify);
+  expect(await screen.findByText('Address changed')).toBeVisible();
+  expect(refresh).not.toHaveBeenCalled();
+  expect(requestEnvelope).toHaveBeenCalledWith('/api/workbench/reviewer-address-trust', expect.objectContaining({
+    body: expect.objectContaining({ requestId: 'A', suggestionId: 'Ann', action: 'verify_person_and_address',
+      email: 'ann@example.org', evidenceUrl: reviewer.facultyPageUrl, evidenceType: 'institution_page',
+      verifiedContact: { expectedPersonId: 'p', expectedEmptyEmailEtag: 'v1' } }),
+  }));
+  requestEnvelope.mockResolvedValueOnce({ ok: true, data: { success: true } });
+  fireEvent.click(verify);
+  await waitFor(() => expect(verify).not.toBeInTheDocument());
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(preview()).toBeDisabled();
 });

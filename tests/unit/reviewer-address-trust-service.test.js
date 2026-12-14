@@ -1569,3 +1569,38 @@ test('resolved retry projection derives readiness from the actual person provena
     }),
   })], { expectedUpdatedAt: 'row-version-1' });
 });
+
+describe('Invite verification of a blank address', () => {
+  const suggestion = { _wmkf_request_value: REQUEST_ID, _wmkf_potentialreviewer_value: PERSON_ID,
+    wmkf_selected: true, wmkf_invited: false, wmkf_emailsentat: null, wmkf_declined: false,
+    wmkf_endedby: null, wmkf_responsetype: null, wmkf_reviewstatus: null,
+    wmkf_reviewreceivedat: null, wmkf_completedat: null };
+  const verify = () => verifyPersonAndAddress({
+    requestId: REQUEST_ID, suggestionId: SUGGESTION_ID, email: 'ann@example.edu',
+    verifiedContact: { expectedPersonId: PERSON_ID, expectedEmptyEmailEtag: 'v1', affiliation: 'Lab' },
+    evidenceType: 'institution_page', evidenceUrl: 'https://example.edu/ann',
+    actorProfileId: 'profile-1', actorSystemUserId: 'system-1',
+  });
+  beforeEach(() => {
+    findById.mockResolvedValue(suggestion);
+    getById.mockResolvedValue({ _etag: 'v1', wmkf_emailaddress: null });
+  });
+  test('writes address and attestation in one conditional update', async () => {
+    expect(await verify()).toMatchObject({ success: true });
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith(PERSON_ID, expect.objectContaining({
+      email: 'ann@example.edu', emailSource: 'staff_verified', affiliation: 'Lab',
+      addressTrustStateJson: expect.stringContaining('https://example.edu/ann'),
+    }), expect.objectContaining({ ifMatch: 'v1' }));
+  });
+  test.each([
+    [{}, { _etag: 'v2' }], [{}, { wmkf_emailaddress: 'someone@example.edu' }],
+    [{ wmkf_selected: false }, {}], [{ wmkf_invited: true }, {}],
+    [{ _wmkf_potentialreviewer_value: REQUEST_ID }, {}],
+  ])('blocks stale or ineligible changes %j %j', async (row, person) => {
+    findById.mockResolvedValue({ ...suggestion, ...row });
+    getById.mockResolvedValue({ _etag: 'v1', ...person });
+    expect(await verify()).toMatchObject({ success: false });
+    expect(update).not.toHaveBeenCalled();
+  });
+});

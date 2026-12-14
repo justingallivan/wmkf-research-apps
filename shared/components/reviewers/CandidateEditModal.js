@@ -86,7 +86,7 @@ function defaultFieldChoices(plan, conflictValue) {
   return choices;
 }
 
-export default function CandidateEditModal({ candidate, onClose, onSaved, onApply, onConfirm, onVerifyAddress, onResolveAddressConflict, requireAddressVerification = false, confirmMode = false, nameEditable = true }) {
+export default function CandidateEditModal({ candidate, onClose, onSaved, onApply, onConfirm, onVerifyAddress, onResolveAddressConflict, requireAddressVerification = false, inviteVerification = false, confirmMode = false, nameEditable = true }) {
   const evaluation = useContext(CandidateEvaluationContext);
   const [editDetails, setEditDetails] = useState(false);
   const [formData, setFormData] = useState({ name: '', affiliation: '', email: '', website: '', academicRank: '', primaryDepartment: '', mainInstitution: '' });
@@ -129,7 +129,7 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
       });
       setError(null);
       setErrorRemediation([]);
-      setEditDetails(!normalizeAddress(candidate.email));
+      setEditDetails(!inviteVerification && !normalizeAddress(candidate.email));
       setIdentityConfirmed(false);
       setAddressConfirmed(false);
       setAddressChoice(null);
@@ -141,7 +141,7 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
     // On unmount / candidate change, invalidate again so a late response can't
     // write state into a closed or repurposed modal.
     return () => { reqToken.current += 1; };
-  }, [candidate]);
+  }, [candidate, inviteVerification]);
 
   if (!candidate) return null;
 
@@ -156,7 +156,7 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
         }
       : null
   );
-  const simple = evaluation && !!onVerifyAddress && !addressConflict && !nameEditable
+  const simple = (inviteVerification || (evaluation && !!onVerifyAddress)) && !addressConflict && !nameEditable
     && (confirmMode || requireAddressVerification || formData.email.trim().toLowerCase() !== String(candidate.email || '').trim().toLowerCase());
   const page = simple ? suggestedPage(candidate) : '';
   const confirming = simple && isSaving;
@@ -545,7 +545,7 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
                 {!editDetails && (
                   <div className="text-sm text-gray-700">
                     <p>{formData.affiliation}</p>
-                    <p className="break-all">{formData.email}</p>
+                    {!inviteVerification && <p className="break-all">{formData.email}</p>}
                   </div>
                 )}
               </div>
@@ -554,21 +554,27 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
                 {editDetails ? 'Hide details' : 'Edit details'}
               </button>
             </div>
+            {inviteVerification && (
+              <label className="block text-sm">Email
+                <input type="email" disabled={confirming} className="mt-1 w-full rounded border p-2" value={formData.email}
+                  onChange={e => setFormData({ ...formData, email: e.target.value })} />
+              </label>
+            )}
             {editDetails && (
               <fieldset disabled={confirming} className="space-y-2 text-sm">
                 <label className="block">Affiliation
                   <input className="mt-1 w-full rounded border p-2" value={formData.affiliation}
                     onChange={e => setFormData({ ...formData, affiliation: e.target.value })} />
                 </label>
-                <label className="block">Email
+                {!inviteVerification && <label className="block">Email
                   <input type="email" className="mt-1 w-full rounded border p-2" value={formData.email}
                     onChange={e => setFormData({ ...formData, email: e.target.value })} />
-                </label>
-                <label className="block">Profile website (optional)
+                </label>}
+                {!inviteVerification && <label className="block">Profile website (optional)
                   <input type="url" className="mt-1 w-full rounded border p-2" value={formData.website}
                     onChange={e => setFormData({ ...formData, website: e.target.value })} />
-                </label>
-                <p>Changing the profile does not change the evidence link.</p>
+                </label>}
+                {!inviteVerification && <p>Changing the profile does not change the evidence link.</p>}
                 <a className="text-blue-800 underline" target="_blank" rel="noopener noreferrer"
                   href={buildGoogleSearchUrl(candidate.name, formData.affiliation)}>Search Google ↗</a>
               </fieldset>

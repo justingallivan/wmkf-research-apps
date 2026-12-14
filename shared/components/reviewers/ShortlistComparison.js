@@ -134,9 +134,9 @@ export default function ShortlistComparison({ coverage, groups, receivedCandidat
                       <p className="py-1.5 text-sm text-gray-600">Follow up in Track</p>
                     ) : state === 'contact' ? (
                       <button type="button" disabled={disabled} onClick={() => editContact(c)}
-                        aria-label={`Edit contact for ${c.name}`}
+                        aria-label={`Verify contact for ${c.name}`}
                         className="rounded-md border border-amber-600 bg-white px-3 py-1.5 font-medium text-amber-900 disabled:opacity-50">
-                        Edit contact
+                        Verify contact
                       </button>
                     ) : (
                       <button type="button" aria-label={`Include ${c.name} in batch`} aria-pressed={selected}
