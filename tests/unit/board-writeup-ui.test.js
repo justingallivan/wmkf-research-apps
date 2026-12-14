@@ -271,3 +271,17 @@ test('setup shows the Board dates read-only from the cycle calendar', async () =
   render(<BoardWriteups initialCycle="D26" mode="setup" />);
   expect((await screen.findByRole('region', { name: 'Cycle dates' })).textContent).toContain('Calendar unavailable');
 });
+
+test('post-Board email anchor opens the After the Board meeting section', async () => {
+  window.history.replaceState(null, '', '/board-cycle-setup?cycle=D26#after-board');
+  global.fetch = jest.fn(async url => response(url.startsWith('/api/admin/')
+    ? { cycle: { value: null }, roles: { president: {}, cso: {}, grantsManager: {} }, staff: [], candidates: [] }
+    : url.includes('?') ? { ...data, isSuperuser: true, canArchive: true } : { isSuperuser: true, canManageSetup: true, canArchive: true }));
+  try {
+    render(<BoardWriteups initialCycle="D26" mode="setup" />);
+    await screen.findByText('After the Board meeting');
+    await waitFor(() => expect(document.getElementById('after-board').open).toBe(true));
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
+});

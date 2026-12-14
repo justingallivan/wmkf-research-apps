@@ -260,6 +260,7 @@ test('completion notice sends with unavailable removed-roster details redacted',
       getRole: async () => ({ value: { systemUserId: ID } }), eligibleStaff: async () => ({ email: 'test@wmkeck.org' }), create, send,
       get: async () => ({ activityid: 'email-id', statuscode: 1 }), alert: jest.fn() });
     expect(send).toHaveBeenCalledTimes(1); expect(create.mock.calls[0][0].body).toContain('Proposal details unavailable');
+    expect(create.mock.calls[0][0].body).toContain('href="https://tools.wmkeck.org/board-writeups?cycle=D26">Open Board writeups');
     expect(state.emails[`complete:${d.now()}`].acceptedAt).toBe(d.now());
   } finally {
     if (previousOrigin === undefined) delete process.env.NEXTAUTH_URL; else process.env.NEXTAUTH_URL = previousOrigin;
@@ -323,4 +324,22 @@ test('an already-sent notice returns before the calendar read, so a calendar fai
   const cycleDates = jest.fn(async () => { throw Object.assign(new Error('calendar down'), { code: 'board_calendar_unavailable' }); });
   await expect(deliverNotice('D26', { key: 'president:batch', kind: 'president' }, { ...d, cycleDates })).resolves.toBeUndefined();
   expect(cycleDates).not.toHaveBeenCalled();
+});
+
+test('post-Board admin notices link to the setup page archive controls', async () => {
+  const { state, d } = fixture();
+  state.discrepancy = { signature: 'sig-1', missing: [{ requestId: ID, number: '123', institution: 'Institute', filename: 'writeup.docx' }] };
+  const previousOrigin = process.env.NEXTAUTH_URL, previousFrom = process.env.NOTIFICATION_EMAIL_FROM;
+  process.env.NEXTAUTH_URL = 'https://tools.wmkeck.org'; process.env.NOTIFICATION_EMAIL_FROM = 'test@wmkeck.org';
+  const create = jest.fn(async () => 'email-id');
+  try {
+    await deliverNotice('D26', { key: 'missing:sig-1', kind: 'missing' }, { ...d,
+      getRequest: async () => ({ _wmkf_grantprogram_value: PROGRAM_ID, wmkf_meetingdate: '2026-12-01', wmkf_GrantCycle: { wmkf_cyclecode: 'D26' }, wmkf_istestrequest: false, wmkf_testcreationrunid: null }),
+      getRole: async () => ({ value: { systemUserId: ID } }), eligibleStaff: async () => ({ email: 'test@wmkeck.org' }), create, send: jest.fn(),
+      get: async () => ({ activityid: 'email-id', statuscode: 1 }), alert: jest.fn() });
+    expect(create.mock.calls[0][0].body).toContain('href="https://tools.wmkeck.org/board-cycle-setup?cycle=D26#after-board">Open Board cycle setup');
+  } finally {
+    if (previousOrigin === undefined) delete process.env.NEXTAUTH_URL; else process.env.NEXTAUTH_URL = previousOrigin;
+    if (previousFrom === undefined) delete process.env.NOTIFICATION_EMAIL_FROM; else process.env.NOTIFICATION_EMAIL_FROM = previousFrom;
+  }
 });
