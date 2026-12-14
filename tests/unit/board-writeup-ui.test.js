@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import BoardWriteups from '../../shared/components/board-writeups/BoardWriteups';
+import BoardWriteups, { archiveStatus } from '../../shared/components/board-writeups/BoardWriteups';
 const ID = '11111111-1111-4111-8111-111111111111';
 const row = { requestId: ID, source: { number: '1002988', institution: 'Institute', documentId: ID, eTag: 'one', versionId: '1', earlyDraft: true, stage: 'Drafting' } };
 const data = { config: { active: true, rosterConfirmed: true }, dates: { materialsDue: '2026-11-01', boardEnds: '2026-12-10', unavailable: false }, progress: { released: 0, expected: 23 }, rows: [row], events: [], canRelease: true, canArchive: false };
@@ -286,4 +286,41 @@ test('post-Board email anchor opens the After the Board meeting section', async 
   } finally {
     window.history.replaceState(null, '', '/');
   }
+});
+
+describe('archive status', () => {
+  const archiveData = rows => ({ ...data, archiveStartedAt: '2026-12-14T18:15:42Z', archiveCompletedAt: null, rows });
+  const r = (n, archive) => ({ ...row, requestId: `${ID.slice(0, -2)}${String(n).padStart(2, '0')}`, archive });
+
+  test('counts waiting, archived and attention rows with the next hourly run in Pacific time', () => {
+    const status = archiveStatus(archiveData([r(1, { state: 'queued' }), r(2, { state: 'archived', archivedAt: '2026-12-14T19:01:00Z' }), r(3, { state: 'held', error: 'x' }), r(4, null)]), new Date('2026-12-14T18:34:00Z'));
+    expect(status.text).toBe('Archival started Dec 14 at 10:15 AM — 1 of 3 archived · 1 waiting for the next hourly run (about 11:00 AM Pacific) · 1 needs attention.');
+  });
+
+  test('reports completion with archived and excluded totals', () => {
+    const status = archiveStatus({ ...archiveData([r(1, { state: 'archived', archivedAt: 'x' }), r(2, { excluded: { reason: 'withdrawn' } })]), archiveCompletedAt: '2026-12-14T19:03:00Z' });
+    expect(status.text).toBe('Archival complete Dec 14 at 11:03 AM — 1 archived, 1 excluded.');
+  });
+
+  test('returns null before archival starts', () => {
+    expect(archiveStatus({ ...data, archiveStartedAt: null })).toBeNull();
+  });
+
+  test('setup page shows archive status and no confirm button once archival has started', async () => {
+    global.fetch = jest.fn(async url => response(url.startsWith('/api/admin/')
+      ? { cycle: { value: null }, roles: { president: {}, cso: {}, grantsManager: {} }, staff: [], candidates: [] }
+      : url.includes('?') ? { ...archiveData([r(1, { state: 'queued' })]), isSuperuser: true, canArchive: true } : { isSuperuser: true, canManageSetup: true, canArchive: true }));
+    render(<BoardWriteups initialCycle="D26" mode="setup" />);
+    const region = await screen.findByRole('region', { name: 'Archive status' });
+    expect(region.textContent).toContain('0 of 1 archived · 1 waiting for the next hourly run');
+    expect(region.textContent).toContain('Use Refresh status at the top of the page');
+    expect(screen.queryByText('Confirm and start archival')).toBeNull();
+  });
+
+  test('dashboard shows per-writeup archive state and the summary line', async () => {
+    global.fetch = jest.fn(async url => response(url.includes('?') ? { ...archiveData([r(1, { state: 'queued' })]), canRelease: false, canArchive: true } : { canRelease: false, canArchive: true }));
+    render(<BoardWriteups initialCycle="D26" />);
+    expect(await screen.findByText('Waiting for the hourly archive run')).toBeTruthy();
+    expect(screen.getByText(/Archival started Dec 14 at 10:15 AM — 0 of 1 archived.*Releases are closed\./)).toBeTruthy();
+  });
 });
