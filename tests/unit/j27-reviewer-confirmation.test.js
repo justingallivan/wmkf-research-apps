@@ -6,8 +6,7 @@ import InviteEmailModal from '../../shared/components/reviewers/InviteEmailModal
 
 const person = { name: 'Mira Chen', suggestionId: 'id1', affiliation: 'Example Lab',
   email: 'mira@example.org', website: 'https://lab.example/chen' };
-const submit = () => screen.getByRole('button', { name: 'Confirm reviewer and email' });
-const check = () => screen.getByRole('checkbox', { name: /I checked this source/ });
+const submit = () => screen.getByRole('button', { name: "I've verified this reviewer" });
 const find = (confirm, candidate = person, close = jest.fn()) => (
   <CandidateEvaluationContext.Provider value>
     <SearchContactModals confirmingContact={candidate} setConfirmingContact={close} confirmIdentityContact={confirm} />
@@ -17,20 +16,30 @@ const find = (confirm, candidate = person, close = jest.fn()) => (
 test('one explicit attestation records exact contact and source only after review', async () => {
   const confirm = jest.fn().mockResolvedValue(true);
   render(find(confirm));
-  expect(screen.getAllByRole('checkbox')).toHaveLength(1);
-  expect(screen.getByRole('link', { name: /Open lab.example/ })).toHaveAttribute('href', person.website);
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByRole('combobox')).toBeNull();
+  expect(screen.getByText(person.email)).toBeVisible();
+  expect(screen.getByRole('link', { name: /lab.example/ })).toHaveAttribute('href', person.website);
+  expect(confirm).not.toHaveBeenCalled();
+  fireEvent.click(submit());
+  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+  expect(confirm).toHaveBeenCalledWith(person,
+    { email: person.email, affiliation: person.affiliation, website: person.website },
+    { evidenceType: 'institution_page', evidenceUrl: person.website, note: null });
+});
+
+test('explicit confirmation uses the edited details and evidence', async () => {
+  const confirm = jest.fn().mockResolvedValue(true);
+  render(find(confirm));
+  fireEvent.click(screen.getByText('Edit details'));
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'new@example.org' } });
+  fireEvent.change(screen.getByLabelText('Affiliation'), { target: { value: 'New lab' } });
+  fireEvent.click(screen.getByText('Use a different source'));
+  fireEvent.change(screen.getByLabelText('Evidence link'), { target: { value: 'javascript:bad()' } });
   expect(submit()).toBeDisabled();
-  fireEvent.click(check());
-  fireEvent.change(screen.getByDisplayValue(person.email), { target: { value: 'new@example.org' } });
-  expect(check()).not.toBeChecked();
-  expect(submit()).toBeDisabled();
-  fireEvent.click(check());
-  fireEvent.change(screen.getByDisplayValue(person.affiliation), { target: { value: 'New lab' } });
-  expect(check()).not.toBeChecked();
-  fireEvent.click(check());
   fireEvent.change(screen.getByLabelText('Evidence link'), { target: { value: 'https://lab.example/team' } });
-  expect(submit()).toBeDisabled();
-  fireEvent.click(check());
+  expect(confirm).not.toHaveBeenCalled();
   fireEvent.click(submit());
   await waitFor(() => expect(confirm).toHaveBeenCalledWith(person,
     { email: 'new@example.org', affiliation: 'New lab', website: person.website },
@@ -41,18 +50,15 @@ test('reviewer switch, invalid evidence and cancellation cannot carry verificati
   const confirm = jest.fn();
   const close = jest.fn();
   const { rerender } = render(find(confirm));
-  fireEvent.click(check());
   rerender(find(confirm, { ...person, name: 'Another reviewer', website: 'javascript:bad()' }, close));
+  expect(screen.queryByRole('link', { name: /lab.example/ })).toBeNull();
   expect(submit()).toBeDisabled();
-  expect(screen.queryByRole('link', { name: /Open lab.example/ })).toBeNull();
-  expect(check()).toBeDisabled();
   fireEvent.change(screen.getByRole('combobox'), { target: { value: 'other' } });
-  expect(check()).toBeDisabled();
+  expect(submit()).toBeDisabled();
   fireEvent.change(screen.getByLabelText('What did you check?'), { target: { value: 'Directory' } });
-  fireEvent.click(check());
   fireEvent.change(screen.getByRole('combobox'), { target: { value: 'institution_page' } });
-  expect(check()).not.toBeChecked();
-  fireEvent.click(screen.getByText('Leave unverified'));
+  expect(submit()).toBeDisabled();
+  fireEvent.click(screen.getByText('Cancel'));
   expect(close).toHaveBeenCalledWith(null);
   expect(confirm).not.toHaveBeenCalled();
 });
@@ -60,7 +66,7 @@ test('reviewer switch, invalid evidence and cancellation cannot carry verificati
 test('conflicting addresses retain the explicit choice', () => {
   render(find(jest.fn(), { ...person, addressConflict: { storedEmail: person.email, foundEmail: 'b@example.org' } }));
   expect(screen.getByText('Confirm reviewer & choose email')).toBeVisible();
-  expect(screen.queryByText('Independent confirmation')).toBeNull();
+  expect(screen.queryByText("I've verified this reviewer")).toBeNull();
 });
 
 test('draft records exact evidence, respects stale previews and never sends an invitation', async () => {
@@ -76,9 +82,10 @@ test('draft records exact evidence, respects stale previews and never sends an i
   const modal = stale => <InviteEmailModal requestId="req" candidates={[person]} reviewEveryDraft previewStale={stale} onClose={jest.fn()} />;
   try {
     const { rerender } = render(modal(false));
-    await screen.findByText('Independent confirmation');
-    expect(submit()).toBeDisabled();
-    fireEvent.click(check());
+    await screen.findByText("I've verified this reviewer");
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByLabelText('Evidence link')).toBeNull();
+    expect(calls).toHaveLength(0);
     fireEvent.click(submit());
     await waitFor(() => expect(calls).toEqual([{ requestId: 'req', suggestionId: 'id1', action: 'verify_person_and_address',
       email: person.email, evidenceType: 'institution_page', evidenceUrl: person.website }]));
@@ -98,9 +105,9 @@ test('address-only review reuses a publication without assigning it as the profi
   render(<CandidateEvaluationContext.Provider value>
     <SearchContactModals editingContact={candidate} setEditingContact={jest.fn()} verifyAddressContact={verify} />
   </CandidateEvaluationContext.Provider>);
+  fireEvent.click(screen.getByText('Edit details'));
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'corrected@example.org' } });
-  expect(screen.getByLabelText('Evidence link')).toHaveValue(paper);
-  fireEvent.click(check());
+  expect(screen.getByRole('link', { name: /journal.example/ })).toHaveAttribute('href', paper);
   fireEvent.click(submit());
   await waitFor(() => expect(verify).toHaveBeenCalledWith(candidate, { email: 'corrected@example.org' },
     { evidenceType: 'publication_corresponding_author', evidenceUrl: paper, note: null }));

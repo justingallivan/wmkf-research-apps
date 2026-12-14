@@ -212,21 +212,15 @@ export const PREVIEW_RENDER_TIMEOUT_MS = 45000;
 export const LEGACY_RELEASE_BLOCK_MESSAGE = 'Your saved wording mentions the proposal release date in a way that can’t be removed automatically. Edit your default wording, or this email’s subject or message, to take out {{proposalDelivery}} before sending.';
 
 function DraftEvidence({ draft, candidate, disabled, state, onVerify }) {
-  const [checked, setChecked] = useState(null);
   const exact = candidate && draft.candidateEmail && candidate.email?.trim().toLowerCase() === draft.candidateEmail.trim().toLowerCase()
     && candidate.name === draft.candidateName;
   if (!exact) return <p role="alert">The contact changed. Close the preview and review the current shortlist.</p>;
   return (
     <div className="space-y-3">
-      <p>{draft.emailConfidence?.reason || 'This address was found through web search.'} Check an independent source before using it.</p>
+      {draft.emailConfidence?.reason && <p>{draft.emailConfidence.reason}</p>}
       <ReviewerEvidence linksOnly name={draft.candidateName} email={draft.candidateEmail}
-        page={suggestedPage(candidate)} checked={!!checked} onChange={setChecked} disabled={disabled} />
-      <button type="button" disabled={!checked || disabled}
-        className="rounded-md bg-blue-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
-        onClick={() => onVerify(draft, checked)}>
-        {state?.verifying ? 'Recording…' : 'Confirm reviewer and email'}
-      </button>
-      <p>This records your verification for this request. No invitation is sent.</p>
+        page={suggestedPage(candidate)} disabled={disabled} busy={state?.verifying}
+        onVerify={(_, evidence) => onVerify(draft, evidence)} />
       {state?.error && <p role="alert" className="text-red-700">{state.error}</p>}
     </div>
   );
@@ -1163,10 +1157,12 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                                   </div>
                                 </>
                               )}
-                              <p className="mt-1 text-xs text-amber-700">
-                                Copying sends nothing. After you send the message yourself, record it below so the
-                                app does not invite the reviewer again and can follow the normal reminder timeline.
-                              </p>
+                              {(!reviewEveryDraft || d.manualLink) && (
+                                <p className="mt-1 text-xs text-amber-700">
+                                  Copying sends nothing. After you send the message yourself, record it below so the
+                                  app does not invite the reviewer again and can follow the normal reminder timeline.
+                                </p>
+                              )}
                               {d.manualLink ? (
                                 <div className="mt-2">
                                   <label className="block font-medium text-amber-900">
@@ -1211,6 +1207,11 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                                     </p>
                                   )}
                                 </div>
+                              ) : reviewEveryDraft ? (
+                                <details className="mt-2 text-gray-700">
+                                  <summary className="cursor-pointer">Manual delivery</summary>
+                                  Secure links are created at send time. For manual delivery, use reviewer token regeneration.
+                                </details>
                               ) : (
                                 <p className="mt-2 text-red-700">
                                   Secure links are now minted only at send time, so a live manual link is not available in this preview.
