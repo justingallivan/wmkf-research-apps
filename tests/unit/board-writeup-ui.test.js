@@ -60,6 +60,7 @@ test('admin can mark cleanup complete and sees the saved completion state', asyn
   });
   jest.spyOn(window, 'confirm').mockReturnValue(true);
   render(<BoardWriteups initialCycle="D26" mode="setup" />);
+  expect(await screen.findByText(/Daily cleanup reminders .* separate from the archive confirmation emails\./)).toBeTruthy();
   fireEvent.click(await screen.findByText('Mark cleanup complete'));
   await waitFor(() => expect(posts).toEqual([{ action: 'completeCleanup', cycle: 'D26' }]));
   expect(await screen.findByText(/Cleanup marked complete by Admin/)).toBeTruthy();
@@ -281,6 +282,7 @@ test('post-Board email anchor opens the After the Board meeting section', async 
     render(<BoardWriteups initialCycle="D26" mode="setup" />);
     await screen.findByText('After the Board meeting');
     await waitFor(() => expect(document.getElementById('after-board').open).toBe(true));
+    expect(screen.getByText(/Daily confirmation emails to the cycle's admin recipient .* stop once archival starts\./)).toBeTruthy();
   } finally {
     window.history.replaceState(null, '', '/');
   }
