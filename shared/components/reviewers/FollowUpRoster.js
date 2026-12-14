@@ -1,3 +1,8 @@
+import { useState } from 'react';
+import Link from 'next/link';
+import ReleaseEmailModal from './ReleaseEmailModal';
+import { deliveryState } from './invitation-delivery';
+import { isShortlisted } from './ShortlistComparison';
 import { MODE_WORK_REMAINING } from './reviewer-modes';
 import { isYmd } from '../../../lib/utils/date-ymd';
 
@@ -51,5 +56,54 @@ export function PendingReplyRow({ reviewer, history, remind, manage, selection, 
         {manage && <button type="button" onClick={manage} className="text-left text-blue-800 underline">Manage in Invite</button>}
       </td>}
     </tr>
+  );
+}
+
+// Keep report access independent of automatic synthesis eligibility.
+export function TrackDecisions({ requestId, proposal, pending, candidates, removed, unavailable, candidatesUnavailable,
+  reportsHref, canEdit, onRefresh, onInvite }) {
+  const [releaseIds, setReleaseIds] = useState(null);
+  const current = !unavailable && (!proposal || proposal.proposalId === requestId);
+  const reviewers = proposal?.reviewers || [];
+  const rows = followUpRoster(reviewers, pending);
+  const received = reviewers.filter(r => Number.isFinite(Date.parse(r.reviewReceivedAt))).length;
+  const outstanding = rows.filter(row => !row.pending && row.rank < 4).length;
+  const state = proposal?.reviewSynthesisState;
+  const blockers = current && state?.ready === false && received > 0 && !state.current && !['queued', 'running'].includes(state.status)
+    ? (state.blockers || []).filter(b => b.reason === 'active_invitation') : [];
+  const short = current && !candidatesUnavailable && received + outstanding < 3 && [...candidates, ...removed].some(c => c.declined || c.responseType === 'declined')
+    && candidates.some(c => isShortlisted(c) && c.email?.trim() && !deliveryState(requestId, c.suggestionId));
+  return (
+    <>
+      {current && (received > 0 || (short && canEdit)) && (
+        <section aria-label="Review next steps" className="space-y-2 text-sm text-gray-800">
+          {received > 0 && (
+            <Link className="inline-flex min-h-10 items-center rounded-lg bg-blue-700 px-4 font-semibold text-white hover:bg-blue-800"
+              href={reportsHref}>Read reviews</Link>
+          )}
+          {blockers.map(b => {
+            const open = !candidatesUnavailable && !b.accepted && rows.find(row => row.pending && row.reviewer.suggestionId === b.suggestionId);
+            return (
+              <div key={b.suggestionId} className="flex flex-wrap items-center gap-2 border-l-2 border-amber-500 pl-3">
+                <span>Automatic synthesis is waiting on {b.name || 'a reviewer'}{open ? ' to reply' : ''}.</span>
+                {canEdit && open && (
+                  <button type="button" className="min-h-9 font-medium text-blue-800 underline"
+                    onClick={() => setReleaseIds([b.suggestionId])}>Review release options</button>
+                )}
+              </div>
+            );
+          })}
+          {short && canEdit && (
+            <button type="button" className="block min-h-9 font-medium text-blue-800 underline" onClick={onInvite}>
+              Choose from reserves
+            </button>
+          )}
+        </section>
+      )}
+      {releaseIds && canEdit && (
+        <ReleaseEmailModal requestId={requestId} suggestionIds={releaseIds}
+          onClose={() => setReleaseIds(null)} onReleased={() => onRefresh()} />
+      )}
+    </>
   );
 }

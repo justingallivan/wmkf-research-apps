@@ -49,6 +49,7 @@ test('comparison includes open commitments and reserves, excluding ended and alr
   ];
   render(panel(rows, { reviewers: [{ suggestionId: 'Cal', lifecycleValid: true, reviewStatus: 'under_review' },
     { suggestionId: 'Dee', lifecycleValid: true, reviewStatus: 'released' }] }));
+  expect(screen.getByText('0 received · 1 outstanding · 0 awaiting reply')).toBeVisible();
   expect(check('Bea')).toBeDisabled();
   expect(check('Eli')).toBeDisabled();
   expect(screen.queryByText(/typical first round/)).toBeNull();

@@ -36,6 +36,7 @@ import { createPortal } from 'react-dom';
 import { Bell, Star } from 'lucide-react';
 import { Card } from '../Layout';
 import { deliveryState, listenForDelivery } from './invitation-delivery';
+import { followUpRoster, FollowUpSummary } from './FollowUpRoster';
 import ShortlistComparison, { isShortlisted, shortlistGroups } from './ShortlistComparison';
 import InviteEmailModal from './InviteEmailModal';
 import CandidateEditModal from './CandidateEditModal';
@@ -683,6 +684,7 @@ function ReviewerInvitePanelForRequest({
       {shortlist && (candidates.length > 0 || receivedCandidates.length > 0) && (
         <ShortlistComparison
           groups={groups}
+          coverage={<FollowUpSummary rows={followUpRoster(reviewers, groups.pending)} />}
           receivedCandidates={receivedCandidates}
           batch={selectedNotInvited}
           disabled={!canManage || loading}
@@ -690,7 +692,7 @@ function ReviewerInvitePanelForRequest({
           editContact={setEditing}
           clear={() => setSelected(new Set(selectedPending.map(selectionKey)))}
           incomplete={commitmentsUnavailable || unverifiedCommitment}
-          firstRound={!receivedCandidates.length && !commitmentsUnavailable && !removedCandidates.length
+          firstRound={!reviewers.length && !receivedCandidates.length && !commitmentsUnavailable && !removedCandidates.length
             && groups.saved.length + groups.contact.length === candidates.length}
         />
       )}

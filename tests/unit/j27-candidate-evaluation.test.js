@@ -2,7 +2,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CandidateEvaluationContext, evaluationLayoutForRequest } from '../../shared/components/reviewers/CandidateEvaluationContext';
-import { CandidateCard } from '../../shared/components/reviewers/ReviewerSearchSection';
+import ReviewerSearchSection, { CandidateCard } from '../../shared/components/reviewers/ReviewerSearchSection';
 import SearchControls from '../../shared/components/reviewers/search/SearchControls';
 
 const request = { requestId: 'a', isTestRequest: true, cycleCode: 'J27', phaseLayout: true };
@@ -85,4 +85,14 @@ test('search stays explicit with exclusions and settings reachable before starti
   expect(runSearch).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Run search' }));
   expect(runSearch).toHaveBeenCalledWith('standard');
+});
+
+test('the applicant shortcut moves keyboard focus without starting a search', async () => {
+  const user = userEvent.setup();
+  render(<CandidateEvaluationContext.Provider value>
+    <ReviewerSearchSection requestId="a" slotsPopulated={0} />
+  </CandidateEvaluationContext.Provider>);
+  await user.click(screen.getByRole('button', { name: 'Applicant suggestions' }));
+  expect(document.activeElement).toHaveTextContent('Applicant suggestions');
+  expect(document.activeElement.tagName).toBe('P');
 });

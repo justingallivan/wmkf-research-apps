@@ -232,7 +232,12 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
 
   const ACTIONS = {
     add_to_invite: onAddToInvite
-      ? { label: addingToInvite ? 'Adding to Invite…' : 'Add to Invite', aria: `Add ${c.name} to Invite`, run: () => onAddToInvite(c), disabled: addingToInvite }
+      ? {
+        label: evaluation ? (addingToInvite ? 'Saving…' : 'Save to shortlist') : (addingToInvite ? 'Adding to Invite…' : 'Add to Invite'),
+        aria: evaluation ? `Save ${c.name} to shortlist` : `Add ${c.name} to Invite`,
+        run: () => onAddToInvite(c),
+        disabled: addingToInvite,
+      }
       : null,
     confirm_identity: openIdentityRemedy
       ? { label: 'Confirm identity', aria: `Confirm identity for ${c.name}`, run: openIdentityRemedy, title: 'Confirm the exact person and contact details before adding this reviewer to Invite' }

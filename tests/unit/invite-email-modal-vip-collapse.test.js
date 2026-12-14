@@ -19,6 +19,7 @@ jest.mock('../../shared/components/reviewers/sse', () => ({
 function draft(id, name, extra = {}) {
   return {
     suggestionId: id,
+    from: 'director@example.org',
     candidateName: name,
     candidateEmail: `${id.toLowerCase()}@example.org`,
     subject: `Invitation for ${name}`,
@@ -264,4 +265,19 @@ test('J27 sends one edited batch, preserves a confirmed recipient on stream loss
     delete navigator.locks;
     localStorage.clear();
   }
+});
+
+test('missing sender blocks the batch and recheck preserves a subject edit', async () => {
+  const rows = CANDIDATES.map(c => draft(c.suggestionId, c.name));
+  rows[0].from = null;
+  mockRender(rows);
+  render(<InviteEmailModal requestId="req-1" reviewEveryDraft candidates={CANDIDATES} onClose={jest.fn()} onSent={jest.fn()} />);
+  fireEvent.change(await screen.findByDisplayValue('Invitation for Standard One'), { target: { value: 'Keep this subject' } });
+  const send = screen.getByRole('button', { name: /Send 3 invitations/i });
+  expect(send).toBeDisabled();
+  rows[0] = { ...rows[0], from: 'sender@example.org' };
+  fireEvent.click(screen.getByText('Recheck sender'));
+  await waitFor(() => expect(send).toBeEnabled());
+  expect(screen.getByDisplayValue('Keep this subject')).toBeVisible();
+  expect(global.fetch.mock.calls.some(([url]) => url === '/api/review-manager/send-emails')).toBe(false);
 });

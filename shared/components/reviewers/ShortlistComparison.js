@@ -77,7 +77,7 @@ const appearance = {
   contact: { label: 'Needs email', Icon: MailWarning, card: 'border-amber-400 bg-amber-50 text-amber-950 [&_.text-gray-600]:text-amber-900', ink: 'text-amber-900' },
 };
 
-export default function ShortlistComparison({ groups, receivedCandidates, batch, clear, toggle, editContact, disabled, firstRound, incomplete }) {
+export default function ShortlistComparison({ coverage, groups, receivedCandidates, batch, clear, toggle, editContact, disabled, firstRound, incomplete }) {
   const picked = new Set(batch.map(c => c.suggestionId));
   const reserves = groups.saved.filter(c => !picked.has(c.suggestionId));
   // Keep keyboard focus and visual order stable when someone joins or leaves the batch.
@@ -87,7 +87,9 @@ export default function ShortlistComparison({ groups, receivedCandidates, batch,
     <div className="mb-4 space-y-3 text-sm text-gray-700">
       <p>{firstRound
         ? 'A typical first round invites five people for three reviews. Choose who to include.'
-        : 'Check current commitments before choosing additional reviewers.'}
+        : !incomplete
+          ? coverage
+          : 'Check current commitments before choosing additional reviewers.'}
         {' '}Unchecked candidates stay saved. Leaving Invite clears the batch.
       </p>
       {incomplete && <p className="text-amber-800">Commitments may be incomplete. Check Track before preparing replacements.</p>}

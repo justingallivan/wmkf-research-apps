@@ -31,6 +31,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
+import { TrackDecisions } from './FollowUpRoster';
 import ReviewerRosterOverview from './ReviewerRosterOverview';
 import ReviewerManagePanel from './ReviewerManagePanel';
 import { reviewerDocumentIsPending } from './reviewer-document-state';
@@ -652,6 +653,13 @@ export default function ReviewersTab({
         </div>
       )}
 
+      {rehearsal && current === 'track' && (
+        <TrackDecisions key={requestId} requestId={requestId} proposal={proposal}
+          pending={pendingInvites} candidates={candidates} removed={removedCandidates}
+          unavailable={Boolean(error || loading)} candidatesUnavailable={Boolean(candidateLoadError || candidatesLoading)}
+          reportsHref={{ pathname: router.pathname, query: { ...router.query, tab: 'reviews' } }}
+          canEdit={canEdit} onRefresh={refreshAll} onInvite={() => selectSub('candidates')} />
+      )}
       {current === 'roster' ? (
         <ReviewerRosterOverview
           candidates={candidates}

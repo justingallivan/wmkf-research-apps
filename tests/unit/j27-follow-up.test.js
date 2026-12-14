@@ -11,7 +11,7 @@ jest.mock('../../shared/components/reviewers/email-template-store', () => ({
 }));
 jest.mock('../../shared/components/reviewers/ReviewerCloseoutModal', () => function CloseoutStub() { return null; });
 
-import { followUpRoster } from '../../shared/components/reviewers/FollowUpRoster';
+import { TrackDecisions, followUpRoster } from '../../shared/components/reviewers/FollowUpRoster';
 
 const due = (name, date, extra) => ({ name, suggestionId: name, lifecycleValid: true, reviewStatus: 'under_review',
   effectiveReviewDeadline: date, ...extra });
@@ -42,4 +42,41 @@ test('one roster, activity from the name, no reply action after a response or in
   rerender(panel([due('Accepted', null, { suggestionId: 'pending' })]));
   expect(screen.queryByText('Request reply')).toBeNull();
   expect(screen.getByText('Deadline unavailable')).toBeVisible();
+});
+
+jest.mock('../../shared/components/reviewers/ReleaseEmailModal', () => function Release({ suggestionIds }) {
+  return <div role="dialog">{suggestionIds.join(',')}</div>;
+});
+const props = {
+  requestId: 'req', pending: [pending], canEdit: true, reportsHref: '/reports',
+  proposal: { proposalId: 'req', reviewers: [1, 2, 3].map(i => ({ suggestionId: String(i), reviewReceivedAt: '2027-02-01' })),
+    reviewSynthesisState: { ready: false, blockers: [{ ...pending, reason: 'active_invitation' }] } },
+  candidates: [{ suggestionId: 'reserve', canRemove: true, email: 'r@example.org' }], removed: [{ declined: true }],
+};
+test('three received and a verified pending blocker allow reading first and explicit individual resolution', () => {
+  const { rerender } = render(<TrackDecisions {...props} />);
+  expect(screen.getByText('Read reviews')).toHaveAttribute('href', '/reports');
+  expect(screen.queryByText('Choose from reserves')).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(screen.getByText('Review release options'));
+  expect(screen.getByRole('dialog')).toHaveTextContent(/^pending$/);
+  rerender(<TrackDecisions {...props} canEdit={false} />);
+  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+test('an extra invitation alone does not imply blocking and a shortfall links to reserves', () => {
+  const onInvite = jest.fn();
+  const view = <TrackDecisions {...props} proposal={{ ...props.proposal, reviewers: props.proposal.reviewers.slice(1), reviewSynthesisState: null }} onInvite={onInvite} />;
+  const { rerender } = render(view);
+  expect(screen.queryByText(/Automatic synthesis/)).toBeNull();
+  fireEvent.click(screen.getByText('Choose from reserves'));
+  expect(onInvite).toHaveBeenCalledTimes(1);
+  rerender(<TrackDecisions {...props} unavailable />);
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
+test('a failed candidate read leaves reports available without offering a stale release', () => {
+  render(<TrackDecisions {...props} candidatesUnavailable />);
+  expect(screen.getByText('Read reviews')).toBeVisible();
+  expect(screen.queryByRole('button')).toBeNull();
 });

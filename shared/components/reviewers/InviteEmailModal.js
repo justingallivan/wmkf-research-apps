@@ -721,7 +721,8 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
     } catch { /* sticky save is best-effort */ }
   }, [timing]);
 
-  const invalidPreview = reviewEveryDraft && (invalidated || previewStale || rendering || previewFailed
+  const missingSender = reviewEveryDraft && sendable.some(d => typeof d.from !== 'string' || !d.from.trim());
+  const invalidPreview = reviewEveryDraft && (missingSender || invalidated || previewStale || rendering || previewFailed
     || allowResend || drafts.length !== candidates.length
     || new Set(drafts.map(d => d.suggestionId)).size !== drafts.length
     || drafts.some(d => !candidates.some(c => c.suggestionId === d.suggestionId
@@ -880,7 +881,13 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
-          {step === 'preview' && invalidPreview && !rendering && !previewFailed && templateLoaded && (
+          {step === 'preview' && missingSender && !rendering && !previewFailed && templateLoaded && (
+            <div role="alert" className="mb-3 text-sm text-amber-900">
+              The program director’s sender address is unavailable. Your edits are kept while you recheck.
+              <button type="button" className="ml-2 underline" disabled={defaultWordingBusy} onClick={renderPreviews}>Recheck sender</button>
+            </div>
+          )}
+          {step === 'preview' && !missingSender && invalidPreview && !rendering && !previewFailed && templateLoaded && (
             <p role="alert" className="mb-3 text-sm text-amber-900">Check the current recipients and permissions. Close this preview and review the batch again before sending.</p>
           )}
           {templateNotice && <p role="status" className="mb-3 text-sm text-amber-800">{templateNotice} Retry loading in Your default wording; the current email will stay unchanged.</p>}

@@ -46,12 +46,13 @@ const PHASES_WITH_A_PAGE_TAB = new Set(['initial-assessment', 'peer-review', 'de
  * In v2 omit tab so the destination can resume the latest visit, even
  * when the list has stayed open in another window.
  */
-export function j27RequestHref(row, opened = null, back = '', list = '', landing = null) {
+export function j27RequestHref(row, opened = null, back = '', list = '', landing = null, explicitTab = null) {
   const params = new URLSearchParams();
   const unseen = opened instanceof Set && !opened.has(String(row.requestId || '').trim().toLowerCase());
   const phaseTab = PHASES_WITH_A_PAGE_TAB.has(row.j27?.phase) ? row.j27.phase : null;
   // Explicit Overview, so the page keeps its loading card and Retry (plan 2.3).
-  if (landing !== 'resume') {
+  if (explicitTab) params.set('tab', explicitTab);
+  else if (landing !== 'resume') {
     if (unseen) params.set('tab', 'overview');
     else if (phaseTab) params.set('tab', phaseTab);
   }
@@ -173,7 +174,9 @@ function RequestRow({ row, reload, showReviewers, showSlots, suppressDegraded, v
       {showReviewers && (
         <div className="lg:[&>div]:items-end">
           {showSlots
-            ? <J27ReviewProgress signals={row.reviewSignals} retry={reload} reviewers={row.reviewers} requestNumber={row.requestNumber} />
+            ? <J27ReviewProgress reportsHref={j27RequestHref(row, null, back, list, null, 'reviews')}
+                trackHref={j27RequestHref(row, null, back, list, null, 'reviewers') + '&sub=track'}
+                signals={row.reviewSignals} retry={reload} reviewers={row.reviewers} requestNumber={row.requestNumber} />
             : <ReviewerStatusIndicator reviewers={row.reviewers} />}
         </div>
       )}
@@ -383,7 +386,7 @@ export default function J27RequestList({
     if (listId) snapshotIds.current.set(orderKey, listId);
   }
   const saveSnapshot = (event) => {
-    if (listId && event.target?.closest?.('a[data-request-row]')) saveListSnapshot(listId, viewerProfileId, snapshotRows);
+    if (listId && event.target?.closest?.('a[data-request-row], a[data-review-action]')) saveListSnapshot(listId, viewerProfileId, snapshotRows);
   };
 
   // Return to the same link after async loading. A completed task may have

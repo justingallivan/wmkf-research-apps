@@ -47,7 +47,7 @@
  * candidateKeys delegates to them.
  */
 
-import { useContext } from 'react';
+import { useContext, useRef } from 'react';
 import { CandidateEvaluationContext } from './CandidateEvaluationContext';
 import { Card } from '../Layout';
 import { CandidateCard } from './search/CandidateCard';
@@ -197,10 +197,17 @@ export default function ReviewerSearchSection({
     repairCandidateKey,
   });
 
+  const applicantSection = useRef(null);
   const evaluation = useContext(CandidateEvaluationContext);
   return (
     <>
       <Card hover={false}>
+        {evaluation && (
+          <button type="button" className="mb-2 text-sm text-blue-800 underline"
+            onClick={() => applicantSection.current?.focus()}>
+            Applicant suggestions{!ingestLoading && !ingestError && !applicantRowsReadFailed && recCount > 0 ? ` (${recCount})` : ''}
+          </button>
+        )}
         <SearchControls
           busy={busy}
           showPromptEditor={showPromptEditor}
@@ -316,6 +323,7 @@ export default function ReviewerSearchSection({
       <HandledReviewers handledReviewers={handledReviewers} onNavigate={onNavigate} />
 
       <ApplicantReviewerStatus
+        headingRef={evaluation ? applicantSection : null}
         unavailableFactoryReviewers={[...rosterBlocked, ...rosterIneligible]}
         terminalApplicantKeys={terminalApplicantKeys}
         canManage={canManage}

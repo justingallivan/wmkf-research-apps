@@ -24,6 +24,7 @@ export default function ApplicantReviewerStatus({
   applicantRowsReadFailed = false,
   knownLookupFailed = [],
   blobUrl,
+  headingRef,
   recCount,
   recProgress,
   recVerifiedCount,
@@ -35,7 +36,9 @@ export default function ApplicantReviewerStatus({
   return (
     <Card hover={false}>
       <div className="flex items-center justify-between mb-2">
-        <p className="font-medium text-gray-900">Applicant-referred reviewers</p>
+        <p ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="scroll-mt-24 font-medium text-gray-900">
+          {headingRef ? 'Applicant suggestions' : 'Applicant-referred reviewers'}
+        </p>
         {(ingestLoading || recPhase === 'running') && <Spinner />}
       </div>
 

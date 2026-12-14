@@ -195,7 +195,7 @@ export default function SearchResults({
                   </div>
                   {evaluation && (
                     <p className="mb-3 text-sm text-gray-700">
-                      Add to Invite saves reviewers to this request’s shortlist. Choose recipients and review drafts in Invite. No email is sent here.
+                      Save reviewers to this request’s shortlist. Choose recipients and review drafts in Invite. No email is sent here.
                     </p>
                   )}
                   <div data-testid="reviewer-candidate-list" className="space-y-4">

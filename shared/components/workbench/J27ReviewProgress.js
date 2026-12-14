@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
 // Read-only display of selected receipts and live commitments. Neither the
@@ -33,7 +34,7 @@ const messages = {
   unavailable: 'Follow-up details unavailable',
 };
 
-function FollowUp({ signals, requestNumber, retry, children }) {
+function FollowUp({ signals, requestNumber, retry, trackHref, children }) {
   const [open, setOpen] = useState(false);
   const root = useRef(null);
   const button = useRef(null);
@@ -60,7 +61,7 @@ function FollowUp({ signals, requestNumber, retry, children }) {
     <div ref={root} className="relative grid grid-cols-[auto_1fr] lg:grid-cols-[1fr_auto] text-xs w-60 max-w-full lg:ml-auto"
       onMouseLeave={() => { if (!root.current.contains(document.activeElement)) setOpen(false); }}
       onBlur={event => { if (!root.current.contains(event.relatedTarget)) setOpen(false); }}>
-      {children}
+      <div className="flex flex-wrap items-center gap-2">{children}</div>
       <button type="button" ref={button} onMouseEnter={() => setOpen(true)} aria-expanded={open} aria-label={`Follow-up for #${requestNumber}`}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
         className="flex h-9 w-7 items-center justify-center rounded focus-visible:ring-2 focus-visible:ring-blue-700">
@@ -71,6 +72,7 @@ function FollowUp({ signals, requestNumber, retry, children }) {
       {open && (
         <div role="status" className="col-span-2 z-10 space-y-1 rounded border bg-white p-2 text-gray-800 shadow">
           {signals.map(key => <p key={key}>{messages[key]}</p>)}
+          {trackHref && signals.includes('blocking') && <Link data-review-action="track" href={trackHref} className="font-medium text-blue-800 underline">Open Track</Link>}
           {signals.includes('unavailable') && retry && <button type="button" className="underline" onClick={retry}>Retry</button>}
         </div>
       )}
@@ -78,7 +80,7 @@ function FollowUp({ signals, requestNumber, retry, children }) {
   );
 }
 
-export function J27ReviewProgress({ reviewers, requestNumber, signals, retry }) {
+export function J27ReviewProgress({ reviewers, requestNumber, signals, retry, reportsHref, trackHref }) {
   const { received, outstanding, completed, candidates, progress, needed } = reviewers || {};
   const { pending, declined, released, uninvited } = progress || {};
   const counts = [received, outstanding, completed, candidates, pending, declined, released, uninvited];
@@ -90,28 +92,34 @@ export function J27ReviewProgress({ reviewers, requestNumber, signals, retry }) 
   const open = Math.max(0, TARGET - received - outstanding);
   const summary = `${received} received, ${outstanding} awaiting report, ${open} open`;
   const progressDetails = (
-    <details className="relative w-fit text-xs text-gray-700 lg:ml-auto">
-      <summary
-        aria-label={`Review progress for #${requestNumber}: ${summary}`}
-        className="flex min-h-9 cursor-pointer lg:justify-end list-none items-center gap-1 rounded px-1 hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-blue-700"
-      >
-        {Array.from({ length: TARGET }, (_, i) => (
-          <Slot key={i} kind={i < received ? 'received' : i < received + outstanding ? 'outstanding' : 'open'} />
-        ))}
-        <span aria-hidden="true" className="ml-1 text-gray-600">▾</span>
-      </summary>
-      <div className="max-w-60 space-y-1 py-1 lg:text-right">
-        <p>{summary}</p>
-        {pending > 0 && <p>{pending} awaiting reply</p>}
-        {uninvited > 0 && <p>{uninvited} not invited</p>}
-        {(declined > 0 || released > 0) && <p>{declined} declined · {released} ended</p>}
-        {received > 0 && <p>{completed} of {received} closed out</p>}
-      </div>
-    </details>
+    <>
+      {reportsHref && received >= TARGET && (
+        <Link data-review-action="reports" href={reportsHref} aria-label={`Read reviews for #${requestNumber}`}
+          className="relative inline-flex min-h-9 items-center text-sm font-semibold text-blue-800 underline">Read reviews</Link>
+      )}
+      <details className="relative w-fit text-xs text-gray-700 lg:ml-auto">
+        <summary
+          aria-label={`Review progress for #${requestNumber}: ${summary}`}
+          className="flex min-h-9 cursor-pointer lg:justify-end list-none items-center gap-1 rounded px-1 hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-blue-700"
+        >
+          {Array.from({ length: TARGET }, (_, i) => (
+            <Slot key={i} kind={i < received ? 'received' : i < received + outstanding ? 'outstanding' : 'open'} />
+          ))}
+          <span aria-hidden="true" className="ml-1 text-gray-600">▾</span>
+        </summary>
+        <div className="max-w-60 space-y-1 py-1 lg:text-right">
+          <p>{summary}</p>
+          {pending > 0 && <p>{pending} awaiting reply</p>}
+          {uninvited > 0 && <p>{uninvited} not invited</p>}
+          {(declined > 0 || released > 0) && <p>{declined} declined · {released} ended</p>}
+          {received > 0 && <p>{completed} of {received} closed out</p>}
+        </div>
+      </details>
+    </>
   );
-  if (!signals?.length) return <div className="lg:pr-7">{progressDetails}</div>;
+  if (!signals?.length) return <div className="flex flex-wrap items-center gap-2 lg:pr-7">{progressDetails}</div>;
   return (
-    <FollowUp signals={signals} requestNumber={requestNumber} retry={retry}>
+    <FollowUp trackHref={trackHref} signals={signals} requestNumber={requestNumber} retry={retry}>
       {progressDetails}
     </FollowUp>
   );
