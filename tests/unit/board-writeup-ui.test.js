@@ -324,3 +324,18 @@ describe('archive status', () => {
     expect(screen.getByText(/Archival started Dec 14 at 10:15 AM — 0 of 1 archived.*Releases are closed\./)).toBeTruthy();
   });
 });
+
+test('bulk confirm sends one refreezeUnchanged request and reports skipped writeups', async () => {
+  const heldRow = { ...row, number: '1002833', institution: 'University', archive: { state: 'held', error: 'board_source_changed' } };
+  const posts = [];
+  global.fetch = jest.fn(async (url, options = {}) => {
+    if (options.method === 'POST') { posts.push(JSON.parse(options.body)); return response({ queued: 1, skipped: 1, results: [{ status: 'queued', number: '1002833' }, { status: 'skipped', number: '1002835', code: 'board_source_version_changed' }] }); }
+    if (url.startsWith('/api/admin/')) return response({ cycle: { value: null }, roles: { president: {}, cso: {}, grantsManager: {} }, staff: [], candidates: [] });
+    return response(url.includes('?') ? { ...data, archiveStartedAt: '2026-12-14T18:15:42Z', rows: [heldRow], isSuperuser: true, canArchive: true } : { isSuperuser: true, canManageSetup: true, canArchive: true });
+  });
+  jest.spyOn(window, 'confirm').mockReturnValue(true);
+  render(<BoardWriteups initialCycle="D26" mode="setup" />);
+  fireEvent.click(await screen.findByText('Confirm current versions for unchanged writeups'));
+  await waitFor(() => expect(posts).toEqual([{ action: 'refreezeUnchanged', cycle: 'D26' }]));
+  expect(await screen.findByText(/1 writeup\(s\) queued for the next hourly archive run.*1002835 \(board_source_version_changed\)/)).toBeTruthy();
+});
