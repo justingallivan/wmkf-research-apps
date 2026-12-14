@@ -31,3 +31,21 @@ test.each([
   render(<J27ReviewProgress reviewers={{ ...base, ...override }} />);
   expect(screen.getByText('Review progress unavailable')).toBeVisible();
 });
+
+test('shows issue details on demand and retries without opening the proposal', () => {
+  const retry = jest.fn();
+  render(<J27ReviewProgress requestNumber="demo" reviewers={base} signals={['blocking', 'unavailable']} retry={retry} />);
+  const button = screen.getByRole('button', { name: 'Follow-up for #demo' });
+  expect(screen.queryByRole('status')).toBeNull();
+  fireEvent.mouseEnter(button);
+  expect(screen.getByRole('status').textContent).toContain('Check open invitation');
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByRole('status')).toBeNull();
+  fireEvent.focus(button);
+  fireEvent.click(screen.getByText('Retry'));
+  expect(retry).toHaveBeenCalledTimes(1);
+  fireEvent.pointerDown(document.body);
+  expect(screen.queryByRole('status')).toBeNull();
+  fireEvent.click(button);
+  expect(screen.getByRole('status')).toBeTruthy();
+});

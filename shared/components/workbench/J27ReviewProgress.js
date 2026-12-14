@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react';
+
 // Read-only display of selected receipts and live commitments. Neither the
 // stage nor the token/synthesis state can be inferred from these counts.
 const TARGET = 3;
@@ -23,7 +25,60 @@ export function ReviewProgressKey() {
   );
 }
 
-export function J27ReviewProgress({ reviewers, requestNumber }) {
+const messages = {
+  overdue: 'Review overdue',
+  owed: 'Target met. Another report is still owed.',
+  blocking: 'Check open invitation. It blocks synthesis.',
+  awaiting: 'Awaiting reply',
+  unavailable: 'Follow-up details unavailable',
+};
+
+function FollowUp({ signals, requestNumber, retry, children }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef(null);
+  const button = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    function outside(event) {
+      if (!root.current?.contains(event.target)) setOpen(false);
+    }
+    function escape(event) {
+      if (event.key !== 'Escape') return;
+      if (root.current?.contains(document.activeElement)) button.current?.focus();
+      setOpen(false);
+    }
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
+  const urgent = signals.some(key => ['overdue', 'owed', 'blocking'].includes(key));
+  return (
+    <div ref={root} className="relative grid grid-cols-[auto_1fr] lg:grid-cols-[1fr_auto] text-xs w-60 max-w-full lg:ml-auto"
+      onMouseLeave={() => { if (!root.current.contains(document.activeElement)) setOpen(false); }}
+      onBlur={event => { if (!root.current.contains(event.relatedTarget)) setOpen(false); }}>
+      {children}
+      <button type="button" ref={button} onMouseEnter={() => setOpen(true)} aria-expanded={open} aria-label={`Follow-up for #${requestNumber}`}
+        onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
+        className="flex h-9 w-7 items-center justify-center rounded focus-visible:ring-2 focus-visible:ring-blue-700">
+        <span className={`w-5 rounded-full py-0.5 font-bold ${urgent ? 'bg-amber-100 text-amber-900' : 'bg-blue-50 text-blue-800'}`}>
+          {urgent ? '!' : 'i'}
+        </span>
+      </button>
+      {open && (
+        <div role="status" className="col-span-2 z-10 space-y-1 rounded border bg-white p-2 text-gray-800 shadow">
+          {signals.map(key => <p key={key}>{messages[key]}</p>)}
+          {signals.includes('unavailable') && retry && <button type="button" className="underline" onClick={retry}>Retry</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function J27ReviewProgress({ reviewers, requestNumber, signals, retry }) {
   const { received, outstanding, completed, candidates, progress, needed } = reviewers || {};
   const { pending, declined, released, uninvited } = progress || {};
   const counts = [received, outstanding, completed, candidates, pending, declined, released, uninvited];
@@ -34,7 +89,7 @@ export function J27ReviewProgress({ reviewers, requestNumber }) {
 
   const open = Math.max(0, TARGET - received - outstanding);
   const summary = `${received} received, ${outstanding} awaiting report, ${open} open`;
-  return (
+  const progressDetails = (
     <details className="relative w-fit text-xs text-gray-700 lg:ml-auto">
       <summary
         aria-label={`Review progress for #${requestNumber}: ${summary}`}
@@ -53,5 +108,11 @@ export function J27ReviewProgress({ reviewers, requestNumber }) {
         {received > 0 && <p>{completed} of {received} closed out</p>}
       </div>
     </details>
+  );
+  if (!signals?.length) return <div className="lg:pr-7">{progressDetails}</div>;
+  return (
+    <FollowUp signals={signals} requestNumber={requestNumber} retry={retry}>
+      {progressDetails}
+    </FollowUp>
   );
 }

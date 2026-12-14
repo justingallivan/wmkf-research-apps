@@ -112,7 +112,7 @@ function AskColumn({ view }) {
   );
 }
 
-function RequestRow({ row, showReviewers, showSlots, suppressDegraded, view, opened = null, back = '', list = '', landing = null }) {
+function RequestRow({ row, reload, showReviewers, showSlots, suppressDegraded, view, opened = null, back = '', list = '', landing = null }) {
   const chip = view ? null : rowChip(row);
   // Keep actual tasks and the shortfall cue. The coarse "Sufficient coverage"
   // or "In review" label can disagree with live commitments after release.
@@ -173,7 +173,7 @@ function RequestRow({ row, showReviewers, showSlots, suppressDegraded, view, ope
       {showReviewers && (
         <div className="lg:[&>div]:items-end">
           {showSlots
-            ? <J27ReviewProgress reviewers={row.reviewers} requestNumber={row.requestNumber} />
+            ? <J27ReviewProgress signals={row.reviewSignals} retry={reload} reviewers={row.reviewers} requestNumber={row.requestNumber} />
             : <ReviewerStatusIndicator reviewers={row.reviewers} />}
         </div>
       )}
@@ -465,6 +465,7 @@ export default function J27RequestList({
           key={row.requestId}
           row={row}
           showSlots={showSlotsFor(row)}
+          reload={reload}
           showReviewers={tab === 'peer-review'}
           suppressDegraded={allDegraded}
           view={askViews.get(row.requestId) ? j27AskRowView(row, viewer, { siteBlockSaidOnce }) : null}
