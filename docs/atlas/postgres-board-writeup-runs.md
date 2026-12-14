@@ -65,6 +65,8 @@ a deployed worker upload, a real D26 batch or email delivery. See the
 
 [VERIFIED via production logs, owner-run read-only probes and the failure notice, 2026-12-14] Archival started 10:15 a.m. PT. The 11:00 run archived `1002821`. It held the other 22 with `board_source_changed`. For all 22, the eTag, cTag and size (+3–3.6 KB) differed from the frozen manifest. SharePoint `versionId` and `lastModifiedDateTime` were unchanged since 2026-11-04, and no version was added. SharePoint rewrote file metadata in place without a user edit; the trigger is unconfirmed. The Request Document create for `1002821` fell back from the archive actor to the service principal (`0x80040220`, missing Request Document create privilege on the actor). Recovery: `refreezeUnchangedVersions` (`lib/services/board-writeups/recovery.js`, setup-page **Confirm current versions for unchanged writeups**) runs the existing audited `recover(... 'refreeze')` per held entry. It does so only when the version and modified time match the frozen source.
 
+Throughput: each D26 item took 13–40 s, mostly SharePoint latency, so the original 150 s archive window fit about 7 items per hourly run, and about 3 when SharePoint was slow. The cron route now uses `maxDuration: 800`. Archive items start until 690 s and uploads until 720 s (`worker.js` `ARCHIVE_START_CUTOFF_MS` / `WRITE_CUTOFF_MS`, 80 s headroom). Release pacing stays at 150 s.
+
 
 [VERIFIED via source and isolated PostgreSQL tests] Migration 085 creates
 `board_writeup_runs`, keyed by Research program GUID and meeting-date cycle

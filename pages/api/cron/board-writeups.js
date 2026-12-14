@@ -2,7 +2,8 @@
 import { verifyCronSecret } from '../../../lib/utils/cron-auth';
 import { withDalContext } from '../../../lib/dataverse/core/context';
 import { runBoardWorkflow } from '../../../lib/services/board-writeups/worker';
-export const config = { maxDuration: 300 };
+// Pro-plan Fluid Compute ceiling; worker.js archive cutoffs leave 80 s headroom (CRON_MAX_DURATION_MS).
+export const config = { maxDuration: 800 };
 export default async function handler(req, res) {
   if (!['GET', 'POST'].includes(req.method)) return res.status(405).json({ error: 'Method not allowed' });
   if (!verifyCronSecret(req, res)) return;

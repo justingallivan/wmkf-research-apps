@@ -4,7 +4,7 @@ import { noticeIntents, deliverNotice, reconcileNotices } from '../../lib/servic
 import { deliverHourlyReleases } from '../../lib/services/board-writeups/hourly-releases';
 import { recover } from '../../lib/services/board-writeups/recovery';
 import { emptyState } from '../../lib/services/board-writeups/store';
-import { runBoardWorkflow, ARCHIVE_START_CUTOFF_MS, WRITE_CUTOFF_MS } from '../../lib/services/board-writeups/worker';
+import { runBoardWorkflow, ARCHIVE_START_CUTOFF_MS, WRITE_CUTOFF_MS, CRON_MAX_DURATION_MS } from '../../lib/services/board-writeups/worker';
 import AlertService from '../../lib/services/alert-service';
 import { eligibleStaff } from '../../lib/services/board-writeups/config';
 import { PROGRAM_ID } from '../../lib/services/board-writeups/model';
@@ -377,10 +377,12 @@ test('worker clears stale calendar and notice alerts once the read and delivery 
 
 test('archive loop starts items until the archive cutoff and enforces the later write cutoff', async () => {
   expect(WRITE_CUTOFF_MS - ARCHIVE_START_CUTOFF_MS).toBeGreaterThanOrEqual(30000);
-  expect(300000 - WRITE_CUTOFF_MS).toBeGreaterThanOrEqual(60000);
+  expect(CRON_MAX_DURATION_MS - WRITE_CUTOFF_MS).toBeGreaterThanOrEqual(60000);
+  const route = require('fs').readFileSync(require('path').join(__dirname, '../../pages/api/cron/board-writeups.js'), 'utf8');
+  expect(Number(route.match(/maxDuration:\s*(\d+)/)[1]) * 1000).toBe(CRON_MAX_DURATION_MS);
   const f = fixture();
   f.state.handoffBackfilledAt = f.state.firstEventAt = f.d.now();
-  for (let i = 0; i < 20; i += 1) f.state.archives[`item-${String(i).padStart(2, '0')}`] = { state: 'queued' };
+  for (let i = 0; i < 40; i += 1) f.state.archives[`item-${String(i).padStart(2, '0')}`] = { state: 'queued' };
   process.env.VERCEL_ENV = 'production'; process.env.DYNAMICS_URL = 'https://wmkf.crm.dynamics.com'; delete process.env.DYNAMICS_SANDBOX_URL;
   process.env.BOARD_WRITEUPS_ENABLED = 'on'; process.env.RESEARCH_LEADERSHIP_DIGEST_MODE = 'board-release';
   let clock = Date.parse(f.d.now());
@@ -390,8 +392,8 @@ test('archive loop starts items until the archive cutoff and enforces the later 
     budgets.push(() => budget.assertBudget());
   });
   await runBoardWorkflow({ ...f.d, now: () => clock, listCycles: async () => ['D26'], archiveOne, reconcileNotices: jest.fn(), deliverNotice: jest.fn() });
-  // Starts at 0, 25, … 200 s; the item that would start at 225 s is left queued.
-  expect(archiveOne).toHaveBeenCalledTimes(9);
+  // Starts at 0, 25, … 675 s (28 items); the item that would start at 700 s is left queued.
+  expect(archiveOne).toHaveBeenCalledTimes(28);
   const startedAt = Date.parse(f.d.now());
   clock = startedAt + WRITE_CUTOFF_MS; expect(budgets[0]).not.toThrow();
   clock = startedAt + WRITE_CUTOFF_MS + 1; expect(budgets[0]).toThrow(expect.objectContaining({ code: 'board_worker_budget_exhausted' }));
