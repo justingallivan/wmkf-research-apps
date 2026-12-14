@@ -671,6 +671,7 @@ function ReviewerInvitePanelForRequest({
               batch={selectedNotInvited}
               disabled={!canManage || loading}
               toggle={c => toggle(selectionKey(c))}
+              editContact={setEditing}
               clear={() => setSelected(new Set(selectedPending.map(selectionKey)))}
               incomplete={commitmentsUnavailable || unverifiedCommitment}
               firstRound={!hasReports && !commitmentsUnavailable && !removedCandidates.length

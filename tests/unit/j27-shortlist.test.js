@@ -101,3 +101,25 @@ test('comparison order stays stable and an invalid lifecycle never counts as a c
   expect(screen.getAllByRole('heading').map(h => h.textContent)).toEqual(['Ann', 'Bea']);
   expect(screen.queryByText('Review owed')).toBeNull();
 });
+
+jest.mock('../../shared/components/reviewers/CandidateEditModal', () => function Editor({ candidate }) {
+  return <div role="dialog">Editing {candidate.name}</div>;
+});
+
+test('comparison distinguishes the four next steps and routes missing email to contact editing', () => {
+  render(panel([row('Ann'), row('Bea'), row('Cal', { email: null }),
+    row('Dee', { accepted: true, invited: true, canRemove: false })],
+  { reviewers: [{ suggestionId: 'Dee', reviewStatus: 'accepted', lifecycleValid: true }] }));
+  const summary = screen.getByText('Compare expertise and sources');
+  fireEvent.click(summary);
+  const cards = within(summary.parentElement);
+  fireEvent.click(cards.getByRole('button', { name: 'Include Ann in batch' }));
+  expect(cards.getByText('Selected for invitation')).toBeVisible();
+  expect(cards.getByText('Return to reserve')).toBeVisible();
+  expect(cards.getByText('Include in batch')).toBeVisible();
+  expect(cards.getByText('Follow up in Track')).toBeVisible();
+  expect(cards.getByText('Needs email')).toBeVisible();
+  fireEvent.click(cards.getByRole('button', { name: 'Edit contact for Cal' }));
+  expect(screen.getByRole('dialog')).toHaveTextContent('Editing Cal');
+  expect(preview()).toHaveTextContent('(1)');
+});

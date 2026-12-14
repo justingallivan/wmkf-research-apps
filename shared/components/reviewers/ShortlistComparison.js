@@ -1,3 +1,4 @@
+import { Bookmark, CheckCircle2, Clock, MailWarning } from 'lucide-react';
 import { MODE_WORK_REMAINING } from './reviewer-modes';
 
 // The candidate endpoint supplies canRemove from isCandidateOnlyRow. A false
@@ -33,7 +34,14 @@ function source(c) {
   return [...new Set(labels)].join(', ') || 'Source unavailable';
 }
 
-export default function ShortlistComparison({ groups, batch, clear, toggle, disabled, firstRound, incomplete }) {
+const appearance = {
+  active: { label: 'Review owed', Icon: Clock, card: 'border-teal-200 bg-teal-50', ink: 'text-teal-900' },
+  selected: { label: 'Selected for invitation', Icon: CheckCircle2, card: 'border-blue-500 bg-blue-50 ring-1 ring-blue-500', ink: 'text-blue-900' },
+  reserve: { label: 'In reserve', Icon: Bookmark, card: 'border-gray-300 bg-white', ink: 'text-gray-600' },
+  contact: { label: 'Needs email', Icon: MailWarning, card: 'border-amber-300 bg-amber-50', ink: 'text-amber-900' },
+};
+
+export default function ShortlistComparison({ groups, batch, clear, toggle, editContact, disabled, firstRound, incomplete }) {
   const picked = new Set(batch.map(c => c.suggestionId));
   const reserves = groups.saved.filter(c => !picked.has(c.suggestionId));
   // Keep keyboard focus and visual order stable when someone joins or leaves the batch.
@@ -60,25 +68,43 @@ export default function ShortlistComparison({ groups, batch, clear, toggle, disa
         <details>
           <summary className="cursor-pointer font-medium text-blue-800">Compare expertise and sources</summary>
           <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {rows.map(c => (
-              <div key={c.suggestionId} className="min-w-0 rounded-lg border p-3 [overflow-wrap:anywhere]">
-                <p className="text-xs font-medium text-blue-800">{groups.active.includes(c) ? 'Review owed'
-                  : picked.has(c.suggestionId) ? 'Selected' : groups.contact.includes(c) ? 'Needs contact' : 'In reserve'}</p>
-                <h4 className="mt-1 font-semibold text-gray-900">{c.name}</h4>
-                <p className="text-xs text-gray-600">{c.affiliation}</p>
-                <p className="mt-2">{typeof c.keywords === 'string' && c.keywords.trim()
-                  ? 'Researcher keywords · ' + c.keywords : 'No saved expertise keywords'}</p>
-                {c.reasoning && <p className="mt-2 text-xs">Selection note · {c.reasoning}</p>}
-                <p className="mt-2 text-xs text-gray-600">Source · {source(c)}</p>
-                {groups.saved.includes(c) && (
-                  <button type="button" className="mt-3 text-blue-800 underline disabled:opacity-50"
-                    aria-label={`Include ${c.name} in batch`} aria-pressed={picked.has(c.suggestionId)}
-                    disabled={disabled} onClick={() => toggle(c)}>
-                    {picked.has(c.suggestionId) ? 'Return to reserve' : 'Include in batch'}
-                  </button>
-                )}
-              </div>
-            ))}
+            {rows.map(c => {
+              const selected = picked.has(c.suggestionId);
+              const state = groups.active.includes(c) ? 'active' : groups.contact.includes(c) ? 'contact'
+                : selected ? 'selected' : 'reserve';
+              const { label, Icon, card, ink } = appearance[state];
+              return (
+                <div key={c.suggestionId} className={`flex min-w-0 flex-col rounded-lg border p-4 [overflow-wrap:anywhere] ${card}`}>
+                  <p className={`flex items-center gap-2 text-sm font-semibold ${ink}`}>
+                    <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />{label}
+                  </p>
+                  <h4 className="mt-2 text-base font-semibold text-gray-900">{c.name}</h4>
+                  <p className="text-sm text-gray-600">{c.affiliation}</p>
+                  <p className="mt-2">{typeof c.keywords === 'string' && c.keywords.trim()
+                    ? 'Researcher keywords · ' + c.keywords : 'No saved expertise keywords'}</p>
+                  {c.reasoning && <p className="mt-2 text-sm">Selection note · {c.reasoning}</p>}
+                  <p className="mt-1 text-xs text-gray-600">Source · {source(c)}</p>
+                  <div className="mt-auto pt-3">
+                    {state === 'active' ? (
+                      <p className="py-1.5 text-sm text-teal-900">Follow up in Track</p>
+                    ) : state === 'contact' ? (
+                      <button type="button" disabled={disabled} onClick={() => editContact(c)}
+                        aria-label={`Edit contact for ${c.name}`}
+                        className="rounded-md border border-amber-600 bg-white px-3 py-1.5 font-medium text-amber-900 disabled:opacity-50">
+                        Edit contact
+                      </button>
+                    ) : (
+                      <button type="button" aria-label={`Include ${c.name} in batch`} aria-pressed={selected}
+                        className={selected ? 'py-1.5 text-blue-800 underline disabled:opacity-50'
+                          : 'rounded-md border border-gray-400 px-3 py-1.5 font-medium text-gray-900 hover:bg-gray-50 disabled:opacity-50'}
+                        disabled={disabled} onClick={() => toggle(c)}>
+                        {selected ? 'Return to reserve' : 'Include in batch'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </details>
       )}
