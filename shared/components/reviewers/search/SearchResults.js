@@ -1,6 +1,8 @@
 /**
  * Ownership: view module: renders search results; controller owns state and operation hooks own commands.
  */
+import { useContext } from 'react';
+import { CandidateEvaluationContext } from '../CandidateEvaluationContext';
 import { IdentityComparisonPanel } from './IdentityComparisonPanel';
 import { CandidateCard } from './CandidateCard';
 import { candKey, isApplicantOriginCandidate } from './candidateKeys';
@@ -78,6 +80,7 @@ export default function SearchResults({
   runSearch,
   progress,
 }) {
+  const evaluation = useContext(CandidateEvaluationContext);
   // The applicant's own listed details, joined to cards by suggestion id only
   // (never by name). Display only; absent for rows without them.
   const applicantListedBySuggestion = new Map(
@@ -190,6 +193,11 @@ export default function SearchResults({
                       </button>
                     </div>
                   </div>
+                  {evaluation && (
+                    <p className="mb-3 text-sm text-gray-700">
+                      Add to Invite saves reviewers to this request’s shortlist. Choose recipients and review drafts in Invite. No email is sent here.
+                    </p>
+                  )}
                   <div data-testid="reviewer-candidate-list" className="space-y-4">
                     {readinessSections.map((section) => (
                       <div key={section.key}>
@@ -298,9 +306,9 @@ export default function SearchResults({
                   {exportError && (
                     <p className="text-sm text-amber-700">Export failed: {exportError}</p>
                   )}
-                  <p className="text-xs text-gray-400">
+                  {!evaluation && <p className="text-xs text-gray-400">
                     Saved candidates join this request's pool and appear in the Invite tab once you invite and they accept. Excluded and already-surfaced candidates are skipped by the next search.
-                  </p>
+                  </p>}
                 </>
               )}
 

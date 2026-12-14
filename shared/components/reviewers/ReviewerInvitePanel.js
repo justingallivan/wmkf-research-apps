@@ -35,6 +35,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, Star } from 'lucide-react';
 import { Card } from '../Layout';
+import ShortlistComparison, { isShortlisted, shortlistGroups } from './ShortlistComparison';
 import InviteEmailModal from './InviteEmailModal';
 import CandidateEditModal from './CandidateEditModal';
 import RemoveEntirelyModal from './RemoveEntirelyModal';
@@ -251,11 +252,15 @@ const PENDING_OUTCOME_FAILURES = Object.freeze({
   honorarium_linked: 'this reviewer already has an honorarium request. Ask for help before recording an outcome.',
 });
 
-function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCandidates = [], loading = false, onRefresh, settings = {}, canManage = true, repairSuggestionId = null, invitationHold }) {
+function ReviewerInvitePanelForRequest({
+  shortlist = false, reviewers = [], commitmentsUnavailable = false, hasReports = false,
+  requestId, candidates = [], removedCandidates = [], loading = false, onRefresh, settings = {}, canManage = true, repairSuggestionId = null, invitationHold }) {
   // J27 Chairs hold (owner, 2026-12-05): the server answers per request; only
   // 'allowed' sends. Undefined (a caller that does not pass it) keeps the old
   // behavior; null (still loading) and held/unavailable disable Send invitation.
-  const invitationHeld = invitationHold !== undefined && invitationHold !== 'allowed';
+  const invitationHeld = shortlist
+    ? !canManage || loading || invitationHold !== 'allowed'
+    : invitationHold !== undefined && invitationHold !== 'allowed';
   const [selected, setSelected] = useState(() => new Set());
   const [modal, setModal] = useState(null); // { candidates, allowResend } | null
   const [editing, setEditing] = useState(null); // candidate row being edited | null
@@ -537,6 +542,20 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
     ? candidates.find((c) => c.suggestionId === outcomeTargetId && isAwaitingAnswer(c)) || null
     : null;
 
+  const unverifiedCommitment = shortlist && candidates.some(c => c.accepted
+    && !reviewers.some(r => r.suggestionId === c.suggestionId && r.lifecycleValid === true));
+  const groups = shortlist ? shortlistGroups(candidates, commitmentsUnavailable ? [] : reviewers) : null;
+  const sections = shortlist ? [
+    ['Saved shortlist', groups.saved],
+    ['Needs contact', groups.contact],
+    ['Current commitments', groups.active],
+    ['Awaiting reply', groups.pending],
+    ['Other engagements', groups.other],
+  ] : [['', candidates]];
+  // A selection must not silently become a release or follow a changed address.
+  const selectionKey = c => shortlist
+    ? JSON.stringify([c.suggestionId, c.name, c.email, isAwaitingAnswer(c), isShortlisted(c)])
+    : c.suggestionId;
   const invitable = candidates.filter(
     (c) => !c.invited && !c.accepted && !c.declined && !c.responseType && c.email
   );
@@ -547,12 +566,16 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
     return next;
   });
 
-  const selectedRows = candidates.filter((c) => selected.has(c.suggestionId));
+  const selectedRows = candidates.filter((c) => selected.has(selectionKey(c)));
+  // Discard obsolete keys permanently, including a removal followed by restoration.
+  if (shortlist && selected.size && selectedRows.length < selected.size) {
+    setSelected(new Set(selectedRows.map(selectionKey)));
+  }
   // Require an email for the Send set (mirrors the checkbox-disable predicate): if a
   // row was selected and then edited to clear its email mid-session, it must drop out
   // of the invite count + InviteEmailModal rather than ride along as a doomed,
   // server-skipped send (Codex S290 sanity-check #2 — stale `selected` not pruned).
-  const selectedNotInvited = selectedRows.filter(
+  const selectedNotInvited = shortlist ? groups.saved.filter(c => selected.has(selectionKey(c))) : selectedRows.filter(
     (c) => !c.invited && !c.accepted && !c.declined && !c.responseType && c.email
   );
   // Still-pending = invited, no response yet (not accepted/declined, and no resolved
@@ -562,6 +585,7 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
   // A selection mixing not-yet-invited and still-pending rows disables BOTH
   // actions (owner decision 2026-08-20): each button silently acting on only
   // its own subset read as ambiguous. Staff pick one kind at a time.
+  const duplicateAddress = shortlist && new Set(selectedNotInvited.map(c => c.email.trim().toLowerCase())).size < selectedNotInvited.length;
   const mixedSelection = selectedNotInvited.length > 0 && selectedPending.length > 0;
 
   // Staff choose the release reason and can tune each courtesy email before
@@ -573,6 +597,7 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
   };
 
   const openInvite = (rows, allowResend) => {
+    if (shortlist && (invitationHeld || !rows.length || (!allowResend && duplicateAddress))) return;
     setModal({
       candidates: rows.map((c) => ({
         suggestionId: c.suggestionId,
@@ -600,8 +625,8 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
 
   return (
     <Card hover={false}>
-      <div className="flex items-center justify-between mb-3">
-        <p className="font-medium text-gray-900">Invite Reviewers ({candidates.length})</p>
+      <div className={shortlist ? 'flex flex-wrap items-center justify-between gap-2 mb-3' : 'flex items-center justify-between mb-3'}>
+        <p className="font-medium text-gray-900">{shortlist ? 'Shortlist and invitations' : `Invite Reviewers (${candidates.length})`}</p>
         <span className="flex items-center gap-3">
           {candidates.length > 0 && (
             <button
@@ -640,13 +665,28 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
         </p>
       ) : (
         <>
+          {shortlist ? (
+            <ShortlistComparison
+              groups={groups}
+              batch={selectedNotInvited}
+              disabled={!canManage || loading}
+              toggle={c => toggle(selectionKey(c))}
+              clear={() => setSelected(new Set(selectedPending.map(selectionKey)))}
+              incomplete={commitmentsUnavailable || unverifiedCommitment}
+              firstRound={!hasReports && !commitmentsUnavailable && !removedCandidates.length
+                && groups.saved.length + groups.contact.length === candidates.length}
+            />
+          ) : (
           <p className="text-sm text-gray-600 mb-2">
             Select candidates and send invitations. Each invitation includes a secure accept/decline link; once a
             reviewer accepts they appear in the <span className="font-medium">Track Reviewers</span> tab.
           </p>
+          )}
 
-          <ul className="divide-y divide-gray-100">
-            {candidates.map((c) => {
+          {sections.map(([title, rows]) => rows.length > 0 && (
+          <ul key={title} aria-label={title || undefined} className={shortlist ? 'divide-y divide-gray-100 [overflow-wrap:anywhere]' : 'divide-y divide-gray-100'}>
+            {title && <li className="mt-4 pb-2 text-sm font-semibold text-gray-900">{title}</li>}
+            {rows.map((c) => {
               const isRepairTarget = String(c.suggestionId) === String(repairSuggestionId || '');
               return (
               <li
@@ -662,14 +702,15 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
                 <input
                   type="checkbox"
                   className="mt-1"
-                  checked={selected.has(c.suggestionId)}
+                  checked={selected.has(selectionKey(c))}
                   disabled={
+                    (shortlist && (!canManage || loading || (!groups.saved.includes(c) && !isAwaitingAnswer(c)))) ||
                     c.accepted ||
                     c.declined ||
                     Boolean(c.responseType) ||
                     (!c.email && !c.invited)
                   }
-                  onChange={() => toggle(c.suggestionId)}
+                  onChange={() => toggle(selectionKey(c))}
                   title={
                     c.declined || c.responseType
                       ? 'This reviewer has already responded and cannot be invited again'
@@ -677,13 +718,14 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
                         ? 'Add an email (✏️ Edit contact) before this candidate can be invited'
                         : undefined
                   }
-                  aria-label={`Select ${c.name}`}
+                  aria-label={shortlist && isAwaitingAnswer(c) ? `Select ${c.name} for release` : `Select ${c.name}`}
                 />
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2 min-w-0">
+                  <div className={shortlist ? 'flex flex-wrap items-center justify-between gap-2' : 'flex items-center justify-between gap-2'}>
+                    <span className={shortlist ? 'flex flex-wrap items-center gap-2 min-w-0' : 'flex items-center gap-2 min-w-0'}>
                       <button
                         type="button"
+                        disabled={shortlist && !canManage}
                         onClick={() => setEditing(c)}
                         className="text-sm font-medium text-gray-900 hover:text-blue-700 hover:underline truncate text-left"
                         title="Edit this candidate’s details (name, email, affiliation…)"
@@ -707,7 +749,7 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
                         </span>
                       )}
                     </span>
-                    <span className="flex items-center gap-1 flex-shrink-0">
+                    <span className={shortlist ? 'flex flex-wrap items-center gap-1' : 'flex items-center gap-1 flex-shrink-0'}>
                       {canManage && c.potentialReviewerId && (
                         <button
                           type="button"
@@ -732,7 +774,11 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
                           VIP
                         </button>
                       )}
-                      <StatusChip c={c} />
+                      {shortlist && isShortlisted(c)
+                        ? <span className="text-xs text-gray-600">{!c.email?.trim() ? 'Needs email' : selected.has(selectionKey(c)) ? 'Selected' : 'In reserve'}</span>
+                        : shortlist && c.accepted && groups.other.includes(c)
+                          ? <span className="text-xs text-gray-600">Check Track for status</span>
+                          : <StatusChip c={c} />}
                       {canManage && c.invited && !c.responseType && !c.declined && !c.accepted && (
                         <button
                           type="button"
@@ -804,6 +850,7 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
                       open the current invitation preview to review the exact address or repair requirement.
                       <button
                         type="button"
+                        disabled={shortlist && (invitationHeld || (!c.invited && duplicateAddress))}
                         onClick={() => openInvite([c], Boolean(c.invited))}
                         className="ml-2 font-medium underline hover:text-amber-950"
                       >
@@ -860,6 +907,7 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
               );
             })}
           </ul>
+          ))}
 
           {(invitationHold === 'held' || invitationHold === 'unavailable') && (
             <p id="invitation-hold-note" className="text-xs text-amber-700 mt-3">
@@ -874,21 +922,22 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
               )}
             </p>
           )}
+          {duplicateAddress && <p role="alert" className="mt-3 text-sm text-amber-800">Two selected reviewers share an email address. Check their contacts before preparing invitations.</p>}
           {mixedSelection && (
             <p className="text-xs text-amber-700 mt-3" role="alert">
               Mixed selection: {selectedNotInvited.length} to invite and {selectedPending.length} to
               release. Uncheck one kind to continue — invitations and releases are sent separately.
             </p>
           )}
-          <div className="flex items-center gap-3 mt-3">
+          <div className={shortlist ? 'sticky bottom-0 z-10 mt-3 flex flex-wrap items-center gap-3 border-t bg-white py-3' : 'flex items-center gap-3 mt-3'}>
             <button
               type="button"
               onClick={() => openInvite(selectedNotInvited, false)}
-              disabled={selectedNotInvited.length === 0 || mixedSelection || invitationHeld}
-              aria-describedby={invitationHeld && invitationHold ? 'invitation-hold-note' : undefined}
+              disabled={selectedNotInvited.length === 0 || mixedSelection || invitationHeld || duplicateAddress}
+              aria-describedby={invitationHeld && invitationHold && invitationHold !== 'allowed' ? 'invitation-hold-note' : undefined}
               className="px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              Send invitation{selectedNotInvited.length > 0 ? ` (${selectedNotInvited.length})` : ''}
+              {shortlist ? 'Review drafts' : 'Send invitation'}{selectedNotInvited.length > 0 ? ` (${selectedNotInvited.length})` : ''}
             </button>
             {/* Always visible (disabled until a still-pending invitee is checked) —
                 owner discoverability report 2026-08-07: the appear-on-selection
@@ -899,7 +948,7 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
             <button
               type="button"
               onClick={handleWithdraw}
-              disabled={selectedPending.length === 0 || mixedSelection}
+              disabled={selectedPending.length === 0 || mixedSelection || (shortlist && (!canManage || loading))}
               className="px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed"
               title={
                 mixedSelection
@@ -913,7 +962,7 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
                 ? `Release invitee${selectedPending.length > 1 ? 's' : ''} (${selectedPending.length})`
                 : 'Release invitee'}
             </button>
-            <span className="text-xs text-gray-400">{invitable.length} invitable · {acceptedCount} accepted</span>
+            {!shortlist && <span className="text-xs text-gray-400">{invitable.length} invitable · {acceptedCount} accepted</span>}
           </div>
         </>
       )}
@@ -987,6 +1036,7 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
           settings={settings}
           allowResend={modal.allowResend}
           vipUnknown={modal.vipUnknown}
+          reviewEveryDraft={shortlist}
           onClose={() => setModal(null)}
           onSent={afterSent}
         />

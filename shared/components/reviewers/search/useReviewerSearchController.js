@@ -437,6 +437,7 @@ export default function useReviewerSearchController({
   });
 
   const { refreshExpiredVerification, saveSelected, promoteFactoryReviewer, factoryPromotion } = useReviewerPromotion({
+    retryRosterLoad,
     requestId,
     onSaved,
     recommended,

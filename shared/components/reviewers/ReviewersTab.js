@@ -34,6 +34,7 @@ import Link from 'next/link';
 import ReviewerRosterOverview from './ReviewerRosterOverview';
 import ReviewerManagePanel from './ReviewerManagePanel';
 import { reviewerDocumentIsPending } from './reviewer-document-state';
+import { evaluationLayoutForRequest } from './CandidateEvaluationContext';
 import ReviewerFindPanel from './ReviewerFindPanel';
 import ReviewerInvitePanel from './ReviewerInvitePanel';
 import EmailTemplatesModal from './EmailTemplatesModal';
@@ -658,6 +659,10 @@ export default function ReviewersTab({
         />
       ) : current === 'candidates' ? (
         <ReviewerInvitePanel
+          shortlist={evaluationLayoutForRequest(requestId, context)}
+          reviewers={reviewers}
+          commitmentsUnavailable={Boolean(error || loading)}
+          hasReports={candidates.some(c => c.reviewReceivedAt)}
           requestId={requestId}
           candidates={inviteCandidates}
           removedCandidates={removedCandidates}

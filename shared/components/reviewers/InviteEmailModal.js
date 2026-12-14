@@ -209,7 +209,7 @@ export const PREVIEW_RENDER_TIMEOUT_MS = 45000;
 
 export const LEGACY_RELEASE_BLOCK_MESSAGE = 'Your saved wording mentions the proposal release date in a way that can’t be removed automatically. Edit your default wording, or this email’s subject or message, to take out {{proposalDelivery}} before sending.';
 
-export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, onClose, onSent }) {
+export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, onClose, onSent }) {
   const [step, setStep] = useState('preview'); // preview | sending | sent | error
   const [rawDrafts, setRawDrafts] = useState([]); // from render-emails, timing tokens still literal
   const [edits, setEdits] = useState({}); // suggestionId -> { subject?, body? } user overrides
@@ -472,7 +472,8 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
     return !linkState.valid || linkState.occurrenceCount === 0;
   };
   const requiresFullCard = (d) =>
-    vipUnknown // fail closed: flags never loaded → treat everyone as needing eyes
+    reviewEveryDraft
+    || vipUnknown // fail closed: flags never loaded → treat everyone as needing eyes
     || candidates.length <= 1
     || Boolean(d.skipped)
     || d.emailConfidence?.action === 'quick_check'

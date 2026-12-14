@@ -1,7 +1,8 @@
 /**
  * Ownership: operation hook: owns promotion/save commands; controller owns state and view modules render.
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useContext, useState } from 'react';
+import { CandidateEvaluationContext } from '../CandidateEvaluationContext';
 import { reviewerEngagementProjection } from '../../../utils/reviewer-engagement';
 import { readSseStream } from '../sse';
 import {
@@ -20,6 +21,7 @@ import {
 } from '../../../../lib/utils/reviewer-provenance';
 
 export default function useReviewerPromotion({
+  retryRosterLoad,
   requestId,
   onSaved,
   recommended,
@@ -191,6 +193,7 @@ export default function useReviewerPromotion({
     };
   }, [requestId, analysis, genRef, pushProgress]);
 
+  const evaluation = useContext(CandidateEvaluationContext);
   const saveSelected = useCallback(async (candidateKeys = selected) => {
     const myGen = genRef.current;
     if (savingRef.current === myGen) return;
@@ -442,6 +445,15 @@ export default function useReviewerPromotion({
         }
       }
 
+      // Refresh before applying exact success keys and repair flags. An older
+      // roster snapshot must not undo either, even on a partial non-2xx save.
+      const reconcile = evaluation && (failures.length > 0 || serverRepairResults.length > 0 || needsRosterReload);
+      if (reconcile && isCurrent()) {
+        await retryRosterLoad();
+        if (!isCurrent()) return;
+        onSaved?.();
+      }
+
       // The server owns the durable `saved` transition. The browser only
       // reconciles exact successful keys into its current view.
       if (savedResultRosterKeys.length > 0 || savedRosterKeys.length > 0) {
@@ -608,7 +620,7 @@ export default function useReviewerPromotion({
       }
       if (isCurrent()) {
         const message = messageParts.join(' ');
-        setPromotionNotice({ tone: 'success', message });
+        setPromotionNotice({ tone: evaluation && failures.length ? 'warning' : 'success', message });
         setPhase('done');
       }
       if (promotedCandidates.length > 0) {
@@ -623,7 +635,7 @@ export default function useReviewerPromotion({
           setRosterSavedKeys((prev) => Array.from(new Set([...prev, ...promotedKeys])));
         }
       }
-      if (needsRosterReload && isCurrent()) {
+      if (!reconcile && needsRosterReload && isCurrent()) {
         const snapshot = await reloadRoster(myGen);
         if (isCurrent()) {
           rosterWarnings.push(snapshot
@@ -634,7 +646,7 @@ export default function useReviewerPromotion({
       if (isCurrent() && rosterWarnings.length > 0) {
         setRosterNote(Array.from(new Set(rosterWarnings)).join(' '));
       }
-      if (isCurrent() && onSaved && totalSucceeded > 0) onSaved();
+      if (!reconcile && isCurrent() && onSaved && totalSucceeded > 0) onSaved();
     } catch (e) {
       if (isCurrent()) {
         setError(e.message);
@@ -646,6 +658,8 @@ export default function useReviewerPromotion({
       if (isCurrent()) setSavingCount(0);
     }
   }, [
+    evaluation,
+    retryRosterLoad,
     displayCandidates,
     selected,
     requestId,

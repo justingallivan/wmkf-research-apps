@@ -226,3 +226,10 @@ test('collapsed drafts are still included in the send payload unchanged', async 
     expect(body.templateType).toBe('invitation');
   });
 });
+
+test('shortlist preview opens every draft without submitting a batch', async () => {
+  mockRender(CANDIDATES.map(c => draft(c.suggestionId, c.name)));
+  render(<InviteEmailModal requestId="req-1" reviewEveryDraft candidates={CANDIDATES} onClose={jest.fn()} onSent={jest.fn()} />);
+  for (const c of CANDIDATES) expect(await screen.findByDisplayValue('Invitation for ' + c.name)).toBeVisible();
+  expect(global.fetch.mock.calls.some(([url]) => url === '/api/review-manager/send-emails')).toBe(false);
+});
