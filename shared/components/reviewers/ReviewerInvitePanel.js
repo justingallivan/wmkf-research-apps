@@ -187,7 +187,7 @@ function RowRemoveMenu({ candidate, disabled = false, onRemoveFromProposal, onDe
         type="button"
         onClick={() => setOpen((o) => !o)}
         disabled={disabled}
-        className="flex items-center gap-0.5 px-1.5 py-1 text-xs text-gray-400 hover:text-red-600 disabled:opacity-50 rounded hover:bg-gray-100"
+        className="flex items-center gap-0.5 px-1.5 py-1 text-xs text-gray-600 hover:text-red-700 disabled:opacity-50 rounded hover:bg-gray-100"
         title="Remove this candidate"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -725,6 +725,7 @@ function ReviewerInvitePanelForRequest({
                     invite) so it stays releasable. */}
                 <input
                   type="checkbox"
+                  autoComplete={shortlist ? 'off' : undefined}
                   className="mt-1"
                   checked={selected.has(selectionKey(c))}
                   disabled={

@@ -20,6 +20,7 @@ test('five is guidance, selection is temporary and only selected names reach the
   const rows = ['Ann', 'Bea', 'Cal', 'Dee', 'Eli', 'Flo'].map(name => row(name));
   const { rerender } = render(panel(rows));
   expect(screen.getByText(/typical first round/)).toBeVisible();
+  expect(check('Ann')).toHaveAttribute('autocomplete', 'off');
   expect(preview()).toBeDisabled();
   expect(screen.queryByRole('dialog')).toBeNull();
   for (const c of rows) fireEvent.click(check(c.name));
