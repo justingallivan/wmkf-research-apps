@@ -60,6 +60,7 @@ test('admin can mark cleanup complete and sees the saved completion state', asyn
   });
   jest.spyOn(window, 'confirm').mockReturnValue(true);
   render(<BoardWriteups initialCycle="D26" mode="setup" />);
+  expect(await screen.findByText(/Daily cleanup reminders .* separate from the archive confirmation emails\./)).toBeTruthy();
   fireEvent.click(await screen.findByText('Mark cleanup complete'));
   await waitFor(() => expect(posts).toEqual([{ action: 'completeCleanup', cycle: 'D26' }]));
   expect(await screen.findByText(/Cleanup marked complete by Admin/)).toBeTruthy();
@@ -270,4 +271,19 @@ test('setup shows the Board dates read-only from the cycle calendar', async () =
     : response(url.includes('?') ? data : { canArchive: true, isSuperuser: true }));
   render(<BoardWriteups initialCycle="D26" mode="setup" />);
   expect((await screen.findByRole('region', { name: 'Cycle dates' })).textContent).toContain('Calendar unavailable');
+});
+
+test('post-Board email anchor opens the After the Board meeting section', async () => {
+  window.history.replaceState(null, '', '/board-cycle-setup?cycle=D26#after-board');
+  global.fetch = jest.fn(async url => response(url.startsWith('/api/admin/')
+    ? { cycle: { value: null }, roles: { president: {}, cso: {}, grantsManager: {} }, staff: [], candidates: [] }
+    : url.includes('?') ? { ...data, isSuperuser: true, canArchive: true } : { isSuperuser: true, canManageSetup: true, canArchive: true }));
+  try {
+    render(<BoardWriteups initialCycle="D26" mode="setup" />);
+    await screen.findByText('After the Board meeting');
+    await waitFor(() => expect(document.getElementById('after-board').open).toBe(true));
+    expect(screen.getByText(/Daily confirmation emails to the cycle's admin recipient .* stop once archival starts\./)).toBeTruthy();
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
 });
