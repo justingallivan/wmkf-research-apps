@@ -38,11 +38,11 @@
  *                      instead of rendering them as invitable cards.
  *   - proposalFileKey / onProposalFileKeyChange : reload-stable navigation
  *                      binding for a server-validated manual SharePoint choice.
- *   (context / canManage are passed by ReviewersTab but not needed here — the
- *   panel is request-scoped by requestId and all ingestion APIs stay org-open.)
+ *   context: resolved request metadata for the local evaluation layout.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { CandidateEvaluationContext, evaluationLayoutForRequest } from './CandidateEvaluationContext';
 import { Card } from '../Layout';
 import ReviewerSearchSection from './ReviewerSearchSection';
 import { requestEnvelope } from '../../utils/api-request';
@@ -58,6 +58,7 @@ function fileKeyOf(f) {
 
 export default function ReviewerFindPanel({
   requestId,
+  context,
   savedPool = [],
   onSaved,
   onNavigate,
@@ -73,6 +74,7 @@ export default function ReviewerFindPanel({
   requestIdRef.current = requestId;
   const proposalLoadGenerationRef = useRef(0);
   const lastProposalLoadRef = useRef({ requestId: null, fileKey: undefined });
+  const evaluation = evaluationLayoutForRequest(requestId, context);
   const manualCardRef = useRef(null);
   const [ingest, setIngest] = useState({ loading: true, data: null, error: null });
   const [doc, setDoc] = useState({ loading: true, data: null, error: null });
@@ -123,10 +125,12 @@ export default function ReviewerFindPanel({
       lookupMsg: { tone: 'ok', text: 'Pre-filled from a decline referral — review the name, then Add.' },
     }));
     if (manualCardRef.current) {
+      const disclosure = manualCardRef.current.closest('details');
+      if (evaluation && disclosure) disclosure.open = true;
       manualCardRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
     onPrefillConsumed?.();
-  }, [prefill, onPrefillConsumed]);
+  }, [prefill, onPrefillConsumed, evaluation]);
 
   const runIngestion = useCallback(async () => {
     if (!requestId) return;
@@ -481,9 +485,8 @@ export default function ReviewerFindPanel({
     return ap - bp || String(a.name).localeCompare(String(b.name));
   });
 
-  // Manual reviewer add — rendered (by ReviewerSearchSection) BELOW the search and
-  // ABOVE the optional verify card. State lives here; the JSX is passed down as a
-  // slot so it sits between those two without ReviewerSearchSection owning the form.
+  // The form stays mounted when the evaluation layout folds it below applicant suggestions.
+  // Referral prefill opens that disclosure before scrolling to the form.
   const manualAddCard = (
     <div ref={manualCardRef}>
     <Card hover={false}>
@@ -718,7 +721,7 @@ export default function ReviewerFindPanel({
   return (
     <div className="space-y-4">
       {/* Applicant-recommended reviewers are now rendered (and verified) inside
-          ReviewerSearchSection's bottom card — combined with the optional verify
+          ReviewerSearchSection's applicant card — combined with the optional verify
           action and positioned below the search. The ingestion state is passed
           through as props. */}
 
@@ -790,31 +793,32 @@ export default function ReviewerFindPanel({
           the applicant exclude list; saves into this request's candidate pool.
           exclusionsUnavailable flags when ingestion couldn't produce the list so
           the search shows a warning rather than treating it as "no exclusions".
-          The manual-add card is passed as manualAddSlot so it renders BELOW the
-          search and ABOVE the optional verify card. */}
-      <ReviewerSearchSection
-        canSaveFindContact={canManage}
-        requestId={requestId}
-        blobUrl={doc.data?.blobUrl || null}
-        proposalKey={doc.data?.picked || null}
-        excludedNames={data?.excludedNames || []}
-        exclusionsUnavailable={!!ingest.error || excludedParseFailed}
-        excludedRaw={excludedRaw}
-        recommended={recommended}
-        recommendedFailed={recommendedFailed}
-        staffRemoved={staffRemoved}
-        knownLookupFailed={knownLookupFailed}
-        slotsPopulated={slotsPopulated}
-        applicantRowsReadFailed={applicantRowsReadFailed}
-        ingestLoading={ingest.loading}
-        ingestError={ingest.error}
-        onRetryIngestion={runIngestion}
-        savedPool={savedPool}
-        onSaved={onSaved}
-        onNavigate={onNavigate}
-        manualAddSlot={manualAddCard}
-        repairCandidateKey={repairCandidateKey}
-      />
+          ReviewerSearchSection positions manualAddSlot according to the active layout. */}
+      <CandidateEvaluationContext.Provider value={evaluation}>
+        <ReviewerSearchSection
+          canSaveFindContact={canManage}
+          requestId={requestId}
+          blobUrl={doc.data?.blobUrl || null}
+          proposalKey={doc.data?.picked || null}
+          excludedNames={data?.excludedNames || []}
+          exclusionsUnavailable={!!ingest.error || excludedParseFailed}
+          excludedRaw={excludedRaw}
+          recommended={recommended}
+          recommendedFailed={recommendedFailed}
+          staffRemoved={staffRemoved}
+          knownLookupFailed={knownLookupFailed}
+          slotsPopulated={slotsPopulated}
+          applicantRowsReadFailed={applicantRowsReadFailed}
+          ingestLoading={ingest.loading}
+          ingestError={ingest.error}
+          onRetryIngestion={runIngestion}
+          savedPool={savedPool}
+          onSaved={onSaved}
+          onNavigate={onNavigate}
+          manualAddSlot={manualAddCard}
+          repairCandidateKey={repairCandidateKey}
+        />
+      </CandidateEvaluationContext.Provider>
     </div>
   );
 }

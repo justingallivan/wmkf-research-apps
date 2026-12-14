@@ -1,7 +1,8 @@
 /**
  * Ownership: view module: renders a candidate card; controller owns state and operation hooks own commands.
  */
-import { useState, useEffect, useRef, useId } from 'react';
+import { useContext, useState, useEffect, useRef, useId } from 'react';
+import { CandidateEvaluationContext } from '../CandidateEvaluationContext';
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
 import { heldFindContactEmails } from '../../../../lib/utils/reviewer-address-trust';
 import ContactLeads from '../ContactLeads';
@@ -17,7 +18,7 @@ import { buildScholarSearchUrl, isRealScholarProfileUrl } from '../../../../lib/
 import { buildGoogleSearchUrl } from '../../../../lib/utils/google-search-url';
 import { buildReviewerProvenance, provenanceLabelForCandidate } from '../../../../lib/utils/reviewer-provenance';
 import { activeInstitutionStage2Presentation } from '../../../utils/institution-stage2-presentation';
-import { priorRequestCardSummary } from '../../../utils/reviewer-prior-request-context';
+import { priorRequestCardSummary, priorRequestRows, priorRequestReference } from '../../../utils/reviewer-prior-request-context';
 import {
   affiliationEvidenceLabel,
   dataverseInstitutionSourceLabel,
@@ -46,13 +47,14 @@ function sameValue(a, b) {
 }
 
 function PaperList({ pubs }) {
+  const evaluation = useContext(CandidateEvaluationContext);
   return (
     <ul className="mt-1 space-y-0.5 pl-4 list-disc marker:text-gray-400">
       {pubs.map((pub, i) => (
         <li key={i} className="text-gray-700">
           {pub.title}{pub.year ? ` (${pub.year})` : ''}
           {pub.url && (
-            <a href={pub.url} target="_blank" rel="noopener noreferrer" className="ml-1 text-blue-700 underline underline-offset-2 hover:text-blue-900">
+            <a href={pub.url} target="_blank" rel="noopener noreferrer" aria-label={evaluation ? `Open paper ${pub.title}` : undefined} className="ml-1 text-blue-700 underline underline-offset-2 hover:text-blue-900">
               link
             </a>
           )}
@@ -119,6 +121,7 @@ function FindContactSave({ candidate, onReview, onSave }) {
 }
 
 export function CandidateCard({ candidate, applicantListed = null, checked, onToggle, readOnly = false, previousResult = false, onExclude, onPromote, onAddToInvite, addingToInvite = false, onUseLead, onSaveFindContact, onReviewFindContact, onEdit, onConfirmIdentity, onRequestRepair, onReviewAddressConflict, onRetryAddressCheck, onRetryInstitution, canManage = true, repairAttention = false, repairRequest = null, repairRequestsUnavailable = false, onRetryRepairStatus }) {
+  const evaluation = useContext(CandidateEvaluationContext);
   const cardRef = useRef(null);
   const baseId = useId();
   const selectId = `${baseId}-select`;
@@ -352,9 +355,10 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
   // mount, and a late open would shift the page under the director.
   const recordFoundEmailDiffers = Boolean(showRecordColumn && recordEmail && foundEmail
     && recordEmail.trim().toLowerCase() !== foundEmail.trim().toLowerCase());
-  const compareDefaultOpen = status.key === 'check_identity'
+  const compareDefaultOpen = (evaluation && (identityUnverified || c.addressConflictPending || emailDiffers))
+    || status.key === 'check_identity'
     || recordFoundEmailDiffers
-    || hasFitWarning
+    || (!evaluation && hasFitWarning)
     || dataverseEvidence?.status === 'review_required';
   // Follows the computed default (enrichment can change it after mount) until
   // the director opens or closes the disclosure themselves.
@@ -412,7 +416,95 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
   const chipTone = CHIP_TONES[status.tone] || CHIP_TONES.gray;
   const matchTone = MATCH_TONES[status.match.tone] || MATCH_TONES.neutral;
   const MatchIcon = matchTone.Icon;
+  const prior = priorRequestRows(dataverseEvidence?.priorRequestContext);
   const border = checked ? 'border-blue-500 bg-blue-50' : 'border-gray-200 bg-white';
+
+  const blocker = blocking && (
+    <p
+      className={`mt-3 rounded-lg border px-3 py-2 text-[13px] ${blocking.tone === 'red' ? 'border-red-200 bg-red-50 text-red-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}
+      data-testid="candidate-blocking-line"
+    >
+      {blocking.text}
+    </p>
+  );
+  const scientificEvidence = (
+    <>
+      {coauthorships.length > 0 && (
+        <div>
+          <p className="font-medium text-gray-900">Coauthorship with the proposal authors</p>
+          <ul className="mt-1 space-y-0.5 pl-4 list-disc marker:text-gray-400">
+            {coauthorships.map((co, idx) => (
+              <li key={idx}>
+                {co.proposalAuthor}: {co.paperCount} paper{co.paperCount === 1 ? '' : 's'}
+                {evaluation && Array.isArray(co.recentPapers) && <PaperList pubs={co.recentPapers} />}
+                {!evaluation && co.recentPapers?.[0]?.title && <span className="text-gray-500">, for example “{co.recentPapers[0].title.substring(0, 80)}”</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* LOAD-BEARING: the papers are the one item a director can check
+          against the PROPOSAL; affiliation, address and the AkoyaGO
+          match all descend from the same retrieval. Keep the list in
+          full and easy to scan; do not truncate it to reduce clutter. */}
+      <div>
+        <p className="font-medium text-gray-900">
+          {identityUnverified ? 'Recent papers found for this name' : 'Recent papers'}
+          {evaluation && !identityUnverified && !hasPubCount && <span className="font-normal text-gray-600">
+            {hIndex != null ? ` · h-index ${hIndex}` : ''}
+            {citations != null ? ` · ${citations.toLocaleString()} citations` : ''}
+          </span>}
+          {!identityUnverified && hasPubCount && (
+            <span className="font-normal text-gray-500">
+              {' '}· {pubCount} {evaluation && !Number.isFinite(c.publicationCount5yr) ? 'retrieved ' : ''}publication{pubCount === 1 ? '' : 's'}
+              {evaluation && Number.isFinite(c.publicationCount5yr) && ' in five years'}
+              {hIndex != null ? ` · h-index ${hIndex}` : ''}
+              {citations != null ? ` · ${citations.toLocaleString()} citations` : ''}
+            </span>
+          )}
+          {(!evaluation || !identityUnverified) && pubs.length > 0 && hasPubCount && pubCount > pubs.length && (
+            <span className="font-normal text-gray-500"> (showing {pubs.length} of {pubCount})</span>
+          )}
+        </p>
+        {pubs.length === 0
+          ? (
+            <p className="text-gray-500">
+              {identityUnverified
+                ? "Papers aren't shown until this person's identity is confirmed."
+                : (hasPubCount ? 'None found.' : 'Publication count unavailable.')}
+            </p>
+          )
+          : (
+            <>
+              <p className="text-gray-500">{evaluation
+                ? identityUnverified ? 'Check these papers against the proposal to help confirm identity.' : 'Compare the retrieved papers with the proposal.'
+                : "Do these match what the proposal is about? This is the check the other details can't make."}</p>
+              <PaperList pubs={evaluation && !identityUnverified ? pubs.slice(0, 3) : pubs} />
+              {evaluation && !identityUnverified && pubs.length > 3 && (
+                <details>
+                  <summary className="cursor-pointer text-blue-800">More papers ({pubs.length - 3})</summary>
+                  <PaperList pubs={pubs.slice(3)} />
+                </details>
+              )}
+            </>
+          )}
+        {lowPublicationCount && (
+          <p className="mt-1 text-amber-800">
+            Only {lowPublicationFound} publication{lowPublicationFound === 1 ? ' was' : 's were'} retrieved, and the count may be incomplete.
+          </p>
+        )}
+      </div>
+
+      {(fitWarning || (!evaluation && reasonPresentation?.kind === 'suggestion')) && (
+        <div>
+          <p className="font-medium text-gray-900">Fit</p>
+          {fitWarning && <p className="text-amber-800">{fitWarning} Based on retrieved papers, not the full publication record.</p>}
+          {!evaluation && reasonPresentation?.kind === 'suggestion' && <p>{reasonPresentation.text}</p>}
+        </div>
+      )}
+    </>
+  );
 
   return (
     <article
@@ -420,7 +512,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
       aria-labelledby={titleId}
       data-repair-target={repairAttention ? 'true' : undefined}
       data-card-status={status.key}
-      className={`rounded-xl border px-5 py-4 shadow-sm transition-colors ${border} ${repairAttention ? 'ring-2 ring-amber-400 ring-offset-2' : ''}`}
+      className={`rounded-xl border px-5 py-4 shadow-sm transition-colors ${evaluation ? "[overflow-wrap:anywhere]" : ""} ${border} ${repairAttention ? 'ring-2 ring-amber-400 ring-offset-2' : ''}`}
     >
       <div className="flex items-start gap-3">
         {!readOnly && (
@@ -433,21 +525,24 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
               aria-label={`Select ${c.name}`}
               className="h-4 w-4 rounded border-gray-300 text-blue-600"
             />
-            <span>Select</span>
+            <span className={evaluation ? 'hidden sm:inline' : undefined}>Select</span>
           </label>
         )}
         <div className="min-w-0 flex-1">
-          <div className="flex items-start gap-3">
+          <div className={evaluation ? 'flex flex-col gap-2 sm:flex-row sm:items-start' : 'flex items-start gap-3'}>
             <div className="min-w-0 flex-1">
               <h4 id={titleId} className="text-base font-semibold text-gray-900">{c.name}</h4>
-              {headerInstitution && <p className="truncate text-sm text-gray-500">{headerInstitution}</p>}
+              {headerInstitution && <p className={evaluation ? 'text-sm text-gray-600' : 'truncate text-sm text-gray-500'}>{headerInstitution}</p>}
+              {evaluation && !identityUnverified && (
+                <p className="mt-1 text-sm text-gray-800">{expertiseTerms.join(' · ') || 'Expertise unavailable'}</p>
+              )}
               <p className="mt-0.5 text-[13px] text-gray-700">
                 {sourceLine}
                 {previousResult && <span className="text-gray-500"> · Found in an earlier search</span>}
-                {priorRequestSummary && <span className="text-gray-500"> · {priorRequestSummary}</span>}
+                {!evaluation && priorRequestSummary && <span className="text-gray-500"> · {priorRequestSummary}</span>}
               </p>
             </div>
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+            <div className={evaluation ? 'flex flex-wrap gap-1.5 sm:max-w-[45%] sm:justify-end' : 'flex shrink-0 flex-wrap items-center justify-end gap-1.5'}>
               {eligibilityStatus === 'emeritus' && (
                 <span className="rounded-full border border-gray-200 bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600">Emeritus / retired</span>
               )}
@@ -467,6 +562,25 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
             <span>{status.match.text}</span>
           </p>
 
+          {evaluation && (
+            <>
+              {blocker}
+              {hasFitWarning && !identityUnverified && <p className="mt-1 text-sm font-medium text-amber-800">Check the evidence for scientific fit.</p>}
+              {emailDiffers && <p className="mt-1 text-sm font-medium text-amber-800">Email addresses differ across sources.</p>}
+              {!identityUnverified && (
+                <details className="mt-3 text-sm" open={hasFitWarning || coauthorships.length > 0}>
+                  <summary className="cursor-pointer font-medium text-blue-800">Scientific fit and papers</summary>
+                  <div className="mt-2 space-y-3 rounded-lg bg-gray-50 p-3">
+                    <div>
+                      <p className="font-medium">Why this reviewer</p>
+                      <p>{reasonPresentation?.kind === 'suggestion' ? reasonPresentation.text : 'No scientific rationale available.'}</p>
+                    </div>
+                    {scientificEvidence}
+                  </div>
+                </details>
+              )}
+            </>
+          )}
           <details
             className="mt-2.5"
             open={compareOpen}
@@ -476,17 +590,17 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
             }}
             data-testid="candidate-compare-details"
           >
-            <summary className="w-max cursor-pointer text-[13px] font-medium text-blue-700 underline underline-offset-2 hover:text-blue-900">
-              Compare details
+            <summary className="w-fit max-w-full cursor-pointer text-[13px] font-medium text-blue-700 underline underline-offset-2 hover:text-blue-900">
+              {evaluation ? 'Compare identity and contact records' : 'Compare details'}
             </summary>
-            <div className="mt-2 space-y-3 text-[13px] text-gray-700">
+            <div className={evaluation ? 'mt-2 space-y-3 overflow-x-auto text-[13px] text-gray-700' : 'mt-2 space-y-3 text-[13px] text-gray-700'}>
               {identityUnverified && (
                 <p className="text-gray-500">
                   Found for the name “{c.name}”. None of this is confirmed to be the person the proposal named;
                   use it to decide, not as a record of who they are.
                 </p>
               )}
-              <table className="w-full border-collapse text-left">
+              <table className={evaluation ? 'w-full min-w-[26rem] border-collapse text-left' : 'w-full border-collapse text-left'}>
                 <thead>
                   <tr className="text-gray-500">
                     <th scope="col" className="w-28 py-1.5 pr-2 font-medium"><span className="sr-only">Detail</span></th>
@@ -587,67 +701,10 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                 </p>
               )}
 
-              {coauthorships.length > 0 && (
-                <div>
-                  <p className="font-medium text-gray-900">Coauthorship with the proposal authors</p>
-                  <ul className="mt-1 space-y-0.5 pl-4 list-disc marker:text-gray-400">
-                    {coauthorships.map((co, idx) => (
-                      <li key={idx}>
-                        {co.proposalAuthor}: {co.paperCount} paper{co.paperCount === 1 ? '' : 's'}
-                        {co.recentPapers?.[0]?.title && <span className="text-gray-500">, for example “{co.recentPapers[0].title.substring(0, 80)}”</span>}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+              {(!evaluation || identityUnverified) && scientificEvidence}
 
-              {/* LOAD-BEARING: the papers are the one item a director can check
-                  against the PROPOSAL; affiliation, address and the AkoyaGO
-                  match all descend from the same retrieval. Keep the list in
-                  full and easy to scan; do not truncate it to reduce clutter. */}
-              <div>
-                <p className="font-medium text-gray-900">
-                  {identityUnverified ? 'Recent papers found for this name' : 'Recent papers'}
-                  {!identityUnverified && hasPubCount && (
-                    <span className="font-normal text-gray-500">
-                      {' '}· {pubCount} publication{pubCount === 1 ? '' : 's'}
-                      {hIndex != null ? ` · h-index ${hIndex}` : ''}
-                      {citations != null ? ` · ${citations.toLocaleString()} citations` : ''}
-                    </span>
-                  )}
-                  {pubs.length > 0 && hasPubCount && pubCount > pubs.length && (
-                    <span className="font-normal text-gray-500"> (showing {pubs.length} of {pubCount})</span>
-                  )}
-                </p>
-                {pubs.length === 0
-                  ? (
-                    <p className="text-gray-500">
-                      {identityUnverified
-                        ? "Papers aren't shown until this person's identity is confirmed."
-                        : (hasPubCount ? 'None found.' : 'Publication count unavailable.')}
-                    </p>
-                  )
-                  : (
-                    <>
-                      <p className="text-gray-500">Do these match what the proposal is about? This is the check the other details can&apos;t make.</p>
-                      <PaperList pubs={pubs} />
-                    </>
-                  )}
-                {lowPublicationCount && (
-                  <p className="mt-1 text-amber-800">
-                    Only {lowPublicationFound} publication{lowPublicationFound === 1 ? ' was' : 's were'} retrieved, and the count may be incomplete.
-                  </p>
-                )}
-              </div>
-
-              {(fitWarning || reasonPresentation?.kind === 'suggestion') && (
-                <div>
-                  <p className="font-medium text-gray-900">Fit</p>
-                  {fitWarning && <p className="text-amber-800">{fitWarning} Based on retrieved papers, not the full publication record.</p>}
-                  {reasonPresentation?.kind === 'suggestion' && <p>{reasonPresentation.text}</p>}
-                </div>
-              )}
-
+              {evaluation && !identityUnverified && emailEvidence && (evidencePublications.length > 0 || emailEvidence.sourceUrl)
+                && <p className="font-medium text-gray-900">Address evidence</p>}
               {!identityUnverified && emailEvidence && (evidencePublications.length > 0 || (emailEvidence.sourceKind === 'institution_page' && emailEvidence.sourceUrl)) && (
                 <p>
                   <span className="font-medium text-gray-900">Email evidence: </span>
@@ -725,6 +782,20 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
             </div>
           </details>
 
+          {evaluation && prior.length > 0 && (
+            <details className="mt-2.5 text-[13px]">
+              <summary className="cursor-pointer font-medium text-blue-800">WMKF history · Prior consideration</summary>
+              <p className="mt-1">Listed as a potential reviewer. Completed reviews are unconfirmed.</p>
+              <ul className="list-disc pl-4">
+                {prior.map((request, i) => <li key={i}>{priorRequestReference(request)}</li>)}
+              </ul>
+              {dataverseEvidence.priorRequestContext.complete && Number.isInteger(dataverseEvidence.priorRequestContext.totalCount)
+                && dataverseEvidence.priorRequestContext.totalCount > prior.length
+                && <p>Showing {prior.length} of {dataverseEvidence.priorRequestContext.totalCount} linked requests.</p>}
+              {!dataverseEvidence.priorRequestContext.complete
+                && <p>Additional request history may be available.</p>}
+            </details>
+          )}
           {c.contactOnlyVerification?.email && c.contactOnlyVerification.email === email && (
             <p className="mt-3 text-sm">Contact saved: {email}. <a className="text-blue-700 underline"
               href={c.contactOnlyVerification.evidenceUrl} target="_blank" rel="noopener noreferrer">Ownership evidence</a></p>
@@ -748,14 +819,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
             onUse={!identityUnverified && !readOnly && canManage && onUseLead ? (lead) => onUseLead(candidate, lead) : undefined}
           />
 
-          {blocking && (
-            <p
-              className={`mt-3 rounded-lg border px-3 py-2 text-[13px] ${blocking.tone === 'red' ? 'border-red-200 bg-red-50 text-red-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}
-              data-testid="candidate-blocking-line"
-            >
-              {blocking.text}
-            </p>
-          )}
+          {!evaluation && blocker}
 
           {(primary || secondary.length > 0 || repairStatusUnavailable || onExclude || onPromote) && (
             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
