@@ -1,4 +1,4 @@
-import { Bookmark, CheckCircle2, Clock, MailWarning } from 'lucide-react';
+import { Bookmark, SquareCheck, Clock, MailWarning } from 'lucide-react';
 import { MODE_WORK_REMAINING } from './reviewer-modes';
 
 // The candidate endpoint supplies canRemove from isCandidateOnlyRow. A false
@@ -35,10 +35,10 @@ function source(c) {
 }
 
 const appearance = {
-  active: { label: 'Review owed', Icon: Clock, card: 'border-teal-200 bg-teal-50', ink: 'text-teal-900' },
-  selected: { label: 'Selected for invitation', Icon: CheckCircle2, card: 'border-blue-500 bg-blue-50 ring-1 ring-blue-500', ink: 'text-blue-900' },
+  active: { label: 'Review owed', Icon: Clock, card: 'border-gray-300 bg-white', ink: 'text-blue-800' },
+  selected: { label: 'Selected for invitation', Icon: SquareCheck, card: 'border-blue-600 bg-white outline outline-1 outline-blue-600', ink: 'text-blue-800' },
   reserve: { label: 'In reserve', Icon: Bookmark, card: 'border-gray-300 bg-white', ink: 'text-gray-600' },
-  contact: { label: 'Needs email', Icon: MailWarning, card: 'border-amber-300 bg-amber-50', ink: 'text-amber-900' },
+  contact: { label: 'Needs email', Icon: MailWarning, card: 'border-amber-400 bg-amber-50 text-amber-950 [&_.text-gray-600]:text-amber-900', ink: 'text-amber-900' },
 };
 
 export default function ShortlistComparison({ groups, batch, clear, toggle, editContact, disabled, firstRound, incomplete }) {
@@ -54,7 +54,7 @@ export default function ShortlistComparison({ groups, batch, clear, toggle, edit
         {' '}Unchecked candidates stay saved. Leaving Invite clears the batch.
       </p>
       {incomplete && <p className="text-amber-800">Commitments may be incomplete. Check Track before preparing replacements.</p>}
-      <div className="rounded-lg bg-blue-50 px-4 py-3">
+      <div className="border-y border-gray-200 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <strong aria-live="polite">{batch.length} selected for invitation</strong>
           {batch.length > 0 && <button type="button" className="text-blue-800 underline" onClick={clear}>Clear batch</button>}
@@ -86,7 +86,7 @@ export default function ShortlistComparison({ groups, batch, clear, toggle, edit
                   <p className="mt-1 text-xs text-gray-600">Source · {source(c)}</p>
                   <div className="mt-auto pt-3">
                     {state === 'active' ? (
-                      <p className="py-1.5 text-sm text-teal-900">Follow up in Track</p>
+                      <p className="py-1.5 text-sm text-gray-600">Follow up in Track</p>
                     ) : state === 'contact' ? (
                       <button type="button" disabled={disabled} onClick={() => editContact(c)}
                         aria-label={`Edit contact for ${c.name}`}
