@@ -10,6 +10,17 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — First Board writeup archive completed (Session 729)
+
+**Milestone** — D26 Board writeups were archived into each request's Board Milestones folder: 23 of 23, none excluded.
+**Sessions** — 729 (Claude, owner approving each merge), December 14, 2026.
+**Ship state** [VERIFIED via merged PRs and the completion email]
+- #766–#767 send post-Board emails to the setup controls and show archive progress after confirmation.
+- #768 adds a bulk confirm for writeups held because SharePoint rewrote file metadata without a new version.
+- #769–#770 run the hourly Board worker up to the 800 s plan ceiling so a cycle can archive in one run.
+**Why it matters** — The release-and-archive workflow completed end to end in production for the first time.
+**Pointers** — `docs/atlas/postgres-board-writeup-runs.md`, `0bfa9c820`, `284f5e8ee`, `e110542de`, `b23eae8eb`, `8b534bb6d`.
+
 ## December 2026 — J27 personal assessment queue and progress tracking (Session 728)
 
 **Milestone** — Program directors can open their outstanding work and move through requests in the order they selected.

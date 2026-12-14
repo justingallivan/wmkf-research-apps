@@ -1,63 +1,62 @@
-# Session 729 Prompt — J27 Workbench personal queue and compact toolbar
+# Session 730 Prompt — D26 Board writeups archived; carry J27 Workbench streams forward
 
-## Session 728 summary (Codex and Justin, December 12–13, 2026)
+## Session 729 summary (Claude and Justin, December 14, 2026)
 
-[VERIFIED via Git history and Vercel at release] The J27 queue shipped on main through #762.
-The final feature branch was `codex/j27-compact-toolbar`. This docs-only handoff lands
-on main after the independently merged #763. Prior handoff and historical checks are
-retrievable with `git show ec3c99ba2:SESSION_PROMPT.md`.
+[VERIFIED via merged PRs and the owner-received completion email] The first real Board
+archive finished for cycle D26: 23 of 23 writeups released and archived, none excluded.
+The 2:00 p.m. Pacific hourly run archived the last 12 after #770 deployed. Prior handoff:
+`git show c1467d092:SESSION_PROMPT.md`.
 
-### Shipped commits
+### Shipped (all merged to main and deployed)
 
 | PR | Merge | Changes |
 |---|---|---|
-| #757 | `420af0d96` | Queue progress, phase search and standing filters (`b07a3c98c`, `84a109951`) |
-| #758 | `e82c335a0` | Needs work, integrity confirmation and loading announcement (`acc3d4356`, `6ee8b16a5`) |
-| #759 | `4fb1bcebb` | Personal tasks, keyboard focus, save recovery and resume (`d0bb3df93`, `190a23e06`, `4ee6aeab4`) |
-| #760 | `1835d6ccc` | All requests shortcuts, navigation context and fallback states (`efb4f287b`, `58d257554`) |
-| #761 | `b5269c9f4` | Queue scope, test labels, tighter frame and Overview PDF controls (`adb3259ee`) |
-| #762 | `d5438576f` | Owner-approved compact toolbar, search totals and disclosure accessibility (`cf2fde498`, `89a500cfd`) |
+| #766 | `0bfa9c820` | Confirm, missing and failure emails link to `/board-cycle-setup` (opens `#after-board`); setup page separates archive-confirmation and cleanup reminder wording |
+| #767 | `284f5e8ee` | Board archive status section on setup, per-row archive state on the dashboard, Confirm button hidden once archival starts |
+| #768 | `e110542de` | **Confirm current versions for unchanged writeups** (`refreezeUnchangedVersions` in `lib/services/board-writeups/recovery.js`); three owner-run read-only probes; Atlas "D26 first real archival" section |
+| #769 | `b23eae8eb` | Archive cutoffs separated from release pacing |
+| #770 | `8b534bb6d` | Board cron `maxDuration` 800 s (Pro Fluid ceiling); archive start cutoff 690 s, write cutoff 720 s; test pins route literal to `CRON_MAX_DURATION_MS` |
 
-### Working behavior and evidence
+### What happened and why
 
-- `shared/components/workbench/J27RequestList.js`, `WorkbenchViewsNav.js`, `ScopeSegment.js` and
-  `WorkbenchShell.js` implement numeric badges and conditional result counts. Initial Assessment
-  has direct **Needs work** for one task type and a menu for several. Under 380 px use the native
-  filter. Keep the personal shortcuts on All requests and the separate Needs attention filter.
-- View options holds grouping, shared test visibility and eligible phase closed rows. All requests
-  keeps Showing. Clear filters retains scope and display choices. Keep **Save for now** and follow
-  displayed order for Previous and Next.
-- `shared/utils/listSnapshots.js` and `pages/workbench/[requestId].js` use v2 snapshots.
-  Keep names, titles and request numbers out of persisted snapshots.
-- [VERIFIED via #762 CI and local runs] All 13 checks passed. Local Workbench/J27 suites
-  passed 2,244 tests. Chromium fixtures covered six widths from 320 to 1,250 px.
-  Escape without trigger focus was regression-tested, not separately exercised in Safari.
-- [VERIFIED via Chrome before #762] The signed-in production assessment scored 32/40
-  after #761. This is the baseline for the compact toolbar, not its score.
+- 22 of 23 archives were held with `board_source_changed`. SharePoint rewrote the files in place
+  (eTag +1, new cTag, +3 to 3.6 KB) with unchanged versionId and lastModified, and no user edits
+  since Nov 4 [VERIFIED via `scripts/probe-board-folder-modifications.mjs` and
+  `scripts/probe-board-archive-source-drift.mjs`]. Trigger unconfirmed (Document ID or a column/label
+  are candidates). The bulk confirm re-freezes only items whose versionId and lastModified still match.
+- Throughput was budget-bound (300 s, SharePoint PUTs up to 37 s). The 800 s limit lets a cycle fit in one run.
+- Amy Rowat was missing from Final writeup staffing because her Dynamics user lacked
+  **WMKF Final Writeup Reviewer**. The owner assigned it with
+  `scripts/apply-security-role.js --role=wave23-final-writeup-reviewer` [VERIFIED by owner].
+  The owner still needs to publish her responsibilities on the Staffing page if not done.
+- Connor asked whether **WMKF Research Review App Suite - Staff** is required for app access: no.
+  It grants Dynamics-side access to settings, app access and prefs tables, which the app does not
+  write under impersonation. Advised not to grant it to Amy.
 
 ## Next items
 
-### Verify before acting
-- If continuing UX review, check Research June 2027 in signed-in production Chrome after #762.
-  Compare the same read-only flow from All requests through Initial Assessment, Next, Previous
-  and Back. Check single and multiple task types where available. Do not save or change records.
-- For Preview use a branch-scoped sandbox target and the exact registered callback in
-  `docs/AUTHENTICATION_SETUP.md`. Restore the previous alias after the review. The #761 alias
-  was restored. Verify old branch settings before any cleanup and obtain owner approval.
-- Historical #749 zoom and rationale checks may be superseded. Check the v2 UI first.
-  Do not reuse another session’s worktree or treat historical approvals as current permission.
+### Owner decision needed
+1. **Archive record attribution.** Every D26 `wmkf_requestdocument` create fell back from the
+   owner's impersonation to the service principal (`0x80040220`, no Request Document create).
+   Evidence: production logs on 2026-12-14; `docs/REQUEST_DOCUMENT_ATTRIBUTION_ROLE_PLAN.md`.
+2. **Staff role on the original 7 staff accounts.** Not needed for app access; decide with Connor
+   whether to keep it.
 
-### Owner decisions and parked work
-- Peer Review assessment is a possible next focus. No redesign approved. Recheck earlier
-  critique items against the live UI before carrying any forward.
-- Retain the v1 fallback and layout switch unless the owner decides otherwise. Check live callers
-  before removal. June Board directory links remain owner-sent. No agent outreach.
-- The prior session's Board directory and other historical boundaries remain in the Git reference above.
+### Parked
+1. **Redesign the `board_source_changed` check** to compare version and content, not raw bytes/eTag.
+   Evidence: Atlas `docs/atlas/postgres-board-writeup-runs.md` (D26 section). Re-open before the next
+   Board cycle, or sooner if metadata rewrites recur. The bulk confirm button is the workaround.
+
+### Verify before acting
+- J27 items carried from Session 728 (UX check of Research June 2027 after #762, Preview alias
+  hygiene, Peer Review focus, v1 fallback retention) are unchanged: see `git show c1467d092:SESSION_PROMPT.md`.
+  #765 (Codex, J27 request tab memory and centered navigation) merged as `639417610` before this session.
 
 ## Concurrent workstreams — verify carryovers before acting
 
 | Stream | Owning reference | Resume boundary |
 |---|---|---|
+| Board writeups release and archive (Claude) | `docs/plans/RESEARCH_WRITEUP_RELEASE_AND_BOARD_ARCHIVE_PLAN_2026-10-16.md`; `docs/atlas/postgres-board-writeup-runs.md` | D26 archived 23/23 (#766–#770); source-change check redesign parked |
 | J27 request layout v2 (Claude) | `docs/plans/WORKBENCH_REQUEST_LAYOUT_V2_PLAN_2026-12-11.md` | All five steps shipped through #757. Queue refinements through #762 |
 | Workbench Stage 3 decision panel (Claude) | `docs/plans/WORKBENCH_STAGE3_DECISION_PANEL_BUILD_PLAN_2026-12-11.md` | Complete (#744–#750); superseded on Production by layout v2 |
 | Workbench J27 flow critique (Claude) | `docs/plans/WORKBENCH_J27_FLOW_CRITIQUE_PLAN_2026-12-10.md` | Historical stage list. Compare with #757–#762 before proposing more work |
