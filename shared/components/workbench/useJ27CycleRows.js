@@ -104,9 +104,20 @@ export function useJ27CycleRows({ enabled, programId, cycleCode, scope }) {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       void load(programId, cycleCode, scope);
     };
+    function refreshPeer(event) {
+      if ((event.type === 'j27-review-refresh' || event.key === 'j27:review-refresh') && cycleCode === 'J27') reload();
+    }
     window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
-  }, [currentKey, state.key, load, programId, cycleCode, scope]);
+    if (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test') {
+      window.addEventListener('storage', refreshPeer);
+      window.addEventListener('j27-review-refresh', refreshPeer);
+    }
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('storage', refreshPeer);
+      window.removeEventListener('j27-review-refresh', refreshPeer);
+    };
+  }, [currentKey, state.key, load, programId, cycleCode, scope, reload]);
 
   return {
     rows: hasSnapshot ? state.rows : [],

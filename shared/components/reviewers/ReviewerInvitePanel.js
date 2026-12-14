@@ -31,10 +31,11 @@
  *     onSent) so the parent refetch can paint those rows invited.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, Star } from 'lucide-react';
 import { Card } from '../Layout';
+import { deliveryState, listenForDelivery } from './invitation-delivery';
 import ShortlistComparison, { isShortlisted, shortlistGroups } from './ShortlistComparison';
 import InviteEmailModal from './InviteEmailModal';
 import CandidateEditModal from './CandidateEditModal';
@@ -544,7 +545,16 @@ function ReviewerInvitePanelForRequest({
 
   const unverifiedCommitment = shortlist && candidates.some(c => c.accepted
     && !reviewers.some(r => r.suggestionId === c.suggestionId && r.lifecycleValid === true));
-  const groups = shortlist ? shortlistGroups(candidates, commitmentsUnavailable ? [] : reviewers) : null;
+  // Read again on storage changes, including a send from another tab.
+  const blocked = useSyncExternalStore(
+    shortlist ? listenForDelivery : () => () => {},
+    () => shortlist ? candidates.filter(c => isShortlisted(c) && deliveryState(requestId, c.suggestionId))
+      .map(c => c.suggestionId).join(',') : '',
+    () => '',
+  );
+  const heldIds = new Set(blocked ? blocked.split(',') : []);
+  const heldRows = candidates.filter(c => heldIds.has(c.suggestionId));
+  const groups = shortlist ? shortlistGroups(candidates.filter(c => !heldIds.has(c.suggestionId)), commitmentsUnavailable ? [] : reviewers) : null;
   const sections = shortlist ? [
     ['Saved shortlist', groups.saved],
     ['Needs contact', groups.contact],
@@ -566,7 +576,7 @@ function ReviewerInvitePanelForRequest({
     return next;
   });
 
-  const selectedRows = candidates.filter((c) => selected.has(selectionKey(c)));
+  const selectedRows = candidates.filter((c) => !heldIds.has(c.suggestionId) && selected.has(selectionKey(c)));
   // Discard obsolete keys permanently, including a removal followed by restoration.
   if (shortlist && selected.size && selectedRows.length < selected.size) {
     setSelected(new Set(selectedRows.map(selectionKey)));
@@ -642,6 +652,17 @@ function ReviewerInvitePanelForRequest({
           {loading && <div className="w-5 h-5 border-2 border-gray-200 border-t-gray-600 rounded-full animate-spin" />}
         </span>
       </div>
+      {heldRows.length > 0 && (
+        <section role="alert" className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          <strong>Verify delivery before another invitation</strong>
+          <p>Check Dynamics and refresh the roster. A missing invitation stamp does not prove that nothing was sent.</p>
+          <ul>{heldRows.map(c => <li key={c.suggestionId}>{c.name} · {deliveryState(requestId, c.suggestionId) === 'recorded'
+            ? 'Already sent or captured. Waiting for the roster.'
+            : deliveryState(requestId, c.suggestionId) === 'unavailable'
+              ? 'Browser storage unavailable. Sending disabled.' : 'Delivery uncertain or still in progress.'}</li>)}</ul>
+          <button type="button" className="underline" disabled={loading} onClick={() => onRefresh?.()}>Refresh roster</button>
+        </section>
+      )}
       {exportError && (
         <p className="text-xs text-red-600 mb-2">Export failed: {exportError}</p>
       )}
@@ -1040,6 +1061,9 @@ function ReviewerInvitePanelForRequest({
           allowResend={modal.allowResend}
           vipUnknown={modal.vipUnknown}
           reviewEveryDraft={shortlist}
+          previewStale={shortlist && (invitationHeld || modal.candidates.some(saved =>
+            !groups.saved.some(c => c.suggestionId === saved.suggestionId && c.email === saved.email
+              && c.name === saved.name && (c.potentialReviewerId || null) === saved.potentialReviewerId)))}
           onClose={() => setModal(null)}
           onSent={afterSent}
         />

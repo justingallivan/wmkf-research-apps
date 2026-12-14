@@ -1,0 +1,45 @@
+/** @jest-environment jsdom */
+
+import { fireEvent, render, screen } from '@testing-library/react';
+import ReviewerManagePanel from '../../shared/components/reviewers/ReviewerManagePanel';
+
+jest.mock('@vercel/blob/client', () => ({ upload: jest.fn() }));
+jest.mock('../../shared/components/reviewers/email-template-store', () => ({
+  ...jest.requireActual('../../shared/components/reviewers/email-template-store'),
+  loadEmailTemplateState: jest.fn(async () => ({ templates: { invitation: { subject: 'Invitation', body: 'Hello {{externalLink}}' }, materials: { subject: 'S', body: 'B' }, followup: {}, thankyou: {} }, raw: {}, shared: {}, ownStatus: 'absent', sharedAvailable: true })),
+  loadEmailTemplates: jest.fn(async () => ({ materials: { subject: 'S', body: 'B' }, followup: {}, thankyou: {} })),
+}));
+jest.mock('../../shared/components/reviewers/ReviewerCloseoutModal', () => function CloseoutStub() { return null; });
+
+import { followUpRoster } from '../../shared/components/reviewers/FollowUpRoster';
+
+const due = (name, date, extra) => ({ name, suggestionId: name, lifecycleValid: true, reviewStatus: 'under_review',
+  effectiveReviewDeadline: date, ...extra });
+const pending = { name: 'Pending', invited: true, suggestionId: 'pending', emailSentAt: '2027-01-01' };
+const list = [due('Today', '2027-01-18'), due('Late', '2027-01-17'), due('Missing', null),
+  due('Received', '2027-01-10', { reviewReceivedAt: '2027-01-15' }),
+  due('Closed', '2027-01-10', { reviewStatus: 'complete' })];
+
+test('UTC deadline ordering excludes returns, closures and stale pending copies', () => {
+  const rows = followUpRoster(list, [pending, { ...pending, suggestionId: 'Late' }, { ...pending, suggestionId: 'old', declined: true }], '2027-01-18');
+  expect(rows.map(row => row.reviewer.name)).toEqual(['Late', 'Missing', 'Pending', 'Today', 'Received', 'Closed']);
+  expect(rows.filter(row => row.overdue)).toHaveLength(1);
+});
+
+test('one roster, activity from the name, no reply action after a response or in preview', () => {
+  const panel = (rows, props) => <ReviewerManagePanel followUp mode="track" proposal={{ proposalId: 'req' }}
+    reviewers={rows} pendingInvites={[pending]} canManage onGoToInvite={jest.fn()} {...props} />;
+  const { rerender } = render(panel([due('Late', '2024-01-01')]));
+  expect(screen.getAllByRole('table')).toHaveLength(1);
+  expect(screen.getByText('Review overdue')).toBeVisible();
+  expect(screen.getByText('Reply date unavailable')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Request reply' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Pending' }));
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('Close activity history'));
+  rerender(panel([], { previewReadOnly: true, canManage: false }));
+  expect(screen.queryByText('Request reply')).toBeNull();
+  rerender(panel([due('Accepted', null, { suggestionId: 'pending' })]));
+  expect(screen.queryByText('Request reply')).toBeNull();
+  expect(screen.getByText('Deadline unavailable')).toBeVisible();
+});

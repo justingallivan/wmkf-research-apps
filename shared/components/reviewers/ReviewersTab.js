@@ -318,7 +318,12 @@ export default function ReviewersTab({
   // post-invite-send path (see loadCandidates). refreshAll is handed around as a
   // bare callback (onSaved/onRefresh/onClick), so anything that isn't that exact
   // shape — click events included — is ignored rather than trusted.
+  const rehearsal = evaluationLayoutForRequest(requestId, context);
   const refreshAll = useCallback((confirmedInvites) => {
+    if (requestId !== currentRequestIdRef.current) return;
+    if (rehearsal) {
+      try { localStorage.setItem('j27:review-refresh', String(Date.now())); } catch { /* focus refresh still works */ }
+    }
     const overlay = confirmedInvites
       && Array.isArray(confirmedInvites.invitedSuggestionIds)
       && confirmedInvites.invitedSuggestionIds.length > 0
@@ -327,7 +332,22 @@ export default function ReviewersTab({
     loadCandidates(overlay);
     loadReviewers();
     loadDeclineReferrals();
-  }, [loadCandidates, loadReviewers, loadDeclineReferrals]);
+  }, [loadCandidates, loadReviewers, loadDeclineReferrals, requestId, rehearsal]);
+
+  useEffect(() => {
+    if (!rehearsal) return;
+    function refreshPeer(event) {
+      if (event.type === 'storage' && event.key !== 'j27:review-refresh') return;
+      loadCandidates();
+      loadReviewers();
+    }
+    window.addEventListener('storage', refreshPeer);
+    window.addEventListener('j27-review-refresh', refreshPeer);
+    return () => {
+      window.removeEventListener('storage', refreshPeer);
+      window.removeEventListener('j27-review-refresh', refreshPeer);
+    };
+  }, [rehearsal, loadCandidates, loadReviewers]);
 
   const selectSub = (key) => {
     const query = { ...router.query, sub: key };
@@ -659,7 +679,7 @@ export default function ReviewersTab({
         />
       ) : current === 'candidates' ? (
         <ReviewerInvitePanel
-          shortlist={evaluationLayoutForRequest(requestId, context)}
+          shortlist={rehearsal}
           reviewers={reviewers}
           commitmentsUnavailable={Boolean(error || loading)}
           receivedCandidates={candidates.filter(c => c.reviewReceivedAt)}
@@ -676,6 +696,7 @@ export default function ReviewersTab({
       ) : (
         <div className="request-reviewer-table">
           <ReviewerManagePanel
+          followUp={rehearsal}
             proposal={panelProposal}
             reviewers={reviewers}
             noResponseHistory={proposal?.noResponseHistory || []}

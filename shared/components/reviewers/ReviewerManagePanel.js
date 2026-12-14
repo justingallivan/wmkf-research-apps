@@ -45,6 +45,8 @@ import {
   canTransitionToTerminal,
 } from './reviewer-modes';
 import { isGuid } from '../../../lib/utils/guid';
+import { FollowUpSummary, PendingReplyRow, followUpRoster } from './FollowUpRoster';
+import RespondReminderModal from './RespondReminderModal';
 import ReleaseMaterialsModal from './ReleaseMaterialsModal';
 import { proposalKeyFor } from './reviewer-draft-keys';
 import { TokenActionsMenu, TokenStateBadge } from './TokenActionsMenu';
@@ -72,10 +74,10 @@ export { PREVIEW_RENDER_TIMEOUT_MS } from './ReleaseMaterialsModal';
 
 // ─── Status Badge ───────────────────────────────────────────────────────────
 
-export function StatusBadge({ status, label, href, onClick, ariaLabel }) {
+export function StatusBadge({ status, label, href, onClick, ariaLabel, working = false }) {
   const info = getStatusInfo(status);
   const text = label || info.label;
-  const className = `inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-medium ${info.color}`;
+  const className = `inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-medium ${working ? 'bg-blue-50 text-blue-800' : info.color}`;
   if (href) {
     return (
       <a
@@ -342,6 +344,7 @@ function ReferralConfirm({ referral, lookup, onChoose, onCancel }) {
 export default function ReviewerManagePanel({
   proposal,
   reviewers: reviewersProp,
+  followUp = false,
   loading = false,
   onRefresh,
   settings = {},
@@ -383,6 +386,11 @@ export default function ReviewerManagePanel({
 
   const allReviewers = reviewersProp || proposal?.reviewers || [];
   const reviewers = filterByMode(allReviewers, mode);
+  const unified = followUp && mode === 'track';
+  const rows = unified ? followUpRoster(reviewers, pendingInvites) : reviewers.map(reviewer => ({ reviewer }));
+  const [replyId, setReplyId] = useState(null);
+  const reply = replyId && rows.find(row => row.pending && row.reviewer.suggestionId === replyId)?.reviewer;
+  if (replyId && !reply) setReplyId(null);
 
   // The mutex belongs to this mounted panel, not the server or other panels.
   // Invalidating feedback never releases an in-flight write: A → B → A and a
@@ -513,7 +521,7 @@ export default function ReviewerManagePanel({
   // "refresh" half of the Phase 1 staleness policy. The only case left is the row
   // vanishing (removed, or filtered out by a mode/status change), which closes it.
   const activityReviewer = activityDrawerId
-    ? [...reviewers, ...noResponseHistory].find(r => r.suggestionId === activityDrawerId) || null
+    ? [...rows.map(row => row.reviewer), ...noResponseHistory].find(r => r.suggestionId === activityDrawerId) || null
     : null;
   const closeoutReviewer = closeoutReviewerId
     ? reviewers.find(r => r.suggestionId === closeoutReviewerId) || null
@@ -1006,7 +1014,7 @@ export default function ReviewerManagePanel({
           backward-readable for legacy free text. They surface only on Track
           Reviewers — the home base once invites are out. "Add as candidate"
           routes through the normal identity-resolution flow. */}
-      {mode === 'track' && pendingInvites.length > 0 && (
+      {!unified && mode === 'track' && pendingInvites.length > 0 && (
         <section
           className="rounded-lg border border-amber-200 bg-amber-50 p-4"
           aria-labelledby="pending-invites-heading"
@@ -1118,7 +1126,7 @@ export default function ReviewerManagePanel({
           <span className="text-sm text-gray-600">
             {selectedList.length > 0
               ? `${selectedList.length} accepted reviewer${selectedList.length !== 1 ? 's' : ''} selected`
-              : `${reviewers.length} reviewer${reviewers.length !== 1 ? 's' : ''}`}
+              : unified ? <FollowUpSummary rows={rows} /> : `${reviewers.length} reviewer${reviewers.length !== 1 ? 's' : ''}`}
           </span>
           {loading && (
             <div className="w-4 h-4 border-2 border-gray-200 border-t-gray-600 rounded-full animate-spin" />
@@ -1153,14 +1161,22 @@ export default function ReviewerManagePanel({
         </div>
       </div>
 
+      {unified && showSelectionColumn && (
+        <label className="flex items-center gap-2 text-sm lg:hidden">
+          <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} />
+          Select all awaiting materials
+        </label>
+      )}
       {/* Reviewers table */}
-      {reviewers.length === 0 ? (
+      {rows.length === 0 ? (
         <Card hover={false}>
           <p className="text-sm text-gray-500 text-center py-6">{emptyLabel}</p>
         </Card>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
-          <table className={`w-full table-fixed divide-y divide-gray-200 ${tableMinWidth}`}>
+          <table className={`w-full table-fixed divide-y divide-gray-200 ${unified
+            ? 'max-lg:block max-lg:[&_colgroup]:hidden max-lg:[&_tbody]:block max-lg:[&_tbody_tr]:flex max-lg:[&_tbody_tr]:flex-wrap max-lg:[&_tbody_tr]:items-center max-lg:[&_tbody_tr]:gap-2 max-lg:[&_tbody_tr]:p-4 max-lg:[&_td]:p-0 max-lg:[&_td]:min-w-0 max-lg:[&_td]:max-w-full'
+            : tableMinWidth}`}>
             {/* Status and link form one progress signal. Follow-up controls,
                 downloads, and secondary controls each get a dedicated lane so
                 their labels and triggers remain aligned at narrow widths. */}
@@ -1174,7 +1190,7 @@ export default function ReviewerManagePanel({
               {showActionsColumn && <col className="w-[8%]" />}
               {showActionsColumn && <col className="w-[8%]" />}
             </colgroup>
-            <thead className="bg-gray-50">
+            <thead className={unified ? 'bg-gray-50 max-lg:sr-only max-lg:[&_input]:hidden' : 'bg-gray-50'}>
               <tr>
                 {showSelectionColumn && (
                   <th className="px-3 py-3 w-10">
@@ -1209,7 +1225,14 @@ export default function ReviewerManagePanel({
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {reviewers.map(r => {
+              {rows.map(({ reviewer: r, pending, overdue, missing }) => {
+                if (pending) return (
+                  <PendingReplyRow key={r.suggestionId} reviewer={r}
+                    history={() => setActivityDrawerId(r.suggestionId)}
+                    remind={canManage && !previewReadOnly ? () => setReplyId(r.suggestionId) : null}
+                    manage={onGoToInvite} disabled={loading || degraded}
+                    selection={showSelectionColumn} action={showActionColumn} more={showActionsColumn} />
+                );
                 // Terminal status has no guaranteed timestamp, so it takes precedence
                 // without being fabricated as a dated timeline event.
                 const lastEvent = latestActivitySummary(r);
@@ -1234,16 +1257,20 @@ export default function ReviewerManagePanel({
                         )}
                       </td>
                     )}
-                    <td className="px-4 py-3 align-top">
-                      <p className="line-clamp-2 break-words text-sm font-medium text-gray-900" title={r.name || ''}>{r.name}</p>
+                    <td className={unified ? 'px-4 py-3 align-top max-lg:w-[90%]' : 'px-4 py-3 align-top'}>
+                      {unified ? (
+                        <button type="button" className="break-words text-left text-sm font-medium text-blue-800 hover:underline"
+                          onClick={() => setActivityDrawerId(r.suggestionId)}>{r.name || 'Unnamed reviewer'}</button>
+                      ) : <p className="line-clamp-2 break-words text-sm font-medium text-gray-900" title={r.name || ''}>{r.name}</p>}
                       <p className="line-clamp-2 break-words text-xs leading-5 text-gray-500" title={r.affiliation || ''}>{r.affiliation || ''}</p>
-                      {r.email && <p className="truncate text-xs leading-5 text-gray-400" title={r.email}>{r.email}</p>}
+                      {r.email && <p className={unified ? 'break-all text-xs leading-5 text-gray-600' : 'truncate text-xs leading-5 text-gray-400'} title={r.email}>{r.email}</p>}
                     </td>
                     <td className="px-4 py-3 align-top">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <StatusBadge
                           status={r.reviewStatus}
                           label={reviewStatusLabel(r)}
+                          working={unified && ['accepted', 'under_review', 'materials_sent'].includes(r.reviewStatus)}
                           href={['review_received', 'complete'].includes(r.reviewStatus)
                             ? `/workbench/${encodeURIComponent(proposal.proposalId)}?tab=reviews`
                             : undefined}
@@ -1268,7 +1295,7 @@ export default function ReviewerManagePanel({
                             
                           </span>
                         )}
-                        {!receivedReview && (
+                        {!receivedReview && (!unified || r.tokenState !== 'active' || r.proposalFirstAccessedAt) && (
                           <TokenStateBadge
                             state={r.tokenState}
                             expiresAt={r.tokenExpiresAt}
@@ -1293,7 +1320,10 @@ export default function ReviewerManagePanel({
                       )}
                     </td>
                     <td className="px-4 py-3 align-top">
-                      <ReviewerDueDateEditor
+                      {overdue && <p className="mb-1 text-xs font-semibold text-amber-900">Review overdue</p>}
+                      {missing && <p className="mb-1 text-xs text-amber-900">Deadline unavailable</p>}
+                      {unified && receivedReview && <span className="text-gray-500 max-lg:hidden">—</span>}
+                      {(!unified || !receivedReview) && <ReviewerDueDateEditor
                         suggestionId={r.suggestionId}
                         requestContextId={proposal?.proposalId}
                         reviewerName={r.name}
@@ -1306,9 +1336,9 @@ export default function ReviewerManagePanel({
                           && ['accepted', 'materials_sent', 'under_review'].includes(r.reviewStatus)
                           && !r.reviewReceivedAt}
                         onSaved={onRefresh}
-                      />
+                      />}
                     </td>
-                    <td className="px-4 py-3 align-top text-xs text-gray-500">
+                    <td className={unified ? 'px-4 py-3 align-top text-xs text-gray-600 max-lg:w-full max-lg:flex max-lg:gap-1' : 'px-4 py-3 align-top text-xs text-gray-500'}>
                       {lastEvent ? (
                         <>
                           <p className="text-gray-700">{lastEvent.label}</p>
@@ -1317,14 +1347,14 @@ export default function ReviewerManagePanel({
                       ) : (
                         <p>—</p>
                       )}
-                      <button
+                      {!unified && <button
                         type="button"
                         onClick={() => setActivityDrawerId(r.suggestionId)}
                         className="mt-1 text-blue-700 hover:text-blue-900 hover:underline"
                         aria-label={`View activity history for ${r.name || 'reviewer'}`}
                       >
                         History
-                      </button>
+                      </button>}
                     </td>
                     {showActionColumn && (
                       <td className="px-4 py-3 align-top">
@@ -1451,6 +1481,11 @@ export default function ReviewerManagePanel({
       )}
 
       {/* Read-only, so it renders regardless of the canManage UI gate. */}
+      {reply && canManage && !previewReadOnly && !degraded && (
+        <RespondReminderModal key={reply.suggestionId} requestId={proposal.proposalId} candidate={reply}
+          onClose={() => setReplyId(null)} onSent={onRefresh} onStale={onRefresh} />
+      )}
+
       {activityReviewer && (
         <ReviewerActivityDrawer
           reviewer={activityReviewer}

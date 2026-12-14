@@ -1,3 +1,4 @@
+import { reserveInvitations, settleInvitations } from './invitation-delivery';
 import { Button } from '../Layout';
 import EmailAddressSummary from '../EmailAddressSummary';
 import LegacyWordingDefault from './LegacyWordingDefault';
@@ -209,7 +210,7 @@ export const PREVIEW_RENDER_TIMEOUT_MS = 45000;
 
 export const LEGACY_RELEASE_BLOCK_MESSAGE = 'Your saved wording mentions the proposal release date in a way that can’t be removed automatically. Edit your default wording, or this email’s subject or message, to take out {{proposalDelivery}} before sending.';
 
-export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, onClose, onSent }) {
+export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, previewStale = false, onClose, onSent }) {
   const [step, setStep] = useState('preview'); // preview | sending | sent | error
   const [rawDrafts, setRawDrafts] = useState([]); // from render-emails, timing tokens still literal
   const [edits, setEdits] = useState({}); // suggestionId -> { subject?, body? } user overrides
@@ -249,6 +250,13 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   const [verifyEvidence, setVerifyEvidence] = useState({});
   const [repairState, setRepairState] = useState({});
   const mountedRef = useRef(true);
+  const sending = useRef(false);
+  const stalePreview = useRef(false);
+  const [invalidated, setInvalidated] = useState(false);
+  if (previewStale && !invalidated) setInvalidated(true);
+  useEffect(() => {
+    if (previewStale) stalePreview.current = true;
+  }, [previewStale]);
   // Advisory only — deliberately NOT part of the `disabled` condition below.
   const timelineWarning = invitationTimelineWarning(timing);
 
@@ -713,7 +721,14 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
     } catch { /* sticky save is best-effort */ }
   }, [timing]);
 
+  const invalidPreview = reviewEveryDraft && (invalidated || previewStale || rendering || previewFailed
+    || allowResend || drafts.length !== candidates.length
+    || new Set(drafts.map(d => d.suggestionId)).size !== drafts.length
+    || drafts.some(d => !candidates.some(c => c.suggestionId === d.suggestionId
+      && (d.skipped || c.email?.trim().toLowerCase() === d.candidateEmail?.trim().toLowerCase()))));
+
   const handleSend = async () => {
+    if (reviewEveryDraft && (sending.current || invalidPreview || stalePreview.current || step !== 'preview')) return;
     if (defaultWordingBusy) return;
     if (sendable.length === 0) { setError('No recipients with an email to send to.'); return; }
     if (legacyReleaseBlocked) { setError(LEGACY_RELEASE_BLOCK_MESSAGE); return; }
@@ -729,12 +744,26 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
       + 'This sends a real email with an accept/decline link and cannot be undone.'
     );
     if (!ok) return;
+    if (reviewEveryDraft) sending.current = true;
     setStep('sending');
     setProgress({ current: 0, total: sendable.length, message: 'Sending…' });
     setError(null);
     setResults({ sent: [], failed: [], skipped: [], unconfirmed: [] });
-    persistTiming(); // remember the dates for next time (best-effort, non-blocking)
+    const events = { sent: [], failed: [], unconfirmed: [] };
+    let final = null;
+    let claimed = false;
+    let sawTerminalError = false;
     try {
+      if (reviewEveryDraft) {
+        const current = () => mountedRef.current && !stalePreview.current;
+        await reserveInvitations(requestId, candidates, sendable, current);
+        claimed = true;
+        if (!current()) {
+          events.failed = sendable.map(d => ({ suggestionId: d.suggestionId, candidateName: d.candidateName, error: 'Preview closed before sending.' }));
+          return;
+        }
+      }
+      persistTiming();
       // eslint-disable-next-line no-restricted-syntax -- raw fetch: SSE stream via reviewers/sse.js; allowlisted per CLIENT_REQUEST_LAYER_PLAN §2.6
       const res = await fetch('/api/review-manager/send-emails', {
         method: 'POST',
@@ -771,13 +800,14 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
             .map((d) => d.suggestionId),
         }),
       });
-      let final = null;
-      let sawTerminalError = false;
+
       // Local accumulator mirroring the email_sent events — the fallback source
       // for the onSent payload if the stream ends without a `result` frame
       // (React state can't be read back synchronously after the loop).
-      const sentEvents = [];
+      const sentEvents = events.sent;
       await readSseStream(res, ({ event, data }) => {
+        if (reviewEveryDraft && event === 'email_failed') events.failed.push(data);
+        if (reviewEveryDraft && event === 'email_unconfirmed') events.unconfirmed.push(data);
         if (event === 'error') { sawTerminalError = true; setError(data?.message || 'Send failed'); return; }
         if (event === 'progress') setProgress((p) => ({ ...p, ...data }));
         else if (event === 'email_sent') { sentEvents.push(data); setResults((r) => ({ ...r, sent: [...r.sent, data] })); }
@@ -785,6 +815,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
         else if (event === 'email_unconfirmed') setResults((r) => ({ ...r, unconfirmed: [...r.unconfirmed, data] }));
         else if (event === 'result') final = data;
       });
+      if (reviewEveryDraft) return;
       if (final) {
         setResults({
           sent: final.sent || [],
@@ -810,8 +841,30 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
         }
       }
     } catch (e) {
+      sawTerminalError = true;
       setError(e.message);
       setStep('error');
+    } finally {
+      if (reviewEveryDraft) {
+        const settled = claimed ? settleInvitations(requestId, sendable, events, final) : null;
+        if (settled && !mountedRef.current) {
+          // Navigation during dispatch must not paint another request. Ask any
+          // currently mounted rehearsal view to re-read its own scoped data.
+          window.dispatchEvent(new Event('j27-review-refresh'));
+          try { localStorage.setItem('j27:review-refresh', String(Date.now())); } catch { /* active tab refreshed above */ }
+        }
+        if (mountedRef.current) {
+          if (settled) {
+            setResults(settled);
+            setStep('sent');
+            if (!final || sawTerminalError) setError('Delivery confirmation was interrupted. Check the results below before taking further action.');
+          }
+          onSent?.({
+            invitedSuggestionIds: (settled?.sent || []).filter(r => r.inviteRecorded).map(r => r.suggestionId),
+            sentAt: new Date().toISOString(),
+          });
+        }
+      }
     }
   };
 
@@ -827,6 +880,9 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
+          {step === 'preview' && invalidPreview && !rendering && !previewFailed && templateLoaded && (
+            <p role="alert" className="mb-3 text-sm text-amber-900">Check the current recipients and permissions. Close this preview and review the batch again before sending.</p>
+          )}
           {templateNotice && <p role="status" className="mb-3 text-sm text-amber-800">{templateNotice} Retry loading in Your default wording; the current email will stay unchanged.</p>}
           <div className="mb-4"><LegacyWordingDefault type="invitation" scopeKey={requestId || ''} disabled={step === 'sending'} onBusyChange={setDefaultWordingBusy} /></div>
           {error && (
@@ -1354,6 +1410,9 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                   Skipped {results.skipped.length}: {results.skipped.map((s) => `${s.candidateName || '?'} (${SEND_SKIP_REASON_LABEL[s.reason] || s.reason})`).join(', ')}
                 </p>
               )}
+              {reviewEveryDraft && results.failed.length > 0 && (
+                <p>Close this window and select only confirmed failures for a new preview. Check each address and draft again.</p>
+              )}
               {results.failed.length > 0 && (
                 <p className="text-red-700">Failed {results.failed.length}: {results.failed.map((f) => `${f.candidateName || '?'} (${f.error})`).join(', ')}</p>
               )}
@@ -1368,7 +1427,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
               <Button variant="primary" size="sm"
                 type="button"
                 onClick={handleSend}
-                disabled={defaultWordingBusy || legacyReleaseBlocked || (sendable.length === 0 || (quickCheckSendable.length > 0 && !allQuickChecksConfirmed))}
+                disabled={invalidPreview || defaultWordingBusy || legacyReleaseBlocked || (sendable.length === 0 || (quickCheckSendable.length > 0 && !allQuickChecksConfirmed))}
                 className={`px-4 py-2 text-white text-sm font-medium rounded-lg disabled:opacity-40 disabled:cursor-not-allowed ${
                   quickCheckSendable.length > 0 ? 'bg-amber-600 hover:bg-amber-700' : 'bg-gray-900 hover:bg-gray-800'
                 }`}

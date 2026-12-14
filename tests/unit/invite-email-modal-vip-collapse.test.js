@@ -233,3 +233,35 @@ test('shortlist preview opens every draft without submitting a batch', async () 
   for (const c of CANDIDATES) expect(await screen.findByDisplayValue('Invitation for ' + c.name)).toBeVisible();
   expect(global.fetch.mock.calls.some(([url]) => url === '/api/review-manager/send-emails')).toBe(false);
 });
+
+test('J27 sends one edited batch, preserves a confirmed recipient on stream loss and flags the rest', async () => {
+  localStorage.clear();
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async (_, fn) => fn() } });
+  const onSent = jest.fn();
+  mockRender(CANDIDATES.map(c => draft(c.suggestionId, c.name)));
+  const original = global.fetch.getMockImplementation();
+  global.fetch.mockImplementation((url, options) => String(url).includes('/my-candidates?')
+    ? Promise.resolve(mockJson({ success: true, invitationHold: 'allowed',
+      proposals: [{ proposalId: 'req-1', candidates: CANDIDATES.map(c => ({ ...c, canRemove: true })) }] }))
+    : original(url, options));
+  readSseStream.mockImplementationOnce(async (_, emit) => {
+    emit({ event: 'email_sent', data: { suggestionId: 'S1', inviteRecorded: true, candidateName: 'VIP Person' } });
+    throw new Error('stream lost');
+  });
+  try {
+    render(<InviteEmailModal reviewEveryDraft requestId="req-1" candidates={CANDIDATES} onClose={jest.fn()} onSent={onSent} />);
+    fireEvent.change(await screen.findByDisplayValue('Invitation for Standard One'), { target: { value: 'Custom subject' } });
+    const button = screen.getByRole('button', { name: /Send 3 invitations/i });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
+    const calls = global.fetch.mock.calls.filter(([url]) => url === '/api/review-manager/send-emails');
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(calls[0][1].body).drafts[1].subject).toBe('Custom subject');
+    expect(onSent.mock.calls[0][0].invitedSuggestionIds).toEqual(['S1']);
+    expect(screen.getByText(/confirmation was interrupted/)).toBeVisible();
+  } finally {
+    delete navigator.locks;
+    localStorage.clear();
+  }
+});
