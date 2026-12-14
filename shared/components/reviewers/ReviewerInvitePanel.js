@@ -614,6 +614,7 @@ function ReviewerInvitePanelForRequest({
         suggestionId: c.suggestionId,
         name: c.name,
         email: c.email,
+        ...(shortlist ? { website: candidateContactPageUrl(c) } : {}),
         potentialReviewerId: c.potentialReviewerId || null,
         // VIP routing: flagged people's drafts render as full editable cards;
         // the rest collapse to the batch summary in InviteEmailModal.

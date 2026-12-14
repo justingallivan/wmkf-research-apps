@@ -26,7 +26,9 @@
  *       dedup. Name is shown read-only and never included in the emitted updates.
  */
 
-import { useState, useEffect, useRef } from 'react';
+import ReviewerEvidence, { suggestedPage } from './ReviewerEvidence';
+import { CandidateEvaluationContext } from './CandidateEvaluationContext';
+import { useState, useEffect, useRef, useContext } from 'react';
 import { buildGoogleSearchUrl } from '../../../lib/utils/google-search-url';
 import { requestEnvelope } from '../../utils/api-request';
 import {
@@ -84,6 +86,8 @@ function defaultFieldChoices(plan, conflictValue) {
 }
 
 export default function CandidateEditModal({ candidate, onClose, onSaved, onApply, onConfirm, onVerifyAddress, onResolveAddressConflict, requireAddressVerification = false, confirmMode = false, nameEditable = true }) {
+  const evaluation = useContext(CandidateEvaluationContext);
+  const [attestation, setAttestation] = useState(null);
   const [formData, setFormData] = useState({ name: '', affiliation: '', email: '', website: '', academicRank: '', primaryDepartment: '', mainInstitution: '' });
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -124,6 +128,7 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
       });
       setError(null);
       setErrorRemediation([]);
+      setAttestation(null);
       setIdentityConfirmed(false);
       setAddressConfirmed(false);
       setAddressChoice(null);
@@ -150,6 +155,10 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
         }
       : null
   );
+  const simple = evaluation && !!onVerifyAddress && !addressConflict && !nameEditable
+    && (confirmMode || requireAddressVerification || formData.email.trim().toLowerCase() !== String(candidate.email || '').trim().toLowerCase());
+  const page = simple ? suggestedPage(candidate) : '';
+  const confirming = simple && isSaving;
   const priorRequests = priorRequestRows(
     candidate.contactEnrichment?.dataverseContactEvidence?.priorRequestContext,
   );
@@ -167,7 +176,11 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
       const normalizedEmail = formData.email.trim();
       const emailChanged = normalizedEmail.toLowerCase() !== String(candidate.email || '').trim().toLowerCase();
       const needsAddressVerification = !!onVerifyAddress && (requireAddressVerification || emailChanged || confirmMode);
-      const selectedEvidence = addressConflict
+      if (simple && !attestation) {
+        setError('Confirm the reviewer and email against an independent source.');
+        return;
+      }
+      const selectedEvidence = simple ? attestation : addressConflict
         ? { evidenceType: 'staff_address_choice', evidenceUrl: null, note: null }
         : {
             evidenceType,
@@ -183,19 +196,19 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
           setError('Choose whether to keep the stored address or replace it with the newly found address.');
           return;
         }
-        if (!addressConflict && !addressConfirmed) {
+        if (!simple && !addressConflict && !addressConfirmed) {
           setError('Confirm that this is the correct person and exact address.');
           return;
         }
         if (
-          !addressConflict
+          !simple && !addressConflict
           && (evidenceType === 'publication_corresponding_author' || evidenceType === 'institution_page')
           && !evidenceUrl.trim()
         ) {
           setError('Paste the publication or institution page you used to verify the address.');
           return;
         }
-        if (!addressConflict && evidenceType === 'other' && !evidenceNote.trim()) {
+        if (!simple && !addressConflict && evidenceType === 'other' && !evidenceNote.trim()) {
           setError('Briefly describe the evidence used to verify the address.');
           return;
         }
@@ -204,7 +217,7 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
       // contact — even an unchanged field is an explicit "use this". The parent
       // must await the authenticated server attestation before stamping local UI.
       if (confirmMode) {
-        if (!identityConfirmed) {
+        if (!simple && !identityConfirmed) {
           setError('Tick the confirmation box to add this reviewer.');
           return;
         }
@@ -506,19 +519,20 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50" onClick={confirming ? undefined : onClose}>
       <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-4 py-3 border-b">
-          <h3 className="font-semibold text-gray-900">
-            {addressConflict
+          <h3 className={simple ? "text-lg font-semibold text-gray-900" : "font-semibold text-gray-900"}>
+            {simple ? 'Confirm reviewer and email' : addressConflict
               ? (confirmMode ? 'Confirm reviewer & choose email' : 'Review email choice')
               : (confirmMode ? 'Confirm reviewer & correct contact' : 'Edit candidate')}
           </h3>
-          <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-600" aria-label="Close">✕</button>
+          <button type="button" disabled={confirming} onClick={onClose} className="text-gray-400 hover:text-gray-600" aria-label="Close">✕</button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-4 space-y-4">
-          {(() => {
+        <form onSubmit={handleSubmit} className={simple ? "p-4 space-y-3" : "p-4 space-y-4"}>
+          {simple && <p className="text-base font-semibold break-words">{candidate.name}</p>}
+          {(!simple || !page) && (() => {
             const googleSearchUrl = buildGoogleSearchUrl(candidate.name, formData.affiliation);
             return googleSearchUrl ? (
               <a
@@ -532,7 +546,7 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
               </a>
             ) : null;
           })()}
-          <div>
+          <div hidden={simple}>
             <label className="block text-sm font-medium text-gray-700 mb-1">Name</label>
             <input
               type="text"
@@ -549,8 +563,9 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
             <label className="block text-sm font-medium text-gray-700 mb-1">Affiliation</label>
             <input
               type="text"
+              aria-label="Affiliation" disabled={confirming}
               value={formData.affiliation}
-              onChange={(e) => setFormData({ ...formData, affiliation: e.target.value })}
+              onChange={(e) => { setAttestation(null); setFormData({ ...formData, affiliation: e.target.value }); }}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
             />
           </div>
@@ -559,13 +574,14 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
             <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
             <input
               type="email"
+              aria-label="Email" disabled={confirming}
               value={formData.email}
-              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+              onChange={(e) => { setAttestation(null); setFormData({ ...formData, email: e.target.value }); }}
               className={`w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 ${addressConflict ? 'bg-gray-100 text-gray-700' : ''}`}
               placeholder="researcher@university.edu"
               readOnly={!!addressConflict}
             />
-            <p className="text-xs text-gray-400 mt-1">Correct this if the listed address belongs to an assistant or department.</p>
+            {!simple && <p className="text-xs text-gray-400 mt-1">Correct this if the listed address belongs to an assistant or department.</p>}
           </div>
 
           {addressConflict && priorRequests.length > 0 && (
@@ -627,7 +643,12 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
             </div>
           )}
 
-          {!addressConflict && !!onVerifyAddress && (requireAddressVerification || confirmMode || formData.email.trim().toLowerCase() !== String(candidate.email || '').trim().toLowerCase()) && (
+          {simple && (
+            <ReviewerEvidence key={JSON.stringify([candidate.candidateKey, candidate.name, candidate.email, page])} name={candidate.name} email={formData.email.trim()}
+              page={page} paper={candidate.contactEnrichment?.emailEvidence?.publications?.[0]?.url}
+              checked={!!attestation} onChange={setAttestation} disabled={isSaving} />
+          )}
+          {!simple && !addressConflict && !!onVerifyAddress && (requireAddressVerification || confirmMode || formData.email.trim().toLowerCase() !== String(candidate.email || '').trim().toLowerCase()) && (
             <div className="space-y-3 rounded-md bg-blue-50 border border-blue-200 p-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-blue-900">Email address</p>
               <label className="flex items-start gap-2">
@@ -691,26 +712,37 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
             </div>
           )}
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Website</label>
-            <input
-              type="url"
-              value={formData.website}
-              onChange={(e) => setFormData({ ...formData, website: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
-              placeholder="https://..."
-            />
-            <p className="mt-1 text-xs text-gray-500">Shown on the reviewer’s card.</p>
-            {!formData.website.trim() && !!evidenceUrl.trim() && (
-              <button
-                type="button"
-                onClick={() => setFormData({ ...formData, website: evidenceUrl.trim() })}
-                className="mt-1 text-xs font-medium text-blue-600 underline hover:text-blue-800"
-              >
-                Same as the evidence link above
-              </button>
-            )}
-          </div>
+          {simple ? (
+            <details className="text-sm text-gray-700">
+              <summary className="cursor-pointer">Edit profile website (optional)</summary>
+              <label>Website
+                <input type="url" disabled={confirming} className="mt-1 w-full rounded border p-2" value={formData.website}
+                  onChange={e => { setAttestation(null); setFormData({ ...formData, website: e.target.value }); }} />
+              </label>
+              <p>Changing the profile does not change the evidence link.</p>
+            </details>
+          ) : (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Website</label>
+              <input
+                type="url"
+                value={formData.website}
+                onChange={(e) => setFormData({ ...formData, website: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
+                placeholder="https://..."
+              />
+              <p className="mt-1 text-xs text-gray-500">Shown on the reviewer’s card.</p>
+              {!formData.website.trim() && !!evidenceUrl.trim() && (
+                <button
+                  type="button"
+                  onClick={() => setFormData({ ...formData, website: evidenceUrl.trim() })}
+                  className="mt-1 text-xs font-medium text-blue-600 underline hover:text-blue-800"
+                >
+                  Same as the evidence link above
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Board-writeup identity (S308) — only on the saved-candidate edit (not
               the pre-save Find card / confirm flow). These are the reviewer-confirmed
@@ -751,7 +783,7 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
             </div>
           )}
 
-          {confirmMode && (
+          {confirmMode && !simple && (
             <div className="space-y-2 rounded-md bg-amber-50 border border-amber-200 p-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-amber-900">Right person?</p>
               <label className="flex items-start gap-2">
@@ -772,7 +804,7 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
             </div>
           )}
 
-          {!confirmMode && (
+          {!simple && !confirmMode && (
             <p className="text-xs text-gray-500">
               {onApply
                 ? 'A manually entered email/website is marked unverified — a quick check is required before any invitation is sent. Once verified, contact is recorded with this request.'
@@ -800,16 +832,16 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
             </button>
           )}
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200">
-              Cancel
+          <div className={simple ? "flex flex-wrap-reverse items-center justify-end gap-2" : "flex justify-end gap-2 pt-2"}>
+            <button type="button" disabled={confirming} onClick={onClose} className="px-4 py-2 text-sm text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200">
+              {simple ? 'Leave unverified' : 'Cancel'}
             </button>
             <button
               type="submit"
-              disabled={isSaving || (confirmMode && !identityConfirmed)}
+              disabled={isSaving || (simple ? !attestation : confirmMode && !identityConfirmed)}
               className="px-4 py-2 text-sm text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50"
             >
-              {confirmMode ? 'Add to candidates' : (isSaving ? 'Saving…' : 'Save changes')}
+              {simple ? (isSaving ? 'Confirming…' : 'Confirm reviewer and email') : confirmMode ? 'Add to candidates' : (isSaving ? 'Saving…' : 'Save changes')}
             </button>
           </div>
         </form>

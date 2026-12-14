@@ -1,3 +1,4 @@
+import ReviewerEvidence, { suggestedPage } from './ReviewerEvidence';
 import { reserveInvitations, settleInvitations } from './invitation-delivery';
 import { Button } from '../Layout';
 import EmailAddressSummary from '../EmailAddressSummary';
@@ -209,6 +210,27 @@ export function applySubjectTiming(subject, timing) {
 export const PREVIEW_RENDER_TIMEOUT_MS = 45000;
 
 export const LEGACY_RELEASE_BLOCK_MESSAGE = 'Your saved wording mentions the proposal release date in a way that can’t be removed automatically. Edit your default wording, or this email’s subject or message, to take out {{proposalDelivery}} before sending.';
+
+function DraftEvidence({ draft, candidate, disabled, state, onVerify }) {
+  const [checked, setChecked] = useState(null);
+  const exact = candidate && draft.candidateEmail && candidate.email?.trim().toLowerCase() === draft.candidateEmail.trim().toLowerCase()
+    && candidate.name === draft.candidateName;
+  if (!exact) return <p role="alert">The contact changed. Close the preview and review the current shortlist.</p>;
+  return (
+    <div className="space-y-3">
+      <p>{draft.emailConfidence?.reason || 'This address was found through web search.'} Check an independent source before using it.</p>
+      <ReviewerEvidence linksOnly name={draft.candidateName} email={draft.candidateEmail}
+        page={suggestedPage(candidate)} checked={!!checked} onChange={setChecked} disabled={disabled} />
+      <button type="button" disabled={!checked || disabled}
+        className="rounded-md bg-blue-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+        onClick={() => onVerify(draft, checked)}>
+        {state?.verifying ? 'Recording…' : 'Confirm reviewer and email'}
+      </button>
+      <p>This records your verification for this request. No invitation is sent.</p>
+      {state?.error && <p role="alert" className="text-red-700">{state.error}</p>}
+    </div>
+  );
+}
 
 export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, previewStale = false, onClose, onSent }) {
   const [step, setStep] = useState('preview'); // preview | sending | sent | error
@@ -559,9 +581,10 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   // research-only address or one side of a pending conflict. The server re-reads
   // the exact suggestion/person and permits only the current stored address or
   // current conflict alternative before atomically writing staff_verified + bundle.
-  const verifyDraftAddress = async (draft) => {
+  const verifyDraftAddress = async (draft, checked = null) => {
     if (!draft?.suggestionId || !draft?.candidateEmail) return;
-    const evidence = verifyEvidence[draft.suggestionId] || {};
+    if (checked && (previewStale || invalidated || rendering || previewFailed || !requestId)) return;
+    const evidence = checked ? { type: checked.evidenceType, url: checked.evidenceUrl } : verifyEvidence[draft.suggestionId] || {};
     const selectedEmail = evidence.email
       || draft.addressConflict?.storedEmail
       || draft.candidateEmail;
@@ -574,7 +597,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
     }
     // Surface the SERVER's reason in the prompt. It matters whether this is an
     // unproven search lead, a contested search address, or a durable A/B conflict.
-    const ok = window.confirm(
+    const ok = !!checked || window.confirm(
       `Confirm that ${selectedEmail} is the correct address for `
       + `${draft.candidateName || 'this reviewer'}.\n\n`
       + `Why the app withheld it: ${draft.emailConfidence?.reason || 'address provenance is unproven'}.\n\n`
@@ -597,7 +620,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
         },
         tolerantBody: true,
       });
-      if (!envelope.ok) throw new Error(envelope.data.error || 'Could not record the verification.');
+      if (!envelope.ok || (checked && envelope.data?.success !== true)) throw new Error(envelope.data?.error || 'Could not record the verification.');
       if (!mountedRef.current) return;
       setVerifyState((prev) => ({ ...prev, [draft.suggestionId]: { verifying: false, error: null } }));
       // Re-classify this row: the render service re-reads the person's email source,
@@ -722,7 +745,8 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   }, [timing]);
 
   const missingSender = reviewEveryDraft && sendable.some(d => typeof d.from !== 'string' || !d.from.trim());
-  const invalidPreview = reviewEveryDraft && (missingSender || invalidated || previewStale || rendering || previewFailed
+  const recordingEvidence = reviewEveryDraft && Object.values(verifyState).some(state => state.verifying);
+  const invalidPreview = reviewEveryDraft && (recordingEvidence || missingSender || invalidated || previewStale || rendering || previewFailed
     || allowResend || drafts.length !== candidates.length
     || new Set(drafts.map(d => d.suggestionId)).size !== drafts.length
     || drafts.some(d => !candidates.some(c => c.suggestionId === d.suggestionId
@@ -887,7 +911,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
               <button type="button" className="ml-2 underline" disabled={defaultWordingBusy} onClick={renderPreviews}>Recheck sender</button>
             </div>
           )}
-          {step === 'preview' && !missingSender && invalidPreview && !rendering && !previewFailed && templateLoaded && (
+          {step === 'preview' && !recordingEvidence && !missingSender && invalidPreview && !rendering && !previewFailed && templateLoaded && (
             <p role="alert" className="mb-3 text-sm text-amber-900">Check the current recipients and permissions. Close this preview and review the batch again before sending.</p>
           )}
           {templateNotice && <p role="status" className="mb-3 text-sm text-amber-800">{templateNotice} Retry loading in Your default wording; the current email will stay unchanged.</p>}
@@ -1051,7 +1075,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                             </span>
                           )}
                         </span>
-                        <span className="text-xs text-gray-500">{d.candidateEmail || 'no email'}</span>
+                        <span className="break-all text-xs text-gray-500">{d.candidateEmail || 'no email'}</span>
                       </div>
                       {!d.skipped && d.emailConfidence?.action === 'quick_check' && (
                         <p className="text-xs text-amber-700 mt-1 flex items-start gap-1">
@@ -1067,68 +1091,78 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                           <p>{d.skipped === 'no_email' ? 'Skipped — no email address.' : `Skipped — ${skipReasonLabel(d.skipped)}.`}</p>
                           {d.skipped === 'email_research_only' && (
                             <div className="mt-2 rounded border border-amber-200 bg-white/70 p-2">
-                              <p>
-                                The app will not send to an address found only through web search. If you check it
-                                against an independent source — the institution directory, their lab page, previous
-                                correspondence — record that below and it becomes sendable. To use a different
-                                address, use Edit contact after closing this window.
-                              </p>
-                              {/* S387: the in-app recovery. Edit contact cannot fix the common case
-                                  (the verified address is the one already stored — CandidateEditModal
-                                  omits an unchanged email), so a staff attestation is its own action. */}
-                              <div className="mt-2">
-                                <div className="mb-2 grid gap-2 sm:grid-cols-[11rem_1fr]">
-                                  <select disabled={defaultWordingBusy}
-                                    aria-label={`Evidence type for ${d.candidateName || 'reviewer'}`}
-                                    value={verifyEvidence[d.suggestionId]?.type || 'publication_corresponding_author'}
-                                    onChange={(e) => setVerifyEvidence((prev) => ({
-                                      ...prev,
-                                      [d.suggestionId]: { ...(prev[d.suggestionId] || {}), type: e.target.value },
-                                    }))}
-                                    className="rounded border border-amber-300 bg-white px-2 py-1"
-                                  >
-                                    <option value="publication_corresponding_author">Corresponding-author paper</option>
-                                    <option value="institution_page">Institution or lab page</option>
-                                  </select>
-                                  <input disabled={defaultWordingBusy}
-                                    type="url"
-                                    aria-label={`Evidence link for ${d.candidateName || 'reviewer'}`}
-                                    value={verifyEvidence[d.suggestionId]?.url || ''}
-                                    onChange={(e) => setVerifyEvidence((prev) => ({
-                                      ...prev,
-                                      [d.suggestionId]: { ...(prev[d.suggestionId] || {}), url: e.target.value },
-                                    }))}
-                                    placeholder="Paste the evidence link"
-                                    className="rounded border border-amber-300 bg-white px-2 py-1"
-                                  />
-                                </div>
-                                <Button variant="outline" size="sm"
-                                  type="button"
-                                  onClick={() => verifyDraftAddress(d)}
-                                  disabled={
-                                    defaultWordingBusy || (verifyState[d.suggestionId]?.verifying === true
-                                    // `requestId` defaults to null on this component; the
-                                    // server requires it for scoping, so don't offer a
-                                    // button that can only 400.
-                                    || !requestId
-                                    || !d.candidateEmail)
-                                  }
-                                  className="rounded border border-amber-400 px-2.5 py-1 font-medium text-amber-900 disabled:cursor-not-allowed disabled:opacity-50"
-                                  title={`Record that you verified ${d.candidateEmail} against an independent source`}
-                                >
-                                  {verifyState[d.suggestionId]?.verifying
-                                    ? 'Recording…'
-                                    : `✓ I verified ${d.candidateEmail} is correct`}
-                                </Button>
-                                {verifyState[d.suggestionId]?.error && (
-                                  <p role="alert" className="mt-1 text-xs text-red-700">
-                                    {verifyState[d.suggestionId].error}
+                              {reviewEveryDraft ? (
+                                <DraftEvidence key={JSON.stringify([requestId, d.suggestionId, d.candidateName, d.candidateEmail])}
+                                  draft={d} candidate={candidates.find(c => c.suggestionId === d.suggestionId)}
+                                  disabled={!requestId || invalidated || previewStale || rendering || previewFailed
+                                    || defaultWordingBusy || recordingEvidence}
+                                  state={verifyState[d.suggestionId]} onVerify={verifyDraftAddress} />
+                              ) : (
+                                <>
+                                  <p>
+                                    The app will not send to an address found only through web search. If you check it
+                                    against an independent source — the institution directory, their lab page, previous
+                                    correspondence — record that below and it becomes sendable. To use a different
+                                    address, use Edit contact after closing this window.
                                   </p>
-                                )}
-                                <p className="mt-1 text-xs text-amber-700">
-                                  The app records the exact address, evidence link, staff actor, and request before making it sendable.
-                                </p>
-                              </div>
+                                  {/* S387: the in-app recovery. Edit contact cannot fix the common case
+                                      (the verified address is the one already stored — CandidateEditModal
+                                      omits an unchanged email), so a staff attestation is its own action. */}
+                                  <div className="mt-2">
+                                    <div className="mb-2 grid gap-2 sm:grid-cols-[11rem_1fr]">
+                                      <select disabled={defaultWordingBusy}
+                                        aria-label={`Evidence type for ${d.candidateName || 'reviewer'}`}
+                                        value={verifyEvidence[d.suggestionId]?.type || 'publication_corresponding_author'}
+                                        onChange={(e) => setVerifyEvidence((prev) => ({
+                                          ...prev,
+                                          [d.suggestionId]: { ...(prev[d.suggestionId] || {}), type: e.target.value },
+                                        }))}
+                                        className="rounded border border-amber-300 bg-white px-2 py-1"
+                                      >
+                                        <option value="publication_corresponding_author">Corresponding-author paper</option>
+                                        <option value="institution_page">Institution or lab page</option>
+                                      </select>
+                                      <input disabled={defaultWordingBusy}
+                                        type="url"
+                                        aria-label={`Evidence link for ${d.candidateName || 'reviewer'}`}
+                                        value={verifyEvidence[d.suggestionId]?.url || ''}
+                                        onChange={(e) => setVerifyEvidence((prev) => ({
+                                          ...prev,
+                                          [d.suggestionId]: { ...(prev[d.suggestionId] || {}), url: e.target.value },
+                                        }))}
+                                        placeholder="Paste the evidence link"
+                                        className="rounded border border-amber-300 bg-white px-2 py-1"
+                                      />
+                                    </div>
+                                    <Button variant="outline" size="sm"
+                                      type="button"
+                                      onClick={() => verifyDraftAddress(d)}
+                                      disabled={
+                                        defaultWordingBusy || (verifyState[d.suggestionId]?.verifying === true
+                                        // `requestId` defaults to null on this component; the
+                                        // server requires it for scoping, so don't offer a
+                                        // button that can only 400.
+                                        || !requestId
+                                        || !d.candidateEmail)
+                                      }
+                                      className="rounded border border-amber-400 px-2.5 py-1 font-medium text-amber-900 disabled:cursor-not-allowed disabled:opacity-50"
+                                      title={`Record that you verified ${d.candidateEmail} against an independent source`}
+                                    >
+                                      {verifyState[d.suggestionId]?.verifying
+                                        ? 'Recording…'
+                                        : `✓ I verified ${d.candidateEmail} is correct`}
+                                    </Button>
+                                    {verifyState[d.suggestionId]?.error && (
+                                      <p role="alert" className="mt-1 text-xs text-red-700">
+                                        {verifyState[d.suggestionId].error}
+                                      </p>
+                                    )}
+                                    <p className="mt-1 text-xs text-amber-700">
+                                      The app records the exact address, evidence link, staff actor, and request before making it sendable.
+                                    </p>
+                                  </div>
+                                </>
+                              )}
                               <p className="mt-1 text-xs text-amber-700">
                                 Copying sends nothing. After you send the message yourself, record it below so the
                                 app does not invite the reviewer again and can follow the normal reminder timeline.
