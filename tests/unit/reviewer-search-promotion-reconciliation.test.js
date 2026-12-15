@@ -3,6 +3,7 @@
  */
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { CandidateEvaluationContext } from '../../shared/components/reviewers/CandidateEvaluationContext';
 import ReviewerSearchSection from '../../shared/components/reviewers/ReviewerSearchSection';
 import { readSseStream } from '../../shared/components/reviewers/sse';
 const { reviewerSaveKey } = require('../../lib/utils/reviewer-save-key');
@@ -95,7 +96,8 @@ test('applicant-excluded collision moves the exact candidate into terminal read-
   expect(screen.queryByLabelText(`Select ${blocked.name}`)).not.toBeInTheDocument();
 });
 
-test('partial non-2xx response still graduates only the exact server-confirmed saved key', async () => {
+test.each([false, true])('partial non-2xx response graduates only the exact server-confirmed saved key (evaluation %s)', async evaluation => {
+  const onSaved = jest.fn();
   const saved = candidate('Saved Reviewer', 'saved@example.edu');
   const withheld = candidate('Withheld Reviewer', 'withheld@example.edu');
   const savedKey = reviewerSaveKey(saved);
@@ -135,12 +137,20 @@ test('partial non-2xx response still graduates only the exact server-confirmed s
     throw new Error(`unexpected fetch ${target}`);
   });
 
-  render(<ReviewerSearchSection requestId={REQ} blobUrl="blob" proposalKey="proposal" />);
+  render(
+    <CandidateEvaluationContext.Provider value={evaluation}>
+      <ReviewerSearchSection requestId={REQ} blobUrl="blob" proposalKey="proposal" onSaved={onSaved} />
+    </CandidateEvaluationContext.Provider>
+  );
   fireEvent.click(await screen.findByLabelText(`Select ${saved.name}`));
   fireEvent.click(screen.getByLabelText(`Select ${withheld.name}`));
-  fireEvent.click(screen.getByRole('button', { name: /add 2 selected to invite/i }));
+  fireEvent.click(screen.getByRole('button', { name: evaluation ? /save 2 to shortlist/i : /add 2 selected to invite/i }));
 
   await waitFor(() => expect(screen.queryByText(saved.name)).not.toBeInTheDocument());
+  expect(onSaved).toHaveBeenCalledTimes(1);
+  if (evaluation) {
+    expect(global.fetch.mock.calls.filter(([url]) => url.includes('/api/workbench/reviewer-roster?'))).toHaveLength(2);
+  }
   expect(screen.getByText(withheld.name)).toBeInTheDocument();
   expect(screen.getByLabelText(`Select ${withheld.name}`)).toBeInTheDocument();
 });

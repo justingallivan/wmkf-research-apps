@@ -54,6 +54,7 @@ beforeEach(() => {
     akoya_title: 'Test',
     wmkf_meetingdate: null,
     wmkf_reviewduedate: '2099-09-09',
+    wmkf_respondoffsetdays: 0,
   });
   DynamicsService.queryRecords.mockResolvedValue({
     records: [
@@ -91,6 +92,7 @@ test('accepted, materials sent, not submitted → submitted:false with days-sinc
   await handler(req, res);
 
   expect(res.statusCode).toBe(200);
+  expect(res._data.proposals[0].respondOffsetDays).toBe(0);
   const reviewer = res._data.proposals[0].reviewers[0];
   expect(reviewer.submitted).toBe(false);
   expect(reviewer.materialsSentAt).toBe(materialsSentAt);

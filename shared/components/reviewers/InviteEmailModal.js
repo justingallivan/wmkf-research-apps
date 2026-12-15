@@ -1,3 +1,4 @@
+import { reserveInvitations, settleInvitations } from './invitation-delivery';
 import { Button } from '../Layout';
 import EmailAddressSummary from '../EmailAddressSummary';
 import LegacyWordingDefault from './LegacyWordingDefault';
@@ -209,11 +210,43 @@ export const PREVIEW_RENDER_TIMEOUT_MS = 45000;
 
 export const LEGACY_RELEASE_BLOCK_MESSAGE = 'Your saved wording mentions the proposal release date in a way that can’t be removed automatically. Edit your default wording, or this email’s subject or message, to take out {{proposalDelivery}} before sending.';
 
-export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, onClose, onSent }) {
+// Keep the exact server link outside editable text. The send payload still
+// carries the original placeholder, never the display label.
+function InvitationMessage({ draft, disabled, onChange }) {
+  const parts = (draft.body || '').split(/(\r?\n?https?:\/\/[^\s/]+\/external\/review\/send_time_token\.pending_authority\.not_live(?=\s|$)(?:\r?\n)?)/g);
+  const name = draft.candidateName || draft.candidateEmail || draft.suggestionId;
+  return parts.map((part, i) => i % 2 ? (
+    <div key={i} className="border-y border-gray-200 py-2 text-center text-sm font-medium text-gray-600">
+      Accept / Decline buttons
+    </div>
+  ) : (
+    <textarea key={i} disabled={disabled}
+      className="block w-full resize-y rounded border border-gray-300 px-3 py-2 text-sm leading-6"
+      rows={Math.min(10, Math.max(i ? 2 : 4, part.split('\n').length + 1))}
+      aria-label={i ? 'Message after buttons for ' + name + ' (' + i / 2 + ')' : 'Message for ' + name}
+      value={part}
+      onChange={event => {
+        const next = [...parts];
+        const value = event.target.value;
+        next[i] = value;
+        if (i && value && !next[i - 1].endsWith('\n')) next[i - 1] += '\n';
+        if (i < parts.length - 1 && value && !next[i + 1].startsWith('\n')) next[i + 1] = '\n' + next[i + 1];
+        onChange(next.join(''));
+      }}
+    />
+  ));
+}
+
+export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, recovery, onReturnToVerify, previewStale = false, onClose, onSent }) {
   const [step, setStep] = useState('preview'); // preview | sending | sent | error
   const [rawDrafts, setRawDrafts] = useState([]); // from render-emails, timing tokens still literal
   const [edits, setEdits] = useState({}); // suggestionId -> { subject?, body? } user overrides
   const [timing, setTiming] = useState({ respondOffsetDays: 7, reviewDueDate: '' });
+  const pendingRecovery = useRef(recovery);
+  const [recoveryNotice, setRecoveryNotice] = useState('');
+  // undefined means the request setting hasn't been confirmed. Only null
+  // permits a first-wave choice. Zero is an established same-day deadline.
+  const [savedOffset, setSavedOffset] = useState(undefined);
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [template, setTemplate] = useState(EMPTY_TEMPLATES.invitation); // resolved invitation template (admin default + per-PD override), loaded on open
   const [defaultWordingBusy, setDefaultWordingBusy] = useState(false);
@@ -249,6 +282,13 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   const [verifyEvidence, setVerifyEvidence] = useState({});
   const [repairState, setRepairState] = useState({});
   const mountedRef = useRef(true);
+  const sending = useRef(false);
+  const stalePreview = useRef(false);
+  const [invalidated, setInvalidated] = useState(false);
+  if (previewStale && !invalidated) setInvalidated(true);
+  useEffect(() => {
+    if (previewStale) stalePreview.current = true;
+  }, [previewStale]);
   // Advisory only — deliberately NOT part of the `disabled` condition below.
   const timelineWarning = invitationTimelineWarning(timing);
 
@@ -309,6 +349,8 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
           if (envelope.ok && data?.config) {
             const c = data.config;
             if (c.respondOffsetDays != null) nextTiming.respondOffsetDays = c.respondOffsetDays;
+            if (!cancelled && data.requestId === requestId && (c.respondOffsetDays === null ||
+              (Number.isInteger(c.respondOffsetDays) && c.respondOffsetDays >= 0))) setSavedOffset(c.respondOffsetDays);
           }
         } catch { /* request campaign config is best-effort for preview hydration */ }
       }
@@ -472,7 +514,8 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
     return !linkState.valid || linkState.occurrenceCount === 0;
   };
   const requiresFullCard = (d) =>
-    vipUnknown // fail closed: flags never loaded → treat everyone as needing eyes
+    reviewEveryDraft
+    || vipUnknown // fail closed: flags never loaded → treat everyone as needing eyes
     || candidates.length <= 1
     || Boolean(d.skipped)
     || d.emailConfidence?.action === 'quick_check'
@@ -481,6 +524,8 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
     || expandedIds.has(d.suggestionId)
     || failsBodyIntegrity(d);
   const fullDrafts = drafts.filter(requiresFullCard);
+  const draftCards = useRef(new Map());
+  const commonSender = reviewEveryDraft && fullDrafts.every(d => d.from === fullDrafts[0].from) && fullDrafts[0]?.from;
   const collapsedDrafts = drafts.filter((d) => !requiresFullCard(d));
 
   // Single-proposal modal — abstract fields agree across all drafts, so the first
@@ -488,8 +533,29 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   // seeds the editor; flagged.requestId is the write target for the save.
   const flaggedAbstract = rawDrafts.find((d) => d.abstractFlagged === true) || null;
 
-  const updateEdit = (suggestionId, field, value) =>
-    setEdits((prev) => ({ ...prev, [suggestionId]: { ...prev[suggestionId], [field]: value } }));
+  const replyDate = timingTokenValues(timing)['{{respondBy}}'];
+  const missingWindow = reviewEveryDraft && savedOffset === undefined;
+  const outdated = reviewEveryDraft ? drafts.filter(d => {
+    const edit = edits[d.suggestionId];
+    return !d.skipped && ['subject', 'body'].some(field => {
+      const old = edit?.[field + 'Date'];
+      return old && old !== replyDate && edit[field]?.includes(old);
+    });
+  }) : [];
+  const dateBlocked = missingWindow || outdated.length > 0;
+
+  const updateEdit = (suggestionId, field, value) => {
+    const raw = rawDrafts.find(d => d.suggestionId === suggestionId);
+    const original = reviewEveryDraft ? baseline(raw) : null;
+    setEdits(prev => {
+      const prior = prev[suggestionId];
+      const old = prior?.[field + 'Date'];
+      const date = old && value.includes(old) ? old : replyDate;
+      const edit = { original, ...prior, [field]: value };
+      if (reviewEveryDraft && raw[field]?.includes('{{respondBy}}')) edit[field + 'Date'] = date;
+      return { ...prev, [suggestionId]: edit };
+    });
+  };
 
   const copyManualLink = async (draft) => {
     if (!draft?.suggestionId || !draft?.manualLink) return;
@@ -588,11 +654,11 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
         },
         tolerantBody: true,
       });
-      if (!envelope.ok) throw new Error(envelope.data.error || 'Could not record the verification.');
+      if (!envelope.ok) throw new Error(envelope.data?.error || 'Could not record the verification.');
       if (!mountedRef.current) return;
       setVerifyState((prev) => ({ ...prev, [draft.suggestionId]: { verifying: false, error: null } }));
       // Re-classify this row: the render service re-reads the person's email source,
-      // so the row returns as sendable (quick_check) with a fresh secure link. Not
+      // so the row returns as sendable with a fresh preview link. Not
       // onSent — nothing was sent.
       await renderPreviews();
     } catch (e) {
@@ -696,8 +762,52 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   // Quick-check recipients are sendable only after a deliberate staff check.
   // Research-only leads are removed from sendable by the render service and
   // cannot be promoted by this checkbox.
-  const quickCheckSendable = sendable.filter((d) => d.emailConfidence?.action === 'quick_check');
-  const allQuickChecksConfirmed = quickCheckSendable.every((d) => confirmedLowConfidenceIds[d.suggestionId] === true);
+  // The J27 shortlist verifies addresses before selection. Never acknowledge
+  // a changed address on behalf of staff. Other cycles retain their own gate.
+  const verificationNeeded = reviewEveryDraft ? drafts.filter(d =>
+    d.emailConfidence?.action === 'quick_check' || d.emailConfidence?.action === 'blocked'
+    || d.emailConfidence?.action === 'research_only' || d.emailConfidence?.action === 'missing'
+    || ['no_email', 'email_research_only', 'address_conflict_pending'].includes(d.skipped)) : [];
+  // Compare the unedited server render, never the personalized copy. Keep
+  // the new render's fingerprint and link checks for the actual send.
+  function baseline(d) {
+    const c = candidates.find(item => item.suggestionId === d.suggestionId);
+    if (!requestId || !c?.potentialReviewerId || !d.from || !d.candidateEmail || d.skipped
+      || c.email !== d.candidateEmail || verificationNeeded.some(v => v.suggestionId === d.suggestionId)) return null;
+    return JSON.stringify([requestId, c.potentialReviewerId, c.name, d.candidateName, d.candidateEmail,
+      d.from, d.subject, d.body, d.externalLinkExpected, d.draftFingerprint, timingTokenValues(timing)]);
+  }
+
+  function returnToVerify() {
+    if (!onReturnToVerify) return onClose();
+    const saved = new Map();
+    for (const d of rawDrafts) {
+      const original = baseline(d);
+      if (original && original === edits[d.suggestionId]?.original) saved.set(d.suggestionId, edits[d.suggestionId]);
+    }
+    onReturnToVerify({ requestId, target: verificationNeeded[0].suggestionId, saved });
+  }
+
+  useEffect(() => {
+    const previous = pendingRecovery.current;
+    if (!reviewEveryDraft || !previous || previous.requestId !== requestId || !rawDrafts.length || rendering || previewFailed) return;
+    pendingRecovery.current = null;
+    const restored = {};
+    for (const d of rawDrafts) {
+      const saved = previous.saved.get(d.suggestionId);
+      if (saved && saved.original === baseline(d)) restored[d.suggestionId] = saved;
+    }
+    setEdits(restored);
+    setRecoveryNotice(Object.keys(restored).length
+      ? 'Edits restored for unchanged reviewers. Review the refreshed drafts before sending.'
+      : 'Drafts refreshed. Review the new wording before sending.');
+  }, [rawDrafts, rendering, previewFailed, requestId, reviewEveryDraft]);
+
+  const quickCheckSendable = reviewEveryDraft ? [] : sendable.filter((d) => d.emailConfidence?.action === 'quick_check');
+  const remainingChecks = quickCheckSendable.filter((d) => confirmedLowConfidenceIds[d.suggestionId] !== true).length;
+  const checkHint = remainingChecks === 1
+    ? '1 address needs a quick check before sending'
+    : remainingChecks > 1 ? `${remainingChecks} addresses need a quick check before sending` : undefined;
 
   const persistTiming = useCallback(async () => {
     try {
@@ -712,11 +822,19 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
     } catch { /* sticky save is best-effort */ }
   }, [timing]);
 
+  const missingSender = reviewEveryDraft && sendable.some(d => typeof d.from !== 'string' || !d.from.trim());
+  const invalidPreview = reviewEveryDraft && (verificationNeeded.length > 0 || missingSender || invalidated || previewStale || rendering || previewFailed
+    || allowResend || drafts.length !== candidates.length
+    || new Set(drafts.map(d => d.suggestionId)).size !== drafts.length
+    || drafts.some(d => !candidates.some(c => c.suggestionId === d.suggestionId
+      && (d.skipped || c.email?.trim().toLowerCase() === d.candidateEmail?.trim().toLowerCase()))));
+
   const handleSend = async () => {
+    if (reviewEveryDraft && (sending.current || invalidPreview || dateBlocked || stalePreview.current || step !== 'preview')) return;
     if (defaultWordingBusy) return;
     if (sendable.length === 0) { setError('No recipients with an email to send to.'); return; }
     if (legacyReleaseBlocked) { setError(LEGACY_RELEASE_BLOCK_MESSAGE); return; }
-    if (quickCheckSendable.length > 0 && !allQuickChecksConfirmed) {
+    if (remainingChecks > 0) {
       setError('Confirm each quick-check address before sending.');
       return;
     }
@@ -728,12 +846,26 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
       + 'This sends a real email with an accept/decline link and cannot be undone.'
     );
     if (!ok) return;
+    if (reviewEveryDraft) sending.current = true;
     setStep('sending');
     setProgress({ current: 0, total: sendable.length, message: 'Sending…' });
     setError(null);
     setResults({ sent: [], failed: [], skipped: [], unconfirmed: [] });
-    persistTiming(); // remember the dates for next time (best-effort, non-blocking)
+    const events = { sent: [], failed: [], unconfirmed: [] };
+    let final = null;
+    let claimed = false;
+    let sawTerminalError = false;
     try {
+      if (reviewEveryDraft) {
+        const current = () => mountedRef.current && !stalePreview.current;
+        await reserveInvitations(requestId, candidates, sendable, current);
+        claimed = true;
+        if (!current()) {
+          events.failed = sendable.map(d => ({ suggestionId: d.suggestionId, candidateName: d.candidateName, error: 'Preview closed before sending.' }));
+          return;
+        }
+      }
+      persistTiming();
       // eslint-disable-next-line no-restricted-syntax -- raw fetch: SSE stream via reviewers/sse.js; allowlisted per CLIENT_REQUEST_LAYER_PLAN §2.6
       const res = await fetch('/api/review-manager/send-emails', {
         method: 'POST',
@@ -765,18 +897,19 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
           // Only the rows the staffer actually ticked — never the whole LOW list —
           // so a regression in the send-button disable logic cannot smuggle an
           // unconfirmed address through as confirmed.
-          confirmedLowConfidenceIds: quickCheckSendable
+          ...(!reviewEveryDraft && { confirmedLowConfidenceIds: quickCheckSendable
             .filter((d) => confirmedLowConfidenceIds[d.suggestionId] === true)
-            .map((d) => d.suggestionId),
+            .map((d) => d.suggestionId) }),
         }),
       });
-      let final = null;
-      let sawTerminalError = false;
+
       // Local accumulator mirroring the email_sent events — the fallback source
       // for the onSent payload if the stream ends without a `result` frame
       // (React state can't be read back synchronously after the loop).
-      const sentEvents = [];
+      const sentEvents = events.sent;
       await readSseStream(res, ({ event, data }) => {
+        if (reviewEveryDraft && event === 'email_failed') events.failed.push(data);
+        if (reviewEveryDraft && event === 'email_unconfirmed') events.unconfirmed.push(data);
         if (event === 'error') { sawTerminalError = true; setError(data?.message || 'Send failed'); return; }
         if (event === 'progress') setProgress((p) => ({ ...p, ...data }));
         else if (event === 'email_sent') { sentEvents.push(data); setResults((r) => ({ ...r, sent: [...r.sent, data] })); }
@@ -784,6 +917,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
         else if (event === 'email_unconfirmed') setResults((r) => ({ ...r, unconfirmed: [...r.unconfirmed, data] }));
         else if (event === 'result') final = data;
       });
+      if (reviewEveryDraft) return;
       if (final) {
         setResults({
           sent: final.sent || [],
@@ -809,8 +943,30 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
         }
       }
     } catch (e) {
+      sawTerminalError = true;
       setError(e.message);
       setStep('error');
+    } finally {
+      if (reviewEveryDraft) {
+        const settled = claimed ? settleInvitations(requestId, sendable, events, final) : null;
+        if (settled && !mountedRef.current) {
+          // Navigation during dispatch must not paint another request. Ask any
+          // currently mounted rehearsal view to re-read its own scoped data.
+          window.dispatchEvent(new Event('j27-review-refresh'));
+          try { localStorage.setItem('j27:review-refresh', String(Date.now())); } catch { /* active tab refreshed above */ }
+        }
+        if (mountedRef.current) {
+          if (settled) {
+            setResults(settled);
+            setStep('sent');
+            if (!final || sawTerminalError) setError('Delivery confirmation was interrupted. Check the results below before taking further action.');
+          }
+          onSent?.({
+            invitedSuggestionIds: (settled?.sent || []).filter(r => r.inviteRecorded).map(r => r.suggestionId),
+            sentAt: new Date().toISOString(),
+          });
+        }
+      }
     }
   };
 
@@ -826,6 +982,23 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
+          {step === 'preview' && missingSender && !rendering && !previewFailed && templateLoaded && (
+            <div role="alert" className="mb-3 text-sm text-amber-900">
+              The program director’s sender address is unavailable. Your edits are kept while you recheck.
+              <button type="button" className="ml-2 underline" disabled={defaultWordingBusy} onClick={renderPreviews}>Recheck sender</button>
+            </div>
+          )}
+          {step === 'preview' && recoveryNotice && <p role="status" className="mb-3 text-sm text-gray-700">{recoveryNotice}</p>}
+          {step === 'preview' && verificationNeeded.length > 0 && !rendering && !previewFailed && (
+            <div role="alert" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+              Verify the email for {verificationNeeded.map(d => d.candidateName || d.candidateEmail || 'this reviewer').join(', ')}.
+              <button type="button" disabled={defaultWordingBusy} className="ml-2 font-medium underline"
+                onClick={returnToVerify}>Return to Verify</button>
+            </div>
+          )}
+          {step === 'preview' && !verificationNeeded.length && !missingSender && invalidPreview && !rendering && !previewFailed && templateLoaded && (
+            <p role="alert" className="mb-3 text-sm text-amber-900">Check the current recipients and permissions. Close this preview and review the batch again before sending.</p>
+          )}
           {templateNotice && <p role="status" className="mb-3 text-sm text-amber-800">{templateNotice} Retry loading in Your default wording; the current email will stay unchanged.</p>}
           <div className="mb-4"><LegacyWordingDefault type="invitation" scopeKey={requestId || ''} disabled={step === 'sending'} onBusyChange={setDefaultWordingBusy} /></div>
           {error && (
@@ -858,7 +1031,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                   <span className="block w-full">
                     <span className="flex items-center justify-between gap-3">
                       <span className="text-xs font-medium text-gray-700">Reviewer campaign timeline</span>
-                      <span className="text-xs text-gray-500">{timelineOpen ? 'Collapse' : 'Edit'}</span>
+                      <span className="text-xs text-gray-500">{timelineOpen ? 'Collapse' : reviewEveryDraft && savedOffset !== null ? 'Details' : 'Edit'}</span>
                     </span>
                     <span className="mt-1 block text-xs text-gray-500">{timingSummary(timing)}</span>
                   </span>
@@ -868,9 +1041,11 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <label className="text-xs text-gray-600">
                         Days to respond
-                        <input disabled={defaultWordingBusy} type="number" min="0" step="1" value={timing.respondOffsetDays}
+                        {reviewEveryDraft && savedOffset !== null ? (
+                          <span className="block py-1 text-sm text-gray-900">{savedOffset ?? 'Unavailable'}</span>
+                        ) : <input disabled={defaultWordingBusy} type="number" min="0" step="1" value={timing.respondOffsetDays}
                           onChange={(e) => setTiming((t) => ({ ...t, respondOffsetDays: normalizeOffsetInput(e.target.value) }))}
-                          className="mt-1 w-full text-sm border border-gray-300 rounded px-2 py-1" />
+                          className="mt-1 w-full text-sm border border-gray-300 rounded px-2 py-1" />}
                       </label>
                       <div className="text-xs text-gray-600">
                         Reviews due
@@ -879,8 +1054,20 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                       </div>
                     </div>
                     <p className="text-xs text-gray-600 mt-2">
-                      Days to respond is a request-level campaign setting when saved. The review due date comes from the cycle calendar and is saved on the proposal with its first invitation. The proposal is emailed to each reviewer when they accept.
+                      {reviewEveryDraft ? savedOffset === null
+                        ? 'The first invitation sets the reply window for this proposal.'
+                        : 'To change the reply window for this proposal, close the preview and open Campaign settings.'
+                        : 'Days to respond is a request-level campaign setting when saved. The review due date comes from the cycle calendar and is saved on the proposal with its first invitation. The proposal is emailed to each reviewer when they accept.'}
                     </p>
+                  </div>
+                )}
+                {missingWindow && templateLoaded && (
+                  <p role="alert" className="mt-2 text-sm text-amber-900">Couldn’t confirm the reply window. Close this preview and reopen Review drafts before sending.</p>
+                )}
+                {outdated.length > 0 && (
+                  <div role="alert" className="mt-2 text-sm text-amber-900">
+                    Check the previous reply date in {outdated.map(d => d.candidateName || d.candidateEmail).join(', ')}.
+                    {replyDate ? ' Update the date below or edit the message before sending.' : ' Remove the old date or restore the reply window.'}
                   </div>
                 )}
                 {/* Outside the collapsible body so it shows while the panel
@@ -965,14 +1152,35 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                 <p className="text-sm text-gray-500">{progress.message}</p>
               ) : (
                 <div className="space-y-3">
-                  <p className="text-xs text-gray-500">
+                  {reviewEveryDraft ? (
+                    <div className="space-y-2 text-sm text-gray-700">
+                      {commonSender && <p className="break-all">From {commonSender}</p>}
+                      {fullDrafts.length > 1 && (
+                        <nav aria-label="Jump to draft" className="flex flex-wrap gap-x-4 gap-y-1">
+                          {fullDrafts.map(d => (
+                            <button key={d.suggestionId} type="button" className="py-1 text-blue-800 underline"
+                              onClick={() => {
+                                const card = draftCards.current.get(d.suggestionId);
+                                card?.focus({ preventScroll: true });
+                                card?.scrollIntoView?.({ block: 'start' });
+                              }}>
+                              {d.candidateName || d.candidateEmail}
+                            </button>
+                          ))}
+                        </nav>
+                      )}
+                    </div>
+                  ) : <p className="text-xs text-gray-500">
                     {collapsedDrafts.length > 0
                       ? 'VIP and flagged recipients are shown in full below; standard invitations are summarized. The secure-link position renders as one pair of accept/decline buttons in the sent email.'
                       : 'Review each recipient below. The secure-link position renders as one pair of accept/decline buttons in the sent email.'}
-                  </p>
+                  </p>}
                   {fullDrafts.map((d) => (
-                    <div key={d.suggestionId} className={`border rounded-lg p-3 ${d.skipped ? 'border-amber-200 bg-amber-50' : 'border-gray-200'}`}>
-                      <div className="flex items-center justify-between">
+                    <div key={d.suggestionId} tabIndex={reviewEveryDraft ? -1 : undefined}
+                      aria-label={reviewEveryDraft ? 'Draft for ' + (d.candidateName || d.candidateEmail) : undefined}
+                      ref={node => { if (node) draftCards.current.set(d.suggestionId, node); else draftCards.current.delete(d.suggestionId); }}
+                      className={`border rounded-lg p-3 ${d.skipped ? 'border-amber-200 bg-amber-50' : 'border-gray-200'}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-x-3">
                         <span className="text-sm font-medium text-gray-900">
                           {d.candidateName || '(unnamed)'}
                           {/* Why this card is full: VIP flag only — quick-check,
@@ -987,9 +1195,9 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                             </span>
                           )}
                         </span>
-                        <span className="text-xs text-gray-500">{d.candidateEmail || 'no email'}</span>
+                        <span className="break-all text-xs text-gray-500">{d.candidateEmail || 'no email'}</span>
                       </div>
-                      {!d.skipped && d.emailConfidence?.action === 'quick_check' && (
+                      {!reviewEveryDraft && !d.skipped && d.emailConfidence?.action === 'quick_check' && (
                         <p className="text-xs text-amber-700 mt-1 flex items-start gap-1">
                           <span aria-hidden="true">⚠</span>
                           <span>
@@ -998,77 +1206,83 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                           </span>
                         </p>
                       )}
-                      {d.skipped ? (
+                      {verificationNeeded.includes(d) ? (
+                        <p className="mt-1 text-sm text-amber-900">Verification required</p>
+                      ) : d.skipped ? (
                         <div className="mt-1 text-xs text-amber-800">
                           <p>{d.skipped === 'no_email' ? 'Skipped — no email address.' : `Skipped — ${skipReasonLabel(d.skipped)}.`}</p>
                           {d.skipped === 'email_research_only' && (
                             <div className="mt-2 rounded border border-amber-200 bg-white/70 p-2">
-                              <p>
-                                The app will not send to an address found only through web search. If you check it
-                                against an independent source — the institution directory, their lab page, previous
-                                correspondence — record that below and it becomes sendable. To use a different
-                                address, use Edit contact after closing this window.
-                              </p>
-                              {/* S387: the in-app recovery. Edit contact cannot fix the common case
-                                  (the verified address is the one already stored — CandidateEditModal
-                                  omits an unchanged email), so a staff attestation is its own action. */}
-                              <div className="mt-2">
-                                <div className="mb-2 grid gap-2 sm:grid-cols-[11rem_1fr]">
-                                  <select disabled={defaultWordingBusy}
-                                    aria-label={`Evidence type for ${d.candidateName || 'reviewer'}`}
-                                    value={verifyEvidence[d.suggestionId]?.type || 'publication_corresponding_author'}
-                                    onChange={(e) => setVerifyEvidence((prev) => ({
-                                      ...prev,
-                                      [d.suggestionId]: { ...(prev[d.suggestionId] || {}), type: e.target.value },
-                                    }))}
-                                    className="rounded border border-amber-300 bg-white px-2 py-1"
-                                  >
-                                    <option value="publication_corresponding_author">Corresponding-author paper</option>
-                                    <option value="institution_page">Institution or lab page</option>
-                                  </select>
-                                  <input disabled={defaultWordingBusy}
-                                    type="url"
-                                    aria-label={`Evidence link for ${d.candidateName || 'reviewer'}`}
-                                    value={verifyEvidence[d.suggestionId]?.url || ''}
-                                    onChange={(e) => setVerifyEvidence((prev) => ({
-                                      ...prev,
-                                      [d.suggestionId]: { ...(prev[d.suggestionId] || {}), url: e.target.value },
-                                    }))}
-                                    placeholder="Paste the evidence link"
-                                    className="rounded border border-amber-300 bg-white px-2 py-1"
-                                  />
-                                </div>
-                                <Button variant="outline" size="sm"
-                                  type="button"
-                                  onClick={() => verifyDraftAddress(d)}
-                                  disabled={
-                                    defaultWordingBusy || (verifyState[d.suggestionId]?.verifying === true
-                                    // `requestId` defaults to null on this component; the
-                                    // server requires it for scoping, so don't offer a
-                                    // button that can only 400.
-                                    || !requestId
-                                    || !d.candidateEmail)
-                                  }
-                                  className="rounded border border-amber-400 px-2.5 py-1 font-medium text-amber-900 disabled:cursor-not-allowed disabled:opacity-50"
-                                  title={`Record that you verified ${d.candidateEmail} against an independent source`}
-                                >
-                                  {verifyState[d.suggestionId]?.verifying
-                                    ? 'Recording…'
-                                    : `✓ I verified ${d.candidateEmail} is correct`}
-                                </Button>
-                                {verifyState[d.suggestionId]?.error && (
-                                  <p role="alert" className="mt-1 text-xs text-red-700">
-                                    {verifyState[d.suggestionId].error}
+                                <>
+                                  <p>
+                                    The app will not send to an address found only through web search. If you check it
+                                    against an independent source — the institution directory, their lab page, previous
+                                    correspondence — record that below and it becomes sendable. To use a different
+                                    address, use Edit contact after closing this window.
                                   </p>
-                                )}
+                                  {/* S387: the in-app recovery. Edit contact cannot fix the common case
+                                      (the verified address is the one already stored — CandidateEditModal
+                                      omits an unchanged email), so a staff attestation is its own action. */}
+                                  <div className="mt-2">
+                                    <div className="mb-2 grid gap-2 sm:grid-cols-[11rem_1fr]">
+                                      <select disabled={defaultWordingBusy}
+                                        aria-label={`Evidence type for ${d.candidateName || 'reviewer'}`}
+                                        value={verifyEvidence[d.suggestionId]?.type || 'publication_corresponding_author'}
+                                        onChange={(e) => setVerifyEvidence((prev) => ({
+                                          ...prev,
+                                          [d.suggestionId]: { ...(prev[d.suggestionId] || {}), type: e.target.value },
+                                        }))}
+                                        className="rounded border border-amber-300 bg-white px-2 py-1"
+                                      >
+                                        <option value="publication_corresponding_author">Corresponding-author paper</option>
+                                        <option value="institution_page">Institution or lab page</option>
+                                      </select>
+                                      <input disabled={defaultWordingBusy}
+                                        type="url"
+                                        aria-label={`Evidence link for ${d.candidateName || 'reviewer'}`}
+                                        value={verifyEvidence[d.suggestionId]?.url || ''}
+                                        onChange={(e) => setVerifyEvidence((prev) => ({
+                                          ...prev,
+                                          [d.suggestionId]: { ...(prev[d.suggestionId] || {}), url: e.target.value },
+                                        }))}
+                                        placeholder="Paste the evidence link"
+                                        className="rounded border border-amber-300 bg-white px-2 py-1"
+                                      />
+                                    </div>
+                                    <Button variant="outline" size="sm"
+                                      type="button"
+                                      onClick={() => verifyDraftAddress(d)}
+                                      disabled={
+                                        defaultWordingBusy || (verifyState[d.suggestionId]?.verifying === true
+                                        // `requestId` defaults to null on this component; the
+                                        // server requires it for scoping, so don't offer a
+                                        // button that can only 400.
+                                        || !requestId
+                                        || !d.candidateEmail)
+                                      }
+                                      className="rounded border border-amber-400 px-2.5 py-1 font-medium text-amber-900 disabled:cursor-not-allowed disabled:opacity-50"
+                                      title={`Record that you verified ${d.candidateEmail} against an independent source`}
+                                    >
+                                      {verifyState[d.suggestionId]?.verifying
+                                        ? 'Recording…'
+                                        : `✓ I verified ${d.candidateEmail} is correct`}
+                                    </Button>
+                                    {verifyState[d.suggestionId]?.error && (
+                                      <p role="alert" className="mt-1 text-xs text-red-700">
+                                        {verifyState[d.suggestionId].error}
+                                      </p>
+                                    )}
+                                    <p className="mt-1 text-xs text-amber-700">
+                                      The app records the exact address, evidence link, staff actor, and request before making it sendable.
+                                    </p>
+                                  </div>
+                                </>
+                              {(!reviewEveryDraft || d.manualLink) && (
                                 <p className="mt-1 text-xs text-amber-700">
-                                  The app records the exact address, evidence link, staff actor, and request before making it sendable.
+                                  Copying sends nothing. After you send the message yourself, record it below so the
+                                  app does not invite the reviewer again and can follow the normal reminder timeline.
                                 </p>
-                              </div>
-                              <p className="mt-1 text-xs text-amber-700">
-                                Copying sends nothing. After you send the message yourself, record it below so the
-                                app does not invite the reviewer again and can follow the normal reminder timeline.
-                              </p>
+                              )}
                               {d.manualLink ? (
                                 <div className="mt-2">
                                   <label className="block font-medium text-amber-900">
@@ -1113,6 +1327,11 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                                     </p>
                                   )}
                                 </div>
+                              ) : reviewEveryDraft ? (
+                                <details className="mt-2 text-gray-700">
+                                  <summary className="cursor-pointer">Manual delivery</summary>
+                                  Secure links are created at send time. For manual delivery, use reviewer token regeneration.
+                                </details>
                               ) : (
                                 <p className="mt-2 text-red-700">
                                   Secure links are now minted only at send time, so a live manual link is not available in this preview.
@@ -1216,7 +1435,23 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                         </div>
                       ) : (
                         <div className="mt-2 space-y-2">
-                          <EmailAddressSummary from={d.from} to={d.candidateEmail} />
+                          {reviewEveryDraft
+                            ? !commonSender && <p className="break-all text-sm text-gray-700">From {d.from || 'Unavailable'}</p>
+                            : <EmailAddressSummary from={d.from} to={d.candidateEmail} />}
+                          {outdated.includes(d) && replyDate && (
+                            <button type="button" className="text-sm font-medium text-blue-800 underline" disabled={defaultWordingBusy}
+                              onClick={() => {
+                                const edit = edits[d.suggestionId];
+                                for (const field of ['subject', 'body']) {
+                                  const old = edit[field + 'Date'];
+                                  if (old && old !== replyDate && edit[field]?.includes(old)) {
+                                    updateEdit(d.suggestionId, field, edit[field].replace(old, replyDate));
+                                  }
+                                }
+                              }}>
+                              Update reply date to {replyDate}
+                            </button>
+                          )}
                           <label className="block text-sm font-medium">Subject</label>
                           <input disabled={defaultWordingBusy}
                             className="w-full text-sm border border-gray-300 rounded px-2 py-1"
@@ -1225,13 +1460,16 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                             onChange={(e) => updateEdit(d.suggestionId, 'subject', e.target.value)}
                           />
                           <label className="block text-sm font-medium">Message</label>
-                          <textarea disabled={defaultWordingBusy}
+                          {reviewEveryDraft ? (
+                            <InvitationMessage draft={d} disabled={defaultWordingBusy}
+                              onChange={body => updateEdit(d.suggestionId, 'body', body)} />
+                          ) : <textarea disabled={defaultWordingBusy}
                             className="w-full text-xs border border-gray-300 rounded px-2 py-1 font-mono resize-y min-h-[16rem]"
                             rows={16}
                             aria-label={`Message for ${d.candidateName || d.candidateEmail || d.suggestionId}`}
                             value={d.body}
                             onChange={(e) => updateEdit(d.suggestionId, 'body', e.target.value)}
-                          />
+                          />}
                         </div>
                       )}
                     </div>
@@ -1264,11 +1502,13 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                     </div>
                   )}
                   {quickCheckSendable.length > 0 && (
-                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
-                      <p className="text-sm font-medium text-amber-900">Confirm quick-check addresses</p>
+                    <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
+                      <p role="status" className={`text-sm font-semibold ${remainingChecks ? 'text-amber-900' : 'text-gray-900'}`}>
+                        {checkHint || 'All addresses checked'}
+                      </p>
                       <div className="mt-2 space-y-2">
                         {quickCheckSendable.map((d) => (
-                          <label key={d.suggestionId} className="flex items-start gap-2 text-xs text-amber-900">
+                          <label key={d.suggestionId} className="flex cursor-pointer items-start gap-2 text-sm text-gray-900 [overflow-wrap:anywhere]">
                             <input disabled={defaultWordingBusy}
                               type="checkbox"
                               checked={confirmedLowConfidenceIds[d.suggestionId] === true}
@@ -1276,12 +1516,12 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                                 const checked = e.target.checked;
                                 setConfirmedLowConfidenceIds((prev) => ({ ...prev, [d.suggestionId]: checked }));
                               }}
-                              className="mt-0.5 h-4 w-4 rounded border-amber-300 text-amber-700"
+                              className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-gray-900"
                             />
                             <span>
                               <span className="font-medium">{d.candidateName || '(unnamed)'}</span>
                               {' '}<span>{d.candidateEmail}</span>
-                              {d.emailConfidence?.reason ? <span className="block text-amber-800">{d.emailConfidence.reason}</span> : null}
+                              {d.emailConfidence?.reason ? <span className="block text-xs text-gray-600">{d.emailConfidence.reason}</span> : null}
                             </span>
                           </label>
                         ))}
@@ -1353,6 +1593,9 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                   Skipped {results.skipped.length}: {results.skipped.map((s) => `${s.candidateName || '?'} (${SEND_SKIP_REASON_LABEL[s.reason] || s.reason})`).join(', ')}
                 </p>
               )}
+              {reviewEveryDraft && results.failed.length > 0 && (
+                <p>Close this window and select only confirmed failures for a new preview. Check each address and draft again.</p>
+              )}
               {results.failed.length > 0 && (
                 <p className="text-red-700">Failed {results.failed.length}: {results.failed.map((f) => `${f.candidateName || '?'} (${f.error})`).join(', ')}</p>
               )}
@@ -1360,20 +1603,16 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-3 px-5 py-3 border-t border-gray-200">
+        <div className="flex flex-col-reverse gap-2 border-t border-gray-200 px-3 py-3 min-[375px]:flex-row min-[375px]:items-center min-[375px]:justify-end sm:gap-3 sm:px-5">
           {step === 'preview' && (
             <>
               <Button disabled={defaultWordingBusy} variant="outline" size="sm" type="button" onClick={() => { if (!defaultWordingBusy && step !== 'sending') onClose(); }} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800">Cancel</Button>
               <Button variant="primary" size="sm"
                 type="button"
                 onClick={handleSend}
-                disabled={defaultWordingBusy || legacyReleaseBlocked || (sendable.length === 0 || (quickCheckSendable.length > 0 && !allQuickChecksConfirmed))}
-                className={`px-4 py-2 text-white text-sm font-medium rounded-lg disabled:opacity-40 disabled:cursor-not-allowed ${
-                  quickCheckSendable.length > 0 ? 'bg-amber-600 hover:bg-amber-700' : 'bg-gray-900 hover:bg-gray-800'
-                }`}
-                title={legacyReleaseBlocked ? LEGACY_RELEASE_BLOCK_MESSAGE : (quickCheckSendable.length > 0
-                  ? `${quickCheckSendable.length} address(es) need a quick check before sending`
-                  : undefined)}
+                disabled={invalidPreview || dateBlocked || defaultWordingBusy || legacyReleaseBlocked || sendable.length === 0 || remainingChecks > 0}
+                className="min-w-0 text-center disabled:cursor-not-allowed"
+                title={legacyReleaseBlocked ? LEGACY_RELEASE_BLOCK_MESSAGE : checkHint}
               >
                 {quickCheckSendable.length > 0
                   ? `Confirm & send ${sendable.length} invitation${sendable.length === 1 ? '' : 's'}`

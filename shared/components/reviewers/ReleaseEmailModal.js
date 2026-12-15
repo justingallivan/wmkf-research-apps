@@ -41,7 +41,7 @@ const EXCLUDED_REASON = {
   not_pending: 'Already responded or already closed',
   no_email: 'No email address on the reviewer record',
   no_pd: 'No active Program Director on this request — nothing can be sent',
-  defaults_unavailable: 'The withdrawal email template is missing or blank in Admin',
+  defaults_unavailable: 'The courtesy note template is unavailable. Check the withdrawal template in Admin or turn off the courtesy note to release without email.',
 };
 
 const TEMPLATE_NOTICE = {
@@ -100,7 +100,7 @@ const REASON_OPTIONS = [
   },
 ];
 
-export default function ReleaseEmailModal({ requestId, suggestionIds, onClose, onReleased }) {
+export default function ReleaseEmailModal({ requestId, suggestionIds, reviewers = [], onClose, onReleased }) {
   const [drafts, setDrafts] = useState(null);
   const [edits, setEdits] = useState({}); // suggestionId -> { subject?, bodyText? }
   const [loading, setLoading] = useState(false);
@@ -130,6 +130,8 @@ export default function ReleaseEmailModal({ requestId, suggestionIds, onClose, o
   const sendingRef = useRef(false);
   const previewsRequestedRef = useRef(false);
 
+  const selectedNames = new Map(reviewers.map(r => [r.suggestionId, r.name]));
+  const reviewerName = draft => draft.name || selectedNames.get(draft.suggestionId) || 'Unnamed reviewer';
   const showPreviews = Boolean(reason) && sendCourtesyEmail;
   const releaseWithoutEmail = Boolean(reason) && !sendCourtesyEmail;
 
@@ -293,7 +295,7 @@ export default function ReleaseEmailModal({ requestId, suggestionIds, onClose, o
         const detail = `${releaseWithoutEmail ? `${outcomes.length - failed.length} recorded. ` : `${outcomes.length - failed.length} sent. `}`
           + `${failed.length} issue${failed.length === 1 ? '' : 's'}: `
           + failed.map(({ draft, result }) => {
-            const name = draft.name || draft.suggestionId;
+            const name = reviewerName(draft);
             if (result.status === 'write_failed') return writeFailedMessage(name, result.failure);
             return `${name} — ${SEND_RESULT_REASON[result.status] || result.status}`;
           }).join('; ');
@@ -342,6 +344,11 @@ export default function ReleaseEmailModal({ requestId, suggestionIds, onClose, o
         </div>
 
         <div className="p-4 space-y-4">
+          {suggestionIds.some(id => selectedNames.get(id)) && (
+            <p className="text-sm font-medium text-gray-900">
+              {suggestionIds.map(suggestionId => reviewerName({ suggestionId })).join(', ')}
+            </p>
+          )}
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium text-gray-900">Why are these invitations being released?</legend>
             {REASON_OPTIONS.map((option) => {
@@ -401,7 +408,7 @@ export default function ReleaseEmailModal({ requestId, suggestionIds, onClose, o
               <ul className="list-disc list-inside space-y-0.5 mt-1">
                 {excluded.map((d) => (
                   <li key={d.suggestionId}>
-                    {d.name || d.suggestionId} — {EXCLUDED_REASON[d.status] || d.status}
+                    {reviewerName(d)} — {EXCLUDED_REASON[d.status] || d.status}
                   </li>
                 ))}
               </ul>
@@ -416,7 +423,7 @@ export default function ReleaseEmailModal({ requestId, suggestionIds, onClose, o
             <div key={draft.suggestionId} className="rounded-md border border-gray-200 p-3 space-y-2">
               <EmailAddressSummary from={draft.from} to={draft.to} />
               <div className="text-sm">
-                <span className="font-medium text-gray-900">{draft.name || 'Reviewer'}</span>{' '}
+                <span className="font-medium text-gray-900">{reviewerName(draft)}</span>{' '}
                 <span className="text-gray-500">&lt;{draft.to}&gt;</span>
               </div>
               <label className="block">

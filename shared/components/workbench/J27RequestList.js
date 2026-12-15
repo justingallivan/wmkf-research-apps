@@ -15,6 +15,7 @@ import ScopeSegment from './ScopeSegment';
 import { TOOLBAR_CONTROL_HEIGHT_CLASS, TOOLBAR_SELECT_CLASS } from '../ToolbarSelect';
 import { useUrlMirroredInput } from './useUrlMirroredInput';
 import { WORKBENCH_SEARCH_MAX, withListSearch } from './workbench-location';
+import { J27ReviewProgress, ReviewProgressKey } from './J27ReviewProgress';
 import ReviewerStatusIndicator from './ReviewerStatusIndicator';
 import { isTestRequestRow } from '../../utils/useShowTestRequests';
 import { useGroupByDiscipline } from '../../utils/useGroupByDiscipline';
@@ -45,12 +46,13 @@ const PHASES_WITH_A_PAGE_TAB = new Set(['initial-assessment', 'peer-review', 'de
  * In v2 omit tab so the destination can resume the latest visit, even
  * when the list has stayed open in another window.
  */
-export function j27RequestHref(row, opened = null, back = '', list = '', landing = null) {
+export function j27RequestHref(row, opened = null, back = '', list = '', landing = null, explicitTab = null) {
   const params = new URLSearchParams();
   const unseen = opened instanceof Set && !opened.has(String(row.requestId || '').trim().toLowerCase());
   const phaseTab = PHASES_WITH_A_PAGE_TAB.has(row.j27?.phase) ? row.j27.phase : null;
   // Explicit Overview, so the page keeps its loading card and Retry (plan 2.3).
-  if (landing !== 'resume') {
+  if (explicitTab) params.set('tab', explicitTab);
+  else if (landing !== 'resume') {
     if (unseen) params.set('tab', 'overview');
     else if (phaseTab) params.set('tab', phaseTab);
   }
@@ -111,8 +113,11 @@ function AskColumn({ view }) {
   );
 }
 
-function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null, back = '', list = '', landing = null }) {
+function RequestRow({ row, reload, showReviewers, showSlots, suppressDegraded, view, opened = null, back = '', list = '', landing = null }) {
   const chip = view ? null : rowChip(row);
+  // Keep actual tasks and the shortfall cue. The coarse "Sufficient coverage"
+  // or "In review" label can disagree with live commitments after release.
+  const hideStage = showSlots && chip?.kind === 'reviewer-stage' && ['done', 'review'].includes(chip.key);
   const line = view ? { kind: 'none' } : rowLine(row);
   const notes = rowNotes(row, { suppressDegraded });
   // Phase-list plan part B.1: an amber left edge when the row counts in its tab's amber
@@ -153,7 +158,7 @@ function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null,
       </div>
       <div className="min-w-0">
         {view && <AskColumn view={view} />}
-        {chip && (
+        {chip && !hideStage && (
           <span className={`inline-flex max-w-full items-center break-words rounded-md px-2 py-0.5 text-xs font-semibold ${chipTone(chip)}`}>
             {chip.label}
           </span>
@@ -161,14 +166,18 @@ function RequestRow({ row, showReviewers, suppressDegraded, view, opened = null,
         {line.kind === 'next' && <p className="mt-0.5 text-sm text-gray-900">Next: {line.text}</p>}
         {line.kind === 'next' && line.note && <p className="text-sm text-gray-600">{line.note}</p>}
         {line.kind === 'wait' && <p className="mt-0.5 text-sm text-gray-600">{line.text}</p>}
-        {line.kind === 'idle' && <p className="mt-0.5 text-sm text-gray-500">{line.text}</p>}
+        {line.kind === 'idle' && !showSlots && <p className="mt-0.5 text-sm text-gray-500">{line.text}</p>}
         {notes.map((note) => (
           <p key={note.key ? `${note.kind}-${note.key}` : note.kind} className={`mt-0.5 text-xs ${note.kind === 'outstanding' || note.kind === 'earlier' ? 'font-medium text-amber-800' : 'text-gray-500'}`}>{note.text}</p>
         ))}
       </div>
       {showReviewers && (
         <div className="lg:[&>div]:items-end">
-          <ReviewerStatusIndicator reviewers={row.reviewers} />
+          {showSlots
+            ? <J27ReviewProgress reportsHref={j27RequestHref(row, null, back, list, null, 'reviews')}
+                trackHref={j27RequestHref(row, null, back, list, null, 'reviewers') + '&sub=track'}
+                signals={row.reviewSignals} retry={reload} reviewers={row.reviewers} requestNumber={row.requestNumber} />
+            : <ReviewerStatusIndicator reviewers={row.reviewers} />}
         </div>
       )}
     </li>
@@ -377,7 +386,7 @@ export default function J27RequestList({
     if (listId) snapshotIds.current.set(orderKey, listId);
   }
   const saveSnapshot = (event) => {
-    if (listId && event.target?.closest?.('a[data-request-row]')) saveListSnapshot(listId, viewerProfileId, snapshotRows);
+    if (listId && event.target?.closest?.('a[data-request-row], a[data-review-action]')) saveListSnapshot(listId, viewerProfileId, snapshotRows);
   };
 
   // Return to the same link after async loading. A completed task may have
@@ -446,12 +455,20 @@ export default function J27RequestList({
     </ListDisclosure>
   );
 
+  // Local rehearsal only. No live cohort until the server pilot is agreed.
+  const rehearse = (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test')
+    && layoutV2 && tab === 'peer-review' && hasSnapshot && !error;
+  const showSlotsFor = (row) => rehearse && row.cycleCode === 'J27' && isTestRequestRow(row)
+    && row.j27?.phase === 'peer-review' && ['partial', 'full'].includes(row.j27.basis);
+
   const rowList = (list) => (
     <ul className="divide-y divide-gray-200 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
       {list.map((row) => (
         <RequestRow
           key={row.requestId}
           row={row}
+          showSlots={showSlotsFor(row)}
+          reload={reload}
           showReviewers={tab === 'peer-review'}
           suppressDegraded={allDegraded}
           view={askViews.get(row.requestId) ? j27AskRowView(row, viewer, { siteBlockSaidOnce }) : null}
@@ -635,6 +652,7 @@ export default function J27RequestList({
 
       {loading && hasSnapshot && <p className="mb-3 text-xs text-gray-500" role="status">Updating…</p>}
 
+      {!showLoading && visible.some(showSlotsFor) && <ReviewProgressKey />}
       {error && !hasSnapshot ? null : showLoading ? (
         <div role="status" aria-label="Loading requests"><span className="sr-only">Loading requests…</span><PlaceholderRows /></div>
       ) : visible.length === 0 ? (

@@ -31,9 +31,12 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
+import { isAwaitingAnswer } from './ShortlistComparison';
+import { TrackDecisions } from './FollowUpRoster';
 import ReviewerRosterOverview from './ReviewerRosterOverview';
 import ReviewerManagePanel from './ReviewerManagePanel';
 import { reviewerDocumentIsPending } from './reviewer-document-state';
+import { evaluationLayoutForRequest } from './CandidateEvaluationContext';
 import ReviewerFindPanel from './ReviewerFindPanel';
 import ReviewerInvitePanel from './ReviewerInvitePanel';
 import EmailTemplatesModal from './EmailTemplatesModal';
@@ -148,7 +151,7 @@ export default function ReviewersTab({
   // the reviewers roster (accepted onward), yet synthesis waits on them, so
   // Track Reviewers lists them as a trailing group and counts them (owner,
   // 2026-09-09: an unanswered invite was invisible everywhere but Invite).
-  const pendingInvites = inviteCandidates.filter((c) => c.invited && !c.accepted && !c.declined && !c.responseType);
+  const pendingInvites = inviteCandidates.filter(isAwaitingAnswer);
 
   const subParam = typeof router.query.sub === 'string' ? router.query.sub : null;
   const normalizedSubParam = subParam === 'invite' || subParam === 'completed' ? 'track' : subParam;
@@ -317,7 +320,12 @@ export default function ReviewersTab({
   // post-invite-send path (see loadCandidates). refreshAll is handed around as a
   // bare callback (onSaved/onRefresh/onClick), so anything that isn't that exact
   // shape — click events included — is ignored rather than trusted.
+  const rehearsal = evaluationLayoutForRequest(requestId, context);
   const refreshAll = useCallback((confirmedInvites) => {
+    if (requestId !== currentRequestIdRef.current) return;
+    if (rehearsal) {
+      try { localStorage.setItem('j27:review-refresh', String(Date.now())); } catch { /* focus refresh still works */ }
+    }
     const overlay = confirmedInvites
       && Array.isArray(confirmedInvites.invitedSuggestionIds)
       && confirmedInvites.invitedSuggestionIds.length > 0
@@ -326,10 +334,27 @@ export default function ReviewersTab({
     loadCandidates(overlay);
     loadReviewers();
     loadDeclineReferrals();
-  }, [loadCandidates, loadReviewers, loadDeclineReferrals]);
+  }, [loadCandidates, loadReviewers, loadDeclineReferrals, requestId, rehearsal]);
 
-  const selectSub = (key) => {
+  useEffect(() => {
+    if (!rehearsal) return;
+    function refreshPeer(event) {
+      if (event.type === 'storage' && event.key !== 'j27:review-refresh') return;
+      loadCandidates();
+      loadReviewers();
+    }
+    window.addEventListener('storage', refreshPeer);
+    window.addEventListener('j27-review-refresh', refreshPeer);
+    return () => {
+      window.removeEventListener('storage', refreshPeer);
+      window.removeEventListener('j27-review-refresh', refreshPeer);
+    };
+  }, [rehearsal, loadCandidates, loadReviewers]);
+
+  const selectSub = (key, focus) => {
     const query = { ...router.query, sub: key };
+    delete query.focusReviewer;
+    if (focus === 'reserves') query.focusReviewer = 'reserves';
     if (key === 'roster') {
       delete query.repairCandidate;
       delete query.repairSuggestion;
@@ -482,7 +507,7 @@ export default function ReviewersTab({
   const landingReady = !loading && !(phaseLayout && candidatesLoading);
   const settledLanding = landing && landing.requestId === requestId ? landing.sub : null;
   const computedLanding = landingReady
-    ? computeDefaultSub(reviewers, phaseLayout ? { candidatesToInvite } : {})
+    ? computeDefaultSub(reviewers, phaseLayout ? { candidatesToInvite, pendingInvites: pendingInvites.length } : {})
     : null;
   useEffect(() => {
     if (phaseLayout && landingReady && settledLanding === null) setLanding({ requestId, sub: computedLanding });
@@ -532,7 +557,7 @@ export default function ReviewersTab({
 
   return (
     <div className="space-y-4">
-      <div className={phaseLayout ? 'space-y-3' : 'border-b border-gray-200 flex flex-wrap items-center justify-between'}>
+      <div className={rehearsal ? 'flex flex-wrap items-center justify-between gap-2' : phaseLayout ? 'space-y-3' : 'border-b border-gray-200 flex flex-wrap items-center justify-between'}>
         <nav className={`flex flex-wrap gap-x-2 ${phaseLayout ? 'border-b border-gray-200' : ''}`}
           aria-label={phaseLayout ? 'Reviewer panel views' : 'Reviewer tools'}>
           {(phaseLayout ? PANEL_TABS : SUB_TABS).map((t) => (
@@ -549,7 +574,7 @@ export default function ReviewersTab({
             >
               {t.label}
               {t.key === 'candidates' ? (
-                <SubTabBadge count={candidatesToInvite} workRemaining={candidatesToInvite} />
+                <SubTabBadge count={candidatesToInvite} workRemaining={phaseLayout && computedLanding === 'track' ? 0 : candidatesToInvite} />
               ) : t.key === 'track' ? (
                 // Track Reviewers folds in pending decline-referrals so the tab
                 // signals them (amber) even when no reviewer has accepted yet —
@@ -612,7 +637,7 @@ export default function ReviewersTab({
 
       {templatesOpen && !previewReadOnly && <EmailTemplatesModal onClose={() => setTemplatesOpen(false)} />}
       {campaignOpen && requestId && canEdit && (
-        <CampaignConfigModal requestId={requestId} onClose={() => setCampaignOpen(false)} />
+        <CampaignConfigModal requestId={requestId} onSaved={rehearsal ? refreshAll : undefined} onClose={() => setCampaignOpen(false)} />
       )}
 
       {current !== 'roster' && candidateLoadError && (
@@ -631,6 +656,13 @@ export default function ReviewersTab({
         </div>
       )}
 
+      {rehearsal && current === 'track' && (
+        <TrackDecisions key={requestId} requestId={requestId} proposal={proposal}
+          pending={pendingInvites} candidates={candidates} removed={removedCandidates}
+          unavailable={Boolean(error || loading)} candidatesUnavailable={Boolean(candidateLoadError || candidatesLoading)}
+          reportsHref={{ pathname: router.pathname, query: { ...router.query, tab: 'reviews' } }}
+          canEdit={canEdit} onRefresh={refreshAll} onInvite={() => selectSub('candidates', 'reserves')} />
+      )}
       {current === 'roster' ? (
         <ReviewerRosterOverview
           candidates={candidates}
@@ -658,6 +690,11 @@ export default function ReviewersTab({
         />
       ) : current === 'candidates' ? (
         <ReviewerInvitePanel
+          shortlist={rehearsal}
+          focusReserves={rehearsal && router.query.focusReviewer === 'reserves'}
+          reviewers={reviewers}
+          commitmentsUnavailable={Boolean(error || loading)}
+          receivedCandidates={candidates.filter(c => c.reviewReceivedAt)}
           requestId={requestId}
           candidates={inviteCandidates}
           removedCandidates={removedCandidates}
@@ -671,6 +708,9 @@ export default function ReviewersTab({
       ) : (
         <div className="request-reviewer-table">
           <ReviewerManagePanel
+            followUp={rehearsal}
+            shortlistCount={candidatesLoading || candidateLoadError ? null : candidatesToInvite}
+            focusReviewerId={rehearsal ? router.query.focusReviewer : undefined}
             proposal={panelProposal}
             reviewers={reviewers}
             noResponseHistory={proposal?.noResponseHistory || []}

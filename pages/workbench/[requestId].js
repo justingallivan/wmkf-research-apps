@@ -34,6 +34,7 @@ import { deriveJ27PageStage } from '../../shared/utils/j27PageStage';
 import { useAppAccess } from '../../shared/context/AppAccessContext';
 import { useProfile } from '../../shared/context/ProfileContext';
 import { readEmailSignaturePreference } from '../../shared/config/reviewerFinderPreferences';
+import { evaluationLayoutForRequest } from '../../shared/components/reviewers/CandidateEvaluationContext';
 import ReviewersTab from '../../shared/components/reviewers/ReviewersTab';
 import ReviewsTab from '../../shared/components/workbench/ReviewsTab';
 import ConsultantFeedbackSection from '../../shared/components/workbench/ConsultantFeedbackSection';
@@ -843,6 +844,10 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
           key={routeKey}
           requestId={routeKey}
           previewReadOnly={reviewerSurfaceReadOnly}
+          trackHref={evaluationLayoutForRequest(routeKey, visibleContext) ? {
+            pathname: router.pathname,
+            query: { ...router.query, tab: 'peer-review', section: 'panel', sub: 'track' },
+          } : null}
           showStaffReviewSummary={phaseLayout}
         />
       ) : activeTab === 'review-panel' ? (

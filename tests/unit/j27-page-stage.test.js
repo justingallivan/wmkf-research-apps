@@ -174,7 +174,7 @@ describe('strip as the focal next step (critique plan Stage 6)', () => {
     const view = render(<J27StageStrip stage={sendInvites} onOpenStep={jest.fn()} currentTab="peer-review" currentSection="panel" />);
     expect(screen.queryByRole('button')).toBeNull();
     view.rerender(<J27StageStrip stage={sendInvites} onOpenStep={jest.fn()} currentTab="peer-review" currentSection="reports" />);
-    expect(screen.getByRole('button', { name: 'Open Peer Review' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Open reviewer panel' })).toBeVisible();
     view.rerender(<J27StageStrip stage={sendInvites} />);
     expect(screen.queryByRole('button')).toBeNull();
   });

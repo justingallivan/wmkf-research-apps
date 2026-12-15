@@ -31,10 +31,13 @@
  *     onSent) so the parent refetch can paint those rows invited.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, Star } from 'lucide-react';
 import { Card } from '../Layout';
+import { deliveryState, listenForDelivery } from './invitation-delivery';
+import { followUpRoster, FollowUpSummary } from './FollowUpRoster';
+import ShortlistComparison, { isAwaitingAnswer, isShortlisted, needsVerification, shortlistGroups } from './ShortlistComparison';
 import InviteEmailModal from './InviteEmailModal';
 import CandidateEditModal from './CandidateEditModal';
 import RemoveEntirelyModal from './RemoveEntirelyModal';
@@ -66,11 +69,12 @@ function StatusChip({ c }) {
     : c.accepted ? 'Accepted'
     : withdrawn ? 'Released — no longer needed'
     : noResponse ? 'No response'
+    : c.invited && c.invitationRevoked ? 'Invitation revoked'
     : c.invited ? 'Invited — awaiting response'
     : 'Not invited';
   const tone = c.declined ? tones.declined
     : c.accepted ? tones.accepted
-    : (withdrawn || noResponse) ? tones.closed
+    : (withdrawn || noResponse || c.invitationRevoked) ? tones.closed
     : c.invited ? tones.invited
     : tones.none;
   return <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${tone}`}>{label}</span>;
@@ -110,12 +114,6 @@ function CandidateRationale({ reasoning }) {
 function candidateContactPageUrl(c) {
   const facultyPageUrl = c.facultyPageUrl && !ContactParser.isDocumentUrl(c.facultyPageUrl) ? c.facultyPageUrl : null;
   return facultyPageUrl || c.website;
-}
-
-// Invited and not yet answered — the server's still-pending rule for
-// releases and Record outcome.
-function isAwaitingAnswer(c) {
-  return Boolean(c?.invited && !c.accepted && !c.declined && !c.responseType);
 }
 
 const REMOVE_MENU_WIDTH = 264; // wide enough for the permanent-delete subtitle
@@ -185,7 +183,7 @@ function RowRemoveMenu({ candidate, disabled = false, onRemoveFromProposal, onDe
         type="button"
         onClick={() => setOpen((o) => !o)}
         disabled={disabled}
-        className="flex items-center gap-0.5 px-1.5 py-1 text-xs text-gray-400 hover:text-red-600 disabled:opacity-50 rounded hover:bg-gray-100"
+        className="flex items-center gap-0.5 px-1.5 py-1 text-xs text-gray-600 hover:text-red-700 disabled:opacity-50 rounded hover:bg-gray-100"
         title="Remove this candidate"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -251,13 +249,18 @@ const PENDING_OUTCOME_FAILURES = Object.freeze({
   honorarium_linked: 'this reviewer already has an honorarium request. Ask for help before recording an outcome.',
 });
 
-function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCandidates = [], loading = false, onRefresh, settings = {}, canManage = true, repairSuggestionId = null, invitationHold }) {
+function ReviewerInvitePanelForRequest({
+  focusReserves = false, shortlist = false, reviewers = [], commitmentsUnavailable = false, receivedCandidates = [],
+  requestId, candidates = [], removedCandidates = [], loading = false, onRefresh, settings = {}, canManage = true, repairSuggestionId = null, invitationHold }) {
   // J27 Chairs hold (owner, 2026-12-05): the server answers per request; only
   // 'allowed' sends. Undefined (a caller that does not pass it) keeps the old
   // behavior; null (still loading) and held/unavailable disable Send invitation.
-  const invitationHeld = invitationHold !== undefined && invitationHold !== 'allowed';
+  const invitationHeld = shortlist
+    ? !canManage || loading || invitationHold !== 'allowed'
+    : invitationHold !== undefined && invitationHold !== 'allowed';
   const [selected, setSelected] = useState(() => new Set());
   const [modal, setModal] = useState(null); // { candidates, allowResend } | null
+  const [verifying, setVerifying] = useState(null);
   const [editing, setEditing] = useState(null); // candidate row being edited | null
   const [removingId, setRemovingId] = useState(null);
   const [releaseModal, setReleaseModal] = useState(null); // { suggestionIds } | null
@@ -537,6 +540,52 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
     ? candidates.find((c) => c.suggestionId === outcomeTargetId && isAwaitingAnswer(c)) || null
     : null;
 
+  const unverifiedCommitment = shortlist && candidates.some(c => c.accepted
+    && !reviewers.some(r => r.suggestionId === c.suggestionId && r.lifecycleValid === true));
+  // Read again on storage changes, including a send from another tab.
+  const blocked = useSyncExternalStore(
+    shortlist ? listenForDelivery : () => () => {},
+    () => shortlist ? candidates.filter(c => isShortlisted(c) && deliveryState(requestId, c.suggestionId))
+      .map(c => c.suggestionId).join(',') : '',
+    () => '',
+  );
+  const heldIds = new Set(blocked ? blocked.split(',') : []);
+  const heldRows = candidates.filter(c => heldIds.has(c.suggestionId));
+  const groups = shortlist ? shortlistGroups(candidates.filter(c => !heldIds.has(c.suggestionId)), commitmentsUnavailable ? [] : reviewers) : null;
+  const [recovery, setRecovery] = useState(null);
+  const verifyTarget = useRef(null);
+  useEffect(() => { setRecovery(null); }, [requestId]);
+  const reserveRef = useRef(null);
+  const reserveFocused = useRef(false);
+  const firstReserve = focusReserves && groups?.saved[0];
+  useEffect(() => {
+    if (!focusReserves) reserveFocused.current = false;
+    if (firstReserve && !loading && canManage && reserveRef.current && !reserveFocused.current) {
+      reserveFocused.current = true;
+      reserveRef.current?.focus({ preventScroll: true });
+      reserveRef.current?.scrollIntoView?.({ block: 'center' });
+    }
+  }, [firstReserve, focusReserves, loading, canManage]);
+  useEffect(() => {
+    if (!loading && recovery?.target && recovery.requestId === requestId && verifyTarget.current) {
+      verifyTarget.current.focus({ preventScroll: true });
+      verifyTarget.current.scrollIntoView?.({ block: 'center' });
+      setRecovery({ ...recovery, target: null });
+    }
+  }, [loading, recovery, requestId, candidates]);
+  const needsContact = c => shortlist && isShortlisted(c) && needsVerification(c);
+  const openContact = c => needsContact(c) ? setVerifying(c) : setEditing(c);
+  const sections = shortlist ? [
+    [focusReserves ? 'Available replacements' : 'Saved shortlist', groups.saved],
+    ['Verify', groups.contact],
+    ['Current commitments', groups.active],
+    ['Awaiting reply', groups.pending],
+    ['Other engagements', groups.other],
+  ] : [['', candidates]];
+  // A selection must not silently become a release or follow a changed address.
+  const selectionKey = c => shortlist
+    ? JSON.stringify([c.suggestionId, c.name, c.email, c.addressAction, isAwaitingAnswer(c), isShortlisted(c)])
+    : c.suggestionId;
   const invitable = candidates.filter(
     (c) => !c.invited && !c.accepted && !c.declined && !c.responseType && c.email
   );
@@ -547,12 +596,16 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
     return next;
   });
 
-  const selectedRows = candidates.filter((c) => selected.has(c.suggestionId));
+  const selectedRows = candidates.filter((c) => !heldIds.has(c.suggestionId) && selected.has(selectionKey(c)));
+  // Discard obsolete keys permanently, including a removal followed by restoration.
+  if (shortlist && selected.size && selectedRows.length < selected.size) {
+    setSelected(new Set(selectedRows.map(selectionKey)));
+  }
   // Require an email for the Send set (mirrors the checkbox-disable predicate): if a
   // row was selected and then edited to clear its email mid-session, it must drop out
   // of the invite count + InviteEmailModal rather than ride along as a doomed,
   // server-skipped send (Codex S290 sanity-check #2 — stale `selected` not pruned).
-  const selectedNotInvited = selectedRows.filter(
+  const selectedNotInvited = shortlist ? groups.saved.filter(c => selected.has(selectionKey(c))) : selectedRows.filter(
     (c) => !c.invited && !c.accepted && !c.declined && !c.responseType && c.email
   );
   // Still-pending = invited, no response yet (not accepted/declined, and no resolved
@@ -562,6 +615,7 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
   // A selection mixing not-yet-invited and still-pending rows disables BOTH
   // actions (owner decision 2026-08-20): each button silently acting on only
   // its own subset read as ambiguous. Staff pick one kind at a time.
+  const duplicateAddress = shortlist && new Set(selectedNotInvited.map(c => c.email.trim().toLowerCase())).size < selectedNotInvited.length;
   const mixedSelection = selectedNotInvited.length > 0 && selectedPending.length > 0;
 
   // Staff choose the release reason and can tune each courtesy email before
@@ -573,11 +627,14 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
   };
 
   const openInvite = (rows, allowResend) => {
+    if (shortlist && (invitationHeld || !rows.length || (!allowResend && duplicateAddress))) return;
     setModal({
+      recovery: shortlist && recovery?.requestId === requestId ? recovery : null,
       candidates: rows.map((c) => ({
         suggestionId: c.suggestionId,
         name: c.name,
         email: c.email,
+        ...(shortlist ? { website: candidateContactPageUrl(c) } : {}),
         potentialReviewerId: c.potentialReviewerId || null,
         // VIP routing: flagged people's drafts render as full editable cards;
         // the rest collapse to the batch summary in InviteEmailModal.
@@ -595,13 +652,13 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
   // confirmedInvites = { invitedSuggestionIds, sentAt } from InviteEmailModal —
   // forwarded so the parent refetch can paint the just-confirmed rows invited
   // instead of trusting the read to already reflect the send.
-  const afterSent = (confirmedInvites) => { setSelected(new Set()); if (onRefresh) onRefresh(confirmedInvites); };
+  const afterSent = (confirmedInvites) => { setRecovery(null); setSelected(new Set()); if (onRefresh) onRefresh(confirmedInvites); };
   const refreshAfterNudge = useCallback(() => { if (onRefresh) onRefresh(); }, [onRefresh]);
 
   return (
-    <Card hover={false}>
-      <div className="flex items-center justify-between mb-3">
-        <p className="font-medium text-gray-900">Invite Reviewers ({candidates.length})</p>
+    <Card hover={false} padding={shortlist ? 'p-4' : 'p-6'}>
+      <div className={shortlist ? 'flex flex-wrap items-center justify-between gap-2 mb-1' : 'flex items-center justify-between mb-3'}>
+        <p className="font-medium text-gray-900">{shortlist ? (focusReserves ? 'Available replacements' : 'Saved shortlist') : `Invite Reviewers (${candidates.length})`}</p>
         <span className="flex items-center gap-3">
           {candidates.length > 0 && (
             <button
@@ -617,6 +674,17 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
           {loading && <div className="w-5 h-5 border-2 border-gray-200 border-t-gray-600 rounded-full animate-spin" />}
         </span>
       </div>
+      {heldRows.length > 0 && (
+        <section role="alert" className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          <strong>Verify delivery before another invitation</strong>
+          <p>Check Dynamics and refresh the roster. A missing invitation stamp does not prove that nothing was sent.</p>
+          <ul>{heldRows.map(c => <li key={c.suggestionId}>{c.name} · {deliveryState(requestId, c.suggestionId) === 'recorded'
+            ? 'Already sent or captured. Waiting for the roster.'
+            : deliveryState(requestId, c.suggestionId) === 'unavailable'
+              ? 'Browser storage unavailable. Sending disabled.' : 'Delivery uncertain or still in progress.'}</li>)}</ul>
+          <button type="button" className="underline" disabled={loading} onClick={() => onRefresh?.()}>Refresh roster</button>
+        </section>
+      )}
       {exportError && (
         <p className="text-xs text-red-600 mb-2">Export failed: {exportError}</p>
       )}
@@ -634,19 +702,38 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
         </p>
       )}
 
+      {shortlist && (candidates.length > 0 || receivedCandidates.length > 0) && (
+        <ShortlistComparison
+          groups={groups}
+          coverage={<FollowUpSummary rows={followUpRoster(reviewers, groups.pending)} />}
+          receivedCandidates={receivedCandidates}
+          batch={selectedNotInvited}
+          disabled={!canManage || loading}
+          toggle={c => toggle(selectionKey(c))}
+          editContact={openContact}
+          clear={() => { setRecovery(null); setSelected(new Set(selectedPending.map(selectionKey))); }}
+          incomplete={commitmentsUnavailable || unverifiedCommitment}
+          firstRound={!reviewers.length && !receivedCandidates.length && !commitmentsUnavailable && !removedCandidates.length
+            && groups.saved.length + groups.contact.length === candidates.length}
+        />
+      )}
       {candidates.length === 0 ? (
         <p className="text-sm text-gray-600">
           No reviewers awaiting invitation.
         </p>
       ) : (
         <>
+          {!shortlist && (
           <p className="text-sm text-gray-600 mb-2">
             Select candidates and send invitations. Each invitation includes a secure accept/decline link; once a
             reviewer accepts they appear in the <span className="font-medium">Track Reviewers</span> tab.
           </p>
+          )}
 
-          <ul className="divide-y divide-gray-100">
-            {candidates.map((c) => {
+          {sections.map(([title, rows]) => rows.length > 0 && (
+          <ul key={title} aria-label={title || undefined} className={shortlist ? 'divide-y divide-gray-100 [overflow-wrap:anywhere]' : 'divide-y divide-gray-100'}>
+            {title && rows !== groups?.saved && <li className="mt-4 pb-2 text-sm font-semibold text-gray-900">{title}</li>}
+            {rows.map((c) => {
               const isRepairTarget = String(c.suggestionId) === String(repairSuggestionId || '');
               return (
               <li
@@ -661,32 +748,38 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
                     invite) so it stays releasable. */}
                 <input
                   type="checkbox"
+                  ref={c === firstReserve ? reserveRef : undefined}
+                  autoComplete={shortlist ? 'off' : undefined}
                   className="mt-1"
-                  checked={selected.has(c.suggestionId)}
+                  checked={selected.has(selectionKey(c))}
                   disabled={
+                    (shortlist && (!canManage || loading || (!groups.saved.includes(c) && !isAwaitingAnswer(c)))) ||
+                    (c.invited && c.invitationRevoked) ||
                     c.accepted ||
                     c.declined ||
                     Boolean(c.responseType) ||
                     (!c.email && !c.invited)
                   }
-                  onChange={() => toggle(c.suggestionId)}
+                  onChange={() => toggle(selectionKey(c))}
                   title={
                     c.declined || c.responseType
                       ? 'This reviewer has already responded and cannot be invited again'
+                      : needsContact(c) ? 'Verify this reviewer and email before selecting them'
                       : !c.email && !c.invited
                         ? 'Add an email (✏️ Edit contact) before this candidate can be invited'
                         : undefined
                   }
-                  aria-label={`Select ${c.name}`}
+                  aria-label={shortlist && isAwaitingAnswer(c) ? `Select ${c.name} for release` : `Select ${c.name}`}
                 />
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2 min-w-0">
+                  <div className={shortlist ? 'flex flex-wrap items-center justify-between gap-2' : 'flex items-center justify-between gap-2'}>
+                    <span className={shortlist ? 'flex flex-wrap items-center gap-2 min-w-0' : 'flex items-center gap-2 min-w-0'}>
                       <button
                         type="button"
-                        onClick={() => setEditing(c)}
+                        disabled={shortlist && !canManage}
+                        onClick={() => openContact(c)}
                         className="text-sm font-medium text-gray-900 hover:text-blue-700 hover:underline truncate text-left"
-                        title="Edit this candidate’s details (name, email, affiliation…)"
+                        title={needsContact(c) ? "Confirm reviewer and email" : "Edit this candidate’s details (name, email, affiliation…)"}
                       >
                         {c.name || '(unnamed)'}
                       </button>
@@ -707,7 +800,7 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
                         </span>
                       )}
                     </span>
-                    <span className="flex items-center gap-1 flex-shrink-0">
+                    <span className={shortlist ? 'flex flex-wrap items-center gap-1' : 'flex items-center gap-1 flex-shrink-0'}>
                       {canManage && c.potentialReviewerId && (
                         <button
                           type="button"
@@ -732,8 +825,12 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
                           VIP
                         </button>
                       )}
-                      <StatusChip c={c} />
-                      {canManage && c.invited && !c.responseType && !c.declined && !c.accepted && (
+                      {shortlist && isShortlisted(c)
+                        ? <span className="text-xs text-gray-600">{!c.email?.trim() ? 'Needs email' : needsContact(c) ? 'Needs verification' : selected.has(selectionKey(c)) ? 'Selected for this invitation' : 'In reserve'}</span>
+                        : shortlist && c.accepted && groups.other.includes(c)
+                          ? <span className="text-xs text-gray-600">Check Track for status</span>
+                          : <StatusChip c={c} />}
+                      {canManage && isAwaitingAnswer(c) && (
                         <button
                           type="button"
                           onClick={() => setNudgeTarget(c)}
@@ -795,16 +892,17 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
                   {!c.email && !c.invited && (
                     <div className="mt-1.5 p-2 rounded border border-amber-300 bg-amber-50 text-xs text-amber-800">
                       <span className="font-medium">Contact withheld / identity review required.</span>{' '}
-                      This legacy selected row has no canonical email. Verify the person and add the exact address before inviting.
+                      {needsContact(c) ? 'Check an independent source and add the reviewer’s email.' : 'This legacy selected row has no canonical email. Verify the person and add the exact address before inviting.'}
                     </div>
                   )}
                   {isRepairTarget && canManage && (
                     <div className="mt-1.5 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
                       <span className="font-medium">Repair follow-up:</span>{' '}
-                      open the current invitation preview to review the exact address or repair requirement.
+                      {needsContact(c) ? 'Check the current address in Verify.' : 'Open the current invitation preview to review the exact address or repair requirement.'}
                       <button
                         type="button"
-                        onClick={() => openInvite([c], Boolean(c.invited))}
+                        disabled={shortlist && !needsContact(c) && (invitationHeld || (!c.invited && duplicateAddress))}
+                        onClick={() => needsContact(c) ? openContact(c) : openInvite([c], Boolean(c.invited))}
                         className="ml-2 font-medium underline hover:text-amber-950"
                       >
                         Review repair
@@ -843,15 +941,16 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
                     )}
                     {/* Explicit edit affordance, mirroring the Find tab's "✏️ Edit
                         contact" (ReviewerSearchSection) so staff don't have to discover
-                        that the name is clickable. Same PATCH-mode modal as the name. */}
+                        that the name is clickable. The name opens the same action. */}
                     {canManage && (
                       <button
                         type="button"
-                        onClick={() => setEditing(c)}
+                        ref={recovery?.target === c.suggestionId ? verifyTarget : undefined}
+                        onClick={() => openContact(c)}
                         className="text-gray-500 hover:text-blue-700 flex items-center gap-1"
-                        title="Edit this candidate’s details (name, email, affiliation…)"
+                        title={needsContact(c) ? "Confirm reviewer and email" : "Edit this candidate’s details (name, email, affiliation…)"}
                       >
-                        ✏️ Edit contact
+                        {needsContact(c) ? 'Verify contact' : '✏️ Edit contact'}
                       </button>
                     )}
                   </div>
@@ -860,6 +959,7 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
               );
             })}
           </ul>
+          ))}
 
           {(invitationHold === 'held' || invitationHold === 'unavailable') && (
             <p id="invitation-hold-note" className="text-xs text-amber-700 mt-3">
@@ -874,32 +974,33 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
               )}
             </p>
           )}
+          {duplicateAddress && <p role="alert" className="mt-3 text-sm text-amber-800">Two selected reviewers share an email address. Check their contacts before preparing invitations.</p>}
           {mixedSelection && (
             <p className="text-xs text-amber-700 mt-3" role="alert">
               Mixed selection: {selectedNotInvited.length} to invite and {selectedPending.length} to
               release. Uncheck one kind to continue — invitations and releases are sent separately.
             </p>
           )}
-          <div className="flex items-center gap-3 mt-3">
+          <div className={shortlist ? `${selectedNotInvited.length || selectedPending.length ? 'sticky bottom-0 z-10' : ''} mt-3 flex flex-wrap items-center gap-3 border-t bg-white py-2` : 'flex items-center gap-3 mt-3'}>
             <button
               type="button"
               onClick={() => openInvite(selectedNotInvited, false)}
-              disabled={selectedNotInvited.length === 0 || mixedSelection || invitationHeld}
-              aria-describedby={invitationHeld && invitationHold ? 'invitation-hold-note' : undefined}
+              disabled={selectedNotInvited.length === 0 || mixedSelection || invitationHeld || duplicateAddress}
+              aria-describedby={invitationHeld && invitationHold && invitationHold !== 'allowed' ? 'invitation-hold-note' : undefined}
               className="px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              Send invitation{selectedNotInvited.length > 0 ? ` (${selectedNotInvited.length})` : ''}
+              {shortlist ? 'Review drafts' : 'Send invitation'}{selectedNotInvited.length > 0 ? ` (${selectedNotInvited.length})` : ''}
             </button>
-            {/* Always visible (disabled until a still-pending invitee is checked) —
+            {/* Keep discoverability for pending invitations. The legacy control is always visible —
                 owner discoverability report 2026-08-07: the appear-on-selection
                 version was unfindable when the quota email said to release
                 pending invitees. Promoted from an underlined text link to a
                 peer button of Send invitation (owner report 2026-08-20: the
                 link form was still too easy to miss). */}
-            <button
+            {(!shortlist || groups.pending.length > 0) && <button
               type="button"
               onClick={handleWithdraw}
-              disabled={selectedPending.length === 0 || mixedSelection}
+              disabled={selectedPending.length === 0 || mixedSelection || (shortlist && (!canManage || loading))}
               className="px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed"
               title={
                 mixedSelection
@@ -912,8 +1013,8 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
               {selectedPending.length > 0
                 ? `Release invitee${selectedPending.length > 1 ? 's' : ''} (${selectedPending.length})`
                 : 'Release invitee'}
-            </button>
-            <span className="text-xs text-gray-400">{invitable.length} invitable · {acceptedCount} accepted</span>
+            </button>}
+            {!shortlist && <span className="text-xs text-gray-400">{invitable.length} invitable · {acceptedCount} accepted</span>}
           </div>
         </>
       )}
@@ -987,7 +1088,17 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
           settings={settings}
           allowResend={modal.allowResend}
           vipUnknown={modal.vipUnknown}
-          onClose={() => setModal(null)}
+          reviewEveryDraft={shortlist}
+          recovery={modal.recovery}
+          onReturnToVerify={snapshot => {
+            setRecovery(snapshot);
+            setModal(null);
+            onRefresh?.();
+          }}
+          previewStale={shortlist && (invitationHeld || modal.candidates.some(saved =>
+            !groups.saved.some(c => c.suggestionId === saved.suggestionId && c.email === saved.email
+              && c.name === saved.name && (c.potentialReviewerId || null) === saved.potentialReviewerId)))}
+          onClose={() => { setRecovery(null); setModal(null); }}
           onSent={afterSent}
         />
       )}
@@ -1005,12 +1116,13 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
         <ReleaseEmailModal
           requestId={requestId}
           suggestionIds={releaseModal.suggestionIds}
+          reviewers={candidates}
           onClose={() => setReleaseModal(null)}
           onReleased={() => { setSelected(new Set()); if (onRefresh) onRefresh(); }}
         />
       )}
 
-      {nudgeTarget && (
+      {nudgeTarget && candidates.some(c => c.suggestionId === nudgeTarget.suggestionId && isAwaitingAnswer(c)) && (
         <RespondReminderModal
           requestId={requestId}
           candidate={nudgeTarget}
@@ -1028,6 +1140,39 @@ function ReviewerInvitePanelForRequest({ requestId, candidates = [], removedCand
         />
       )}
 
+      {verifying && canManage && (
+        <CandidateEditModal
+          candidate={verifying}
+          verificationRequestId={requestId}
+          inviteVerification
+          confirmMode
+          nameEditable={false}
+          onClose={() => setVerifying(null)}
+          onConfirm={async ({ email, affiliation }, evidence) => {
+            const current = candidates.find(c => c.suggestionId === verifying.suggestionId);
+            if (loading || !current || !needsContact(current) || !verifying.personEtag ||
+                !verifying.potentialReviewerId || current.personEtag !== verifying.personEtag ||
+                current.potentialReviewerId !== verifying.potentialReviewerId) return false;
+            const { ok, data } = await requestEnvelope('/api/workbench/reviewer-address-trust', {
+              method: 'POST',
+              body: {
+                requestId, suggestionId: verifying.suggestionId, action: 'verify_person_and_address',
+                email, ...evidence,
+                verifiedContact: {
+                  expectedPersonId: verifying.potentialReviewerId,
+                  ...(verifying.email
+                    ? { expectedPersonEtag: verifying.personEtag, expectedEmail: verifying.email }
+                    : { expectedEmptyEmailEtag: verifying.personEtag }),
+                  ...(affiliation !== (verifying.affiliation || '') ? { affiliation } : {}),
+                },
+              },
+              tolerantBody: true,
+            });
+            if (!ok || data?.success !== true) throw new Error(data?.message || data?.error || 'Could not verify this reviewer.');
+            await onRefresh?.();
+          }}
+        />
+      )}
       {editing && (
         <CandidateEditModal
           candidate={editing}

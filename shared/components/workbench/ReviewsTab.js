@@ -25,6 +25,7 @@
 
 import StaffReviewSummary from './StaffReviewSummary';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import Link from 'next/link';
 import { requestEnvelope } from '../../utils/api-request';
 import { Card } from '../Layout';
 import RespondReminderModal from '../reviewers/RespondReminderModal';
@@ -495,7 +496,7 @@ export function WriteupParagraphsCard({ reviewers, synthesis, synthesisCurrent }
   );
 }
 
-function SynthesisCard({ requestId, synthesis, state, reviewers = [], onUpdated, updating = false, previewReadOnly = false }) {
+function SynthesisCard({ requestId, trackHref, synthesis, state, reviewers = [], onUpdated, updating = false, previewReadOnly = false }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const automaticInFlight = state?.status === 'queued' || state?.status === 'running';
@@ -616,9 +617,16 @@ function SynthesisCard({ requestId, synthesis, state, reviewers = [], onUpdated,
               Waiting on <span className="font-medium text-gray-900">{blocker.name || 'an unnamed reviewer'}</span>
               {' — '}
               {describeSynthesisBlocker(blocker)}
+              {trackHref && blocker.suggestionId && (
+                <Link className="ml-2 font-medium text-blue-800 underline"
+                  aria-label={`Open ${blocker.name || 'reviewer'} in Track`}
+                  href={{ ...trackHref, query: { ...trackHref.query, focusReviewer: blocker.suggestionId } }}>
+                  Open in Track
+                </Link>
+              )}
             </li>
           ))}
-          <li className="text-gray-500">Resolve on the Reviewers tab: remove an open invitation, or confirm early generation.</li>
+          {!trackHref && <li className="text-gray-500">Resolve on the Reviewers tab: remove an open invitation, or confirm early generation.</li>}
         </ul>
       )}
       {error && <p className="text-xs text-amber-600 mt-2">{error}</p>}
@@ -815,7 +823,7 @@ function OutstandingRow({ reviewer, requestId, onSent, onManualEntry, updating =
   );
 }
 
-export default function ReviewsTab({ requestId, previewReadOnly = false, showStaffReviewSummary = false }) {
+export default function ReviewsTab({ requestId, trackHref, previewReadOnly = false, showStaffReviewSummary = false }) {
   // Phase 2: the live admin-panel question set (or null on fetch failure —
   // fail-soft per the route; the matrix derivation falls back to
   // snapshot-order-only and marks nothing retired in that case).
@@ -965,7 +973,7 @@ export default function ReviewsTab({ requestId, previewReadOnly = false, showSta
   ) : null;
 
   const staffSummary = showStaffReviewSummary && activeProposal && (
-    <StaffReviewSummary key={requestId} requestId={requestId} reviewers={submitted}
+    <StaffReviewSummary key={`staff-summary-${requestId}`} requestId={requestId} reviewers={submitted}
       evidenceHash={activeProposal.staffReviewEvidenceHash} refreshReports={load} />
   );
   if (submitted.length === 0 && outstanding.length === 0) {
@@ -983,6 +991,7 @@ export default function ReviewsTab({ requestId, previewReadOnly = false, showSta
           </p>
         </Card>
         <SynthesisCard
+          trackHref={trackHref}
           requestId={requestId}
           synthesis={activeProposal?.reviewSynthesis ?? null}
           state={activeProposal?.reviewSynthesisState ?? null}
@@ -996,11 +1005,80 @@ export default function ReviewsTab({ requestId, previewReadOnly = false, showSta
     );
   }
 
+  const reportsFirst = showStaffReviewSummary && submitted.length > 0;
+  const reports = submitted.length === 0 ? (
+    <Card hover={false}>
+      <p className="text-sm text-gray-500">
+        No reviews submitted yet — {acceptedCount} reviewer{acceptedCount === 1 ? '' : 's'} accepted and pending.
+      </p>
+    </Card>
+  ) : (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-gray-500">
+          {submitted.length} of {acceptedCount} accepted reviewer{acceptedCount === 1 ? '' : 's'} submitted a review.
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          {staffSummary && (
+            <button type="button" onClick={() => document.getElementById('staff-review-summary-heading')?.focus()}
+              className="min-h-11 rounded-md text-sm font-semibold text-blue-800 underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-600">
+              Staff summary
+            </button>
+          )}
+          <ExportMenu proposal={activeProposal} />
+          <div className="inline-flex rounded-lg border border-gray-300 overflow-hidden text-xs">
+            <button
+              type="button"
+              aria-pressed={view === 'cards'}
+              onClick={() => selectView('cards')}
+              className={`px-3 py-1.5 ${view === 'cards' ? 'bg-gray-900 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+            >
+              Cards
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === 'compare'}
+              onClick={() => selectView('compare')}
+              className={`px-3 py-1.5 border-l border-gray-300 ${view === 'compare' ? 'bg-gray-900 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+            >
+              Compare
+            </button>
+          </div>
+        </div>
+      </div>
+      {view === 'cards' ? (
+        <div className="space-y-3">
+          {submitted.map((r) => (
+            <ReviewCard key={r.suggestionId} reviewer={r} />
+          ))}
+        </div>
+      ) : (
+        <Card hover={false}>
+          <CompareView submitted={submitted} liveQuestions={activeLiveQuestions} />
+        </Card>
+      )}
+    </>
+  );
+  const synthesisPanel = (
+    <SynthesisCard
+      trackHref={trackHref}
+      requestId={requestId}
+      synthesis={activeProposal?.reviewSynthesis ?? null}
+      state={activeProposal?.reviewSynthesisState ?? null}
+      reviewers={submitted}
+      onUpdated={load}
+      updating={updating}
+      previewReadOnly={previewReadOnly}
+    />
+  );
+
   return (
     <div className="space-y-4">
-      {staffSummary}
       {refreshNotice}
       {updating && <p className="text-sm text-gray-500" role="status">Updating reviews…</p>}
+      {reportsFirst && reports}
+      {staffSummary}
+      {reportsFirst && synthesisPanel}
       {outstanding.length > 0 && (
         <section aria-labelledby="outstanding-reviews-heading">
           <h2 id="outstanding-reviews-heading" className="text-sm font-semibold text-gray-900">
@@ -1038,68 +1116,8 @@ export default function ReviewsTab({ requestId, previewReadOnly = false, showSta
           onSubmitted={handleManualSubmitted}
         />
       )}
-      {submitted.length === 0 ? (
-        <Card hover={false}>
-          <p className="text-sm text-gray-500">
-            No reviews submitted yet — {acceptedCount} reviewer{acceptedCount === 1 ? '' : 's'} accepted and pending.
-          </p>
-        </Card>
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-gray-500">
-              {submitted.length} of {acceptedCount} accepted reviewer{acceptedCount === 1 ? '' : 's'} submitted a review.
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <ExportMenu proposal={activeProposal} />
-              <div className="inline-flex rounded-lg border border-gray-300 overflow-hidden text-xs">
-                <button
-                  type="button"
-                  aria-pressed={view === 'cards'}
-                  onClick={() => selectView('cards')}
-                  className={`px-3 py-1.5 ${view === 'cards' ? 'bg-gray-900 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
-                >
-                  Cards
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={view === 'compare'}
-                  onClick={() => selectView('compare')}
-                  className={`px-3 py-1.5 border-l border-gray-300 ${view === 'compare' ? 'bg-gray-900 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
-                >
-                  Compare
-                </button>
-              </div>
-            </div>
-          </div>
-          {view === 'cards' ? (
-            <div className="space-y-3">
-              {submitted.map((r) => (
-                <ReviewCard key={r.suggestionId} reviewer={r} />
-              ))}
-            </div>
-          ) : (
-            <Card hover={false}>
-              <CompareView submitted={submitted} liveQuestions={activeLiveQuestions} />
-            </Card>
-          )}
-          {staffSummary && (
-            <button type="button" onClick={() => document.getElementById('staff-review-summary-heading')?.focus()}
-              className="min-h-11 rounded-md text-sm font-semibold text-blue-800 underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-600">
-              Back to staff summary
-            </button>
-          )}
-        </>
-      )}
-      <SynthesisCard
-        requestId={requestId}
-        synthesis={activeProposal?.reviewSynthesis ?? null}
-        state={activeProposal?.reviewSynthesisState ?? null}
-        reviewers={submitted}
-        onUpdated={load}
-        updating={updating}
-        previewReadOnly={previewReadOnly}
-      />
+      {!reportsFirst && reports}
+      {!reportsFirst && synthesisPanel}
       {submitted.length > 0 && !showStaffReviewSummary && (
         <WriteupParagraphsCard
           reviewers={submitted}

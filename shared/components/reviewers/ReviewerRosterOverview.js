@@ -51,7 +51,7 @@ export default function ReviewerRosterOverview({ candidates, reviewers, loading,
                       || (person.declined ? 'declined' : accepted ? 'accepted' : null);
                     const invitation = invited ? 'Invited' : (responseType || incomplete) ? 'Unconfirmed' : 'Not invited';
                     const affiliation = person.affiliation || reviewer?.affiliation;
-                    const response = RESPONSE_LABELS[responseType] || (invited ? 'Awaiting response' : '—');
+                    const response = RESPONSE_LABELS[responseType] || (invited && person.invitationRevoked ? 'Invitation revoked' : invited ? 'Awaiting response' : '—');
 
                     return (
                       <tr key={id} className="align-top">

@@ -59,7 +59,9 @@ function StepButton({ target, currentTab, currentSection, onOpenStep }) {
   return (
     <button type="button" onClick={() => onOpenStep(target.tab, target.section || undefined)}
       className="shrink-0 self-start rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2 sm:self-center">
-      Open {J27_PHASE_LABEL[target.tab] || target.tab}
+      {currentTab === 'peer-review' && target.tab === currentTab && target.section === 'panel'
+        ? 'Open reviewer panel'
+        : 'Open ' + (J27_PHASE_LABEL[target.tab] || target.tab)}
     </button>
   );
 }

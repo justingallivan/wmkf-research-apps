@@ -131,6 +131,7 @@ describe('getMyCandidates', () => {
       wmkf_sources: 'literature_retrieved',
       wmkf_responsetype: 100000000,
       wmkf_respondremindersentat: '2026-08-10T00:00:00Z',
+      wmkf_externaltokenrevoked: true,
       wmkf_reviewduedateoverride: '2026-09-15',
     }]);
     potentialReviewerAdapter.queryReviewers.mockResolvedValue({
@@ -151,6 +152,7 @@ describe('getMyCandidates', () => {
     expect(out.totalCandidates).toBe(1);
     expect(out.proposals[0]).toMatchObject({ proposalId: REQUEST_ID, requestNumber: 'R-1' });
     expect(out.proposals[0].candidates[0]).toMatchObject({
+      invitationRevoked: true,
       suggestionId: SUGGESTION_ID,
       name: 'Dr X',
       affiliation: 'MIT',

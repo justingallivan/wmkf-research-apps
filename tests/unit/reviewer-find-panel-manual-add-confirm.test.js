@@ -95,7 +95,7 @@ test('ambiguous lookup on submit surfaces an explicit instruction instead of a s
   expect(manualPosts).toHaveLength(0);
 });
 
-test('selecting a candidate turns the card green and "Confirm and Add" posts the resolution', async () => {
+test('selecting a candidate marks the card as selected and "Confirm and Add" posts the resolution', async () => {
   const posts = [];
   mockFetch({ onManualPost: (body) => posts.push(body) });
   await renderPanelAndSubmit();
@@ -106,10 +106,11 @@ test('selecting a candidate turns the card green and "Confirm and Add" posts the
 
   const useButton = screen.getByText('Use this person');
   const card = useButton.closest('button');
+  expect(card.getAttribute('aria-pressed')).toBe('false');
   fireEvent.click(card);
   expect(screen.getByText('✓ Selected')).toBeTruthy();
-  // Selected card matches the "✓ Existing linked reviewer record" green.
-  expect(card.className).toContain('bg-emerald-50');
+  expect(card.getAttribute('aria-pressed')).toBe('true');
+  expect(card.className).toContain('border-gray-900');
   // Choosing a resolution clears the instruction error.
   expect(screen.queryByText(/select a match below/i)).toBeNull();
   expect(confirmButton.disabled).toBe(false);

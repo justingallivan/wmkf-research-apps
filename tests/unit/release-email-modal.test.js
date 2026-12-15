@@ -563,3 +563,17 @@ test('under React.StrictMode the send still settles (double-invoked effects must
   expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
   expect(screen.queryByText(/Releasing/)).not.toBeInTheDocument();
 });
+
+test('missing courtesy templates retain the selected name and require an explicit no-email choice', async () => {
+  global.fetch.mockResolvedValueOnce(response({ ok: true, drafts: [{ suggestionId: FIRST_ID, status: 'defaults_unavailable' }] }));
+  render(<ReleaseEmailModal requestId={REQUEST_ID} suggestionIds={[FIRST_ID]}
+    reviewers={[{ suggestionId: FIRST_ID, name: 'Casey' }]} onClose={jest.fn()} onReleased={jest.fn()} />);
+  expect(screen.getByText('Casey')).toBeVisible();
+  fireEvent.click(screen.getByRole('radio', { name: /^No longer needed/ }));
+  expect(await screen.findByText(/Casey.*courtesy note template is unavailable/)).toBeVisible();
+  expect(document.body).not.toHaveTextContent(FIRST_ID);
+  expect(screen.getByRole('button', { name: 'Release (0)' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Send a courtesy note' }));
+  expect(screen.getByRole('button', { name: 'Release (1)' })).toBeEnabled();
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+});

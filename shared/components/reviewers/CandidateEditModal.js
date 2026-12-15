@@ -26,7 +26,10 @@
  *       dedup. Name is shown read-only and never included in the emitted updates.
  */
 
-import { useState, useEffect, useRef } from 'react';
+import { normalizeAddress } from '../../../lib/utils/reviewer-address-trust';
+import ReviewerEvidence, { suggestedPage } from './ReviewerEvidence';
+import { CandidateEvaluationContext } from './CandidateEvaluationContext';
+import { useState, useEffect, useRef, useContext } from 'react';
 import { buildGoogleSearchUrl } from '../../../lib/utils/google-search-url';
 import { requestEnvelope } from '../../utils/api-request';
 import {
@@ -83,7 +86,10 @@ function defaultFieldChoices(plan, conflictValue) {
   return choices;
 }
 
-export default function CandidateEditModal({ candidate, onClose, onSaved, onApply, onConfirm, onVerifyAddress, onResolveAddressConflict, requireAddressVerification = false, confirmMode = false, nameEditable = true }) {
+export default function CandidateEditModal({ candidate, onClose, onSaved, onApply, onConfirm, onVerifyAddress, onResolveAddressConflict, requireAddressVerification = false, inviteVerification = false, verificationRequestId, confirmMode = false, nameEditable = true }) {
+  const evaluation = useContext(CandidateEvaluationContext);
+  const [repair, setRepair] = useState(null);
+  const [editDetails, setEditDetails] = useState(false);
   const [formData, setFormData] = useState({ name: '', affiliation: '', email: '', website: '', academicRank: '', primaryDepartment: '', mainInstitution: '' });
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -116,7 +122,7 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
       setFormData({
         name: candidate.name || '',
         affiliation: candidate.affiliation || '',
-        email: candidate.email || '',
+        email: candidate.verificationChoices ? '' : candidate.email || '',
         website: candidate.website || '',
         academicRank: candidate.academicRank || '',
         primaryDepartment: candidate.primaryDepartment || '',
@@ -124,6 +130,8 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
       });
       setError(null);
       setErrorRemediation([]);
+      setRepair(null);
+      setEditDetails(!inviteVerification && !normalizeAddress(candidate.email));
       setIdentityConfirmed(false);
       setAddressConfirmed(false);
       setAddressChoice(null);
@@ -135,7 +143,7 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
     // On unmount / candidate change, invalidate again so a late response can't
     // write state into a closed or repurposed modal.
     return () => { reqToken.current += 1; };
-  }, [candidate]);
+  }, [candidate, inviteVerification]);
 
   if (!candidate) return null;
 
@@ -150,11 +158,15 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
         }
       : null
   );
+  const simple = (inviteVerification || (evaluation && !!onVerifyAddress)) && !addressConflict && !nameEditable
+    && (confirmMode || requireAddressVerification || formData.email.trim().toLowerCase() !== String(candidate.email || '').trim().toLowerCase());
+  const page = simple ? suggestedPage(candidate) : '';
+  const confirming = simple && isSaving;
   const priorRequests = priorRequestRows(
     candidate.contactEnrichment?.dataverseContactEvidence?.priorRequestContext,
   );
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e, attestation = null) => {
     e.preventDefault();
     setIsSaving(true);
     setError(null);
@@ -164,10 +176,20 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
     const submitToken = reqToken.current;
 
     try {
+      if (simple && formData.website.trim() && formData.website !== candidate.website
+        && (!URL.canParse(formData.website.trim()) || !/^https?:\/\//i.test(formData.website.trim()))) {
+        setError('Enter a full http or https profile website or leave it blank.');
+        setEditDetails(true);
+        return;
+      }
       const normalizedEmail = formData.email.trim();
       const emailChanged = normalizedEmail.toLowerCase() !== String(candidate.email || '').trim().toLowerCase();
       const needsAddressVerification = !!onVerifyAddress && (requireAddressVerification || emailChanged || confirmMode);
-      const selectedEvidence = addressConflict
+      if (simple && !attestation) {
+        setError('Confirm the reviewer and email against an independent source.');
+        return;
+      }
+      const selectedEvidence = simple ? attestation : addressConflict
         ? { evidenceType: 'staff_address_choice', evidenceUrl: null, note: null }
         : {
             evidenceType,
@@ -183,19 +205,19 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
           setError('Choose whether to keep the stored address or replace it with the newly found address.');
           return;
         }
-        if (!addressConflict && !addressConfirmed) {
+        if (!simple && !addressConflict && !addressConfirmed) {
           setError('Confirm that this is the correct person and exact address.');
           return;
         }
         if (
-          !addressConflict
+          !simple && !addressConflict
           && (evidenceType === 'publication_corresponding_author' || evidenceType === 'institution_page')
           && !evidenceUrl.trim()
         ) {
           setError('Paste the publication or institution page you used to verify the address.');
           return;
         }
-        if (!addressConflict && evidenceType === 'other' && !evidenceNote.trim()) {
+        if (!simple && !addressConflict && evidenceType === 'other' && !evidenceNote.trim()) {
           setError('Briefly describe the evidence used to verify the address.');
           return;
         }
@@ -204,7 +226,7 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
       // contact — even an unchanged field is an explicit "use this". The parent
       // must await the authenticated server attestation before stamping local UI.
       if (confirmMode) {
-        if (!identityConfirmed) {
+        if (!simple && !identityConfirmed) {
           setError('Tick the confirmation box to add this reviewer.');
           return;
         }
@@ -506,17 +528,99 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50" onClick={confirming ? undefined : onClose}>
       <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-4 py-3 border-b">
-          <h3 className="font-semibold text-gray-900">
-            {addressConflict
+          <h3 className={simple ? "text-lg font-semibold text-gray-900" : "font-semibold text-gray-900"}>
+            {simple ? 'Confirm reviewer and email' : addressConflict
               ? (confirmMode ? 'Confirm reviewer & choose email' : 'Review email choice')
               : (confirmMode ? 'Confirm reviewer & correct contact' : 'Edit candidate')}
           </h3>
-          <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-600" aria-label="Close">✕</button>
+          <button type="button" disabled={confirming} onClick={onClose} className="text-gray-400 hover:text-gray-600" aria-label="Close">✕</button>
         </div>
 
+        {simple ? (
+          <div className="space-y-4 p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 break-words">
+                <p className="font-semibold">{candidate.name}</p>
+                {!editDetails && (
+                  <div className="text-sm text-gray-700">
+                    <p>{formData.affiliation}</p>
+                    {!candidate.verificationChoices && <p className="break-all">{formData.email}</p>}
+                  </div>
+                )}
+              </div>
+              <button type="button" className="shrink-0 text-sm text-blue-800 underline" disabled={confirming}
+                aria-expanded={editDetails} onClick={() => setEditDetails(!editDetails)}>
+                {editDetails ? 'Hide details' : 'Edit details'}
+              </button>
+            </div>
+            {inviteVerification && candidate.verificationChoices ? (
+              <fieldset disabled={confirming} className="space-y-2 text-sm">
+                <legend className="font-medium">Which email did you verify?</legend>
+                {candidate.verificationChoices.map((email, index) => (
+                  <label key={email} className="flex items-start gap-2 break-all">
+                    <input type="radio" name="verified-email" checked={formData.email === email}
+                      onChange={() => setFormData({ ...formData, email })} />
+                    <span>{index ? 'Found' : 'Stored'} · {email}</span>
+                  </label>
+                ))}
+              </fieldset>
+            ) : inviteVerification && (!candidate.email || editDetails) && (
+              <label className="block text-sm">Email
+                <input type="email" disabled={confirming} className="mt-1 w-full rounded border p-2" value={formData.email}
+                  onChange={e => setFormData({ ...formData, email: e.target.value })} />
+              </label>
+            )}
+            {editDetails && (
+              <fieldset disabled={confirming} className="space-y-2 text-sm">
+                <label className="block">Affiliation
+                  <input className="mt-1 w-full rounded border p-2" value={formData.affiliation}
+                    onChange={e => setFormData({ ...formData, affiliation: e.target.value })} />
+                </label>
+                {!inviteVerification && <label className="block">Email
+                  <input type="email" className="mt-1 w-full rounded border p-2" value={formData.email}
+                    onChange={e => setFormData({ ...formData, email: e.target.value })} />
+                </label>}
+                {!inviteVerification && <label className="block">Profile website (optional)
+                  <input type="url" className="mt-1 w-full rounded border p-2" value={formData.website}
+                    onChange={e => setFormData({ ...formData, website: e.target.value })} />
+                </label>}
+                {!inviteVerification && <p>Changing the profile does not change the evidence link.</p>}
+                <a className="text-blue-800 underline" target="_blank" rel="noopener noreferrer"
+                  href={buildGoogleSearchUrl(candidate.name, formData.affiliation)}>Search Google ↗</a>
+              </fieldset>
+            )}
+            {inviteVerification && candidate.verificationChoices && verificationRequestId && (
+              <div className="text-sm">
+                {repair?.message ? <p role="status">{repair.message}</p> : (
+                  <button type="button" className="text-blue-800 underline" disabled={confirming || repair?.busy}
+                    onClick={async () => {
+                      setRepair({ busy: true });
+                      try {
+                        const { ok, data } = await requestEnvelope('/api/workbench/reviewer-address-trust', {
+                          method: 'POST', tolerantBody: true,
+                          body: { requestId: verificationRequestId, suggestionId: candidate.suggestionId,
+                            action: 'create_repair_request', code: 'address_conflict_pending' },
+                        });
+                        if (!ok || !data?.success) throw new Error(data?.message || 'Could not create a repair request.');
+                        setRepair({ message: data.message || 'Repair requested.' });
+                      } catch (err) {
+                        setRepair(null);
+                        setError(err.message);
+                      }
+                    }}>Neither address is correct — request repair</button>
+                )}
+              </div>
+            )}
+            <ReviewerEvidence key={JSON.stringify([candidate.candidateKey, candidate.name, candidate.email, page])}
+              name={candidate.name} email={formData.email.trim()} page={page}
+              paper={candidate.contactEnrichment?.emailEvidence?.publications?.[0]?.url}
+              disabled={confirming || !!repair} busy={confirming} onVerify={handleSubmit} onClose={onClose} />
+            {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="p-4 space-y-4">
           {(() => {
             const googleSearchUrl = buildGoogleSearchUrl(candidate.name, formData.affiliation);
@@ -560,7 +664,10 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
             <input
               type="email"
               value={formData.email}
-              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+              onChange={(e) => {
+                if (evaluation && onVerifyAddress && !nameEditable) setEditDetails(true);
+                setFormData({ ...formData, email: e.target.value });
+              }}
               className={`w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 ${addressConflict ? 'bg-gray-100 text-gray-700' : ''}`}
               placeholder="researcher@university.edu"
               readOnly={!!addressConflict}
@@ -801,18 +908,19 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
           )}
 
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSaving || (confirmMode && !identityConfirmed)}
-              className="px-4 py-2 text-sm text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50"
+              className="px-4 py-2 text-sm font-medium text-white bg-gray-900 rounded-lg hover:bg-gray-800 disabled:opacity-50"
             >
               {confirmMode ? 'Add to candidates' : (isSaving ? 'Saving…' : 'Save changes')}
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );
@@ -885,7 +993,7 @@ function MergeMode({ merge, onSwap, onSetField, onConfirm, onCancel, onRefreshCl
           )}
         </div>
         <div className="flex justify-end">
-          <button type="button" onClick={onRefreshClose} className="px-4 py-2 text-sm text-white bg-blue-600 rounded-md hover:bg-blue-700">
+          <button type="button" onClick={onRefreshClose} className="px-4 py-2 text-sm font-medium text-white bg-gray-900 rounded-lg hover:bg-gray-800">
             Refresh and close
           </button>
         </div>
@@ -901,7 +1009,7 @@ function MergeMode({ merge, onSwap, onSetField, onConfirm, onCancel, onRefreshCl
           <>
             <p className="text-sm text-red-600">{error}</p>
             <div className="flex justify-end">
-              <button type="button" onClick={onCancel} className="px-4 py-2 text-sm text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200">Close</button>
+              <button type="button" onClick={onCancel} className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">Close</button>
             </div>
           </>
         ) : (
@@ -1005,12 +1113,12 @@ function MergeMode({ merge, onSwap, onSetField, onConfirm, onCancel, onRefreshCl
 
       <div className="flex justify-end gap-2 pt-1">
         {staleValidation ? (
-          <button type="button" onClick={onRefreshClose} className="px-4 py-2 text-sm text-white bg-blue-600 rounded-md hover:bg-blue-700">
+          <button type="button" onClick={onRefreshClose} className="px-4 py-2 text-sm font-medium text-white bg-gray-900 rounded-lg hover:bg-gray-800">
             Refresh and close
           </button>
         ) : (
           <>
-            <button type="button" onClick={onCancel} className="px-4 py-2 text-sm text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200">
+            <button type="button" onClick={onCancel} className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">
               Cancel
             </button>
             {!plan.blocked && (
@@ -1018,7 +1126,7 @@ function MergeMode({ merge, onSwap, onSetField, onConfirm, onCancel, onRefreshCl
                 type="button"
                 onClick={onConfirm}
                 disabled={loading}
-                className="px-4 py-2 text-sm text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50"
+                className="px-4 py-2 text-sm font-medium text-white bg-gray-900 rounded-lg hover:bg-gray-800 disabled:opacity-50"
               >
                 {loading ? 'Merging…' : 'Merge records'}
               </button>

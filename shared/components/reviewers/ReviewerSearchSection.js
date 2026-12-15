@@ -31,8 +31,8 @@
  *   - excludedNames         : string[] of applicant-excluded names (prefills the editable box)
  *   - exclusionsUnavailable : true when ingestion failed to produce the exclude list
  *   - excludedRaw           : the applicant's original free-text exclusion field (shown as a disclosure under the box)
- *   - recommended           : applicant-recommended candidate rows (rendered + verifiable in the bottom card)
- *   - recommendedFailed      : applicant-recommended rows that failed to ingest (warning in the bottom card)
+ *   - recommended           : applicant-recommended candidate rows (rendered + verifiable in the applicant card)
+ *   - recommendedFailed      : applicant-recommended rows that failed to ingest (warning in the applicant card)
  *   - staffRemoved           : applicant-named people staff removed (note pointing to Removed)
  *   - knownLookupFailed      : materialized rows whose exact linked person could not be safely hydrated
  *   - slotsPopulated        : how many wmkf_potentialreviewer slots the applicant filled (null = unknown)
@@ -47,6 +47,8 @@
  * candidateKeys delegates to them.
  */
 
+import { useContext, useRef } from 'react';
+import { CandidateEvaluationContext } from './CandidateEvaluationContext';
 import { Card } from '../Layout';
 import { CandidateCard } from './search/CandidateCard';
 import { addressTrustFailureMessage } from './search/presentation';
@@ -61,6 +63,7 @@ export { CandidateCard, addressTrustFailureMessage };
 
 export default function ReviewerSearchSection({
   requestId,
+  proposalLoading = false,
   blobUrl,
   proposalKey = null,
   excludedNames = [],
@@ -195,10 +198,19 @@ export default function ReviewerSearchSection({
     repairCandidateKey,
   });
 
+  const applicantSection = useRef(null);
+  const evaluation = useContext(CandidateEvaluationContext);
   return (
     <>
       <Card hover={false}>
+        {evaluation && (
+          <button type="button" className="mb-2 text-sm text-blue-800 underline"
+            onClick={() => applicantSection.current?.focus()}>
+            Applicant suggestions{!ingestLoading && !ingestError && !applicantRowsReadFailed && recCount > 0 ? ` (${recCount})` : ''}
+          </button>
+        )}
         <SearchControls
+          proposalLoading={evaluation && proposalLoading}
           busy={busy}
           showPromptEditor={showPromptEditor}
           onTogglePromptEditor={() => setShowPromptEditor((s) => !s)}
@@ -308,11 +320,14 @@ export default function ReviewerSearchSection({
         />
       </Card>
 
-      {manualAddSlot}
+      {!evaluation && manualAddSlot}
 
-      <HandledReviewers handledReviewers={handledReviewers} onNavigate={onNavigate} />
+      <HandledReviewers shortlist={evaluation} handledReviewers={handledReviewers} onNavigate={onNavigate} />
 
       <ApplicantReviewerStatus
+        handledReviewers={evaluation ? handledReviewers : []}
+        proposalLoading={evaluation && proposalLoading}
+        headingRef={evaluation ? applicantSection : null}
         unavailableFactoryReviewers={[...rosterBlocked, ...rosterIneligible]}
         terminalApplicantKeys={terminalApplicantKeys}
         canManage={canManage}
@@ -338,6 +353,12 @@ export default function ReviewerSearchSection({
         proposalKey={proposalKey}
         recError={recError}
       />
+      {evaluation && manualAddSlot && (
+        <details className="rounded-lg border bg-white p-3">
+          <summary className="cursor-pointer text-sm font-medium text-blue-800">Add a reviewer or referral manually</summary>
+          {manualAddSlot}
+        </details>
+      )}
     </>
   );
 }

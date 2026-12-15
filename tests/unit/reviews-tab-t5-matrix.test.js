@@ -244,9 +244,13 @@ test('J27 Reports remembers Compare across mounts and returns focus to the summa
     : reviewersOk(proposal));
   sessionStorage.removeItem(`workbench:reports-view:${REQUEST_ID}`);
   const first = render(<ReviewsTab requestId={REQUEST_ID} showStaffReviewSummary />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Compare' }));
+  const compare = await screen.findByRole('button', { name: 'Compare' });
+  expect(screen.getByText('Dr. Pending').compareDocumentPosition(screen.getByRole('heading', { name: 'Staff review summary' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(compare);
   expect(screen.getByRole('button', { name: 'Compare' })).toHaveAttribute('aria-pressed', 'true');
-  fireEvent.click(screen.getByRole('button', { name: 'Back to staff summary' }));
+  const jump = screen.getByRole('button', { name: 'Staff summary' });
+  expect(jump.compareDocumentPosition(screen.getByRole('heading', { name: 'Staff review summary' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(jump);
   expect(screen.getByRole('heading', { name: 'Staff review summary' })).toHaveFocus();
   first.unmount();
 

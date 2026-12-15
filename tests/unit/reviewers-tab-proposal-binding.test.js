@@ -265,12 +265,17 @@ test('J27 opens on Invite when saved candidates wait and nobody has accepted, an
   expect(findPanelProps).toBeNull();
 });
 
-test('J27 opens on Find when every saved candidate is already invited', async () => {
-  router.query = { requestId: REQ, tab: 'peer-review', section: 'panel' };
+test.each([
+  [null, false, 'Track'],
+  [null, true, 'Track'],
+  ['find', true, 'Find'],
+  ['candidates', true, 'Invite'],
+])('J27 pending invitations with sub=%s and reserve=%s open %s', async (sub, reserve, expected) => {
+  router.query = { requestId: REQ, tab: 'peer-review', section: 'panel', ...(sub ? { sub } : {}) };
   const originalFetch = global.fetch;
   global.fetch = jest.fn((url) => {
     if (url.includes('/api/reviewer-finder/my-candidates')) {
-      return Promise.resolve({ ok: true, json: async () => ({ proposals: [{ candidates: [{ suggestionId: 'p', name: 'Pending', invited: true }] }] }) });
+      return Promise.resolve({ ok: true, json: async () => ({ proposals: [{ candidates: [{ suggestionId: 'p', name: 'Pending', invited: true }, ...(reserve ? [{ suggestionId: 'r', name: 'Reserve' }] : [])] }] }) });
     }
     if (url.includes('/api/review-manager/reviewers')) {
       return Promise.resolve({ ok: true, json: async () => ({ success: true, proposals: [{ reviewers: [] }] }) });
@@ -279,7 +284,8 @@ test('J27 opens on Find when every saved candidate is already invited', async ()
   });
   render(<ReviewersTab requestId={REQ} phaseLayout />);
   const views = await screen.findByRole('navigation', { name: 'Reviewer panel views' });
-  await waitFor(() => expect(within(views).getByRole('button', { name: 'Find' })).toHaveAttribute('aria-current', 'page'));
+  await waitFor(() => expect(within(views).getByRole('button', { name: new RegExp('^' + expected) })).toHaveAttribute('aria-current', 'page'));
+  if (reserve) expect(within(views).getByTitle('1 in this stage')).toHaveClass('bg-gray-200');
 });
 
 test('earlier cycles keep opening on Find even with saved candidates waiting', async () => {

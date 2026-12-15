@@ -7,6 +7,8 @@ import { reviewerSuggestionCandidateKey } from '../../../../lib/utils/reviewer-c
 import { reviewerEngagementProjection } from '../../../utils/reviewer-engagement';
 
 export default function ApplicantReviewerStatus({
+  handledReviewers = [],
+  proposalLoading = false,
   canManage,
   terminalApplicantKeys,
   unavailableFactoryReviewers = [],
@@ -24,6 +26,7 @@ export default function ApplicantReviewerStatus({
   applicantRowsReadFailed = false,
   knownLookupFailed = [],
   blobUrl,
+  headingRef,
   recCount,
   recProgress,
   recVerifiedCount,
@@ -32,10 +35,15 @@ export default function ApplicantReviewerStatus({
   proposalKey,
   recError,
 }) {
+  // Only collapse exact suggestion matches. Keep unanchored names and errors visible.
+  const listed = new Set(handledReviewers.map(r => r.suggestionId).filter(Boolean));
+  const remaining = recommended.filter(row => !listed.has(row.suggestionId));
   return (
     <Card hover={false}>
       <div className="flex items-center justify-between mb-2">
-        <p className="font-medium text-gray-900">Applicant-referred reviewers</p>
+        <p ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="scroll-mt-24 font-medium text-gray-900">
+          {headingRef ? 'Applicant suggestions' : 'Applicant-referred reviewers'}
+        </p>
         {(ingestLoading || recPhase === 'running') && <Spinner />}
       </div>
 
@@ -45,7 +53,7 @@ export default function ApplicantReviewerStatus({
           <button type="button" onClick={onRetryIngestion} className="underline font-medium">Retry</button>
         </div>
       ) : ingestLoading ? (
-        <p className="text-sm text-gray-500">Materializing the applicant's recommended reviewers…</p>
+        !proposalLoading && <p className="text-sm text-gray-500">{headingRef ? 'Loading applicant suggestions…' : "Materializing the applicant's recommended reviewers…"}</p>
       ) : (recommended.length === 0 && recommendedFailed.length === 0 && knownLookupFailed.length === 0
           && slotsPopulated === 0 && !applicantRowsReadFailed) ? (
         <p className="text-sm text-gray-600">The applicant did not list any recommended reviewers for this request.</p>
@@ -86,9 +94,12 @@ export default function ApplicantReviewerStatus({
               <button type="button" onClick={onRetryIngestion} className="underline font-medium">Retry</button>
             </div>
           )}
-          {recommended.length > 0 && (
+          {recommended.length > remaining.length && <p className="text-sm text-gray-600">
+            {remaining.length ? 'Other applicant suggestions are listed above.' : 'All applicant suggestions are listed above.'}
+          </p>}
+          {remaining.length > 0 && (
             <ul className="space-y-2">
-              {recommended.map((row) => {
+              {remaining.map((row) => {
                 const known = row.applicantKnownReviewer;
                 const factory = row.factoryTestReviewer === true;
                 const key = reviewerSuggestionCandidateKey(row.suggestionId);
@@ -100,7 +111,7 @@ export default function ApplicantReviewerStatus({
                   <li key={row.suggestionId || row.potentialReviewerId} className="p-2 border border-gray-200 rounded text-xs text-gray-700">
                     <div className="font-medium">{known?.name || row.name || 'Applicant-recommended reviewer'}</div>
                     {factory && <div className="font-medium">Factory test reviewer · immutable test identity</div>}
-                    {factory && handled && <div>Already added to Invite</div>}
+                    {factory && handled && <div>{headingRef ? 'Already on this proposal' : 'Already added to Invite'}</div>}
                     {factory && terminal && !handled && <div>Unavailable in Find; check the current reviewer list.</div>}
                     {factory && !handled && !terminal && canManage && (
                       <button type="button" disabled={busy || known?.status !== 'known' || !known.email}
@@ -131,7 +142,7 @@ export default function ApplicantReviewerStatus({
               })}
             </ul>
           )}
-          {recPhase === 'idle' && !blobUrl && recCount > 0 && (
+          {recPhase === 'idle' && !blobUrl && !proposalLoading && recCount > 0 && (
             <p className="text-sm text-gray-500">
               {recCount} applicant-referred reviewer{recCount === 1 ? '' : 's'} ingested — waiting for the proposal to load before verifying.
             </p>

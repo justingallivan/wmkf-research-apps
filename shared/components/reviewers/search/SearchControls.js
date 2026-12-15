@@ -1,6 +1,8 @@
 /**
  * Ownership: view module: renders search controls; controller owns state and operation hooks own commands.
  */
+import { useContext } from 'react';
+import { CandidateEvaluationContext } from '../CandidateEvaluationContext';
 import ReviewerPromptOverridePanel from '../ReviewerPromptOverridePanel';
 import { Spinner } from './SearchPrimitives';
 
@@ -14,6 +16,7 @@ const SEARCH_SOURCES = [
 ];
 
 export default function SearchControls({
+  proposalLoading = false,
   busy,
   showPromptEditor,
   onTogglePromptEditor,
@@ -57,10 +60,137 @@ export default function SearchControls({
   const refusalChoice = refused && model && alternate && alternate !== model;
   const canSwitch = refusalChoice || (errorMeta?.analyzing && !handoff && !expertiseRetry && errorMeta.mode !== 'staff'
     && errorMeta.mode !== 'fallback' && (!errorMeta.models?.model || (alternate && alternate !== errorMeta.models.model)));
+  const evaluation = useContext(CandidateEvaluationContext);
+  const searchButton = (
+    <button
+      type="button"
+      onClick={rosterLoadFailed ? retryRosterLoad : () => runSearch(expertiseRetry ? 'expertise' : 'standard')}
+      disabled={!rosterLoadFailed && (noSourcesSelected || !rosterLoaded || removingPrevious || handoff)}
+      className="px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed"
+    >
+      {rosterLoadFailed
+        ? 'Retry reviewer state'
+        : !rosterLoaded
+        ? 'Loading existing candidates…'
+        : handoff ? 'Staff discovery open' : expertiseRetry
+          ? 'Find reviewers by proposal expertise'
+          : phase === 'error' ? 'Try again' : evaluation ? 'Run search' : 'Run reviewer search'}
+    </button>
+  );
+  const settings = blobUrl && (phase === 'idle' || phase === 'error') && (
+    <>
+      <div>
+        <label className="block text-xs text-gray-500 mb-1">Search sources:</label>
+        <div className="flex gap-2 flex-wrap">
+          {SEARCH_SOURCES.map(({ key, label, icon, desc }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => onToggleSource(key)}
+              aria-pressed={searchSources[key]}
+              className={`px-3 py-1.5 rounded-lg border text-xs transition-colors flex flex-col items-center min-w-[80px] ${
+                searchSources[key]
+                  ? 'bg-blue-50 border-blue-300 text-blue-700'
+                  : 'bg-gray-50 border-gray-200 text-gray-400'
+              }`}
+            >
+              <span className="text-base leading-none">{icon}</span>
+              <span className="font-medium">{label}</span>
+              <span className="opacity-75">{desc}</span>
+            </button>
+          ))}
+        </div>
+        {noSourcesSelected && (
+          <p className="text-xs text-amber-700 mt-1">Select at least one source to search.</p>
+        )}
+      </div>
+      <div>
+        <label htmlFor="reviewer-count" className="block text-xs text-gray-500 mb-1">
+          Number of candidates to find: <span className="font-medium text-gray-700">{reviewerCount}</span>
+        </label>
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-gray-400 w-4">1</span>
+          <input
+            id="reviewer-count"
+            type="range"
+            min="1"
+            max="25"
+            step="1"
+            value={reviewerCount}
+            onChange={(e) => onReviewerCountChange(parseInt(e.target.value, 10))}
+            className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+          />
+          <span className="text-xs text-gray-400 w-6 text-right">25</span>
+        </div>
+      </div>
+      <div>
+        <label htmlFor="additional-notes" className="block text-xs text-gray-500 mb-1">
+          Additional context for Claude (optional):
+        </label>
+        <textarea
+          id="additional-notes"
+          className="w-full text-sm border border-gray-300 rounded px-2 py-1.5 bg-white"
+          rows={2}
+          value={additionalNotes}
+          onChange={(e) => onAdditionalNotesChange(e.target.value)}
+          placeholder="e.g. prioritize clinical trialists; avoid industry-affiliated reviewers"
+        />
+      </div>
+      <div className="grid gap-2 sm:grid-cols-[1fr_220px]">
+        <div>
+          <label htmlFor="referred-seeds" className="block text-xs text-gray-500 mb-1">
+            Externally-referred reviewers (optional):
+          </label>
+          <textarea
+            id="referred-seeds"
+            className="w-full text-sm border border-gray-300 rounded px-2 py-1.5 bg-white"
+            rows={2}
+            value={referredSeedsText}
+            onChange={(e) => onReferredSeedsChange(e.target.value)}
+            placeholder="e.g. Jane Smith, jane@uni.edu, University of Example"
+          />
+        </div>
+        <div>
+          <label htmlFor="referred-by" className="block text-xs text-gray-500 mb-1">
+            Referred by (optional):
+          </label>
+          <input
+            id="referred-by"
+            type="text"
+            className="w-full text-sm border border-gray-300 rounded px-2 py-1.5 bg-white"
+            value={referredBy}
+            onChange={(e) => onReferredByChange(e.target.value)}
+            placeholder="Reviewer name"
+          />
+        </div>
+      </div>
+      <div>
+        <label className="block text-xs text-gray-500 mb-1">
+          Exclude these reviewers (one per line or comma-separated){exclusionsUnavailable ? ' — applicant list unavailable, add any by hand' : ''}:
+        </label>
+        <textarea
+          className="w-full text-sm border border-gray-300 rounded px-2 py-1.5 bg-white"
+          rows={2}
+          value={excludeText}
+          onChange={onExcludeChange}
+          placeholder="e.g. Thomas K. Wood, Jens Hör"
+        />
+        {exclusionsUnavailable && (
+          <p className="text-xs text-amber-700 mt-1">The applicant exclusion list couldn't be loaded — add exclusions manually above.</p>
+        )}
+        {excludedRaw && (
+          <details className="mt-2">
+            <summary className="text-xs text-gray-500 cursor-pointer">Applicant's original text</summary>
+            <pre className="text-xs bg-gray-50 text-gray-700 rounded p-2 mt-1 whitespace-pre-wrap">{excludedRaw}</pre>
+          </details>
+        )}
+      </div>
+    </>
+  );
   return (
     <>
       <div className="flex items-center justify-between mb-2">
-        <p className="font-medium text-gray-900">Search for reviewers</p>
+        <p className="font-medium text-gray-900">{evaluation ? 'AI reviewer search' : 'Search for reviewers'}</p>
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -80,121 +210,30 @@ export default function SearchControls({
         </div>
       )}
 
-      {!blobUrl && (
+      {!blobUrl && !proposalLoading && (
         <p className="text-sm text-gray-600">Load a proposal document above to search for new reviewers. Candidates already found for this request appear below.</p>
       )}
 
       {blobUrl && (phase === 'idle' || phase === 'error') && (
         <div className="space-y-3">
           <p className="text-sm text-gray-600">
-            Searches the selected literature sources using the loaded proposal, verifies expertise, and flags conflicts.
+            {evaluation
+              ? 'Find candidates in the literature and check their expertise and potential conflicts.'
+              : 'Searches the selected literature sources using the loaded proposal, verifies expertise, and flags conflicts.'}
           </p>
-          <div>
-            <label className="block text-xs text-gray-500 mb-1">Search sources:</label>
-            <div className="flex gap-2 flex-wrap">
-              {SEARCH_SOURCES.map(({ key, label, icon, desc }) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => onToggleSource(key)}
-                  aria-pressed={searchSources[key]}
-                  className={`px-3 py-1.5 rounded-lg border text-xs transition-colors flex flex-col items-center min-w-[80px] ${
-                    searchSources[key]
-                      ? 'bg-blue-50 border-blue-300 text-blue-700'
-                      : 'bg-gray-50 border-gray-200 text-gray-400'
-                  }`}
-                >
-                  <span className="text-base leading-none">{icon}</span>
-                  <span className="font-medium">{label}</span>
-                  <span className="opacity-75">{desc}</span>
-                </button>
-              ))}
-            </div>
-            {noSourcesSelected && (
-              <p className="text-xs text-amber-700 mt-1">Select at least one source to search.</p>
-            )}
-          </div>
-          <div>
-            <label htmlFor="reviewer-count" className="block text-xs text-gray-500 mb-1">
-              Number of candidates to find: <span className="font-medium text-gray-700">{reviewerCount}</span>
-            </label>
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-gray-400 w-4">1</span>
-              <input
-                id="reviewer-count"
-                type="range"
-                min="1"
-                max="25"
-                step="1"
-                value={reviewerCount}
-                onChange={(e) => onReviewerCountChange(parseInt(e.target.value, 10))}
-                className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-              />
-              <span className="text-xs text-gray-400 w-6 text-right">25</span>
-            </div>
-          </div>
-          <div>
-            <label htmlFor="additional-notes" className="block text-xs text-gray-500 mb-1">
-              Additional context for Claude (optional):
-            </label>
-            <textarea
-              id="additional-notes"
-              className="w-full text-sm border border-gray-300 rounded px-2 py-1.5 bg-white"
-              rows={2}
-              value={additionalNotes}
-              onChange={(e) => onAdditionalNotesChange(e.target.value)}
-              placeholder="e.g. prioritize clinical trialists; avoid industry-affiliated reviewers"
-            />
-          </div>
-          <div className="grid gap-2 sm:grid-cols-[1fr_220px]">
-            <div>
-              <label htmlFor="referred-seeds" className="block text-xs text-gray-500 mb-1">
-                Externally-referred reviewers (optional):
-              </label>
-              <textarea
-                id="referred-seeds"
-                className="w-full text-sm border border-gray-300 rounded px-2 py-1.5 bg-white"
-                rows={2}
-                value={referredSeedsText}
-                onChange={(e) => onReferredSeedsChange(e.target.value)}
-                placeholder="e.g. Jane Smith, jane@uni.edu, University of Example"
-              />
-            </div>
-            <div>
-              <label htmlFor="referred-by" className="block text-xs text-gray-500 mb-1">
-                Referred by (optional):
-              </label>
-              <input
-                id="referred-by"
-                type="text"
-                className="w-full text-sm border border-gray-300 rounded px-2 py-1.5 bg-white"
-                value={referredBy}
-                onChange={(e) => onReferredByChange(e.target.value)}
-                placeholder="Reviewer name"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="block text-xs text-gray-500 mb-1">
-              Exclude these reviewers (one per line or comma-separated){exclusionsUnavailable ? ' — applicant list unavailable, add any by hand' : ''}:
-            </label>
-            <textarea
-              className="w-full text-sm border border-gray-300 rounded px-2 py-1.5 bg-white"
-              rows={2}
-              value={excludeText}
-              onChange={onExcludeChange}
-              placeholder="e.g. Thomas K. Wood, Jens Hör"
-            />
-            {exclusionsUnavailable && (
-              <p className="text-xs text-amber-700 mt-1">The applicant exclusion list couldn't be loaded — add exclusions manually above.</p>
-            )}
-            {excludedRaw && (
-              <details className="mt-2">
-                <summary className="text-xs text-gray-500 cursor-pointer">Applicant's original text</summary>
-                <pre className="text-xs bg-gray-50 text-gray-700 rounded p-2 mt-1 whitespace-pre-wrap">{excludedRaw}</pre>
+          {evaluation ? (
+            <>
+              {phase === 'idle' && searchButton}
+              <details open={exclusionsUnavailable || undefined}>
+                <summary className="cursor-pointer text-sm font-medium text-blue-800">
+                  Search settings, referrals and exclusions
+                </summary>
+                <div className="mt-3 space-y-3">{settings}</div>
               </details>
-            )}
-          </div>
+              {noSourcesSelected && <p className="text-sm text-amber-800">Choose a search source in settings.</p>}
+              {excludeText && !exclusionsUnavailable && <p className="text-xs text-gray-600">Exclusions applied. Review them in search settings.</p>}
+            </>
+          ) : settings}
           {error && !promotionNotice && (
             <div className="p-3 bg-amber-50 text-amber-700 rounded-lg text-sm">
               {errorMeta?.status === 'analysis_invalid' ? (
@@ -240,20 +279,7 @@ export default function SearchControls({
             onClick={() => runSearch(switchToPrimary ? 'standard' : 'fallback')} className="mr-3 px-3 py-2 border rounded-lg text-sm">
             Retry with {alternate || 'the configured alternate model'}
           </button>}
-          <button
-            type="button"
-            onClick={rosterLoadFailed ? retryRosterLoad : () => runSearch(expertiseRetry ? 'expertise' : 'standard')}
-            disabled={!rosterLoadFailed && (noSourcesSelected || !rosterLoaded || removingPrevious || handoff)}
-            className="px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            {rosterLoadFailed
-              ? 'Retry reviewer state'
-              : !rosterLoaded
-              ? 'Loading existing candidates…'
-              : handoff ? 'Staff discovery open' : expertiseRetry
-                ? 'Find reviewers by proposal expertise'
-                : phase === 'error' ? 'Try again' : 'Run reviewer search'}
-          </button>
+          {(!evaluation || phase !== 'idle') && searchButton}
         </div>
       )}
 

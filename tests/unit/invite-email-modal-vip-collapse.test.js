@@ -19,6 +19,7 @@ jest.mock('../../shared/components/reviewers/sse', () => ({
 function draft(id, name, extra = {}) {
   return {
     suggestionId: id,
+    from: 'director@example.org',
     candidateName: name,
     candidateEmail: `${id.toLowerCase()}@example.org`,
     subject: `Invitation for ${name}`,
@@ -32,9 +33,12 @@ function mockJson(data, ok = true) {
   return { ok, status: ok ? 200 : 500, json: async () => data };
 }
 
-function mockRender(drafts) {
+function mockRender(drafts, offset = null) {
   global.fetch.mockImplementation(async (url) => {
     if (String(url).startsWith('/api/user-preferences')) return mockJson({});
+    if (String(url).startsWith('/api/review-manager/campaign-config?')) {
+      return mockJson({ requestId: 'req-1', config: { respondOffsetDays: offset } }, offset !== 'offline');
+    }
     if (url === '/api/review-manager/campaign-timeline-defaults') {
       return mockJson({ timeline: {}, isDefault: true, malformed: false });
     }
@@ -225,4 +229,167 @@ test('collapsed drafts are still included in the send payload unchanged', async 
     expect(body.drafts.map((d) => d.suggestionId).sort()).toEqual(['S1', 'S2', 'S3']);
     expect(body.templateType).toBe('invitation');
   });
+});
+
+test('shortlist preview opens every draft without submitting a batch', async () => {
+  mockRender(CANDIDATES.map(c => draft(c.suggestionId, c.name)));
+  render(<InviteEmailModal requestId="req-1" reviewEveryDraft candidates={CANDIDATES} onClose={jest.fn()} onSent={jest.fn()} />);
+  for (const c of CANDIDATES) expect(await screen.findByDisplayValue('Invitation for ' + c.name)).toBeVisible();
+  expect(global.fetch.mock.calls.some(([url]) => url === '/api/review-manager/send-emails')).toBe(false);
+});
+
+test('J27 sends one edited batch, preserves a confirmed recipient on stream loss and flags the rest', async () => {
+  localStorage.clear();
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async (_, fn) => fn() } });
+  const onSent = jest.fn();
+  mockRender(CANDIDATES.map(c => draft(c.suggestionId, c.name)));
+  const original = global.fetch.getMockImplementation();
+  global.fetch.mockImplementation((url, options) => String(url).includes('/my-candidates?')
+    ? Promise.resolve(mockJson({ success: true, invitationHold: 'allowed',
+      proposals: [{ proposalId: 'req-1', candidates: CANDIDATES.map(c => ({ ...c, canRemove: true })) }] }))
+    : original(url, options));
+  readSseStream.mockImplementationOnce(async (_, emit) => {
+    emit({ event: 'email_sent', data: { suggestionId: 'S1', inviteRecorded: true, candidateName: 'VIP Person' } });
+    throw new Error('stream lost');
+  });
+  try {
+    render(<InviteEmailModal reviewEveryDraft requestId="req-1" candidates={CANDIDATES} onClose={jest.fn()} onSent={onSent} />);
+    fireEvent.change(await screen.findByDisplayValue('Invitation for Standard One'), { target: { value: 'Custom subject' } });
+    fireEvent.change(screen.getByLabelText('Message for Standard One'), { target: { value: 'Personal greeting' } });
+    fireEvent.change(screen.getByLabelText(/Message after buttons for Standard One/), { target: { value: 'Regards' } });
+    const button = screen.getByRole('button', { name: /Send 3 invitations/i });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
+    const calls = global.fetch.mock.calls.filter(([url]) => url === '/api/review-manager/send-emails');
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(calls[0][1].body).drafts[1].subject).toBe('Custom subject');
+    expect(JSON.parse(calls[0][1].body).drafts[1].body).toBe(
+      'Personal greeting\nhttps://reviews.wmkeck.org/external/review/send_time_token.pending_authority.not_live\nRegards');
+    expect(onSent.mock.calls[0][0].invitedSuggestionIds).toEqual(['S1']);
+    expect(screen.getByText(/confirmation was interrupted/)).toBeVisible();
+  } finally {
+    delete navigator.locks;
+    localStorage.clear();
+  }
+});
+
+test('missing sender blocks the batch and recheck preserves a subject edit', async () => {
+  const rows = CANDIDATES.map(c => draft(c.suggestionId, c.name));
+  rows[0].from = null;
+  mockRender(rows);
+  render(<InviteEmailModal requestId="req-1" reviewEveryDraft candidates={CANDIDATES} onClose={jest.fn()} onSent={jest.fn()} />);
+  fireEvent.change(await screen.findByDisplayValue('Invitation for Standard One'), { target: { value: 'Keep this subject' } });
+  const send = screen.getByRole('button', { name: /Send 3 invitations/i });
+  expect(send).toBeDisabled();
+  rows[0] = { ...rows[0], from: 'sender@example.org' };
+  fireEvent.click(screen.getByText('Recheck sender'));
+  await waitFor(() => expect(send).toBeEnabled());
+  expect(screen.getByDisplayValue('Keep this subject')).toBeVisible();
+  expect(global.fetch.mock.calls.some(([url]) => url === '/api/review-manager/send-emails')).toBe(false);
+});
+
+test('legacy send hint and visible status count only outstanding address checks', async () => {
+  mockRender(CANDIDATES.map(c => draft(c.suggestionId, c.name, {
+    emailConfidence: { action: 'quick_check', reason: 'Manual entry' },
+  })));
+  render(<InviteEmailModal requestId="req-1" candidates={CANDIDATES} onClose={() => {}} onSent={() => {}} />);
+  const send = await screen.findByRole('button', { name: 'Confirm & send 3 invitations' });
+  const checks = CANDIDATES.map(c => screen.getByRole('checkbox', { name: new RegExp(c.email) }));
+  function expectPending(hint) {
+    expect(send.disabled).toBe(true);
+    expect(send.title).toBe(hint);
+    expect(screen.getByText(hint)).toBeTruthy();
+  }
+  expectPending('3 addresses need a quick check before sending');
+  fireEvent.click(checks[0]);
+  expectPending('2 addresses need a quick check before sending');
+  fireEvent.click(checks[1]);
+  expectPending('1 address needs a quick check before sending');
+  fireEvent.click(checks[2]);
+  expect(send.disabled).toBe(false);
+  expect(send.hasAttribute('title')).toBe(false);
+  expect(screen.getByText('All addresses checked')).toBeTruthy();
+  fireEvent.click(checks[0]);
+  expectPending('1 address needs a quick check before sending');
+});
+
+test('J27 stops on a stale address without offering a batch acknowledgement', async () => {
+  const back = jest.fn();
+  mockRender(CANDIDATES.map(c => draft(c.suggestionId, c.name, {
+    emailConfidence: { action: c.vip ? 'quick_check' : 'ready' },
+  })));
+  render(<InviteEmailModal requestId="req-1" candidates={CANDIDATES} reviewEveryDraft onReturnToVerify={back} onClose={() => {}} onSent={() => {}} />);
+  const verify = await screen.findByText('Return to Verify');
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.queryByText(/quick check/i)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Send 3 invitations' }).disabled).toBe(true);
+  fireEvent.click(verify);
+  expect(back).toHaveBeenCalledTimes(1);
+});
+
+test('J27 returns to the exception and restores only matching personalized drafts after a new render', async () => {
+  const rows = CANDIDATES.map(c => draft(c.suggestionId, c.name, {
+    emailConfidence: { action: c.vip ? 'quick_check' : 'ready' },
+  }));
+  mockRender(rows);
+  const back = jest.fn();
+  const props = { requestId: 'req-1', reviewEveryDraft: true, candidates: CANDIDATES, onReturnToVerify: back };
+  const first = render(<InviteEmailModal {...props} />);
+  fireEvent.change(await screen.findByLabelText('Subject for Standard One'), { target: { value: 'Personalized' } });
+  fireEvent.change(screen.getByLabelText('Message for Standard One'), { target: { value: 'Dear colleague' } });
+  fireEvent.change(screen.getByLabelText('Subject for Standard Two'), { target: { value: 'Discard this' } });
+  fireEvent.click(screen.getByText('Return to Verify'));
+  const snapshot = back.mock.calls[0][0];
+  expect(snapshot.target).toBe('S1');
+  first.unmount();
+  rows[0].emailConfidence.action = 'ready';
+  rows[2].body = 'Updated wording ' + rows[2].body;
+  const second = render(<InviteEmailModal {...props} recovery={snapshot} />);
+  expect(await screen.findByDisplayValue('Personalized')).toBeVisible();
+  expect(screen.getByLabelText('Message for Standard One').value.trim()).toBe('Dear colleague');
+  expect(screen.getByLabelText('Subject for Standard Two')).toHaveValue('Invitation for Standard Two');
+  expect(screen.getAllByText(/From director@example.org/)).toHaveLength(1);
+  expect(screen.getAllByText('Accept / Decline buttons')).toHaveLength(3);
+  fireEvent.click(screen.getByRole('button', { name: 'Standard Two' }));
+  expect(document.activeElement).toHaveAttribute('aria-label', 'Draft for Standard Two');
+  second.unmount();
+  render(<InviteEmailModal {...props} requestId="other" recovery={snapshot} />);
+  expect(await screen.findByLabelText('Subject for Standard One')).toHaveValue('Invitation for Standard One');
+  expect(global.fetch.mock.calls.some(([url]) => url === '/api/review-manager/send-emails')).toBe(false);
+});
+
+test.each([0, 7, 'offline'])('J27 protects a configured or unavailable window (%s)', async offset => {
+  mockRender(CANDIDATES.map(c => draft(c.suggestionId, c.name)), offset);
+  render(<InviteEmailModal requestId="req-1" reviewEveryDraft candidates={CANDIDATES} />);
+  await screen.findByLabelText('Subject for VIP Person');
+  fireEvent.click(screen.getByRole('button', { name: /Reviewer campaign timeline/ }));
+  expect(screen.queryByLabelText('Days to respond')).toBeNull();
+  expect(screen.getByText(/open Campaign settings/)).toBeVisible();
+  expect(screen.getByRole('button', { name: /Send 3 invitations/ }).disabled).toBe(offset === 'offline');
+});
+
+test('changed reply dates block sending until personalized subject and message agree with the batch', async () => {
+  mockRender(CANDIDATES.map(c => {
+    const d = draft(c.suggestionId, c.name);
+    return { ...d, subject: 'Reply by {{respondBy}}', body: 'By {{respondBy}}.\n' + d.body };
+  }));
+  render(<InviteEmailModal requestId="req-1" reviewEveryDraft candidates={CANDIDATES} />);
+  const first = await screen.findByLabelText('Message for VIP Person');
+  const subject = screen.getByLabelText('Subject for VIP Person');
+  fireEvent.change(first, { target: { value: 'Dear colleague, ' + first.value } });
+  fireEvent.change(subject, { target: { value: 'Please ' + subject.value } });
+  fireEvent.click(screen.getByRole('button', { name: /Reviewer campaign timeline/ }));
+  const days = screen.getByLabelText('Days to respond');
+  fireEvent.change(days, { target: { value: '10' } });
+  const send = screen.getByRole('button', { name: /Send 3 invitations/ });
+  expect(send).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: /Update reply date to/ }));
+  expect(first.value).toBe('Dear colleague, ' + screen.getByLabelText('Message for Standard One').value);
+  expect(subject.value).toBe('Please ' + screen.getByLabelText('Subject for Standard One').value);
+  expect(send).toBeEnabled();
+  fireEvent.change(days, { target: { value: '' } });
+  expect(send).toBeDisabled();
+  fireEvent.change(days, { target: { value: '10' } });
+  expect(send).toBeEnabled();
 });

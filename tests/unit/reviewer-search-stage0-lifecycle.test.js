@@ -4,6 +4,7 @@
 
 import { StrictMode } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { CandidateEvaluationContext } from '../../shared/components/reviewers/CandidateEvaluationContext';
 import ReviewerSearchSection from '../../shared/components/reviewers/ReviewerSearchSection';
 import { readSseStream } from '../../shared/components/reviewers/sse';
 import { reviewerSaveKey } from '../../lib/utils/reviewer-save-key';
@@ -245,7 +246,13 @@ test('late applicant enrichment progress from request A cannot paint request B',
   });
 });
 
-test('a new request can start while the old search is pending and the old finally cannot clear its lock', async () => {
+test.each([false, true])('a new request can start while the old search is pending and the old finally cannot clear its lock (evaluation %s)', async evaluation => {
+  const name = evaluation ? 'Run search' : 'Run reviewer search';
+  const section = props => (
+    <CandidateEvaluationContext.Provider value={evaluation}>
+      <ReviewerSearchSection {...props} />
+    </CandidateEvaluationContext.Provider>
+  );
   const firstStream = deferred();
   const secondStream = deferred();
   let streamCount = 0;
@@ -272,15 +279,15 @@ test('a new request can start while the old search is pending and the old finall
   });
 
   const { rerender } = render(
-    <ReviewerSearchSection requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a" />,
+    section({ requestId: REQ_A, blobUrl: 'blob-a', proposalKey: 'proposal-a' }),
   );
-  fireEvent.click(await screen.findByRole('button', { name: 'Run reviewer search' }));
+  fireEvent.click(await screen.findByRole('button', { name }));
   await waitFor(() => expect(streamCount).toBe(1));
 
   await act(async () => {
-    rerender(<ReviewerSearchSection requestId={REQ_B} blobUrl="blob-b" proposalKey="proposal-b" />);
+    rerender(section({ requestId: REQ_B, blobUrl: 'blob-b', proposalKey: 'proposal-b' }));
   });
-  const bSearchButton = await screen.findByRole('button', { name: 'Run reviewer search' });
+  const bSearchButton = await screen.findByRole('button', { name });
   const bSearchHandler = reactHandler(bSearchButton, 'onClick');
   act(() => { bSearchHandler(); });
   await waitFor(() => expect(global.fetch.mock.calls.filter(([url]) => url === '/api/reviewer-finder/analyze')).toHaveLength(2));
