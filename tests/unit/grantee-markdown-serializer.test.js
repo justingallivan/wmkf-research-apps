@@ -97,6 +97,49 @@ describe('serializeGranteeAbstractMarkdown', () => {
     expect(serializeGranteeAbstractMarkdown(value)).toBe(' ***both H~2~O***');
   });
 
+  // prosemirror-markdown >= 1.14.1 inserts a space where a CommonMark emphasis
+  // delimiter cannot flank. Our sub/superscript tokenizers have no flanking
+  // rules, so scientific notation must serialize byte-identically to the
+  // pre-1.14 output (no inserted spaces).
+  test.each([
+    ['negative exponents', [['rate of 5 s'], ['-1', ['superscript']], [' and 3 cm'], ['-3', ['superscript']]], 'rate of 5 s^-1^ and 3 cm^-3^'],
+    ['ion charges', [['Ca'], ['2+', ['superscript']], [' and Fe'], ['3+', ['superscript']], ['ions']], 'Ca^2+^ and Fe^3+^ions'],
+    ['proton subscript', [['H'], ['+', ['subscript']], [' gradient']], 'H~+~ gradient'],
+    ['exponent before a unit', [['10'], ['-6', ['superscript']], ['M']], '10^-6^M'],
+    ['parenthesized exponent', [['10'], ['(n)', ['superscript']], [' fold']], '10^(n)^ fold'],
+    ['subscript before a hyphen', [['CO'], ['2', ['subscript']], ['-rich medium']], 'CO~2~-rich medium'],
+  ])('sub/superscript notation is never padded with spaces: %s', (_label, runs, expected) => {
+    const value = doc(paragraph(...runs.map(([value, marks]) => text(value, marks))));
+    const markdown = serializeGranteeAbstractMarkdown(value);
+    expect(markdown).toBe(expected);
+    expect(parseRenderedMarkdown(markdown).eq(value)).toBe(true);
+  });
+
+  test('whitespace at the edges of a sub/superscript run moves outside the mark', () => {
+    expect(serializeGranteeAbstractMarkdown(doc(paragraph(
+      text('x'), text(' 2', ['superscript']), text(' end'),
+    )))).toBe('x ^2^ end');
+    expect(serializeGranteeAbstractMarkdown(doc(paragraph(
+      text('x'), text('2 ', ['superscript']), text('end'),
+    )))).toBe('x^2^ end');
+    expect(serializeGranteeAbstractMarkdown(doc(paragraph(
+      text('H'), text(' 2 ', ['subscript']), text('O'),
+    )))).toBe('H ~2~ O');
+  });
+
+  test('bold/italic ending in punctuation before a letter gains a space so it renders as a mark', () => {
+    // Before prosemirror-markdown 1.14 these serialized as `**(a)**b` and
+    // `*Mg^2+^*ions`, which render literal asterisks and lose the mark.
+    const bold = serializeGranteeAbstractMarkdown(doc(paragraph(text('(a)', ['bold']), text('b follows'))));
+    expect(bold).toBe('**(a)** b follows');
+    expect(renderGranteeBody(bold)).toContain('<strong>(a)</strong> b follows');
+    const italic = serializeGranteeAbstractMarkdown(doc(paragraph(
+      text('Mg', ['italic']), text('2+', ['italic', 'superscript']), text('ions'),
+    )));
+    expect(italic).toBe('*Mg^2+^* ions');
+    expect(renderGranteeBody(italic)).not.toContain('*');
+  });
+
   test('literal delimiters and approximation markers remain literal after render and reload', () => {
     const visible = String.raw`pH 7 ~ 8; ~5 rise, ~8 fall; ^5 rise, ^8 fall; *literal*`;
     const markdown = serializeGranteeAbstractMarkdown(doc(paragraph(text(visible))));

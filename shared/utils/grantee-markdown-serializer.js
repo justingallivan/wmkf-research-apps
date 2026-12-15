@@ -9,18 +9,66 @@
 
 // tiptap 3 dropped the `@tiptap/pm/markdown` subpath; prosemirror-markdown is
 // a direct dependency and shares the single prosemirror-model instance.
+// Requires prosemirror-markdown >= 1.14.2: since 1.14 inline output is
+// buffered in `inlineContext` and post-processed at the end of each block, so
+// text must go through `state.text()` (writing to `state.out` directly puts
+// every mark at the end of the paragraph), and 1.14.2 fixes hard breaks.
 import { MarkdownSerializerState } from 'prosemirror-markdown';
 
+// Bold/italic follow CommonMark emphasis rules, so prosemirror-markdown moves
+// enclosing whitespace out of them and, since 1.14.1, inserts a space where a
+// delimiter could not otherwise open/close (e.g. `**(a)** b`). Sub/superscript
+// use our own pandoc-style tokenizers (grantee-markdown.js), which have no
+// flanking rules: the library's space insertion would corrupt notation such as
+// `s^-1^`, `H~+~` and `Fe^3+^ions`, so it is off for them and their enclosing
+// whitespace is moved out by `expelScriptWhitespace` instead.
 const MARK_SERIALIZERS = {
   bold: { open: '**', close: '**', mixable: true, expelEnclosingWhitespace: true },
   italic: { open: '*', close: '*', mixable: true, expelEnclosingWhitespace: true },
-  subscript: { open: '~', close: '~', mixable: true, expelEnclosingWhitespace: true },
-  superscript: { open: '^', close: '^', mixable: true, expelEnclosingWhitespace: true },
+  subscript: { open: '~', close: '~', mixable: true, expelEnclosingWhitespace: false },
+  superscript: { open: '^', close: '^', mixable: true, expelEnclosingWhitespace: false },
 };
+
+const SCRIPT_MARKS = new Set(['subscript', 'superscript']);
+
+/**
+ * Move leading/trailing whitespace of sub/superscript runs outside the mark:
+ * `^text^` must start with a non-space to render.
+ */
+function expelScriptWhitespace(paragraph) {
+  let changed = false;
+  const children = [];
+  paragraph.forEach((child) => {
+    const scriptMarks = child.isText ? child.marks.filter((m) => SCRIPT_MARKS.has(m.type.name)) : [];
+    const [, lead, core, trail] = scriptMarks.length
+      ? /^(\s*)([\s\S]*?)(\s*)$/.exec(child.text)
+      : [];
+    if (!lead && !trail) {
+      children.push(child);
+      return;
+    }
+    changed = true;
+    const schema = child.type.schema;
+    const plainMarks = scriptMarks.reduce((set, mark) => mark.removeFromSet(set), child.marks);
+    if (lead) children.push(schema.text(lead, plainMarks));
+    if (core) children.push(schema.text(core, child.marks));
+    if (trail) children.push(schema.text(trail, plainMarks));
+  });
+  return changed ? paragraph.type.create(paragraph.attrs, children, paragraph.marks) : paragraph;
+}
+
+// Whether the next text starts a Markdown line (so block syntax must be
+// escaped): the start of the block, or right after a hard break / newline.
+// Delimiters already written (e.g. `**`) mean the line no longer starts here.
+function startsLine(state) {
+  const inline = state.inlineContext;
+  if (!inline) return state.startOfLine;
+  return inline.text === '' ? inline.start : inline.text.endsWith('\n');
+}
 
 const NODE_SERIALIZERS = {
   paragraph(state, node) {
-    state.renderInline(node);
+    state.renderInline(expelScriptWhitespace(node));
     state.closeBlock(node);
   },
   hardBreak(state) {
@@ -29,10 +77,8 @@ const NODE_SERIALIZERS = {
   text(state, node) {
     const lines = String(node.text || '').split('\n');
     lines.forEach((line, index) => {
-      state.write();
-      const startsLine = state.atBlockStart || state.out.endsWith('\n');
-      state.out += escapeGranteeMarkdownText(line, startsLine);
-      if (index < lines.length - 1) state.out += '\n';
+      state.text(escapeGranteeMarkdownText(line, startsLine(state)), false);
+      if (index < lines.length - 1) state.text('\n', false);
     });
   },
 };
