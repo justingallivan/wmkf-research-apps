@@ -401,3 +401,25 @@ export function groupByDiscipline(rows) {
   return { available: true, sections };
 }
 
+
+/** Alphabetize institution headings while preserving the queue order within each. */
+export function groupByInstitution(rows) {
+  const institutions = new Map();
+  const missing = [];
+  for (const row of rows) {
+    const label = row.institution?.trim();
+    if (!label) {
+      missing.push(row);
+      continue;
+    }
+    const key = label.toLowerCase();
+    if (!institutions.has(key)) institutions.set(key, { key, label, rows: [] });
+    institutions.get(key).rows.push(row);
+  }
+  const ordered = [...institutions.values()].sort(byLabel);
+  if (missing.length) ordered.push({ key: '', label: 'Institution unavailable', rows: missing });
+  const sections = ordered.map(({ key, label, rows }) => ({
+    key, label, count: rows.length, groups: [{ label: null, rows }],
+  }));
+  return { available: true, sections };
+}

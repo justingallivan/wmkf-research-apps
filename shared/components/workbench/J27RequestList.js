@@ -18,7 +18,7 @@ import { WORKBENCH_SEARCH_MAX, withListSearch } from './workbench-location';
 import { J27ReviewProgress, ReviewProgressKey } from './J27ReviewProgress';
 import ReviewerStatusIndicator from './ReviewerStatusIndicator';
 import { isTestRequestRow } from '../../utils/useShowTestRequests';
-import { useGroupByDiscipline } from '../../utils/useGroupByDiscipline';
+import { useRequestListGrouping } from '../../utils/useRequestListGrouping';
 import { useOpenedRequests } from '../../utils/useOpenedRequests';
 import { awaitingRecommendation, newListSnapshotId, saveListSnapshot } from '../../utils/listSnapshots';
 import {
@@ -27,7 +27,7 @@ import {
 } from '../../config/j27Labels';
 import {
   J27_ASK_FILTER_KEYS, J27_SHOWING_KEYS, J27_SHOWING_LABEL, J27_STANDING_KEYS, degradedEverywhere, isHiddenClosedRow, matchesPhaseFilters,
-  chipToneKey, groupByDiscipline, matchesSearch, matchesShowing, rowChip, rowLine, rowNotes, rowsForTab, standingCounts, personalStepBreakdown,
+  chipToneKey, groupByDiscipline, groupByInstitution, matchesSearch, matchesShowing, rowChip, rowLine, rowNotes, rowsForTab, standingCounts, personalStepBreakdown,
 } from '../../utils/j27CycleRows';
 import { J27_CHIP_TONE_CLASS, j27AskRowView } from '../../utils/j27AskView';
 
@@ -361,13 +361,13 @@ export default function J27RequestList({
   const scopeAllCount = scopeBasis && scope === 'all' ? scopeBasis.length : undefined;
   const searching = query.trim().length > 0;
   const showLoading = loadingCycles || (!hasSnapshot && !error);
-  // Group by discipline (owner, 2026-12-09): every J27 list tab, All requests included
-  // (owner, same day), remembered in this browser.
-  const [groupedChoice, setGrouped] = useGroupByDiscipline();
+  // Display choice is shared by every J27 list tab, including All requests.
+  const [groupedChoice, setGrouped] = useRequestListGrouping();
   // First visit opens Overview (owner, 2026-12-09; Current layout only, see j27RequestHref `landing`):
   // requests this browser has opened.
   const opened = useOpenedRequests();
-  const grouping = groupedChoice ? groupByDiscipline(visible) : null;
+  const grouping = groupedChoice === 'institution' ? groupByInstitution(visible)
+    : groupedChoice === 'discipline' ? groupByDiscipline(visible) : null;
   // Critique Stage 2: the rows in the order drawn (grouped or not), saved when a
   // row is about to be opened so the request page can offer Next. One id per
   // displayed order in this mount; shared/utils/listSnapshots.js.
@@ -426,7 +426,7 @@ export default function J27RequestList({
   }[standingFilter];
   const showClosedOption = !allRequests && !standingFilter && (showClosed || closedCount > 0);
   const viewState = [
-    grouping?.available && 'By discipline',
+    grouping?.available && `By ${groupedChoice}`,
     showClosedOption && showClosed && 'Closed shown',
     showTestRequests && testCount > 0 && 'Tests shown',
   ].filter(Boolean).join(' · ');
@@ -434,10 +434,10 @@ export default function J27RequestList({
     <ListDisclosure alignRight label={viewState || 'View options'} active={Boolean(viewState)}>
       <fieldset className="border-b border-gray-200 pb-2">
         <legend className="px-2 py-1 text-xs font-semibold text-gray-600">Display</legend>
-        {[false, true].map(choice => (
-          <label key={String(choice)} className="flex cursor-pointer items-center gap-2 rounded-lg p-2 hover:bg-gray-50">
-            <input type="radio" name="discipline-display" checked={groupedChoice === choice} onChange={() => setGrouped(choice)} />
-            {choice ? 'Group by discipline' : 'One list'}
+        {['none', 'discipline', 'institution'].map(choice => (
+          <label key={choice} className="flex cursor-pointer items-center gap-2 rounded-lg p-2 hover:bg-gray-50">
+            <input type="radio" name="request-list-display" checked={groupedChoice === choice} onChange={() => setGrouped(choice)} />
+            {choice === 'none' ? 'One list' : `Group by ${choice}`}
           </label>
         ))}
       </fieldset>
@@ -690,7 +690,7 @@ export default function J27RequestList({
         grouping?.available ? (
           <div className="space-y-6">
             {grouping.sections.map((section) => (
-              <section key={section.label} aria-label={section.label}>
+              <section key={section.key ?? section.label} aria-label={section.label}>
                 <h3 className="mb-2 text-sm font-semibold text-gray-900">
                   {section.label} <span className="font-normal text-gray-500">({section.count})</span>
                 </h3>

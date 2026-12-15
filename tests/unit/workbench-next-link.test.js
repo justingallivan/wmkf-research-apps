@@ -203,6 +203,34 @@ describe('the list', () => {
     expect(nextInListSnapshot(id, 7, guid(2))?.requestId).toBe(guid(1));
   });
 
+  test('institution headings and Next share the filtered order across list tabs', () => {
+    const rows = [
+      { ...listRow(1, 'Study Z'), institution: 'Zeta' },
+      { ...listRow(2, 'Study without institution'), institution: '   ' },
+      { ...listRow(3, 'Study A1'), institution: ' Alpha ' },
+      { ...listRow(4, 'Hidden project'), institution: 'Beta' },
+      { ...listRow(5, 'Study A2'), institution: 'alpha' },
+    ];
+    const view = renderList(rows, { tab: 'initial-assessment' });
+    fireEvent.click(screen.getByRole('button', { name: 'View options' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Group by institution' }));
+    expect(screen.getByRole('heading', { name: 'Alpha (2)' })).toBeInTheDocument();
+    view.unmount();
+
+    renderList(rows, { tab: 'requests' });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Study' } });
+    expect(screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent)).toEqual([
+      'Alpha (2)', 'Zeta (1)', 'Institution unavailable (1)',
+    ]);
+    const links = [...document.querySelectorAll('a[data-request-row]')];
+    expect(links.map(link => link.textContent)).toEqual(['#1009003', '#1009005', '#1009001', '#1009002']);
+    fireEvent.pointerDown(links[0]);
+    const id = hrefOf('Study A1').searchParams.get('list');
+    for (const [current, next] of [[3, 5], [5, 1], [1, 2]]) {
+      expect(nextInListSnapshot(id, 7, guid(current))?.requestId).toBe(guid(next));
+    }
+  });
+
   test('no signed-in profile, or one row: no list id', () => {
     const { unmount } = renderList([listRow(1, 'Alpha'), listRow(2, 'Beta')], { viewerProfileId: null });
     expect(hrefOf('Alpha').searchParams.get('list')).toBeNull();
