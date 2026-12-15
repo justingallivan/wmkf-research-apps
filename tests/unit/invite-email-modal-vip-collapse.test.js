@@ -252,6 +252,8 @@ test('J27 sends one edited batch, preserves a confirmed recipient on stream loss
   try {
     render(<InviteEmailModal reviewEveryDraft requestId="req-1" candidates={CANDIDATES} onClose={jest.fn()} onSent={onSent} />);
     fireEvent.change(await screen.findByDisplayValue('Invitation for Standard One'), { target: { value: 'Custom subject' } });
+    fireEvent.change(screen.getByLabelText('Message for Standard One'), { target: { value: 'Personal greeting' } });
+    fireEvent.change(screen.getByLabelText(/Message after buttons for Standard One/), { target: { value: 'Regards' } });
     const button = screen.getByRole('button', { name: /Send 3 invitations/i });
     fireEvent.click(button);
     fireEvent.click(button);
@@ -259,6 +261,8 @@ test('J27 sends one edited batch, preserves a confirmed recipient on stream loss
     const calls = global.fetch.mock.calls.filter(([url]) => url === '/api/review-manager/send-emails');
     expect(calls).toHaveLength(1);
     expect(JSON.parse(calls[0][1].body).drafts[1].subject).toBe('Custom subject');
+    expect(JSON.parse(calls[0][1].body).drafts[1].body).toBe(
+      'Personal greeting\nhttps://reviews.wmkeck.org/external/review/send_time_token.pending_authority.not_live\nRegards');
     expect(onSent.mock.calls[0][0].invitedSuggestionIds).toEqual(['S1']);
     expect(screen.getByText(/confirmation was interrupted/)).toBeVisible();
   } finally {
@@ -319,4 +323,35 @@ test('J27 stops on a stale address without offering a batch acknowledgement', as
   expect(screen.getByRole('button', { name: 'Send 3 invitations' }).disabled).toBe(true);
   fireEvent.click(verify);
   expect(back).toHaveBeenCalledTimes(1);
+});
+
+test('J27 returns to the exception and restores only matching personalized drafts after a new render', async () => {
+  const rows = CANDIDATES.map(c => draft(c.suggestionId, c.name, {
+    emailConfidence: { action: c.vip ? 'quick_check' : 'ready' },
+  }));
+  mockRender(rows);
+  const back = jest.fn();
+  const props = { requestId: 'req-1', reviewEveryDraft: true, candidates: CANDIDATES, onReturnToVerify: back };
+  const first = render(<InviteEmailModal {...props} />);
+  fireEvent.change(await screen.findByLabelText('Subject for Standard One'), { target: { value: 'Personalized' } });
+  fireEvent.change(screen.getByLabelText('Message for Standard One'), { target: { value: 'Dear colleague' } });
+  fireEvent.change(screen.getByLabelText('Subject for Standard Two'), { target: { value: 'Discard this' } });
+  fireEvent.click(screen.getByText('Return to Verify'));
+  const snapshot = back.mock.calls[0][0];
+  expect(snapshot.target).toBe('S1');
+  first.unmount();
+  rows[0].emailConfidence.action = 'ready';
+  rows[2].body = 'Updated wording ' + rows[2].body;
+  const second = render(<InviteEmailModal {...props} recovery={snapshot} />);
+  expect(await screen.findByDisplayValue('Personalized')).toBeVisible();
+  expect(screen.getByLabelText('Message for Standard One').value.trim()).toBe('Dear colleague');
+  expect(screen.getByLabelText('Subject for Standard Two')).toHaveValue('Invitation for Standard Two');
+  expect(screen.getAllByText(/From director@example.org/)).toHaveLength(1);
+  expect(screen.getAllByText('Accept / Decline buttons')).toHaveLength(3);
+  fireEvent.click(screen.getByRole('button', { name: 'Standard Two' }));
+  expect(document.activeElement).toHaveAttribute('aria-label', 'Draft for Standard Two');
+  second.unmount();
+  render(<InviteEmailModal {...props} requestId="other" recovery={snapshot} />);
+  expect(await screen.findByLabelText('Subject for Standard One')).toHaveValue('Invitation for Standard One');
+  expect(global.fetch.mock.calls.some(([url]) => url === '/api/review-manager/send-emails')).toBe(false);
 });

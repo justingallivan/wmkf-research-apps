@@ -210,11 +210,40 @@ export const PREVIEW_RENDER_TIMEOUT_MS = 45000;
 
 export const LEGACY_RELEASE_BLOCK_MESSAGE = 'Your saved wording mentions the proposal release date in a way that can’t be removed automatically. Edit your default wording, or this email’s subject or message, to take out {{proposalDelivery}} before sending.';
 
-export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, onReturnToVerify, previewStale = false, onClose, onSent }) {
+// Keep the exact server link outside editable text. The send payload still
+// carries the original placeholder, never the display label.
+function InvitationMessage({ draft, disabled, onChange }) {
+  const parts = (draft.body || '').split(/(\r?\n?https?:\/\/[^\s/]+\/external\/review\/send_time_token\.pending_authority\.not_live(?=\s|$)(?:\r?\n)?)/g);
+  const name = draft.candidateName || draft.candidateEmail || draft.suggestionId;
+  return parts.map((part, i) => i % 2 ? (
+    <div key={i} className="border-y border-gray-200 py-2 text-center text-sm font-medium text-gray-600">
+      Accept / Decline buttons
+    </div>
+  ) : (
+    <textarea key={i} disabled={disabled}
+      className="block w-full resize-y rounded border border-gray-300 px-3 py-2 text-sm leading-6"
+      rows={Math.min(10, Math.max(i ? 2 : 4, part.split('\n').length + 1))}
+      aria-label={i ? 'Message after buttons for ' + name + ' (' + i / 2 + ')' : 'Message for ' + name}
+      value={part}
+      onChange={event => {
+        const next = [...parts];
+        const value = event.target.value;
+        next[i] = value;
+        if (i && value && !next[i - 1].endsWith('\n')) next[i - 1] += '\n';
+        if (i < parts.length - 1 && value && !next[i + 1].startsWith('\n')) next[i + 1] = '\n' + next[i + 1];
+        onChange(next.join(''));
+      }}
+    />
+  ));
+}
+
+export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, recovery, onReturnToVerify, previewStale = false, onClose, onSent }) {
   const [step, setStep] = useState('preview'); // preview | sending | sent | error
   const [rawDrafts, setRawDrafts] = useState([]); // from render-emails, timing tokens still literal
   const [edits, setEdits] = useState({}); // suggestionId -> { subject?, body? } user overrides
   const [timing, setTiming] = useState({ respondOffsetDays: 7, reviewDueDate: '' });
+  const pendingRecovery = useRef(recovery);
+  const [recoveryNotice, setRecoveryNotice] = useState('');
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [template, setTemplate] = useState(EMPTY_TEMPLATES.invitation); // resolved invitation template (admin default + per-PD override), loaded on open
   const [defaultWordingBusy, setDefaultWordingBusy] = useState(false);
@@ -490,6 +519,8 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
     || expandedIds.has(d.suggestionId)
     || failsBodyIntegrity(d);
   const fullDrafts = drafts.filter(requiresFullCard);
+  const draftCards = useRef(new Map());
+  const commonSender = reviewEveryDraft && fullDrafts.every(d => d.from === fullDrafts[0].from) && fullDrafts[0]?.from;
   const collapsedDrafts = drafts.filter((d) => !requiresFullCard(d));
 
   // Single-proposal modal — abstract fields agree across all drafts, so the first
@@ -497,8 +528,10 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   // seeds the editor; flagged.requestId is the write target for the save.
   const flaggedAbstract = rawDrafts.find((d) => d.abstractFlagged === true) || null;
 
-  const updateEdit = (suggestionId, field, value) =>
-    setEdits((prev) => ({ ...prev, [suggestionId]: { ...prev[suggestionId], [field]: value } }));
+  const updateEdit = (suggestionId, field, value) => {
+    const original = reviewEveryDraft ? baseline(rawDrafts.find(d => d.suggestionId === suggestionId)) : null;
+    setEdits((prev) => ({ ...prev, [suggestionId]: { original, ...prev[suggestionId], [field]: value } }));
+  };
 
   const copyManualLink = async (draft) => {
     if (!draft?.suggestionId || !draft?.manualLink) return;
@@ -711,6 +744,41 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
     d.emailConfidence?.action === 'quick_check' || d.emailConfidence?.action === 'blocked'
     || d.emailConfidence?.action === 'research_only' || d.emailConfidence?.action === 'missing'
     || ['no_email', 'email_research_only', 'address_conflict_pending'].includes(d.skipped)) : [];
+  // Compare the unedited server render, never the personalized copy. Keep
+  // the new render's fingerprint and link checks for the actual send.
+  function baseline(d) {
+    const c = candidates.find(item => item.suggestionId === d.suggestionId);
+    if (!requestId || !c?.potentialReviewerId || !d.from || !d.candidateEmail || d.skipped
+      || c.email !== d.candidateEmail || verificationNeeded.some(v => v.suggestionId === d.suggestionId)) return null;
+    return JSON.stringify([requestId, c.potentialReviewerId, c.name, d.candidateName, d.candidateEmail,
+      d.from, d.subject, d.body, d.externalLinkExpected, d.draftFingerprint, timingTokenValues(timing)]);
+  }
+
+  function returnToVerify() {
+    if (!onReturnToVerify) return onClose();
+    const saved = new Map();
+    for (const d of rawDrafts) {
+      const original = baseline(d);
+      if (original && original === edits[d.suggestionId]?.original) saved.set(d.suggestionId, edits[d.suggestionId]);
+    }
+    onReturnToVerify({ requestId, target: verificationNeeded[0].suggestionId, saved });
+  }
+
+  useEffect(() => {
+    const previous = pendingRecovery.current;
+    if (!reviewEveryDraft || !previous || previous.requestId !== requestId || !rawDrafts.length || rendering || previewFailed) return;
+    pendingRecovery.current = null;
+    const restored = {};
+    for (const d of rawDrafts) {
+      const saved = previous.saved.get(d.suggestionId);
+      if (saved && saved.original === baseline(d)) restored[d.suggestionId] = saved;
+    }
+    setEdits(restored);
+    setRecoveryNotice(Object.keys(restored).length
+      ? 'Edits restored for unchanged reviewers. Review the refreshed drafts before sending.'
+      : 'Drafts refreshed. Review the new wording before sending.');
+  }, [rawDrafts, rendering, previewFailed, requestId, reviewEveryDraft]);
+
   const quickCheckSendable = reviewEveryDraft ? [] : sendable.filter((d) => d.emailConfidence?.action === 'quick_check');
   const remainingChecks = quickCheckSendable.filter((d) => confirmedLowConfidenceIds[d.suggestionId] !== true).length;
   const checkHint = remainingChecks === 1
@@ -896,11 +964,12 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
               <button type="button" className="ml-2 underline" disabled={defaultWordingBusy} onClick={renderPreviews}>Recheck sender</button>
             </div>
           )}
+          {step === 'preview' && recoveryNotice && <p role="status" className="mb-3 text-sm text-gray-700">{recoveryNotice}</p>}
           {step === 'preview' && verificationNeeded.length > 0 && !rendering && !previewFailed && (
             <div role="alert" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
               Verify the email for {verificationNeeded.map(d => d.candidateName || d.candidateEmail || 'this reviewer').join(', ')}.
               <button type="button" disabled={defaultWordingBusy} className="ml-2 font-medium underline"
-                onClick={onReturnToVerify || onClose}>Return to Verify</button>
+                onClick={returnToVerify}>Return to Verify</button>
             </div>
           )}
           {step === 'preview' && !verificationNeeded.length && !missingSender && invalidPreview && !rendering && !previewFailed && templateLoaded && (
@@ -1045,14 +1114,35 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                 <p className="text-sm text-gray-500">{progress.message}</p>
               ) : (
                 <div className="space-y-3">
-                  <p className="text-xs text-gray-500">
+                  {reviewEveryDraft ? (
+                    <div className="space-y-2 text-sm text-gray-700">
+                      {commonSender && <p className="break-all">From {commonSender}</p>}
+                      {fullDrafts.length > 1 && (
+                        <nav aria-label="Jump to draft" className="flex flex-wrap gap-x-4 gap-y-1">
+                          {fullDrafts.map(d => (
+                            <button key={d.suggestionId} type="button" className="py-1 text-blue-800 underline"
+                              onClick={() => {
+                                const card = draftCards.current.get(d.suggestionId);
+                                card?.focus({ preventScroll: true });
+                                card?.scrollIntoView?.({ block: 'start' });
+                              }}>
+                              {d.candidateName || d.candidateEmail}
+                            </button>
+                          ))}
+                        </nav>
+                      )}
+                    </div>
+                  ) : <p className="text-xs text-gray-500">
                     {collapsedDrafts.length > 0
                       ? 'VIP and flagged recipients are shown in full below; standard invitations are summarized. The secure-link position renders as one pair of accept/decline buttons in the sent email.'
                       : 'Review each recipient below. The secure-link position renders as one pair of accept/decline buttons in the sent email.'}
-                  </p>
+                  </p>}
                   {fullDrafts.map((d) => (
-                    <div key={d.suggestionId} className={`border rounded-lg p-3 ${d.skipped ? 'border-amber-200 bg-amber-50' : 'border-gray-200'}`}>
-                      <div className="flex items-center justify-between">
+                    <div key={d.suggestionId} tabIndex={reviewEveryDraft ? -1 : undefined}
+                      aria-label={reviewEveryDraft ? 'Draft for ' + (d.candidateName || d.candidateEmail) : undefined}
+                      ref={node => { if (node) draftCards.current.set(d.suggestionId, node); else draftCards.current.delete(d.suggestionId); }}
+                      className={`border rounded-lg p-3 ${d.skipped ? 'border-amber-200 bg-amber-50' : 'border-gray-200'}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-x-3">
                         <span className="text-sm font-medium text-gray-900">
                           {d.candidateName || '(unnamed)'}
                           {/* Why this card is full: VIP flag only — quick-check,
@@ -1307,7 +1397,9 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                         </div>
                       ) : (
                         <div className="mt-2 space-y-2">
-                          <EmailAddressSummary from={d.from} to={d.candidateEmail} />
+                          {reviewEveryDraft
+                            ? !commonSender && <p className="break-all text-sm text-gray-700">From {d.from || 'Unavailable'}</p>
+                            : <EmailAddressSummary from={d.from} to={d.candidateEmail} />}
                           <label className="block text-sm font-medium">Subject</label>
                           <input disabled={defaultWordingBusy}
                             className="w-full text-sm border border-gray-300 rounded px-2 py-1"
@@ -1316,13 +1408,16 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                             onChange={(e) => updateEdit(d.suggestionId, 'subject', e.target.value)}
                           />
                           <label className="block text-sm font-medium">Message</label>
-                          <textarea disabled={defaultWordingBusy}
+                          {reviewEveryDraft ? (
+                            <InvitationMessage draft={d} disabled={defaultWordingBusy}
+                              onChange={body => updateEdit(d.suggestionId, 'body', body)} />
+                          ) : <textarea disabled={defaultWordingBusy}
                             className="w-full text-xs border border-gray-300 rounded px-2 py-1 font-mono resize-y min-h-[16rem]"
                             rows={16}
                             aria-label={`Message for ${d.candidateName || d.candidateEmail || d.suggestionId}`}
                             value={d.body}
                             onChange={(e) => updateEdit(d.suggestionId, 'body', e.target.value)}
-                          />
+                          />}
                         </div>
                       )}
                     </div>

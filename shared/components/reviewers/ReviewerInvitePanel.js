@@ -552,6 +552,9 @@ function ReviewerInvitePanelForRequest({
   const heldIds = new Set(blocked ? blocked.split(',') : []);
   const heldRows = candidates.filter(c => heldIds.has(c.suggestionId));
   const groups = shortlist ? shortlistGroups(candidates.filter(c => !heldIds.has(c.suggestionId)), commitmentsUnavailable ? [] : reviewers) : null;
+  const [recovery, setRecovery] = useState(null);
+  const verifyTarget = useRef(null);
+  useEffect(() => { setRecovery(null); }, [requestId]);
   const reserveRef = useRef(null);
   const reserveFocused = useRef(false);
   const firstReserve = focusReserves && groups?.saved[0];
@@ -563,6 +566,13 @@ function ReviewerInvitePanelForRequest({
       reserveRef.current?.scrollIntoView?.({ block: 'center' });
     }
   }, [firstReserve, focusReserves, loading, canManage]);
+  useEffect(() => {
+    if (!loading && recovery?.target && recovery.requestId === requestId && verifyTarget.current) {
+      verifyTarget.current.focus({ preventScroll: true });
+      verifyTarget.current.scrollIntoView?.({ block: 'center' });
+      setRecovery({ ...recovery, target: null });
+    }
+  }, [loading, recovery, requestId, candidates]);
   const needsContact = c => shortlist && isShortlisted(c) && needsVerification(c);
   const openContact = c => needsContact(c) ? setVerifying(c) : setEditing(c);
   const sections = shortlist ? [
@@ -619,6 +629,7 @@ function ReviewerInvitePanelForRequest({
   const openInvite = (rows, allowResend) => {
     if (shortlist && (invitationHeld || !rows.length || (!allowResend && duplicateAddress))) return;
     setModal({
+      recovery: shortlist && recovery?.requestId === requestId ? recovery : null,
       candidates: rows.map((c) => ({
         suggestionId: c.suggestionId,
         name: c.name,
@@ -641,7 +652,7 @@ function ReviewerInvitePanelForRequest({
   // confirmedInvites = { invitedSuggestionIds, sentAt } from InviteEmailModal —
   // forwarded so the parent refetch can paint the just-confirmed rows invited
   // instead of trusting the read to already reflect the send.
-  const afterSent = (confirmedInvites) => { setSelected(new Set()); if (onRefresh) onRefresh(confirmedInvites); };
+  const afterSent = (confirmedInvites) => { setRecovery(null); setSelected(new Set()); if (onRefresh) onRefresh(confirmedInvites); };
   const refreshAfterNudge = useCallback(() => { if (onRefresh) onRefresh(); }, [onRefresh]);
 
   return (
@@ -700,7 +711,7 @@ function ReviewerInvitePanelForRequest({
           disabled={!canManage || loading}
           toggle={c => toggle(selectionKey(c))}
           editContact={openContact}
-          clear={() => setSelected(new Set(selectedPending.map(selectionKey)))}
+          clear={() => { setRecovery(null); setSelected(new Set(selectedPending.map(selectionKey))); }}
           incomplete={commitmentsUnavailable || unverifiedCommitment}
           firstRound={!reviewers.length && !receivedCandidates.length && !commitmentsUnavailable && !removedCandidates.length
             && groups.saved.length + groups.contact.length === candidates.length}
@@ -934,6 +945,7 @@ function ReviewerInvitePanelForRequest({
                     {canManage && (
                       <button
                         type="button"
+                        ref={recovery?.target === c.suggestionId ? verifyTarget : undefined}
                         onClick={() => openContact(c)}
                         className="text-gray-500 hover:text-blue-700 flex items-center gap-1"
                         title={needsContact(c) ? "Confirm reviewer and email" : "Edit this candidate’s details (name, email, affiliation…)"}
@@ -1077,14 +1089,16 @@ function ReviewerInvitePanelForRequest({
           allowResend={modal.allowResend}
           vipUnknown={modal.vipUnknown}
           reviewEveryDraft={shortlist}
-          onReturnToVerify={() => {
+          recovery={modal.recovery}
+          onReturnToVerify={snapshot => {
+            setRecovery(snapshot);
             setModal(null);
             onRefresh?.();
           }}
           previewStale={shortlist && (invitationHeld || modal.candidates.some(saved =>
             !groups.saved.some(c => c.suggestionId === saved.suggestionId && c.email === saved.email
               && c.name === saved.name && (c.potentialReviewerId || null) === saved.potentialReviewerId)))}
-          onClose={() => setModal(null)}
+          onClose={() => { setRecovery(null); setModal(null); }}
           onSent={afterSent}
         />
       )}

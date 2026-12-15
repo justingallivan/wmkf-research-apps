@@ -2,8 +2,8 @@
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import ReviewerInvitePanel from '../../shared/components/reviewers/ReviewerInvitePanel';
 
-jest.mock('../../shared/components/reviewers/InviteEmailModal', () => function Preview({ candidates, reviewEveryDraft }) {
-  return <div role="dialog">{reviewEveryDraft && candidates.map(c => c.email).join(', ')}</div>;
+jest.mock('../../shared/components/reviewers/InviteEmailModal', () => function Preview({ candidates, reviewEveryDraft, onReturnToVerify }) {
+  return <div role="dialog">{reviewEveryDraft && candidates.map(c => c.email).join(', ')}<button aria-label="Return to Verify" onClick={() => onReturnToVerify({ requestId: 'A', target: 'Ann' })} /></div>;
 });
 jest.mock('../../shared/utils/api-request', () => ({ requestEnvelope: jest.fn(), requestJson: jest.fn(async () => ({ flaggedPotentialReviewerIds: [] })) }));
 
@@ -234,4 +234,15 @@ test('revoked invitations remain historical without reminder or release actions'
   expect(screen.queryByText('Awaiting reply')).toBeNull();
   expect(screen.queryByRole('button', { name: /Send reminder/ })).toBeNull();
   expect(check('Casey')).toBeDisabled();
+});
+
+test('return from draft preview focuses the affected reviewer after the refresh', () => {
+  const rows = [row('Bea'), row('Ann')];
+  const { rerender } = render(panel(rows, { onRefresh: jest.fn() }));
+  fireEvent.click(check('Ann'));
+  fireEvent.click(preview());
+  rerender(panel(rows, { loading: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Return to Verify' }));
+  rerender(panel([rows[0], row('Ann', { addressAction: 'quick_check' })]));
+  expect(screen.getByRole('button', { name: 'Verify contact' })).toHaveFocus();
 });
