@@ -656,9 +656,9 @@ function ReviewerInvitePanelForRequest({
   const refreshAfterNudge = useCallback(() => { if (onRefresh) onRefresh(); }, [onRefresh]);
 
   return (
-    <Card hover={false}>
-      <div className={shortlist ? 'flex flex-wrap items-center justify-between gap-2 mb-3' : 'flex items-center justify-between mb-3'}>
-        <p className="font-medium text-gray-900">{shortlist ? 'Shortlist and invitations' : `Invite Reviewers (${candidates.length})`}</p>
+    <Card hover={false} padding={shortlist ? 'p-4' : 'p-6'}>
+      <div className={shortlist ? 'flex flex-wrap items-center justify-between gap-2 mb-1' : 'flex items-center justify-between mb-3'}>
+        <p className="font-medium text-gray-900">{shortlist ? (focusReserves ? 'Available replacements' : 'Saved shortlist') : `Invite Reviewers (${candidates.length})`}</p>
         <span className="flex items-center gap-3">
           {candidates.length > 0 && (
             <button
@@ -732,7 +732,7 @@ function ReviewerInvitePanelForRequest({
 
           {sections.map(([title, rows]) => rows.length > 0 && (
           <ul key={title} aria-label={title || undefined} className={shortlist ? 'divide-y divide-gray-100 [overflow-wrap:anywhere]' : 'divide-y divide-gray-100'}>
-            {title && <li className="mt-4 pb-2 text-sm font-semibold text-gray-900">{title}</li>}
+            {title && rows !== groups?.saved && <li className="mt-4 pb-2 text-sm font-semibold text-gray-900">{title}</li>}
             {rows.map((c) => {
               const isRepairTarget = String(c.suggestionId) === String(repairSuggestionId || '');
               return (
@@ -826,7 +826,7 @@ function ReviewerInvitePanelForRequest({
                         </button>
                       )}
                       {shortlist && isShortlisted(c)
-                        ? <span className="text-xs text-gray-600">{!c.email?.trim() ? 'Needs email' : needsContact(c) ? 'Needs verification' : selected.has(selectionKey(c)) ? 'Selected' : 'In reserve'}</span>
+                        ? <span className="text-xs text-gray-600">{!c.email?.trim() ? 'Needs email' : needsContact(c) ? 'Needs verification' : selected.has(selectionKey(c)) ? 'Selected for this invitation' : 'In reserve'}</span>
                         : shortlist && c.accepted && groups.other.includes(c)
                           ? <span className="text-xs text-gray-600">Check Track for status</span>
                           : <StatusChip c={c} />}
@@ -981,7 +981,7 @@ function ReviewerInvitePanelForRequest({
               release. Uncheck one kind to continue — invitations and releases are sent separately.
             </p>
           )}
-          <div className={shortlist ? 'sticky bottom-0 z-10 mt-3 flex flex-wrap items-center gap-3 border-t bg-white py-3' : 'flex items-center gap-3 mt-3'}>
+          <div className={shortlist ? `${selectedNotInvited.length || selectedPending.length ? 'sticky bottom-0 z-10' : ''} mt-3 flex flex-wrap items-center gap-3 border-t bg-white py-2` : 'flex items-center gap-3 mt-3'}>
             <button
               type="button"
               onClick={() => openInvite(selectedNotInvited, false)}
@@ -991,13 +991,13 @@ function ReviewerInvitePanelForRequest({
             >
               {shortlist ? 'Review drafts' : 'Send invitation'}{selectedNotInvited.length > 0 ? ` (${selectedNotInvited.length})` : ''}
             </button>
-            {/* Always visible (disabled until a still-pending invitee is checked) —
+            {/* Keep discoverability for pending invitations. The legacy control is always visible —
                 owner discoverability report 2026-08-07: the appear-on-selection
                 version was unfindable when the quota email said to release
                 pending invitees. Promoted from an underlined text link to a
                 peer button of Send invitation (owner report 2026-08-20: the
                 link form was still too easy to miss). */}
-            <button
+            {(!shortlist || groups.pending.length > 0) && <button
               type="button"
               onClick={handleWithdraw}
               disabled={selectedPending.length === 0 || mixedSelection || (shortlist && (!canManage || loading))}
@@ -1013,7 +1013,7 @@ function ReviewerInvitePanelForRequest({
               {selectedPending.length > 0
                 ? `Release invitee${selectedPending.length > 1 ? 's' : ''} (${selectedPending.length})`
                 : 'Release invitee'}
-            </button>
+            </button>}
             {!shortlist && <span className="text-xs text-gray-400">{invitable.length} invitable · {acceptedCount} accepted</span>}
           </div>
         </>

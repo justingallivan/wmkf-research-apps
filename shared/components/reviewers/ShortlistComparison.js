@@ -92,27 +92,27 @@ export default function ShortlistComparison({ coverage, groups, receivedCandidat
   const reports = receivedCandidates.filter(c => Number.isFinite(Date.parse(c.reviewReceivedAt)));
   const rows = [...groups.active, ...groups.saved, ...groups.pending, ...reports, ...groups.contact];
   return (
-    <div className="mb-4 space-y-3 text-sm text-gray-700">
+    <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 text-sm text-gray-700">
       <p>{firstRound
-        ? 'A typical first round invites five people for three reviews. Choose who to include.'
+        ? 'A typical first round invites five people for three reviews.'
         : !incomplete
           ? coverage
           : 'Check current commitments before choosing additional reviewers.'}
-        {' '}Unchecked candidates stay saved. Leaving Invite clears the batch.
+        {batch.length > 0 && ' Leaving Invite clears the batch, but keeps the shortlist.'}
       </p>
       {incomplete && <p className="text-amber-800">Commitments may be incomplete. Check Track before preparing replacements.</p>}
-      <div className="border-y border-gray-200 py-3">
+      {batch.length > 0 && <div className="w-full border-y border-gray-200 py-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <strong aria-live="polite">{batch.length} selected for invitation</strong>
-          {batch.length > 0 && <button type="button" className="text-blue-800 underline" onClick={clear}>Clear batch</button>}
+          <strong aria-live="polite">{batch.length} selected for this invitation</strong>
+          <button type="button" className="text-blue-800 underline" onClick={clear}>Clear batch</button>
         </div>
-        {batch.length > 0 && <ul className="mt-1 [overflow-wrap:anywhere]">
+        <ul className="mt-1 [overflow-wrap:anywhere]">
           {batch.map(c => <li key={c.suggestionId}>{c.name} · {c.email}</li>)}
-        </ul>}
+        </ul>
         {reserves.length > 0 && <p className="mt-2 text-xs [overflow-wrap:anywhere]">In reserve · {reserves.map(c => c.name).join(', ')}</p>}
-      </div>
+      </div>}
       {rows.length > 0 && (
-        <details>
+        <details className="min-w-0 open:w-full">
           <summary className="cursor-pointer font-medium text-blue-800">Compare expertise and sources</summary>
           <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {rows.map(c => {

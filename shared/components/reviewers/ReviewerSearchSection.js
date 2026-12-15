@@ -63,6 +63,7 @@ export { CandidateCard, addressTrustFailureMessage };
 
 export default function ReviewerSearchSection({
   requestId,
+  proposalLoading = false,
   blobUrl,
   proposalKey = null,
   excludedNames = [],
@@ -209,6 +210,7 @@ export default function ReviewerSearchSection({
           </button>
         )}
         <SearchControls
+          proposalLoading={evaluation && proposalLoading}
           busy={busy}
           showPromptEditor={showPromptEditor}
           onTogglePromptEditor={() => setShowPromptEditor((s) => !s)}
@@ -320,9 +322,11 @@ export default function ReviewerSearchSection({
 
       {!evaluation && manualAddSlot}
 
-      <HandledReviewers handledReviewers={handledReviewers} onNavigate={onNavigate} />
+      <HandledReviewers shortlist={evaluation} handledReviewers={handledReviewers} onNavigate={onNavigate} />
 
       <ApplicantReviewerStatus
+        handledReviewers={evaluation ? handledReviewers : []}
+        proposalLoading={evaluation && proposalLoading}
         headingRef={evaluation ? applicantSection : null}
         unavailableFactoryReviewers={[...rosterBlocked, ...rosterIneligible]}
         terminalApplicantKeys={terminalApplicantKeys}

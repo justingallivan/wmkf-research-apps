@@ -798,6 +798,7 @@ export default function ReviewerFindPanel({
           ReviewerSearchSection positions manualAddSlot according to the active layout. */}
       <CandidateEvaluationContext.Provider value={evaluation}>
         <ReviewerSearchSection
+          proposalLoading={doc.loading}
           canSaveFindContact={canManage}
           requestId={requestId}
           blobUrl={doc.data?.blobUrl || null}

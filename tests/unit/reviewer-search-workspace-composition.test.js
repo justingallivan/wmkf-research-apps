@@ -8,6 +8,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { CandidateEvaluationContext } from '../../shared/components/reviewers/CandidateEvaluationContext';
 import ReviewerSearchSection from '../../shared/components/reviewers/ReviewerSearchSection';
 import { readSseStream } from '../../shared/components/reviewers/sse';
 
@@ -264,4 +265,22 @@ test('keeps unverified suggestions read-only and separate from selectable roster
   await userEvent.setup().click(screen.getByText(/Unverified suggestions \(1\)/));
   expect(screen.getByText('Unverified Suggestion')).toBeInTheDocument();
   expect(screen.queryByLabelText('Select Unverified Suggestion')).not.toBeInTheDocument();
+});
+
+test('J27 shows a saved applicant once and suppresses manual loading guidance during automatic loading', async () => {
+  useRosterSnapshot(rosterSnapshot({}));
+  const view = loading => (
+    <CandidateEvaluationContext.Provider value>
+      <ReviewerSearchSection requestId={REQ} proposalLoading={loading} ingestLoading={loading}
+        recommended={[{ suggestionId: 's1', name: 'Saved Applicant', selected: true, factoryTestReviewer: true }]}
+        slotsPopulated={1} />
+    </CandidateEvaluationContext.Provider>
+  );
+  const { rerender } = render(view(true));
+  expect(screen.queryByText(/Load a proposal document|Materializing|Loading applicant suggestions/)).toBeNull();
+  rerender(view(false));
+  expect(await screen.findByText('Shortlisted')).toBeVisible();
+  expect(screen.getAllByText('Saved Applicant')).toHaveLength(1);
+  expect(screen.queryByText('Already added to Invite')).toBeNull();
+  expect(screen.getByText(/Load a proposal document/)).toBeVisible();
 });

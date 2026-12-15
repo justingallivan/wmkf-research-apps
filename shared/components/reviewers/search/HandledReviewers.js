@@ -5,12 +5,12 @@ import { Card } from '../../Layout';
 import { Pill } from './SearchPrimitives';
 import { REDISCOVERED_STAGE_LABELS } from '../../../utils/reviewer-rediscovery';
 
-export default function HandledReviewers({ handledReviewers, onNavigate }) {
+export default function HandledReviewers({ shortlist, handledReviewers, onNavigate }) {
   if (handledReviewers.length === 0) return null;
   return (
     <Card hover={false}>
       <div className="flex items-center justify-between mb-2">
-        <p className="font-medium text-gray-900">Already handled</p>
+        <p className="font-medium text-gray-900">{shortlist ? 'Reviewers already on this proposal' : 'Already handled'}</p>
         <span className="text-xs text-gray-500">Not actionable in Find</span>
       </div>
       <ul className="space-y-2">
@@ -20,7 +20,7 @@ export default function HandledReviewers({ handledReviewers, onNavigate }) {
               <span className="font-medium text-gray-900">{reviewer.name}</span>
               {reviewer.rediscovered && <Pill tone="blue">Re-found by search</Pill>}
               <span className="ml-2 text-gray-500">
-                {reviewer.rediscovered
+                {shortlist && reviewer.stage === 'selected' ? 'Shortlisted' : reviewer.rediscovered
                   ? (REDISCOVERED_STAGE_LABELS[reviewer.stage] || String(reviewer.stage || 'handled').replaceAll('_', ' '))
                   : String(reviewer.stage || 'handled').replaceAll('_', ' ')}
               </span>

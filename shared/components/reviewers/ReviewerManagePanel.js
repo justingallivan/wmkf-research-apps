@@ -362,6 +362,7 @@ export default function ReviewerManagePanel({
   onAddReferral,
   onDismissDeclineReferral,
   onGoToInvite,
+  shortlistCount = null,
   onNavigate,
   onDismissReferral,
   noResponseHistory = [],
@@ -1183,7 +1184,15 @@ export default function ReviewerManagePanel({
       {/* Reviewers table */}
       {rows.length === 0 ? (
         <Card hover={false}>
-          <p className="text-sm text-gray-500 text-center py-6">{emptyLabel}</p>
+          {unified && !loading && !degraded && shortlistCount !== null && onNavigate ? (
+            <div className="py-3 text-center text-sm text-gray-700">
+              No active invitations or reviews.{' '}
+              <button type="button" className="font-medium text-blue-800 underline"
+                onClick={() => onNavigate(shortlistCount ? 'candidates' : 'find')}>
+                {shortlistCount ? `Review ${shortlistCount} shortlisted ${shortlistCount === 1 ? 'candidate' : 'candidates'}` : 'Find reviewers'}
+              </button>
+            </div>
+          ) : <p className="text-sm text-gray-500 text-center py-6">{emptyLabel}</p>}
         </Card>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">

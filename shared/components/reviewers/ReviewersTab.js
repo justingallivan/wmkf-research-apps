@@ -557,7 +557,7 @@ export default function ReviewersTab({
 
   return (
     <div className="space-y-4">
-      <div className={phaseLayout ? 'space-y-3' : 'border-b border-gray-200 flex flex-wrap items-center justify-between'}>
+      <div className={rehearsal ? 'flex flex-wrap items-center justify-between gap-2' : phaseLayout ? 'space-y-3' : 'border-b border-gray-200 flex flex-wrap items-center justify-between'}>
         <nav className={`flex flex-wrap gap-x-2 ${phaseLayout ? 'border-b border-gray-200' : ''}`}
           aria-label={phaseLayout ? 'Reviewer panel views' : 'Reviewer tools'}>
           {(phaseLayout ? PANEL_TABS : SUB_TABS).map((t) => (
@@ -709,6 +709,7 @@ export default function ReviewersTab({
         <div className="request-reviewer-table">
           <ReviewerManagePanel
             followUp={rehearsal}
+            shortlistCount={candidatesLoading || candidateLoadError ? null : candidatesToInvite}
             focusReviewerId={rehearsal ? router.query.focusReviewer : undefined}
             proposal={panelProposal}
             reviewers={reviewers}

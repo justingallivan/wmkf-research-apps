@@ -16,6 +16,7 @@ const SEARCH_SOURCES = [
 ];
 
 export default function SearchControls({
+  proposalLoading = false,
   busy,
   showPromptEditor,
   onTogglePromptEditor,
@@ -209,7 +210,7 @@ export default function SearchControls({
         </div>
       )}
 
-      {!blobUrl && (
+      {!blobUrl && !proposalLoading && (
         <p className="text-sm text-gray-600">Load a proposal document above to search for new reviewers. Candidates already found for this request appear below.</p>
       )}
 
