@@ -624,8 +624,10 @@ describe('J27 Peer Review progress rehearsal', () => {
   test('one legend, separate progress disclosure, unchanged task, link and ordinary row', async () => {
     mockFetch({ rows: [peer, ROWS[2], { ...peer, requestId: 't2', requestNumber: '1009902' }] });
     open(href, { phaseRelease: true, layoutV2: true });
-    const link = await screen.findByRole('link', { name: /#1009901/ });
-    expect(link).toHaveAttribute('href', expect.stringContaining('/workbench/t1?'));
+    const link = await screen.findByRole('link', { name: /^Test request: #1009901/ });
+    expect(link).toHaveAttribute('href', expect.stringContaining('/workbench/t1?n=1009901'));
+    expect(screen.getByRole('link', { name: 'Read reviews for #1009901' }))
+      .toHaveAttribute('href', expect.stringContaining('/workbench/t1?tab=reviews&'));
     expect(screen.getAllByText('Review target: 3')).toHaveLength(1);
     expect(screen.getAllByTestId('reviewer-progress')).toHaveLength(1);
     const row = within(link.closest('li'));

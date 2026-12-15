@@ -456,6 +456,7 @@ describe('getReviewers — characterization', () => {
           programArea: 'Physical Sciences',
           grantCycleCode: 'J26',
           cycleLabel: expect.any(String),
+          respondOffsetDays: null,
           reviewDeadline: '2026-09-01',
           reviewSynthesis: {
             consensus: ['Strong methodology'],
@@ -706,6 +707,7 @@ describe('getReviewers — characterization', () => {
           programArea: null,
           grantCycleCode: null,
           cycleLabel: null,
+          respondOffsetDays: null,
           reviewDeadline: null,
           reviewSynthesis: null,
           noResponseHistory: [],
@@ -878,6 +880,9 @@ describe('getMyCandidates — characterization', () => {
           candidates: [
             {
               suggestionId: 'sug-c1',
+              addressAction: 'quick_check',
+              invitationRevoked: false,
+              personEtag: null,
               potentialReviewerId: 'person-c1',
               name: 'Dr. Amara Okafor',
               affiliation: 'Acme University, Materials Science',
@@ -919,6 +924,9 @@ describe('getMyCandidates — characterization', () => {
             },
             {
               suggestionId: 'sug-c2',
+              addressAction: 'quick_check',
+              invitationRevoked: false,
+              personEtag: null,
               potentialReviewerId: 'person-c2',
               name: 'Dr. Felix Baumgartner',
               affiliation: 'ETH Zurich, Department of Physics',

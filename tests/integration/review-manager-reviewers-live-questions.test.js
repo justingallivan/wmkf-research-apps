@@ -153,6 +153,7 @@ test('GET success returns the full proposal + reviewer envelope', async () => {
     wmkf_meetingdate: null,
     wmkf_GrantCycle: { wmkf_cyclecode: 'J26' },
     wmkf_reviewduedate: '2026-09-09',
+    wmkf_respondoffsetdays: 10,
     wmkf_organizationname: 'Test University',
     _akoya_applicantid_value_formatted: 'Applicant Name',
     _wmkf_projectleader_value_formatted: 'PI Name',
@@ -224,6 +225,7 @@ test('GET success returns the full proposal + reviewer envelope', async () => {
       grantCycleCode: 'J26',
       cycleLabel: 'June 2026',
       reviewDeadline: '2026-09-09',
+      respondOffsetDays: 10,
       reviewSynthesis: null,
       reviewSynthesisState: {
         ready: true,
