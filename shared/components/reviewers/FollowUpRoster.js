@@ -4,6 +4,7 @@ import ReleaseEmailModal from './ReleaseEmailModal';
 import { deliveryState } from './invitation-delivery';
 import { isAwaitingAnswer, isShortlisted, needsVerification } from './ShortlistComparison';
 import { MODE_WORK_REMAINING } from './reviewer-modes';
+import { reviewerReplyBy } from '../../../lib/utils/reviewer-reply-by';
 import { currentYmdInTimeZone, isYmd } from '../../../lib/utils/date-ymd';
 
 export function followUpRoster(reviewers, pending, today, respondOffsetDays) {
@@ -20,14 +21,7 @@ export function followUpRoster(reviewers, pending, today, respondOffsetDays) {
   for (const reviewer of pending) {
     if (!reviewer.suggestionId || known.has(reviewer.suggestionId) || !isAwaitingAnswer(reviewer)) continue;
     known.add(reviewer.suggestionId);
-    // Invitations promise calendar days. Use the Foundation day of the send,
-    // including evening sends that fall on the next UTC date.
-    const sent = new Date(reviewer.emailSentAt);
-    const sentDay = isYmd(reviewer.emailSentAt) ? reviewer.emailSentAt
-      : reviewer.emailSentAt && Number.isFinite(sent.getTime()) ? currentYmdInTimeZone(sent) : null;
-    const deadline = new Date(Date.parse(sentDay) + respondOffsetDays * 86400000);
-    const replyBy = sentDay && Number.isInteger(respondOffsetDays) && respondOffsetDays >= 0 && Number.isFinite(deadline.getTime())
-      ? deadline.toISOString().slice(0, 10) : null;
+    const replyBy = reviewerReplyBy(reviewer.emailSentAt, respondOffsetDays);
     const overdue = Boolean(replyBy && replyBy < replyToday);
     rows.push({ reviewer, pending: true, replyBy, overdue, rank: overdue ? 0 : 2 });
   }

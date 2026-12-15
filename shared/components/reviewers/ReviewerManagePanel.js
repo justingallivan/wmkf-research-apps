@@ -1393,7 +1393,11 @@ export default function ReviewerManagePanel({
                                 onClick={() => setCloseoutReviewerId(r.suggestionId)}
                                 disabled={degraded}
                                 title={degraded ? 'Reviewer data could not be refreshed - retry before making changes' : undefined}
-                                className="min-h-9 whitespace-nowrap rounded-lg bg-gray-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 focus-visible:ring-offset-2"
+                                className={`min-h-9 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 focus-visible:ring-offset-2 ${
+                                  unified && r.reviewStatus === 'review_received'
+                                    ? 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                                    : 'bg-gray-900 text-white hover:bg-gray-800'
+                                }`}
                               >
                                 {nextAction.label}
                               </button>

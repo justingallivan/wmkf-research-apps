@@ -507,7 +507,7 @@ export default function ReviewersTab({
   const landingReady = !loading && !(phaseLayout && candidatesLoading);
   const settledLanding = landing && landing.requestId === requestId ? landing.sub : null;
   const computedLanding = landingReady
-    ? computeDefaultSub(reviewers, phaseLayout ? { candidatesToInvite } : {})
+    ? computeDefaultSub(reviewers, phaseLayout ? { candidatesToInvite, pendingInvites: pendingInvites.length } : {})
     : null;
   useEffect(() => {
     if (phaseLayout && landingReady && settledLanding === null) setLanding({ requestId, sub: computedLanding });
@@ -574,7 +574,7 @@ export default function ReviewersTab({
             >
               {t.label}
               {t.key === 'candidates' ? (
-                <SubTabBadge count={candidatesToInvite} workRemaining={candidatesToInvite} />
+                <SubTabBadge count={candidatesToInvite} workRemaining={phaseLayout && computedLanding === 'track' ? 0 : candidatesToInvite} />
               ) : t.key === 'track' ? (
                 // Track Reviewers folds in pending decline-referrals so the tab
                 // signals them (amber) even when no reviewer has accepted yet —

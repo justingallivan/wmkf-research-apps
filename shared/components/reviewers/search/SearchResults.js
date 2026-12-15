@@ -279,8 +279,10 @@ export default function SearchResults({
                       {phase === 'saving' ? (
                         <>
                           <span aria-hidden="true" className="h-4 w-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
-                          Adding {savingCount} reviewer{savingCount === 1 ? '' : 's'} to Invite…
+                          {evaluation ? 'Saving…' : <>Adding {savingCount} reviewer{savingCount === 1 ? '' : 's'} to Invite…</>}
                         </>
+                      ) : evaluation ? (
+                        selectedCount ? `Save ${selectedCount} to shortlist` : 'Save to shortlist'
                       ) : (
                         <>Add {selectedCount > 0 ? selectedCount : ''} selected to Invite</>
                       )}

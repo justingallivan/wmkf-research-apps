@@ -51,7 +51,7 @@ test('shows issue details on demand and retries without opening the proposal', (
 });
 
 test('report access stays primary while the blocker link is disclosed on demand', () => {
-  const props = { reportsHref: '/reports', trackHref: '/track', signals: ['blocking'], requestNumber: '12' };
+  const props = { reportsHref: '/reports', trackHref: '/track', signals: ['extra_reply_overdue'], requestNumber: '12' };
   const { rerender } = render(<J27ReviewProgress {...props} reviewers={{ ...base, received: 0 }} />);
   expect(screen.queryByText('Read reviews')).toBeNull();
   rerender(<J27ReviewProgress {...props} reviewers={{ ...base, received: 1 }} />);
@@ -59,8 +59,10 @@ test('report access stays primary while the blocker link is disclosed on demand'
   rerender(<J27ReviewProgress {...props} reviewers={{ ...base, received: 3 }} />);
   expect(screen.getByText('Read reviews')).toHaveAttribute('href', '/reports');
   expect(screen.getByText('Read reviews')).toHaveAttribute('data-review-action', 'reports');
+  expect(screen.queryByText('Extra reply overdue')).toBeNull();
   expect(screen.queryByText('Open Track')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /Follow-up/ }));
+  expect(screen.getByText('Extra reply overdue')).toBeTruthy();
   expect(screen.getByText('Open Track')).toHaveAttribute('href', '/track');
   expect(screen.getByText('Open Track')).toHaveAttribute('data-review-action', 'track');
 });

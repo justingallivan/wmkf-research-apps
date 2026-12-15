@@ -20,10 +20,10 @@ const active = {
 const accepted = { ...active, wmkf_accepted: true, wmkf_reviewstatus: status.under_review };
 const receipt = { ...accepted, wmkf_reviewreceivedat: '2027-01-14' };
 
-async function read(records, received, outstanding, pending = 0, due = '2027-01-17') {
+async function read(records, received, outstanding, pending = 0, due = '2027-01-17', offset = null) {
   const reviewers = { candidates: records.length, received, outstanding, needed: 3, progress: { pending } };
   const proposal = { ...row, reviewers };
-  queryAllRequests.mockResolvedValue({ records: [{ akoya_requestid: row.requestId, wmkf_reviewduedate: due }] });
+  queryAllRequests.mockResolvedValue({ records: [{ akoya_requestid: row.requestId, wmkf_reviewduedate: due, wmkf_respondoffsetdays: offset }] });
   queryAllSuggestions.mockResolvedValue({ records: records.map((r, i) => ({
     wmkf_appreviewersuggestionid: id(i), _wmkf_request_value: row.requestId, wmkf_selected: true, ...r,
   })) });
@@ -70,4 +70,13 @@ test('batches only test requests in the admitted phase', async () => {
     expect(filter).toContain('notExcluded');
     expect(select).not.toMatch(/emailaddress|name|contact/);
   }
+});
+
+test('reply deadlines use Foundation days and distinguish extra invitations from missing reports', async () => {
+  const sent = { ...active, wmkf_emailsentat: '2027-01-16T02:00:00Z' };
+  expect(await read([sent], 0, 0, 1, null, 2)).toEqual([]);
+  expect(await read([sent], 0, 0, 1, null, 1)).toEqual(['reply_overdue']);
+  expect(await read([sent], 0, 0, 1)).toEqual([]);
+  expect(await read([{ ...sent, wmkf_externaltokenrevoked: true }], 0, 0, 0, null, 0)).toEqual([]);
+  expect(await read([receipt, receipt, receipt, sent], 3, 0, 1, null, 1)).toEqual(['extra_reply_overdue', 'blocking']);
 });

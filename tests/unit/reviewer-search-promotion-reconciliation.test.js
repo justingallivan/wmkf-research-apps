@@ -144,7 +144,7 @@ test.each([false, true])('partial non-2xx response graduates only the exact serv
   );
   fireEvent.click(await screen.findByLabelText(`Select ${saved.name}`));
   fireEvent.click(screen.getByLabelText(`Select ${withheld.name}`));
-  fireEvent.click(screen.getByRole('button', { name: /add 2 selected to invite/i }));
+  fireEvent.click(screen.getByRole('button', { name: evaluation ? /save 2 to shortlist/i : /add 2 selected to invite/i }));
 
   await waitFor(() => expect(screen.queryByText(saved.name)).not.toBeInTheDocument());
   expect(onSaved).toHaveBeenCalledTimes(1);

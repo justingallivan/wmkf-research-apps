@@ -28,6 +28,8 @@ export function ReviewProgressKey() {
 
 const messages = {
   overdue: 'Review overdue',
+  reply_overdue: 'Reply overdue',
+  extra_reply_overdue: 'Extra reply overdue',
   owed: 'Target met. Another report is still owed.',
   blocking: 'Check open invitation. It blocks synthesis.',
   awaiting: 'Awaiting reply',
@@ -56,7 +58,7 @@ function FollowUp({ signals, requestNumber, retry, trackHref, children }) {
     };
   }, [open]);
 
-  const urgent = signals.some(key => ['overdue', 'owed', 'blocking'].includes(key));
+  const urgent = signals.some(key => ['overdue', 'reply_overdue', 'extra_reply_overdue', 'owed', 'blocking'].includes(key));
   return (
     <div ref={root} className="relative grid grid-cols-[auto_1fr] lg:grid-cols-[1fr_auto] text-xs w-60 max-w-full lg:ml-auto"
       onMouseLeave={() => { if (!root.current.contains(document.activeElement)) setOpen(false); }}
@@ -72,7 +74,7 @@ function FollowUp({ signals, requestNumber, retry, trackHref, children }) {
       {open && (
         <div role="status" className="col-span-2 z-10 space-y-1 rounded border bg-white p-2 text-gray-800 shadow">
           {signals.map(key => <p key={key}>{messages[key]}</p>)}
-          {trackHref && signals.includes('blocking') && <Link data-review-action="track" href={trackHref} className="font-medium text-blue-800 underline">Open Track</Link>}
+          {trackHref && urgent && <Link data-review-action="track" href={trackHref} className="font-medium text-blue-800 underline">Open Track</Link>}
           {signals.includes('unavailable') && retry && <button type="button" className="underline" onClick={retry}>Retry</button>}
         </div>
       )}
