@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CandidateEvaluationContext, evaluationLayoutForRequest } from '../../shared/components/reviewers/CandidateEvaluationContext';
 import ReviewerSearchSection, { CandidateCard } from '../../shared/components/reviewers/ReviewerSearchSection';
@@ -33,11 +33,12 @@ test('access to rationale, metrics, every dated paper and its source', async () 
   const user = userEvent.setup();
   render(card(candidate, { readOnly: true, previousResult: true }));
   expect(screen.getByText('Heat transfer · Optics')).toBeVisible();
+  const evidence = screen.getByRole('button', { name: 'View evidence' });
+  expect(evidence).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByText('Compare identity and contact records')).toBeNull();
+  await user.click(evidence);
+  expect(evidence).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByText(/earlier search/)).toBeVisible();
-  const fit = screen.getByText('Scientific fit and papers');
-  expect(fit.parentElement.open).toBe(false);
-  await user.click(fit);
-  expect(fit.parentElement.open).toBe(true);
   expect(screen.getByText(candidate.reasoning)).toBeVisible();
   expect(screen.getByText(/h-index 14/)).toHaveTextContent('978 citations');
   await user.click(screen.getByText('More papers (2)'));
@@ -55,7 +56,7 @@ test('late enrichment retains a prior consideration history and highlights contr
   rerender(card({ ...candidate, contactEnrichment: { dataverseContactEvidence: { priorRequestContext } } },
     { readOnly: true, applicantListed: { email: 'different@example.edu' } }));
   expect(screen.getByText('Email addresses differ across sources.')).toBeVisible();
-  expect(screen.getByText('Compare identity and contact records').parentElement.open).toBe(true);
+  expect(screen.getByRole('button', { name: 'Hide evidence' })).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByText('#111')).toBeInTheDocument();
   expect(screen.getByText('#222')).toBeInTheDocument();
   expect(screen.getByText(/Completed reviews are unconfirmed/)).toBeInTheDocument();
@@ -97,17 +98,36 @@ test('the applicant shortcut moves keyboard focus without starting a search', as
   expect(document.activeElement.tagName).toBe('P');
 });
 
-test('confirmed email does not imply scientific fit or require a second attestation', () => {
+test('confirmed email does not imply scientific fit or require a second attestation', async () => {
+  const user = userEvent.setup();
   const ready = { ...candidate, emailSource: 'scholarly_multi', expertiseMismatch: true };
   const { rerender } = render(card(ready, { readOnly: true }));
-  expect(screen.getByTestId('candidate-match-line')).toHaveTextContent('Confirmed: jane@example.edu');
+  expect(screen.getByTestId('candidate-match-line')).toHaveTextContent(/^jane@example.edu$/);
   expect(screen.queryByText('Ready')).toBeNull();
-  const fit = screen.getByText('Scientific fit · Limited evidence');
-  expect(fit.parentElement.open).toBe(false);
-  fit.click();
+  expect(screen.getByText('Limited evidence of scientific fit.')).toBeVisible();
+  expect(screen.getByText(candidate.reasoning)).not.toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Review papers' }));
+  await waitFor(() => expect(screen.getByText(/Recent papers/)).toHaveFocus());
   expect(screen.getByText(/None of the 5 retrieved papers/)).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Hide evidence' }));
+  expect(screen.getByText(candidate.reasoning)).not.toBeVisible();
   rerender(card({ ...ready, expertiseMismatch: false, addressVerificationRequired: true }, { readOnly: true }));
-  expect(screen.getByTestId('candidate-match-line')).toHaveTextContent("jane@example.edu hasn't been confirmed yet");
+  expect(screen.getByTestId('candidate-match-line')).toHaveTextContent('Email needs verification');
   expect(screen.queryByText('Check email')).toBeNull();
-  expect(screen.getByText('Scientific fit and papers')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'View evidence' })).toBeVisible();
+});
+
+test('batch selection and shortlisting stay independent of viewing evidence', async () => {
+  const user = userEvent.setup();
+  const onToggle = jest.fn();
+  const onAddToInvite = jest.fn();
+  const ready = { ...candidate, emailSource: 'scholarly_multi' };
+  render(card(ready, { onToggle, checked: false, onAddToInvite }));
+  await user.click(screen.getByRole('button', { name: 'View evidence' }));
+  expect(onToggle).not.toHaveBeenCalled();
+  expect(onAddToInvite).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('checkbox', { name: 'Select Jane Example' }));
+  expect(onToggle).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByText('Save to shortlist'));
+  expect(onAddToInvite).toHaveBeenCalledWith(ready);
 });

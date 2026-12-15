@@ -64,10 +64,9 @@ function PaperList({ pubs }) {
   );
 }
 
-// Find-tab candidate card. Anatomy (DESIGN.md Section Order + Status-Once):
-// header with one status chip → one match line → Compare details disclosure →
-// blocking line (only for an issue the status does not already state) →
-// action row with at most one ink primary. The status is computed by
+// The evaluation layout surfaces exceptions and consolidates the supporting
+// records under View evidence. The legacy layout keeps Compare details.
+// The status is computed by
 // getCandidateCardStatus from the existing promotion/readiness helpers; this
 // view never decides selectability. `readOnly` renders without the Select
 // checkbox; `onExclude` adds Not a fit; `onPromote` adds Reconsider (the
@@ -124,6 +123,8 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
   const evaluation = useContext(CandidateEvaluationContext);
   const cardRef = useRef(null);
   const baseId = useId();
+  const evidenceId = `${baseId}-evidence`;
+  const papersRef = useRef(null);
   const selectId = `${baseId}-select`;
   const titleId = `${baseId}-name`;
   useEffect(() => {
@@ -360,7 +361,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
   // mount, and a late open would shift the page under the director.
   const recordFoundEmailDiffers = Boolean(showRecordColumn && recordEmail && foundEmail
     && recordEmail.trim().toLowerCase() !== foundEmail.trim().toLowerCase());
-  const compareDefaultOpen = (evaluation && (identityUnverified || c.addressConflictPending || emailDiffers))
+  const compareDefaultOpen = (evaluation && (identityUnverified || c.addressConflictPending || emailDiffers || coauthorships.length > 0))
     || status.key === 'check_identity'
     || recordFoundEmailDiffers
     || (!evaluation && hasFitWarning)
@@ -368,7 +369,27 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
   // Follows the computed default (enrichment can change it after mount) until
   // the director opens or closes the disclosure themselves.
   const [compareToggled, setCompareToggled] = useState(null);
-  const compareOpen = compareToggled === null ? compareDefaultOpen : compareToggled;
+  const compareOpen = Boolean(compareToggled === null ? compareDefaultOpen : compareToggled);
+  const Evidence = evaluation ? 'section' : 'details';
+  const evidenceProps = evaluation ? {
+    id: evidenceId,
+    hidden: !compareOpen,
+    className: 'mt-4 space-y-3 border-t border-gray-200 pt-3 text-sm text-gray-700',
+  } : {
+    className: 'mt-2.5',
+    open: compareOpen,
+    onToggle: event => {
+      const nextOpen = event.currentTarget.open;
+      if (nextOpen !== compareOpen) setCompareToggled(nextOpen);
+    },
+  };
+  function reviewPapers() {
+    setCompareToggled(true);
+    requestAnimationFrame(() => {
+      papersRef.current?.focus({ preventScroll: true });
+      papersRef.current?.scrollIntoView?.({ block: 'center' });
+    });
+  }
 
   // Blocking line: only an issue the status chip does not already name.
   const statusNamesCOI = status.key === 'conflict' || status.key === 'possible_conflict';
@@ -419,11 +440,10 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
       : null;
 
   // Address readiness says nothing about the strength of scientific evidence.
-  const showStatusChip = !evaluation || (status.key !== 'ready'
-    && !(status.key === 'check_email' && status.primary === 'verify_address'));
-  const fitLabel = hasFitWarning
-    ? (pubs.length === 0 ? 'No papers retrieved' : 'Limited evidence')
-    : null;
+  const needsEmail = status.key === 'check_email' && status.primary === 'verify_address';
+  const showStatusChip = !evaluation || (status.key !== 'ready' && !needsEmail);
+  const issueStyle = 'relative mt-1 pl-4 text-sm font-medium text-amber-800';
+  const issueDot = <span aria-hidden="true" className="absolute left-0 top-1.5 h-2 w-2 rounded-full bg-amber-600" />;
   const chipTone = CHIP_TONES[status.tone] || CHIP_TONES.gray;
   const matchTone = MATCH_TONES[status.match.tone] || MATCH_TONES.neutral;
   const MatchIcon = matchTone.Icon;
@@ -435,7 +455,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
       className={`mt-3 rounded-lg border px-3 py-2 text-[13px] ${blocking.tone === 'red' ? 'border-red-200 bg-red-50 text-red-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}
       data-testid="candidate-blocking-line"
     >
-      {blocking.text}
+      {evaluation ? blocking.text.replace('Details are under Compare details.', 'See evidence below.') : blocking.text}
     </p>
   );
   const scientificEvidence = (
@@ -460,7 +480,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
           match all descend from the same retrieval. Keep the list in
           full and easy to scan; do not truncate it to reduce clutter. */}
       <div>
-        <p className="font-medium text-gray-900">
+        <p ref={papersRef} tabIndex={evaluation ? -1 : undefined} className="scroll-mt-24 font-medium text-gray-900">
           {identityUnverified ? 'Recent papers found for this name' : 'Recent papers'}
           {evaluation && !identityUnverified && !hasPubCount && <span className="font-normal text-gray-600">
             {hIndex != null ? ` · h-index ${hIndex}` : ''}
@@ -517,6 +537,78 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
     </>
   );
 
+  const actions = (evaluation || primary || secondary.length > 0 || repairStatusUnavailable || onExclude || onPromote) && (
+    <div className={`mt-4 flex flex-wrap items-center gap-y-2 ${evaluation ? 'gap-x-3 sm:gap-x-4 [&_button]:min-h-9' : 'gap-x-4'}`}>
+      {primary && (
+        <Button
+          type="button"
+          size="sm"
+          onClick={primary.run}
+          disabled={primary.disabled}
+          aria-label={primary.aria}
+          title={primary.title}
+        >
+          {primary.label}
+        </Button>
+      )}
+      {evaluation && (
+        <Button type="button" variant="link" aria-expanded={compareOpen} aria-controls={evidenceId}
+          onClick={() => setCompareToggled(!compareOpen)}>
+          {compareOpen ? 'Hide evidence' : 'View evidence'}
+        </Button>
+      )}
+      {secondary.map((action) => (
+        <Button
+          key={action.key}
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={action.run}
+          disabled={action.disabled}
+          aria-label={action.aria}
+          title={action.title}
+        >
+          {action.label}
+        </Button>
+      ))}
+      {repairStatusUnavailable && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onRetryRepairStatus}
+          disabled={!onRetryRepairStatus}
+          aria-label={`Retry repair request status for ${c.name}`}
+          title="Repair request status could not be checked, so creating another request is temporarily disabled"
+        >
+          Repair status unavailable · Retry
+        </Button>
+      )}
+      {onExclude && (
+        <Button
+          variant="link"
+          type="button"
+          onClick={() => onExclude(c)}
+          aria-label={`Not a fit: ${c.name}`}
+          title="Set aside: moves to the Excluded list and won't be surfaced again by a search for this request (recoverable)"
+        >
+          Not a fit
+        </Button>
+      )}
+      {onPromote && (
+        <Button
+          variant="link"
+          type="button"
+          onClick={() => onPromote(c)}
+          aria-label={`Reconsider ${c.name}`}
+          title="Return to the active candidate list"
+        >
+          Reconsider
+        </Button>
+      )}
+    </div>
+  );
+
   return (
     <article
       ref={cardRef}
@@ -525,9 +617,9 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
       data-card-status={status.key}
       className={`rounded-xl border px-5 py-4 shadow-sm transition-colors ${evaluation ? "[overflow-wrap:anywhere]" : ""} ${border} ${repairAttention ? 'ring-2 ring-amber-400 ring-offset-2' : ''}`}
     >
-      <div className="flex items-start gap-3">
+      <div className="relative flex items-start gap-3">
         {!readOnly && (
-          <label htmlFor={selectId} className="mt-1 inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-medium text-gray-600">
+          <label htmlFor={selectId} className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-medium text-gray-600 ${evaluation ? 'absolute -right-3 -top-2 h-10 w-10 justify-center' : 'mt-1'}`}>
             <input
               id={selectId}
               type="checkbox"
@@ -536,28 +628,33 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
               aria-label={`Select ${c.name}`}
               className="h-4 w-4 rounded border-gray-300 text-blue-600"
             />
-            <span className={evaluation ? 'hidden sm:inline' : undefined}>Select</span>
+            {!evaluation && <span>Select</span>}
           </label>
         )}
         <div className="min-w-0 flex-1">
-          <div className={evaluation ? 'flex flex-col gap-2 sm:flex-row sm:items-start' : 'flex items-start gap-3'}>
+          <div className={evaluation ? `flex flex-wrap items-start gap-x-3 ${readOnly ? '' : 'pr-8'}` : 'flex items-start gap-3'}>
             <div className="min-w-0 flex-1">
-              <h4 id={titleId} className="text-base font-semibold text-gray-900">{c.name}</h4>
-              {headerInstitution && <p className={evaluation ? 'text-sm text-gray-600' : 'truncate text-sm text-gray-500'}>{headerInstitution}</p>}
+              <div className={evaluation ? 'sm:flex sm:flex-wrap sm:items-baseline sm:gap-x-2' : undefined}>
+                <h4 id={titleId} className={evaluation ? 'text-lg font-semibold text-gray-900' : 'text-base font-semibold text-gray-900'}>{c.name}</h4>
+                {headerInstitution && <p className={evaluation ? 'text-sm text-gray-600' : 'truncate text-sm text-gray-500'}>
+                  {evaluation && <span aria-hidden="true" className="mr-2 hidden text-gray-400 sm:inline">·</span>}
+                  {headerInstitution}
+                </p>}
+              </div>
               {evaluation && !identityUnverified && (
                 <p className="mt-1 text-sm text-gray-800">{expertiseTerms.join(' · ') || 'Expertise unavailable'}</p>
               )}
-              <p className="mt-0.5 text-[13px] text-gray-700">
+              {!evaluation && <p className="mt-0.5 text-[13px] text-gray-700">
                 {sourceLine}
                 {previousResult && <span className="text-gray-500"> · Found in an earlier search</span>}
-                {!evaluation && priorRequestSummary && <span className="text-gray-500"> · {priorRequestSummary}</span>}
-              </p>
+                {priorRequestSummary && <span className="text-gray-500"> · {priorRequestSummary}</span>}
+              </p>}
             </div>
             <div className={evaluation ? 'flex flex-wrap gap-1.5 sm:max-w-[45%] sm:justify-end' : 'flex shrink-0 flex-wrap items-center justify-end gap-1.5'}>
               {eligibilityStatus === 'emeritus' && (
                 <span className="rounded-full border border-gray-200 bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600">Emeritus / retired</span>
               )}
-              {c.seniorityEstimate && !identityUnverified && (
+              {!evaluation && c.seniorityEstimate && !identityUnverified && (
                 <span className="rounded-full border border-gray-200 bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600" title="Estimated career stage">
                   {c.seniorityEstimate}
                 </span>
@@ -570,44 +667,59 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
             </div>
           </div>
 
-          <p className={`mt-3 flex items-start gap-1.5 text-sm ${matchTone.className}`} data-testid="candidate-match-line">
-            <MatchIcon aria-hidden="true" className={`mt-0.5 h-4 w-4 shrink-0 ${matchTone.iconClass}`} />
-            <span>{status.match.text}</span>
-          </p>
+          {evaluation && status.key === 'ready' ? (
+            <p className="mt-0.5 text-sm text-gray-600" data-testid="candidate-match-line">{email}</p>
+          ) : evaluation && needsEmail ? (
+            <p className={issueStyle} data-testid="candidate-match-line">{issueDot}Email needs verification</p>
+          ) : (
+            <p className={`mt-3 flex items-start gap-1.5 text-sm ${matchTone.className}`} data-testid="candidate-match-line">
+              <MatchIcon aria-hidden="true" className={`mt-0.5 h-4 w-4 shrink-0 ${matchTone.iconClass}`} />
+              <span>{status.match.text}</span>
+            </p>
+          )}
 
           {evaluation && (
             <>
               {blocker}
               {emailDiffers && <p className="mt-1 text-sm font-medium text-amber-800">Email addresses differ across sources.</p>}
-              {!identityUnverified && (
-                <details className="mt-3 text-sm" open={coauthorships.length > 0}>
-                  <summary className={`w-fit cursor-pointer font-medium ${hasFitWarning ? 'text-amber-800' : 'text-blue-800'}`}>
-                    {fitLabel ? `Scientific fit · ${fitLabel}` : 'Scientific fit and papers'}
-                  </summary>
-                  <div className="mt-2 space-y-3 rounded-lg bg-gray-50 p-3">
+              {!identityUnverified && hasFitWarning && (
+                <div className={issueStyle}>
+                  {issueDot}
+                  {pubs.length ? 'Limited evidence of scientific fit.' : 'No papers retrieved to assess scientific fit.'}
+                  {pubs.length > 0 && (
+                    <button type="button" className="ml-2 underline underline-offset-2" aria-controls={evidenceId} onClick={reviewPapers}>
+                      Review papers
+                    </button>
+                  )}
+                </div>
+              )}
+              {actions}
+            </>
+          )}
+          <Evidence {...evidenceProps} data-testid="candidate-compare-details">
+            {evaluation ? (
+              <>
+                <p>{sourceLine}{previousResult && ' · Found in an earlier search'}
+                  {!identityUnverified && c.seniorityEstimate && ` · Estimated career stage: ${c.seniorityEstimate}`}
+                </p>
+                {!identityUnverified && (
+                  <>
                     <div>
-                      <p className="font-medium">Why this reviewer</p>
+                      <p className="font-medium text-gray-900">Why this reviewer</p>
                       <p>{reasonPresentation?.kind === 'suggestion' ? reasonPresentation.text : 'No scientific rationale available.'}</p>
                     </div>
                     {scientificEvidence}
-                  </div>
-                </details>
-              )}
-            </>
-          )}
-          <details
-            className="mt-2.5"
-            open={compareOpen}
-            onToggle={(event) => {
-              const nextOpen = event.currentTarget.open;
-              if (nextOpen !== compareOpen) setCompareToggled(nextOpen);
-            }}
-            data-testid="candidate-compare-details"
-          >
-            <summary className="w-fit max-w-full cursor-pointer text-[13px] font-medium text-blue-700 underline underline-offset-2 hover:text-blue-900">
-              {evaluation ? 'Compare identity and contact records' : 'Compare details'}
-            </summary>
-            <div className={evaluation ? 'mt-2 space-y-3 overflow-x-auto text-[13px] text-gray-700' : 'mt-2 space-y-3 text-[13px] text-gray-700'}>
+                  </>
+                )}
+                <p className="font-medium text-gray-900">Identity and contact</p>
+                {(status.key === 'ready' || needsEmail) && <p>{status.match.text}</p>}
+              </>
+            ) : (
+              <summary className="w-fit max-w-full cursor-pointer text-[13px] font-medium text-blue-700 underline underline-offset-2 hover:text-blue-900">
+                Compare details
+              </summary>
+            )}
+            <div className={evaluation ? 'mt-2 space-y-3 overflow-x-auto text-sm text-gray-700' : 'mt-2 space-y-3 text-[13px] text-gray-700'}>
               {identityUnverified && (
                 <p className="text-gray-500">
                   Found for the name “{c.name}”. None of this is confirmed to be the person the proposal named;
@@ -794,24 +906,23 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                 )}
               </div>
             </div>
-          </details>
-
-          {evaluation && prior.length > 0 && (
-            <details className="mt-2.5 text-[13px]">
-              <summary className="cursor-pointer font-medium text-blue-800">WMKF history · Prior consideration</summary>
-              <p className="mt-1">Listed as a potential reviewer. Completed reviews are unconfirmed.</p>
-              <ul className="list-disc pl-4">
-                {prior.map((request, i) => <li key={i}>{priorRequestReference(request)}</li>)}
-              </ul>
-              {dataverseEvidence.priorRequestContext.complete && Number.isInteger(dataverseEvidence.priorRequestContext.totalCount)
-                && dataverseEvidence.priorRequestContext.totalCount > prior.length
-                && <p>Showing {prior.length} of {dataverseEvidence.priorRequestContext.totalCount} linked requests.</p>}
-              {!dataverseEvidence.priorRequestContext.complete
-                && <p>Additional request history may be available.</p>}
-            </details>
-          )}
+            {evaluation && prior.length > 0 && (
+              <div>
+                <p className="font-medium text-gray-900">Prior consideration at WMKF</p>
+                <p className="mt-1">Listed as a potential reviewer. Completed reviews are unconfirmed.</p>
+                <ul className="list-disc pl-4">
+                  {prior.map((request, i) => <li key={i}>{priorRequestReference(request)}</li>)}
+                </ul>
+                {dataverseEvidence.priorRequestContext.complete && Number.isInteger(dataverseEvidence.priorRequestContext.totalCount)
+                  && dataverseEvidence.priorRequestContext.totalCount > prior.length
+                  && <p>Showing {prior.length} of {dataverseEvidence.priorRequestContext.totalCount} linked requests.</p>}
+                {!dataverseEvidence.priorRequestContext.complete
+                  && <p>Additional request history may be available.</p>}
+              </div>
+            )}
+          </Evidence>
           {c.contactOnlyVerification?.email && c.contactOnlyVerification.email === email && (
-            <p className="mt-3 text-sm">Contact saved: {email}. <a className="text-blue-700 underline"
+            <p hidden={evaluation && !compareOpen} className="mt-3 text-sm">Contact saved: {email}. <a className="text-blue-700 underline"
               href={c.contactOnlyVerification.evidenceUrl} target="_blank" rel="noopener noreferrer">Ownership evidence</a></p>
           )}
           <FindContactSave candidate={c} onReview={onReviewFindContact} onSave={onSaveFindContact} />
@@ -835,71 +946,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
 
           {!evaluation && blocker}
 
-          {(primary || secondary.length > 0 || repairStatusUnavailable || onExclude || onPromote) && (
-            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-              {primary && (
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={primary.run}
-                  disabled={primary.disabled}
-                  aria-label={primary.aria}
-                  title={primary.title}
-                >
-                  {primary.label}
-                </Button>
-              )}
-              {secondary.map((action) => (
-                <Button
-                  key={action.key}
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={action.run}
-                  disabled={action.disabled}
-                  aria-label={action.aria}
-                  title={action.title}
-                >
-                  {action.label}
-                </Button>
-              ))}
-              {repairStatusUnavailable && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={onRetryRepairStatus}
-                  disabled={!onRetryRepairStatus}
-                  aria-label={`Retry repair request status for ${c.name}`}
-                  title="Repair request status could not be checked, so creating another request is temporarily disabled"
-                >
-                  Repair status unavailable · Retry
-                </Button>
-              )}
-              {onExclude && (
-                <Button
-                  variant="link"
-                  type="button"
-                  onClick={() => onExclude(c)}
-                  aria-label={`Not a fit: ${c.name}`}
-                  title="Set aside: moves to the Excluded list and won't be surfaced again by a search for this request (recoverable)"
-                >
-                  Not a fit
-                </Button>
-              )}
-              {onPromote && (
-                <Button
-                  variant="link"
-                  type="button"
-                  onClick={() => onPromote(c)}
-                  aria-label={`Reconsider ${c.name}`}
-                  title="Return to the active candidate list"
-                >
-                  Reconsider
-                </Button>
-              )}
-            </div>
-          )}
+          {!evaluation && actions}
         </div>
       </div>
     </article>
