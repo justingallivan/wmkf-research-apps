@@ -95,7 +95,7 @@ test('three closed reports can coexist with an unresolved fourth invitation', as
 
 test.each([
   ['expired', { wmkf_externaltokenexpires: now }, 1],
-  ['revoked', { wmkf_externaltokenrevoked: true }, 1],
+  ['revoked', { wmkf_externaltokenrevoked: true }, 0],
   ['withdrawn', { wmkf_responsetype: RESPONSE_TYPE_MAP.withdrawn_sufficient }, 0],
   ['no response', { wmkf_responsetype: RESPONSE_TYPE_MAP.no_response }, 0],
   ['archived decline', archived, 0],

@@ -62,7 +62,7 @@ describe('fetchReviewerRollup (characterization)', () => {
     expect(spy).toHaveBeenCalledTimes(1);
     const [entitySet, opts] = spy.mock.calls[0];
     expect(entitySet).toBe('wmkf_appreviewersuggestions');
-    expect(opts.select).toBe('_wmkf_request_value,wmkf_selected,wmkf_invited,wmkf_accepted,wmkf_declined,wmkf_emailsentat,wmkf_responsetype,wmkf_reviewstatus,wmkf_reviewreceivedat');
+    expect(opts.select).toBe('_wmkf_request_value,wmkf_selected,wmkf_invited,wmkf_accepted,wmkf_declined,wmkf_emailsentat,wmkf_responsetype,wmkf_reviewstatus,wmkf_reviewreceivedat,wmkf_externaltokenrevoked');
     expect(opts.filter).toContain(`_wmkf_request_value eq ${REQUEST_A}`);
     expect(opts.filter).toContain(`_wmkf_request_value eq ${REQUEST_B}`);
     expect(opts.filter).toContain('(wmkf_selected eq true or wmkf_declined eq true or wmkf_responsetype eq 100000001)');
@@ -241,4 +241,11 @@ describe('fetchReviewerRollup (characterization)', () => {
       expect(started.sort()).toEqual([0, 1, 2, 3]);
     });
   });
+});
+
+test('only unanswered revoked invitations leave the pending count', async () => {
+  const row = { _wmkf_request_value: REQUEST_A, wmkf_selected: true, wmkf_invited: true, wmkf_externaltokenrevoked: true };
+  jest.spyOn(DynamicsService, 'queryAllRecords').mockResolvedValue({ records: [row, { ...row, wmkf_accepted: true }] });
+  const out = await fetchReviewerRollup([REQUEST_A]);
+  expect(out[REQUEST_A].progress).toMatchObject({ total: 2, pending: 0, accepted: 1, released: 1 });
 });

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import ReleaseEmailModal from './ReleaseEmailModal';
 import { deliveryState } from './invitation-delivery';
-import { isShortlisted, needsVerification } from './ShortlistComparison';
+import { isAwaitingAnswer, isShortlisted, needsVerification } from './ShortlistComparison';
 import { MODE_WORK_REMAINING } from './reviewer-modes';
 import { currentYmdInTimeZone, isYmd } from '../../../lib/utils/date-ymd';
 
@@ -18,8 +18,7 @@ export function followUpRoster(reviewers, pending, today, respondOffsetDays) {
     return { reviewer, overdue, missing, rank: overdue ? 0 : missing ? 1 : open ? 3 : 4 };
   });
   for (const reviewer of pending) {
-    if (!reviewer.suggestionId || known.has(reviewer.suggestionId) || !reviewer.invited
-      || reviewer.accepted || reviewer.responseType || reviewer.declined || reviewer.reviewReceivedAt) continue;
+    if (!reviewer.suggestionId || known.has(reviewer.suggestionId) || !isAwaitingAnswer(reviewer)) continue;
     known.add(reviewer.suggestionId);
     // Invitations promise calendar days. Use the Foundation day of the send,
     // including evening sends that fall on the next UTC date.
@@ -116,7 +115,7 @@ export function TrackDecisions({ requestId, proposal, pending, candidates, remov
         </section>
       )}
       {releaseIds && canEdit && (
-        <ReleaseEmailModal requestId={requestId} suggestionIds={releaseIds}
+        <ReleaseEmailModal requestId={requestId} suggestionIds={releaseIds} reviewers={pending}
           onClose={() => setReleaseIds(null)} onReleased={() => onRefresh()} />
       )}
     </>

@@ -227,3 +227,11 @@ test('replacement entry focuses a ready reserve and leaves the batch empty', () 
   rerender(view());
   expect(check('Cal')).toHaveFocus();
 });
+
+test('revoked invitations remain historical without reminder or release actions', () => {
+  render(panel([row('Casey', { invited: true, invitationRevoked: true, canRemove: false })], { canManage: true }));
+  expect(screen.getByText('Invitation revoked')).toBeVisible();
+  expect(screen.queryByText('Awaiting reply')).toBeNull();
+  expect(screen.queryByRole('button', { name: /Send reminder/ })).toBeNull();
+  expect(check('Casey')).toBeDisabled();
+});

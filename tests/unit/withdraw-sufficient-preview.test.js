@@ -133,6 +133,7 @@ describe('renderWithdrawPreviews', () => {
     ['not_found', () => findById.mockResolvedValue(null)],
     ['wrong_request', () => findById.mockResolvedValue(pendingRow({ _wmkf_request_value: 'ffffffff-ffff-4fff-8fff-ffffffffffff' }))],
     ['not_pending', () => findById.mockResolvedValue(pendingRow({ wmkf_accepted: true }))],
+    ['not_pending', () => findById.mockResolvedValue(pendingRow({ wmkf_externaltokenrevoked: true }))],
   ])('a row that fails the %s guard is reported with no draft', async (status, arrange) => {
     arrange();
     const { drafts } = await renderWithdrawPreviews({ requestId: REQ, suggestionIds: [SUG] });
@@ -374,4 +375,11 @@ describe('renderWithdrawPreviews wording source', () => {
     expect(drafts[0].status).toBe('defaults_unavailable');
     expect(resolveSenderReleaseTemplate).not.toHaveBeenCalled();
   });
+});
+
+test('a link revoked after preview cannot be released again', async () => {
+  findById.mockResolvedValue(pendingRow({ wmkf_externaltokenrevoked: true }));
+  const result = await withdrawSufficient({ requestId: REQ, suggestionIds: [SUG], actingUserSystemId: 'u-1' });
+  expect(result.results[0].status).toBe('not_pending');
+  expect(updateLifecycle).not.toHaveBeenCalled();
 });

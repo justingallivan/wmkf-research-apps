@@ -46,7 +46,7 @@ test('distinguishes open invitations from additional commitments', async () => {
   expect(await read([...reports, active], 3, 0, 1)).toEqual(['blocking']);
   expect(await read([...reports, accepted], 3, 1)).toEqual(['overdue', 'owed']);
   expect(await read([...reports, { ...active, wmkf_externaltokenexpires: now.toISOString() }], 3, 0, 1)).toEqual([]);
-  expect(await read([...reports, { ...active, wmkf_externaltokenrevoked: true }], 3, 0, 1)).toEqual([]);
+  expect(await read([...reports, { ...active, wmkf_externaltokenrevoked: true }], 3, 0, 0)).toEqual([]);
   expect(await read([...reports, { ...active, wmkf_externaltokenexpires: null }], 3, 0, 1)).toEqual(['unavailable']);
   expect(await read([receipt, receipt, accepted, active], 2, 1, 1, '2027-01-20')).toEqual(['awaiting']);
   expect(await read([active], 0, 0, 1)).toEqual([]);

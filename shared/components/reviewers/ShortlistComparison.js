@@ -12,6 +12,10 @@ export function needsVerification(c) {
   return !c.email?.trim() || (c.addressAction != null && c.addressAction !== 'ready');
 }
 
+export function isAwaitingAnswer(c) {
+  return Boolean(c?.invited && !c.invitationRevoked && !c.reviewReceivedAt && !c.accepted && !c.declined && !c.responseType);
+}
+
 export function shortlistGroups(candidates, reviewers) {
   const open = new Set(reviewers
     .filter(r => r.lifecycleValid === true && !r.reviewReceivedAt && !r.endedAt
@@ -21,7 +25,7 @@ export function shortlistGroups(candidates, reviewers) {
   for (const c of candidates) {
     if (isShortlisted(c)) groups[needsVerification(c) ? 'contact' : 'saved'].push(c);
     else if (c.accepted && !c.declined && open.has(c.suggestionId)) groups.active.push(c);
-    else if (c.invited && !c.accepted && !c.declined && !c.responseType) groups.pending.push(c);
+    else if (isAwaitingAnswer(c)) groups.pending.push(c);
     else groups.other.push(c);
   }
   return groups;

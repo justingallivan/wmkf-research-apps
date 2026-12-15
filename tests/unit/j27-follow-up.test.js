@@ -104,3 +104,10 @@ test('a reserve requiring verification is not advertised as ready', () => {
     candidates={[{ ...props.candidates[0], addressAction: 'verify' }]} />);
   expect(screen.queryByText('Choose from reserves')).toBeNull();
 });
+
+test('revocation removes the pending row and stale blocker actions', () => {
+  const revoked = { ...pending, invitationRevoked: true };
+  expect(followUpRoster([], [revoked])).toEqual([]);
+  render(<TrackDecisions {...props} pending={[revoked]} />);
+  expect(screen.queryByText('Review release options')).toBeNull();
+});

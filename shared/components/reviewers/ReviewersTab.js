@@ -31,6 +31,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
+import { isAwaitingAnswer } from './ShortlistComparison';
 import { TrackDecisions } from './FollowUpRoster';
 import ReviewerRosterOverview from './ReviewerRosterOverview';
 import ReviewerManagePanel from './ReviewerManagePanel';
@@ -150,7 +151,7 @@ export default function ReviewersTab({
   // the reviewers roster (accepted onward), yet synthesis waits on them, so
   // Track Reviewers lists them as a trailing group and counts them (owner,
   // 2026-09-09: an unanswered invite was invisible everywhere but Invite).
-  const pendingInvites = inviteCandidates.filter((c) => c.invited && !c.accepted && !c.declined && !c.responseType);
+  const pendingInvites = inviteCandidates.filter(isAwaitingAnswer);
 
   const subParam = typeof router.query.sub === 'string' ? router.query.sub : null;
   const normalizedSubParam = subParam === 'invite' || subParam === 'completed' ? 'track' : subParam;

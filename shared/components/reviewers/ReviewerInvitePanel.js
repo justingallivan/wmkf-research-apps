@@ -37,7 +37,7 @@ import { Bell, Star } from 'lucide-react';
 import { Card } from '../Layout';
 import { deliveryState, listenForDelivery } from './invitation-delivery';
 import { followUpRoster, FollowUpSummary } from './FollowUpRoster';
-import ShortlistComparison, { isShortlisted, needsVerification, shortlistGroups } from './ShortlistComparison';
+import ShortlistComparison, { isAwaitingAnswer, isShortlisted, needsVerification, shortlistGroups } from './ShortlistComparison';
 import InviteEmailModal from './InviteEmailModal';
 import CandidateEditModal from './CandidateEditModal';
 import RemoveEntirelyModal from './RemoveEntirelyModal';
@@ -69,11 +69,12 @@ function StatusChip({ c }) {
     : c.accepted ? 'Accepted'
     : withdrawn ? 'Released — no longer needed'
     : noResponse ? 'No response'
+    : c.invited && c.invitationRevoked ? 'Invitation revoked'
     : c.invited ? 'Invited — awaiting response'
     : 'Not invited';
   const tone = c.declined ? tones.declined
     : c.accepted ? tones.accepted
-    : (withdrawn || noResponse) ? tones.closed
+    : (withdrawn || noResponse || c.invitationRevoked) ? tones.closed
     : c.invited ? tones.invited
     : tones.none;
   return <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${tone}`}>{label}</span>;
@@ -113,12 +114,6 @@ function CandidateRationale({ reasoning }) {
 function candidateContactPageUrl(c) {
   const facultyPageUrl = c.facultyPageUrl && !ContactParser.isDocumentUrl(c.facultyPageUrl) ? c.facultyPageUrl : null;
   return facultyPageUrl || c.website;
-}
-
-// Invited and not yet answered — the server's still-pending rule for
-// releases and Record outcome.
-function isAwaitingAnswer(c) {
-  return Boolean(c?.invited && !c.accepted && !c.declined && !c.responseType);
 }
 
 const REMOVE_MENU_WIDTH = 264; // wide enough for the permanent-delete subtitle
@@ -748,6 +743,7 @@ function ReviewerInvitePanelForRequest({
                   checked={selected.has(selectionKey(c))}
                   disabled={
                     (shortlist && (!canManage || loading || (!groups.saved.includes(c) && !isAwaitingAnswer(c)))) ||
+                    (c.invited && c.invitationRevoked) ||
                     c.accepted ||
                     c.declined ||
                     Boolean(c.responseType) ||
@@ -823,7 +819,7 @@ function ReviewerInvitePanelForRequest({
                         : shortlist && c.accepted && groups.other.includes(c)
                           ? <span className="text-xs text-gray-600">Check Track for status</span>
                           : <StatusChip c={c} />}
-                      {canManage && c.invited && !c.responseType && !c.declined && !c.accepted && (
+                      {canManage && isAwaitingAnswer(c) && (
                         <button
                           type="button"
                           onClick={() => setNudgeTarget(c)}
@@ -1106,12 +1102,13 @@ function ReviewerInvitePanelForRequest({
         <ReleaseEmailModal
           requestId={requestId}
           suggestionIds={releaseModal.suggestionIds}
+          reviewers={candidates}
           onClose={() => setReleaseModal(null)}
           onReleased={() => { setSelected(new Set()); if (onRefresh) onRefresh(); }}
         />
       )}
 
-      {nudgeTarget && (
+      {nudgeTarget && candidates.some(c => c.suggestionId === nudgeTarget.suggestionId && isAwaitingAnswer(c)) && (
         <RespondReminderModal
           requestId={requestId}
           candidate={nudgeTarget}
