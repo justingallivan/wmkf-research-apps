@@ -412,12 +412,18 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
   const expertiseTerms = Array.isArray(c.expertiseAreas) ? c.expertiseAreas.filter(Boolean).slice(0, 2) : [];
   const fitWarning = c.expertiseMismatch || isLowConfidence
     ? (pubs.length > 0
-      ? `None of the ${pubs.length} retrieved paper${pubs.length === 1 ? '' : 's'} matched the stated expertise.`
+      ? pubs.length === 1 ? 'The retrieved paper did not match the stated expertise.' : `None of the ${pubs.length} retrieved papers matched the stated expertise.`
       : 'No retrieved papers confirmed the stated expertise.')
     : (isWeakMatch || c.aiFlaggedNotRelevant)
       ? 'The retrieved papers give limited support for the stated expertise.'
       : null;
 
+  // Address readiness says nothing about the strength of scientific evidence.
+  const showStatusChip = !evaluation || (status.key !== 'ready'
+    && !(status.key === 'check_email' && status.primary === 'verify_address'));
+  const fitLabel = hasFitWarning
+    ? (pubs.length === 0 ? 'No papers retrieved' : 'Limited evidence')
+    : null;
   const chipTone = CHIP_TONES[status.tone] || CHIP_TONES.gray;
   const matchTone = MATCH_TONES[status.match.tone] || MATCH_TONES.neutral;
   const MatchIcon = matchTone.Icon;
@@ -556,9 +562,11 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                   {c.seniorityEstimate}
                 </span>
               )}
-              <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${chipTone}`} data-testid="candidate-status-chip">
-                {status.label}
-              </span>
+              {showStatusChip && (
+                <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${chipTone}`} data-testid="candidate-status-chip">
+                  {status.label}
+                </span>
+              )}
             </div>
           </div>
 
@@ -570,11 +578,12 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
           {evaluation && (
             <>
               {blocker}
-              {hasFitWarning && !identityUnverified && <p className="mt-1 text-sm font-medium text-amber-800">Check the evidence for scientific fit.</p>}
               {emailDiffers && <p className="mt-1 text-sm font-medium text-amber-800">Email addresses differ across sources.</p>}
               {!identityUnverified && (
-                <details className="mt-3 text-sm" open={hasFitWarning || coauthorships.length > 0}>
-                  <summary className="cursor-pointer font-medium text-blue-800">Scientific fit and papers</summary>
+                <details className="mt-3 text-sm" open={coauthorships.length > 0}>
+                  <summary className={`w-fit cursor-pointer font-medium ${hasFitWarning ? 'text-amber-800' : 'text-blue-800'}`}>
+                    {fitLabel ? `Scientific fit · ${fitLabel}` : 'Scientific fit and papers'}
+                  </summary>
                   <div className="mt-2 space-y-3 rounded-lg bg-gray-50 p-3">
                     <div>
                       <p className="font-medium">Why this reviewer</p>

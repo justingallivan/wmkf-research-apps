@@ -96,3 +96,18 @@ test('the applicant shortcut moves keyboard focus without starting a search', as
   expect(document.activeElement).toHaveTextContent('Applicant suggestions');
   expect(document.activeElement.tagName).toBe('P');
 });
+
+test('confirmed email does not imply scientific fit or require a second attestation', () => {
+  const ready = { ...candidate, emailSource: 'scholarly_multi', expertiseMismatch: true };
+  const { rerender } = render(card(ready, { readOnly: true }));
+  expect(screen.getByTestId('candidate-match-line')).toHaveTextContent('Confirmed: jane@example.edu');
+  expect(screen.queryByText('Ready')).toBeNull();
+  const fit = screen.getByText('Scientific fit · Limited evidence');
+  expect(fit.parentElement.open).toBe(false);
+  fit.click();
+  expect(screen.getByText(/None of the 5 retrieved papers/)).toBeVisible();
+  rerender(card({ ...ready, expertiseMismatch: false, addressVerificationRequired: true }, { readOnly: true }));
+  expect(screen.getByTestId('candidate-match-line')).toHaveTextContent("jane@example.edu hasn't been confirmed yet");
+  expect(screen.queryByText('Check email')).toBeNull();
+  expect(screen.getByText('Scientific fit and papers')).toBeVisible();
+});

@@ -202,7 +202,7 @@ export default function SearchResults({
                     {readinessSections.map((section) => (
                       <div key={section.key}>
                         <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
-                          {section.title} ({section.items.length})
+                          {evaluation && section.key === 'ready_to_invite' ? 'Available to shortlist' : section.title} ({section.items.length})
                         </p>
                         {section.key === 'needs_review' && (
                           <p className="text-xs text-gray-600 mb-1.5">

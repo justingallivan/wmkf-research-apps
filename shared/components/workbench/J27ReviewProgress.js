@@ -93,7 +93,7 @@ export function J27ReviewProgress({ reviewers, requestNumber, signals, retry, re
   const summary = `${received} received, ${outstanding} awaiting report, ${open} open`;
   const progressDetails = (
     <>
-      {reportsHref && received >= TARGET && (
+      {reportsHref && received > 0 && (
         <Link data-review-action="reports" href={reportsHref} aria-label={`Read reviews for #${requestNumber}`}
           className="relative inline-flex min-h-9 items-center text-sm font-semibold text-blue-800 underline">Read reviews</Link>
       )}
