@@ -1,36 +1,14 @@
-# Session 731 Prompt — J27 Peer Review merged, pilot decision pending
+# Session 732 Prompt — local Claude fixture round trip verified
 
-## Session 730 summary (Codex and Justin, December 14, 2026)
+## Session 731 summary (Justin and Codex, December 15, 2026)
 
-[VERIFIED via GitHub PR #771 and production deployment 8556389997] Justin approved
-the merge after CI. GitHub merged `codex/startup-1213` at `935103e17` into
-`main` as `d56ee4352`. The signed-in June 2027 Peer Review queue loaded in
-production. Retrieve the previous handoff with `git show 3be79f5c6:SESSION_PROMPT.md`.
+- [VERIFIED via Justin's observation and the local fixture return receipt] Justin opened actual Claude Desktop from a local request with a synthetic stream-monitoring PDF already attached. The fixture-only stdio connector read page 1 directly and returned the answer to the local PD Notes preview. No manual PDF upload was needed.
+- [VERIFIED via Justin's December 15 report] Separately, Justin signed in to the production WMKF Workbench connector in Claude Team and saw both proposal tools listed. That test ended at discovery. Production proposal reads, draft returns and the end-to-end workflow remain unverified. December 14 policy and discussion counts are historical.
+- **Parked at Justin's request:** the handoff between Workbench, Claude and PD Notes felt clunky. Revisit UI/UX when Justin reopens the discussion. No production sharing or assignment changes were made.
+- The preview and its fixture connector were temporary local files outside the repository. Claude Desktop has a local registration pointing to the temporary connector. No application release or development-log milestone.
+- **Operator follow-up:** the Entra client credential was visible during browser inspection. Rotation was flagged to Justin. Verify rotation status with the credential owner before further production testing.
 
-### What shipped
-
-- [VERIFIED via ReviewersTab.js and ReviewsTab.js] The phase layout defaults to Track
-  for pending invitations and leads Reports with submitted reviews. Explicit destinations
-  still win. The shared reviewer responses include timing and address information.
-- [VERIFIED via CandidateEvaluationContext.js, J27RequestList.js and dashboard-service.js]
-  The redesigned reviewer workspace and queue signals remain development/test rehearsals
-  for eligible J27 test requests. No production cohort, migration or configuration change.
-- Rehearsal work includes candidate evidence, one-step verification, a shortlist separate
-  from the invitation batch, deadline checks, draft recovery, and synthesis follow-up.
-  See `shared/components/reviewers/InviteEmailModal.js`, `ReviewerInvitePanel.js` and
-  `FollowUpRoster.js`. Runtime changes end at `385765468`. Test commits `497b83cc1`
-  and `935103e17` cover current navigation, inline confirmation and reviewer contracts.
-
-### Verification and recovery
-
-- [VERIFIED via PR #771] All 14 checks passed. Jest run 49455280163 reported
-  30,370 passing and 439 skipped. Playwright, PostgreSQL integration, scans and preview passed.
-- [VERIFIED via signed-in local sandbox rehearsal] Five synthetic recipients, simulated
-  verification and blocked delivery. Correcting a stale reply date preserved personalization.
-  Return to Verify focused the exception and restored unchanged edits. Zero send requests.
-  Live delivery, real attestations and first-time external usability remain unverified.
-- If rollback is needed, Justin or an authorized operator can restore production deployment
-  8551675251 (`3be79f5c6`) in Vercel and revert #771 via PR. Reconcile durable writes separately.
+Prior Peer Review handoff and verification history: `git show c3064e4af:SESSION_PROMPT.md`.
 
 ## Next items
 
@@ -78,4 +56,4 @@ production. Retrieve the previous handoff with `git show 3be79f5c6:SESSION_PROMP
 | Memory hygiene (Codex) | `docs/audits/memory-routine-audit-2026-12-06.md` | Next audit when the router nears 8 KiB |
 | Find contact ownership / J27 pilot (Codex) | branch `codex/pre-j27-find-pdf-readiness`; PR #688 open | Owner decision |
 | J27 self-service contact (Codex) | worktree `outputs/j27-staff-release` | Check with Codex first |
-| Proposal discussions (separate Codex stream) | `docs/plans/WORKBENCH_CLAUDE_OAUTH_PILOT_2026-12-12.md` | #763 merged as `a2591a0c8` after the toolbar. Staged disabled. No pilot activation authorized here. |
+| Proposal discussions (separate Codex stream) | `docs/plans/WORKBENCH_CLAUDE_OAUTH_PILOT_2026-12-12.md` | December 15: Team sign-in and tool discovery reported. Local fixture read and return verified separately. UI/UX parked. Production proposal sharing remains out of scope. |
