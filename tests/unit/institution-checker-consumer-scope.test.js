@@ -1,4 +1,6 @@
 /**
+ * @jest-environment node
+ *
  * Consumer-scope assertion (docs/INSTITUTION_PAIR_CONSISTENCY_RESOLUTION_PLAN.md
  * owner decision 3, "Agent-runnable evaluation harness" deliverable 3).
  *
