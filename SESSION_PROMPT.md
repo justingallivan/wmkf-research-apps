@@ -1,58 +1,41 @@
-# Session 729 Prompt — J27 Workbench personal queue and compact toolbar
+# Session 730 Prompt — Reviewer identity and contact research
 
-## Session 728 summary (Codex and Justin, December 12–13, 2026)
+## Session 729 summary (December 14, 2026)
 
-[VERIFIED via Git history and Vercel at release] The J27 queue shipped on main through #762.
-The final feature branch was `codex/j27-compact-toolbar`. This docs-only handoff lands
-on main after the independently merged #763. Prior handoff and historical checks are
-retrievable with `git show ec3c99ba2:SESSION_PROMPT.md`.
+Branch handoff only for `codex/reviewer-agent-experiments`. Previous Workbench handoff
+verified at `git show aee74e670:SESSION_PROMPT.md`. Recheck concurrent work before acting.
 
-### Shipped commits
+**Completed** [VERIFIED via archived Luna Medium results and offline replay]
+Commit `aee74e670` added `scripts/reviewer-contact-replay/` with frozen schemas, validator,
+replay CLI and synthetic tests. No production integration or writebacks. Run
+`node --test scripts/reviewer-contact-replay/validator.test.cjs` for the unit checks.
+Private artifacts are temporary and machine-local. The prior comparison is in
+`/private/tmp/luna106.FvG0sIv8/paired.csv` and routing in `/private/tmp/replay136/routing.csv`.
 
-| PR | Merge | Changes |
-|---|---|---|
-| #757 | `420af0d96` | Queue progress, phase search and standing filters (`b07a3c98c`, `84a109951`) |
-| #758 | `e82c335a0` | Needs work, integrity confirmation and loading announcement (`acc3d4356`, `6ee8b16a5`) |
-| #759 | `4fb1bcebb` | Personal tasks, keyboard focus, save recovery and resume (`d0bb3df93`, `190a23e06`, `4ee6aeab4`) |
-| #760 | `1835d6ccc` | All requests shortcuts, navigation context and fallback states (`efb4f287b`, `58d257554`) |
-| #761 | `b5269c9f4` | Queue scope, test labels, tighter frame and Overview PDF controls (`adb3259ee`) |
-| #762 | `d5438576f` | Owner-approved compact toolbar, search totals and disclosure accessibility (`cf2fde498`, `89a500cfd`) |
+| Cases | Existing address batch | New address batch | Individual incl. stops |
+|---|---:|---:|---:|
+| Difficult D26 | 3 | 2 | 21 |
+| Random D26 | 10 | 1 | 39 |
+| Adversarial | 2 | 0 | 58 |
 
-### Working behavior and evidence
-
-- `shared/components/workbench/J27RequestList.js`, `WorkbenchViewsNav.js`, `ScopeSegment.js` and
-  `WorkbenchShell.js` implement numeric badges and conditional result counts. Initial Assessment
-  has direct **Needs work** for one task type and a menu for several. Under 380 px use the native
-  filter. Keep the personal shortcuts on All requests and the separate Needs attention filter.
-- View options holds grouping, shared test visibility and eligible phase closed rows. All requests
-  keeps Showing. Clear filters retains scope and display choices. Keep **Save for now** and follow
-  displayed order for Previous and Next.
-- `shared/utils/listSnapshots.js` and `pages/workbench/[requestId].js` use v2 snapshots.
-  Keep names, titles and request numbers out of persisted snapshots.
-- [VERIFIED via #762 CI and local runs] All 13 checks passed. Local Workbench/J27 suites
-  passed 2,244 tests. Chromium fixtures covered six widths from 320 to 1,250 px.
-  Escape without trigger focus was regression-tested, not separately exercised in Safari.
-- [VERIFIED via Chrome before #762] The signed-in production assessment scored 32/40
-  after #761. This is the baseline for the compact toolbar, not its score.
+The earlier human-informed screen passed 58/76 D26 rows. All 42 lost rows had supported
+addresses and direct citations under that rubric. Page checks accounted for 27 first failures.
+A cited address alone does not establish identity or permission to invite. Cases overlap.
+The stress set informed tuning. No prospective time savings or delivery results yet.
 
 ## Next items
 
-### Verify before acting
-- If continuing UX review, check Research June 2027 in signed-in production Chrome after #762.
-  Compare the same read-only flow from All requests through Initial Assessment, Next, Previous
-  and Back. Check single and multiple task types where available. Do not save or change records.
-- For Preview use a branch-scoped sandbox target and the exact registered callback in
-  `docs/AUTHENTICATION_SETUP.md`. Restore the previous alias after the review. The #761 alias
-  was restored. Verify old branch settings before any cleanup and obtain owner approval.
-- Historical #749 zoom and rationale checks may be superseded. Check the v2 UI first.
-  Do not reuse another session’s worktree or treat historical approvals as current permission.
-
-### Owner decisions and parked work
-- Peer Review assessment is a possible next focus. No redesign approved. Recheck earlier
-  critique items against the live UI before carrying any forward.
-- Retain the v1 fallback and layout switch unless the owner decides otherwise. Check live callers
-  before removal. June Board directory links remain owner-sent. No agent outreach.
-- The prior session's Board directory and other historical boundaries remain in the Git reference above.
+- **Resume discussion** [VERIFIED via session close] Reduce PD research using agent evidence,
+  objective contract checks and PD confirmation of both retained and newly supplied addresses.
+  Surface concrete conflicts and uncertainty individually. Keep identity, address ownership,
+  eligibility and PD attestation separate. No automatic send, overwrite or attestation.
+- **Parked** Further benchmark runs, Carbon escalation and tuning the strict validator as an
+  identity gate. No new metered runs authorized. No production rollout approved here.
+- **Coordinate first** The other Codex thread owns Peer Review UI, shortlist, confirmation,
+  Find/Invite/Manage and prototypes. Agree on enrichment interfaces before shared edits,
+  especially useReviewerPromotion and useReviewerSearchController.
+- **Preserve** Prior Workbench fallback and layout switch pending owner decision. Reverify
+  historical read-only UX checks before resuming. Board links remain owner-sent.
 
 ## Concurrent workstreams — verify carryovers before acting
 
