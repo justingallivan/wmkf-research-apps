@@ -16,10 +16,19 @@ describe('security dependency compatibility', () => {
         const coreEntry = require.resolve('@workflow/core');
         const coreRequire = createRequire(coreEntry);
         const devaluePath = coreRequire.resolve('devalue');
-        const nanoidPath = coreRequire.resolve('nanoid');
-        const version = (file) => JSON.parse(fs.readFileSync(
-          path.join(path.dirname(file), 'package.json'), 'utf8',
-        )).version;
+        // Workflow core 5.10 dropped its nanoid dependency; resolve it only
+        // while core still declares it (otherwise this finds an unrelated copy).
+        const coreDeps = JSON.parse(fs.readFileSync(
+          path.join(path.dirname(coreEntry), '..', 'package.json'), 'utf8',
+        )).dependencies || {};
+        const nanoidPath = coreDeps.nanoid ? coreRequire.resolve('nanoid') : null;
+        // Walk up from the resolved entry to its package root (devalue 6's
+        // entry lives in src/, so the entry's own directory has no package.json).
+        const version = (file) => {
+          let dir = path.dirname(file);
+          while (!fs.existsSync(path.join(dir, 'package.json'))) dir = path.dirname(dir);
+          return JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version;
+        };
         const {
           dehydrateRunError,
           hydrateRunError,
@@ -38,17 +47,19 @@ describe('security dependency compatibility', () => {
           new TextEncoder().encode(legacyPayload),
         );
         const legacy = await hydrateRunError(legacyBytes, 'compatibility-test', undefined);
-        const { nanoid } = await import(pathToFileURL(nanoidPath).href);
+        const nanoid = nanoidPath
+          ? (await import(pathToFileURL(nanoidPath).href)).nanoid
+          : null;
         process.stdout.write(JSON.stringify({
           devalue: version(devaluePath),
-          nanoid: version(nanoidPath),
+          nanoid: nanoidPath ? version(nanoidPath) : null,
           decoded,
           legacy: {
             createdAt: legacy.createdAt.toISOString(),
             first: legacy.first.label,
             sharedReference: legacy.first === legacy.second,
           },
-          generatedId: nanoid(),
+          generatedId: nanoid ? nanoid() : null,
         }));
       })().catch((error) => { console.error(error); process.exitCode = 1; });
     `;
@@ -57,15 +68,18 @@ describe('security dependency compatibility', () => {
     expect(result.error).toBeUndefined();
     expect(result.status).toBe(0);
     const outcome = JSON.parse(result.stdout);
-    expect(outcome.devalue).toBe('5.9.3');
-    expect(outcome.nanoid).toBe('5.1.16');
+    // Floors are the first patched releases (devalue GHSA-j22f-vq7h-c4qm et al.,
+    // nanoid 5.1.16); a newer major that Workflow core itself requests is fine.
+    const semver = require('semver');
+    expect(semver.gte(outcome.devalue, '5.9.3')).toBe(true);
+    if (outcome.nanoid !== null) expect(semver.gte(outcome.nanoid, '5.1.16')).toBe(true);
     expect(outcome.decoded).toEqual({ id: 'workflow-step', values: [1, 'two'] });
     expect(outcome.legacy).toEqual({
       createdAt: '2026-09-30T12:34:56.000Z',
       first: 'persisted',
       sharedReference: true,
     });
-    expect(outcome.generatedId).toMatch(/^[A-Za-z0-9_-]{21}$/);
+    if (outcome.nanoid !== null) expect(outcome.generatedId).toMatch(/^[A-Za-z0-9_-]{21}$/);
   });
 
   it('rejects serialization of Uint8Array views backed by shared memory', () => {
@@ -93,6 +107,11 @@ describe('security dependency compatibility', () => {
 
   it('does not hang on negative-size IDs in Workflow core nanoid/non-secure', () => {
     const { spawnSync } = require('node:child_process');
+    const corePkg = require(require('node:path').join(
+      require('node:path').dirname(require.resolve('@workflow/core')), '..', 'package.json',
+    ));
+    // Workflow core 5.10 no longer depends on nanoid; nothing to check then.
+    if (!corePkg.dependencies?.nanoid) return;
     const script = `
       const { createRequire } = require('node:module');
       const { pathToFileURL } = require('node:url');

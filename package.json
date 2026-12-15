@@ -128,7 +128,7 @@
     "@tiptap/starter-kit": "^3.32.0",
     "@vercel/analytics": "^1.6.1",
     "@vercel/blob": "^2.9.0",
-    "@vercel/functions": "^3.10.1",
+    "@vercel/functions": "^3.13.0",
     "@vercel/postgres": "^0.10.0",
     "@vercel/sandbox": "3.9.1",
     "balanced-match": "^1.0.2",
@@ -167,7 +167,7 @@
     "string-similarity": "^4.0.4",
     "tailwindcss": "^3.4.17",
     "uuid": "11.1.1",
-    "workflow": "5.2.2",
+    "workflow": "5.10.1",
     "xml2js": "^0.6.2"
   },
   "devDependencies": {
@@ -188,16 +188,6 @@
   },
   "overrides": {
     "brace-expansion": "$brace-expansion",
-    "@workflow/core": {
-      "devalue": "5.9.3",
-      "nanoid": "5.1.16"
-    },
-    "@workflow/world-local": {
-      "undici": "7.30.2"
-    },
-    "@workflow/world-vercel": {
-      "undici": "7.30.2"
-    },
     "@tailwindcss/typography": {
       "postcss-selector-parser": "6.1.6"
     },
