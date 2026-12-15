@@ -33,9 +33,12 @@ function mockJson(data, ok = true) {
   return { ok, status: ok ? 200 : 500, json: async () => data };
 }
 
-function mockRender(drafts) {
+function mockRender(drafts, offset = null) {
   global.fetch.mockImplementation(async (url) => {
     if (String(url).startsWith('/api/user-preferences')) return mockJson({});
+    if (String(url).startsWith('/api/review-manager/campaign-config?')) {
+      return mockJson({ requestId: 'req-1', config: { respondOffsetDays: offset } }, offset !== 'offline');
+    }
     if (url === '/api/review-manager/campaign-timeline-defaults') {
       return mockJson({ timeline: {}, isDefault: true, malformed: false });
     }
@@ -354,4 +357,39 @@ test('J27 returns to the exception and restores only matching personalized draft
   render(<InviteEmailModal {...props} requestId="other" recovery={snapshot} />);
   expect(await screen.findByLabelText('Subject for Standard One')).toHaveValue('Invitation for Standard One');
   expect(global.fetch.mock.calls.some(([url]) => url === '/api/review-manager/send-emails')).toBe(false);
+});
+
+test.each([0, 7, 'offline'])('J27 protects a configured or unavailable window (%s)', async offset => {
+  mockRender(CANDIDATES.map(c => draft(c.suggestionId, c.name)), offset);
+  render(<InviteEmailModal requestId="req-1" reviewEveryDraft candidates={CANDIDATES} />);
+  await screen.findByLabelText('Subject for VIP Person');
+  fireEvent.click(screen.getByRole('button', { name: /Reviewer campaign timeline/ }));
+  expect(screen.queryByLabelText('Days to respond')).toBeNull();
+  expect(screen.getByText(/open Campaign settings/)).toBeVisible();
+  expect(screen.getByRole('button', { name: /Send 3 invitations/ }).disabled).toBe(offset === 'offline');
+});
+
+test('changed reply dates block sending until personalized subject and message agree with the batch', async () => {
+  mockRender(CANDIDATES.map(c => {
+    const d = draft(c.suggestionId, c.name);
+    return { ...d, subject: 'Reply by {{respondBy}}', body: 'By {{respondBy}}.\n' + d.body };
+  }));
+  render(<InviteEmailModal requestId="req-1" reviewEveryDraft candidates={CANDIDATES} />);
+  const first = await screen.findByLabelText('Message for VIP Person');
+  const subject = screen.getByLabelText('Subject for VIP Person');
+  fireEvent.change(first, { target: { value: 'Dear colleague, ' + first.value } });
+  fireEvent.change(subject, { target: { value: 'Please ' + subject.value } });
+  fireEvent.click(screen.getByRole('button', { name: /Reviewer campaign timeline/ }));
+  const days = screen.getByLabelText('Days to respond');
+  fireEvent.change(days, { target: { value: '10' } });
+  const send = screen.getByRole('button', { name: /Send 3 invitations/ });
+  expect(send).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: /Update reply date to/ }));
+  expect(first.value).toBe('Dear colleague, ' + screen.getByLabelText('Message for Standard One').value);
+  expect(subject.value).toBe('Please ' + screen.getByLabelText('Subject for Standard One').value);
+  expect(send).toBeEnabled();
+  fireEvent.change(days, { target: { value: '' } });
+  expect(send).toBeDisabled();
+  fireEvent.change(days, { target: { value: '10' } });
+  expect(send).toBeEnabled();
 });

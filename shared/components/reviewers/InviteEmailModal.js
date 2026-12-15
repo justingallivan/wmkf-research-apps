@@ -244,6 +244,9 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   const [timing, setTiming] = useState({ respondOffsetDays: 7, reviewDueDate: '' });
   const pendingRecovery = useRef(recovery);
   const [recoveryNotice, setRecoveryNotice] = useState('');
+  // undefined means the request setting hasn't been confirmed. Only null
+  // permits a first-wave choice. Zero is an established same-day deadline.
+  const [savedOffset, setSavedOffset] = useState(undefined);
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [template, setTemplate] = useState(EMPTY_TEMPLATES.invitation); // resolved invitation template (admin default + per-PD override), loaded on open
   const [defaultWordingBusy, setDefaultWordingBusy] = useState(false);
@@ -346,6 +349,8 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
           if (envelope.ok && data?.config) {
             const c = data.config;
             if (c.respondOffsetDays != null) nextTiming.respondOffsetDays = c.respondOffsetDays;
+            if (!cancelled && data.requestId === requestId && (c.respondOffsetDays === null ||
+              (Number.isInteger(c.respondOffsetDays) && c.respondOffsetDays >= 0))) setSavedOffset(c.respondOffsetDays);
           }
         } catch { /* request campaign config is best-effort for preview hydration */ }
       }
@@ -528,9 +533,28 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   // seeds the editor; flagged.requestId is the write target for the save.
   const flaggedAbstract = rawDrafts.find((d) => d.abstractFlagged === true) || null;
 
+  const replyDate = timingTokenValues(timing)['{{respondBy}}'];
+  const missingWindow = reviewEveryDraft && savedOffset === undefined;
+  const outdated = reviewEveryDraft ? drafts.filter(d => {
+    const edit = edits[d.suggestionId];
+    return !d.skipped && ['subject', 'body'].some(field => {
+      const old = edit?.[field + 'Date'];
+      return old && old !== replyDate && edit[field]?.includes(old);
+    });
+  }) : [];
+  const dateBlocked = missingWindow || outdated.length > 0;
+
   const updateEdit = (suggestionId, field, value) => {
-    const original = reviewEveryDraft ? baseline(rawDrafts.find(d => d.suggestionId === suggestionId)) : null;
-    setEdits((prev) => ({ ...prev, [suggestionId]: { original, ...prev[suggestionId], [field]: value } }));
+    const raw = rawDrafts.find(d => d.suggestionId === suggestionId);
+    const original = reviewEveryDraft ? baseline(raw) : null;
+    setEdits(prev => {
+      const prior = prev[suggestionId];
+      const old = prior?.[field + 'Date'];
+      const date = old && value.includes(old) ? old : replyDate;
+      const edit = { original, ...prior, [field]: value };
+      if (reviewEveryDraft && raw[field]?.includes('{{respondBy}}')) edit[field + 'Date'] = date;
+      return { ...prev, [suggestionId]: edit };
+    });
   };
 
   const copyManualLink = async (draft) => {
@@ -806,7 +830,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
       && (d.skipped || c.email?.trim().toLowerCase() === d.candidateEmail?.trim().toLowerCase()))));
 
   const handleSend = async () => {
-    if (reviewEveryDraft && (sending.current || invalidPreview || stalePreview.current || step !== 'preview')) return;
+    if (reviewEveryDraft && (sending.current || invalidPreview || dateBlocked || stalePreview.current || step !== 'preview')) return;
     if (defaultWordingBusy) return;
     if (sendable.length === 0) { setError('No recipients with an email to send to.'); return; }
     if (legacyReleaseBlocked) { setError(LEGACY_RELEASE_BLOCK_MESSAGE); return; }
@@ -1007,7 +1031,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                   <span className="block w-full">
                     <span className="flex items-center justify-between gap-3">
                       <span className="text-xs font-medium text-gray-700">Reviewer campaign timeline</span>
-                      <span className="text-xs text-gray-500">{timelineOpen ? 'Collapse' : 'Edit'}</span>
+                      <span className="text-xs text-gray-500">{timelineOpen ? 'Collapse' : reviewEveryDraft && savedOffset !== null ? 'Details' : 'Edit'}</span>
                     </span>
                     <span className="mt-1 block text-xs text-gray-500">{timingSummary(timing)}</span>
                   </span>
@@ -1017,9 +1041,11 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <label className="text-xs text-gray-600">
                         Days to respond
-                        <input disabled={defaultWordingBusy} type="number" min="0" step="1" value={timing.respondOffsetDays}
+                        {reviewEveryDraft && savedOffset !== null ? (
+                          <span className="block py-1 text-sm text-gray-900">{savedOffset ?? 'Unavailable'}</span>
+                        ) : <input disabled={defaultWordingBusy} type="number" min="0" step="1" value={timing.respondOffsetDays}
                           onChange={(e) => setTiming((t) => ({ ...t, respondOffsetDays: normalizeOffsetInput(e.target.value) }))}
-                          className="mt-1 w-full text-sm border border-gray-300 rounded px-2 py-1" />
+                          className="mt-1 w-full text-sm border border-gray-300 rounded px-2 py-1" />}
                       </label>
                       <div className="text-xs text-gray-600">
                         Reviews due
@@ -1028,8 +1054,20 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                       </div>
                     </div>
                     <p className="text-xs text-gray-600 mt-2">
-                      Days to respond is a request-level campaign setting when saved. The review due date comes from the cycle calendar and is saved on the proposal with its first invitation. The proposal is emailed to each reviewer when they accept.
+                      {reviewEveryDraft ? savedOffset === null
+                        ? 'The first invitation sets the reply window for this proposal.'
+                        : 'To change the reply window for this proposal, close the preview and open Campaign settings.'
+                        : 'Days to respond is a request-level campaign setting when saved. The review due date comes from the cycle calendar and is saved on the proposal with its first invitation. The proposal is emailed to each reviewer when they accept.'}
                     </p>
+                  </div>
+                )}
+                {missingWindow && templateLoaded && (
+                  <p role="alert" className="mt-2 text-sm text-amber-900">Couldn’t confirm the reply window. Close this preview and reopen Review drafts before sending.</p>
+                )}
+                {outdated.length > 0 && (
+                  <div role="alert" className="mt-2 text-sm text-amber-900">
+                    Check the previous reply date in {outdated.map(d => d.candidateName || d.candidateEmail).join(', ')}.
+                    {replyDate ? ' Update the date below or edit the message before sending.' : ' Remove the old date or restore the reply window.'}
                   </div>
                 )}
                 {/* Outside the collapsible body so it shows while the panel
@@ -1400,6 +1438,20 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                           {reviewEveryDraft
                             ? !commonSender && <p className="break-all text-sm text-gray-700">From {d.from || 'Unavailable'}</p>
                             : <EmailAddressSummary from={d.from} to={d.candidateEmail} />}
+                          {outdated.includes(d) && replyDate && (
+                            <button type="button" className="text-sm font-medium text-blue-800 underline" disabled={defaultWordingBusy}
+                              onClick={() => {
+                                const edit = edits[d.suggestionId];
+                                for (const field of ['subject', 'body']) {
+                                  const old = edit[field + 'Date'];
+                                  if (old && old !== replyDate && edit[field]?.includes(old)) {
+                                    updateEdit(d.suggestionId, field, edit[field].replace(old, replyDate));
+                                  }
+                                }
+                              }}>
+                              Update reply date to {replyDate}
+                            </button>
+                          )}
                           <label className="block text-sm font-medium">Subject</label>
                           <input disabled={defaultWordingBusy}
                             className="w-full text-sm border border-gray-300 rounded px-2 py-1"
@@ -1558,7 +1610,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
               <Button variant="primary" size="sm"
                 type="button"
                 onClick={handleSend}
-                disabled={invalidPreview || defaultWordingBusy || legacyReleaseBlocked || sendable.length === 0 || remainingChecks > 0}
+                disabled={invalidPreview || dateBlocked || defaultWordingBusy || legacyReleaseBlocked || sendable.length === 0 || remainingChecks > 0}
                 className="min-w-0 text-center disabled:cursor-not-allowed"
                 title={legacyReleaseBlocked ? LEGACY_RELEASE_BLOCK_MESSAGE : checkHint}
               >
