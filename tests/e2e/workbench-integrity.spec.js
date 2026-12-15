@@ -103,20 +103,18 @@ test('Integrity tab loads, confirms before spending, and renders saved findings 
   await expect(page.getByText(PEOPLE[0].name, { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('list', { name: 'People to be screened' })).toContainText(INSTITUTION);
 
-  let accepted = false;
-  page.once('dialog', async (dialog) => {
-    expect(dialog.message()).toContain('Claude and SerpAPI credits for each person');
-    await dialog.dismiss();
-  });
-  await page.getByRole('button', { name: 'Run screen' }).click();
+  const run = page.getByRole('button', { name: 'Run screen', exact: true });
+  const confirmation = page.getByRole('group', { name: /Run an integrity screen for 1 person/ });
+  await run.click();
+  await expect(confirmation).toContainText('Claude and SerpAPI credits for each person');
+  await confirmation.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirmation).toBeHidden();
   expect(fixture.runRequests).toHaveLength(0);
 
-  page.once('dialog', async (dialog) => {
-    expect(dialog.message()).toContain('1 person');
-    accepted = true;
-    await dialog.accept();
-  });
-  await page.getByRole('button', { name: 'Run screen' }).click();
+  await run.click();
+  await expect(confirmation).toBeVisible();
+  expect(fixture.runRequests).toHaveLength(0);
+  await confirmation.getByRole('button', { name: 'Confirm and run screen' }).click();
   await expect(page.getByText('Latest saved screen')).toBeVisible();
   await expect(page.getByText(/Earlier matching rules/)).toHaveCount(0);
   await expect(page.getByText('1 item for human review')).toBeVisible();
@@ -128,7 +126,6 @@ test('Integrity tab loads, confirms before spending, and renders saved findings 
   await expect(page.getByText('Common name — verify identity carefully')).toBeVisible();
   await expect(page.getByRole('link', { name: 'View Source' }).first()).toHaveAttribute('href', 'https://retraction.example/one');
   await expect(page.getByRole('link', { name: 'Public discussion' })).toHaveAttribute('href', 'https://pubpeer.com/publication/example');
-  expect(accepted).toBe(true);
   expect(fixture.runRequests).toEqual([{}]);
   await page.getByRole('button', { name: 'Record approval' }).click();
   await expect(page.getByText('Integrity review complete')).toBeVisible();

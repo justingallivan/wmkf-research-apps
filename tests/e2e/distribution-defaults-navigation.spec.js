@@ -49,8 +49,10 @@ async function edit(page) {
 for (const destination of ['tab', 'layout', 'back', 'confirm']) {
   test(`${destination}: real router warns once and preserves or discards intentionally`, async ({ page, context, baseURL }, info) => {
     const fixture = await setup(context, baseURL);
-    await page.goto(`${baseURL}${path}&prior=1`);
-    await expect(page.getByRole('button', { name: 'Share…', exact: true })).toBeVisible();
+    // Back must leave Staff Deliberations. A query-only change keeps its composer mounted.
+    const previous = destination === 'back' ? path.replace('staff-deliberations', 'overview') : path;
+    await page.goto(`${baseURL}${previous}&prior=1`);
+    await expect(page.getByRole('button', { name: 'Staff Deliberations', exact: true })).toBeVisible();
     await page.evaluate(nextPath => window.next.router.push(nextPath, undefined, { shallow: true }), path);
     await edit(page);
     const current = page.url();
