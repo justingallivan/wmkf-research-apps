@@ -281,3 +281,28 @@ test('missing sender blocks the batch and recheck preserves a subject edit', asy
   expect(screen.getByDisplayValue('Keep this subject')).toBeVisible();
   expect(global.fetch.mock.calls.some(([url]) => url === '/api/review-manager/send-emails')).toBe(false);
 });
+
+test('the send hint and visible status count only outstanding address checks', async () => {
+  mockRender(CANDIDATES.map(c => draft(c.suggestionId, c.name, {
+    emailConfidence: { action: 'quick_check', reason: 'Manual entry' },
+  })));
+  render(<InviteEmailModal requestId="req-1" candidates={CANDIDATES} reviewEveryDraft onClose={() => {}} onSent={() => {}} />);
+  const send = await screen.findByRole('button', { name: 'Confirm & send 3 invitations' });
+  const checks = CANDIDATES.map(c => screen.getByRole('checkbox', { name: new RegExp(c.email) }));
+  function expectPending(hint) {
+    expect(send.disabled).toBe(true);
+    expect(send.title).toBe(hint);
+    expect(screen.getByText(hint)).toBeTruthy();
+  }
+  expectPending('3 addresses need a quick check before sending');
+  fireEvent.click(checks[0]);
+  expectPending('2 addresses need a quick check before sending');
+  fireEvent.click(checks[1]);
+  expectPending('1 address needs a quick check before sending');
+  fireEvent.click(checks[2]);
+  expect(send.disabled).toBe(false);
+  expect(send.hasAttribute('title')).toBe(false);
+  expect(screen.getByText('All addresses checked')).toBeTruthy();
+  fireEvent.click(checks[0]);
+  expectPending('1 address needs a quick check before sending');
+});

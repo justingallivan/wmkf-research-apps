@@ -563,16 +563,16 @@ export default function ReviewerFindPanel({
           </p>
         )}
         {lookupDecision?.outcome === 'confident' && (
-          <div className="border border-green-200 bg-green-50 rounded p-3 text-sm">
+          <div className="border border-gray-200 bg-gray-50 rounded p-3 text-sm">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="font-medium text-green-900">Use existing person</p>
-                <p className="text-green-800">
+                <p className="font-medium text-gray-900">Use existing person</p>
+                <p className="text-gray-800">
                   {lookupDecision.match?.context?.name || manual.name || 'Existing reviewer'}
                   {lookupDecision.match?.matchKey ? ` · matched by ${lookupDecision.match.matchKey}` : ''}
                 </p>
                 {renderContext(lookupDecision.match?.context) && (
-                  <p className="text-xs text-green-700 mt-1">{renderContext(lookupDecision.match.context)}</p>
+                  <p className="text-xs text-gray-700 mt-1">{renderContext(lookupDecision.match.context)}</p>
                 )}
               </div>
               {lookupDecision.match?.context?.active === false && (
@@ -582,12 +582,13 @@ export default function ReviewerFindPanel({
             <div className="mt-2 flex items-center gap-2">
               <button
                 type="button"
+                aria-pressed={!!manual.resolution}
                 onClick={() => chooseResolution(resolutionForConfident(lookupDecision))}
-                className={`px-2 py-1 rounded border text-xs ${manual.resolution ? 'bg-green-900 text-white border-green-900' : 'bg-white text-green-900 border-green-300'}`}
+                className={`px-3 py-2 rounded-lg border text-sm ${manual.resolution ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-900 border-gray-300'}`}
               >
                 Reuse this person
               </button>
-              <button type="button" onClick={createDespiteLookup} className="px-2 py-1 rounded border border-gray-300 text-xs bg-white text-gray-700">
+              <button type="button" onClick={createDespiteLookup} className="px-3 py-2 rounded-lg border border-gray-300 text-sm bg-white text-gray-700 hover:bg-gray-50">
                 Create new instead
               </button>
             </div>
@@ -613,8 +614,9 @@ export default function ReviewerFindPanel({
                   <button
                     type="button"
                     key={key}
+                    aria-pressed={!!selected}
                     onClick={() => chooseResolution(resolution)}
-                    className={`w-full text-left border rounded p-2 cursor-pointer ${selected ? 'border-emerald-300 bg-emerald-50' : 'border-amber-200 bg-white/70 hover:border-amber-400 hover:bg-white'}`}
+                    className={`w-full text-left border rounded p-2 cursor-pointer ${selected ? 'border-gray-900 bg-gray-50' : 'border-amber-200 bg-white/70 hover:border-amber-400 hover:bg-white'}`}
                   >
                     <span className="flex items-center justify-between gap-2">
                       <span className={`font-medium ${selected ? 'text-emerald-900' : 'text-gray-900'}`}>{candidate.context?.name || 'Existing person'}</span>
@@ -623,7 +625,7 @@ export default function ReviewerFindPanel({
                           {candidate.source}{candidate.matchKey ? ` · ${candidate.matchKey}` : ''}
                           {candidate.context?.active === false ? ' · inactive' : ''}
                         </span>
-                        <span className={`text-xs px-2 py-0.5 rounded border ${selected ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-gray-700 border-gray-300'}`}>
+                        <span className={`text-xs px-2 py-0.5 rounded border ${selected ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-300'}`}>
                           {selected ? '✓ Selected' : 'Use this person'}
                         </span>
                       </span>
@@ -638,11 +640,11 @@ export default function ReviewerFindPanel({
                 type="submit"
                 disabled={!canManage || manual.saving || !manual.resolution}
                 title={!manual.resolution ? 'Select the matching person above first' : undefined}
-                className="px-2 py-1 rounded text-xs bg-emerald-700 text-white border border-emerald-700 disabled:opacity-50"
+                className="px-3 py-2 rounded-lg text-sm font-medium bg-gray-900 text-white hover:bg-gray-800 disabled:opacity-50"
               >
                 Confirm and Add
               </button>
-              <button type="button" onClick={disconfirmLookup} className="px-2 py-1 rounded border border-gray-300 text-xs bg-white text-gray-700">
+              <button type="button" onClick={disconfirmLookup} className="px-3 py-2 rounded-lg border border-gray-300 text-sm bg-white text-gray-700 hover:bg-gray-50">
                 Disconfirm
               </button>
             </div>
@@ -686,7 +688,7 @@ export default function ReviewerFindPanel({
           <button
             type="submit"
             disabled={!canManage || manual.saving || !manual.name.trim()}
-            className="px-3 py-1.5 bg-gray-900 text-white rounded text-sm disabled:opacity-50"
+            className="px-3 py-2 rounded-lg text-sm font-medium bg-gray-900 text-white hover:bg-gray-800 disabled:opacity-50"
           >
             {manual.saving ? 'Adding...' : 'Add reviewer'}
           </button>

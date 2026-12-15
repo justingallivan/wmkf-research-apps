@@ -239,7 +239,7 @@ export default function ReviewerCloseoutModal({
                 {PAYMENT_OPTIONS.map((option) => (
                   <label
                     key={option.value}
-                    className={`flex min-h-11 cursor-pointer items-center justify-center rounded-lg border px-4 py-2 text-sm font-semibold transition-colors focus-within:ring-2 focus-within:ring-blue-600 focus-within:ring-offset-2 ${disposition === option.value ? 'border-blue-700 bg-blue-700 text-white' : 'border-gray-300 bg-white text-gray-800 hover:border-gray-500 hover:bg-gray-50'}`}
+                    className={`flex min-h-11 cursor-pointer items-center justify-center rounded-lg border px-4 py-2 text-sm font-semibold transition-colors focus-within:ring-2 focus-within:ring-blue-600 focus-within:ring-offset-2 ${disposition === option.value ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 bg-white text-gray-800 hover:border-gray-500 hover:bg-gray-50'}`}
                   >
                     <input
                       type="radio"
@@ -303,7 +303,7 @@ export default function ReviewerCloseoutModal({
             <button
               type="submit"
               disabled={!disposition || !optionAllowed(disposition, reviewer) || missingRequiredNotes || saving || reviewer.honorariumEligibility === 'unknown'}
-              className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-gray-300"
+              className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:bg-gray-300"
             >
               {saving ? 'Saving…' : editing ? 'Save closeout' : 'Complete closeout'}
             </button>

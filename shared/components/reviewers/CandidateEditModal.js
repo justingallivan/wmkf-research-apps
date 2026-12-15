@@ -873,13 +873,13 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
           )}
 
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSaving || (confirmMode && !identityConfirmed)}
-              className="px-4 py-2 text-sm text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50"
+              className="px-4 py-2 text-sm font-medium text-white bg-gray-900 rounded-lg hover:bg-gray-800 disabled:opacity-50"
             >
               {confirmMode ? 'Add to candidates' : (isSaving ? 'Saving…' : 'Save changes')}
             </button>
@@ -958,7 +958,7 @@ function MergeMode({ merge, onSwap, onSetField, onConfirm, onCancel, onRefreshCl
           )}
         </div>
         <div className="flex justify-end">
-          <button type="button" onClick={onRefreshClose} className="px-4 py-2 text-sm text-white bg-blue-600 rounded-md hover:bg-blue-700">
+          <button type="button" onClick={onRefreshClose} className="px-4 py-2 text-sm font-medium text-white bg-gray-900 rounded-lg hover:bg-gray-800">
             Refresh and close
           </button>
         </div>
@@ -974,7 +974,7 @@ function MergeMode({ merge, onSwap, onSetField, onConfirm, onCancel, onRefreshCl
           <>
             <p className="text-sm text-red-600">{error}</p>
             <div className="flex justify-end">
-              <button type="button" onClick={onCancel} className="px-4 py-2 text-sm text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200">Close</button>
+              <button type="button" onClick={onCancel} className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">Close</button>
             </div>
           </>
         ) : (
@@ -1078,12 +1078,12 @@ function MergeMode({ merge, onSwap, onSetField, onConfirm, onCancel, onRefreshCl
 
       <div className="flex justify-end gap-2 pt-1">
         {staleValidation ? (
-          <button type="button" onClick={onRefreshClose} className="px-4 py-2 text-sm text-white bg-blue-600 rounded-md hover:bg-blue-700">
+          <button type="button" onClick={onRefreshClose} className="px-4 py-2 text-sm font-medium text-white bg-gray-900 rounded-lg hover:bg-gray-800">
             Refresh and close
           </button>
         ) : (
           <>
-            <button type="button" onClick={onCancel} className="px-4 py-2 text-sm text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200">
+            <button type="button" onClick={onCancel} className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">
               Cancel
             </button>
             {!plan.blocked && (
@@ -1091,7 +1091,7 @@ function MergeMode({ merge, onSwap, onSetField, onConfirm, onCancel, onRefreshCl
                 type="button"
                 onClick={onConfirm}
                 disabled={loading}
-                className="px-4 py-2 text-sm text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50"
+                className="px-4 py-2 text-sm font-medium text-white bg-gray-900 rounded-lg hover:bg-gray-800 disabled:opacity-50"
               >
                 {loading ? 'Merging…' : 'Merge records'}
               </button>

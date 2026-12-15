@@ -62,13 +62,13 @@ export default function ReviewerEvidence({ name, email, page, paper, onVerify, d
       {!normalizeAddress(email) && <p role="alert">A valid reviewer email is required.</p>}
       {link && !url && <p>Enter the full http or https link to the page you checked.</p>}
       <p className="text-gray-700">Check that this source confirms both the reviewer and their email.</p>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+        {onClose && <button type="button" onClick={onClose} className="rounded-lg border border-gray-300 bg-white px-3 py-2 font-medium text-gray-700 hover:bg-gray-50">Cancel</button>}
         <button type="button" disabled={!ready || disabled}
-          className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+          className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-800 disabled:opacity-50"
           onClick={e => onVerify(e, { evidenceType: type, evidenceUrl: url || null, note: link ? null : source.trim() || null })}>
           {busy ? 'Recording…' : "I've verified this reviewer"}
         </button>
-        {onClose && <button type="button" onClick={onClose} className="px-2 py-2 text-gray-700">Cancel</button>}
       </div>
     </fieldset>
   );

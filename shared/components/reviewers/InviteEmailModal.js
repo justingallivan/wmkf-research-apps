@@ -723,7 +723,10 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   // Research-only leads are removed from sendable by the render service and
   // cannot be promoted by this checkbox.
   const quickCheckSendable = sendable.filter((d) => d.emailConfidence?.action === 'quick_check');
-  const allQuickChecksConfirmed = quickCheckSendable.every((d) => confirmedLowConfidenceIds[d.suggestionId] === true);
+  const remainingChecks = quickCheckSendable.filter((d) => confirmedLowConfidenceIds[d.suggestionId] !== true).length;
+  const checkHint = remainingChecks === 1
+    ? '1 address needs a quick check before sending'
+    : remainingChecks > 1 ? `${remainingChecks} addresses need a quick check before sending` : undefined;
 
   const persistTiming = useCallback(async () => {
     try {
@@ -751,7 +754,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
     if (defaultWordingBusy) return;
     if (sendable.length === 0) { setError('No recipients with an email to send to.'); return; }
     if (legacyReleaseBlocked) { setError(LEGACY_RELEASE_BLOCK_MESSAGE); return; }
-    if (quickCheckSendable.length > 0 && !allQuickChecksConfirmed) {
+    if (remainingChecks > 0) {
       setError('Confirm each quick-check address before sending.');
       return;
     }
@@ -1363,11 +1366,13 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                     </div>
                   )}
                   {quickCheckSendable.length > 0 && (
-                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
-                      <p className="text-sm font-medium text-amber-900">Confirm quick-check addresses</p>
+                    <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
+                      <p role="status" className={`text-sm font-semibold ${remainingChecks ? 'text-amber-900' : 'text-gray-900'}`}>
+                        {checkHint || 'All addresses checked'}
+                      </p>
                       <div className="mt-2 space-y-2">
                         {quickCheckSendable.map((d) => (
-                          <label key={d.suggestionId} className="flex items-start gap-2 text-xs text-amber-900">
+                          <label key={d.suggestionId} className="flex cursor-pointer items-start gap-2 text-sm text-gray-900 [overflow-wrap:anywhere]">
                             <input disabled={defaultWordingBusy}
                               type="checkbox"
                               checked={confirmedLowConfidenceIds[d.suggestionId] === true}
@@ -1375,12 +1380,12 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                                 const checked = e.target.checked;
                                 setConfirmedLowConfidenceIds((prev) => ({ ...prev, [d.suggestionId]: checked }));
                               }}
-                              className="mt-0.5 h-4 w-4 rounded border-amber-300 text-amber-700"
+                              className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-gray-900"
                             />
                             <span>
                               <span className="font-medium">{d.candidateName || '(unnamed)'}</span>
                               {' '}<span>{d.candidateEmail}</span>
-                              {d.emailConfidence?.reason ? <span className="block text-amber-800">{d.emailConfidence.reason}</span> : null}
+                              {d.emailConfidence?.reason ? <span className="block text-xs text-gray-600">{d.emailConfidence.reason}</span> : null}
                             </span>
                           </label>
                         ))}
@@ -1462,20 +1467,16 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-3 px-5 py-3 border-t border-gray-200">
+        <div className="flex flex-col-reverse gap-2 border-t border-gray-200 px-3 py-3 min-[375px]:flex-row min-[375px]:items-center min-[375px]:justify-end sm:gap-3 sm:px-5">
           {step === 'preview' && (
             <>
               <Button disabled={defaultWordingBusy} variant="outline" size="sm" type="button" onClick={() => { if (!defaultWordingBusy && step !== 'sending') onClose(); }} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800">Cancel</Button>
               <Button variant="primary" size="sm"
                 type="button"
                 onClick={handleSend}
-                disabled={invalidPreview || defaultWordingBusy || legacyReleaseBlocked || (sendable.length === 0 || (quickCheckSendable.length > 0 && !allQuickChecksConfirmed))}
-                className={`px-4 py-2 text-white text-sm font-medium rounded-lg disabled:opacity-40 disabled:cursor-not-allowed ${
-                  quickCheckSendable.length > 0 ? 'bg-amber-600 hover:bg-amber-700' : 'bg-gray-900 hover:bg-gray-800'
-                }`}
-                title={legacyReleaseBlocked ? LEGACY_RELEASE_BLOCK_MESSAGE : (quickCheckSendable.length > 0
-                  ? `${quickCheckSendable.length} address(es) need a quick check before sending`
-                  : undefined)}
+                disabled={invalidPreview || defaultWordingBusy || legacyReleaseBlocked || sendable.length === 0 || remainingChecks > 0}
+                className="min-w-0 text-center disabled:cursor-not-allowed"
+                title={legacyReleaseBlocked ? LEGACY_RELEASE_BLOCK_MESSAGE : checkHint}
               >
                 {quickCheckSendable.length > 0
                   ? `Confirm & send ${sendable.length} invitation${sendable.length === 1 ? '' : 's'}`

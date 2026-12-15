@@ -78,7 +78,7 @@ export function TrackDecisions({ requestId, proposal, pending, candidates, remov
       {current && (received > 0 || (short && canEdit)) && (
         <section aria-label="Review next steps" className="space-y-2 text-sm text-gray-800">
           {received > 0 && (
-            <Link className="inline-flex min-h-10 items-center rounded-lg bg-blue-700 px-4 font-semibold text-white hover:bg-blue-800"
+            <Link className="inline-flex min-h-10 items-center rounded-lg bg-gray-900 px-4 font-semibold text-white hover:bg-gray-800"
               href={reportsHref}>Read reviews</Link>
           )}
           {blockers.map(b => {
