@@ -37,7 +37,7 @@ import { Bell, Star } from 'lucide-react';
 import { Card } from '../Layout';
 import { deliveryState, listenForDelivery } from './invitation-delivery';
 import { followUpRoster, FollowUpSummary } from './FollowUpRoster';
-import ShortlistComparison, { isShortlisted, shortlistGroups } from './ShortlistComparison';
+import ShortlistComparison, { isShortlisted, needsVerification, shortlistGroups } from './ShortlistComparison';
 import InviteEmailModal from './InviteEmailModal';
 import CandidateEditModal from './CandidateEditModal';
 import RemoveEntirelyModal from './RemoveEntirelyModal';
@@ -557,18 +557,18 @@ function ReviewerInvitePanelForRequest({
   const heldIds = new Set(blocked ? blocked.split(',') : []);
   const heldRows = candidates.filter(c => heldIds.has(c.suggestionId));
   const groups = shortlist ? shortlistGroups(candidates.filter(c => !heldIds.has(c.suggestionId)), commitmentsUnavailable ? [] : reviewers) : null;
-  const needsContact = c => shortlist && isShortlisted(c) && !c.email?.trim();
+  const needsContact = c => shortlist && isShortlisted(c) && needsVerification(c);
   const openContact = c => needsContact(c) ? setVerifying(c) : setEditing(c);
   const sections = shortlist ? [
     ['Saved shortlist', groups.saved],
-    ['Needs contact', groups.contact],
+    ['Verify', groups.contact],
     ['Current commitments', groups.active],
     ['Awaiting reply', groups.pending],
     ['Other engagements', groups.other],
   ] : [['', candidates]];
   // A selection must not silently become a release or follow a changed address.
   const selectionKey = c => shortlist
-    ? JSON.stringify([c.suggestionId, c.name, c.email, isAwaitingAnswer(c), isShortlisted(c)])
+    ? JSON.stringify([c.suggestionId, c.name, c.email, c.addressAction, isAwaitingAnswer(c), isShortlisted(c)])
     : c.suggestionId;
   const invitable = candidates.filter(
     (c) => !c.invited && !c.accepted && !c.declined && !c.responseType && c.email
@@ -745,6 +745,7 @@ function ReviewerInvitePanelForRequest({
                   title={
                     c.declined || c.responseType
                       ? 'This reviewer has already responded and cannot be invited again'
+                      : needsContact(c) ? 'Verify this reviewer and email before selecting them'
                       : !c.email && !c.invited
                         ? 'Add an email (✏️ Edit contact) before this candidate can be invited'
                         : undefined
@@ -806,7 +807,7 @@ function ReviewerInvitePanelForRequest({
                         </button>
                       )}
                       {shortlist && isShortlisted(c)
-                        ? <span className="text-xs text-gray-600">{!c.email?.trim() ? 'Needs email' : selected.has(selectionKey(c)) ? 'Selected' : 'In reserve'}</span>
+                        ? <span className="text-xs text-gray-600">{!c.email?.trim() ? 'Needs email' : needsContact(c) ? 'Needs verification' : selected.has(selectionKey(c)) ? 'Selected' : 'In reserve'}</span>
                         : shortlist && c.accepted && groups.other.includes(c)
                           ? <span className="text-xs text-gray-600">Check Track for status</span>
                           : <StatusChip c={c} />}
@@ -878,11 +879,11 @@ function ReviewerInvitePanelForRequest({
                   {isRepairTarget && canManage && (
                     <div className="mt-1.5 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
                       <span className="font-medium">Repair follow-up:</span>{' '}
-                      open the current invitation preview to review the exact address or repair requirement.
+                      {needsContact(c) ? 'Check the current address in Verify.' : 'Open the current invitation preview to review the exact address or repair requirement.'}
                       <button
                         type="button"
-                        disabled={shortlist && (invitationHeld || (!c.invited && duplicateAddress))}
-                        onClick={() => openInvite([c], Boolean(c.invited))}
+                        disabled={shortlist && !needsContact(c) && (invitationHeld || (!c.invited && duplicateAddress))}
+                        onClick={() => needsContact(c) ? openContact(c) : openInvite([c], Boolean(c.invited))}
                         className="ml-2 font-medium underline hover:text-amber-950"
                       >
                         Review repair
@@ -1068,6 +1069,10 @@ function ReviewerInvitePanelForRequest({
           allowResend={modal.allowResend}
           vipUnknown={modal.vipUnknown}
           reviewEveryDraft={shortlist}
+          onReturnToVerify={() => {
+            setModal(null);
+            onRefresh?.();
+          }}
           previewStale={shortlist && (invitationHeld || modal.candidates.some(saved =>
             !groups.saved.some(c => c.suggestionId === saved.suggestionId && c.email === saved.email
               && c.name === saved.name && (c.potentialReviewerId || null) === saved.potentialReviewerId)))}
@@ -1115,6 +1120,7 @@ function ReviewerInvitePanelForRequest({
       {verifying && canManage && (
         <CandidateEditModal
           candidate={verifying}
+          verificationRequestId={requestId}
           inviteVerification
           confirmMode
           nameEditable={false}
@@ -1131,7 +1137,9 @@ function ReviewerInvitePanelForRequest({
                 email, ...evidence,
                 verifiedContact: {
                   expectedPersonId: verifying.potentialReviewerId,
-                  expectedEmptyEmailEtag: verifying.personEtag,
+                  ...(verifying.email
+                    ? { expectedPersonEtag: verifying.personEtag, expectedEmail: verifying.email }
+                    : { expectedEmptyEmailEtag: verifying.personEtag }),
                   ...(affiliation !== (verifying.affiliation || '') ? { affiliation } : {}),
                 },
               },

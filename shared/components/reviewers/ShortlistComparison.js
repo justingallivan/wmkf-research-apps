@@ -8,6 +8,10 @@ export function isShortlisted(c) {
     && !c.declined && !c.responseType && !c.reviewReceivedAt;
 }
 
+export function needsVerification(c) {
+  return !c.email?.trim() || (c.addressAction != null && c.addressAction !== 'ready');
+}
+
 export function shortlistGroups(candidates, reviewers) {
   const open = new Set(reviewers
     .filter(r => r.lifecycleValid === true && !r.reviewReceivedAt && !r.endedAt
@@ -15,7 +19,7 @@ export function shortlistGroups(candidates, reviewers) {
     .map(r => r.suggestionId));
   const groups = { saved: [], contact: [], active: [], pending: [], other: [] };
   for (const c of candidates) {
-    if (isShortlisted(c)) groups[c.email?.trim() ? 'saved' : 'contact'].push(c);
+    if (isShortlisted(c)) groups[needsVerification(c) ? 'contact' : 'saved'].push(c);
     else if (c.accepted && !c.declined && open.has(c.suggestionId)) groups.active.push(c);
     else if (c.invited && !c.accepted && !c.declined && !c.responseType) groups.pending.push(c);
     else groups.other.push(c);
@@ -116,7 +120,7 @@ export default function ShortlistComparison({ coverage, groups, receivedCandidat
               return (
                 <div key={c.suggestionId} className={`flex min-w-0 flex-col rounded-lg border p-4 [overflow-wrap:anywhere] ${card}`}>
                   <p className={`flex items-center gap-2 text-sm font-semibold ${ink}`}>
-                    <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />{label}
+                    <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />{state === 'contact' && c.email?.trim() ? 'Needs verification' : label}
                   </p>
                   <h4 className="mt-2 text-base font-semibold text-gray-900">{c.name}</h4>
                   <p className="text-sm text-gray-600">{c.affiliation}</p>

@@ -1,4 +1,3 @@
-import ReviewerEvidence, { suggestedPage } from './ReviewerEvidence';
 import { reserveInvitations, settleInvitations } from './invitation-delivery';
 import { Button } from '../Layout';
 import EmailAddressSummary from '../EmailAddressSummary';
@@ -211,22 +210,7 @@ export const PREVIEW_RENDER_TIMEOUT_MS = 45000;
 
 export const LEGACY_RELEASE_BLOCK_MESSAGE = 'Your saved wording mentions the proposal release date in a way that can’t be removed automatically. Edit your default wording, or this email’s subject or message, to take out {{proposalDelivery}} before sending.';
 
-function DraftEvidence({ draft, candidate, disabled, state, onVerify }) {
-  const exact = candidate && draft.candidateEmail && candidate.email?.trim().toLowerCase() === draft.candidateEmail.trim().toLowerCase()
-    && candidate.name === draft.candidateName;
-  if (!exact) return <p role="alert">The contact changed. Close the preview and review the current shortlist.</p>;
-  return (
-    <div className="space-y-3">
-      {draft.emailConfidence?.reason && <p>{draft.emailConfidence.reason}</p>}
-      <ReviewerEvidence linksOnly name={draft.candidateName} email={draft.candidateEmail}
-        page={suggestedPage(candidate)} disabled={disabled} busy={state?.verifying}
-        onVerify={(_, evidence) => onVerify(draft, evidence)} />
-      {state?.error && <p role="alert" className="text-red-700">{state.error}</p>}
-    </div>
-  );
-}
-
-export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, previewStale = false, onClose, onSent }) {
+export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, onReturnToVerify, previewStale = false, onClose, onSent }) {
   const [step, setStep] = useState('preview'); // preview | sending | sent | error
   const [rawDrafts, setRawDrafts] = useState([]); // from render-emails, timing tokens still literal
   const [edits, setEdits] = useState({}); // suggestionId -> { subject?, body? } user overrides
@@ -575,10 +559,9 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   // research-only address or one side of a pending conflict. The server re-reads
   // the exact suggestion/person and permits only the current stored address or
   // current conflict alternative before atomically writing staff_verified + bundle.
-  const verifyDraftAddress = async (draft, checked = null) => {
+  const verifyDraftAddress = async (draft) => {
     if (!draft?.suggestionId || !draft?.candidateEmail) return;
-    if (checked && (previewStale || invalidated || rendering || previewFailed || !requestId)) return;
-    const evidence = checked ? { type: checked.evidenceType, url: checked.evidenceUrl } : verifyEvidence[draft.suggestionId] || {};
+    const evidence = verifyEvidence[draft.suggestionId] || {};
     const selectedEmail = evidence.email
       || draft.addressConflict?.storedEmail
       || draft.candidateEmail;
@@ -591,7 +574,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
     }
     // Surface the SERVER's reason in the prompt. It matters whether this is an
     // unproven search lead, a contested search address, or a durable A/B conflict.
-    const ok = !!checked || window.confirm(
+    const ok = window.confirm(
       `Confirm that ${selectedEmail} is the correct address for `
       + `${draft.candidateName || 'this reviewer'}.\n\n`
       + `Why the app withheld it: ${draft.emailConfidence?.reason || 'address provenance is unproven'}.\n\n`
@@ -614,11 +597,11 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
         },
         tolerantBody: true,
       });
-      if (!envelope.ok || (checked && envelope.data?.success !== true)) throw new Error(envelope.data?.error || 'Could not record the verification.');
+      if (!envelope.ok) throw new Error(envelope.data?.error || 'Could not record the verification.');
       if (!mountedRef.current) return;
       setVerifyState((prev) => ({ ...prev, [draft.suggestionId]: { verifying: false, error: null } }));
       // Re-classify this row: the render service re-reads the person's email source,
-      // so the row returns as sendable (quick_check) with a fresh secure link. Not
+      // so the row returns as sendable with a fresh preview link. Not
       // onSent — nothing was sent.
       await renderPreviews();
     } catch (e) {
@@ -722,7 +705,13 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   // Quick-check recipients are sendable only after a deliberate staff check.
   // Research-only leads are removed from sendable by the render service and
   // cannot be promoted by this checkbox.
-  const quickCheckSendable = sendable.filter((d) => d.emailConfidence?.action === 'quick_check');
+  // The J27 shortlist verifies addresses before selection. Never acknowledge
+  // a changed address on behalf of staff. Other cycles retain their own gate.
+  const verificationNeeded = reviewEveryDraft ? drafts.filter(d =>
+    d.emailConfidence?.action === 'quick_check' || d.emailConfidence?.action === 'blocked'
+    || d.emailConfidence?.action === 'research_only' || d.emailConfidence?.action === 'missing'
+    || ['no_email', 'email_research_only', 'address_conflict_pending'].includes(d.skipped)) : [];
+  const quickCheckSendable = reviewEveryDraft ? [] : sendable.filter((d) => d.emailConfidence?.action === 'quick_check');
   const remainingChecks = quickCheckSendable.filter((d) => confirmedLowConfidenceIds[d.suggestionId] !== true).length;
   const checkHint = remainingChecks === 1
     ? '1 address needs a quick check before sending'
@@ -742,8 +731,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   }, [timing]);
 
   const missingSender = reviewEveryDraft && sendable.some(d => typeof d.from !== 'string' || !d.from.trim());
-  const recordingEvidence = reviewEveryDraft && Object.values(verifyState).some(state => state.verifying);
-  const invalidPreview = reviewEveryDraft && (recordingEvidence || missingSender || invalidated || previewStale || rendering || previewFailed
+  const invalidPreview = reviewEveryDraft && (verificationNeeded.length > 0 || missingSender || invalidated || previewStale || rendering || previewFailed
     || allowResend || drafts.length !== candidates.length
     || new Set(drafts.map(d => d.suggestionId)).size !== drafts.length
     || drafts.some(d => !candidates.some(c => c.suggestionId === d.suggestionId
@@ -817,9 +805,9 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
           // Only the rows the staffer actually ticked — never the whole LOW list —
           // so a regression in the send-button disable logic cannot smuggle an
           // unconfirmed address through as confirmed.
-          confirmedLowConfidenceIds: quickCheckSendable
+          ...(!reviewEveryDraft && { confirmedLowConfidenceIds: quickCheckSendable
             .filter((d) => confirmedLowConfidenceIds[d.suggestionId] === true)
-            .map((d) => d.suggestionId),
+            .map((d) => d.suggestionId) }),
         }),
       });
 
@@ -908,7 +896,14 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
               <button type="button" className="ml-2 underline" disabled={defaultWordingBusy} onClick={renderPreviews}>Recheck sender</button>
             </div>
           )}
-          {step === 'preview' && !recordingEvidence && !missingSender && invalidPreview && !rendering && !previewFailed && templateLoaded && (
+          {step === 'preview' && verificationNeeded.length > 0 && !rendering && !previewFailed && (
+            <div role="alert" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+              Verify the email for {verificationNeeded.map(d => d.candidateName || d.candidateEmail || 'this reviewer').join(', ')}.
+              <button type="button" disabled={defaultWordingBusy} className="ml-2 font-medium underline"
+                onClick={onReturnToVerify || onClose}>Return to Verify</button>
+            </div>
+          )}
+          {step === 'preview' && !verificationNeeded.length && !missingSender && invalidPreview && !rendering && !previewFailed && templateLoaded && (
             <p role="alert" className="mb-3 text-sm text-amber-900">Check the current recipients and permissions. Close this preview and review the batch again before sending.</p>
           )}
           {templateNotice && <p role="status" className="mb-3 text-sm text-amber-800">{templateNotice} Retry loading in Your default wording; the current email will stay unchanged.</p>}
@@ -1074,7 +1069,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                         </span>
                         <span className="break-all text-xs text-gray-500">{d.candidateEmail || 'no email'}</span>
                       </div>
-                      {!d.skipped && d.emailConfidence?.action === 'quick_check' && (
+                      {!reviewEveryDraft && !d.skipped && d.emailConfidence?.action === 'quick_check' && (
                         <p className="text-xs text-amber-700 mt-1 flex items-start gap-1">
                           <span aria-hidden="true">⚠</span>
                           <span>
@@ -1083,18 +1078,13 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                           </span>
                         </p>
                       )}
-                      {d.skipped ? (
+                      {verificationNeeded.includes(d) ? (
+                        <p className="mt-1 text-sm text-amber-900">Verification required</p>
+                      ) : d.skipped ? (
                         <div className="mt-1 text-xs text-amber-800">
                           <p>{d.skipped === 'no_email' ? 'Skipped — no email address.' : `Skipped — ${skipReasonLabel(d.skipped)}.`}</p>
                           {d.skipped === 'email_research_only' && (
                             <div className="mt-2 rounded border border-amber-200 bg-white/70 p-2">
-                              {reviewEveryDraft ? (
-                                <DraftEvidence key={JSON.stringify([requestId, d.suggestionId, d.candidateName, d.candidateEmail])}
-                                  draft={d} candidate={candidates.find(c => c.suggestionId === d.suggestionId)}
-                                  disabled={!requestId || invalidated || previewStale || rendering || previewFailed
-                                    || defaultWordingBusy || recordingEvidence}
-                                  state={verifyState[d.suggestionId]} onVerify={verifyDraftAddress} />
-                              ) : (
                                 <>
                                   <p>
                                     The app will not send to an address found only through web search. If you check it
@@ -1159,7 +1149,6 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                                     </p>
                                   </div>
                                 </>
-                              )}
                               {(!reviewEveryDraft || d.manualLink) && (
                                 <p className="mt-1 text-xs text-amber-700">
                                   Copying sends nothing. After you send the message yourself, record it below so the

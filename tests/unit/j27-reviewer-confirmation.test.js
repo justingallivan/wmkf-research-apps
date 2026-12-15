@@ -69,29 +69,21 @@ test('conflicting addresses retain the explicit choice', () => {
   expect(screen.queryByText("I've verified this reviewer")).toBeNull();
 });
 
-test('draft records exact evidence, respects stale previews and never sends an invitation', async () => {
-  const calls = [];
+test('research-only address discovered during draft review goes back to Verify without sending', async () => {
   const original = global.fetch;
-  global.fetch = jest.fn(async (url, opts) => {
-    if (url.includes('reviewer-address-trust')) calls.push(JSON.parse(opts.body));
-    const data = url.includes('render-emails') ? { drafts: [{
-      candidateName: person.name, candidateEmail: person.email, suggestionId: 'id1', skipped: 'email_research_only',
-    }] } : { success: true, timeline: {}, isDefault: true };
-    return { ok: true, status: 200, json: async () => data };
-  });
-  const modal = stale => <InviteEmailModal requestId="req" candidates={[person]} reviewEveryDraft previewStale={stale} onClose={jest.fn()} />;
+  global.fetch = jest.fn(async url => ({
+    ok: true, status: 200, json: async () => url.includes('render-emails')
+      ? { drafts: [{ candidateName: person.name, candidateEmail: person.email, suggestionId: 'id1', skipped: 'email_research_only' }] }
+      : { success: true, timeline: {}, isDefault: true },
+  }));
   try {
-    const { rerender } = render(modal(false));
-    await screen.findByText("I've verified this reviewer");
+    const back = jest.fn();
+    render(<InviteEmailModal requestId="req" candidates={[person]} reviewEveryDraft onReturnToVerify={back} onClose={jest.fn()} />);
+    fireEvent.click(await screen.findByText('Return to Verify'));
+    expect(back).toHaveBeenCalled();
     expect(screen.queryByRole('checkbox')).toBeNull();
-    expect(screen.queryByLabelText('Evidence link')).toBeNull();
-    expect(calls).toHaveLength(0);
-    fireEvent.click(submit());
-    await waitFor(() => expect(calls).toEqual([{ requestId: 'req', suggestionId: 'id1', action: 'verify_person_and_address',
-      email: person.email, evidenceType: 'institution_page', evidenceUrl: person.website }]));
-    rerender(modal(true));
-    expect(submit()).toBeDisabled();
-    expect(global.fetch.mock.calls.some(([url]) => url.includes('send-emails'))).toBe(false);
+    expect(screen.queryByText("I've verified this reviewer")).toBeNull();
+    expect(global.fetch.mock.calls.some(([url]) => /send-emails|reviewer-address-trust/.test(url))).toBe(false);
   } finally {
     global.fetch = original;
   }

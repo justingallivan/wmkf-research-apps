@@ -86,8 +86,9 @@ function defaultFieldChoices(plan, conflictValue) {
   return choices;
 }
 
-export default function CandidateEditModal({ candidate, onClose, onSaved, onApply, onConfirm, onVerifyAddress, onResolveAddressConflict, requireAddressVerification = false, inviteVerification = false, confirmMode = false, nameEditable = true }) {
+export default function CandidateEditModal({ candidate, onClose, onSaved, onApply, onConfirm, onVerifyAddress, onResolveAddressConflict, requireAddressVerification = false, inviteVerification = false, verificationRequestId, confirmMode = false, nameEditable = true }) {
   const evaluation = useContext(CandidateEvaluationContext);
+  const [repair, setRepair] = useState(null);
   const [editDetails, setEditDetails] = useState(false);
   const [formData, setFormData] = useState({ name: '', affiliation: '', email: '', website: '', academicRank: '', primaryDepartment: '', mainInstitution: '' });
   const [isSaving, setIsSaving] = useState(false);
@@ -121,7 +122,7 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
       setFormData({
         name: candidate.name || '',
         affiliation: candidate.affiliation || '',
-        email: candidate.email || '',
+        email: candidate.verificationChoices ? '' : candidate.email || '',
         website: candidate.website || '',
         academicRank: candidate.academicRank || '',
         primaryDepartment: candidate.primaryDepartment || '',
@@ -129,6 +130,7 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
       });
       setError(null);
       setErrorRemediation([]);
+      setRepair(null);
       setEditDetails(!inviteVerification && !normalizeAddress(candidate.email));
       setIdentityConfirmed(false);
       setAddressConfirmed(false);
@@ -545,7 +547,7 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
                 {!editDetails && (
                   <div className="text-sm text-gray-700">
                     <p>{formData.affiliation}</p>
-                    {!inviteVerification && <p className="break-all">{formData.email}</p>}
+                    {!candidate.verificationChoices && <p className="break-all">{formData.email}</p>}
                   </div>
                 )}
               </div>
@@ -554,7 +556,18 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
                 {editDetails ? 'Hide details' : 'Edit details'}
               </button>
             </div>
-            {inviteVerification && (
+            {inviteVerification && candidate.verificationChoices ? (
+              <fieldset disabled={confirming} className="space-y-2 text-sm">
+                <legend className="font-medium">Which email did you verify?</legend>
+                {candidate.verificationChoices.map((email, index) => (
+                  <label key={email} className="flex items-start gap-2 break-all">
+                    <input type="radio" name="verified-email" checked={formData.email === email}
+                      onChange={() => setFormData({ ...formData, email })} />
+                    <span>{index ? 'Found' : 'Stored'} · {email}</span>
+                  </label>
+                ))}
+              </fieldset>
+            ) : inviteVerification && (!candidate.email || editDetails) && (
               <label className="block text-sm">Email
                 <input type="email" disabled={confirming} className="mt-1 w-full rounded border p-2" value={formData.email}
                   onChange={e => setFormData({ ...formData, email: e.target.value })} />
@@ -579,10 +592,32 @@ export default function CandidateEditModal({ candidate, onClose, onSaved, onAppl
                   href={buildGoogleSearchUrl(candidate.name, formData.affiliation)}>Search Google ↗</a>
               </fieldset>
             )}
+            {inviteVerification && candidate.verificationChoices && verificationRequestId && (
+              <div className="text-sm">
+                {repair?.message ? <p role="status">{repair.message}</p> : (
+                  <button type="button" className="text-blue-800 underline" disabled={confirming || repair?.busy}
+                    onClick={async () => {
+                      setRepair({ busy: true });
+                      try {
+                        const { ok, data } = await requestEnvelope('/api/workbench/reviewer-address-trust', {
+                          method: 'POST', tolerantBody: true,
+                          body: { requestId: verificationRequestId, suggestionId: candidate.suggestionId,
+                            action: 'create_repair_request', code: 'address_conflict_pending' },
+                        });
+                        if (!ok || !data?.success) throw new Error(data?.message || 'Could not create a repair request.');
+                        setRepair({ message: data.message || 'Repair requested.' });
+                      } catch (err) {
+                        setRepair(null);
+                        setError(err.message);
+                      }
+                    }}>Neither address is correct — request repair</button>
+                )}
+              </div>
+            )}
             <ReviewerEvidence key={JSON.stringify([candidate.candidateKey, candidate.name, candidate.email, page])}
               name={candidate.name} email={formData.email.trim()} page={page}
               paper={candidate.contactEnrichment?.emailEvidence?.publications?.[0]?.url}
-              disabled={confirming} busy={confirming} onVerify={handleSubmit} onClose={onClose} />
+              disabled={confirming || !!repair} busy={confirming} onVerify={handleSubmit} onClose={onClose} />
             {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
           </div>
         ) : (

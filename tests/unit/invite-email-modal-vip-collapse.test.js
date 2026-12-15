@@ -282,11 +282,11 @@ test('missing sender blocks the batch and recheck preserves a subject edit', asy
   expect(global.fetch.mock.calls.some(([url]) => url === '/api/review-manager/send-emails')).toBe(false);
 });
 
-test('the send hint and visible status count only outstanding address checks', async () => {
+test('legacy send hint and visible status count only outstanding address checks', async () => {
   mockRender(CANDIDATES.map(c => draft(c.suggestionId, c.name, {
     emailConfidence: { action: 'quick_check', reason: 'Manual entry' },
   })));
-  render(<InviteEmailModal requestId="req-1" candidates={CANDIDATES} reviewEveryDraft onClose={() => {}} onSent={() => {}} />);
+  render(<InviteEmailModal requestId="req-1" candidates={CANDIDATES} onClose={() => {}} onSent={() => {}} />);
   const send = await screen.findByRole('button', { name: 'Confirm & send 3 invitations' });
   const checks = CANDIDATES.map(c => screen.getByRole('checkbox', { name: new RegExp(c.email) }));
   function expectPending(hint) {
@@ -305,4 +305,18 @@ test('the send hint and visible status count only outstanding address checks', a
   expect(screen.getByText('All addresses checked')).toBeTruthy();
   fireEvent.click(checks[0]);
   expectPending('1 address needs a quick check before sending');
+});
+
+test('J27 stops on a stale address without offering a batch acknowledgement', async () => {
+  const back = jest.fn();
+  mockRender(CANDIDATES.map(c => draft(c.suggestionId, c.name, {
+    emailConfidence: { action: c.vip ? 'quick_check' : 'ready' },
+  })));
+  render(<InviteEmailModal requestId="req-1" candidates={CANDIDATES} reviewEveryDraft onReturnToVerify={back} onClose={() => {}} onSent={() => {}} />);
+  const verify = await screen.findByText('Return to Verify');
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.queryByText(/quick check/i)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Send 3 invitations' }).disabled).toBe(true);
+  fireEvent.click(verify);
+  expect(back).toHaveBeenCalledTimes(1);
 });

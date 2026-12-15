@@ -176,3 +176,43 @@ test('Invite verifies a missing address with evidence and keeps the Chairs hold'
   expect(refresh).toHaveBeenCalledTimes(1);
   expect(preview()).toBeDisabled();
 });
+
+test('Verify handles manual addresses once, and invalidates a selection when evidence changes', async () => {
+  const { requestEnvelope } = require('../../shared/utils/api-request');
+  const refresh = jest.fn();
+  const ann = row('Ann', { addressAction: 'quick_check', potentialReviewerId: 'p', personEtag: 'v1',
+    facultyPageUrl: 'https://example.org/ann' });
+  const { rerender } = render(panel([ann], { onRefresh: refresh }));
+  expect(check('Ann')).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Verify contact' }));
+  expect(screen.queryByLabelText('Email')).toBeNull();
+  expect(screen.queryByRole('combobox')).toBeNull();
+  requestEnvelope.mockResolvedValueOnce({ ok: true, data: { success: true } });
+  fireEvent.click(screen.getByText("I've verified this reviewer"));
+  await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+  expect(requestEnvelope).toHaveBeenLastCalledWith('/api/workbench/reviewer-address-trust', expect.objectContaining({
+    body: expect.objectContaining({ email: ann.email, evidenceUrl: ann.facultyPageUrl,
+      verifiedContact: { expectedPersonId: 'p', expectedPersonEtag: 'v1', expectedEmail: ann.email } }),
+  }));
+  rerender(panel([{ ...ann, addressAction: 'ready' }]));
+  fireEvent.click(check('Ann'));
+  expect(preview()).toBeEnabled();
+  rerender(panel([ann]));
+  expect(check('Ann')).not.toBeChecked();
+  expect(preview()).toBeDisabled();
+  rerender(panel([{ ...ann, addressAction: 'ready' }]));
+  expect(check('Ann')).not.toBeChecked();
+});
+
+test('conflicts require an explicit choice in Verify and keep the repair option', () => {
+  const ann = row('Ann', { addressAction: 'blocked', verificationChoices: ['ann@example.org', 'found@example.org'],
+    facultyPageUrl: 'https://example.org/ann' });
+  render(panel([ann]));
+  expect(check('Ann')).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Verify contact' }));
+  const submit = screen.getByText("I've verified this reviewer");
+  expect(submit).toBeDisabled();
+  expect(screen.getByText(/request repair/)).toBeVisible();
+  fireEvent.click(screen.getByRole('radio', { name: /found@example.org/ }));
+  expect(submit).toBeEnabled();
+});
