@@ -1,0 +1,159 @@
+{
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "identity",
+    "affiliation",
+    "status",
+    "action",
+    "email",
+    "emailSource",
+    "leads",
+    "sources",
+    "analysis",
+    "flag",
+    "pdSummary",
+    "calls"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[DR][0-9]+$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "identity": {
+      "enum": [
+        "confirmed",
+        "uncertain",
+        "mismatch"
+      ]
+    },
+    "affiliation": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "status": {
+      "enum": [
+        "active",
+        "emeritus",
+        "retired",
+        "deceased",
+        "transition",
+        "unknown"
+      ]
+    },
+    "action": {
+      "enum": [
+        "retain",
+        "replace",
+        "supply",
+        "hold",
+        "reject"
+      ]
+    },
+    "email": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[^ @]+@[^ @]+$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "emailSource": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^https?://"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "leads": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "email",
+          "judgment",
+          "reason"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "pattern": "^[^ @]+@[^ @]+$"
+          },
+          "judgment": {
+            "enum": [
+              "supported",
+              "historical",
+              "wrong",
+              "unverified"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "url",
+          "finding"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "pattern": "^https?://"
+          },
+          "finding": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "analysis": {
+      "type": "string",
+      "minLength": 1
+    },
+    "flag": {
+      "enum": [
+        "HIGH",
+        "REVIEW",
+        "UNRESOLVED"
+      ]
+    },
+    "pdSummary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "calls": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false
+}

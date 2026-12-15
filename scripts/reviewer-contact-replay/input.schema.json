@@ -1,0 +1,78 @@
+{
+  "type": "object",
+  "required": [
+    "id",
+    "asOf",
+    "seed",
+    "primary",
+    "addresses",
+    "identitySignal",
+    "actionSignal",
+    "retainedEvidence"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[DR][0-9]+$"
+    },
+    "asOf": {
+      "type": "string",
+      "minLength": 1
+    },
+    "seed": {
+      "type": "object",
+      "required": [
+        "name",
+        "affiliation",
+        "expertiseAreas"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "affiliation": {
+          "type": "string"
+        },
+        "expertiseAreas": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "primary": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[^ @]+@[^ @]+$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "addresses": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[^ @]+@[^ @]+$"
+      }
+    },
+    "identitySignal": {
+      "type": "string",
+      "minLength": 1
+    },
+    "actionSignal": {
+      "type": "string",
+      "minLength": 1
+    },
+    "retainedEvidence": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false
+}
