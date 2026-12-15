@@ -345,6 +345,7 @@ export default function ReviewerManagePanel({
   proposal,
   reviewers: reviewersProp,
   followUp = false,
+  focusReviewerId,
   loading = false,
   onRefresh,
   settings = {},
@@ -387,7 +388,19 @@ export default function ReviewerManagePanel({
   const allReviewers = reviewersProp || proposal?.reviewers || [];
   const reviewers = filterByMode(allReviewers, mode);
   const unified = followUp && mode === 'track';
-  const rows = unified ? followUpRoster(reviewers, pendingInvites) : reviewers.map(reviewer => ({ reviewer }));
+  const rows = unified ? followUpRoster(reviewers, pendingInvites, undefined, proposal?.respondOffsetDays) : reviewers.map(reviewer => ({ reviewer }));
+  const targetRow = useRef(null);
+  const focusedReviewer = useRef(null);
+  const targetId = unified && focusReviewerId && rows.some(row => row.reviewer.suggestionId === focusReviewerId)
+    ? focusReviewerId : null;
+  useEffect(() => {
+    if (!focusReviewerId) focusedReviewer.current = null;
+    if (targetId && !loading && targetRow.current && focusedReviewer.current !== targetId) {
+      focusedReviewer.current = targetId;
+      targetRow.current?.focus({ preventScroll: true });
+      targetRow.current?.scrollIntoView?.({ block: 'center' });
+    }
+  }, [targetId, loading, focusReviewerId]);
   const [replyId, setReplyId] = useState(null);
   const reply = replyId && rows.find(row => row.pending && row.reviewer.suggestionId === replyId)?.reviewer;
   if (replyId && !reply) setReplyId(null);
@@ -1225,9 +1238,10 @@ export default function ReviewerManagePanel({
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {rows.map(({ reviewer: r, pending, overdue, missing }) => {
+              {rows.map(({ reviewer: r, pending, overdue, missing, replyBy }) => {
+                const targetRef = targetId && targetId === r.suggestionId ? targetRow : undefined;
                 if (pending) return (
-                  <PendingReplyRow key={r.suggestionId} reviewer={r}
+                  <PendingReplyRow key={r.suggestionId} reviewer={r} targetRef={targetRef} replyBy={replyBy} overdue={overdue}
                     history={() => setActivityDrawerId(r.suggestionId)}
                     remind={canManage && !previewReadOnly ? () => setReplyId(r.suggestionId) : null}
                     manage={onGoToInvite} disabled={loading || degraded}
@@ -1243,7 +1257,8 @@ export default function ReviewerManagePanel({
                   : null;
 
                 return (
-                  <tr key={r.suggestionId} className="hover:bg-gray-50 transition-colors">
+                  <tr key={r.suggestionId} ref={targetRef} tabIndex={targetRef ? -1 : undefined}
+                    className="scroll-mt-24 hover:bg-gray-50 transition-colors focus:bg-amber-50 focus:outline-blue-800">
                     {showSelectionColumn && (
                       <td className="px-3 py-3 align-top">
                         {r.reviewStatus === 'accepted' && (

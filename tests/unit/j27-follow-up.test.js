@@ -80,3 +80,27 @@ test('a failed candidate read leaves reports available without offering a stale 
   expect(screen.getByText('Read reviews')).toBeVisible();
   expect(screen.queryByRole('button')).toBeNull();
 });
+
+test('reply dates use the campaign offset and focus the named blocker without acting', () => {
+  const row = (days, today) => followUpRoster([], [pending], today, days)[0];
+  const evening = { ...pending, emailSentAt: '2027-01-02T02:00:00Z' };
+  expect(followUpRoster([], [evening], '2027-01-08', 7)[0]).toMatchObject({ replyBy: '2027-01-08', overdue: false });
+  expect(row(0, '2027-01-01')).toMatchObject({ replyBy: '2027-01-01', overdue: false });
+  expect(row(7, '2027-01-09')).toMatchObject({ replyBy: '2027-01-08', overdue: true });
+  expect(row(null, '2027-01-09').replyBy).toBeNull();
+  const panel = (id) => <ReviewerManagePanel followUp mode="track" focusReviewerId={id}
+    proposal={{ proposalId: 'req', respondOffsetDays: 2 }} canManage
+    reviewers={[due('Theo', '2020-01-01')]} pendingInvites={[{ ...pending, emailSentAt: '2020-01-01' }]} />;
+  const { rerender } = render(panel('pending'));
+  expect(screen.getByText('Reply overdue').closest('tr')).toHaveFocus();
+  expect(screen.getByText('Due Jan 3, 2020')).toBeVisible();
+  rerender(panel('Theo'));
+  expect(screen.getByText('Theo').closest('tr')).toHaveFocus();
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('a reserve requiring verification is not advertised as ready', () => {
+  render(<TrackDecisions {...props} proposal={{ ...props.proposal, reviewers: [] }}
+    candidates={[{ ...props.candidates[0], addressAction: 'verify' }]} />);
+  expect(screen.queryByText('Choose from reserves')).toBeNull();
+});

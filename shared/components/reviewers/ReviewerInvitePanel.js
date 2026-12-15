@@ -255,7 +255,7 @@ const PENDING_OUTCOME_FAILURES = Object.freeze({
 });
 
 function ReviewerInvitePanelForRequest({
-  shortlist = false, reviewers = [], commitmentsUnavailable = false, receivedCandidates = [],
+  focusReserves = false, shortlist = false, reviewers = [], commitmentsUnavailable = false, receivedCandidates = [],
   requestId, candidates = [], removedCandidates = [], loading = false, onRefresh, settings = {}, canManage = true, repairSuggestionId = null, invitationHold }) {
   // J27 Chairs hold (owner, 2026-12-05): the server answers per request; only
   // 'allowed' sends. Undefined (a caller that does not pass it) keeps the old
@@ -557,10 +557,21 @@ function ReviewerInvitePanelForRequest({
   const heldIds = new Set(blocked ? blocked.split(',') : []);
   const heldRows = candidates.filter(c => heldIds.has(c.suggestionId));
   const groups = shortlist ? shortlistGroups(candidates.filter(c => !heldIds.has(c.suggestionId)), commitmentsUnavailable ? [] : reviewers) : null;
+  const reserveRef = useRef(null);
+  const reserveFocused = useRef(false);
+  const firstReserve = focusReserves && groups?.saved[0];
+  useEffect(() => {
+    if (!focusReserves) reserveFocused.current = false;
+    if (firstReserve && !loading && canManage && reserveRef.current && !reserveFocused.current) {
+      reserveFocused.current = true;
+      reserveRef.current?.focus({ preventScroll: true });
+      reserveRef.current?.scrollIntoView?.({ block: 'center' });
+    }
+  }, [firstReserve, focusReserves, loading, canManage]);
   const needsContact = c => shortlist && isShortlisted(c) && needsVerification(c);
   const openContact = c => needsContact(c) ? setVerifying(c) : setEditing(c);
   const sections = shortlist ? [
-    ['Saved shortlist', groups.saved],
+    [focusReserves ? 'Available replacements' : 'Saved shortlist', groups.saved],
     ['Verify', groups.contact],
     ['Current commitments', groups.active],
     ['Awaiting reply', groups.pending],
@@ -731,6 +742,7 @@ function ReviewerInvitePanelForRequest({
                     invite) so it stays releasable. */}
                 <input
                   type="checkbox"
+                  ref={c === firstReserve ? reserveRef : undefined}
                   autoComplete={shortlist ? 'off' : undefined}
                   className="mt-1"
                   checked={selected.has(selectionKey(c))}

@@ -350,8 +350,10 @@ export default function ReviewersTab({
     };
   }, [rehearsal, loadCandidates, loadReviewers]);
 
-  const selectSub = (key) => {
+  const selectSub = (key, focus) => {
     const query = { ...router.query, sub: key };
+    delete query.focusReviewer;
+    if (focus === 'reserves') query.focusReviewer = 'reserves';
     if (key === 'roster') {
       delete query.repairCandidate;
       delete query.repairSuggestion;
@@ -634,7 +636,7 @@ export default function ReviewersTab({
 
       {templatesOpen && !previewReadOnly && <EmailTemplatesModal onClose={() => setTemplatesOpen(false)} />}
       {campaignOpen && requestId && canEdit && (
-        <CampaignConfigModal requestId={requestId} onClose={() => setCampaignOpen(false)} />
+        <CampaignConfigModal requestId={requestId} onSaved={rehearsal ? refreshAll : undefined} onClose={() => setCampaignOpen(false)} />
       )}
 
       {current !== 'roster' && candidateLoadError && (
@@ -658,7 +660,7 @@ export default function ReviewersTab({
           pending={pendingInvites} candidates={candidates} removed={removedCandidates}
           unavailable={Boolean(error || loading)} candidatesUnavailable={Boolean(candidateLoadError || candidatesLoading)}
           reportsHref={{ pathname: router.pathname, query: { ...router.query, tab: 'reviews' } }}
-          canEdit={canEdit} onRefresh={refreshAll} onInvite={() => selectSub('candidates')} />
+          canEdit={canEdit} onRefresh={refreshAll} onInvite={() => selectSub('candidates', 'reserves')} />
       )}
       {current === 'roster' ? (
         <ReviewerRosterOverview
@@ -688,6 +690,7 @@ export default function ReviewersTab({
       ) : current === 'candidates' ? (
         <ReviewerInvitePanel
           shortlist={rehearsal}
+          focusReserves={rehearsal && router.query.focusReviewer === 'reserves'}
           reviewers={reviewers}
           commitmentsUnavailable={Boolean(error || loading)}
           receivedCandidates={candidates.filter(c => c.reviewReceivedAt)}
@@ -704,7 +707,8 @@ export default function ReviewersTab({
       ) : (
         <div className="request-reviewer-table">
           <ReviewerManagePanel
-          followUp={rehearsal}
+            followUp={rehearsal}
+            focusReviewerId={rehearsal ? router.query.focusReviewer : undefined}
             proposal={panelProposal}
             reviewers={reviewers}
             noResponseHistory={proposal?.noResponseHistory || []}

@@ -1076,3 +1076,13 @@ test('Copy stays enabled in read-only Preview (client-only clipboard write, no s
   const copyButton = await screen.findByRole('button', { name: 'Copy' });
   expect(copyButton).toBeEnabled();
 });
+
+test('a synthesis blocker links to its individual Track row', async () => {
+  fetch.mockResolvedValue({ ok: true, json: async () => ({ success: true, proposals: [{
+    proposalId: 'req1', reviewers: [], reviewSynthesisState: { ready: false, blockingCount: 1,
+      blockers: [{ suggestionId: 'S9', name: 'Theo', reason: 'active_invitation' }] },
+  }] }) });
+  render(<ReviewsTab requestId="req1" trackHref={{ pathname: '/workbench/req1', query: { sub: 'track' } }} />);
+  expect(await screen.findByRole('link', { name: 'Open Theo in Track' }))
+    .toHaveAttribute('href', '/workbench/req1?sub=track&focusReviewer=S9');
+});

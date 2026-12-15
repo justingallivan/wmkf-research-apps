@@ -216,3 +216,14 @@ test('conflicts require an explicit choice in Verify and keep the repair option'
   fireEvent.click(screen.getByRole('radio', { name: /found@example.org/ }));
   expect(submit).toBeEnabled();
 });
+
+test('replacement entry focuses a ready reserve and leaves the batch empty', () => {
+  const view = () => panel([row('Ada', { addressAction: 'verify' }), row('Bea'), row('Cal')], { focusReserves: true, canManage: true });
+  const { rerender } = render(view());
+  expect(check('Bea')).toHaveFocus();
+  expect(check('Bea')).not.toBeChecked();
+  expect(preview()).toBeDisabled();
+  check('Cal').focus();
+  rerender(view());
+  expect(check('Cal')).toHaveFocus();
+});

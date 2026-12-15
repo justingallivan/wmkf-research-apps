@@ -25,6 +25,7 @@
 
 import StaffReviewSummary from './StaffReviewSummary';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import Link from 'next/link';
 import { requestEnvelope } from '../../utils/api-request';
 import { Card } from '../Layout';
 import RespondReminderModal from '../reviewers/RespondReminderModal';
@@ -495,7 +496,7 @@ export function WriteupParagraphsCard({ reviewers, synthesis, synthesisCurrent }
   );
 }
 
-function SynthesisCard({ requestId, synthesis, state, reviewers = [], onUpdated, updating = false, previewReadOnly = false }) {
+function SynthesisCard({ requestId, trackHref, synthesis, state, reviewers = [], onUpdated, updating = false, previewReadOnly = false }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const automaticInFlight = state?.status === 'queued' || state?.status === 'running';
@@ -616,9 +617,16 @@ function SynthesisCard({ requestId, synthesis, state, reviewers = [], onUpdated,
               Waiting on <span className="font-medium text-gray-900">{blocker.name || 'an unnamed reviewer'}</span>
               {' — '}
               {describeSynthesisBlocker(blocker)}
+              {trackHref && blocker.suggestionId && (
+                <Link className="ml-2 font-medium text-blue-800 underline"
+                  aria-label={`Open ${blocker.name || 'reviewer'} in Track`}
+                  href={{ ...trackHref, query: { ...trackHref.query, focusReviewer: blocker.suggestionId } }}>
+                  Open in Track
+                </Link>
+              )}
             </li>
           ))}
-          <li className="text-gray-500">Resolve on the Reviewers tab: remove an open invitation, or confirm early generation.</li>
+          {!trackHref && <li className="text-gray-500">Resolve on the Reviewers tab: remove an open invitation, or confirm early generation.</li>}
         </ul>
       )}
       {error && <p className="text-xs text-amber-600 mt-2">{error}</p>}
@@ -815,7 +823,7 @@ function OutstandingRow({ reviewer, requestId, onSent, onManualEntry, updating =
   );
 }
 
-export default function ReviewsTab({ requestId, previewReadOnly = false, showStaffReviewSummary = false }) {
+export default function ReviewsTab({ requestId, trackHref, previewReadOnly = false, showStaffReviewSummary = false }) {
   // Phase 2: the live admin-panel question set (or null on fetch failure —
   // fail-soft per the route; the matrix derivation falls back to
   // snapshot-order-only and marks nothing retired in that case).
@@ -983,6 +991,7 @@ export default function ReviewsTab({ requestId, previewReadOnly = false, showSta
           </p>
         </Card>
         <SynthesisCard
+          trackHref={trackHref}
           requestId={requestId}
           synthesis={activeProposal?.reviewSynthesis ?? null}
           state={activeProposal?.reviewSynthesisState ?? null}
@@ -1092,6 +1101,7 @@ export default function ReviewsTab({ requestId, previewReadOnly = false, showSta
         </>
       )}
       <SynthesisCard
+        trackHref={trackHref}
         requestId={requestId}
         synthesis={activeProposal?.reviewSynthesis ?? null}
         state={activeProposal?.reviewSynthesisState ?? null}

@@ -2,24 +2,35 @@ import { useState } from 'react';
 import Link from 'next/link';
 import ReleaseEmailModal from './ReleaseEmailModal';
 import { deliveryState } from './invitation-delivery';
-import { isShortlisted } from './ShortlistComparison';
+import { isShortlisted, needsVerification } from './ShortlistComparison';
 import { MODE_WORK_REMAINING } from './reviewer-modes';
-import { isYmd } from '../../../lib/utils/date-ymd';
+import { currentYmdInTimeZone, isYmd } from '../../../lib/utils/date-ymd';
 
-export function followUpRoster(reviewers, pending, today = new Date().toISOString().slice(0, 10)) {
+export function followUpRoster(reviewers, pending, today, respondOffsetDays) {
+  const reviewToday = today ?? new Date().toISOString().slice(0, 10);
+  const replyToday = today ?? currentYmdInTimeZone();
   const known = new Set(reviewers.map(r => r.suggestionId));
   const rows = reviewers.map(reviewer => {
     const open = reviewer.lifecycleValid !== false && !reviewer.submitted && !reviewer.reviewReceivedAt && !reviewer.endedAt
       && MODE_WORK_REMAINING.track.includes(reviewer.reviewStatus);
     const missing = open && !isYmd(reviewer.effectiveReviewDeadline);
-    const overdue = open && !missing && reviewer.effectiveReviewDeadline < today;
+    const overdue = open && !missing && reviewer.effectiveReviewDeadline < reviewToday;
     return { reviewer, overdue, missing, rank: overdue ? 0 : missing ? 1 : open ? 3 : 4 };
   });
   for (const reviewer of pending) {
     if (!reviewer.suggestionId || known.has(reviewer.suggestionId) || !reviewer.invited
       || reviewer.accepted || reviewer.responseType || reviewer.declined || reviewer.reviewReceivedAt) continue;
     known.add(reviewer.suggestionId);
-    rows.push({ reviewer, pending: true, rank: 2 });
+    // Invitations promise calendar days. Use the Foundation day of the send,
+    // including evening sends that fall on the next UTC date.
+    const sent = new Date(reviewer.emailSentAt);
+    const sentDay = isYmd(reviewer.emailSentAt) ? reviewer.emailSentAt
+      : reviewer.emailSentAt && Number.isFinite(sent.getTime()) ? currentYmdInTimeZone(sent) : null;
+    const deadline = new Date(Date.parse(sentDay) + respondOffsetDays * 86400000);
+    const replyBy = sentDay && Number.isInteger(respondOffsetDays) && respondOffsetDays >= 0 && Number.isFinite(deadline.getTime())
+      ? deadline.toISOString().slice(0, 10) : null;
+    const overdue = Boolean(replyBy && replyBy < replyToday);
+    rows.push({ reviewer, pending: true, replyBy, overdue, rank: overdue ? 0 : 2 });
   }
   return rows.sort((a, b) => a.rank - b.rank);
 }
@@ -31,10 +42,10 @@ export function FollowUpSummary({ rows }) {
   return <span>{received} received · {owed} outstanding · {pending} awaiting reply</span>;
 }
 
-export function PendingReplyRow({ reviewer, history, remind, manage, selection, action, more, disabled }) {
+export function PendingReplyRow({ reviewer, targetRef, replyBy, overdue, history, remind, manage, selection, action, more, disabled }) {
   const last = reviewer.respondReminderSentAt || reviewer.emailSentAt;
   return (
-    <tr className="text-sm hover:bg-gray-50">
+    <tr ref={targetRef} tabIndex={targetRef ? -1 : undefined} className="scroll-mt-24 text-sm hover:bg-gray-50 focus:bg-amber-50 focus:outline-blue-800">
       {selection && <td />}
       <td className="px-4 py-3 align-top max-lg:w-[90%]">
         <button type="button" className="break-words text-left font-medium text-blue-800 hover:underline" onClick={history}>
@@ -43,8 +54,12 @@ export function PendingReplyRow({ reviewer, history, remind, manage, selection, 
         <p className="break-words text-xs text-gray-600">{reviewer.affiliation}</p>
         <p className="break-all text-xs text-gray-600">{reviewer.email}</p>
       </td>
-      <td className="px-4 py-3 align-top text-blue-800">Awaiting reply</td>
-      <td className="px-4 py-3 align-top text-xs text-gray-600">Reply date unavailable</td>
+      <td className={overdue ? 'px-4 py-3 align-top font-semibold text-amber-900' : 'px-4 py-3 align-top text-blue-800'}>
+        {overdue ? 'Reply overdue' : 'Awaiting reply'}
+      </td>
+      <td className="px-4 py-3 align-top text-xs text-gray-600">
+        {replyBy ? <time dateTime={replyBy}>{overdue ? 'Due' : 'Reply by'} {new Date(replyBy).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</time> : 'Reply date unavailable'}
+      </td>
       <td className="px-4 py-3 align-top text-xs text-gray-600 max-lg:w-full max-lg:flex max-lg:gap-1">
         {reviewer.respondReminderSentAt ? 'Reminder recorded' : 'Invited'}
         {last && Number.isFinite(Date.parse(last)) && <p>{new Date(last).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</p>}
@@ -72,7 +87,7 @@ export function TrackDecisions({ requestId, proposal, pending, candidates, remov
   const blockers = current && state?.ready === false && received > 0 && !state.current && !['queued', 'running'].includes(state.status)
     ? (state.blockers || []).filter(b => b.reason === 'active_invitation') : [];
   const short = current && !candidatesUnavailable && received + outstanding < 3 && [...candidates, ...removed].some(c => c.declined || c.responseType === 'declined')
-    && candidates.some(c => isShortlisted(c) && c.email?.trim() && !deliveryState(requestId, c.suggestionId));
+    && candidates.some(c => isShortlisted(c) && !needsVerification(c) && !deliveryState(requestId, c.suggestionId));
   return (
     <>
       {current && (received > 0 || (short && canEdit)) && (
