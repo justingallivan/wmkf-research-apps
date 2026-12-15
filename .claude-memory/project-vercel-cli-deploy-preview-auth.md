@@ -139,4 +139,12 @@ with its Ready state. Run `vercel env ls` / `env add` from the main checkout
 The positional `vercel env ls preview <branch>` form is deprecated; use
 `--environment preview --git-branch <branch>`.
 
+CLI gotchas seen 2026-12-15 (S731 parallel Claude session): a command that hangs
+with no output usually means the CLI is logged out; check `vercel whoami </dev/null`
+under a timeout and have the owner run `! vercel login`. `vercel link --yes` in a
+throwaway worktree also pulls Development env into `.env.local` and edits
+`.gitignore`; revert `.gitignore` and delete `.env.local` and `.vercel` after the smoke.
+`vercel redeploy` bakes the branch-scoped `DATAVERSE_ALLOW_PROD_READS` into that build
+permanently, so `vercel rm` the test build after restoring the alias.
+
 Related: [[project-vercel-sensitive-env-pull-empty]], [[project-dev-environment]], [[project-local-dev-auth-setup]], [[project-branded-domains]].

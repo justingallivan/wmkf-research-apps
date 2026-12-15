@@ -8,9 +8,39 @@
 - The preview and its fixture connector were temporary local files outside the repository. Claude Desktop has a local registration pointing to the temporary connector. No application release or development-log milestone.
 - **Operator follow-up:** the Entra client credential was visible during browser inspection. Rotation was flagged to Justin. Verify rotation status with the credential owner before further production testing.
 
+## Parallel Claude session (Justin and Claude, December 15, 2026)
+
+Ran alongside Codex's Session 731; no shared files touched. All work merged to `main` and deployed
+to Production (`2a6f7e956`, Vercel success).
+
+- **#773 → `414f902c7`:** the email-default alert now names the email, says whether the setting is
+  empty or unreadable, and records which Dataverse and deployment read it. See
+  `lib/services/email-defaults.js`. [VERIFIED via a read-only seed-script dry run, owner-approved]
+  Production has all 45 email defaults filled. The 12/14 "withdraw body blank" alerts came from the
+  sandbox, where 43 of 45 are empty; Justin said not to fill the sandbox.
+- **#775 → `8366d71f4`:** grantee abstract serializer fixed for prosemirror-markdown 1.14 (requires
+  ≥1.14.2), and tiptap moved to 3.35.2.
+  - Sub/superscript no longer get library-inserted spaces (`s^-1^`, `H~+~`).
+  - Bold or italic ending in punctuation before a letter now gains one space (`**(a)** b`). Before
+    this it rendered literal asterisks.
+  - [VERIFIED via a signed-in Preview check on J26 #1002238, nothing saved] The stored abstract
+    re-serializes byte-identically, and new bold, sub, sup and hard-break text produce the exact
+    expected length. The alias was restored, the branch variable removed and the test build deleted.
+- **#774 → `2a6f7e956`:** 19 of Dependabot #764's updates (Next 16.5.2, Neon driver 0.10.4,
+  workflow 5.10.1, docx 9.16.2 and others). Retired the stale `@workflow/*` overrides
+  (undici/devalue/nanoid) and changed `dependency-security-compat.test.js` to check patched minimum
+  versions. #764 auto-closed.
+- **Dependabot:** alert 151 (glob) dismissed as `not_used`. Superseded PRs #515, #566 and #567 closed.
+- **Main checkout:** fast-forwarded, but `node_modules` is stale. Run `npm ci` before local use.
+
 Prior Peer Review handoff and verification history: `git show c3064e4af:SESSION_PROMPT.md`.
 
 ## Next items
+
+### Verified open
+1. **New Dependabot PRs #777 (17 updates) and #776 (semver 6.3.2)** opened after #774 merged.
+   Evidence: `gh pr list --author app/dependabot` on 2026-12-15. They are unreviewed. Use the
+   `project-ci-npm10-lockfile-parity` memory procedure for any lockfile change.
 
 ### Owner decision needed
 1. **Peer Review pilot.** Decide whether to admit a limited staff cohort. Check the
