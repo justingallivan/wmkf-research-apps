@@ -1,41 +1,45 @@
-# Session 730 Prompt — D26 Board writeups archived; carry J27 Workbench streams forward
+# Session 731 Prompt — J27 Peer Review merged, pilot decision pending
 
-## Session 729 summary (Claude and Justin, December 14, 2026)
+## Session 730 summary (Codex and Justin, December 14, 2026)
 
-[VERIFIED via merged PRs and the owner-received completion email] The first real Board
-archive finished for cycle D26: 23 of 23 writeups released and archived, none excluded.
-The 2:00 p.m. Pacific hourly run archived the last 12 after #770 deployed. Prior handoff:
-`git show c1467d092:SESSION_PROMPT.md`.
+[VERIFIED via GitHub PR #771 and production deployment 8556389997] Justin approved
+the merge after CI. GitHub merged `codex/startup-1213` at `935103e17` into
+`main` as `d56ee4352`. The signed-in June 2027 Peer Review queue loaded in
+production. Retrieve the previous handoff with `git show 3be79f5c6:SESSION_PROMPT.md`.
 
-### Shipped (all merged to main and deployed)
+### What shipped
 
-| PR | Merge | Changes |
-|---|---|---|
-| #766 | `0bfa9c820` | Confirm, missing and failure emails link to `/board-cycle-setup` (opens `#after-board`); setup page separates archive-confirmation and cleanup reminder wording |
-| #767 | `284f5e8ee` | Board archive status section on setup, per-row archive state on the dashboard, Confirm button hidden once archival starts |
-| #768 | `e110542de` | **Confirm current versions for unchanged writeups** (`refreezeUnchangedVersions` in `lib/services/board-writeups/recovery.js`); three owner-run read-only probes; Atlas "D26 first real archival" section |
-| #769 | `b23eae8eb` | Archive cutoffs separated from release pacing |
-| #770 | `8b534bb6d` | Board cron `maxDuration` 800 s (Pro Fluid ceiling); archive start cutoff 690 s, write cutoff 720 s; test pins route literal to `CRON_MAX_DURATION_MS` |
+- [VERIFIED via ReviewersTab.js and ReviewsTab.js] The phase layout defaults to Track
+  for pending invitations and leads Reports with submitted reviews. Explicit destinations
+  still win. The shared reviewer responses include timing and address information.
+- [VERIFIED via CandidateEvaluationContext.js, J27RequestList.js and dashboard-service.js]
+  The redesigned reviewer workspace and queue signals remain development/test rehearsals
+  for eligible J27 test requests. No production cohort, migration or configuration change.
+- Rehearsal work includes candidate evidence, one-step verification, a shortlist separate
+  from the invitation batch, deadline checks, draft recovery, and synthesis follow-up.
+  See `shared/components/reviewers/InviteEmailModal.js`, `ReviewerInvitePanel.js` and
+  `FollowUpRoster.js`. Runtime changes end at `385765468`. Test commits `497b83cc1`
+  and `935103e17` cover current navigation, inline confirmation and reviewer contracts.
 
-### What happened and why
+### Verification and recovery
 
-- 22 of 23 archives were held with `board_source_changed`. SharePoint rewrote the files in place
-  (eTag +1, new cTag, +3 to 3.6 KB) with unchanged versionId and lastModified, and no user edits
-  since Nov 4 [VERIFIED via `scripts/probe-board-folder-modifications.mjs` and
-  `scripts/probe-board-archive-source-drift.mjs`]. Trigger unconfirmed (Document ID or a column/label
-  are candidates). The bulk confirm re-freezes only items whose versionId and lastModified still match.
-- Throughput was budget-bound (300 s, SharePoint PUTs up to 37 s). The 800 s limit lets a cycle fit in one run.
-- Amy Rowat was missing from Final writeup staffing because her Dynamics user lacked
-  **WMKF Final Writeup Reviewer**. The owner assigned it with
-  `scripts/apply-security-role.js --role=wave23-final-writeup-reviewer` [VERIFIED by owner].
-  The owner still needs to publish her responsibilities on the Staffing page if not done.
-- Connor asked whether **WMKF Research Review App Suite - Staff** is required for app access: no.
-  It grants Dynamics-side access to settings, app access and prefs tables, which the app does not
-  write under impersonation. Advised not to grant it to Amy.
+- [VERIFIED via PR #771] All 14 checks passed. Jest run 49455280163 reported
+  30,370 passing and 439 skipped. Playwright, PostgreSQL integration, scans and preview passed.
+- [VERIFIED via signed-in local sandbox rehearsal] Five synthetic recipients, simulated
+  verification and blocked delivery. Correcting a stale reply date preserved personalization.
+  Return to Verify focused the exception and restored unchanged edits. Zero send requests.
+  Live delivery, real attestations and first-time external usability remain unverified.
+- If rollback is needed, Justin or an authorized operator can restore production deployment
+  8551675251 (`3be79f5c6`) in Vercel and revert #771 via PR. Reconcile durable writes separately.
 
 ## Next items
 
 ### Owner decision needed
+1. **Peer Review pilot.** Decide whether to admit a limited staff cohort. Check the
+   development/test gates above before planning rollout. Keep the existing workflow available
+   and follow `docs/CAMPAIGN_RELEASE_AND_DATAVERSE_TEST_STRATEGY.md`. No live sends authorized.
+
+### Prior owner decisions pending recheck
 1. **Archive record attribution.** Every D26 `wmkf_requestdocument` create fell back from the
    owner's impersonation to the service principal (`0x80040220`, no Request Document create).
    Evidence: production logs on 2026-12-14; `docs/REQUEST_DOCUMENT_ATTRIBUTION_ROLE_PLAN.md`.
@@ -43,13 +47,16 @@ The 2:00 p.m. Pacific hourly run archived the last 12 after #770 deployed. Prior
    whether to keep it.
 
 ### Parked
+- Justin deferred further withdrawal work. Reopen only on request.
 1. **Redesign the `board_source_changed` check** to compare version and content, not raw bytes/eTag.
    Evidence: Atlas `docs/atlas/postgres-board-writeup-runs.md` (D26 section). Re-open before the next
    Board cycle, or sooner if metadata rewrites recur. The bulk confirm button is the workaround.
 
 ### Verify before acting
+- Check whether Amy’s staffing responsibilities were published before taking further action.
+  See the D26 handoff at `3be79f5c6` for the last recorded state.
 - J27 items carried from Session 728 (UX check of Research June 2027 after #762, Preview alias
-  hygiene, Peer Review focus, v1 fallback retention) are unchanged: see `git show c1467d092:SESSION_PROMPT.md`.
+  hygiene, v1 fallback retention) need a fresh check. See `git show c1467d092:SESSION_PROMPT.md`.
   #765 (Codex, J27 request tab memory and centered navigation) merged as `639417610` before this session.
 
 ## Concurrent workstreams — verify carryovers before acting
