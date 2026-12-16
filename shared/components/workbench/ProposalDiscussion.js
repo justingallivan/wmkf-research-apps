@@ -172,7 +172,7 @@ function Controls({ requestId, store, disabled, onDeny }) {
         <div className="space-y-2 rounded-lg border p-3">
           <p>
             Allow Claude to read <strong>{selected.filename}</strong> for two hours? Use your WMKF account.
-            {selected.narrative && 'Only the six narrative pages and four figures will be sent in one call. '}
+            {selected.narrative && ' Only the six narrative pages and four figures will be sent in one call. '}
             Pages may remain in Claude history.
           </p>
           <button type="button" className={link} disabled={busy} onClick={() => run('begin')}>

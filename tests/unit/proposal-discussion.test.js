@@ -175,23 +175,35 @@ test('pilot allowlist, active mapping, browser profile and fresh grant must all 
   expect(await discussionActor(config, oid)).toBeNull();
 });
 
-test('narrative worker requires all four figures, returns complete ordered text and PNGs', async () => {
+test('narrative worker requires all four figures, returns complete ordered text and composited figures', async () => {
   const pdf = await PDFDocument.create();
   const png = await require('sharp')({ create: { width: 320, height: 220, channels: 3, background: 'blue' } }).png().toBuffer();
   const image = await pdf.embedPng(png);
   for (let i = 1; i <= 6; i++) {
-    const page = pdf.addPage();
+    const page = pdf.addPage([612, 792]);
     page.drawText('Page marker ' + i, { x: 50, y: 600 });
-    if (i >= 2 && i <= 4) page.drawImage(image);
+    if (i >= 2 && i <= 4) {
+      const y = [0, 0, 350, 115, 325][i];
+      page.drawImage(image, { x: 60, y, width: 120, height: 80 });
+      page.drawRectangle({ x: 190, y, width: 15, height: 15, color: require('pdf-lib').rgb(1, 0, 0) });
+    }
   }
   const incomplete = await pdf.save();
   await expect(renderNarrative(incomplete)).rejects.toThrow();
   const complete = await PDFDocument.load(incomplete);
-  complete.getPage(4).drawImage(await complete.embedPng(png));
+  complete.getPage(4).drawImage(await complete.embedPng(png), { x: 60, y: 175, width: 120, height: 80 });
   const blocks = await renderNarrative(await complete.save());
   expect(blocks.map(b => b.type).join(' ')).toBe('text text image text image text image text image text');
   blocks.filter(b => b.type === 'text').forEach((b, i) => expect(b.text).toContain('Page marker ' + (i + 1)));
-  for (const b of blocks.filter(b => b.type === 'image')) expect(b.data).toMatch(/^iVBOR/);
+  const images = blocks.filter(b => b.type === 'image');
+  for (const b of images) {
+    expect(b.mimeType).toBe('image/jpeg');
+    const pixels = await require('sharp')(Buffer.from(b.data, 'base64')).raw().toBuffer();
+    const hasColor = (channel) => pixels.some((v, i) =>
+      i % 3 === 0 && pixels[i + channel] > 225 && pixels[i + 1] < 25 && pixels[i + 2 - channel] < 25);
+    expect(hasColor(2)).toBe(true);
+    if (b !== images[3]) expect(hasColor(0)).toBe(true);
+  }
 });
 
 test('the pilot refuses an unreviewed narrative even with consistent file metadata', async () => {
