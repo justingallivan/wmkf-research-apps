@@ -10,7 +10,7 @@ import {
   discussionConfig,
   verifyProposalToken,
 } from '../../lib/services/workbench/discussion/access';
-import { renderProposalPage } from '../../lib/services/workbench/discussion/render';
+import { renderProposalPage, renderNarrative } from '../../lib/services/workbench/discussion/render';
 import { selectProposal, proposalSnapshot } from '../../lib/services/workbench/discussion/document';
 import { GraphService } from '../../lib/services/graph-service';
 import { listProposalDocuments } from '../../lib/services/workbench-proposal-documents';
@@ -103,6 +103,8 @@ test('a selected file must stay at its version across the download', async () =>
   const narrative = { ...staffVersion, key: 'proposalNarrative', name: 'other.pdf' };
   const listing = { layout: 'single-submission', staffVersion, aiMaterials: [narrative] };
   expect(selectProposal(listing)).toBe(staffVersion);
+  expect(selectProposal(listing, true)).toBe(narrative);
+  expect(selectProposal({ ...listing, aiMaterials: [] }, true)).toBeNull();
   expect(selectProposal({ ...listing, staffVersion: { duplicate: true } })).toBeNull();
   expect(selectProposal({ ...listing, staffVersion: null })).toBe(narrative);
   listProposalDocuments.mockResolvedValue(listing);
@@ -171,4 +173,35 @@ test('pilot allowlist, active mapping, browser profile and fresh grant must all 
     environment: config.environment,
   });
   expect(await discussionActor(config, oid)).toBeNull();
+});
+
+test('narrative worker requires all four figures, returns complete ordered text and PNGs', async () => {
+  const pdf = await PDFDocument.create();
+  const png = await require('sharp')({ create: { width: 320, height: 220, channels: 3, background: 'blue' } }).png().toBuffer();
+  const image = await pdf.embedPng(png);
+  for (let i = 1; i <= 6; i++) {
+    const page = pdf.addPage();
+    page.drawText('Page marker ' + i, { x: 50, y: 600 });
+    if (i >= 2 && i <= 4) page.drawImage(image);
+  }
+  const incomplete = await pdf.save();
+  await expect(renderNarrative(incomplete)).rejects.toThrow();
+  const complete = await PDFDocument.load(incomplete);
+  complete.getPage(4).drawImage(await complete.embedPng(png));
+  const blocks = await renderNarrative(await complete.save());
+  expect(blocks.map(b => b.type).join(' ')).toBe('text text image text image text image text image text');
+  blocks.filter(b => b.type === 'text').forEach((b, i) => expect(b.text).toContain('Page marker ' + (i + 1)));
+  for (const b of blocks.filter(b => b.type === 'image')) expect(b.data).toMatch(/^iVBOR/);
+});
+
+test('the pilot refuses an unreviewed narrative even with consistent file metadata', async () => {
+  const requestId = randomUUID();
+  const number = '1003568';
+  const folder = number + '_' + requestId.replaceAll('-', '').toUpperCase();
+  const file = { library: 'akoya_request', folder, name: 'test.pdf', found: true, key: 'proposalNarrative' };
+  listProposalDocuments.mockResolvedValue({ layout: 'single-submission', aiMaterials: [file] });
+  GraphService.getFileMetadataByPath.mockResolvedValue({ driveId: 'a', id: 'b', eTag: 'v', name: file.name, size: 5 });
+  GraphService.downloadFile.mockResolvedValue({ buffer: Buffer.from('%PDF-'), filename: file.name });
+  expect(await proposalSnapshot({ requestId, number })).toBeNull();
+  expect(GraphService.downloadFile).toHaveBeenCalled();
 });

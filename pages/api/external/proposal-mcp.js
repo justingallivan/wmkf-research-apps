@@ -6,7 +6,7 @@ import {
   verifyProposalToken,
 } from '../../../lib/services/workbench/discussion/access';
 import { loadPilot, auditActor, auditCall } from '../../../lib/services/workbench/discussion/pilot';
-import { tools, callTool } from '../../../lib/services/workbench/discussion/tools';
+import { tools, callTool, narrativeTool } from '../../../lib/services/workbench/discussion/tools';
 
 export const config = { api: { bodyParser: { sizeLimit: '48kb' } } };
 export const maxDuration = 60;
@@ -82,6 +82,7 @@ export default async function handler(req, res) {
         const result = await withDalContext('proposal-discussion-tool', () => callTool(actor, params));
         audit.outcome = result.isError ? 'failed' : 'ok';
         if (!result.isError && params.name === tools[0].name) audit.pages = 1;
+        if (!result.isError && params.name === narrativeTool) audit.pages = 6;
         return reply(result);
       }
       default:

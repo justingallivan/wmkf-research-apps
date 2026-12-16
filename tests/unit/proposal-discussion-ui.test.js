@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useSession } from 'next-auth/react';
 import { requestEnvelope } from '../../shared/utils/api-request';
-import ProposalDiscussion from '../../shared/components/workbench/ProposalDiscussion';
+import ProposalDiscussion, { desktopLink } from '../../shared/components/workbench/ProposalDiscussion';
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }));
 jest.mock('../../shared/utils/api-request', () => ({ requestEnvelope: jest.fn() }));
 const reference = '99999999-1111-4111-8111-000000000001';
@@ -89,4 +89,11 @@ test('only the current account and request can reveal controls', async () => {
   view.rerender(<ProposalDiscussion requestId="two" />);
   await act(async () => {});
   expect(screen.queryByText('Discuss with Claude')).toBeNull();
+});
+
+test('only the pilot launch requests the single narrative tool', () => {
+  const prompt = new URL(desktopLink(reference, true)).searchParams.get('q');
+  expect(prompt).toContain('wmkf_read_narrative exactly once with reference ' + reference);
+  expect(prompt).not.toContain('wmkf_read_proposal_page');
+  expect(desktopLink(reference)).toContain('wmkf_read_proposal_page');
 });

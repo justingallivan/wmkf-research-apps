@@ -9,7 +9,7 @@ import {
   verifyProposalToken,
 } from '../../lib/services/workbench/discussion/access';
 import { admittedRequest, proposalSnapshot } from '../../lib/services/workbench/discussion/document';
-import { renderProposalPage } from '../../lib/services/workbench/discussion/render';
+import { renderProposalPage, renderNarrative } from '../../lib/services/workbench/discussion/render';
 import { loadPilot, permitsRequest, withDocumentBudget } from '../../lib/services/workbench/discussion/pilot';
 jest.mock('../../lib/services/workbench/discussion/pilot', () => ({
   auditCall: () => ({}),
@@ -30,7 +30,7 @@ jest.mock('../../lib/services/workbench/discussion/document', () => ({
   admittedRequest: jest.fn(),
   proposalSnapshot: jest.fn(),
 }));
-jest.mock('../../lib/services/workbench/discussion/render', () => ({ renderProposalPage: jest.fn() }));
+jest.mock('../../lib/services/workbench/discussion/render', () => ({ renderProposalPage: jest.fn(), renderNarrative: jest.fn() }));
 jest.mock('../../lib/services/workbench/discussion/store', () => ({
   begin: jest.fn(),
   current: jest.fn(),
@@ -228,4 +228,25 @@ test('plain text drafts with Windows line breaks are normalized before staging',
   store.stage.mockResolvedValue(true);
   await call({ reference, notes: 'First\r\nSecond' }, 'wmkf_return_draft');
   expect(store.stage).toHaveBeenCalledWith(actor, reference, 'First\nSecond');
+});
+
+test('narrative tool requires a current pilot confirmation and a successful lease', async () => {
+  const name = 'wmkf_read_narrative';
+  const read = () => call({ reference }, name);
+  expect((await read()).data.result.isError).toBe(true);
+  admittedRequest.mockResolvedValue({ requestId, number: '1003568', narrative: true });
+  expect((await request(staff, { requestId, action: 'prepare' })).data.narrative).toBe(true);
+  expect((await call({ reference, page: 1 }, name)).data.result.isError).toBe(true);
+  expect((await call()).data.result.isError).toBe(true);
+  proposalSnapshot.mockResolvedValueOnce({ fingerprint: 'changed' });
+  expect((await read()).data.result.isError).toBe(true);
+  expect(renderNarrative).not.toHaveBeenCalled();
+  renderNarrative.mockRejectedValueOnce(Error('incomplete')).mockResolvedValue([{ type: 'text', text: 'ok' }]);
+  expect((await read()).data.result.isError).toBe(true);
+  expect(store.finishPage).toHaveBeenLastCalledWith(actor, reference, 1, false);
+  store.finishPage.mockResolvedValueOnce(false);
+  expect((await read()).data.result.isError).toBe(true);
+  expect((await read()).data.result.content[0].text).toBe('ok');
+  expect(renderProposalPage).not.toHaveBeenCalled();
+  expect(store.stage).not.toHaveBeenCalled();
 });

@@ -52,14 +52,17 @@ export default async function handler(req, res) {
       if (action === 'capability')
         return res.json({ eligible: Boolean(request && (await permitsRequest(actor, requestId))) });
       if (!request) return unavailable();
-      if (action === 'check')
-        return res.json({ discussion: (await store.current(actor, requestId)) || null });
+      const mode = request.narrative ? { narrative: true } : {};
+      if (action === 'check') {
+        const current = await store.current(actor, requestId);
+        return res.json({ discussion: current ? { ...current, ...mode } : null });
+      }
       const { limited, value: snapshot } = await withDocumentBudget(actor, () => proposalSnapshot(request));
       if (limited) return res.status(429).json({ error: 'Discussion busy. Try again in a minute.' });
       if (!(await permitsRequest(actor, requestId))) return unavailable();
       if (!snapshot) return unavailable();
       if (action === 'prepare')
-        return res.json({ filename: snapshot.filename, fingerprint: snapshot.fingerprint });
+        return res.json({ ...mode, filename: snapshot.filename, fingerprint: snapshot.fingerprint });
       if (snapshot.fingerprint !== fingerprint)
         return res.status(409).json({ error: 'The proposal changed. Review it again.' });
       const row = await store.begin(actor, requestId, fingerprint);
@@ -68,7 +71,7 @@ export default async function handler(req, res) {
         return res
           .status(409)
           .json({ error: 'An active discussion exists. Check PD Notes before starting another.' });
-      return res.json(row);
+      return res.json({ ...row, ...mode });
     });
   } catch {
     return res.status(503).json({ error: 'Discussion unavailable. Please try again.' });
