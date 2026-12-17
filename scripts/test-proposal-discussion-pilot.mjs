@@ -169,12 +169,17 @@ test('private discussions, rollback and per-user budgets', async (t) => {
   assert.equal((await store.current(solo, request)).draft, second);
   assert.equal((await store.current(solo, request)).artifact_url, link.trim());
   assert(await store.end(solo, request, discussion.reference));
+  assert.equal(await store.linkedRequest(solo, link.trim()), request);
+  assert.equal(await store.linkedRequest(outsider, link.trim()), null);
+  assert.equal(await store.linkedRequest({ ...solo, profile: solo.profile + 1 }, link.trim()), null);
+  assert.equal(await store.linkedRequest(solo, link.trim() + 'x'), null);
   const nextDoc = await store.begin(solo, request, 'confirmed');
   assert.equal(nextDoc.artifact_url, link.trim());
   assert.equal((await store.current(solo, request)).draft, null);
   assert.equal((await store.begin(solo, other, 'other')).artifact_url, null);
   assert.equal(await store.reservePage(solo, nextDoc.reference), 1);
   assert(await store.finishPage(solo, nextDoc.reference, 1, true));
+  assert(!(await store.stage(solo, nextDoc.reference, 'missing link')));
   await assert.rejects(store.stage(solo, nextDoc.reference, first + 'wrong'), /Analysis link mismatch/);
   assert.equal((await store.current(solo, request)).draft, null);
   assert(await store.stage(solo, nextDoc.reference, 'Consolidated' + link));
@@ -182,6 +187,7 @@ test('private discussions, rollback and per-user budgets', async (t) => {
   await store.purgeExpiredDiscussions();
   assert.equal((await store.begin(solo, request, 'confirmed')).artifact_url, link.trim());
   await db.exec('UPDATE proposal_discussion_pilots SET enabled=false');
+  assert.equal(await store.linkedRequest(solo, link.trim()), null);
   assert(!(await permitsRequest(solo, request)));
   assert(!(await store.current(solo, request)));
   assert(!(await store.stage(solo, discussion.reference, 'private')));

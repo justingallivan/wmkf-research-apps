@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import remote from '../../pages/api/external/proposal-mcp';
 import staff from '../../pages/api/workbench/proposal-discussion';
 import { requireAppAccess } from '../../lib/utils/auth';
@@ -32,6 +32,7 @@ jest.mock('../../lib/services/workbench/discussion/document', () => ({
 }));
 jest.mock('../../lib/services/workbench/discussion/render', () => ({ renderProposalPage: jest.fn(), renderNarrative: jest.fn() }));
 jest.mock('../../lib/services/workbench/discussion/store', () => ({
+  linkedRequest: jest.fn(),
   begin: jest.fn(),
   current: jest.fn(),
   end: jest.fn(),
@@ -293,4 +294,38 @@ test('returns a revision for the next full snapshot and rejects invalid receipts
   expect(store.stage).toHaveBeenLastCalledWith(actor, reference, notes, previousRevision);
   expect((await call({ reference, notes, previousRevision: 'bad' }, name)).data.result.isError).toBe(true);
   expect(store.stage).toHaveBeenCalledTimes(2);
+});
+
+test('resume only a canonical owner link, never expose draft text or replace a live reference', async () => {
+  const artifactUrl = 'https://claude.ai/artifact/demo';
+  const resume = async (args = { artifactUrl }) => (await call(args, 'wmkf_resume_analysis')).data.result;
+  for (const args of [{ artifactUrl, requestId }, { artifactUrl: artifactUrl + '?x' }, { artifactUrl: 'https://example.org' }])
+    expect((await resume(args)).isError).toBe(true);
+  expect(store.linkedRequest).not.toHaveBeenCalled();
+  expect((await resume()).isError).toBe(true);
+  expect(store.linkedRequest).toHaveBeenCalledWith(actor, artifactUrl);
+  expect(admittedRequest).not.toHaveBeenCalled();
+  store.linkedRequest.mockResolvedValue(requestId);
+  const row = { reference, artifact_url: artifactUrl, expires_at: 'expiry' };
+  store.current.mockResolvedValue({ ...row, draft: 'private' });
+  expect((await resume()).isError).toBe(true);
+  admittedRequest.mockResolvedValue({ requestId, narrative: true });
+  const page = { type: 'text', text: 'page' };
+  renderNarrative.mockResolvedValue([page]);
+  const receipt = { reference, expiresAt: 'expiry' };
+  expect((await resume()).content).toEqual([{ type: 'text', text: JSON.stringify({
+    ...receipt, previousRevision: createHash('sha256').update('private').digest('hex'),
+  }) }, page]);
+  store.finishPage.mockResolvedValueOnce(false);
+  expect((await resume()).isError).toBe(true);
+  expect(store.begin).not.toHaveBeenCalled();
+  store.current.mockResolvedValue(null);
+  renderNarrative.mockRejectedValueOnce(Error('unsupported'));
+  expect((await resume()).isError).toBe(true);
+  expect(store.begin).not.toHaveBeenCalled();
+  expect((await resume()).isError).toBe(true);
+  store.begin.mockResolvedValue(row);
+  expect((await resume()).content).toEqual([{ type: 'text', text: JSON.stringify(receipt) }, page]);
+  expect(store.begin).toHaveBeenCalledWith(actor, requestId, 'confirmed');
+  expect(store.stage).not.toHaveBeenCalled();
 });

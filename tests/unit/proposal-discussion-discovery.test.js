@@ -107,7 +107,7 @@ test('discovery, challenge, signed client and live shutdown use one pinned tenan
     expect(body.scopes_supported).toEqual([resource + '/Proposal.Discuss']);
     expect((await request('POST', await sign(body.authorization_servers[0]))).statusCode).toBe(401);
     const token = await sign(authority + '/v2.0');
-    expect((await request('POST', token)).body.result.tools.map(tool => tool.name)).toEqual(["wmkf_read_proposal_page", "wmkf_return_draft", "wmkf_read_narrative"]);
+    expect((await request('POST', token)).body.result.tools.map(tool => tool.name)).toEqual(["wmkf_read_proposal_page", "wmkf_return_draft", "wmkf_read_narrative", "wmkf_resume_analysis"]);
     expect(createRemoteJWKSet.mock.calls[0][0].href).toBe(authority + '/discovery/v2.0/keys');
     active = false;
     expect((await request('POST', token)).statusCode).toBe(404);
