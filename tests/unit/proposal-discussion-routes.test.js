@@ -256,3 +256,27 @@ test('narrative tool requires a current pilot confirmation and a successful leas
   expect(renderProposalPage).not.toHaveBeenCalled();
   expect(store.stage).not.toHaveBeenCalled();
 });
+
+test('launch binds the server-rendered snapshot, never a browser fingerprint', async () => {
+  const launch = () => request(staff, { requestId, action: 'launch', fingerprint: 'client-value' });
+  expect((await launch()).statusCode).toBe(404);
+  admittedRequest.mockResolvedValue({ requestId, narrative: true });
+  proposalSnapshot.mockResolvedValueOnce(null);
+  expect((await launch()).statusCode).toBe(422);
+  renderNarrative.mockRejectedValueOnce(Error('invalid pages'));
+  expect((await launch()).statusCode).toBe(422);
+  expect(store.begin).not.toHaveBeenCalled();
+  store.begin.mockResolvedValueOnce({ reference, expires_at: 'expiry' });
+  expect((await launch()).data).toEqual({ reference, expires_at: 'expiry', narrative: true });
+  expect(renderNarrative).toHaveBeenLastCalledWith('pdf');
+  expect(store.begin).toHaveBeenCalledWith(actor, requestId, 'confirmed');
+  expect((await launch()).statusCode).toBe(409);
+  expect(store.end).not.toHaveBeenCalled();
+});
+
+test('revocation while preparing a one-click launch prevents authorization', async () => {
+  admittedRequest.mockResolvedValue({ requestId, narrative: true });
+  permitsRequest.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  expect((await request(staff, { requestId, action: 'launch' })).statusCode).toBe(404);
+  expect(store.begin).not.toHaveBeenCalled();
+});

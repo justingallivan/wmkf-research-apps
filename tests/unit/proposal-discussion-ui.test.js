@@ -35,20 +35,48 @@ test('the disabled pilot adds no controls or requests', () => {
   expect(container.textContent).toBe('');
   expect(requestEnvelope).not.toHaveBeenCalled();
 });
-test('explicit consent precedes a link containing only the reference and directions', async () => {
-  requestEnvelope
-    .mockResolvedValueOnce({ ok: true, data: { discussion: null } })
-    .mockResolvedValueOnce({ ok: true, data: { filename: 'private.pdf', fingerprint: 'digest' } })
-    .mockResolvedValueOnce({ ok: true, data: { reference, expires_at } });
-  render(<Request requestId="request-secret" />);
-  fireEvent.click(await screen.findByText('Discuss with Claude'));
-  expect(await screen.findByText('private.pdf')).toBeTruthy();
-  expect(screen.queryByRole('link')).toBeNull();
-  fireEvent.click(screen.getByText('Allow access'));
-  const href = (await screen.findByRole('link')).getAttribute('href');
-  expect(href).toContain(reference);
-  expect(href).not.toMatch(/private.pdf|request-secret|digest/);
-  expect(requestEnvelope.mock.calls[3][1].body.fingerprint).toBe('digest');
+test('one disclosed click launches the validated reference and leaves a direct fallback', async () => {
+  const open = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  try {
+    requestEnvelope
+      .mockResolvedValueOnce({ ok: true, data: { discussion: null } })
+      .mockResolvedValueOnce({ ok: true, data: { reference, expires_at, narrative: true } });
+    render(<Request requestId="request-secret" />);
+    const launch = await screen.findByText('Discuss with Claude');
+    expect(screen.getByText(/six-page narrative for two hours/)).toBeTruthy();
+    expect(open).not.toHaveBeenCalled();
+    fireEvent.click(launch);
+    fireEvent.click(launch);
+    const href = (await screen.findByRole('link')).getAttribute('href');
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open.mock.instances[0].href).toBe(href);
+    expect(href).toBe(desktopLink(reference, true));
+    expect(href).not.toMatch(/private.pdf|request-secret|digest/);
+    expect(screen.queryByText('Allow access')).toBeNull();
+    expect(requestEnvelope.mock.calls.map(([, opt]) => opt.body.action)).toEqual(['capability', 'check', 'launch']);
+  } finally {
+    open.mockRestore();
+  }
+});
+
+test('failed validation or leaving the request never launches Claude', async () => {
+  const open = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  try {
+    let done;
+    requestEnvelope
+      .mockResolvedValueOnce({ ok: true, data: { discussion: null } })
+      .mockResolvedValueOnce({ ok: false, status: 422, data: { error: 'Invalid narrative' } })
+      .mockReturnValueOnce(new Promise(resolve => { done = resolve; }));
+    const view = render(<Request requestId="one" />);
+    fireEvent.click(await screen.findByText('Discuss with Claude'));
+    expect(await screen.findByText('Invalid narrative')).toBeTruthy();
+    fireEvent.click(screen.getByText('Discuss with Claude'));
+    view.unmount();
+    await act(async () => done({ ok: true, data: { reference, expires_at, narrative: true } }));
+    expect(open).not.toHaveBeenCalled();
+  } finally {
+    open.mockRestore();
+  }
 });
 test('late private content cannot follow a request switch', async () => {
   let resolve;
@@ -102,12 +130,12 @@ test('only the current account and request can reveal controls', async () => {
   expect(screen.queryByText('Discuss with Claude')).toBeNull();
 });
 
-test('the narrative launch invites free discussion and reserves returns for explicit requests', () => {
+test('the short prompt invites free discussion', () => {
   const prompt = new URL(desktopLink(reference, true)).searchParams.get('q');
-  expect(prompt).toContain('wmkf_read_narrative exactly once with reference ' + reference);
+  expect(prompt).toContain('wmkf_read_narrative, reference ' + reference);
   expect(prompt).not.toContain('wmkf_read_proposal_page');
-  expect(prompt).toContain('Ask what I want to discuss');
-  expect(prompt).toContain('Only on my explicit request');
+  expect(prompt).toContain('Ask what I’d like to discuss');
+  expect(prompt.length).toBeLessThan(160);
   expect(prompt).not.toContain('first and last');
   expect(desktopLink(reference)).toContain('wmkf_read_proposal_page');
 });

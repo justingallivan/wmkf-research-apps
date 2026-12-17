@@ -1,5 +1,5 @@
-// Browser side only. Staff must confirm the selected document before a
-// reference becomes usable. The connector cannot call this using its token.
+// Browser side only. The staff launch click authorizes the current narrative.
+// The connector cannot start a discussion with its token.
 import { requireAppAccess } from '../../../lib/utils/auth';
 import { isGuid } from '../../../lib/utils/guid';
 import { withDalContext } from '../../../lib/dataverse/core/context';
@@ -40,7 +40,7 @@ export default async function handler(req, res) {
     audit.actorTag = auditActor(cfg, user.azureId);
     if (actor.limited) return res.status(429).json({ error: 'Too many checks. Try again in a minute.' });
     const { requestId, action, reference, fingerprint } = req.body || {};
-    if (!isGuid(requestId) || !['capability', 'prepare', 'begin', 'check', 'end'].includes(action))
+    if (!isGuid(requestId) || !['capability', 'launch', 'prepare', 'begin', 'check', 'end'].includes(action))
       return res.status(400).end();
     audit.operation = action;
     return await withDalContext('proposal-discussion-staff', async () => {
@@ -53,6 +53,8 @@ export default async function handler(req, res) {
       if (action === 'capability')
         return res.json({ eligible: Boolean(request && (await permitsRequest(actor, requestId))) });
       if (!request) return unavailable();
+      const launching = action === 'launch';
+      if (launching && !request.narrative) return unavailable();
       const mode = request.narrative ? { narrative: true } : {};
       if (action === 'check') {
         const current = await store.current(actor, requestId);
@@ -61,7 +63,7 @@ export default async function handler(req, res) {
       const { limited, value: snapshot } = await withDocumentBudget(actor, async () => {
         const file = await proposalSnapshot(request);
         // Check the exact revision before offering access. Never cache or send the preview pixels.
-        if (action === 'prepare' && request.narrative && file) {
+        if ((launching || action === 'prepare') && request.narrative && file) {
           try {
             await renderNarrative(file.buffer);
           } catch {
@@ -74,12 +76,16 @@ export default async function handler(req, res) {
       if (!(await permitsRequest(actor, requestId))) return unavailable();
       if (snapshot?.unsupported)
         return res.status(422).json({ error: 'Could not prepare six full narrative pages within 3 MB. No access was granted.' });
+      if (!snapshot && launching)
+        return res.status(422).json({ error: 'Could not verify the project narrative. No access was granted.' });
       if (!snapshot) return unavailable();
       if (action === 'prepare')
         return res.json({ ...mode, filename: snapshot.filename, fingerprint: snapshot.fingerprint });
-      if (snapshot.fingerprint !== fingerprint)
+      // Older open tabs still confirm a preview. One-click launches always use
+      // the server fingerprint from the same preflight that rendered all pages.
+      if (!launching && snapshot.fingerprint !== fingerprint)
         return res.status(409).json({ error: 'The proposal changed. Review it again.' });
-      const row = await store.begin(actor, requestId, fingerprint);
+      const row = await store.begin(actor, requestId, snapshot.fingerprint);
       if (!row && !(await permitsRequest(actor, requestId))) return unavailable();
       if (!row)
         return res
