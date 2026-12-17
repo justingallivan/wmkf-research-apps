@@ -217,3 +217,16 @@ test('the pilot refuses an unreviewed narrative even with consistent file metada
   expect(await proposalSnapshot({ requestId, number })).toBeNull();
   expect(GraphService.downloadFile).toHaveBeenCalled();
 });
+
+test.each([1000, 1200])('trial delivers six full pages at %i', async height => {
+  const pdf = await PDFDocument.create();
+  for (let i = 0; i < 6; i++) pdf.addPage([612, 792]).drawText('Test page ' + i, { x: 30, y: 500 });
+  const blocks = await renderNarrative(await pdf.save(), height);
+  expect(blocks).toHaveLength(12);
+  for (let i = 0; i < 6; i++) {
+    expect(blocks[2*i].text).toContain('Test page ' + i);
+    expect(blocks[2*i].text).not.toContain('Figure');
+    const meta = await require('sharp')(Buffer.from(blocks[2*i+1].data, 'base64')).metadata();
+    expect(meta.height).toBe(height);
+  }
+});
