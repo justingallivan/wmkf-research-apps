@@ -9,8 +9,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import ProposalLists from '../../shared/components/proposal-lists/ProposalLists';
 
 let mockQuery = { cycle: 'J27', tab: 'lists' };
-jest.mock('next/router', () => ({ useRouter: () => ({ isReady: true, query: mockQuery }) }));
-beforeEach(() => { mockQuery = { cycle: 'J27', tab: 'lists' }; window.localStorage.clear(); });
+let mockReady = true;
+jest.mock('next/router', () => ({ useRouter: () => ({ isReady: mockReady, query: mockReady ? mockQuery : {} }) }));
+beforeEach(() => { mockQuery = { cycle: 'J27', tab: 'lists' }; mockReady = true; window.localStorage.clear(); });
 jest.mock('../../shared/components/proposal-lists/DirectoryStaff', () => ({ __esModule: true, default: () => <div>Directory staff</div> }));
 jest.mock('../../shared/components/Layout', () => ({
   __esModule: true,
@@ -113,6 +114,29 @@ describe('tabs', () => {
     expect(global.fetch).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('tab', { name: 'Scored lists' }));
     expect(await screen.findByText('JunePerson')).toBeInTheDocument();
+  });
+
+  test('before the router is ready no tab is chosen, so a ?tab= link never mounts the default tab', async () => {
+    mockReady = false;
+    window.localStorage.setItem('proposal-lists:cycle', 'J27');
+    global.fetch = fetchBoth();
+    render(<ProposalLists />);
+    await screen.findByRole('tablist');
+    expect(screen.queryByText('Directory staff')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'All proposals' })).toHaveAttribute('aria-selected', 'false');
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  test('with no cycle chosen, All proposals asks for one; another cycle points to June 2027', async () => {
+    mockQuery = {};
+    global.fetch = fetchBoth();
+    const { unmount } = render(<ProposalLists />);
+    expect(await screen.findByText('Choose a cycle to start.')).toBeInTheDocument();
+    expect(screen.queryByText('Directory staff')).not.toBeInTheDocument();
+    unmount();
+    mockQuery = { cycle: 'D27' };
+    render(<ProposalLists />);
+    expect(await screen.findByText('Choose June 2027 to share all proposals.')).toBeInTheDocument();
   });
 
   test('?tab=lists opens Scored lists and shows no advisor card', async () => {

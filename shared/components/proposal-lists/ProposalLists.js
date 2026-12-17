@@ -242,7 +242,9 @@ export default function ProposalLists() {
     try { window.localStorage.setItem(CYCLE_KEY, cycle); } catch { /* storage off: nothing to remember */ }
   }, [cycle]);
   const [pickedTab, setPickedTab] = useState(null);
-  const tab = pickedTab ?? (['advisors', 'lists'].includes(router.query.tab) ? router.query.tab : 'directory');
+  // A static page has no query until the router is ready: choose no tab until
+  // then, so a ?tab= link never mounts (and reads) the default tab first.
+  const tab = pickedTab ?? (!router.isReady ? null : ['advisors', 'lists'].includes(router.query.tab) ? router.query.tab : 'directory');
   // Scored lists loads only once it is opened, then stays mounted while hidden,
   // so unsaved highlights survive a look at the Advisors tab.
   const [listsOpened, setListsOpened] = useState(false);
