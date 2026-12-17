@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { requestEnvelope } from '../../utils/api-request';
+import { discussionChange } from '../../utils/usePdNotesStore';
 import { useSession } from 'next-auth/react';
 
 export function desktopLink(reference, narrative = false, artifactUrl) {
@@ -189,6 +190,17 @@ function Controls({ requestId, store, disabled, conflict, discussion, refresh, u
   const active = useRef(null);
   useEffect(() => () => active.current?.abort(), []);
   const onDeny = () => update(null, false);
+  const entry = store?.get?.(requestId);
+  const change = store && draft ? discussionChange(entry, draft, discussion?.artifact_url) : null;
+  const [review, setReview] = useState(null);
+  const reviewing = change?.kind === 'review' && review && review.seq === entry?.seq &&
+    review.draft === draft && review.reference === discussion?.reference;
+  const blocked = {
+    same: 'PD Notes already contain this version.',
+    invalid: 'Keep the original artifact link on the last line to update PD Notes.',
+    ambiguous: 'The artifact link is in edited or separate notes. Review PD Notes manually. Nothing was replaced.',
+    limit: 'This change would exceed the PD Notes limit.',
+  }[change?.kind];
 
   async function run(action) {
     if (active.current) return;
@@ -221,15 +233,18 @@ function Controls({ requestId, store, disabled, conflict, discussion, refresh, u
       if (action === 'append') {
         if (body.discussion?.reference !== discussion.reference) return onDeny();
         if (body.discussion.draft !== discussion.draft) {
-          setMessage('Claude returned a newer draft. Review it before appending.');
+          setMessage('Claude returned a newer draft. Review it before updating PD Notes.');
           refresh();
           return;
         }
-        if (!store.appendDiscussion(requestId, draft, discussion.reference)) {
-          setMessage('Already added, unavailable or over the PD Notes limit.');
+        const options = { seq: entry?.seq, confirmed: Boolean(reviewing), url: discussion.artifact_url };
+        if (!store.appendDiscussion(requestId, draft, discussion.reference, options)) {
+          setMessage('Could not apply this draft. Review the current PD Notes and try again.');
           return;
         }
-        setMessage('Added to unsaved PD Notes. Review before saving.');
+        setReview(null);
+        setMessage(change.kind === 'add' ? 'Added to unsaved PD Notes. Review before saving.' :
+          'Updated the analysis in unsaved PD Notes. Review before saving.');
         return;
       }
       if (action === 'launch') {
@@ -307,15 +322,38 @@ function Controls({ requestId, store, disabled, conflict, discussion, refresh, u
                 onChange={(e) => setDraft(e.target.value)}
                 maxLength={32000}
               />
-              <p>Edits here are temporary. Append, review, then save PD Notes to share with staff.</p>
-              <button
-                type="button"
-                className={link}
-                disabled={disabled || busy || !draft.trim() || conflict}
-                onClick={() => run('append')}
-              >
-                Append to unsaved PD Notes
-              </button>
+              <p>Review your changes before saving PD Notes to share with staff.</p>
+              {blocked ? <p role="status">{blocked}</p> : (
+                <>
+                  {reviewing && (
+                    <div role="alert" className="space-y-2 rounded border border-amber-400 bg-amber-50 p-3">
+                      <p className="font-semibold">Check for manual edits before replacing</p>
+                      <p>These notes may contain edits. The draft above will replace {change.previous.length === 1
+                        ? 'only the block below' : 'all matching blocks below with one copy'}. Any edits inside will be lost.
+                        Move notes you want to keep into a separate paragraph first.</p>
+                      {change.previous.map((text, index) => (
+                        <p key={index} className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-white p-2">{text}</p>
+                      ))}
+                      <button type="button" className={link} disabled={busy} onClick={() => setReview(null)}>Cancel</button>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className={link}
+                    disabled={disabled || busy || !draft.trim() || conflict}
+                    onClick={() => {
+                      if (change.kind === 'review' && !reviewing) {
+                        setMessage('');
+                        setReview({ seq: entry?.seq, draft, reference: discussion.reference });
+                      } else run('append');
+                    }}
+                  >
+                    {reviewing ? 'Replace reviewed analysis in unsaved PD Notes' :
+                      change?.kind === 'review' ? 'Review replacement in PD Notes' :
+                      change?.kind === 'update' ? 'Update analysis in PD Notes' : 'Add to PD Notes'}
+                  </button>
+                </>
+              )}
             </>
           )}
           <div>

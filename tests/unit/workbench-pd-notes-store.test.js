@@ -376,3 +376,58 @@ test('a full private analysis survives append and formatting without publishing'
   );
   expect(state.posts).toEqual([]);
 });
+
+const artifact = 'https://claude.ai/artifact/Example';
+const analysis = body => body + '\n\n' + artifact;
+
+test('refreshes the same artifact across revisions and references without changing surrounding staff notes', async () => {
+  const { fetchImpl, state } = server('<p><strong>PD before</strong></p>');
+  const { result } = setup(fetchImpl);
+  await act(async () => result.current.open(id));
+  act(() => expect(result.current.appendDiscussion(id, analysis('First'), other)).toBe(true));
+  act(() => result.current.setDraft(id, result.current.get(id).draft + '<p><em>PD after</em></p>'));
+  act(() => expect(result.current.appendDiscussion(id, analysis('Second'), other)).toBe(true));
+  act(() => expect(result.current.appendDiscussion(id, analysis('Third'), id)).toBe(true));
+  expect(result.current.get(id).draft).toBe('<p><strong>PD before</strong></p><p>Third<br><br>' + artifact + '</p><p><em>PD after</em></p>');
+  expect(result.current.appendDiscussion(id, analysis('Third'), other)).toBe(false);
+  expect(state.posts).toEqual([]);
+});
+
+test('manual formatting changes require confirmation against the exact reviewed notes', async () => {
+  const { fetchImpl } = server();
+  const { result } = setup(fetchImpl);
+  await act(async () => result.current.open(id));
+  act(() => result.current.appendDiscussion(id, analysis('First'), other));
+  act(() => result.current.setDraft(id, result.current.get(id).draft.replace('First', '<strong>First</strong>')));
+  const seq = result.current.get(id).seq;
+  const apply = options => result.current.appendDiscussion(id, analysis('New'), other, options);
+  expect(apply({ seq })).toBe(false);
+  act(() => result.current.setDraft(id, result.current.get(id).draft + B));
+  expect(apply({ confirmed: true, seq })).toBe(false);
+  expect(result.current.get(id).draft).toContain('<strong>First</strong>');
+  act(() => expect(apply({ confirmed: true, seq: result.current.get(id).seq })).toBe(true));
+  expect(result.current.get(id).draft).toBe(A + '<p>New<br><br>' + artifact + '</p>' + B);
+});
+
+test('legacy duplicate imports need review and preserve intermediate notes and other artifacts', async () => {
+  const block = '<p>Original<br><br>' + artifact + '</p>';
+  const distinct = block.replace('Example', 'Example2');
+  const { fetchImpl } = server(A + block + B + distinct + block + mine);
+  const { result } = setup(fetchImpl);
+  await act(async () => result.current.open(id));
+  expect(result.current.appendDiscussion(id, analysis('New'), other)).toBe(false);
+  act(() => expect(result.current.appendDiscussion(id, analysis('New'), other,
+    { seq: result.current.get(id).seq, confirmed: true })).toBe(true));
+  expect(result.current.get(id).draft).toBe(A + block.replace('Original', 'New') + B + distinct + mine);
+});
+
+test('never replace ambiguous URL mentions or accept an edited destination', async () => {
+  const initial = '<p>Read ' + artifact + ' later.</p>';
+  const { fetchImpl } = server(initial);
+  const { result } = setup(fetchImpl);
+  await act(async () => result.current.open(id));
+  const options = { confirmed: true, url: artifact, seq: result.current.get(id).seq };
+  for (const text of [analysis('New'), analysis('New') + '2', 'No URL'])
+    expect(result.current.appendDiscussion(id, text, other, options)).toBe(false);
+  expect(result.current.get(id).draft).toBe(initial);
+});

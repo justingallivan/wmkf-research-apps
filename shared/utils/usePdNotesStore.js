@@ -45,6 +45,43 @@ const HASH = /^[0-9a-f]{64}$/;
 /** An unsaved draft: loaded, and different from what was loaded or saved. */
 export const isDirty = (entry) => Boolean(entry && entry.status === 'ready' && entry.draft !== entry.loadedNotes);
 
+const artifactEnd = /\n(https:\/\/claude\.ai\/artifact\/[A-Za-z0-9_-]{1,128})$/;
+const paragraphHtml = lines => serializeStaffHtml({ paragraphs: [lines] });
+
+// Imports are one staff paragraph with explicit line breaks. Never scan back
+// across a paragraph boundary or treat an inline reference as replaceable.
+export function discussionChange(entry, text, expectedUrl) {
+  const value = text.trim().replaceAll('\r\n', '\n');
+  const url = value.match(artifactEnd)?.[1];
+  if (expectedUrl && url !== expectedUrl) return { kind: 'invalid' };
+  const model = readStaffValue(entry?.draft || '');
+  const incoming = value.split('\n').map(line => line ? [{ text: line, marks: [] }] : []);
+  const html = paragraphHtml(incoming);
+  const matches = [];
+  if (url) {
+    for (const [index, lines] of model.paragraphs.entries()) {
+      const plain = lines.map(line => line.map(run => run.text).join('')).join('\n');
+      const occurrences = plain.match(/https:\/\/claude\.ai\/artifact\/[A-Za-z0-9_-]+/g) || [];
+      if (!occurrences.includes(url)) continue;
+      if (occurrences.length !== 1 || !plain.endsWith('\n\n' + url) || !plain.slice(0, -url.length).trim())
+        return { kind: 'ambiguous' };
+      matches.push({ index, plain, html: paragraphHtml(lines) });
+    }
+  }
+  if (matches.length === 1 && matches[0].html === html) return { kind: 'same' };
+  const review = matches.length > 1 || (matches.length === 1 && matches[0].html !== entry?.analysisHtml);
+  if (matches.length) {
+    for (const match of matches.slice(1).reverse()) model.paragraphs.splice(match.index, 1);
+    model.paragraphs[matches[0].index] = incoming;
+  } else {
+    model.paragraphs.push(incoming);
+  }
+  const draft = serializeStaffHtml(model);
+  if (draft.length > PD_NOTES_MAX) return { kind: 'limit' };
+  return { kind: review ? 'review' : matches.length ? 'update' : 'add',
+    draft, html, url, previous: matches.map(match => match.plain) };
+}
+
 export function usePdNotesStore({ fetchImpl } = {}) {
   const ref = useRef({});
   const counter = useRef(0);
@@ -105,16 +142,15 @@ export function usePdNotesStore({ fetchImpl } = {}) {
     update(requestId, () => ({ draft: html, seq: next(), notice: '' }));
   }, [update]);
 
-  const appendDiscussion = useCallback((requestId, text, reference) => {
+  const appendDiscussion = useCallback((requestId, text, reference, options = {}) => {
     const entry = get(requestId);
     if (entry.status !== 'ready' || entry.saving || entry.conflict || !text.trim()
-      || entry.discussionReference === reference) return false;
-    const model = readStaffValue(entry.draft);
-    model.paragraphs.push(text.trim().split(/\r?\n/).map(line => line ? [{ text: line, marks: [] }] : []));
-    const draft = serializeStaffHtml(model);
-    if (draft.length > PD_NOTES_MAX) return false;
-    update(requestId, e => ({ draft, seq: next(), resetKey: e.resetKey + 1,
-      notice: '', discussionReference: reference }));
+      || (options.seq !== undefined && options.seq !== entry.seq)) return false;
+    const change = discussionChange(entry, text, options.url);
+    if (!change.draft || (!change.url && entry.discussionReference === reference)
+      || (change.kind === 'review' && !(options.confirmed && options.seq === entry.seq))) return false;
+    update(requestId, e => ({ draft: change.draft, seq: next(), resetKey: e.resetKey + 1,
+      notice: '', discussionReference: reference, analysisHtml: change.url ? change.html : e.analysisHtml }));
     return true;
   }, [get, update]);
 
