@@ -250,3 +250,25 @@ test('narrative tool requires a current pilot confirmation and a successful leas
   expect(renderProposalPage).not.toHaveBeenCalled();
   expect(store.stage).not.toHaveBeenCalled();
 });
+
+test('synthetic narrative uses the authenticated route and quota without proposal access', async () => {
+  jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-17T00:59:00Z'));
+  try {
+    discussionActor.mockResolvedValue({ ...actor, environment: 'production' });
+    const run = () => call({ reference: 'bfb177a9-8d79-4930-9f23-22e1efa6e427' }, 'wmkf_read_narrative');
+    const result = (await run()).data.result;
+    expect(Buffer.byteLength(JSON.stringify(result.content))).toBe(3000000);
+    expect(result.content.filter((x) => x.type === 'image')).toHaveLength(6);
+    const second = await call({ reference: '13ba1683-7520-4f2a-811d-d5a46d03bc52' }, 'wmkf_read_narrative');
+    expect(Buffer.byteLength(JSON.stringify(second.data.result.content))).toBe(3000000);
+    expect(second.data.result.content[0].text).not.toEqual(result.content[0].text);
+    withDocumentBudget.mockResolvedValue({ limited: true });
+    expect((await run()).data.result.isError).toBe(true);
+    verifyProposalToken.mockResolvedValue(null);
+    expect((await run()).statusCode).toBe(401);
+    expect(store.lookup).not.toHaveBeenCalled();
+    expect(proposalSnapshot).not.toHaveBeenCalled();
+  } finally {
+    Date.now.mockRestore();
+  }
+});
