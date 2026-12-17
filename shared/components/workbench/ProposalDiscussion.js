@@ -2,9 +2,12 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { requestEnvelope } from '../../utils/api-request';
 import { useSession } from 'next-auth/react';
 
-export function desktopLink(reference, narrative = false) {
+export function desktopLink(reference, narrative = false, artifactUrl) {
   if (narrative) {
-    const prompt = `Use Workbench Buttons with WMKF Workbench (wmkf_read_narrative, reference ${reference}). Ask what I’d like to discuss.`;
+    const existing = typeof artifactUrl === 'string' && /^https:\/\/claude\.ai\/artifact\/[A-Za-z0-9_-]{1,128}$/.test(artifactUrl)
+      ? ` Consolidate this existing analysis in place only when I return: ${artifactUrl}`
+      : '';
+    const prompt = `Use Workbench Buttons with WMKF Workbench (wmkf_read_narrative, reference ${reference}). Ask what I’d like to discuss.${existing}`;
     return 'claude://claude.ai/new?q=' + encodeURIComponent(prompt);
   }
   const prompt =
@@ -235,7 +238,7 @@ function Controls({ requestId, store, disabled, conflict, discussion, refresh, u
         // Keep a direct link available if the browser blocks the automatic handoff.
         update(body);
         const link = document.createElement('a');
-        link.href = desktopLink(body.reference, true);
+        link.href = desktopLink(body.reference, true, body.artifact_url);
         link.click();
       } else {
         update(null);
@@ -261,7 +264,7 @@ function Controls({ requestId, store, disabled, conflict, discussion, refresh, u
           </button>
           <p className="mt-1 max-w-lg text-xs text-gray-600">
             Opens Claude Desktop and grants WMKF Claude access to this six-page narrative for two hours.
-            Pages may remain in your chat history.
+            Includes your saved Claude analysis link if available. Pages may remain in your chat history.
           </p>
         </>
       )}
@@ -269,11 +272,11 @@ function Controls({ requestId, store, disabled, conflict, discussion, refresh, u
         <div className="space-y-2 rounded-lg border bg-white p-3">
           {!discussion.draft && (
             <>
-              <a className={link} href={desktopLink(discussion.reference, discussion.narrative)}>
+              <a className={link} href={desktopLink(discussion.reference, discussion.narrative, discussion.artifact_url)}>
                 Discuss with Claude
               </a>
               <p>
-                Press Send in WMKF Claude. Return to Workbench shares the discussion artifact with WMKF viewers and refreshes your private draft. Access ends at{' '}
+                Press Send in WMKF Claude. Return to Workbench updates the analysis shared with WMKF viewers and refreshes your private draft. Access ends at{' '}
                 {new Date(discussion.expires_at).toLocaleTimeString()}.
               </p>
             </>

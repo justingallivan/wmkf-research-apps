@@ -12,7 +12,7 @@ test('private discussions, rollback and per-user budgets', async (t) => {
   await db.exec(
     'CREATE TABLE user_profiles(id integer PRIMARY KEY); INSERT INTO user_profiles VALUES(1),(2);',
   );
-  for (const file of ['126_proposal_discussions', '127_proposal_discussion_pilot', '128_proposal_draft_length']) {
+  for (const file of ['126_proposal_discussions', '127_proposal_discussion_pilot', '128_proposal_draft_length', '129_proposal_analysis_links']) {
     await db.exec(readFileSync('lib/db/migrations/' + file + '.sql', 'utf8'));
   }
   const sql = async (parts, ...values) => {
@@ -167,6 +167,20 @@ test('private discussions, rollback and per-user budgets', async (t) => {
   assert(await stage(second, revision));
   assert(!(await stage(first, revision)));
   assert.equal((await store.current(solo, request)).draft, second);
+  assert.equal((await store.current(solo, request)).artifact_url, link.trim());
+  assert(await store.end(solo, request, discussion.reference));
+  const nextDoc = await store.begin(solo, request, 'confirmed');
+  assert.equal(nextDoc.artifact_url, link.trim());
+  assert.equal((await store.current(solo, request)).draft, null);
+  assert.equal((await store.begin(solo, other, 'other')).artifact_url, null);
+  assert.equal(await store.reservePage(solo, nextDoc.reference), 1);
+  assert(await store.finishPage(solo, nextDoc.reference, 1, true));
+  await assert.rejects(store.stage(solo, nextDoc.reference, first + 'wrong'), /Analysis link mismatch/);
+  assert.equal((await store.current(solo, request)).draft, null);
+  assert(await store.stage(solo, nextDoc.reference, 'Consolidated' + link));
+  await db.exec("UPDATE proposal_discussions SET expires_at = now() - interval '1 minute'");
+  await store.purgeExpiredDiscussions();
+  assert.equal((await store.begin(solo, request, 'confirmed')).artifact_url, link.trim());
   await db.exec('UPDATE proposal_discussion_pilots SET enabled=false');
   assert(!(await permitsRequest(solo, request)));
   assert(!(await store.current(solo, request)));

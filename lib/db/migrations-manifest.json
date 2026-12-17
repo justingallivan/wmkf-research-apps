@@ -124,6 +124,7 @@
     "125_workbench_field_saves.sql",
     "126_proposal_discussions.sql",
     "127_proposal_discussion_pilot.sql",
-    "128_proposal_draft_length.sql"
+    "128_proposal_draft_length.sql",
+    "129_proposal_analysis_links.sql"
   ]
 }
