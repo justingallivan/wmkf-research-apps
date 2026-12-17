@@ -91,9 +91,12 @@ test('only the current account and request can reveal controls', async () => {
   expect(screen.queryByText('Discuss with Claude')).toBeNull();
 });
 
-test('only the pilot launch requests the single narrative tool', () => {
+test('the narrative launch invites free discussion and reserves returns for explicit requests', () => {
   const prompt = new URL(desktopLink(reference, true)).searchParams.get('q');
   expect(prompt).toContain('wmkf_read_narrative exactly once with reference ' + reference);
   expect(prompt).not.toContain('wmkf_read_proposal_page');
+  expect(prompt).toContain('Ask what I want to discuss');
+  expect(prompt).toContain('Only on my explicit request');
+  expect(prompt).not.toContain('first and last');
   expect(desktopLink(reference)).toContain('wmkf_read_proposal_page');
 });

@@ -11,7 +11,7 @@ import {
   verifyProposalToken,
 } from '../../lib/services/workbench/discussion/access';
 import { renderProposalPage, renderNarrative } from '../../lib/services/workbench/discussion/render';
-import { selectProposal, proposalSnapshot } from '../../lib/services/workbench/discussion/document';
+import { admittedRequest, selectProposal, proposalSnapshot } from '../../lib/services/workbench/discussion/document';
 import { GraphService } from '../../lib/services/graph-service';
 import { listProposalDocuments } from '../../lib/services/workbench-proposal-documents';
 
@@ -19,9 +19,13 @@ jest.mock('../../lib/services/graph-service', () => ({
   GraphService: { downloadFile: jest.fn(), getFileMetadataByPath: jest.fn() },
 }));
 jest.mock('../../lib/services/workbench-proposal-documents', () => ({ listProposalDocuments: jest.fn() }));
-jest.mock('../../lib/dataverse/adapters/grant-request', () => ({}));
-jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({}));
-jest.mock('../../lib/services/workbench/phase-admission', () => ({}));
+jest.mock('../../lib/dataverse/adapters/grant-request', () => ({
+  getById: jest.fn(), SELECT_PROFILES: { DOCUMENT_SCOPE: ['akoya_requestnum', 'akoya_requestid'] },
+}));
+jest.mock('../../lib/dataverse/adapters/grant-program', () => ({ listActive: jest.fn() }));
+jest.mock('../../lib/utils/workbench-field-readiness', () => ({ pdNotesFieldReady: () => true }));
+jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({ linkedCycleCode: r => r?.wmkf_GrantCycle?.wmkf_cyclecode, linkedCycleExpand: () => 'cycle' }));
+jest.mock('../../lib/services/workbench/phase-admission', () => ({ resolvePhaseAdmission: jest.fn() }));
 jest.mock('../../lib/services/app-access-service', () => ({ listAppKeysForUser: jest.fn() }));
 jest.mock('@vercel/postgres', () => ({ sql: jest.fn() }));
 jest.mock('../../lib/dataverse/core/context', () => ({ withDalContext: (_, fn) => fn() }));
@@ -175,45 +179,74 @@ test('pilot allowlist, active mapping, browser profile and fresh grant must all 
   expect(await discussionActor(config, oid)).toBeNull();
 });
 
-test('narrative worker requires all four figures, returns complete ordered text and composited figures', async () => {
-  const pdf = await PDFDocument.create();
-  const png = await require('sharp')({ create: { width: 320, height: 220, channels: 3, background: 'blue' } }).png().toBuffer();
-  const image = await pdf.embedPng(png);
-  for (let i = 1; i <= 6; i++) {
-    const page = pdf.addPage([612, 792]);
-    page.drawText('Page marker ' + i, { x: 50, y: 600 });
-    if (i >= 2 && i <= 4) {
-      const y = [0, 0, 350, 115, 325][i];
-      page.drawImage(image, { x: 60, y, width: 120, height: 80 });
-      page.drawRectangle({ x: 190, y, width: 15, height: 15, color: require('pdf-lib').rgb(1, 0, 0) });
-    }
+test('only ready J27 requests in the unique active Research program qualify', async () => {
+  const requestId = randomUUID(), program = randomUUID();
+  const row = { akoya_requestid: requestId, akoya_requestnum: '1234567', wmkf_readyforreview: true,
+    wmkf_GrantCycle: { wmkf_cyclecode: 'J27' }, _wmkf_grantprogram_value: program };
+  const { getById } = require('../../lib/dataverse/adapters/grant-request');
+  const { listActive } = require('../../lib/dataverse/adapters/grant-program');
+  const { resolvePhaseAdmission } = require('../../lib/services/workbench/phase-admission');
+  resolvePhaseAdmission.mockResolvedValue(true);
+  const research = { wmkf_grantprogramid: program, wmkf_name: 'Research' };
+  listActive.mockResolvedValue({ records: [research] });
+  getById.mockResolvedValue(row);
+  expect(await admittedRequest(requestId)).toMatchObject({ narrative: true, number: '1234567' });
+  for (const change of [{ wmkf_readyforreview: false }, { _wmkf_grantprogram_value: randomUUID() },
+    { wmkf_GrantCycle: { wmkf_cyclecode: 'D27' } }, { akoya_requestid: randomUUID() }]) {
+    getById.mockResolvedValueOnce({ ...row, ...change });
+    expect(await admittedRequest(requestId)).toBeNull();
   }
-  const incomplete = await pdf.save();
-  await expect(renderNarrative(incomplete)).rejects.toThrow();
-  const complete = await PDFDocument.load(incomplete);
-  complete.getPage(4).drawImage(await complete.embedPng(png), { x: 60, y: 175, width: 120, height: 80 });
-  const blocks = await renderNarrative(await complete.save());
-  expect(blocks.map(b => b.type).join(' ')).toBe('text text image text image text image text image text');
-  blocks.filter(b => b.type === 'text').forEach((b, i) => expect(b.text).toContain('Page marker ' + (i + 1)));
-  const images = blocks.filter(b => b.type === 'image');
-  for (const b of images) {
-    expect(b.mimeType).toBe('image/jpeg');
-    const pixels = await require('sharp')(Buffer.from(b.data, 'base64')).raw().toBuffer();
-    const hasColor = (channel) => pixels.some((v, i) =>
-      i % 3 === 0 && pixels[i + channel] > 225 && pixels[i + 1] < 25 && pixels[i + 2 - channel] < 25);
-    expect(hasColor(2)).toBe(true);
-    if (b !== images[3]) expect(hasColor(0)).toBe(true);
-  }
+  listActive.mockResolvedValueOnce({ records: [research, { ...research, wmkf_grantprogramid: randomUUID() }] });
+  expect(await admittedRequest(requestId)).toBeNull();
+  resolvePhaseAdmission.mockResolvedValueOnce(false);
+  expect(await admittedRequest(requestId)).toBeNull();
 });
 
-test('the pilot refuses an unreviewed narrative even with consistent file metadata', async () => {
+test('six ordered full pages preserve scans and vector content regardless of figure placement', async () => {
+  const pdf = await PDFDocument.create();
+  const sharp = require('sharp');
+  for (let i = 1; i <= 6; i++) {
+    const page = pdf.addPage([612, i === 2 ? 792.75 : 792]);
+    if (i !== 3) page.drawText('Page marker ' + i, { x: 50, y: 600 });
+    page.drawRectangle({ x: 10, y: 5, width: 40, height: 40, color: require('pdf-lib').rgb(1, 0, 0) });
+    if (i === 5) await expect(renderNarrative(await pdf.save())).rejects.toThrow();
+  }
+  const blocks = await renderNarrative(await pdf.save());
+  expect(blocks).toHaveLength(12);
+  for (let i = 0; i < 6; i++) {
+    expect(blocks[i * 2].text).toContain(i === 2 ? 'No extracted text' : 'Page marker ' + (i + 1));
+    const image = blocks[i * 2 + 1];
+    expect(image.mimeType).toBe('image/jpeg');
+    const page = sharp(Buffer.from(image.data, 'base64'));
+    expect((await page.metadata()).height).toBe(1200);
+    const rgb = await page.extract({ left: 30, top: 1170, width: 1, height: 1 }).raw().toBuffer();
+    expect(rgb[0]).toBeGreaterThan(220);
+    expect(rgb[1]).toBeLessThan(25);
+  }
+  pdf.addPage();
+  await expect(renderNarrative(await pdf.save())).rejects.toThrow();
+}, 15000);
+
+test('oversized content fails as a unit', async () => {
+  const pdf = await PDFDocument.create();
+  const jpeg = await require('sharp')(require('node:crypto').randomBytes(1000 * 1200 * 3),
+    { raw: { width: 1000, height: 1200, channels: 3 } }).jpeg({ quality: 95 }).toBuffer();
+  const image = await pdf.embedJpg(jpeg);
+  for (let i = 0; i < 6; i++) pdf.addPage([1000, 1200]).drawImage(image);
+  await expect(renderNarrative(await pdf.save())).rejects.toThrow('Narrative too large');
+}, 15000);
+
+test('confirmation binds the selected narrative to its exact bytes', async () => {
   const requestId = randomUUID();
   const number = '1003568';
   const folder = number + '_' + requestId.replaceAll('-', '').toUpperCase();
   const file = { library: 'akoya_request', folder, name: 'test.pdf', found: true, key: 'proposalNarrative' };
   listProposalDocuments.mockResolvedValue({ layout: 'single-submission', aiMaterials: [file] });
-  GraphService.getFileMetadataByPath.mockResolvedValue({ driveId: 'a', id: 'b', eTag: 'v', name: file.name, size: 5 });
-  GraphService.downloadFile.mockResolvedValue({ buffer: Buffer.from('%PDF-'), filename: file.name });
-  expect(await proposalSnapshot({ requestId, number })).toBeNull();
-  expect(GraphService.downloadFile).toHaveBeenCalled();
+  GraphService.getFileMetadataByPath.mockResolvedValue({ driveId: 'a', id: 'b', eTag: 'v', name: file.name, size: 6 });
+  GraphService.downloadFile.mockResolvedValue({ buffer: Buffer.from('%PDF-a'), filename: file.name });
+  const args = { requestId, number, cycleCode: 'J27', narrative: true };
+  const first = await proposalSnapshot(args);
+  expect(first.fingerprint).toHaveLength(64);
+  GraphService.downloadFile.mockResolvedValue({ buffer: Buffer.from('%PDF-b'), filename: file.name });
+  expect((await proposalSnapshot(args)).fingerprint).not.toBe(first.fingerprint);
 });

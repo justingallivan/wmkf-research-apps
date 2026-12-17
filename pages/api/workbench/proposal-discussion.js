@@ -12,6 +12,7 @@ import {
   permitsRequest,
   withDocumentBudget,
 } from '../../../lib/services/workbench/discussion/pilot';
+import { renderNarrative } from '../../../lib/services/workbench/discussion/render';
 import * as store from '../../../lib/services/workbench/discussion/store';
 
 export const maxDuration = 60;
@@ -57,9 +58,22 @@ export default async function handler(req, res) {
         const current = await store.current(actor, requestId);
         return res.json({ discussion: current ? { ...current, ...mode } : null });
       }
-      const { limited, value: snapshot } = await withDocumentBudget(actor, () => proposalSnapshot(request));
+      const { limited, value: snapshot } = await withDocumentBudget(actor, async () => {
+        const file = await proposalSnapshot(request);
+        // Check the exact revision before offering access. Never cache or send the preview pixels.
+        if (action === 'prepare' && request.narrative && file) {
+          try {
+            await renderNarrative(file.buffer);
+          } catch {
+            return { unsupported: true };
+          }
+        }
+        return file;
+      });
       if (limited) return res.status(429).json({ error: 'Discussion busy. Try again in a minute.' });
       if (!(await permitsRequest(actor, requestId))) return unavailable();
+      if (snapshot?.unsupported)
+        return res.status(422).json({ error: 'Could not prepare six full narrative pages within 3 MB. No access was granted.' });
       if (!snapshot) return unavailable();
       if (action === 'prepare')
         return res.json({ ...mode, filename: snapshot.filename, fingerprint: snapshot.fingerprint });

@@ -235,7 +235,13 @@ test('narrative tool requires a current pilot confirmation and a successful leas
   const read = () => call({ reference }, name);
   expect((await read()).data.result.isError).toBe(true);
   admittedRequest.mockResolvedValue({ requestId, number: '1003568', narrative: true });
+  renderNarrative.mockRejectedValueOnce(Error('too large'));
+  expect((await request(staff, { requestId, action: 'prepare' })).statusCode).toBe(422);
+  expect(store.begin).not.toHaveBeenCalled();
+  renderNarrative.mockResolvedValueOnce([]);
   expect((await request(staff, { requestId, action: 'prepare' })).data.narrative).toBe(true);
+  expect(renderNarrative).toHaveBeenCalledTimes(2);
+  renderNarrative.mockClear();
   expect((await call({ reference, page: 1 }, name)).data.result.isError).toBe(true);
   expect((await call()).data.result.isError).toBe(true);
   proposalSnapshot.mockResolvedValueOnce({ fingerprint: 'changed' });
