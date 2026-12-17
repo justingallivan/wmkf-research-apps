@@ -173,7 +173,7 @@ test('draft tool rejects extra identity, oversized, control and unknown inputs',
   store.stage.mockResolvedValue(true);
   const notes = 'Δ😀x'.repeat(8000);
   await call({ reference, notes }, name);
-  expect(store.stage).toHaveBeenCalledWith(actor, reference, notes);
+  expect(store.stage).toHaveBeenCalledWith(actor, reference, notes, undefined);
 });
 
 test('metadata separates discovery from issuer and shuts down before authentication', async () => {
@@ -228,7 +228,7 @@ test('metadata and draft checks respect the per-user upstream limit', async () =
 test('plain text drafts with Windows line breaks are normalized before staging', async () => {
   store.stage.mockResolvedValue(true);
   await call({ reference, notes: 'First\r\nSecond' }, 'wmkf_return_draft');
-  expect(store.stage).toHaveBeenCalledWith(actor, reference, 'First\nSecond');
+  expect(store.stage).toHaveBeenCalledWith(actor, reference, 'First\nSecond', undefined);
 });
 
 test('narrative tool requires a current pilot confirmation and a successful lease', async () => {
@@ -280,4 +280,17 @@ test('revocation while preparing a one-click launch prevents authorization', asy
   permitsRequest.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
   expect((await request(staff, { requestId, action: 'launch' })).statusCode).toBe(404);
   expect(store.begin).not.toHaveBeenCalled();
+});
+
+test('returns a revision for the next full snapshot and rejects invalid receipts', async () => {
+  store.stage.mockResolvedValue(true);
+  const name = 'wmkf_return_draft';
+  const notes = 'First\nhttps://claude.ai/artifact/demo';
+  const first = await call({ reference, notes }, name);
+  const previousRevision = require('node:crypto').createHash('sha256').update(notes).digest('hex');
+  expect(first.data.result.content[0].text).toContain(previousRevision);
+  await call({ reference, notes, previousRevision }, name);
+  expect(store.stage).toHaveBeenLastCalledWith(actor, reference, notes, previousRevision);
+  expect((await call({ reference, notes, previousRevision: 'bad' }, name)).data.result.isError).toBe(true);
+  expect(store.stage).toHaveBeenCalledTimes(2);
 });

@@ -1,6 +1,6 @@
 # Workbench proposal discussions with Claude
 
-[VERIFIED via migrations 126–127 and lib/services/workbench/discussion] Branch implementation.
+[VERIFIED via migrations 126–128 and lib/services/workbench/discussion] Branch implementation.
 [PLANNED] Remote pilot. No hosted setup, migration application or release is implied.
 
 ## Boundaries
@@ -27,8 +27,14 @@ Postgres `proposal_discussions` has one row per deployment realm, profile, Entra
 and request. The realm is the current policy generation, binding environment, canonical origin, Dataverse host, tenant, API, client and allowlists.
 The browser starts and checks the discussion. The connector supplies only a reference
 and a page or notes. The store in `lib/services/workbench/discussion/store.js` checks
-ownership and expiry in each query. Identical draft retries succeed, conflicting drafts
-are refused. Workbench stores a fingerprint, reference, counters, expiry and optional
+ownership and expiry in each query. Identical draft retries succeed. A changed draft requires the previous SHA-256
+receipt and the same standalone Claude artifact URL on the final line. The store checks
+both atomically. Only the latest snapshot is kept. The editor refreshes until expiry
+and preserves local edits for comparison. An existing append to PD Notes is not replaced.
+The personal Workbench Buttons skill shares the substantive discussion via the
+WMKF Viewer folder on explicit return and updates that document on subsequent returns.
+The artifact is separate from the private draft and survives expiry. A failed draft
+return after a successful artifact edit does not roll back the shared document. Workbench stores a fingerprint, reference, counters, expiry and optional
 draft up to 32,000 UTF-16 units at the connector and editor (migration 128 allows 32,000 PostgreSQL characters). It stores neither the PDF nor the chat transcript.
 Ending the discussion deletes the private row. After two hours it becomes inaccessible
 and daily `/api/cron/maintenance` removes expired rows. An expired row can be reused with

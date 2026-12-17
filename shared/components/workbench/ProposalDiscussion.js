@@ -4,7 +4,7 @@ import { useSession } from 'next-auth/react';
 
 export function desktopLink(reference, narrative = false) {
   if (narrative) {
-    const prompt = `Read this proposal with WMKF Workbench (wmkf_read_narrative, reference ${reference}). Ask what I’d like to discuss.`;
+    const prompt = `Use Workbench Buttons with WMKF Workbench (wmkf_read_narrative, reference ${reference}). Ask what I’d like to discuss.`;
     return 'claude://claude.ai/new?q=' + encodeURIComponent(prompt);
   }
   const prompt =
@@ -31,7 +31,7 @@ export function DiscussionProvider({ requestId, children }) {
   if (state && state.scope !== scope) setState(null);
   const current = scope && state?.scope === scope ? state : null;
   const discussion = current?.discussion;
-  const watching = Boolean(discussion && !discussion.draft);
+  const watching = Boolean(discussion);
   const refreshNow = useRef(null);
   const expires = Date.parse(discussion?.expires_at);
 
@@ -66,11 +66,16 @@ export function DiscussionProvider({ requestId, children }) {
         if (!reply.ok || !reply.data || !('discussion' in reply.data)) throw Error('Check failed');
         const row = reply.data.discussion;
         const live = Date.parse(row?.expires_at) > Date.now() ? row : null;
-        setState(old => ({
-          scope, eligible: true, discussion: live,
-          edit: live?.draft && old?.scope === scope && old.discussion?.reference === live.reference &&
-            old.discussion.draft === live.draft ? old.edit : undefined,
-        }));
+        setState(old => {
+          const same = live?.draft && old?.scope === scope && old.discussion?.reference === live.reference;
+          const changed = same && old.discussion.draft && old.discussion.draft !== live.draft;
+          const edit = same && old.edit !== live.draft ? old.edit : undefined;
+          return {
+            scope, eligible: true, discussion: live, edit,
+            updated: Boolean(same && (changed || old.updated)),
+            conflict: Boolean(edit !== undefined && (changed || old.conflict)),
+          };
+        });
       } catch {
         if (!controller.signal.aborted)
           setState(old => ({ ...(old?.scope === scope ? old : {}), scope, failed: true }));
@@ -117,7 +122,7 @@ export function DiscussionProvider({ requestId, children }) {
   }
   function setDraft(edit) {
     setState(old => old?.scope === scope && old.discussion?.reference === discussion?.reference
-      ? { ...old, edit } : old);
+      ? { ...old, edit, conflict: edit !== undefined && old.conflict } : old);
   }
   return <Discussion.Provider value={current && { ...current, requestId, update, setDraft, retry: () => setRetry(n => n + 1) }}>
     {children}
@@ -148,8 +153,8 @@ export function DraftNotice({ onReview }) {
             <rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
           </svg>
           <div className="min-w-[12rem] flex-1 text-gray-900">
-            <p className="font-semibold">Your private draft from Claude is ready</p>
-            <p className="text-sm">Only you can see it. <strong>{soon ? 'Expires soon at ' : 'Expires at '}
+            <p className="font-semibold">{state.updated ? 'Claude updated your private draft' : 'Your private draft from Claude is ready'}</p>
+            <p className="text-sm">Only you can see this draft. Linked artifacts may be shared. <strong>{soon ? 'Expires soon at ' : 'Expires at '}
               {new Date(expires).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</strong></p>
           </div>
           <button type="button" onClick={onReview}
@@ -172,10 +177,10 @@ export default function ProposalDiscussion(props) {
   if (!row?.draft && props.store) return null;
   if (row?.draft && !props.store) return null;
   return <Controls key={state.scope + ':' + (row?.reference || '') + ':' + !!row?.draft}
-    {...props} discussion={row} refresh={state.retry} update={state.update} draft={state.edit ?? row?.draft ?? ''} setDraft={state.setDraft} />;
+    {...props} conflict={state.conflict} discussion={row} refresh={state.retry} update={state.update} draft={state.edit ?? row?.draft ?? ''} setDraft={state.setDraft} />;
 }
 
-function Controls({ requestId, store, disabled, discussion, refresh, update, draft, setDraft }) {
+function Controls({ requestId, store, disabled, conflict, discussion, refresh, update, draft, setDraft }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const active = useRef(null);
@@ -211,11 +216,12 @@ function Controls({ requestId, store, disabled, discussion, refresh, update, dra
         return;
       }
       if (action === 'append') {
-        if (
-          body.discussion?.reference !== discussion.reference ||
-          body.discussion?.draft !== discussion.draft
-        )
-          return onDeny();
+        if (body.discussion?.reference !== discussion.reference) return onDeny();
+        if (body.discussion.draft !== discussion.draft) {
+          setMessage('Claude returned a newer draft. Review it before appending.');
+          refresh();
+          return;
+        }
         if (!store.appendDiscussion(requestId, draft, discussion.reference)) {
           setMessage('Already added, unavailable or over the PD Notes limit.');
           return;
@@ -267,7 +273,7 @@ function Controls({ requestId, store, disabled, discussion, refresh, update, dra
                 Discuss with Claude
               </a>
               <p>
-                Press Send in WMKF Claude. Type /return to bring a private draft back here. Access ends at{' '}
+                Press Send in WMKF Claude. Return to Workbench shares the discussion artifact with WMKF viewers and refreshes your private draft. Access ends at{' '}
                 {new Date(discussion.expires_at).toLocaleTimeString()}.
               </p>
             </>
@@ -278,6 +284,17 @@ function Controls({ requestId, store, disabled, discussion, refresh, update, dra
                 Private draft from Claude · expires at {new Date(discussion.expires_at).toLocaleTimeString()}
               </p>
 
+              {conflict && (
+                <div role="alert">
+                  Claude returned a newer draft. Your local edits are still shown.
+                  <details><summary>Compare latest draft</summary>
+                    <p className="whitespace-pre-wrap">{discussion.draft}</p>
+                  </details>
+                  <button type="button" className={link} disabled={busy || disabled} onClick={() => setDraft(undefined)}>
+                    Replace my edits with latest draft
+                  </button>
+                </div>
+              )}
               <textarea
                 aria-label="Private Claude draft"
                 rows={6}
@@ -291,7 +308,7 @@ function Controls({ requestId, store, disabled, discussion, refresh, update, dra
               <button
                 type="button"
                 className={link}
-                disabled={disabled || busy || !draft.trim()}
+                disabled={disabled || busy || !draft.trim() || conflict}
                 onClick={() => run('append')}
               >
                 Append to unsaved PD Notes

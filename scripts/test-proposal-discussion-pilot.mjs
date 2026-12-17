@@ -2,7 +2,7 @@
 // Runs the real migration and store queries against disposable in-memory Postgres.
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 
@@ -153,8 +153,20 @@ test('private discussions, rollback and per-user budgets', async (t) => {
   assert(!(await store.lookup(outsider, discussion.reference)));
   assert(await store.reservePage(solo, discussion.reference));
   assert(await store.finishPage(solo, discussion.reference, 1, true));
-  assert(await store.stage(solo, discussion.reference, 'private'));
-  assert.equal((await store.current(solo, request)).draft, 'private');
+  const link = '\nhttps://claude.ai/artifact/demo';
+  const first = 'First' + link;
+  const second = 'First and second' + link;
+  const revision = createHash('sha256').update(first).digest('hex');
+  const stage = (notes, token) => store.stage(solo, discussion.reference, notes, token);
+  assert(!(await stage(second, revision)));
+  assert(await stage(first));
+  assert(!(await stage(second)));
+  assert(!(await stage(second + 'other', revision)));
+  assert(!(await stage('missing link', revision)));
+  assert(await stage(second, revision));
+  assert(await stage(second, revision));
+  assert(!(await stage(first, revision)));
+  assert.equal((await store.current(solo, request)).draft, second);
   await db.exec('UPDATE proposal_discussion_pilots SET enabled=false');
   assert(!(await permitsRequest(solo, request)));
   assert(!(await store.current(solo, request)));

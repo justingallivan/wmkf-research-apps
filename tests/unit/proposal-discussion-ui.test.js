@@ -162,7 +162,15 @@ test('arrival, focus refresh, reminder and expiry never append or reset edits', 
     await act(async () => jest.advanceTimersByTime(250));
     expect(field.value).toBe('My edits');
     expect(requestEnvelope.mock.calls.map(([, opt]) => opt.body.action)).toEqual(['capability','check','check','check']);
+    requestEnvelope.mockResolvedValue({ ok: true, data: { discussion: { ...row, draft: 'Second return' } } });
     await act(async () => jest.advanceTimersByTime(40000));
+    expect(field.value).toBe('My edits');
+    expect(screen.getByText('Append to unsaved PD Notes').disabled).toBe(true);
+    fireEvent.click(screen.getByText('Replace my edits with latest draft'));
+    expect(field.value).toBe('Second return');
+    requestEnvelope.mockResolvedValue({ ok: true, data: { discussion: { ...row, draft: 'Third return' } } });
+    await act(async () => jest.advanceTimersByTime(20000));
+    expect(field.value).toBe('Third return');
     expect(screen.getByText(/Expires soon/)).toBeTruthy();
     await act(async () => jest.advanceTimersByTime(15 * 60000));
     expect(screen.queryByText('Review draft')).toBeNull();
