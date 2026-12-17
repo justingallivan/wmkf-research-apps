@@ -363,3 +363,16 @@ test('a multiline Claude draft round trips through the canonical editor serializ
   const { staffValueToHtml } = require('../../shared/utils/staff-html');
   expect(staffValueToHtml(result.current.get(id).draft)).toBe(A + '<p>First &amp; second<br>Next line</p>');
 });
+
+test('a full private analysis survives append and formatting without publishing', async () => {
+  const { state, fetchImpl } = server();
+  const { result } = setup(fetchImpl);
+  await act(async () => { result.current.open(id, '1003544'); });
+  const notes = 'Δ & evidence\n'.repeat(2500).slice(0, 31996) + ' END';
+  act(() => { expect(result.current.appendDiscussion(id, notes, other)).toBe(true); });
+  const { staffValueToHtml } = require('../../shared/utils/staff-html');
+  expect(staffValueToHtml(result.current.get(id).draft)).toBe(
+    A + '<p>' + notes.replaceAll('&', '&amp;').replaceAll('\n', '<br>') + '</p>',
+  );
+  expect(state.posts).toEqual([]);
+});

@@ -164,15 +164,16 @@ test('draft tool rejects extra identity, oversized, control and unknown inputs',
   for (const args of [
     { reference, notes: 'hello', profile: 7 },
     { reference, notes: '\u202e' },
-    { reference, notes: 'x'.repeat(6001) },
+    { reference, notes: 'x'.repeat(32001) },
     { reference, notes: ' ' },
   ])
     expect((await call(args, name)).data.result.isError).toBe(true);
   expect((await call({ reference, notes: 'text' }, 'other')).data.result.isError).toBe(true);
   expect(store.stage).not.toHaveBeenCalled();
   store.stage.mockResolvedValue(true);
-  await call({ reference, notes: 'draft' }, name);
-  expect(store.stage).toHaveBeenCalledWith(actor, reference, 'draft');
+  const notes = 'Δ😀x'.repeat(8000);
+  await call({ reference, notes }, name);
+  expect(store.stage).toHaveBeenCalledWith(actor, reference, notes);
 });
 
 test('metadata separates discovery from issuer and shuts down before authentication', async () => {

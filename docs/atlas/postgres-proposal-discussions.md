@@ -29,7 +29,7 @@ The browser starts and checks the discussion. The connector supplies only a refe
 and a page or notes. The store in `lib/services/workbench/discussion/store.js` checks
 ownership and expiry in each query. Identical draft retries succeed, conflicting drafts
 are refused. Workbench stores a fingerprint, reference, counters, expiry and optional
-draft up to 6,000 characters. It stores neither the PDF nor the chat transcript.
+draft up to 32,000 UTF-16 units at the connector and editor (migration 128 allows 32,000 PostgreSQL characters). It stores neither the PDF nor the chat transcript.
 Ending the discussion deletes the private row. After two hours it becomes inaccessible
 and daily `/api/cron/maintenance` removes expired rows. An expired row can be reused with
 a new reference. Ending access cannot erase material already in Claude or a browser.
@@ -106,7 +106,7 @@ RETURNING enabled;
 
 Rehearse without live data using
 `node --experimental-test-module-mocks --test scripts/test-proposal-discussion-pilot.mjs`.
-This uses in-memory PostgreSQL, migrations 126 and 127 and the store's real SQL.
+This uses in-memory PostgreSQL, migrations 126 through 128 and the store's real SQL.
 
 ## Pilot configuration and release prerequisites
 
@@ -125,7 +125,7 @@ Justin connects. Only after Justin approves expansion may approved PDs join.
    with the OAuth client ID and secret. The client secret stays in that connector.
    Each PD connects individually. No Anthropic API keys, Claude session tokens or
    per-device MCP configuration belong in Workbench.
-3. Apply migrations 126 and 127 with `node scripts/apply-migrations.js` to the approved database
+3. Apply migrations 126 through 128 with `node scripts/apply-migrations.js` to the approved database
    before shipping the maintenance job. Fresh installations use the same migration chain.
    Pin `AZURE_AD_TENANT_ID`, `NEXTAUTH_URL` and `DYNAMICS_URL`. Set server-only
    `PROPOSAL_DISCUSSION_API_ID`, `PROPOSAL_DISCUSSION_CLIENT_ID`,

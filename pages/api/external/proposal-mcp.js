@@ -8,7 +8,8 @@ import {
 import { loadPilot, auditActor, auditCall } from '../../../lib/services/workbench/discussion/pilot';
 import { tools, callTool, narrativeTool } from '../../../lib/services/workbench/discussion/tools';
 
-export const config = { api: { bodyParser: { sizeLimit: '48kb' } } };
+// Allow six bytes per escaped UTF-16 unit plus the JSON-RPC envelope.
+export const config = { api: { bodyParser: { sizeLimit: '200kb' } } };
 export const maxDuration = 60;
 const versions = ['2025-11-25', '2025-06-18', '2025-03-26'];
 export default async function handler(req, res) {

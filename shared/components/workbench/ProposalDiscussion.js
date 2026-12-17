@@ -285,7 +285,7 @@ function Controls({ requestId, store, disabled, discussion, refresh, update, dra
                 value={draft}
                 disabled={busy || disabled}
                 onChange={(e) => setDraft(e.target.value)}
-                maxLength={6000}
+                maxLength={32000}
               />
               <p>Edits here are temporary. Append, review, then save PD Notes to share with staff.</p>
               <button

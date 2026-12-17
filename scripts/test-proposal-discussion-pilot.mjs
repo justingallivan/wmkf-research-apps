@@ -12,7 +12,7 @@ test('private discussions, rollback and per-user budgets', async (t) => {
   await db.exec(
     'CREATE TABLE user_profiles(id integer PRIMARY KEY); INSERT INTO user_profiles VALUES(1),(2);',
   );
-  for (const file of ['126_proposal_discussions', '127_proposal_discussion_pilot']) {
+  for (const file of ['126_proposal_discussions', '127_proposal_discussion_pilot', '128_proposal_draft_length']) {
     await db.exec(readFileSync('lib/db/migrations/' + file + '.sql', 'utf8'));
   }
   const sql = async (parts, ...values) => {
@@ -66,10 +66,12 @@ test('private discussions, rollback and per-user budgets', async (t) => {
     assert(!(await store.stage(b, r, 'attack')));
     assert(!(await store.end(b, request, r)));
   }
-  assert(await store.stage(a, r, 'draft'));
-  assert(await store.stage(a, r, 'draft'));
+  const analysis = 'Δ'.repeat(32000);
+  await assert.rejects(store.stage(a, r, analysis + 'x'), /proposal_discussions_draft_check/);
+  assert(await store.stage(a, r, analysis));
+  assert(await store.stage(a, r, analysis));
   assert(!(await store.stage(a, r, 'overwrite')));
-  assert.equal((await store.current(a, request)).draft, 'draft');
+  assert.equal((await store.current(a, request)).draft, analysis);
   assert.equal(await store.reservePage(a, r), 3);
   await db.exec('UPDATE proposal_discussion_pilots SET enabled=false');
   assert.equal(await loadPilot(cfg), null);

@@ -155,6 +155,7 @@ test('arrival, focus refresh, reminder and expiry never append or reset edits', 
     fireEvent.click(screen.getByText('Review draft'));
     expect(review).toHaveBeenCalledTimes(1);
     const field = screen.getByLabelText('Private Claude draft');
+    expect(field.maxLength).toBe(32000);
     expect(field.value).toBe('Returned note');
     fireEvent.change(field, { target: { value: 'My edits' } });
     fireEvent.focus(window);
