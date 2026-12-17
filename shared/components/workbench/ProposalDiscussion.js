@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { requestEnvelope } from '../../utils/api-request';
 import { useSession } from 'next-auth/react';
 
@@ -19,76 +19,174 @@ export function desktopLink(reference, narrative = false) {
   return 'claude://claude.ai/new?q=' + encodeURIComponent(prompt);
 }
 
-export default function ProposalDiscussion(props) {
-  if (process.env.NEXT_PUBLIC_PROPOSAL_DISCUSSION !== 'on') return null;
-  return <SignedInDiscussion {...props} />;
-}
+const Discussion = createContext(null);
+const reminderMs = 15 * 60 * 1000;
 
-function SignedInDiscussion(props) {
+// One watcher per request, including when the notes editor is folded or unmounted.
+export function DiscussionProvider({ requestId, children }) {
   const { data, status } = useSession();
   const user = data?.user;
-  if (status !== 'authenticated' || user?.userType !== 'staff' || !user.profileId) return null;
-  return <Eligibility key={user.profileId + ':' + props.requestId} {...props} />;
-}
+  const scope = process.env.NEXT_PUBLIC_PROPOSAL_DISCUSSION === 'on' && requestId &&
+    status === 'authenticated' && user?.userType === 'staff' && user.profileId
+    ? user.profileId + ':' + requestId : null;
+  const [state, setState] = useState(null);
+  const [retry, setRetry] = useState(0);
+  const pending = useRef(null);
+  // Never render one request's text under another request or account.
+  if (state && state.scope !== scope) setState(null);
+  const current = scope && state?.scope === scope ? state : null;
+  const discussion = current?.discussion;
+  const watching = Boolean(discussion && !discussion.draft);
+  const refreshNow = useRef(null);
+  const expires = Date.parse(discussion?.expires_at);
 
-function Eligibility(props) {
-  const { requestId } = props;
-  const [eligible, setEligible] = useState(false);
   useEffect(() => {
-    let pending;
+    if (!scope) return;
+    let timer;
+    let eligible = false;
     async function refresh() {
-      pending?.abort();
+      if (document.hidden) return;
+      pending.current?.abort();
       const controller = new AbortController();
-      pending = controller;
+      pending.current = controller;
+      const post = (action) => requestEnvelope('/api/workbench/proposal-discussion', {
+        method: 'POST', body: { action, requestId }, signal: controller.signal,
+      });
       try {
-        const reply = await requestEnvelope('/api/workbench/proposal-discussion', {
-          method: 'POST',
-          body: { action: 'capability', requestId },
-          signal: controller.signal,
-        });
-        if (!controller.signal.aborted) setEligible(reply.ok && reply.data?.eligible === true);
+        if (!eligible) {
+          const capability = await post('capability');
+          if (controller.signal.aborted) return;
+          if (!capability.ok || capability.data?.eligible !== true) {
+            setState({ scope, eligible: false });
+            return;
+          }
+        }
+        eligible = true;
+        const reply = await post('check');
+        if (controller.signal.aborted) return;
+        if ([401, 403, 404].includes(reply.status)) {
+          setState({ scope, eligible: false });
+          return;
+        }
+        if (!reply.ok || !reply.data || !('discussion' in reply.data)) throw Error('Check failed');
+        const row = reply.data.discussion;
+        const live = Date.parse(row?.expires_at) > Date.now() ? row : null;
+        setState(old => ({
+          scope, eligible: true, discussion: live,
+          edit: live?.draft && old?.scope === scope && old.discussion?.reference === live.reference &&
+            old.discussion.draft === live.draft ? old.edit : undefined,
+        }));
       } catch {
-        if (!controller.signal.aborted) setEligible(false);
+        if (!controller.signal.aborted)
+          setState(old => ({ ...(old?.scope === scope ? old : {}), scope, failed: true }));
+      } finally {
+        if (pending.current === controller) pending.current = null;
       }
     }
-    refresh();
-    let timer;
     function schedule() {
       clearTimeout(timer);
-      if (!document.hidden) timer = setTimeout(refresh, 300);
+      if (!document.hidden) timer = setTimeout(refresh, 250);
     }
+    refreshNow.current = refresh;
+    refresh();
     window.addEventListener('focus', schedule);
     document.addEventListener('visibilitychange', schedule);
     return () => {
-      pending?.abort();
+      pending.current?.abort();
+      refreshNow.current = null;
       clearTimeout(timer);
       window.removeEventListener('focus', schedule);
       document.removeEventListener('visibilitychange', schedule);
     };
-  }, [requestId]);
-  return eligible ? <Controls {...props} onDeny={() => setEligible(false)} /> : null;
+  }, [scope, requestId, retry]);
+
+  useEffect(() => {
+    if (!watching) return;
+    const timer = setInterval(() => { if (!pending.current) refreshNow.current?.(); }, 20000);
+    return () => clearInterval(timer);
+  }, [watching]);
+
+  useEffect(() => {
+    if (!Number.isFinite(expires)) return;
+    const expire = setTimeout(() => setState(old => old?.scope === scope &&
+      Date.parse(old.discussion?.expires_at) === expires ? { scope, eligible: true, notice: 'Discussion expired. Any private draft is no longer available.' } : old),
+    Math.max(0, expires - Date.now()));
+    return () => clearTimeout(expire);
+  }, [scope, expires]);
+
+  function update(row, eligible = true) {
+    pending.current?.abort();
+    pending.current = null;
+    setState({ scope, eligible, discussion: row,
+      notice: eligible && !row ? 'Discussion closed. Claude history is unchanged.' : null });
+  }
+  function setDraft(edit) {
+    setState(old => old?.scope === scope && old.discussion?.reference === discussion?.reference
+      ? { ...old, edit } : old);
+  }
+  return <Discussion.Provider value={current && { ...current, requestId, update, setDraft, retry: () => setRetry(n => n + 1) }}>
+    {children}
+  </Discussion.Provider>;
 }
 
-function Controls({ requestId, store, disabled, onDeny }) {
+export function usePrivateDraft() {
+  return Boolean(useContext(Discussion)?.discussion?.draft);
+}
+
+export function DraftNotice({ onReview }) {
+  const state = useContext(Discussion);
+  const row = state?.discussion;
+  const expires = Date.parse(row?.expires_at);
+  const [warning, setWarning] = useState(null);
+  useEffect(() => {
+    if (!row?.draft) return;
+    const timer = setTimeout(() => setWarning(expires), Math.max(0, expires - reminderMs - Date.now()));
+    return () => clearTimeout(timer);
+  }, [expires, row?.draft]);
+  if (!state?.eligible && !state?.failed) return null;
+  const soon = warning === expires;
+  return (
+    <div role="status" aria-live="polite" aria-atomic="true" className="sticky top-2 z-20">
+      {row?.draft && (
+        <div className={`my-3 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 ${soon ? 'border-amber-400 bg-amber-50' : 'border-teal-400 bg-teal-50'}`}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-6 w-6 text-teal-900">
+            <rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
+          </svg>
+          <div className="min-w-[12rem] flex-1 text-gray-900">
+            <p className="font-semibold">Your private draft from Claude is ready</p>
+            <p className="text-sm">Only you can see it. <strong>{soon ? 'Expires soon at ' : 'Expires at '}
+              {new Date(expires).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</strong></p>
+          </div>
+          <button type="button" onClick={onReview}
+            className="rounded-lg bg-teal-900 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 focus-visible:ring-2 focus-visible:ring-blue-600">
+            Review draft
+          </button>
+        </div>
+      )}
+      {state.notice && <p className="my-2 text-sm text-gray-700">{state.notice}</p>}
+      {state?.failed && <p className="my-2 text-sm text-amber-900">Couldn’t refresh your private draft.{' '}
+        <button type="button" className="underline" onClick={state.retry}>Retry</button></p>}
+    </div>
+  );
+}
+
+export default function ProposalDiscussion(props) {
+  const state = useContext(Discussion);
+  if (!state?.eligible || state.requestId !== props.requestId) return null;
+  const row = state.discussion;
+  if (!row?.draft && props.store) return null;
+  if (row?.draft && !props.store) return null;
+  return <Controls key={state.scope + ':' + (row?.reference || '') + ':' + !!row?.draft}
+    {...props} discussion={row} update={state.update} draft={state.edit ?? row?.draft ?? ''} setDraft={state.setDraft} />;
+}
+
+function Controls({ requestId, store, disabled, discussion, update, draft, setDraft }) {
   const [selected, setSelected] = useState(null);
-  const [discussion, setDiscussion] = useState(null);
-  const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const active = useRef(null);
   useEffect(() => () => active.current?.abort(), []);
-  useEffect(() => {
-    if (!discussion?.expires_at) return;
-    const timer = setTimeout(
-      () => {
-        setDiscussion(null);
-        setDraft('');
-        setMessage('Discussion expired.');
-      },
-      Math.max(0, Date.parse(discussion.expires_at) - Date.now()),
-    );
-    return () => clearTimeout(timer);
-  }, [discussion]);
+  const onDeny = () => update(null, false);
 
   async function run(action) {
     if (active.current) return;
@@ -135,16 +233,11 @@ function Controls({ requestId, store, disabled, onDeny }) {
       if (action === 'prepare') setSelected(body);
       else {
         setSelected(null);
-        const row = action === 'begin' ? body : body.discussion;
-        setDiscussion(row || null);
-        setDraft(row?.draft || '');
-        if (action === 'end') setMessage('Discussion closed. Claude history is unchanged.');
-        else if (!row) setMessage('No active discussion.');
-        else if (!row.draft && action === 'check') setMessage('No draft yet. Check again after Claude returns it.');
+        update(action === 'begin' ? body : null);
       }
     } catch {
       if (!controller.signal.aborted)
-        setMessage('Could not confirm the result. Check for a draft before retrying.');
+        setMessage('Could not confirm the result. Refresh the request before retrying.');
     } finally {
       if (!controller.signal.aborted) {
         active.current = null;
@@ -160,11 +253,6 @@ function Controls({ requestId, store, disabled, onDeny }) {
         {!store && !selected && !discussion && (
           <button type="button" className={link} disabled={busy} onClick={() => run('prepare')}>
             Discuss with Claude
-          </button>
-        )}
-        {!selected && !discussion?.draft && (
-          <button type="button" className={link} disabled={busy} onClick={() => run('check')}>
-            Check for draft
           </button>
         )}
       </div>
@@ -192,7 +280,7 @@ function Controls({ requestId, store, disabled, onDeny }) {
               </a>
               <p>
                 Press Send in your WMKF chat. To bring notes back, type /return in Claude, then
-                choose Check for draft in PD Notes. Access ends at{' '}
+                return here to review your private draft. Access ends at{' '}
                 {new Date(discussion.expires_at).toLocaleTimeString()}.
               </p>
             </>
@@ -202,33 +290,25 @@ function Controls({ requestId, store, disabled, onDeny }) {
               <p>
                 Private draft from Claude · expires at {new Date(discussion.expires_at).toLocaleTimeString()}
               </p>
-              {store ? (
-                <>
-                  <textarea
-                    aria-label="Private Claude draft"
-                    rows={6}
-                    className="w-full rounded border p-2"
-                    value={draft}
-                    disabled={busy || disabled}
-                    onChange={(e) => setDraft(e.target.value)}
-                    maxLength={6000}
-                  />
-                  <p>Edits here are temporary. Append, review, then save PD Notes to share with staff.</p>
-                  <button
-                    type="button"
-                    className={link}
-                    disabled={disabled || busy || !draft.trim()}
-                    onClick={() => run('append')}
-                  >
-                    Append to unsaved PD Notes
-                  </button>
-                </>
-              ) : (
-                <>
-                  <p className="whitespace-pre-wrap break-words">{draft}</p>
-                  <p>Open PD Notes and choose Check for draft to edit and append where available.</p>
-                </>
-              )}
+
+              <textarea
+                aria-label="Private Claude draft"
+                rows={6}
+                className="w-full rounded border p-2"
+                value={draft}
+                disabled={busy || disabled}
+                onChange={(e) => setDraft(e.target.value)}
+                maxLength={6000}
+              />
+              <p>Edits here are temporary. Append, review, then save PD Notes to share with staff.</p>
+              <button
+                type="button"
+                className={link}
+                disabled={disabled || busy || !draft.trim()}
+                onClick={() => run('append')}
+              >
+                Append to unsaved PD Notes
+              </button>
             </>
           )}
           <div>

@@ -10,6 +10,7 @@
 import { staffVisibleText } from '../../utils/staff-html';
 import { isDirty } from '../../utils/usePdNotesStore';
 import AdvisorPicks from './AdvisorPicks';
+import { usePrivateDraft } from './ProposalDiscussion';
 import JobStepHead from './JobStepHead';
 import { PdNotesEditor } from './PdNotesEditor';
 import TriageRecommendation from './TriageRecommendation';
@@ -24,6 +25,7 @@ function notesPreview(entry) {
 
 export default function InitialAssessmentJobs({ requestId, notesStore, required = false, readOnly = false,
   showRecommendation = true, withNotes = true, recommendationKey, reportDraft, onSaved }) {
+  const draftReady = usePrivateDraft();
   const notes = notesStore.entries[requestId];
   // withNotes false while the page shows Overview, which has its own PD Notes editor: one per page.
   const showNotes = withNotes && notes?.status !== 'unavailable';
@@ -39,9 +41,13 @@ export default function InitialAssessmentJobs({ requestId, notesStore, required 
         {showNotes && (
           <li>
             <details className="group">
-              <summary className={SUMMARY}>
-                <JobStepHead number={++n} title="PD Notes" tag="Optional" id="pd-notes-heading" as="span" />
-                <span className="min-w-0 truncate text-sm text-gray-600 group-open:hidden">{notesPreview(notes)}</span>
+              <summary className={draftReady ? SUMMARY + ' flex-wrap' : SUMMARY}>
+                <JobStepHead number={++n} title="PD Notes" tag={draftReady ? null : 'Optional'} id="pd-notes-heading" as="span" />
+                {draftReady ? (
+                  <span className="rounded-full bg-teal-100 px-2.5 py-1 text-xs font-semibold text-teal-900">
+                    Private draft from Claude ready
+                  </span>
+                ) : <span className="min-w-0 truncate text-sm text-gray-600 group-open:hidden">{notesPreview(notes)}</span>}
                 {isDirty(notes) && <span className="shrink-0 text-xs text-amber-900">Unsaved changes</span>}
               </summary>
               <div role="group" aria-labelledby="pd-notes-heading" className="mt-2 pl-8">
