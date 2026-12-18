@@ -83,6 +83,9 @@ Decisions 6, 11 and 13 above are edited to match.
 | 30 | (owner, 2026-12-17) Scored links are live: they read the latest approved Scored set (supersedes decision 11 for Scored links). |
 | 31 | (owner, 2026-12-17) Claude builds the Scored rebuild; Codex reviews the plan and the code. |
 | 32 | (owner, 2026-12-17) The Scored rebuild's hosted check runs in Production. |
+| 33 | (owner, 2026-12-17) A feedback request is a distinct task: Advisors to consult moves to one separate personal link per ticked Board member or consultant, showing only their ticked proposals. No consultant has received an advisor email. |
+| 34 | (owner, 2026-12-17) The CSO chooses between app-sent emails and pasting links, applied the same way across the tabs. |
+| 35 | (owner, 2026-12-17) Proposals added after a feedback request is sent are handled by emailing the PDF. |
 
 ## Advisor picks and scored-only lists [LIVE]
 

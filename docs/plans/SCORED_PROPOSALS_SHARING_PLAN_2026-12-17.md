@@ -3,7 +3,7 @@ title: Share Scored proposals the same way as All proposals
 domain: workbench
 kind: plan
 status: draft
-summary: "Rebuild the Scored lists tab of Share Proposals on the All proposals (June Board directory) workflow: one approved Scored edition per cycle, personal no-login links for Board members with per-person highlights, and the searchable directory reader worded as the proposals recommended to go forward. The current per-person frozen Scored lists are retired last. Owner decisions 24 to 32, 2026-12-17. Draft for owner review; nothing built."
+summary: "Rebuild the Scored lists tab of Share Proposals on the All proposals (June Board directory) workflow: one approved Scored edition per cycle, personal no-login links for Board members with per-person highlights, and the searchable directory reader worded as the proposals recommended to go forward. The current per-person frozen Scored lists are retired last. Owner decisions 24 to 35, 2026-12-17. Draft for owner review; nothing built."
 canonical: false
 cataloged: 2026-12-17
 last_verified: 2026-12-17
@@ -41,7 +41,7 @@ The two tabs do different jobs [REPORTED by owner]:
 
 ## Owner decisions (2026-12-17)
 
-Recorded as decisions 24 to 32 in `J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md`.
+Recorded as decisions 24 to 35 in `J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md`.
 
 | # | Decision |
 |---|---|
@@ -54,6 +54,9 @@ Recorded as decisions 24 to 32 in `J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md`.
 | 30 | Scored links are live: every link reads the latest approved Scored edition, so a replacement reaches everyone without new links. Supersedes decision 11 for Scored links. |
 | 31 | Claude builds it. Codex reviews the plan before the build and the code before merge. |
 | 32 | The hosted check runs in Production: release with the empty state, then check with the first real Scored proposals using the staff preview, before any link is issued. No sandbox rehearsal. |
+| 33 | Feedback requests are a distinct task. The Advisors to consult tab becomes a targeted request: each ticked Board member or consultant gets one separate personal link that shows only the proposals ticked for them, instead of one link per proposal. No advisor email has gone to a consultant [REPORTED by owner]. |
+| 34 | Whether the app sends these emails from the CSO's mailbox or staff paste links into their own email is the CSO's choice, to apply the same way across the tabs. Justin sends her a note explaining the options. |
+| 35 | No feature for proposals added after a feedback request is sent. Those are edge cases; staff email the PDF. |
 
 ## Target
 
@@ -195,6 +198,24 @@ literals are not changed by this work; they are a follow-up for its owner.
 [PLANNED] A new environment flag, `BOARD_SCORED_READY`, read like `BOARD_DIRECTORY_READY`.
 The migration is applied first; the flag is set per environment after it.
 
+## Feedback requests (Advisors to consult) [PLANNED, after Scored]
+
+Decisions 33 to 35. A third personal link, built on the same parts after the Scored work:
+
+- **Who:** any Board member or consultant ticked on a proposal (the current advisor
+  picks, unchanged). A chair who also has courtesy and Scored links gets a third,
+  separate link, because a feedback request is a distinct task.
+- **What the page shows:** only the proposals ticked for that person, on the same reader
+  page, worded as a request for feedback. Search and filters appear only on long lists.
+- **Contents:** [PLANNED] the proposals in the request when it is sent. Removing a
+  proposal (which also removes the tick) stops it opening. A proposal ticked after the
+  request is sent is not added; staff email its PDF (decision 35).
+- **Sending:** the CSO's review step stays. Whether the app sends the email or staff paste
+  the link depends on decision 34.
+- **Current per-proposal advisor links:** no consultant has received one [REPORTED by
+  owner]. [ASSUMED] Whether any Board member has; check read-only with the owner's
+  permission before retiring them.
+
 ## Build steps
 
 1. **Data and services (Tier 2 branch).** Migration, kind-aware staff actions with
@@ -231,8 +252,10 @@ The migration is applied first; the flag is set per environment after it.
 
 ## Owner decisions needed
 
-1. **Highlights in the results.** With search and filters, should a highlighted proposal
-   also appear in its normal place in the results (proposed), or only at the top, as
+1. **Highlights on Scored links.** With feedback requests as their own link (decision 33),
+   do Scored links still need per-person highlights (decision 27), or does the feedback
+   request replace them?
+2. **Highlights in the results** (only if 1 keeps highlights). Should a highlighted
+   proposal also appear in its normal place in the results, or only at the top, as
    decision 8 said?
-2. **Advisors to consult tab.** The owner said on 2026-12-17 that the third tab also has
-   to be dealt with; scope not yet stated.
+3. **How emails are sent** (decision 34): the CSO's answer.
