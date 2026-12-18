@@ -50,7 +50,7 @@ Recorded as decisions 24 to 29 in `J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md`.
 | 26 | No tracking of opens or reviews, and no feedback capture, on either tab. |
 | 27 | Per-person highlights stay on Scored links. They are for Board members with domain expertise; the chairs read everything. |
 | 28 | Scoring is at least a month away (no earlier than about 2027-01-17). No real Scored-list link has been sent [REPORTED by owner]. |
-| 29 | No own-institution flags on Scored links: no staff flag review and no "Your institution" badge. Board members may see every proposal, must not vote on their own institution's, and can read the affiliation themselves. Scored links store `institutions` as an empty list. |
+| 29 | Staff do not review institutional conflicts. Board members may see every proposal, must not vote on their own institution's, and can read the affiliation themselves. A "Your institution" badge may appear on the reader's page when it is computed automatically (exact match of the roster affiliation to the proposal's institution, as the directory already suggests); there is no staff flag step, and a missed match is acceptable. |
 
 ## Target
 
@@ -61,7 +61,8 @@ different wording.
 2. **Review and approve.** Staff see the count, the proposals not yet Scored, the
    test requests left out and any PDF problems, then approve the Scored set once.
    **Check again** and **Approve replacement** work as they do for All proposals.
-3. **Share.** Pick a Board member, choose their highlights,
+3. **Share.** Pick a Board member (their institution badge is set automatically from the
+   roster affiliation, with no review step), choose their highlights,
    create the link and **Copy link**. Staff can change a link's highlights later without
    changing the link.
 
