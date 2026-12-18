@@ -80,6 +80,9 @@ Decisions 6, 11 and 13 above are edited to match.
 | 27 | (owner, 2026-12-17) Per-person highlights stay on Scored links, for Board members with domain expertise. |
 | 28 | (owner, 2026-12-17) Scoring is at least a month away. No real Scored-list link has been sent. |
 | 29 | (owner, 2026-12-17) Staff do not handle institutional conflicts: Board members may see every proposal, are forbidden to vote on matters involving their own institution, and can read the affiliation themselves. An automatically computed "Your institution" badge on the reader's page is fine; staff get no flag review step (revises decision 9 for Scored links). Whether to remove the review step from All proposals is open. |
+| 30 | (owner, 2026-12-17) Scored links are live: they read the latest approved Scored set (supersedes decision 11 for Scored links). |
+| 31 | (owner, 2026-12-17) Claude builds the Scored rebuild; Codex reviews the plan and the code. |
+| 32 | (owner, 2026-12-17) The Scored rebuild's hosted check runs in Production. |
 
 ## Advisor picks and scored-only lists [LIVE]
 

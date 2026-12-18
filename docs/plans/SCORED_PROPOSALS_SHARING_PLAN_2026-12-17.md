@@ -3,7 +3,7 @@ title: Share Scored proposals the same way as All proposals
 domain: workbench
 kind: plan
 status: draft
-summary: "Rebuild the Scored lists tab of Share Proposals on the All proposals (June Board directory) workflow: one approved Scored edition per cycle, personal no-login links for Board members with per-person highlights, and the searchable directory reader worded as the proposals recommended to go forward. The current per-person frozen Scored lists are retired last. Owner decisions 24 to 29, 2026-12-17. Draft for owner review; nothing built."
+summary: "Rebuild the Scored lists tab of Share Proposals on the All proposals (June Board directory) workflow: one approved Scored edition per cycle, personal no-login links for Board members with per-person highlights, and the searchable directory reader worded as the proposals recommended to go forward. The current per-person frozen Scored lists are retired last. Owner decisions 24 to 32, 2026-12-17. Draft for owner review; nothing built."
 canonical: false
 cataloged: 2026-12-17
 last_verified: 2026-12-17
@@ -41,7 +41,7 @@ The two tabs do different jobs [REPORTED by owner]:
 
 ## Owner decisions (2026-12-17)
 
-Recorded as decisions 24 to 29 in `J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md`.
+Recorded as decisions 24 to 32 in `J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md`.
 
 | # | Decision |
 |---|---|
@@ -51,6 +51,9 @@ Recorded as decisions 24 to 29 in `J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md`.
 | 27 | Per-person highlights stay on Scored links. They are for Board members with domain expertise; the chairs read everything. |
 | 28 | Scoring is at least a month away (no earlier than about 2027-01-17). No real Scored-list link has been sent [REPORTED by owner]. |
 | 29 | Staff do not review institutional conflicts. Board members may see every proposal, must not vote on their own institution's, and can read the affiliation themselves. A "Your institution" badge may appear on the reader's page when it is computed automatically (exact match of the roster affiliation to the proposal's institution, as the directory already suggests); there is no staff flag step, and a missed match is acceptable. |
+| 30 | Scored links are live: every link reads the latest approved Scored edition, so a replacement reaches everyone without new links. Supersedes decision 11 for Scored links. |
+| 31 | Claude builds it. Codex reviews the plan before the build and the code before merge. |
+| 32 | The hosted check runs in Production: release with the empty state, then check with the first real Scored proposals using the staff preview, before any link is issued. No sandbox rehearsal. |
 
 ## Target
 
@@ -176,11 +179,9 @@ reader, and staff see it flagged on that link.
 
 ### Frozen or live
 
-Decision 11 made a Scored list a frozen snapshot per person. The directory model is live:
-every link reads the latest approved edition. For a voting package, live means a
-correction (a proposal unscored, a corrected PDF) reaches every chair by approving a
-replacement, without reissuing links. **Owner decision needed** (below); the plan assumes
-live.
+Live (decision 30). Every Scored link reads the latest approved Scored edition, as the
+directory's links do, so a correction (a proposal unscored, a corrected PDF) reaches every
+recipient by approving a replacement, without reissuing links.
 
 ### Cycle
 
@@ -210,14 +211,16 @@ The migration is applied first; the flag is set per environment after it.
    proposals, parameterised by kind, with the empty state and the highlight picker.
 3. **Reader.** `Directory.js` takes a title, an opening line and highlights; the Scored
    page and route wrap it.
-4. **Hosted check.** [ASSUMED] Production has no Scored J27 proposals until mid-January.
-   Options, in order: (a) Preview against the sandbox, if the sandbox has ordinary J27
-   requests that are ready and Scored (probe first); (b) Production once the first real
-   proposals are Scored, approving an edition and using the staff preview without issuing
-   a link (the directory's staff tab already previews the page per member
-   [VERIFIED via `shared/components/proposal-lists/DirectoryStaff.js:27-29,94,173`]). Factory test requests are excluded by the membership rule, as in the directory.
-5. **Release.** Owner applies the migration, sets the flag, checks the staff tab, then
-   merges. All before Scored links are needed.
+4. **Hosted check (decision 32).** Production has no Scored J27 proposals until Scoring
+   starts [REPORTED by owner, decision 28]. Release first with the empty state, then,
+   once the first real proposals are Scored, prepare and approve a Scored edition and
+   check the page through the staff preview without issuing a link (the directory's staff
+   tab already previews the page per member [VERIFIED via
+   `shared/components/proposal-lists/DirectoryStaff.js:27-29,94,173`]). Factory test
+   requests are excluded by the membership rule, as in the directory.
+5. **Release.** Codex reviews the code (decision 31). Owner applies the migration, merges,
+   sets `BOARD_SCORED_READY=on` and checks the empty state. All before Scored links are
+   needed.
 6. **Retire the old Scored lists (last, separate).** Only after step 5 is checked. Remove
    the create, rebuild, highlight and revoke list actions, the
    `/external/proposal-list/{token}` page and its `context` and `document` routes, and
@@ -228,13 +231,8 @@ The migration is applied first; the flag is set per environment after it.
 
 ## Owner decisions needed
 
-1. **Frozen or live.** Should a Scored link always show the latest approved Scored set
-   (so a correction reaches everyone without new links), or stay exactly as it was when
-   created, as decision 11 said?
-2. **Who builds it.** The All proposals code is Codex's. Claude builds with a Codex review,
-   or Codex builds?
-3. **Hosted check venue.** Sandbox on Preview if it has Scored J27 data, otherwise
-   Production once Scoring starts. Acceptable?
-4. **Highlights in the results.** With search and filters, should a highlighted proposal
+1. **Highlights in the results.** With search and filters, should a highlighted proposal
    also appear in its normal place in the results (proposed), or only at the top, as
    decision 8 said?
+2. **Advisors to consult tab.** The owner said on 2026-12-17 that the third tab also has
+   to be dealt with; scope not yet stated.
