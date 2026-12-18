@@ -8,9 +8,11 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ProposalLists from '../../shared/components/proposal-lists/ProposalLists';
 
-let mockQuery = { cycle: 'J27' };
-jest.mock('next/router', () => ({ useRouter: () => ({ isReady: true, query: mockQuery }) }));
-beforeEach(() => { mockQuery = { cycle: 'J27' }; window.localStorage.clear(); });
+let mockQuery = { cycle: 'J27', tab: 'lists' };
+let mockReady = true;
+jest.mock('next/router', () => ({ useRouter: () => ({ isReady: mockReady, query: mockReady ? mockQuery : {} }) }));
+beforeEach(() => { mockQuery = { cycle: 'J27', tab: 'lists' }; mockReady = true; window.localStorage.clear(); });
+jest.mock('../../shared/components/proposal-lists/DirectoryStaff', () => ({ __esModule: true, default: () => <div>Directory staff</div> }));
 jest.mock('../../shared/components/Layout', () => ({
   __esModule: true,
   Button: ({ children, variant, size, loading, ...props }) => <button {...props} disabled={props.disabled || loading}>{children}</button>,
@@ -103,25 +105,59 @@ describe('tabs', () => {
     : String(url).includes('advisorLinks=1') ? json({ success: true, counts: {}, names: {} })
       : json(overview(String(url).includes('cycle=D27') ? 'D27' : 'J27', [link('JunePerson')]))));
 
-  test('Board lists is the default tab and shows no advisor card', async () => {
+  test('All proposals is the default tab and reads neither the Scored lists nor the advisors', async () => {
+    mockQuery = { cycle: 'J27' };
+    global.fetch = fetchBoth();
+    render(<ProposalLists />);
+    expect(await screen.findByText('Directory staff')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'All proposals' })).toHaveAttribute('aria-selected', 'true');
+    expect(global.fetch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('tab', { name: 'Scored lists' }));
+    expect(await screen.findByText('JunePerson')).toBeInTheDocument();
+  });
+
+  test('before the router is ready no tab is chosen, so a ?tab= link never mounts the default tab', async () => {
+    mockReady = false;
+    window.localStorage.setItem('proposal-lists:cycle', 'J27');
+    global.fetch = fetchBoth();
+    render(<ProposalLists />);
+    await screen.findByRole('tablist');
+    expect(screen.queryByText('Directory staff')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'All proposals' })).toHaveAttribute('aria-selected', 'false');
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  test('with no cycle chosen, All proposals asks for one; another cycle points to June 2027', async () => {
+    mockQuery = {};
+    global.fetch = fetchBoth();
+    const { unmount } = render(<ProposalLists />);
+    expect(await screen.findByText('Choose a cycle to start.')).toBeInTheDocument();
+    expect(screen.queryByText('Directory staff')).not.toBeInTheDocument();
+    unmount();
+    mockQuery = { cycle: 'D27' };
+    render(<ProposalLists />);
+    expect(await screen.findByText('Choose June 2027 to share all proposals.')).toBeInTheDocument();
+  });
+
+  test('?tab=lists opens Scored lists and shows no advisor card', async () => {
     global.fetch = fetchBoth();
     render(<ProposalLists />);
     expect(await screen.findByText('JunePerson')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Board lists' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Scored lists' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByText('Advisor Person')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Advisors to consult' }));
     expect(await screen.findByText('Advisor Person')).toBeInTheDocument();
     expect(screen.getByText('JunePerson')).not.toBeVisible();
   });
 
-  test('?tab=advisors opens the advisor tab without reading the Board lists', async () => {
+  test('?tab=advisors opens the advisor tab without reading the Scored lists', async () => {
     mockQuery = { cycle: 'J27', tab: 'advisors' };
     global.fetch = fetchBoth();
     render(<ProposalLists />);
     expect(await screen.findByText('Advisor Person')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Advisors to consult' })).toHaveAttribute('aria-selected', 'true');
     expect(global.fetch.mock.calls.map(([url]) => String(url)).filter((url) => !url.includes('advisorEmails=1') && !url.includes('advisorLinks=1'))).toEqual([]);
-    fireEvent.click(screen.getByRole('tab', { name: 'Board lists' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Scored lists' }));
     expect(await screen.findByText('JunePerson')).toBeInTheDocument();
   });
 
@@ -136,7 +172,7 @@ describe('tabs', () => {
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Highlight Proposal 1' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Advisors to consult' }));
     await screen.findByText('Advisor Person');
-    fireEvent.click(screen.getByRole('tab', { name: 'Board lists' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Scored lists' }));
     expect(screen.getByRole('checkbox', { name: 'Highlight Proposal 1' })).toBeChecked();
   });
 
@@ -155,13 +191,13 @@ describe('tabs', () => {
     expect(global.fetch.mock.calls.at(-1)[0]).toContain('cycle=D27');
   });
 
-  test('the Advisors tab has no test switch; Board lists keeps it', async () => {
+  test('the Advisors tab has no test switch; Scored lists keeps it', async () => {
     mockQuery = { cycle: 'J27', tab: 'advisors' };
     global.fetch = fetchBoth();
     render(<ProposalLists />);
     await screen.findByText('Advisor Person');
     expect(screen.queryByRole('button', { name: 'Show test requests' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Board lists' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Scored lists' }));
     expect(await screen.findByRole('button', { name: 'Show test requests' })).toBeInTheDocument();
   });
 

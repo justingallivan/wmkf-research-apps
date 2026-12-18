@@ -2,12 +2,14 @@
  * Staff compose page for proposal list links
  * (docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md).
  *
- * "Share Proposals" has two tabs, one job each. Board lists: staff give a
- * Board member a personal list link, choose the proposals to highlight for
- * that person, and copy or preview the link. Advisors to consult
+ * "Share Proposals" has three tabs, one job each, and opens on All proposals
+ * (the searchable June Board directory, DirectoryStaff.js). Scored lists
+ * (`?tab=lists`): staff give a Board member a personal list of the scored
+ * proposals, choose the proposals to highlight for that person, and copy or
+ * preview the link. Advisors to consult
  * (`?tab=advisors`, AdvisorEmails.js, decision 22): the CSO reviews each
  * advisor's recommended proposals and sends them by email from here. The page
- * remembers the last cycle in this browser. On Board lists, a `test` list
+ * remembers the last cycle in this browser. On Scored lists, a `test` list
  * holds Factory test requests only and always belongs to the signed-in staff
  * member. The Advisors tab hides test requests by default behind the shared
  * "N test requests hidden" link (AdvisorEmails.js). Every mutation is re-checked by the server; this
@@ -29,8 +31,8 @@ export function cycleName(code) {
 const API = '/api/workbench/proposal-lists';
 const CYCLE_KEY = 'proposal-lists:cycle';
 const TABS = [
-  { key: 'directory', label: 'Board directory' },
-  { key: 'lists', label: 'Board lists' },
+  { key: 'directory', label: 'All proposals' },
+  { key: 'lists', label: 'Scored lists' },
   { key: 'advisors', label: 'Advisors to consult' },
 ];
 
@@ -240,8 +242,10 @@ export default function ProposalLists() {
     try { window.localStorage.setItem(CYCLE_KEY, cycle); } catch { /* storage off: nothing to remember */ }
   }, [cycle]);
   const [pickedTab, setPickedTab] = useState(null);
-  const tab = pickedTab ?? (router.query.tab === 'advisors' ? 'advisors' : 'lists');
-  // Board lists loads only once it is opened, then stays mounted while hidden,
+  // A static page has no query until the router is ready: choose no tab until
+  // then, so a ?tab= link never mounts (and reads) the default tab first.
+  const tab = pickedTab ?? (!router.isReady ? null : ['advisors', 'lists'].includes(router.query.tab) ? router.query.tab : 'directory');
+  // Scored lists loads only once it is opened, then stays mounted while hidden,
   // so unsaved highlights survive a look at the Advisors tab.
   const [listsOpened, setListsOpened] = useState(false);
   const listsLive = tab === 'lists' || listsOpened;
@@ -483,7 +487,7 @@ export default function ProposalLists() {
       )}
       {cycle && !overview && !error && listsLive && <p className="text-sm text-gray-500">Loading…</p>}
       </div>
-      {tab === 'directory' && cycle && (cycle === 'J27' ? <DirectoryStaff /> : <p>Choose June 2027 for the Board directory.</p>)}
+      {tab === 'directory' && cycle && (cycle === 'J27' ? <DirectoryStaff /> : <p>Choose June 2027 to share all proposals.</p>)}
       {tab === 'advisors' && cycle && <AdvisorEmails key={cycle} cycle={cycle} />}
       {tab === 'lists' && cycle && kind === 'ordinary' && (
         <p className="text-right text-xs text-gray-500">
