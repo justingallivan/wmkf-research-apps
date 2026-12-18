@@ -1,3 +1,4 @@
+import { FocusTextarea } from '../EditorFocus';
 import PresentationApprovalPanel from './PresentationApprovalPanel';
 import PreparationPanel from './PreparationPanel';
 import FragmentReviewWarnings from './FragmentReviewWarnings';
@@ -2983,8 +2984,10 @@ function SummaryBlock({ t, s, kind = 'presentation', materials = [], request = n
       {s.summaryConflict && (
         <div className="mt-3" data-testid="summary-draft-conflict">
           <Notice tone="warning">This draft is no longer current. Your edits are preserved below, but they are not a current server draft. Load latest to replace these edits with the current server state.</Notice>
-          <label htmlFor={`${kind}-summary-recovery-text`} className="mt-2 block text-sm font-medium text-gray-900">Preserved unsaved edits</label>
-          <textarea id={`${kind}-summary-recovery-text`} rows={14} className={`${INPUT} font-mono`} value={s.summaryConflict.text} readOnly />
+          <FocusTextarea label={`${copy.title} recovery`} id={`${kind}-summary-recovery-text`}
+            inlineLabel={<label htmlFor={`${kind}-summary-recovery-text`}>Preserved unsaved edits</label>}
+            hint="Read-only copy of your unsaved edits. Collapse to load the latest version."
+            rows={14} className={`${INPUT} font-mono`} value={s.summaryConflict.text} readOnly />
           <Button size="sm" variant="outline" type="button" onClick={() => void s.loadSummary({ replaceText: true })}
             disabled={Boolean(t.busy) || s.summaryReadState === 'loading'} className="mt-2">Load latest</Button>
         </div>
@@ -2994,16 +2997,20 @@ function SummaryBlock({ t, s, kind = 'presentation', materials = [], request = n
           {!summaryCurrent ? <Notice tone="info">Checking whether this draft matches the current transcript.</Notice> : !s.summary?.draftMatchesTranscript && (
             <Notice tone="warning">This draft was made from an earlier transcript version or presentation end. Summarize again before publishing.</Notice>
           )}
-          <label htmlFor={`${kind}-summary-text`} className="mt-2 block text-sm font-medium text-gray-900">
-            {copy.draftLabel}{draft.edited ? ' (edited)' : ''} · expires {fmtDateTime(draft.expiresAt)}
-          </label>
           {draft.state === 'publishing' && (
             <>
               <Notice tone="warning">Publishing this draft did not finish. Publish it again to complete it, or summarize again to start over. It cannot be edited or discarded.</Notice>
               {s.summaryLocalTextPending && <Notice tone="warning">The text shown includes unsaved edits, but this draft is already publishing and cannot include them. Publishing again uses its saved version; summarize again to replace it.</Notice>}
             </>
           )}
-          <textarea id={`${kind}-summary-text`} rows={14} className={`${INPUT} font-mono`} value={s.summaryText}
+          <FocusTextarea label={copy.title} id={`${kind}-summary-text`}
+            inlineLabel={<label htmlFor={`${kind}-summary-text`}>
+              {copy.draftLabel}{draft.edited ? ' (edited)' : ''} · expires {fmtDateTime(draft.expiresAt)}
+            </label>}
+            hint={draft.state !== 'ready' ? 'This draft is locked for publishing.' :
+              !summaryCurrent || !s.summary?.draftMatchesTranscript ? 'Check the transcript version before publishing.' :
+              'Collapse to save your draft or review it before publishing.'}
+            rows={14} className={`${INPUT} font-mono`} value={s.summaryText}
             maxLength={SUMMARY_TEXT_MAX_CHARS} disabled={Boolean(t.busy) || draft.state !== 'ready'}
             onChange={(event) => s.setSummaryText(event.target.value)} />
           <div className="mt-2 flex flex-wrap items-center gap-2">

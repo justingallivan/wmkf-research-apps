@@ -17,6 +17,7 @@
 import { useRef, useState } from 'react';
 import { requestEnvelope } from '../../utils/api-request';
 import PolicyAckModal from './PolicyAckModal';
+import { FocusRichEditor } from '../EditorFocus';
 import GranteeAbstractEditor from './GranteeAbstractEditor';
 import {
   MAX_GRANTEE_ABSTRACT_MARKDOWN_LENGTH,
@@ -270,7 +271,8 @@ export default function GranteeDeliverableForm({ token, deliverable, waiverPolic
 
       <div style={{ marginTop: '1rem' }}>
         <strong>Abstract</strong>
-        <GranteeAbstractEditor
+        <FocusRichEditor editor={GranteeAbstractEditor}
+          hint="Collapse to review your materials before submitting."
           ariaLabel="Abstract"
           value={abstract}
           htmlValue={init.abstractHtml || ''}

@@ -42,6 +42,7 @@ import {
   MAX_GRANTEE_ABSTRACT_MARKDOWN_LENGTH,
   MAX_GRANTEE_CAPTION_MARKDOWN_LENGTH,
 } from '../../config/granteeAbstract';
+import { FocusRichEditor } from '../EditorFocus';
 import GranteeAbstractEditor from '../external/GranteeAbstractEditor';
 
 const isEmail = (s) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(s || '').trim());
@@ -1043,7 +1044,10 @@ export default function AwardeeTab({ requestId, context }) {
                 ? 'Editing the grantee-approved version — this is what publishes to the website.'
                 : 'Editing the draft — review and refine before sending it to the grantee.'}
             </p>
-            <GranteeAbstractEditor
+            <FocusRichEditor editor={GranteeAbstractEditor}
+              hint={abstractField === 'approved'
+                ? 'This is the grantee-approved version used on the website. Collapse to review the form.'
+                : 'This is the draft for grantee review. Collapse to return to the form.'}
               ariaLabel="Formatted abstract"
               value={abstractText}
               htmlValue={abstractHtml}

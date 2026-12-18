@@ -98,6 +98,8 @@ export default function GranteeAbstractEditor({
   invalid = false,
   describedBy,
   maxLength = MAX_GRANTEE_ABSTRACT_MARKDOWN_LENGTH,
+  expanded = false,
+  toolbarEnd,
   toolbarLabel = 'Abstract formatting',
   compact = false,
 }) {
@@ -165,8 +167,8 @@ export default function GranteeAbstractEditor({
   const toggleSuperscript = () => editor.chain().focus().unsetSubscript().toggleSuperscript().run();
 
   return (
-    <div>
-      <div className="border border-gray-300 rounded-lg focus-within:ring-2 focus-within:ring-gray-900">
+    <div className={expanded ? 'flex min-h-48 flex-1 flex-col' : undefined}>
+      <div className={`border border-gray-300 rounded-lg focus-within:ring-2 focus-within:ring-gray-900 ${expanded ? 'flex min-h-0 flex-1 flex-col' : ''}`}>
         <div role="toolbar" aria-label={toolbarLabel} className="flex flex-wrap gap-1 border-b border-gray-200 p-2 bg-gray-50 rounded-t-lg">
           <ToolbarButton label="Bold" active={editor.isActive('bold')} disabled={disabled} onClick={() => editor.chain().focus().toggleBold().run()}><strong>B</strong></ToolbarButton>
           <ToolbarButton label="Italic" active={editor.isActive('italic')} disabled={disabled} onClick={() => editor.chain().focus().toggleItalic().run()}><em>I</em></ToolbarButton>
@@ -174,8 +176,11 @@ export default function GranteeAbstractEditor({
           <ToolbarButton label="Superscript" active={editor.isActive('superscript')} disabled={disabled} onClick={toggleSuperscript}>X²</ToolbarButton>
           <ToolbarButton label="Undo" disabled={disabled || !editor.can().undo()} onClick={() => editor.chain().focus().undo().run()}>Undo</ToolbarButton>
           <ToolbarButton label="Redo" disabled={disabled || !editor.can().redo()} onClick={() => editor.chain().focus().redo().run()}>Redo</ToolbarButton>
+          {toolbarEnd}
         </div>
-        <EditorContent editor={editor} />
+        <EditorContent editor={editor} className={expanded
+          ? 'flex-1 overflow-auto overscroll-contain [&>.ProseMirror]:min-h-full [&>.ProseMirror]:text-base [&>.ProseMirror]:leading-relaxed'
+          : undefined} />
       </div>
       <p className={`mt-1 text-xs ${overLimit ? 'text-red-700' : 'text-gray-500'}`} role={overLimit ? 'alert' : undefined}>
         {overLimit

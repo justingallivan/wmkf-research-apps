@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { fireEvent, render, screen } from '@testing-library/react';
-import { FocusTextarea } from '../../shared/components/workbench/EditorFocus';
+import { FocusTextarea } from '../../shared/components/EditorFocus';
 import { PdNotesEditor } from '../../shared/components/workbench/PdNotesEditor';
 
 test('focus mode retains the live editor, closes on Escape and only saves explicitly', async () => {

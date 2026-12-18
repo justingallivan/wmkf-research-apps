@@ -1,4 +1,4 @@
-import { FocusTextarea } from './EditorFocus';
+import { FocusTextarea } from '../EditorFocus';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Card } from '../Layout';
 import { requestJson } from '../../utils/api-request';

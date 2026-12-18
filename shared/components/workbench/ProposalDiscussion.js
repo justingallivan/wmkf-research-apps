@@ -1,4 +1,4 @@
-import { FocusTextarea } from './EditorFocus';
+import { FocusTextarea } from '../EditorFocus';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { requestEnvelope } from '../../utils/api-request';
 import { containsDiscussion } from '../../utils/staff-html';

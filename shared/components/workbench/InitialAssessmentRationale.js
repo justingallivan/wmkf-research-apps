@@ -1,4 +1,4 @@
-import EditorFocus from './EditorFocus';
+import EditorFocus from '../EditorFocus';
 import StaffTextEditor from './StaffTextEditor';
 import StaffText from './StaffText';
 import { staffValueToHtml, STAFF_HTML_FORMAT } from '../../utils/staff-html';

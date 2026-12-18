@@ -1,4 +1,4 @@
-import EditorFocus from './EditorFocus';
+import EditorFocus from '../EditorFocus';
 import { savedLabel } from '../../utils/j27AskView';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../Layout';

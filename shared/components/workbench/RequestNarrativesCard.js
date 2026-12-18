@@ -5,6 +5,7 @@ import { REQUEST_NARRATIVE_FIELDS, countWords } from '../../config/requestNarrat
 import { staffVisibleText, STAFF_HTML_FORMAT } from '../../utils/staff-html';
 import { Button, Card } from '../Layout';
 import StaffText from './StaffText';
+import { FocusRichEditor } from '../EditorFocus';
 import StaffTextEditor from './StaffTextEditor';
 
 // The one-page fields appear only when the server says the request is in scope
@@ -163,7 +164,9 @@ function NarrativeEditor({ requestId, readFirst }) {
       {draft && <form onSubmit={save} className="mt-4 space-y-4">
         {fieldKeys(saved).map(key => { const field = REQUEST_NARRATIVE_FIELDS[key]; return <div key={key}>
           <p className="block text-sm font-medium text-gray-900">{field.label}</p>
-          <div className="mt-1 max-w-[75ch]">{saved.canEdit ? <StaffTextEditor
+          <div className="mt-1 max-w-[75ch]">{saved.canEdit ? <FocusRichEditor editor={StaffTextEditor}
+            notice={isOnePage(saved) && <WordCount text={draft[key]} target={field.wordTarget} />}
+            hint={needsReload ? 'Read only. Collapse to reload the saved text.' : 'Collapse to review and save the request text.'}
             value={draft[key]} resetKey={loadCount} disabled={busy} readOnly={needsReload} maxLength={field.maxLength}
             ariaLabel={field.label} toolbarLabel={`${field.label} formatting`}
             onChange={(text, { problem } = {}) => {

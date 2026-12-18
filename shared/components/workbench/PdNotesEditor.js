@@ -1,4 +1,4 @@
-import EditorFocus from './EditorFocus';
+import EditorFocus from '../EditorFocus';
 import ProposalDiscussion from './ProposalDiscussion';
 /**
  * PD Notes editor (docs/plans/J27_PD_NOTES_PLAN_2026-12-09.md). Controlled:

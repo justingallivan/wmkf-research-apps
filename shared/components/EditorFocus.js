@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Maximize2, Minimize2 } from 'lucide-react';
 
 // Render the same nodes in both layouts to retain selection, undo and form ownership.
-export default function EditorFocus({ label, children, plain = false, hint, notice }) {
+export default function EditorFocus({ label, children, plain = false, hint, notice, inlineLabel }) {
   const dialog = useRef(null);
   const [expanded, setExpanded] = useState(false);
   function toggle() {
@@ -51,7 +51,7 @@ export default function EditorFocus({ label, children, plain = false, hint, noti
       <div className={expanded ? 'mx-auto flex h-full max-w-[80ch] flex-col gap-3' : 'contents'}>
         {plain ? (
           <div className="flex items-center gap-2 text-sm font-semibold">
-            {label}
+            {inlineLabel ?? label}
             {control}
           </div>
         ) : expanded && <h2 className="text-xl font-semibold">{label}</h2>}
@@ -63,14 +63,23 @@ export default function EditorFocus({ label, children, plain = false, hint, noti
   );
 }
 
-export function FocusTextarea({ label, hint = 'Collapse to review and save your changes.', notice, className, ...props }) {
+export function FocusTextarea({ label, hint = 'Collapse to review and save your changes.', notice, className, inlineLabel, ...props }) {
   return (
-    <EditorFocus plain label={label} hint={hint} notice={notice}>
+    <EditorFocus plain label={label} inlineLabel={inlineLabel} hint={hint} notice={notice}>
       {({ expanded }) => (
-        <textarea {...props} aria-label={label} className={expanded
+        <textarea {...props} aria-label={inlineLabel ? undefined : label} className={expanded
           ? 'min-h-40 w-full flex-1 resize-none rounded-lg border p-3 text-base leading-relaxed'
           : className} />
       )}
+    </EditorFocus>
+  );
+}
+
+// Only callers opting into focus mode supply the toolbar control.
+export function FocusRichEditor({ editor: Editor, hint, notice, ...props }) {
+  return (
+    <EditorFocus label={props.ariaLabel} hint={hint} notice={notice}>
+      {({ expanded, control }) => <Editor {...props} expanded={expanded} toolbarEnd={control} />}
     </EditorFocus>
   );
 }
