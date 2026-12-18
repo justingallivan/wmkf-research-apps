@@ -86,6 +86,9 @@ Decisions 6, 11 and 13 above are edited to match.
 | 33 | (owner, 2026-12-17) A feedback request is a distinct task: Advisors to consult moves to one separate personal link per ticked Board member or consultant, showing only their ticked proposals. No consultant has received an advisor email. |
 | 34 | (owner, 2026-12-17) The CSO chooses between app-sent emails and pasting links, applied the same way across the tabs. (2026-12-18) She chose app-sent emails. |
 | 35 | (owner, 2026-12-17) Proposals added after a feedback request is sent are handled by emailing the PDF. |
+| 36 | (owner, 2026-12-18) All proposals links can be emailed from the app by the CSO or a superuser, from their own mailbox. |
+| 37 | (owner, 2026-12-18) First real use is the next cycle; it ships with the Scored build, which also opens All proposals to later cycles. |
+| 38 | (owner, 2026-12-18) A link sent outside the app can be marked "Sent by hand". |
 
 ## Advisor picks and scored-only lists [LIVE]
 

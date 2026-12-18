@@ -3,10 +3,10 @@ title: Share Scored proposals the same way as All proposals
 domain: workbench
 kind: plan
 status: draft
-summary: "Rebuild the Scored lists tab of Share Proposals on the All proposals (June Board directory) workflow: one approved Scored edition per cycle, personal no-login links for Board members with per-person highlights, and the searchable directory reader worded as the proposals recommended to go forward. The current per-person frozen Scored lists are retired last. Owner decisions 24 to 35, 2026-12-17. Draft for owner review; nothing built."
+summary: "Rebuild the Scored lists tab of Share Proposals on the All proposals (June Board directory) workflow: one approved Scored edition per cycle, personal no-login links for Board members with per-person highlights, and the searchable directory reader worded as the proposals recommended to go forward. The current per-person frozen Scored lists are retired last. Owner decisions 24 to 38, 2026-12-17 and 18; app-sent emails for every link. Draft for owner review; nothing built."
 canonical: false
 cataloged: 2026-12-17
-last_verified: 2026-12-17
+last_verified: 2026-12-18
 owner: product-engineering
 related:
   - docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md
@@ -57,6 +57,9 @@ Recorded as decisions 24 to 35 in `J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md`.
 | 33 | Feedback requests are a distinct task. The Advisors to consult tab becomes a targeted request: each ticked Board member or consultant gets one separate personal link that shows only the proposals ticked for them, instead of one link per proposal. No advisor email has gone to a consultant [REPORTED by owner]. |
 | 34 | Whether the app sends these emails from the CSO's mailbox or staff paste links into their own email is the CSO's choice, to apply the same way across the tabs. **The CSO chose app-sent emails (2026-12-18).** |
 | 35 | No feature for proposals added after a feedback request is sent. Those are edge cases; staff email the PDF. |
+| 36 | (2026-12-18) All proposals links can be emailed from the app. The CSO or a superuser sends, from their own mailbox. The June 2027 courtesy links already went out by hand. |
+| 37 | (2026-12-18) The first real use is the next cycle, so the work ships with the Scored build, and All proposals opens to cycles after June 2027 in the same release. |
+| 38 | (2026-12-18) A link already sent outside the app can be marked "Sent by hand", so a second email is not sent by mistake. |
 
 ## Target
 
@@ -251,15 +254,64 @@ Decisions 33 to 35. A third personal link, built on the same parts after the Sco
    anything, grep live callers again, read production row counts with the owner's
    permission (November rehearsal test lists may exist), and stop if anything is live.
 
-## Sending by email (decision 34)
+## Sending by email (decisions 34, 36 to 38)
 
-The CSO chose app-sent emails for all three links. [VERIFIED via
-`lib/services/proposal-lists/advisor-email-service.js`] The advisor emails already send
-from her mailbox through a Dynamics email activity, with a preview check, a record of sends,
-"Mark as sent" and "Switch off links". [PLANNED] Scored and feedback emails reuse that
-sender, carrying one personal link each. [VERIFIED via
-`shared/components/proposal-lists/DirectoryStaff.js`] All proposals has no send step today;
-staff copy each link. Adding app sending there is a further step (owner decision 3 below).
+The CSO chose app-sent emails for all three links (decision 34). [VERIFIED via
+`lib/services/proposal-lists/advisor-email-service.js`] Advisor emails already send from
+the CSO's mailbox through a Dynamics email activity, with a preview check, a lease, a
+correlation key, a record of sends and "Mark as sent". [VERIFIED via
+`shared/components/proposal-lists/DirectoryStaff.js:169-180`] All proposals has no send
+step today; staff copy each link.
+
+[PLANNED] One email per personal link, for All proposals first, then Scored and feedback
+links:
+
+- **Who sends:** the CSO (`getRole('cso')`) or a superuser (`dynamics_user_roles.role =
+  'superuser'`, as `requireSuperuser` in `lib/utils/auth.js` reads it), from their own
+  mailbox (decision 36). The check runs on the server at prepare and again at send.
+- **Its own send record.** [VERIFIED via
+  `lib/services/proposal-lists/advisor-email-store.js:71-124` and migration 118] The advisor
+  send queries are keyed by cycle, kind and roster id, and the item rows reference
+  `advisor_proposal_links`. Directory sends in that table would block or mark stale the
+  advisor emails to the same Board member. So a new table, keyed on the personal link
+  (`board_directory_links.id`), holds the same states (prepared, activity created, send
+  requested, sent, failed), lease, hashes and manual resolution. It stores no URL and no
+  composed body. One unresolved send per link. Scored and feedback links later use the
+  same table because they are rows in the same link table.
+- **Shared transport, not shared rules.** The Dynamics sequence (create the activity with
+  a correlation key, check it matches, record intent, send, read back) is reused. The
+  freshness check is the directory's own. [PLANNED] Whether to extract the sequence into a
+  helper or copy it is decided at build time, after the contract review: extracting it
+  touches the live advisor sender.
+- **Refuse a stale send.** At send time: the link is not revoked or expired, its end date
+  equals the current Board meeting cutoff ("Update expiration" first otherwise), the
+  roster email still equals the link's email, and the token unseals and matches its
+  digest. The body names no proposal count, so replacing the edition does not change an
+  email already previewed.
+- **Wording.** Its own default subject and message and its own saved-wording key. The
+  advisor text ("each link opens one proposal") does not fit. Draft default, for the
+  owner to edit: subject "Proposals for the upcoming Board meeting from the W. M. Keck
+  Foundation"; message "Dear {{name}},\n\nThe link below opens all of this cycle's
+  proposals in one searchable page. It needs no login and works until the Board meeting.
+  Please do not forward it."
+- **Outside Production.** The Board roster is real in the sandbox too. A send outside
+  Production goes only to the signed-in sender's own address, enforced on the server. This
+  is also how the feature is checked on a Preview deployment without emailing anyone.
+- **Sent by hand (decision 38).** A staff member can mark a link "Sent by hand". The mark
+  is a send record with no Dynamics email; it hides Send for that link.
+- **Copy link stays** for a one-off message.
+- **Durable surfaces:** the migration and manifest, the Atlas page, the API matrix row if a
+  new route is added, the credentials runbook only if a new switch is added.
+
+### Opening All proposals to later cycles (decision 37)
+
+[VERIFIED via `lib/services/board-directory/access.js:9-14,43`,
+`lib/services/board-directory/inventory.js:81,104,117`,
+`lib/services/board-directory/staff.js:15`, migration 124's scope CHECK and
+`shared/components/proposal-lists/ProposalLists.js:490`] The directory is tied to J27 in
+the code and the database. [PLANNED] The scope becomes `{production|sandbox}:{cycle}`,
+the CHECK a pattern, and the cycle comes from the page's cycle selector. Existing J27 rows
+keep their scope value, so live J27 links keep working.
 
 ## Owner decisions needed
 
@@ -269,5 +321,3 @@ staff copy each link. Adding app sending there is a further step (owner decision
 2. **Highlights in the results** (only if 1 keeps highlights). Should a highlighted
    proposal also appear in its normal place in the results, or only at the top, as
    decision 8 said?
-3. **Sending All proposals.** The courtesy links can be sent now by copying,
-   or held until the app can send them too. Which?
