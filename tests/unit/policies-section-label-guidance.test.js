@@ -84,6 +84,23 @@ describe('PoliciesSection — unique-label guidance', () => {
     expect(screen.getByDisplayValue('y'.repeat(60))).toBeInTheDocument();
   });
 
+  test('Markdown guidance and draft survive expansion without publishing', async () => {
+    const requests = mockGet(makeState({ versions: [version('v1', { isActive: true })] }));
+    render(<PoliciesSection />);
+    await openForm();
+    const field = screen.getByLabelText(/body \(markdown\)/i);
+    const panel = field.closest('dialog');
+    panel.show = () => { panel.open = true; };
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Policy body' }));
+    expect(field.maxLength).toBe(65536);
+    fireEvent.change(field, { target: { value: '# Draft' } });
+    expect(panel).toHaveTextContent('7 / 65,536');
+    expect(panel).toHaveTextContent('Raw HTML is rejected');
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(field).toHaveValue('# Draft');
+    expect(requests.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
+  });
+
   test('typing the active label shows the warning; the suggestion button resolves it', async () => {
     mockGet(makeState({ versions: [version('v1', { isActive: true }), version('v1-2')] }));
     render(<PoliciesSection />);

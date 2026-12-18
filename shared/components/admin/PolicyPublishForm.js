@@ -1,4 +1,5 @@
 /** Policy draft editing, preview, confirmation, and publication. */
+import { WritingField } from '../EditorFocus';
 import { useState } from 'react';
 import { renderPolicyMarkdown } from '../../utils/policy-markdown-client';
 import { requestEnvelope } from '../../utils/api-request';
@@ -185,9 +186,10 @@ export default function PublishForm({ slot, onSuccess, onOutcome }) {
         />
       </label>
 
-      <label className="block text-sm font-medium text-gray-700">
-        Body (markdown)
-        <textarea
+      <div className="block text-sm font-medium text-gray-700">
+        <WritingField label="Policy body" caption="Body (markdown)"
+          notice={<p className="text-sm text-gray-600">{body.length} / 65,536 characters (minimum 50). Use # for headings, - for lists, **bold**, *italic* and [text](url) for links. Raw HTML is rejected.</p>}
+          hint="Collapse to preview your Markdown and review changes before publishing."
           value={body}
           onChange={e => setBody(e.target.value)}
           rows={12}
@@ -201,7 +203,7 @@ export default function PublishForm({ slot, onSuccess, onOutcome }) {
             {previewOpen ? 'Hide preview' : 'Show preview'}
           </Button>
         </div>
-      </label>
+      </div>
 
       {previewOpen && (
         <div className="rounded-lg border border-gray-200 p-3 bg-white">

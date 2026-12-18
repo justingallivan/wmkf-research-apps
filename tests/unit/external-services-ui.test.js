@@ -16,11 +16,22 @@ test('shows completed review and records a new review with current service versi
   fireEvent.click(await screen.findByRole('button',{name:'AssemblyAI · Recorded-audio transcription'}));
   expect(await screen.findByText('2026-11-20 · Change · Implemented')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Record review'}));
-  for(const [label,value] of [['What prompted this review?','Monthly check'],['What changed / findings','No changes'],['Evidence and limitations','Vendor release notes; no local benchmark'],['Decision rationale','Keep current model']])fireEvent.change(screen.getByLabelText(label),{target:{value}});
+  const evidence = screen.getByLabelText('Evidence and limitations');
+  const panel = evidence.closest('dialog');
+  panel.show = () => { panel.open = true; };
+  fireEvent.click(screen.getByRole('button', { name: 'Expand Evidence and limitations' }));
+  expect(panel).toHaveTextContent('Distinguish vendor claims');
+  expect(evidence).toBeRequired();
+  expect(evidence.maxLength).toBe(6000);
+  expect(screen.getByLabelText('Decision rationale').maxLength).toBe(4000);
+  fireEvent.change(evidence, { target: { value: 'Vendor release notes; no local benchmark' } });
+  fireEvent.keyDown(evidence, { key: 'Escape' });
+  expect(global.fetch.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(false);
+  for(const [label,value] of [['What prompted this review?','Monthly check'],['What changed / findings','No changes'],['Decision rationale','Keep current model']])fireEvent.change(screen.getByLabelText(label),{target:{value}});
   fireEvent.click(screen.getByRole('button',{name:'Save review'}));
   await waitFor(()=>expect(global.fetch).toHaveBeenCalledWith('/api/admin/external-services',expect.objectContaining({method:'PUT'})));
   const put=global.fetch.mock.calls.find(([,o])=>o?.method==='PUT');
-  expect(JSON.parse(put[1].body)).toMatchObject({id:'assemblyai',expectedVersion:1,review:{trigger:'Monthly check',status:'Proposed'}});
+  expect(JSON.parse(put[1].body)).toMatchObject({id:'assemblyai',expectedVersion:1,review:{trigger:'Monthly check',status:'Proposed',evidence:'Vendor release notes; no local benchmark'}});
 });
 test('retains new-service ID across ambiguous failures so retry cannot create duplicates',async()=>{
   global.fetch.mockImplementation(async(url,options)=>{if(options?.method==='PUT')throw new Error('network');return response({services:[]});});

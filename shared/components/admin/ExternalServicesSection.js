@@ -1,3 +1,4 @@
+import { WritingField } from '../EditorFocus';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../Layout';
 import { requestJson } from '../../utils/api-request';
@@ -11,7 +12,11 @@ const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 
 const today = reviewToday;
 const blankService = () => ({ name: '', provider: '', category: 'AI', purpose: '', configuration: '', updateMode: 'Unknown', costTracking: 'Review costs', owner: 'Justin', cadenceDays: 30, nextReviewOn: today(), actionNeeded: false, notes: '', links: [] });
 const blankReview = () => ({ reviewedOn: today(), trigger: '', changes: '', evidence: '', decision: 'Keep', rationale: '', status: 'Proposed', followUp: '', links: [] });
-function Field({ label, value, onChange, options, multiline, type = 'text', required = true, disabled = false, maxLength = 6000 }) {
+const evidenceGuidance = 'Distinguish vendor claims, independent benchmarks, and our own observations.';
+function Field({ label, value, onChange, options, multiline, focus, guidance, type = 'text', required = true, disabled = false, maxLength = 6000 }) {
+  if (focus) return <WritingField label={label} className={`${inputClass} mt-1`} rows={3}
+    value={value} onChange={e => onChange(e.target.value)} required={required} disabled={disabled}
+    maxLength={maxLength} notice={<p className="text-sm">{guidance} {value.length} / {maxLength} characters</p>} />;
   return <label className="block text-sm font-medium text-gray-700">{label}
     {options ? <select className={`${inputClass} mt-1`} value={value} onChange={e => onChange(e.target.value)} disabled={disabled}>{options.map(option => <option key={option}>{option}</option>)}</select>
       : multiline ? <textarea className={`${inputClass} mt-1`} rows={3} value={value} onChange={e => onChange(e.target.value)} required={required} maxLength={maxLength} />
@@ -169,10 +174,10 @@ export default function ExternalServicesSection() {
           {review ? <>
             <div className="grid gap-4 sm:grid-cols-3"><Field label="Review date (Pacific time)" type="date" value={review.reviewedOn} onChange={v => setReviewField('reviewedOn', v)} /><Field label="Decision" options={DECISIONS} value={review.decision} onChange={v => setReviewField('decision', v)} /><Field label="Implementation status" options={REVIEW_STATES} value={review.status} onChange={v => setReviewField('status', v)} /></div>
             <Field label="What prompted this review?" value={review.trigger} onChange={v => setReviewField('trigger', v)} maxLength={1000} />
-            <Field label="What changed / findings" multiline value={review.changes} onChange={v => setReviewField('changes', v)} />
-            <Field label="Evidence and limitations" multiline value={review.evidence} onChange={v => setReviewField('evidence', v)} />
-            <p className="text-xs text-gray-600">Distinguish vendor claims, independent benchmarks, and our own observations.</p>
-            <Field label="Decision rationale" multiline value={review.rationale} onChange={v => setReviewField('rationale', v)} maxLength={4000} />
+            <Field label="What changed / findings" focus value={review.changes} onChange={v => setReviewField('changes', v)} />
+            <Field label="Evidence and limitations" focus guidance={evidenceGuidance} value={review.evidence} onChange={v => setReviewField('evidence', v)} />
+            <p className="text-xs text-gray-600">{evidenceGuidance}</p>
+            <Field label="Decision rationale" focus value={review.rationale} onChange={v => setReviewField('rationale', v)} maxLength={4000} />
             <Field label="Follow-up / implementation notes" multiline required={false} value={review.followUp} onChange={v => setReviewField('followUp', v)} maxLength={4000} />
             <LinkEditor links={review.links} onChange={v => setReviewField('links', v)} />
           </> : <>

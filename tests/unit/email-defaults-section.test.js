@@ -469,3 +469,26 @@ test('registers a beforeunload guard while dirty and removes it when clean', asy
   addSpy.mockRestore();
   removeSpy.mockRestore();
 });
+
+test('every multiline catalog entry expands with its own placeholder guidance and retains edits', async () => {
+  const { EDITABLE_TEXT_DEFAULTS } = require('../../shared/config/editableTextDefaults');
+  const catalog = EDITABLE_TEXT_DEFAULTS.map(entry => ({ ...entry, value: '', unavailable: false }));
+  global.fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ defaults: catalog }) });
+  const { container } = render(<EmailDefaultsSection />);
+  await screen.findByLabelText('Grantee invite body');
+  for (const details of container.querySelectorAll('details')) details.open = true;
+  const bodies = catalog.filter(entry => entry.multiline);
+  expect(container.querySelectorAll('textarea')).toHaveLength(bodies.length);
+  for (const entry of bodies) {
+    const field = screen.getByLabelText(entry.label);
+    const panel = field.closest('dialog');
+    panel.show = () => { panel.open = true; };
+    fireEvent.click(within(panel).getByRole('button', { name: 'Expand ' + entry.label }));
+    expect(panel).toHaveAccessibleName(entry.label + ' focus mode');
+    for (const token of entry.placeholders || []) expect(panel).toHaveTextContent(token);
+    fireEvent.change(field, { target: { value: 'Draft for ' + entry.key } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.getByLabelText(entry.label)).toHaveValue('Draft for ' + entry.key);
+  }
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+});

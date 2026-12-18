@@ -1,4 +1,6 @@
 /** Controlled review-question row fields, options, and reorder controls. */
+import { WritingField } from '../EditorFocus';
+
 const TYPE_OPTIONS = [
   { value: 'richtext', label: 'Rich text (narrative)' },
   { value: 'picklist', label: 'Rating (single choice)' },
@@ -12,6 +14,11 @@ export default function ReviewQuestionRowEditor({
   row, index, rowCount, conflicts, update, moveRow, removeRow,
   onDragStart, onDragOver, onDrop,
 }) {
+  const changed = conflicts && row.id && conflicts.changed.has(row.id);
+  const removed = conflicts && row.id && conflicts.removed.has(row.id);
+  const warning = changed
+    ? 'Someone else edited this question while you were working. Saving keeps your version and overwrites theirs.'
+    : removed ? 'This question was removed on the server. Saving will recreate it under its existing key.' : null;
   return (
     <li
       draggable
@@ -20,9 +27,9 @@ export default function ReviewQuestionRowEditor({
       onDrop={() => onDrop(index)}
       data-testid="rq-row"
       className={`rounded-lg border p-3 ${
-        conflicts && row.id && conflicts.changed.has(row.id)
+        changed
           ? 'border-amber-400 bg-amber-50'
-          : conflicts && row.id && conflicts.removed.has(row.id)
+          : removed
             ? 'border-red-300 bg-red-50'
             : 'border-gray-200 bg-gray-50'
       }`}
@@ -30,15 +37,9 @@ export default function ReviewQuestionRowEditor({
       <div className="flex items-start gap-2">
         <span className="cursor-grab select-none pt-2 text-xs font-semibold text-gray-400" title="Drag to reorder" aria-hidden="true">Drag</span>
         <div className="flex-1 min-w-0 space-y-2">
-          {conflicts && row.id && conflicts.changed.has(row.id) && (
-            <p className="text-xs text-amber-900" data-testid="rq-row-conflict">
-              Someone else edited this question while you were working. Saving keeps your version and overwrites theirs.
-            </p>
-          )}
-          {conflicts && row.id && conflicts.removed.has(row.id) && (
-            <p className="text-xs text-red-800" data-testid="rq-row-removed">
-              This question was removed on the server. Saving will recreate it under its existing key.
-            </p>
+          {warning && (
+            <p className={changed ? 'text-xs text-amber-900' : 'text-xs text-red-800'}
+              data-testid={changed ? 'rq-row-conflict' : 'rq-row-removed'}>{warning}</p>
           )}
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-xs font-semibold text-gray-500">Q{index + 1}</span>
@@ -101,8 +102,11 @@ export default function ReviewQuestionRowEditor({
             </button>
           </div>
 
-          <textarea
-            aria-label="Question text"
+          <WritingField label={`Review question ${index + 1}`} caption="Question text"
+            notice={(warning || row.hint) && <div className="text-sm">
+              {warning && <p className="text-amber-900">{warning}</p>}
+              {row.hint && <p className="text-gray-600">Reviewer hint — {row.hint}</p>}
+            </div>}
             placeholder="Question text shown to the reviewer"
             value={row.label}
             onChange={(e) => update(index, { label: e.target.value })}

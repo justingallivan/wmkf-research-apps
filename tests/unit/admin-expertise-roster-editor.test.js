@@ -51,3 +51,19 @@ test('a Board member can be held back from advisor picks; staff rows show no suc
   fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'Research Program Staff' } });
   expect(screen.queryByLabelText('Offer for advisor picks')).not.toBeInTheDocument();
 });
+
+test('all five long roster fields retain edits without saving the person', async () => {
+  const onSaved = jest.fn();
+  render(<RosterEditor initial={initial} users={[]} onSaved={onSaved} onCancel={() => {}} />);
+  await screen.findByText('Linked Contact');
+  for (const label of ['Specialties', 'Methods', 'Distinctions', 'Expertise description', 'Keck affiliation details']) {
+    const field = screen.getByLabelText(label);
+    const panel = field.closest('dialog');
+    panel.show = () => { panel.open = true; };
+    fireEvent.click(screen.getByRole('button', { name: 'Expand ' + label }));
+    fireEvent.change(field, { target: { value: label + ' draft' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(field).toHaveValue(label + ' draft');
+  }
+  expect(onSaved).not.toHaveBeenCalled();
+});
