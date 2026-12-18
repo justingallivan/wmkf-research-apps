@@ -120,9 +120,9 @@ test('late automatic suggestions stay clean; returning staff edits to the baseli
 test('Escape cancels inline discard without losing preview, and editor discard cannot remove recovery', async () => {
   const close = jest.fn(); await ready({ ...props, onCloseComposer: close }); await preview();
   fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'Edited' } }); await preview();
-  fireEvent(screen.getByRole('dialog'), new Event('cancel', { bubbles: false, cancelable: true }));
+  fireEvent(screen.getByRole('dialog', { name: 'Share the proposal review packet' }), new Event('cancel', { bubbles: false, cancelable: true }));
   expect(screen.getByRole('button', { name: 'Keep editing' })).toBeInTheDocument();
-  fireEvent(screen.getByRole('dialog'), new Event('cancel', { bubbles: false, cancelable: true }));
+  fireEvent(screen.getByRole('dialog', { name: 'Share the proposal review packet' }), new Event('cancel', { bubbles: false, cancelable: true }));
   expect(screen.queryByRole('button', { name: 'Keep editing' })).toBeNull(); expect(screen.getByRole('checkbox')).toBeChecked();
   sendResult = deferred(); fireEvent.click(screen.getByRole('button', { name: 'Send email' }));
   await act(async () => sendResult.reject(new Error('uncertain')));
@@ -227,7 +227,7 @@ test('Reload warns inline before discarding future edits; Escape keeps them', as
   fireEvent.change(screen.getByLabelText('Default message'), { target: { value: 'Unsaved future edit' } });
   fireEvent.click(screen.getByRole('button', { name: 'Reload defaults' }));
   expect(screen.getByRole('button', { name: 'Discard default edits and reload' })).toBeInTheDocument();
-  fireEvent(screen.getByRole('dialog'), new Event('cancel', { bubbles: false, cancelable: true }));
+  fireEvent(screen.getByRole('dialog', { name: 'Share the proposal review packet' }), new Event('cancel', { bubbles: false, cancelable: true }));
   expect(screen.getByLabelText('Default message')).toHaveValue('Unsaved future edit');
   fireEvent.click(screen.getByRole('button', { name: 'Reload defaults' })); fireEvent.click(screen.getByRole('button', { name: 'Discard default edits and reload' }));
   await waitFor(() => expect(screen.getByLabelText('Default message')).toHaveValue('Personal message'));
