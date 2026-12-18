@@ -1,3 +1,4 @@
+import { FocusTextarea } from './EditorFocus';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { requestEnvelope } from '../../utils/api-request';
 import { containsDiscussion } from '../../utils/staff-html';
@@ -343,8 +344,9 @@ function Controls({ requestId, markReviewed, store, disabled, conflict, discussi
                   </button>
                 </div>
               )}
-              <textarea
-                aria-label="Private Claude draft"
+              <FocusTextarea label="Private Claude draft"
+                hint="Private draft only. Collapse to review changes before adding them to PD Notes."
+                notice={conflict && <p role="alert">Claude returned a newer draft. Collapse to compare it with your edits.</p>}
                 onFocus={markReviewed}
                 onClick={markReviewed}
                 rows={6}

@@ -1,3 +1,4 @@
+import EditorFocus from './EditorFocus';
 import StaffTextEditor from './StaffTextEditor';
 import StaffText from './StaffText';
 import { staffValueToHtml, STAFF_HTML_FORMAT } from '../../utils/staff-html';
@@ -94,9 +95,13 @@ export default function InitialAssessmentRationale({ requestId, proposalHref = n
       </p>
       {record && (
         <form className="mt-3 space-y-3" onSubmit={save}>
-          <StaffTextEditor ariaLabel="Staff rationale" describedBy="initial-rationale-guidance"
-            value={draft} disabled={busy} maxLength={10000}
-            onChange={value => { setDraft(value); setSaved(false); }} />
+          <EditorFocus label="Staff rationale" hint="Collapse to review and save your changes.">
+            {({ expanded, control }) => (
+              <StaffTextEditor expanded={expanded} toolbarEnd={control} ariaLabel="Staff rationale" describedBy="initial-rationale-guidance"
+                value={draft} disabled={busy} maxLength={10000}
+                onChange={value => { setDraft(value); setSaved(false); }} />
+            )}
+          </EditorFocus>
           {conflict && (
             <div className="space-y-2 text-sm">
               <p className="font-medium">Current saved rationale</p>

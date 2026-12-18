@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import { fireEvent, render, screen } from '@testing-library/react';
+import { FocusTextarea } from '../../shared/components/workbench/EditorFocus';
 import { PdNotesEditor } from '../../shared/components/workbench/PdNotesEditor';
 
 test('focus mode retains the live editor, closes on Escape and only saves explicitly', async () => {
@@ -12,7 +13,7 @@ test('focus mode retains the live editor, closes on Escape and only saves explic
   panel.close = () => { panel.open = false; };
   const click = name => fireEvent.click(screen.getByRole('button', { name }));
   click('Expand PD Notes');
-  expect(screen.getByRole('dialog', { name: 'PD Notes' })).toBe(panel);
+  expect(screen.getByRole('dialog', { name: 'PD Notes focus mode' })).toBe(panel);
   expect(screen.getByRole('textbox')).toBe(editor);
   fireEvent.keyDown(editor, { key: 'Escape' });
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -25,4 +26,25 @@ test('focus mode retains the live editor, closes on Escape and only saves explic
   click('Expand PD Notes');
   click('Save PD Notes');
   expect(store.save).toHaveBeenCalledWith('a');
+});
+
+test('a nested private field keeps edits and never submits the surrounding form', () => {
+  const submit = jest.fn(event => event.preventDefault());
+  const label = 'Private Claude draft';
+  render(
+    <form onSubmit={submit}>
+      <FocusTextarea label={label} defaultValue="Private" maxLength={32000} />
+    </form>
+  );
+  const field = screen.getByLabelText(label);
+  const panel = field.closest('dialog');
+  panel.show = panel.showModal = () => { panel.open = true; };
+  panel.close = () => { panel.open = false; };
+  fireEvent.click(screen.getByRole('button', { name: 'Expand ' + label }));
+  expect(screen.getByLabelText(label)).toBe(field);
+  expect(document.activeElement).toBe(field);
+  fireEvent.change(field, { target: { value: 'Private edits' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse ' + label }));
+  expect(screen.getByLabelText(label).value).toBe('Private edits');
+  expect(submit).not.toHaveBeenCalled();
 });

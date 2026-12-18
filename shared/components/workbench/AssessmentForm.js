@@ -1,3 +1,4 @@
+import EditorFocus from './EditorFocus';
 import { savedLabel } from '../../utils/j27AskView';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../Layout';
@@ -210,10 +211,16 @@ export default function AssessmentForm({ requestId, canManage, claudeRationale, 
         <h3 className="text-sm font-semibold">Staff rationale</h3>
         <p id="assessment-guidance" className="text-sm text-gray-600">Describe the strengths of this proposal and any questions staff should carry forward.</p>
         {canManage ? <>
-          <StaffTextEditor value={draft.rationale} resetKey={loadCount} disabled={busy} maxLength={10000}
-            ariaLabel="Staff rationale" describedBy="assessment-guidance" toolbarLabel="Staff rationale formatting"
-            onChange={(text, { problem } = {}) => { change('rationale', text); setRationaleProblem(problem || null); }} />
-          <RationaleWordCount text={draft.rationale} />
+          <EditorFocus label="Staff rationale" hint="Collapse to review and save your changes.">
+            {({ expanded, control }) => (
+              <>
+                <StaffTextEditor expanded={expanded} toolbarEnd={control} value={draft.rationale} resetKey={loadCount} disabled={busy} maxLength={10000}
+                  ariaLabel="Staff rationale" describedBy="assessment-guidance" toolbarLabel="Staff rationale formatting"
+                  onChange={(text, { problem } = {}) => { change('rationale', text); setRationaleProblem(problem || null); }} />
+                <RationaleWordCount text={draft.rationale} />
+              </>
+            )}
+          </EditorFocus>
           {/* Claude's draft is written in the same format; copy it as it will be stored. */}
           {!staffVisibleText(draft.rationale).trim() && staffVisibleText(claudeRationale).trim() && <Button type="button" size="sm" variant="secondary" disabled={busy}
             onClick={() => change('rationale', staffValueToHtml(claudeRationale))}>Start from Claude’s draft</Button>}
