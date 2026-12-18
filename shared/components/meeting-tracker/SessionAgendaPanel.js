@@ -1,3 +1,4 @@
+import { WritingField } from '../EditorFocus';
 import EmailAddressSummary from '../EmailAddressSummary';
 import EmailDialog from '../EmailDialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -500,8 +501,9 @@ function AgendaPanel({ sessionId, session, slots, recipients }) {
             <>
               <label htmlFor="agenda-subject" className="mt-4 block text-sm font-medium text-gray-800">Subject</label>
               <input id="agenda-subject" value={form.subject} onChange={(event) => edit({ subject: event.target.value })} disabled={locked} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-              <label htmlFor="agenda-message" className="mt-4 block text-sm font-medium text-gray-800">Opening message (optional)</label>
-              <textarea id="agenda-message" rows={4} value={form.bodyText} onChange={(event) => edit({ bodyText: event.target.value })} disabled={locked} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              <div className="mt-4">
+                <WritingField label="Opening message (optional)" id="agenda-message" rows={4} value={form.bodyText} onChange={(event) => edit({ bodyText: event.target.value })} disabled={locked} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              </div>
             </>
           )}
 

@@ -1,3 +1,4 @@
+import { WritingField } from '../EditorFocus';
 import { Button } from '../Layout';
 import EmailAddressSummary from '../EmailAddressSummary';
 import EmailDialog from '../EmailDialog';
@@ -206,9 +207,9 @@ export default function ReviewerDueDateEditor({ suggestionId, reviewerName, over
             <label className="block text-sm font-medium text-gray-700">Subject
               <input className={inputClass} maxLength={500} value={template.subject} disabled={locked} onChange={(e) => { invalidate(); setTemplate({ ...template, subject: e.target.value }); }} />
             </label>
-            <label className="block text-sm font-medium text-gray-700">Message (optional)
-              <textarea className={inputClass} rows={7} maxLength={12000} value={template.body} disabled={locked} onChange={(e) => { invalidate(); setTemplate({ ...template, body: e.target.value }); }} />
-            </label>
+            <div className="block text-sm font-medium text-gray-700">
+              <WritingField label="Message (optional)" className={inputClass} rows={7} maxLength={12000} value={template.body} disabled={locked} onChange={(e) => { invalidate(); setTemplate({ ...template, body: e.target.value }); }} />
+            </div>
             <p className="text-xs text-gray-500">Optional placeholders: {'{{greeting}}, {{reviewerName}}, {{proposalTitle}}, {{reviewDueDate}}, {{signature}}'}. The calendar attachment always uses the saved deadline.</p>
           </div>}
           <div className="mt-3"><DeadlineWordingDefault disabled={working || uncertain || sent} onBusyChange={setPreferenceBusy} /></div>

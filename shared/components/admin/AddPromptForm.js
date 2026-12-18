@@ -4,6 +4,7 @@
  * The parent owns reloading and outcome display. Server contract: createPrompt
  * in lib/services/admin/prompts-publish-service.js (POST /api/admin/prompts).
  */
+import { WritingField } from '../EditorFocus';
 import { useRef, useState } from 'react';
 import { validatePromptForSave } from '../../../lib/utils/prompt-validators';
 import { requestEnvelope } from '../../utils/api-request';
@@ -117,10 +118,9 @@ export default function AddPromptForm({ existingNames, modelCatalog, groups = AD
           <input type="text" value={values.title} onChange={set('title')} maxLength={200} className={input} />
         </label>
       </div>
-      <label className="block text-xs text-gray-700">
-        Description <span className="text-gray-400">(optional)</span>
-        <textarea value={values.description} onChange={set('description')} rows={2} className={input} />
-      </label>
+      <div className="block text-xs text-gray-700">
+        <WritingField label="Description" prompt caption={<> Description <span className="text-gray-400">(optional)</span></>} value={values.description} onChange={set('description')} rows={2} className={input} />
+      </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="block text-xs text-gray-700">
           Group
@@ -149,17 +149,15 @@ export default function AddPromptForm({ existingNames, modelCatalog, groups = AD
         Used by <span className="text-gray-400">(optional)</span>
         <input type="text" value={values.usedBy} onChange={set('usedBy')} className={input} />
       </label>
-      <label className="block text-xs text-gray-700">
-        System prompt <span className="text-gray-400">(the rules and instructions; optional)</span>
-        <textarea value={values.systemPrompt} onChange={set('systemPrompt')} rows={10} className={mono} />
-      </label>
-      <label className="block text-xs text-gray-700">
-        Prompt body
-        <textarea value={values.body} onChange={set('body')} rows={10} className={mono} />
+      <div className="block text-xs text-gray-700">
+        <WritingField label="System prompt" prompt caption={<> System prompt <span className="text-gray-400">(the rules and instructions; optional)</span></>} value={values.systemPrompt} onChange={set('systemPrompt')} rows={10} className={mono} />
+      </div>
+      <div className="block text-xs text-gray-700">
+        <WritingField label="Prompt body" prompt value={values.body} onChange={set('body')} rows={10} className={mono} />
         <span className="mt-1 block text-[10px] text-gray-400">
           Write <code>{'{{name}}'}</code> where a value is filled in at run time. If you want the answer in a set format, such as a JSON example, put that example here or in the system prompt.
         </span>
-      </label>
+      </div>
       <p className="text-xs text-gray-600">
         {placeholders.length > 0
           ? <>This prompt expects: {placeholders.map((p, i) => <span key={p}>{i > 0 && ', '}<code>{p}</code></span>)}. Whatever runs it must supply these values.</>
@@ -182,20 +180,18 @@ export default function AddPromptForm({ existingNames, modelCatalog, groups = AD
           )}
         </label>
       </div>
-      <label className="block text-xs text-gray-700">
-        Output schema <span className="text-gray-400">(app settings; usually blank)</span>
-        <textarea value={values.outputSchema} onChange={set('outputSchema')} rows={4} className={mono} />
+      <div className="block text-xs text-gray-700">
+        <WritingField label="Output schema" prompt caption={<> Output schema <span className="text-gray-400">(app settings; usually blank)</span></>} value={values.outputSchema} onChange={set('outputSchema')} rows={4} className={mono} />
         <span className="mt-1 block text-[10px] text-gray-400">
           Settings that tell the app how to read and store the reply. Leave blank unless a developer gives you one. This is not where an example of the answer goes.
         </span>
-      </label>
-      <label className="block text-xs text-gray-700">
-        Variables <span className="text-gray-400">(JSON object with a &quot;variables&quot; array; usually blank)</span>
-        <textarea value={values.variables} onChange={set('variables')} rows={4} className={mono} />
+      </div>
+      <div className="block text-xs text-gray-700">
+        <WritingField label="Variables" prompt caption={<> Variables <span className="text-gray-400">(JSON object with a &quot;variables&quot; array; usually blank)</span></>} value={values.variables} onChange={set('variables')} rows={4} className={mono} />
         <span className="mt-1 block text-[10px] text-gray-400">
           Where each placeholder&apos;s value comes from, plus any defaults. Saved as written. Any placeholder above that this list leaves out is added automatically as a required input.
         </span>
-      </label>
+      </div>
       {issues.length > 0 && (
         <ul className={`text-xs px-3 py-2 rounded border list-disc pl-6 ${TONE.red}`}>
           {issues.map((issue) => <li key={issue}>{issue}</li>)}

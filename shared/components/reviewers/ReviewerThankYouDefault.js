@@ -1,4 +1,5 @@
 /** Future automatic thank-you wording only. Controller lives above the page's loading return. */
+import { WritingField } from '../EditorFocus';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { Button } from '../Layout';
@@ -156,8 +157,7 @@ export default function ReviewerThankYouDefault({ controller: c }) {
       <label className="block text-sm font-medium" htmlFor="automatic-thankyou-subject">Default subject</label>
       <input id="automatic-thankyou-subject" value={c.template.subject} disabled={blocked} maxLength={300} onChange={event => c.setTemplate({ ...c.template, subject: event.target.value })} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       {c.errors.subject && <p role="alert">{c.errors.subject}</p>}
-      <label className="block text-sm font-medium" htmlFor="automatic-thankyou-message">Default message</label>
-      <textarea id="automatic-thankyou-message" value={c.template.body} disabled={blocked} maxLength={20000} rows={6} onChange={event => c.setTemplate({ ...c.template, body: event.target.value })} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <WritingField label="Default message" id="automatic-thankyou-message" value={c.template.body} disabled={blocked} maxLength={20000} rows={6} onChange={event => c.setTemplate({ ...c.template, body: event.target.value })} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       {c.errors.body && <p role="alert">{c.errors.body}</p>}
       {c.errors.template && <p role="alert">{c.errors.template}</p>}
       {c.notice && <p role="status">{c.notice}</p>}

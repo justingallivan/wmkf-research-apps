@@ -1,3 +1,4 @@
+import { WritingField } from './EditorFocus';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { Button } from './Layout';
@@ -119,8 +120,7 @@ export function ScheduledReminderWordingEditor({ owner, active, disabled = false
       <label className="block text-sm font-medium" htmlFor="scheduled-default-subject">Default subject</label>
       <input id="scheduled-default-subject" value={template.subject} disabled={blocked || !data || uncertain} maxLength={300} onChange={event => setTemplate({ ...template, subject: event.target.value })} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       {errors.subject && <p role="alert" className="text-sm text-red-700">{errors.subject}</p>}
-      <label className="block text-sm font-medium" htmlFor="scheduled-default-message">Default message</label>
-      <textarea id="scheduled-default-message" value={template.body} disabled={blocked || !data || uncertain} maxLength={20000} rows={6} onChange={event => setTemplate({ ...template, body: event.target.value })} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <WritingField label="Default message" id="scheduled-default-message" value={template.body} disabled={blocked || !data || uncertain} maxLength={20000} rows={6} onChange={event => setTemplate({ ...template, body: event.target.value })} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       {errors.body && <p role="alert" className="text-sm text-red-700">{errors.body}</p>}
       {errors.template && <p role="alert">{errors.template}</p>}
       {notice && <p role="status" className="text-sm text-gray-700">{notice}</p>}

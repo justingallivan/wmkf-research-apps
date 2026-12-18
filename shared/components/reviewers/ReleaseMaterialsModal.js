@@ -1,3 +1,4 @@
+import { WritingField } from '../EditorFocus';
 import EmailAddressSummary from '../EmailAddressSummary';
 import LegacyWordingDefault from './LegacyWordingDefault';
 import EmailDialog from '../EmailDialog';
@@ -1093,9 +1094,7 @@ export default function ReleaseMaterialsModal({ isOpen, onClose, reviewers, prop
 
               {/* Body */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Message</label>
-                <textarea disabled={defaultWordingBusy}
-                  aria-label="Message" value={currentTemplate.body}
+                <WritingField label="Message" disabled={defaultWordingBusy} value={currentTemplate.body}
                   onChange={e => { templateEditRef.current++; setTemplates(prev => ({
                     ...prev,
                     [templateType]: { ...prev[templateType], body: e.target.value },
@@ -1172,8 +1171,7 @@ export default function ReleaseMaterialsModal({ isOpen, onClose, reviewers, prop
                           className="w-full mb-2 px-3 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-gray-400"
                           placeholder="Subject"
                         />
-                        <textarea disabled={defaultWordingBusy}
-                          aria-label={`Message for ${d.candidateName || d.suggestionId}`} value={d.body}
+                        <WritingField label={`Message for ${d.candidateName || d.suggestionId}`} disabled={defaultWordingBusy} value={d.body}
                           onChange={e => updateDraft(d.suggestionId, 'body', e.target.value)}
                           rows={8}
                           className="w-full px-3 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-gray-400 font-mono"

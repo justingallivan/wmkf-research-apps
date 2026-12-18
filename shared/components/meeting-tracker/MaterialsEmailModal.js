@@ -1,3 +1,4 @@
+import { WritingField } from '../EditorFocus';
 import { Button } from '../Layout';
 import { EndpointWordingDefault } from '../EmailWordingDefault';
 import EmailDialog from '../EmailDialog';
@@ -160,7 +161,8 @@ export default function MaterialsEmailModal({ requestId, action, onClose, onSent
         {feedback && <EmailSendFeedback className="mt-4" status={feedback.status} message={feedback.message} data-testid="materials-email-feedback" />}
         {savedMessage && <div role="status" className="mt-4 rounded border border-green-200 bg-green-50 p-3 text-sm text-green-800">{savedMessage}</div>}
         <label className="mt-4 block text-sm font-semibold">Subject<input value={template.subject} onChange={(e) => update('subject', e.target.value)} disabled={sending || saving || wordingBusy} className="mt-1 w-full rounded border border-gray-300 p-2 font-normal" /></label>
-        <label className="mt-4 block text-sm font-semibold">Message<textarea value={template.body} onChange={(e) => update('body', e.target.value)} disabled={sending || saving || wordingBusy} rows={10} className="mt-1 w-full rounded border border-gray-300 p-2 font-normal" /></label>
+        <div className="mt-4 block text-sm font-semibold">
+          <WritingField label="Message" value={template.body} onChange={(e) => update('body', e.target.value)} disabled={sending || saving || wordingBusy} rows={10} className="mt-1 w-full rounded border border-gray-300 p-2 font-normal" /></div>
         <p className="mt-2 text-xs text-gray-500">Keep the required {kind === 'invitation' ? '{{checklist}}' : '{{missingItems}}'} placeholder. The secure upload link and action button are added by the server.</p>
         <div className="mt-4"><EndpointWordingDefault endpoint="/api/meeting-tracker/materials-email-preferences" kind={kind} scopeKey={contextKey} disabled={busy || saving || sending} onBusyChange={setWordingBusy} hint={`Keep the required ${kind === 'invitation' ? '{{checklist}}' : '{{missingItems}}'} placeholder.`} /></div>
         {preview?.canSend === false && <p role="note" className="mt-4 text-sm text-gray-700">{preview.sendUnavailableReason || 'Only the assigned Program Coordinator can send this email. They must open and review their own preview.'}</p>}

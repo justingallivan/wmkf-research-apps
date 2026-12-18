@@ -1,3 +1,4 @@
+import { WritingField } from '../EditorFocus';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '../Layout';
 import { useProfile } from '../../context/ProfileContext';
@@ -74,7 +75,8 @@ export default function PresentationInvitationPanel({ requestId, requestNumber }
     {available === true && <>
       {!invitation && <div className="mt-4 space-y-4">
         <label className="block text-sm font-medium">Subject<input value={subject} maxLength={320} disabled={busy} onChange={event => setSubject(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 p-2" /></label>
-        <label className="block text-sm font-medium">Message<textarea rows={4} maxLength={8000} value={message} disabled={busy} onChange={event => setMessage(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 p-2" /></label>
+        <div className="block text-sm font-medium">
+          <WritingField label="Message" rows={4} maxLength={8000} value={message} disabled={busy} onChange={event => setMessage(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 p-2" /></div>
         <Button type="button" size="sm" disabled={busy || !subject.trim()} onClick={() => void command({ action: 'prepare', subject, message })}>{busy ? 'Preparing…' : 'Review recipients and message'}</Button>
       </div>}
       {invitation && <div className="mt-4 space-y-3">

@@ -1,3 +1,4 @@
+import { WritingField } from '../shared/components/EditorFocus';
 import ScheduledGranteeReminderDefaults from '../shared/components/ScheduledGranteeReminderDefaults';
 import EmailAddressSummary from '../shared/components/EmailAddressSummary';
 /** PD inbox for personalized emails awaiting their scheduled send. */
@@ -376,16 +377,15 @@ export default function ScheduledEmailsPage() {
                         className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 disabled:bg-gray-100"
                       />
                     </label>
-                    <label className="block text-sm font-medium text-gray-700">
-                      Message
-                      <textarea
+                    <div className="block text-sm font-medium text-gray-700">
+                      <WritingField label="Message"
                         value={bodyText}
                         onChange={(event) => setBodyText(event.target.value)}
                         disabled={!editable || saving}
                         rows={14}
                         className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-mono text-sm disabled:bg-gray-100"
                       />
-                    </label>
+                    </div>
                     <div className="rounded-lg bg-gray-50 p-3 text-sm text-gray-600">
                       Your saved signature is appended automatically and cannot be edited for only this message.
                     </div>

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Maximize2, Minimize2 } from 'lucide-react';
 
 // Render the same nodes in both layouts to retain selection, undo and form ownership.
@@ -7,7 +7,10 @@ export default function EditorFocus({ label, children, plain = false, hint, noti
   const [expanded, setExpanded] = useState(false);
   function toggle() {
     const panel = dialog.current;
-    const editor = panel.querySelector('[role="textbox"], textarea');
+    // A split invitation has editable text on both sides of its protected buttons.
+    const active = document.activeElement;
+    const editor = panel.contains(active) && active.matches('textarea, [role="textbox"]')
+      ? active : panel.querySelector('[role="textbox"], textarea');
     const selection = window.getSelection();
     const { anchorNode, anchorOffset, focusNode, focusOffset } = selection || {};
     // Switch between inline non-modal and modal without moving the editor DOM.
@@ -29,7 +32,7 @@ export default function EditorFocus({ label, children, plain = false, hint, noti
   const control = (
     <button type="button" aria-label={expanded ? 'Collapse ' + label : 'Expand ' + label}
       title={expanded ? 'Collapse ' + label + ' (Esc)' : 'Expand ' + label}
-      className="ml-auto flex items-center gap-2 rounded border border-gray-300 bg-white px-2 py-1 text-sm font-medium text-gray-700 hover:bg-gray-100 focus-visible:ring-2"
+      className="ml-auto flex shrink-0 items-center gap-2 rounded border border-gray-300 bg-white px-2 py-1 text-sm font-medium text-gray-700 hover:bg-gray-100 focus-visible:ring-2"
       onMouseDown={event => event.preventDefault()} onClick={toggle}>
       {expanded ? <><Minimize2 size={16} aria-hidden />Collapse</> : <Maximize2 size={16} aria-hidden />}
     </button>
@@ -37,7 +40,7 @@ export default function EditorFocus({ label, children, plain = false, hint, noti
   return (
     // Keep one editor and undo stack. Only the modal is promoted to the top layer.
     <dialog open ref={dialog} aria-label={expanded ? label + ' focus mode' : undefined} role={expanded ? undefined : 'group'}
-      onCancel={event => { if (expanded && event.target === event.currentTarget) { event.preventDefault(); toggle(); } }}
+      onCancel={event => { if (expanded && event.target === event.currentTarget) { event.preventDefault(); event.stopPropagation(); toggle(); } }}
       onKeyDownCapture={event => {
         // Tiptap handles Escape before the browser can cancel the dialog.
         if (!expanded || event.key !== 'Escape' || event.nativeEvent.isComposing) return;
@@ -63,12 +66,12 @@ export default function EditorFocus({ label, children, plain = false, hint, noti
   );
 }
 
-export function FocusTextarea({ label, hint = 'Collapse to review and save your changes.', notice, className, inlineLabel, ...props }) {
+export function FocusTextarea({ label, hint = 'Collapse to review and save your changes.', notice, className, inlineLabel, monospace = false, ...props }) {
   return (
     <EditorFocus plain label={label} inlineLabel={inlineLabel} hint={hint} notice={notice}>
       {({ expanded }) => (
         <textarea {...props} aria-label={inlineLabel ? undefined : label} className={expanded
-          ? 'min-h-40 w-full flex-1 resize-none rounded-lg border p-3 text-base leading-relaxed'
+          ? `min-h-40 w-full flex-1 resize-none rounded-lg border p-3 text-base leading-relaxed${monospace ? ' font-mono' : ''}`
           : className} />
       )}
     </EditorFocus>
@@ -81,5 +84,18 @@ export function FocusRichEditor({ editor: Editor, hint, notice, ...props }) {
     <EditorFocus label={props.ariaLabel} hint={hint} notice={notice}>
       {({ expanded, control }) => <Editor {...props} expanded={expanded} toolbarEnd={control} />}
     </EditorFocus>
+  );
+}
+
+// Keep labels associated with the input without nesting the expand button inside a label.
+export function WritingField({ label, caption, prompt = false, id, ...props }) {
+  const generatedId = useId();
+  const fieldId = id || generatedId;
+  return (
+    <FocusTextarea {...props} id={fieldId} label={label}
+      inlineLabel={<label className="min-w-0 break-words" htmlFor={fieldId}>{caption ?? label}</label>}
+      monospace={prompt || props.className?.includes('font-mono')}
+      notice={prompt && <p className="text-xs text-gray-600">{(props.value || '').length.toLocaleString()} characters</p>}
+      hint="Collapse to return to the form. Your edits stay in place." />
   );
 }

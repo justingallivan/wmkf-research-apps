@@ -10,6 +10,7 @@
  * exposed here.
  */
 
+import { WritingField } from '../shared/components/EditorFocus';
 import { useEffect, useRef, useState } from 'react';
 import Layout, { PageHeader, Card, Button } from '../shared/components/Layout';
 import { useProfile } from '../shared/context/ProfileContext';
@@ -441,15 +442,14 @@ export default function ProfileSettings() {
                   />
                 </label>
               </div>
-              <label className="block text-sm font-medium text-gray-700">
-                Signature
-                <textarea
+              <div className="block text-sm font-medium text-gray-700">
+                <WritingField label="Signature"
                   value={signatureForm.signature}
                   onChange={(e) => updateSignatureField('signature', e.target.value)}
                   rows={6}
                   className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 font-mono text-sm"
                 />
-              </label>
+              </div>
               <label className="flex items-start gap-2 text-sm text-gray-700">
                 <input
                   type="checkbox"
@@ -534,9 +534,8 @@ export default function ProfileSettings() {
               </div>
             </form>
             <form onSubmit={handleSaveInviteBody} className="space-y-4">
-              <label className="block text-sm font-medium text-gray-700">
-                Email body
-                <textarea
+              <div className="block text-sm font-medium text-gray-700">
+                <WritingField label="Email body"
                   value={inviteBody}
                   onChange={(e) => {
                     inviteBodyDirtyRef.current = true;
@@ -546,7 +545,7 @@ export default function ProfileSettings() {
                   rows={14}
                   className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 font-mono text-sm"
                 />
-              </label>
+              </div>
               {inviteDefault.loaded && inviteDefault.unavailable && (
                 <p className="text-sm text-red-700">
                   The shared default is unavailable because settings read failed. Saved custom text can still be edited, but reset is disabled until the default loads.

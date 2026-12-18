@@ -4,6 +4,7 @@
  * template. A bad edit only affects this user's runs; the resolver also ignores
  * an invalid override at runtime. "Reset to template" removes the override.
  */
+import { WritingField } from '../EditorFocus';
 import { useEffect, useState } from 'react';
 import { validatePromptForSave } from '../../../lib/utils/prompt-validators';
 import {
@@ -89,7 +90,7 @@ export default function ReviewerPromptOverridePanel({ onClose }) {
         <div className="text-gray-500 text-sm">Loading…</div>
       ) : (
         <>
-          <textarea
+          <WritingField label="Reviewer prompt override" prompt
             value={body}
             onChange={(e) => setBody(e.target.value)}
             rows={16}

@@ -1,4 +1,5 @@
 /** Prompt draft validation and versioned publication form; the parent owns loading and outcome display. */
+import { WritingField } from '../EditorFocus';
 import { useRef, useState } from 'react';
 import { validatePromptForSave } from '../../../lib/utils/prompt-validators';
 import { requestEnvelope } from '../../utils/api-request';
@@ -210,16 +211,15 @@ export default function PublishForm({ prompt, modelCatalog, onSuccess, onOutcome
         </div>
       )}
 
-      <label className="block text-xs text-gray-700">
-        Output schema <span className="text-gray-400">(JSON object; blank for none)</span>
-        <textarea
+      <div className="block text-xs text-gray-700">
+        <WritingField label="Output schema" prompt caption={<> Output schema <span className="text-gray-400">(JSON object; blank for none)</span></>}
           value={outputSchema}
           onChange={(e) => setOutputSchema(e.target.value)}
           rows={16}
           className="mt-1 w-full px-2 py-1.5 border border-gray-300 rounded text-sm font-mono text-xs"
         />
         <div className="mt-1 text-[10px] text-gray-400">{outputSchema.length} chars</div>
-      </label>
+      </div>
 
       {!outputSchemaValidation.valid && (
         <div className={`text-xs px-3 py-2 rounded border ${TONE.red}`}>
@@ -227,9 +227,8 @@ export default function PublishForm({ prompt, modelCatalog, onSuccess, onOutcome
         </div>
       )}
 
-      <label className="block text-xs text-gray-700">
-        Variables <span className="text-gray-400">(JSON object with a &quot;variables&quot; array; blank for none)</span>
-        <textarea
+      <div className="block text-xs text-gray-700">
+        <WritingField label="Variables" prompt caption={<> Variables <span className="text-gray-400">(JSON object with a &quot;variables&quot; array; blank for none)</span></>}
           value={variables}
           onChange={(e) => setVariables(e.target.value)}
           rows={8}
@@ -238,7 +237,7 @@ export default function PublishForm({ prompt, modelCatalog, onSuccess, onOutcome
         <div className="mt-1 text-[10px] text-gray-400">
           {variables.length} chars · Saved as written. Any {'{{placeholder}}'} the prompt uses but this list leaves out is added automatically as a required input.
         </div>
-      </label>
+      </div>
 
       {!variablesValidation.valid && (
         <div className={`text-xs px-3 py-2 rounded border ${TONE.red}`}>
@@ -246,27 +245,25 @@ export default function PublishForm({ prompt, modelCatalog, onSuccess, onOutcome
         </div>
       )}
 
-      <label className="block text-xs text-gray-700">
-        System prompt <span className="text-gray-400">(the rules / instructions; blank for none)</span>
-        <textarea
+      <div className="block text-xs text-gray-700">
+        <WritingField label="System prompt" prompt caption={<> System prompt <span className="text-gray-400">(the rules / instructions; blank for none)</span></>}
           value={systemPrompt}
           onChange={(e) => setSystemPrompt(e.target.value)}
           rows={16}
           className="mt-1 w-full px-2 py-1.5 border border-gray-300 rounded text-sm font-mono text-xs"
         />
         <div className="mt-1 text-[10px] text-gray-400">{systemPrompt.length} chars</div>
-      </label>
+      </div>
 
-      <label className="block text-xs text-gray-700">
-        Prompt body
-        <textarea
+      <div className="block text-xs text-gray-700">
+        <WritingField label="Prompt body" prompt
           value={body}
           onChange={(e) => setBody(e.target.value)}
           rows={16}
           className="mt-1 w-full px-2 py-1.5 border border-gray-300 rounded text-sm font-mono text-xs"
         />
         <div className="mt-1 text-[10px] text-gray-400">{body.length} chars</div>
-      </label>
+      </div>
 
       {!validation.valid && (
         <div className={`text-xs px-3 py-2 rounded border ${TONE.red}`}>

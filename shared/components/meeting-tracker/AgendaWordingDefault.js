@@ -1,4 +1,5 @@
 /** Independent raw default editor. Writes never replace the one-send form. */
+import { WritingField } from '../EditorFocus';
 import { useEffect, useRef, useState } from 'react';
 import { requestEnvelope } from '../../utils/api-request';
 import { Button } from '../Layout';
@@ -52,7 +53,8 @@ export default function AgendaWordingDefault({ disabled, onBusyChange, onChanged
       {loading && <p role="status">Loading your default wording…</p>}
       {data && <>
         <label className="block text-sm">Default subject<input className="mt-1 w-full rounded-lg border border-gray-300 p-2" aria-describedby={validationText ? "agenda-default-validation" : undefined} value={template.subject} onChange={(e) => setTemplate({ ...template, subject: e.target.value })} disabled={busy || disabled} /></label>
-        <label className="block text-sm">Default opening message (optional)<textarea rows={4} className="mt-1 w-full rounded-lg border border-gray-300 p-2" aria-describedby={validationText ? "agenda-default-validation" : undefined} value={template.body} onChange={(e) => setTemplate({ ...template, body: e.target.value })} disabled={busy || disabled} /></label>
+        <div className="block text-sm">
+          <WritingField label="Default opening message (optional)" rows={4} className="mt-1 w-full rounded-lg border border-gray-300 p-2" aria-describedby={validationText ? "agenda-default-validation" : undefined} value={template.body} onChange={(e) => setTemplate({ ...template, body: e.target.value })} disabled={busy || disabled} /></div>
         {validationText && <p id="agenda-default-validation" role="status" className="text-sm text-gray-700">{validationText}</p>}
         <div className="flex flex-wrap justify-end gap-3">
           {data.configured && <Button type="button" size="sm" variant="link" onClick={() => void write('DELETE')} disabled={busy || disabled}>Clear my default</Button>}

@@ -255,8 +255,17 @@ test('J27 sends one edited batch, preserves a confirmed recipient on stream loss
   try {
     render(<InviteEmailModal reviewEveryDraft requestId="req-1" candidates={CANDIDATES} onClose={jest.fn()} onSent={onSent} />);
     fireEvent.change(await screen.findByDisplayValue('Invitation for Standard One'), { target: { value: 'Custom subject' } });
-    fireEvent.change(screen.getByLabelText('Message for Standard One'), { target: { value: 'Personal greeting' } });
-    fireEvent.change(screen.getByLabelText(/Message after buttons for Standard One/), { target: { value: 'Regards' } });
+    const message = screen.getByLabelText('Message for Standard One');
+    const panel = message.closest('dialog');
+    panel.show = () => { panel.open = true; };
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Message for Standard One' }));
+    expect(screen.getByRole('dialog', { name: 'Message for Standard One focus mode' })).toBe(panel);
+    expect(panel.textContent).toContain('Accept / Decline buttons');
+    fireEvent.change(message, { target: { value: 'Personal greeting' } });
+    const closing = screen.getByLabelText(/Message after buttons for Standard One/);
+    fireEvent.change(closing, { target: { value: 'Regards' } });
+    fireEvent.keyDown(closing, { key: 'Escape' });
+    expect(screen.getByLabelText('Message for Standard One')).toBe(message);
     const button = screen.getByRole('button', { name: /Send 3 invitations/i });
     fireEvent.click(button);
     fireEvent.click(button);

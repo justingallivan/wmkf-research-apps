@@ -1,3 +1,4 @@
+import { WritingField } from '../EditorFocus';
 import { Button } from '../Layout';
 import EmailAddressSummary from '../EmailAddressSummary';
 import { EndpointWordingDefault } from '../EmailWordingDefault';
@@ -216,9 +217,9 @@ export default function RespondReminderModal({ requestId, candidate, kind = 'res
           <label className="block"><span className="text-xs font-medium text-gray-600">Subject template</span>
             <input type="text" value={template.subject} onChange={(event) => editField('subject', event.target.value)} disabled={wordingBusy || loading || sending || sendFeedback?.status === 'sent'} className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm disabled:bg-gray-100" />
           </label>
-          <label className="block"><span className="text-xs font-medium text-gray-600">Message template</span>
-            <textarea rows={10} value={template.body} onChange={(event) => editField('body', event.target.value)} disabled={wordingBusy || loading || sending || sendFeedback?.status === 'sent'} className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm font-mono disabled:bg-gray-100" />
-          </label>
+          <div className="block">
+            <WritingField label="Message template" caption={<span className="text-xs font-medium text-gray-600">Message template</span>} rows={10} value={template.body} onChange={(event) => editField('body', event.target.value)} disabled={wordingBusy || loading || sending || sendFeedback?.status === 'sent'} className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm font-mono disabled:bg-gray-100" />
+          </div>
           <p className="text-xs text-gray-500">Available: {'{{greeting}}'}, {'{{reviewerName}}'}, {'{{proposalClause}}'}, {'{{signature}}'}{kind === 'reviewdue' ? <>, {'{{reviewDueDate}}'} (required)</> : null}.</p>
           {draft && previewCurrent && <div className="rounded-md border border-blue-200 bg-blue-50 p-3 text-sm">
             <p className="font-semibold">Email preview</p>

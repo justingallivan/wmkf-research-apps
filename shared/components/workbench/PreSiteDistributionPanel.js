@@ -1,3 +1,4 @@
+import { WritingField } from '../EditorFocus';
 import DistributionWordingDefault from './DistributionWordingDefault';
 import useDistributionUnsavedChanges from './useDistributionUnsavedChanges';
 import { Button } from '../Layout';
@@ -919,8 +920,7 @@ export default function PreSiteDistributionPanel({
           />
         </div>
         <div className="mt-4">
-          <label htmlFor="distribution-body" className="block text-sm font-medium text-gray-800">Message</label>
-          <textarea
+          <WritingField label="Message"
             id="distribution-body"
             rows={5}
             value={form.bodyText}
