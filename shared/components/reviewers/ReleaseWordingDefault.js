@@ -156,7 +156,7 @@ export default function ReleaseWordingDefault({ kind, senderId, disabled = false
               <input value={subject} onChange={(event) => setSubject(event.target.value)} disabled={busy || disabled} className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" />
             </label>
             <div className="block">
-              <WritingField label="Default message" caption={<span className="text-xs font-medium text-gray-600">Default message</span>} rows={8} value={body} onChange={(event) => setBody(event.target.value)} disabled={busy || disabled} className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm font-mono" />
+              <WritingField notice={<p className="text-xs text-gray-600">Placeholders: {PLACEHOLDERS}</p>} label="Default message" caption={<span className="text-xs font-medium text-gray-600">Default message</span>} rows={8} value={body} onChange={(event) => setBody(event.target.value)} disabled={busy || disabled} className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm font-mono" />
             </div>
             <div className="flex justify-end gap-2">
               {configured && (

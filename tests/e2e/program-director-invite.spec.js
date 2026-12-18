@@ -449,6 +449,41 @@ async function installInviteMocks(context, baseURL, {
 }
 
 test.describe('Program Director reviewer invitation flow', () => {
+  test('keyboard focus and native closure preserve a nested invitation draft', async ({ page, context }, testInfo) => {
+    const baseURL = testInfo.project.use.baseURL;
+    await installStaffSession(context, baseURL);
+    const { sentBodies } = await installInviteMocks(context, baseURL);
+    await page.goto(workbenchUrl(baseURL));
+    await page.getByLabel('Select Dr. Capture Candidate').check();
+    await page.getByRole('button', { name: /send invitation \(1\)/i }).click();
+    const label = 'Message for Dr. Capture Candidate';
+    const field = page.getByRole('textbox', { name: label, exact: true });
+    const expand = page.getByRole('button', { name: 'Expand ' + label });
+    const collapse = page.getByRole('button', { name: 'Collapse ' + label });
+    await field.fill('Private rehearsal');
+    await field.evaluate(node => node.setSelectionRange(2, 8, 'backward'));
+    await expand.focus();
+    await page.keyboard.press('Enter');
+    await expect(field).toBeFocused();
+    await expect.poll(() => field.evaluate(node => [node.selectionStart, node.selectionEnd, node.selectionDirection]))
+      .toEqual([2, 8, 'backward']);
+    await page.setViewportSize({ width: 375, height: 667 });
+    await expect(collapse).toBeInViewport();
+    await page.keyboard.press('Shift+Tab');
+    await expect(collapse).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(field).toBeFocused();
+    await page.keyboard.down('Escape');
+    await page.keyboard.down('Escape');
+    await page.keyboard.up('Escape');
+    await expect(expand).toBeVisible();
+    await expand.click();
+    await page.getByRole('dialog', { name: label + ' focus mode' }).evaluate(node => node.close());
+    await expect(expand).toBeFocused();
+    await expect(field).toHaveValue(/Private rehearsal/);
+    expect(sentBodies).toHaveLength(0);
+  });
+
   test('sends a captured invitation and opens the reviewer link', async ({ page, context }, testInfo) => {
     const baseURL = testInfo.project.use.baseURL || 'http://localhost:3100';
     await installStaffSession(context, baseURL);
@@ -659,7 +694,7 @@ test.describe('Program Director reviewer invitation flow', () => {
     await expect.poll(() => withdrawRenderBodies.length).toBe(1);
 
     await modal.getByLabel('Subject').fill('Reviewed release subject');
-    await modal.getByLabel('Message').fill('Dear Dr. Pending Invitee,\n\nWe have completed the reviewer slate. Thank you.');
+    await modal.getByRole('textbox', { name: 'Message', exact: true }).fill('Dear Dr. Pending Invitee,\n\nWe have completed the reviewer slate. Thank you.');
 
     page.once('dialog', async (dialog) => {
       expect(dialog.message()).toContain('Release 1 reviewer?');

@@ -108,11 +108,15 @@ export function ScheduledReminderWordingEditor({ owner, active, disabled = false
   };
   const blocked = !active || disabled || busy;
   const paused = data && !['configured', 'absent'].includes(data.ownStatus);
+  const messageGuidance = (
+    <p className="text-xs text-gray-600">Subject is literal. Message requires {'{{granteeName}}'}, {'{{proposalTitle}}'} and {'{{dueDate}}'}. Your saved signature and secure link are added automatically. Shared wording is a starting point and may need changes before it can be saved as your default.</p>
+  );
+
   return <details open={open} onToggle={event => setOpen(event.currentTarget.open)} className="mb-6 rounded-lg border border-gray-200 bg-white">
     <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-gray-900">Your default wording — grantee reminders</summary>
     <div className="space-y-3 border-t border-gray-200 p-4">
       <p className="text-sm text-gray-600">Used for newly scheduled reminders and eligible PD-reassignment rebuilds. Existing messages, edits and approvals are unchanged.</p>
-      <p className="text-xs text-gray-600">Subject is literal. Message requires {'{{granteeName}}'}, {'{{proposalTitle}}'} and {'{{dueDate}}'}. Your saved signature and secure link are added automatically. Shared wording is a starting point and may need changes before it can be saved as your default.</p>
+      {messageGuidance}
       {busy && <p role="status">Working…</p>}
       {data && <p className="text-sm text-gray-600">Source: {data.source === 'personal' ? 'your saved default' : data.source === 'shared' ? 'shared wording' : 'unavailable'}.</p>}
       {data?.sharedStatus && data.sharedStatus !== 'available' && <p role="alert" className="text-sm text-amber-800">Shared reminder wording is unavailable. New scheduling still requires valid shared wording; contact an administrator. Your saved wording and existing messages are unchanged.</p>}
@@ -120,7 +124,7 @@ export function ScheduledReminderWordingEditor({ owner, active, disabled = false
       <label className="block text-sm font-medium" htmlFor="scheduled-default-subject">Default subject</label>
       <input id="scheduled-default-subject" value={template.subject} disabled={blocked || !data || uncertain} maxLength={300} onChange={event => setTemplate({ ...template, subject: event.target.value })} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       {errors.subject && <p role="alert" className="text-sm text-red-700">{errors.subject}</p>}
-      <WritingField label="Default message" id="scheduled-default-message" value={template.body} disabled={blocked || !data || uncertain} maxLength={20000} rows={6} onChange={event => setTemplate({ ...template, body: event.target.value })} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <WritingField notice={messageGuidance} label="Default message" id="scheduled-default-message" value={template.body} disabled={blocked || !data || uncertain} maxLength={20000} rows={6} onChange={event => setTemplate({ ...template, body: event.target.value })} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       {errors.body && <p role="alert" className="text-sm text-red-700">{errors.body}</p>}
       {errors.template && <p role="alert">{errors.template}</p>}
       {notice && <p role="status" className="text-sm text-gray-700">{notice}</p>}

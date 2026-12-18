@@ -145,11 +145,15 @@ export default function ReviewerThankYouDefault({ controller: c }) {
   if (!c.active) return <p className="text-sm text-gray-600">Automatic thank-you defaults are available only for your authenticated profile. Loading or another selected profile pauses this editor.</p>;
   const blocked = c.busy || c.uncertain || !c.data;
   const paused = c.data && !['configured', 'absent'].includes(c.data.ownStatus);
+  const messageGuidance = (
+    <p className="text-xs text-gray-600">Subject supports {'{{proposalTitle}}'}. Message supports {'{{greeting}}'}, {'{{proposalTitle}}'} and {'{{signature}}'}. All are optional. Signature values come from the request’s Program Director, resolved by the server. Shared wording may need token corrections before saving as your default.</p>
+  );
+
   return <details open={c.open} onToggle={event => c.setOpen(event.currentTarget.open)} className="mt-4 rounded-lg border border-gray-200">
     <summary className="cursor-pointer px-4 py-3 text-sm font-medium">Your default wording — automatic thank-you</summary>
     {c.open && <div className="space-y-3 border-t border-gray-200 p-4">
       <p className="text-sm text-gray-600">Used for future automatic reviewer thank-yous only. Each email acknowledges receipt and attaches the submitted review; it does not confirm closeout or payment approval. Legacy manual templates are separate.</p>
-      <p className="text-xs text-gray-600">Subject supports {'{{proposalTitle}}'}. Message supports {'{{greeting}}'}, {'{{proposalTitle}}'} and {'{{signature}}'}. All are optional. Signature values come from the request’s Program Director, resolved by the server. Shared wording may need token corrections before saving as your default.</p>
+      {messageGuidance}
       {c.busy && <p role="status">Working…</p>}
       {c.data && <p className="text-sm text-gray-600">Source: {c.data.source === 'personal' ? 'your saved default' : c.data.source === 'shared' ? 'shared wording' : 'unavailable'}.</p>}
       {c.data?.sharedStatus && c.data.sharedStatus !== 'available' && <p role="alert">Shared thank-you wording is unavailable. Automatic sends still require shared configuration; contact an administrator.</p>}
@@ -157,7 +161,7 @@ export default function ReviewerThankYouDefault({ controller: c }) {
       <label className="block text-sm font-medium" htmlFor="automatic-thankyou-subject">Default subject</label>
       <input id="automatic-thankyou-subject" value={c.template.subject} disabled={blocked} maxLength={300} onChange={event => c.setTemplate({ ...c.template, subject: event.target.value })} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       {c.errors.subject && <p role="alert">{c.errors.subject}</p>}
-      <WritingField label="Default message" id="automatic-thankyou-message" value={c.template.body} disabled={blocked} maxLength={20000} rows={6} onChange={event => c.setTemplate({ ...c.template, body: event.target.value })} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <WritingField notice={messageGuidance} label="Default message" id="automatic-thankyou-message" value={c.template.body} disabled={blocked} maxLength={20000} rows={6} onChange={event => c.setTemplate({ ...c.template, body: event.target.value })} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       {c.errors.body && <p role="alert">{c.errors.body}</p>}
       {c.errors.template && <p role="alert">{c.errors.template}</p>}
       {c.notice && <p role="status">{c.notice}</p>}

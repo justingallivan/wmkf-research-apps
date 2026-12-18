@@ -32,7 +32,7 @@ test.each([
   expand(box, label);
   expect(box.querySelector('strong').textContent).toBe('evidence');
   fireEvent.keyDown(box, { key: 'Escape' });
-  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('dialog', { name: /focus mode$/ })).toBeNull();
   expect(screen.getByRole('textbox', { name: label })).toBe(box);
   expect(change).not.toHaveBeenCalled();
   expect(submit).not.toHaveBeenCalled();

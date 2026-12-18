@@ -16,7 +16,7 @@ test('focus mode retains the live editor, closes on Escape and only saves explic
   expect(screen.getByRole('dialog', { name: 'PD Notes focus mode' })).toBe(panel);
   expect(screen.getByRole('textbox')).toBe(editor);
   fireEvent.keyDown(editor, { key: 'Escape' });
-  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('dialog', { name: /focus mode$/ })).toBeNull();
   click('Expand PD Notes');
   click('Collapse PD Notes');
   expect(screen.getByRole('textbox')).toBe(editor);

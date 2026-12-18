@@ -46,3 +46,29 @@ test('prompt expansion retains raw text, field constraints and the live characte
   expect(field).toHaveValue(text);
   expect(change).not.toHaveBeenCalled();
 });
+
+test('expanded fields retain guidance, selection, disabled state and native close recovery', () => {
+  const message = disabled => (
+    <WritingField label="Reminder" defaultValue="Hello again" disabled={disabled}
+      hint="Check the date." notice={<p>Keep {'{{reviewDueDate}}'}</p>} />
+  );
+  const { rerender } = render(message(false));
+  const field = screen.getByLabelText('Reminder');
+  field.setSelectionRange(1, 5, 'backward');
+  const panel = expand('Reminder');
+  expect(screen.getByText('Keep {{reviewDueDate}}')).toBeVisible();
+  expect(screen.getByText('Check the date.')).toBeVisible();
+  expect([field.selectionStart, field.selectionEnd, field.selectionDirection]).toEqual([1, 5, 'backward']);
+  rerender(message(true));
+  expect(field).toBeDisabled();
+  expect(field).toHaveClass('disabled:bg-gray-100');
+  // A queued close from toggling must not collapse a newly opened modal.
+  fireEvent(panel, new Event('close'));
+  expect(screen.getByRole('button', { name: 'Collapse Reminder' })).toBeVisible();
+  panel.open = false;
+  fireEvent(panel, new Event('close'));
+  expect(panel.open).toBe(true);
+  expect(screen.getByRole('button', { name: 'Expand Reminder' })).toHaveFocus();
+  expect(screen.getByLabelText('Reminder')).toBe(field);
+  expect(field).toHaveValue('Hello again');
+});

@@ -895,6 +895,23 @@ export default function ReleaseMaterialsModal({ isOpen, onClose, reviewers, prop
 
   if (!isOpen) return null;
 
+  const messageGuidance = (
+    <div className="bg-gray-50 rounded-lg p-3">
+      <p className="text-xs font-medium text-gray-600 mb-1">Available Placeholders</p>
+      <div className="flex flex-wrap gap-1">
+        {['greeting', 'recipientName', 'salutation', 'recipientLastName',
+          'proposalTitle', 'piName', 'piInstitution', 'externalLink',
+          'reviewDueDate', 'programName', 'signature',
+          'investigatorTeam', 'reviewerFormLink',
+          'customField:honorarium'].map(p => (
+          <code key={p} className="text-xs bg-white px-1.5 py-0.5 rounded border border-gray-200 text-gray-600">
+            {`{{${p}}}`}
+          </code>
+        ))}
+      </div>
+    </div>
+  );
+
   return (
     <EmailDialog label="Release proposal to reviewers" busy={step === 'sending' || defaultWordingBusy} onClose={onClose}>
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
@@ -1094,7 +1111,7 @@ export default function ReleaseMaterialsModal({ isOpen, onClose, reviewers, prop
 
               {/* Body */}
               <div>
-                <WritingField label="Message" disabled={defaultWordingBusy} value={currentTemplate.body}
+                <WritingField notice={messageGuidance} label="Message" disabled={defaultWordingBusy} value={currentTemplate.body}
                   onChange={e => { templateEditRef.current++; setTemplates(prev => ({
                     ...prev,
                     [templateType]: { ...prev[templateType], body: e.target.value },
@@ -1105,20 +1122,7 @@ export default function ReleaseMaterialsModal({ isOpen, onClose, reviewers, prop
               </div>
 
               {/* Placeholders reference */}
-              <div className="bg-gray-50 rounded-lg p-3">
-                <p className="text-xs font-medium text-gray-600 mb-1">Available Placeholders</p>
-                <div className="flex flex-wrap gap-1">
-                  {['greeting', 'recipientName', 'salutation', 'recipientLastName',
-                    'proposalTitle', 'piName', 'piInstitution', 'externalLink',
-                    'reviewDueDate', 'programName', 'signature',
-                    'investigatorTeam', 'reviewerFormLink',
-                    'customField:honorarium'].map(p => (
-                    <code key={p} className="text-xs bg-white px-1.5 py-0.5 rounded border border-gray-200 text-gray-600">
-                      {`{{${p}}}`}
-                    </code>
-                  ))}
-                </div>
-              </div>
+              {messageGuidance}
 
               {/* Recipients summary */}
               <div className="bg-blue-50 rounded-lg p-3">

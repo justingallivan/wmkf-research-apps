@@ -84,6 +84,7 @@ export default function StaffVisitAssessment({ requestId, readOnly = false }) {
       {record && (
         <form className="mt-3 space-y-2" onSubmit={save}>
           <FocusTextarea label="Staff assessment of the presentation" id="staff-visit-assessment" aria-describedby="staff-visit-guidance"
+            inlineLabel={<label className="[[data-inline-editor]_&]:sr-only" htmlFor="staff-visit-assessment">Staff assessment of the presentation</label>}
             className="w-full rounded-lg border p-2" rows={4} maxLength={10000}
             value={draft} disabled={busy} onChange={event => { setDraft(event.target.value); setSaved(false); }} />
           {conflict && (

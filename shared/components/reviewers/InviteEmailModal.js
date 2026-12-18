@@ -226,7 +226,7 @@ function InvitationMessage({ draft, disabled, onChange }) {
             </div>
           ) : (
             <textarea aria-label={i ? 'Message after buttons for ' + name + ' (' + i / 2 + ')' : 'Message for ' + name} key={i} disabled={disabled}
-              className={`block w-full rounded border border-gray-300 px-3 py-2 ${expanded
+              className={`block w-full rounded border border-gray-300 px-3 py-2 disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed ${expanded
                 ? 'min-h-32 flex-1 resize-none text-base leading-relaxed' : 'resize-y text-sm leading-6'}`}
               rows={Math.min(10, Math.max(i ? 2 : 4, part.split('\n').length + 1))}
               value={part}

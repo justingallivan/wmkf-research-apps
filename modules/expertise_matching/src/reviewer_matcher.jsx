@@ -559,6 +559,7 @@ function ProposalDescription({ value, onChange }) {
     const panel = dialog.current;
     const field = input.current;
     const { selectionStart, selectionEnd, selectionDirection } = field;
+    if (typeof panel.showModal !== "function") return;
     panel.close();
     if (expanded) panel.show();
     else panel.showModal();
@@ -568,8 +569,15 @@ function ProposalDescription({ value, onChange }) {
   }
 
   return (
-    <dialog open ref={dialog} role={expanded ? undefined : "group"}
-      aria-label={expanded ? "Proposal description focus mode" : undefined}
+    <dialog open ref={dialog}
+      onClose={event => {
+        if (!event.currentTarget.open) {
+          event.currentTarget.show();
+          setExpanded(false);
+          input.current.focus({ preventScroll: true });
+        }
+      }}
+      aria-label={expanded ? "Proposal description focus mode" : "Proposal description editor"}
       onCancel={event => { if (expanded) { event.preventDefault(); toggle(); } }}
       style={{
         display: "flex", flexDirection: "column", gap: "0.6rem", border: 0, boxSizing: "border-box",

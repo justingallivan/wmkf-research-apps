@@ -53,7 +53,7 @@ function WordingEditor({ load, write, scopeKey, disabled = false, hint, onBusyCh
       {state && <>
         <label className="block text-sm">Default subject<input className="mt-1 w-full rounded border border-gray-300 p-2" value={template.subject} disabled={disabled || busy} onChange={(e) => setTemplate({ ...template, subject: e.target.value })} /></label>
         <div className="block text-sm">
-          <WritingField label="Default message" className="mt-1 w-full rounded border border-gray-300 p-2" rows={7} value={template.body} disabled={disabled || busy} onChange={(e) => setTemplate({ ...template, body: e.target.value })} /></div>
+          <WritingField notice={hint} label="Default message" className="mt-1 w-full rounded border border-gray-300 p-2" rows={7} value={template.body} disabled={disabled || busy} onChange={(e) => setTemplate({ ...template, body: e.target.value })} /></div>
         <div className="flex flex-wrap justify-end gap-2">
           {state.configured && <Button type="button" variant="link" size="sm" onClick={() => save(true)} disabled={disabled || busy || !state.canWrite}>Clear my default</Button>}
           <Button type="button" variant="outline" size="sm" onClick={() => save(false)} disabled={disabled || busy || !state.canWrite || !template.subject.trim()}>Save as my default</Button>
