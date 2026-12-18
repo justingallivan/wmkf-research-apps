@@ -1,6 +1,6 @@
 # Workbench proposal discussions with Claude
 
-[VERIFIED via migrations 126–129 and lib/services/workbench/discussion] Branch implementation.
+[VERIFIED via migrations 126–130 and lib/services/workbench/discussion] Branch implementation.
 [PLANNED] Remote pilot. No hosted setup, migration application or release is implied.
 
 ## Boundaries
@@ -43,7 +43,12 @@ and a page or notes. The store in `lib/services/workbench/discussion/store.js` c
 ownership and expiry in each query. Identical draft retries succeed. A changed draft requires the previous SHA-256
 receipt and the same standalone Claude artifact URL on the final line. The store checks
 both atomically. Only the latest snapshot is kept. The editor refreshes until expiry
-and preserves local edits for comparison. An existing append to PD Notes is not replaced.
+and preserves local edits for comparison. Migration 130 stores a reviewed flag on the
+temporary row. The staff review action checks the reference, owner and draft SHA-256
+before marking that version reviewed. Changed returns reset the flag, identical retries
+preserve it. The notice and folded badge appear only for an unread draft whose text
+is absent from saved PD Notes and the current editor. The staff endpoint compares
+visible text without passing shared notes to Claude. Reviewing never saves PD Notes.
 The personal Workbench Buttons skill shares the substantive discussion via the
 WMKF Viewer folder on explicit return and updates that document on subsequent returns.
 The artifact is separate from the private draft and survives expiry. A failed draft
@@ -53,7 +58,8 @@ Ending the discussion deletes the private row. After two hours it becomes inacce
 and daily `/api/cron/maintenance` removes expired rows. An expired row can be reused with
 a new reference. Ending access cannot erase material already in Claude or a browser.
 
-Check for draft in PD Notes lets staff edit and append into the unsaved rich text.
+Review draft opens the private text in PD Notes. Staff can add it or update an
+existing linked analysis in unsaved rich text, with confirmation for edits or duplicates.
 The normal shared PD Notes save still requires human action and uses the existing hash,
 ETag and staff attribution. In sandbox, inspect the draft near Proposal without relying
 on production-only PD Notes. Private draft edits are local until appended and saved.
@@ -125,7 +131,7 @@ RETURNING enabled;
 
 Rehearse without live data using
 `node --experimental-test-module-mocks --test scripts/test-proposal-discussion-pilot.mjs`.
-This uses in-memory PostgreSQL, migrations 126 through 129 and the store's real SQL.
+This uses in-memory PostgreSQL, migrations 126 through 130 and the store's real SQL.
 
 ## Pilot configuration and release prerequisites
 
@@ -144,7 +150,7 @@ Justin connects. Only after Justin approves expansion may approved PDs join.
    with the OAuth client ID and secret. The client secret stays in that connector.
    Each PD connects individually. No Anthropic API keys, Claude session tokens or
    per-device MCP configuration belong in Workbench.
-3. Apply migrations 126 through 129 with `node scripts/apply-migrations.js` to the approved database
+3. Apply migrations 126 through 130 with `node scripts/apply-migrations.js` to the approved database
    before shipping the maintenance job. Fresh installations use the same migration chain.
    Pin `AZURE_AD_TENANT_ID`, `NEXTAUTH_URL` and `DYNAMICS_URL`. Set server-only
    `PROPOSAL_DISCUSSION_API_ID`, `PROPOSAL_DISCUSSION_CLIENT_ID`,

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { requestEnvelope } from '../../utils/api-request';
+import { containsDiscussion } from '../../utils/staff-html';
 import { discussionChange } from '../../utils/usePdNotesStore';
 import { useSession } from 'next-auth/react';
 
@@ -22,7 +23,7 @@ const Discussion = createContext(null);
 const reminderMs = 15 * 60 * 1000;
 
 // One watcher per request, including when the notes editor is folded or unmounted.
-export function DiscussionProvider({ requestId, children }) {
+export function DiscussionProvider({ requestId, notes, children }) {
   const { data, status } = useSession();
   const user = data?.user;
   const scope = process.env.NEXT_PUBLIC_PROPOSAL_DISCUSSION === 'on' && requestId &&
@@ -37,6 +38,7 @@ export function DiscussionProvider({ requestId, children }) {
   const discussion = current?.discussion;
   const watching = Boolean(discussion);
   const refreshNow = useRef(null);
+  const reviewPending = useRef(null);
   const expires = Date.parse(discussion?.expires_at);
 
   useEffect(() => {
@@ -73,9 +75,11 @@ export function DiscussionProvider({ requestId, children }) {
         setState(old => {
           const same = live?.draft && old?.scope === scope && old.discussion?.reference === live.reference;
           const changed = same && old.discussion.draft && old.discussion.draft !== live.draft;
+          // A check started before the review receipt can finish after it.
+          const keepReview = same && !changed && old.discussion.reviewed;
           const edit = same && old.edit !== live.draft ? old.edit : undefined;
           return {
-            scope, eligible: true, discussion: live, edit,
+            scope, eligible: true, discussion: keepReview ? { ...live, reviewed: true } : live, edit,
             updated: Boolean(same && (changed || old.updated)),
             conflict: Boolean(edit !== undefined && (changed || old.conflict)),
           };
@@ -128,13 +132,38 @@ export function DiscussionProvider({ requestId, children }) {
     setState(old => old?.scope === scope && old.discussion?.reference === discussion?.reference
       ? { ...old, edit, conflict: edit !== undefined && old.conflict } : old);
   }
-  return <Discussion.Provider value={current && { ...current, requestId, update, setDraft, retry: () => setRetry(n => n + 1) }}>
+  const unread = Boolean(discussion?.draft && !discussion.reviewed && !discussion.inNotes &&
+    !(notes?.status === 'ready' && notes.requestId === requestId &&
+      containsDiscussion(notes.draft, discussion.draft)));
+
+  async function markReviewed() {
+    if (!unread || current.conflict || !discussion.revision) return;
+    const { reference, revision } = discussion;
+    const key = scope + ':' + reference + ':' + revision;
+    if (reviewPending.current === key) return;
+    reviewPending.current = key;
+    try {
+      const reply = await requestEnvelope('/api/workbench/proposal-discussion', {
+        method: 'POST', tolerantBody: true, body: { action: 'review', requestId, reference, revision },
+      });
+      if (!reply.ok || !reply.data?.reviewed) throw Error('Review was not recorded');
+      setState(old => old?.scope === scope && old.discussion?.reference === reference &&
+        old.discussion.revision === revision
+        ? { ...old, discussion: { ...old.discussion, reviewed: true }, reviewFailed: false } : old);
+    } catch {
+      setState(old => old?.scope === scope && old.discussion?.reference === reference &&
+        old.discussion.revision === revision ? { ...old, reviewFailed: true } : old);
+    } finally {
+      if (reviewPending.current === key) reviewPending.current = null;
+    }
+  }
+  return <Discussion.Provider value={current && { ...current, unread, markReviewed, requestId, update, setDraft, retry: () => setRetry(n => n + 1) }}>
     {children}
   </Discussion.Provider>;
 }
 
 export function usePrivateDraft() {
-  return Boolean(useContext(Discussion)?.discussion?.draft);
+  return Boolean(useContext(Discussion)?.unread);
 }
 
 export function DraftNotice({ onReview }) {
@@ -143,15 +172,15 @@ export function DraftNotice({ onReview }) {
   const expires = Date.parse(row?.expires_at);
   const [warning, setWarning] = useState(null);
   useEffect(() => {
-    if (!row?.draft) return;
+    if (!state?.unread) return;
     const timer = setTimeout(() => setWarning(expires), Math.max(0, expires - reminderMs - Date.now()));
     return () => clearTimeout(timer);
-  }, [expires, row?.draft]);
+  }, [expires, state?.unread]);
   if (!state?.eligible && !state?.failed) return null;
   const soon = warning === expires;
   return (
     <div role="status" aria-live="polite" aria-atomic="true" className="sticky top-2 z-20">
-      {row?.draft && (
+      {state?.unread && !state.failed && (
         <div className={`my-3 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 ${soon ? 'border-amber-400 bg-amber-50' : 'border-teal-400 bg-teal-50'}`}>
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-6 w-6 text-teal-900">
             <rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
@@ -161,12 +190,13 @@ export function DraftNotice({ onReview }) {
             <p className="text-sm">Only you can see this draft. Linked artifacts may be shared. <strong>{soon ? 'Expires soon at ' : 'Expires at '}
               {new Date(expires).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</strong></p>
           </div>
-          <button type="button" onClick={onReview}
+          <button type="button" onClick={() => { onReview?.(); state.markReviewed(); }}
             className="rounded-lg bg-teal-900 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 focus-visible:ring-2 focus-visible:ring-blue-600">
             Review draft
           </button>
         </div>
       )}
+      {state.reviewFailed && state.unread && <p role="alert">Couldn’t record this review. Open the draft to retry.</p>}
       {state.notice && <p className="my-2 text-sm text-gray-700">{state.notice}</p>}
       {state?.failed && <p className="my-2 text-sm text-amber-900">Couldn’t refresh your private draft.{' '}
         <button type="button" className="underline" onClick={state.retry}>Retry</button></p>}
@@ -181,10 +211,10 @@ export default function ProposalDiscussion(props) {
   if (!row?.draft && props.store) return null;
   if (row?.draft && !props.store) return null;
   return <Controls key={state.scope + ':' + (row?.reference || '') + ':' + !!row?.draft}
-    {...props} conflict={state.conflict} discussion={row} refresh={state.retry} update={state.update} draft={state.edit ?? row?.draft ?? ''} setDraft={state.setDraft} />;
+    {...props} markReviewed={state.markReviewed} conflict={state.conflict} discussion={row} refresh={state.retry} update={state.update} draft={state.edit ?? row?.draft ?? ''} setDraft={state.setDraft} />;
 }
 
-function Controls({ requestId, store, disabled, conflict, discussion, refresh, update, draft, setDraft }) {
+function Controls({ requestId, markReviewed, store, disabled, conflict, discussion, refresh, update, draft, setDraft }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const active = useRef(null);
@@ -315,6 +345,8 @@ function Controls({ requestId, store, disabled, conflict, discussion, refresh, u
               )}
               <textarea
                 aria-label="Private Claude draft"
+                onFocus={markReviewed}
+                onClick={markReviewed}
                 rows={6}
                 className="w-full rounded border p-2"
                 value={draft}

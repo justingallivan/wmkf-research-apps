@@ -12,7 +12,7 @@ test('private discussions, rollback and per-user budgets', async (t) => {
   await db.exec(
     'CREATE TABLE user_profiles(id integer PRIMARY KEY); INSERT INTO user_profiles VALUES(1),(2);',
   );
-  for (const file of ['126_proposal_discussions', '127_proposal_discussion_pilot', '128_proposal_draft_length', '129_proposal_analysis_links']) {
+  for (const file of ['126_proposal_discussions', '127_proposal_discussion_pilot', '128_proposal_draft_length', '129_proposal_analysis_links', '130_proposal_draft_review']) {
     await db.exec(readFileSync('lib/db/migrations/' + file + '.sql', 'utf8'));
   }
   const sql = async (parts, ...values) => {
@@ -160,11 +160,20 @@ test('private discussions, rollback and per-user budgets', async (t) => {
   const stage = (notes, token) => store.stage(solo, discussion.reference, notes, token);
   assert(!(await stage(second, revision)));
   assert(await stage(first));
+  const review = (actor, token) => store.markReviewed(actor, request, discussion.reference, token);
+  assert.equal((await store.current(solo, request)).revision, revision);
+  assert(!(await review(outsider, revision)));
+  assert(!(await review({ ...solo, profile: solo.profile + 1 }, revision)));
+  assert(await review(solo, revision));
+  assert(await stage(first));
+  assert.equal((await store.current(solo, request)).reviewed, true);
   assert(!(await stage(second)));
   assert(!(await stage(second + 'other', revision)));
   assert(!(await stage('missing link', revision)));
   assert(await stage(second, revision));
   assert(await stage(second, revision));
+  assert(!(await review(solo, revision)));
+  assert.equal((await store.current(solo, request)).reviewed, false);
   assert(!(await stage(first, revision)));
   assert.equal((await store.current(solo, request)).draft, second);
   assert.equal((await store.current(solo, request)).artifact_url, link.trim());

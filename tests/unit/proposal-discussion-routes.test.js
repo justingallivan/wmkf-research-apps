@@ -1,5 +1,8 @@
 /** @jest-environment node */
 import { createHash, randomUUID } from 'node:crypto';
+import { savedNotesContainDraft } from '../../lib/services/workbench/pd-notes-service';
+jest.mock('../../lib/services/workbench/pd-notes-service', () => ({ savedNotesContainDraft: jest.fn() }));
+jest.mock('../../lib/utils/workbench-field-readiness', () => ({ pdNotesFieldReady: () => true }));
 import remote from '../../pages/api/external/proposal-mcp';
 import staff from '../../pages/api/workbench/proposal-discussion';
 import { requireAppAccess } from '../../lib/utils/auth';
@@ -35,6 +38,7 @@ jest.mock('../../lib/services/workbench/discussion/store', () => ({
   linkedRequest: jest.fn(),
   begin: jest.fn(),
   current: jest.fn(),
+  markReviewed: jest.fn(),
   end: jest.fn(),
   lookup: jest.fn(),
   stage: jest.fn(),
@@ -329,4 +333,19 @@ test('resume only a canonical owner link, never expose draft text or replace a l
   expect(store.begin).toHaveBeenCalledWith(actor, requestId, 'confirmed');
   for (const args of renderNarrative.mock.calls) expect(args).toEqual(['pdf', { record: {}, claims: {} }]);
   expect(store.stage).not.toHaveBeenCalled();
+});
+
+test('review is bound to the authenticated actor and current revision', async () => {
+  const body = { action: 'review', requestId, reference, revision: 'a'.repeat(64) };
+  expect((await request(staff, { ...body, revision: 'bad' })).statusCode).toBe(400);
+  store.markReviewed.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  expect((await request(staff, body)).statusCode).toBe(409);
+  expect((await request(staff, body)).data.reviewed).toBe(true);
+  expect(store.markReviewed).toHaveBeenCalledWith(actor, requestId, reference, body.revision);
+});
+test('check compares unread drafts to saved PD Notes', async () => {
+  store.current.mockResolvedValueOnce({ reference, draft: 'Private', reviewed: false });
+  savedNotesContainDraft.mockResolvedValueOnce(true);
+  expect((await request(staff, { action: 'check', requestId })).data.discussion.inNotes).toBe(true);
+  expect(savedNotesContainDraft).toHaveBeenCalledWith(requestId, 'Private');
 });

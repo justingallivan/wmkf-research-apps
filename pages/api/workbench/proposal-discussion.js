@@ -12,6 +12,8 @@ import {
   permitsRequest,
   withDocumentBudget,
 } from '../../../lib/services/workbench/discussion/pilot';
+import { savedNotesContainDraft } from '../../../lib/services/workbench/pd-notes-service';
+import { pdNotesFieldReady } from '../../../lib/utils/workbench-field-readiness';
 import { renderNarrative } from '../../../lib/services/workbench/discussion/render';
 import * as store from '../../../lib/services/workbench/discussion/store';
 
@@ -40,7 +42,7 @@ export default async function handler(req, res) {
     audit.actorTag = auditActor(cfg, user.azureId);
     if (actor.limited) return res.status(429).json({ error: 'Too many checks. Try again in a minute.' });
     const { requestId, action, reference, fingerprint } = req.body || {};
-    if (!isGuid(requestId) || !['capability', 'launch', 'prepare', 'begin', 'check', 'end'].includes(action))
+    if (!isGuid(requestId) || !['capability', 'launch', 'prepare', 'begin', 'check', 'review', 'end'].includes(action))
       return res.status(400).end();
     audit.operation = action;
     return await withDalContext('proposal-discussion-staff', async () => {
@@ -56,9 +58,19 @@ export default async function handler(req, res) {
       const launching = action === 'launch';
       if (launching && !request.narrative) return unavailable();
       const mode = request.narrative ? { narrative: true } : {};
+      if (action === 'review') {
+        const { revision } = req.body;
+        if (!isGuid(reference) || typeof revision !== 'string' || !/^[a-f0-9]{64}$/.test(revision))
+          return res.status(400).end();
+        if (!(await store.markReviewed(actor, requestId, reference, revision))) return res.status(409).end();
+        return res.json({ reviewed: true });
+      }
       if (action === 'check') {
         const current = await store.current(actor, requestId);
-        return res.json({ discussion: current ? { ...current, ...mode } : null });
+        if (!current) return res.json({ discussion: null });
+        const inNotes = Boolean(current.draft && !current.reviewed && pdNotesFieldReady() &&
+          await savedNotesContainDraft(requestId, current.draft));
+        return res.json({ discussion: { ...current, ...mode, inNotes } });
       }
       const { limited, value: snapshot } = await withDocumentBudget(actor, async () => {
         const file = await proposalSnapshot(request);

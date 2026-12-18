@@ -81,3 +81,12 @@ export function isCanonicalStaffHtml(value) {
   const model = readFragment(value);
   return !!model && serializeStaffHtml(model) === value;
 }
+
+
+// Compare visible text at whole-line boundaries. Staff formatting and notes
+// around an imported analysis do not turn it into a new return.
+export function containsDiscussion(notes, draft) {
+  const normalize = text => text.replace(/\r\n?/g, '\n').trim();
+  const value = normalize(draft);
+  return Boolean(value) && ('\n' + normalize(staffVisibleText(notes)) + '\n').includes('\n' + value + '\n');
+}

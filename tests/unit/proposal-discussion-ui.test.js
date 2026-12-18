@@ -1,3 +1,4 @@
+import { containsDiscussion } from '../../shared/utils/staff-html';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useSession } from 'next-auth/react';
 import { requestEnvelope } from '../../shared/utils/api-request';
@@ -218,4 +219,28 @@ test('review displays exactly the old block and cancellation leaves PD notes alo
   fireEvent.click(screen.getByText('Replace reviewed analysis in unsaved PD Notes'));
   await screen.findByText(/Updated the analysis/);
   expect(store.appendDiscussion).toHaveBeenCalledWith('one', draft, reference, { seq: 5, confirmed: true, url });
+});
+
+test('formatted analysis surrounded by independent notes matches only the full draft', () => {
+  const html = '<p>Before</p><p><strong>Original &amp; new</strong><br><br>https://claude.ai/artifact/demo</p><p>After</p>';
+  const draft = 'Original & new\n\nhttps://claude.ai/artifact/demo';
+  expect(containsDiscussion(html, draft)).toBe(true);
+  expect(containsDiscussion(html, draft.replace('Original','Updated'))).toBe(false);
+});
+test.each([{ reviewed: true }, { inNotes: true }])('quiet drafts remain available %j', async flags => {
+  requestEnvelope.mockResolvedValue({ ok: true, data: { discussion: { reference, expires_at, draft: 'Private', ...flags } } });
+  render(<Request requestId="one" store={{}} />);
+  expect(await screen.findByDisplayValue('Private')).toBeTruthy();
+  expect(screen.queryByText('Review draft')).toBeNull();
+});
+test('review acknowledges only the displayed revision and keeps the draft', async () => {
+  const revision = 'a'.repeat(64);
+  requestEnvelope.mockResolvedValueOnce({ ok: true, data: { discussion: { reference, expires_at, revision, draft: 'Private' } } })
+    .mockResolvedValueOnce({ ok: true, data: { reviewed: true } });
+  render(<Request requestId="one" store={{}} />);
+  const button = await screen.findByText('Review draft');
+  await act(async () => fireEvent.click(button));
+  expect(requestEnvelope.mock.calls.at(-1)[1].body).toEqual({ action: 'review', requestId: 'one', reference, revision });
+  expect(screen.queryByText('Review draft')).toBeNull();
+  expect(screen.getByDisplayValue('Private')).toBeTruthy();
 });

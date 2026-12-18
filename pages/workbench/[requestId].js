@@ -573,7 +573,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
 
   return (
     <Layout title={pageTitle}>
-      <DiscussionProvider requestId={phaseLayout && !previewReadOnly ? routeKey : null}>
+      <DiscussionProvider notes={notes} requestId={phaseLayout && !previewReadOnly ? routeKey : null}>
       <div className={queueV2 ? 'mb-3 flex flex-wrap items-center gap-2' : 'mb-4 flex flex-wrap items-center gap-x-4 gap-y-1'}>
         {queueV2 ? (
           <nav aria-label="Request navigation" className="grid w-full items-center gap-x-4 gap-y-2 text-base text-gray-700 md:grid-cols-[1fr_auto_1fr]">
