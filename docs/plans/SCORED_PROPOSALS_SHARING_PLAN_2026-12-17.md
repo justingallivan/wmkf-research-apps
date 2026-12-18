@@ -55,7 +55,7 @@ Recorded as decisions 24 to 35 in `J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md`.
 | 31 | Claude builds it. Codex reviews the plan before the build and the code before merge. |
 | 32 | The hosted check runs in Production: release with the empty state, then check with the first real Scored proposals using the staff preview, before any link is issued. No sandbox rehearsal. |
 | 33 | Feedback requests are a distinct task. The Advisors to consult tab becomes a targeted request: each ticked Board member or consultant gets one separate personal link that shows only the proposals ticked for them, instead of one link per proposal. No advisor email has gone to a consultant [REPORTED by owner]. |
-| 34 | Whether the app sends these emails from the CSO's mailbox or staff paste links into their own email is the CSO's choice, to apply the same way across the tabs. Justin sends her a note explaining the options. |
+| 34 | Whether the app sends these emails from the CSO's mailbox or staff paste links into their own email is the CSO's choice, to apply the same way across the tabs. **The CSO chose app-sent emails (2026-12-18).** |
 | 35 | No feature for proposals added after a feedback request is sent. Those are edge cases; staff email the PDF. |
 
 ## Target
@@ -210,8 +210,9 @@ Decisions 33 to 35. A third personal link, built on the same parts after the Sco
 - **Contents:** [PLANNED] the proposals in the request when it is sent. Removing a
   proposal (which also removes the tick) stops it opening. A proposal ticked after the
   request is sent is not added; staff email its PDF (decision 35).
-- **Sending:** the CSO's review step stays. Whether the app sends the email or staff paste
-  the link depends on decision 34.
+- **Sending:** the app sends it from the CSO's mailbox (decision 34), with the review,
+  preview and record of sends the advisor emails have today. The email carries one link
+  instead of one link per proposal.
 - **Current per-proposal advisor links:** no consultant has received one [REPORTED by
   owner]. [ASSUMED] Whether any Board member has; check read-only with the owner's
   permission before retiring them.
@@ -250,6 +251,16 @@ Decisions 33 to 35. A third personal link, built on the same parts after the Sco
    anything, grep live callers again, read production row counts with the owner's
    permission (November rehearsal test lists may exist), and stop if anything is live.
 
+## Sending by email (decision 34)
+
+The CSO chose app-sent emails for all three links. [VERIFIED via
+`lib/services/proposal-lists/advisor-email-service.js`] The advisor emails already send
+from her mailbox through a Dynamics email activity, with a preview check, a record of sends,
+"Mark as sent" and "Switch off links". [PLANNED] Scored and feedback emails reuse that
+sender, carrying one personal link each. [VERIFIED via
+`shared/components/proposal-lists/DirectoryStaff.js`] All proposals has no send step today;
+staff copy each link. Adding app sending there is a further step (owner decision 3 below).
+
 ## Owner decisions needed
 
 1. **Highlights on Scored links.** With feedback requests as their own link (decision 33),
@@ -258,4 +269,5 @@ Decisions 33 to 35. A third personal link, built on the same parts after the Sco
 2. **Highlights in the results** (only if 1 keeps highlights). Should a highlighted
    proposal also appear in its normal place in the results, or only at the top, as
    decision 8 said?
-3. **How emails are sent** (decision 34): the CSO's answer.
+3. **Sending All proposals.** The courtesy links can be sent now by copying,
+   or held until the app can send them too. Which?
