@@ -79,6 +79,7 @@ Decisions 6, 11 and 13 above are edited to match.
 | 26 | (owner, 2026-12-17) No tracking of opens or reviews and no feedback capture on either tab. |
 | 27 | (owner, 2026-12-17) Per-person highlights stay on Scored links, for Board members with domain expertise. |
 | 28 | (owner, 2026-12-17) Scoring is at least a month away. No real Scored-list link has been sent. |
+| 29 | (owner, 2026-12-17) The app does not handle institutional conflicts: Board members may see every proposal, are forbidden to vote on matters involving their own institution, and can read the affiliation themselves. Scored links carry no own-institution flags or staff flag review (revises decision 9 for Scored links). Whether to remove the flag step from All proposals is open. |
 
 ## Advisor picks and scored-only lists [LIVE]
 
