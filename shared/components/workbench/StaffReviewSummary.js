@@ -1,3 +1,4 @@
+import { FocusTextarea } from '../EditorFocus';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Card } from '../Layout';
 import { requestJson } from '../../utils/api-request';
@@ -141,8 +142,7 @@ export default function StaffReviewSummary({ requestId, evidenceHash, reviewers 
       {evidenceNotice}
       {record && (
         <form className="mt-3 space-y-2" onSubmit={save}>
-          <label className="block text-sm font-medium" htmlFor="staff-review-interpretation">Staff interpretation</label>
-          <textarea
+          <FocusTextarea label="Staff interpretation"
             className="w-full rounded-lg border p-2"
             id="staff-review-interpretation"
             rows={4}

@@ -94,7 +94,7 @@ and I don't understand the workflow."
 - **Switch off links** stays per advisor as a secondary action, scoped to ordinary links, or to the
   actor's own test links.
 - "Links still open for people not listed above" stays.
-- The Board lists tab keeps its own test switch; only the Advisors tab loses it.
+- The Scored lists tab (Board lists before 2026-12-17) keeps its own test switch; only the Advisors tab loses it.
 
 ### Review and send (one advisor)
 

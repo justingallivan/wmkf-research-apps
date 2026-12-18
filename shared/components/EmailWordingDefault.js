@@ -1,3 +1,4 @@
+import { WritingField } from './EditorFocus';
 import ProfileContext from '../context/ProfileContext';
 /** Independent future-default editor. No callback may rebase the open email. */
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
@@ -51,7 +52,8 @@ function WordingEditor({ load, write, scopeKey, disabled = false, hint, onBusyCh
       {busy && <p role="status" className="text-sm text-gray-600">Working…</p>}
       {state && <>
         <label className="block text-sm">Default subject<input className="mt-1 w-full rounded border border-gray-300 p-2" value={template.subject} disabled={disabled || busy} onChange={(e) => setTemplate({ ...template, subject: e.target.value })} /></label>
-        <label className="block text-sm">Default message<textarea className="mt-1 w-full rounded border border-gray-300 p-2" rows={7} value={template.body} disabled={disabled || busy} onChange={(e) => setTemplate({ ...template, body: e.target.value })} /></label>
+        <div className="block text-sm">
+          <WritingField notice={hint} label="Default message" className="mt-1 w-full rounded border border-gray-300 p-2" rows={7} value={template.body} disabled={disabled || busy} onChange={(e) => setTemplate({ ...template, body: e.target.value })} /></div>
         <div className="flex flex-wrap justify-end gap-2">
           {state.configured && <Button type="button" variant="link" size="sm" onClick={() => save(true)} disabled={disabled || busy || !state.canWrite}>Clear my default</Button>}
           <Button type="button" variant="outline" size="sm" onClick={() => save(false)} disabled={disabled || busy || !state.canWrite || !template.subject.trim()}>Save as my default</Button>

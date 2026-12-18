@@ -1,3 +1,4 @@
+import EditorFocus, { FocusTextarea, WritingField } from '../EditorFocus';
 import { reserveInvitations, settleInvitations } from './invitation-delivery';
 import { Button } from '../Layout';
 import EmailAddressSummary from '../EmailAddressSummary';
@@ -215,26 +216,34 @@ export const LEGACY_RELEASE_BLOCK_MESSAGE = 'Your saved wording mentions the pro
 function InvitationMessage({ draft, disabled, onChange }) {
   const parts = (draft.body || '').split(/(\r?\n?https?:\/\/[^\s/]+\/external\/review\/send_time_token\.pending_authority\.not_live(?=\s|$)(?:\r?\n)?)/g);
   const name = draft.candidateName || draft.candidateEmail || draft.suggestionId;
-  return parts.map((part, i) => i % 2 ? (
-    <div key={i} className="border-y border-gray-200 py-2 text-center text-sm font-medium text-gray-600">
-      Accept / Decline buttons
-    </div>
-  ) : (
-    <textarea key={i} disabled={disabled}
-      className="block w-full resize-y rounded border border-gray-300 px-3 py-2 text-sm leading-6"
-      rows={Math.min(10, Math.max(i ? 2 : 4, part.split('\n').length + 1))}
-      aria-label={i ? 'Message after buttons for ' + name + ' (' + i / 2 + ')' : 'Message for ' + name}
-      value={part}
-      onChange={event => {
-        const next = [...parts];
-        const value = event.target.value;
-        next[i] = value;
-        if (i && value && !next[i - 1].endsWith('\n')) next[i - 1] += '\n';
-        if (i < parts.length - 1 && value && !next[i + 1].startsWith('\n')) next[i + 1] = '\n' + next[i + 1];
-        onChange(next.join(''));
-      }}
-    />
-  ));
+  return (
+    <EditorFocus plain label={`Message for ${name}`} hint="Collapse to review the invitation before sending.">
+      {({ expanded }) => (
+        <div className={expanded ? 'flex min-h-0 flex-1 flex-col overflow-auto' : 'contents'}>
+          {parts.map((part, i) => i % 2 ? (
+            <div key={i} className="border-y border-gray-200 py-2 text-center text-sm font-medium text-gray-600">
+              Accept / Decline buttons
+            </div>
+          ) : (
+            <textarea aria-label={i ? 'Message after buttons for ' + name + ' (' + i / 2 + ')' : 'Message for ' + name} key={i} disabled={disabled}
+              className={`block w-full rounded border border-gray-300 px-3 py-2 disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed ${expanded
+                ? 'min-h-32 flex-1 resize-none text-base leading-relaxed' : 'resize-y text-sm leading-6'}`}
+              rows={Math.min(10, Math.max(i ? 2 : 4, part.split('\n').length + 1))}
+              value={part}
+              onChange={event => {
+                const next = [...parts];
+                const value = event.target.value;
+                next[i] = value;
+                if (i && value && !next[i - 1].endsWith('\n')) next[i - 1] += '\n';
+                if (i < parts.length - 1 && value && !next[i + 1].startsWith('\n')) next[i + 1] = '\n' + next[i + 1];
+                onChange(next.join(''));
+              }}
+            />
+          ))}
+        </div>
+      )}
+    </EditorFocus>
+  );
 }
 
 export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, recovery, onReturnToVerify, previewStale = false, onClose, onSent }) {
@@ -1114,7 +1123,9 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                     We reflowed the wrapped text — add a blank line between paragraphs if needed. This updates the
                     proposal&rsquo;s abstract of record (used everywhere it appears, not just this email).
                   </p>
-                  <textarea disabled={defaultWordingBusy}
+                  <FocusTextarea label="Proposal abstract" monospace
+                    hint="Collapse to review edits. Saving updates the abstract everywhere it appears."
+                    disabled={defaultWordingBusy}
                     className="mt-2 w-full text-xs border border-gray-300 rounded px-2 py-1 font-mono resize-y min-h-[12rem]"
                     rows={12}
                     value={abstractDraft}
@@ -1459,14 +1470,12 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                             value={d.subject}
                             onChange={(e) => updateEdit(d.suggestionId, 'subject', e.target.value)}
                           />
-                          <label className="block text-sm font-medium">Message</label>
                           {reviewEveryDraft ? (
                             <InvitationMessage draft={d} disabled={defaultWordingBusy}
                               onChange={body => updateEdit(d.suggestionId, 'body', body)} />
-                          ) : <textarea disabled={defaultWordingBusy}
+                          ) : <WritingField label={`Message for ${d.candidateName || d.candidateEmail || d.suggestionId}`} disabled={defaultWordingBusy}
                             className="w-full text-xs border border-gray-300 rounded px-2 py-1 font-mono resize-y min-h-[16rem]"
                             rows={16}
-                            aria-label={`Message for ${d.candidateName || d.candidateEmail || d.suggestionId}`}
                             value={d.body}
                             onChange={(e) => updateEdit(d.suggestionId, 'body', e.target.value)}
                           />}

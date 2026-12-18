@@ -10,6 +10,17 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — J27 Claude discussion pilot and expandable editors (Session 733)
+
+**Milestone** — A PD can discuss a J27 Research narrative in Claude and review the returned analysis in Workbench.
+**Sessions** — 733, Justin and Codex, including the pilot work across the preceding handoffs.
+**Ship state** [VERIFIED via production policy query, Git and Vercel]
+- One approved account can launch eligible proposals and retrieve the six-page narrative with investigator and applicant context in one MCP call.
+- Workbench remembers the owner's analysis link. Changed private drafts can be reviewed before updating staff notes.
+- Focus mode expanded from PD Notes to reviewer forms, correspondence, policies, meeting notes and administrative editors.
+**Why it matters** — Staff can read and edit long analyses in place while retaining explicit control over shared notes.
+**Pointers** — `lib/services/workbench/discussion/`, `shared/components/EditorFocus.js`, `83f4bd63c`, `76644ea37`, `0472a06af`, `76c5dd208`, `2c9bdac4f`.
+
 ## December 2026 — First Board writeup archive completed (Session 729)
 
 **Milestone** — D26 Board writeups were archived into each request's Board Milestones folder: 23 of 23, none excluded.

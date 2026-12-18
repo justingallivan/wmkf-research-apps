@@ -19,6 +19,7 @@ import StaffVisitAssessment from '../../shared/components/workbench/StaffVisitAs
 import StaffReviewSummary from '../../shared/components/workbench/StaffReviewSummary';
 import OfframpControl from '../../shared/components/workbench/OfframpControl';
 import PdNotesPanel from '../../shared/components/workbench/PdNotesEditor';
+import { DiscussionProvider, DraftNotice } from '../../shared/components/workbench/ProposalDiscussion';
 import InitialAssessmentJobs from '../../shared/components/workbench/InitialAssessmentJobs';
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/router';
@@ -337,6 +338,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       recommend: 'input[type="radio"]',
       'write-rationale': '[aria-label="Staff rationale"] [contenteditable="true"], textarea[aria-label="Staff rationale"]',
       'record-drop-reason': '[aria-label="Initial assessment"] select',
+      'private-draft': 'textarea[aria-label="Private Claude draft"]',
       notes: '[aria-labelledby="pd-notes-heading"] [contenteditable="true"], [aria-labelledby="pd-notes-heading"] textarea',
       'review-integrity': '#integrity-review-notes',
     };
@@ -571,6 +573,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
 
   return (
     <Layout title={pageTitle}>
+      <DiscussionProvider notes={notes} requestId={phaseLayout && !previewReadOnly ? routeKey : null}>
       <div className={queueV2 ? 'mb-3 flex flex-wrap items-center gap-2' : 'mb-4 flex flex-wrap items-center gap-x-4 gap-y-1'}>
         {queueV2 ? (
           <nav aria-label="Request navigation" className="grid w-full items-center gap-x-4 gap-y-2 text-base text-gray-700 md:grid-cols-[1fr_auto_1fr]">
@@ -648,6 +651,8 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
             onOpenStep={selectTab} canOpenIntegrity={hasAccess('integrity-screener') === true} />
         )}
       </div>
+
+      <DraftNotice onReview={() => selectTab('initial-assessment', 'proposal', 'private-draft')} />
 
       {j27Stage && !layoutV2 && !layoutChoice.pending && (
         <J27StageStrip
@@ -939,6 +944,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
         </div>
       )}
 
+      </DiscussionProvider>
     </Layout>
   );
 }

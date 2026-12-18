@@ -9,6 +9,7 @@
  * request outside the ordinary send, so nothing an advisor would receive is
  * ever hidden. Every rule is enforced by the server; this page mirrors it.
  */
+import { WritingField } from '../EditorFocus';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Card } from '../Layout';
 import { requestJson } from '../../utils/api-request';
@@ -320,6 +321,12 @@ export function AdvisorReview({ cycle, kind, advisor, meetingDate, onChanged, on
     </li>
   );
 
+  const messageGuidance = (
+    <p className="text-xs text-gray-600">
+      {'{{name}}'} becomes {advisor.name}. The proposals{meetingDate ? `, with links that work until the Board meeting on ${formatMeeting(meetingDate)},` : ''} and your signature are added below your message.
+    </p>
+  );
+
   return (
     <section aria-label={`Email to ${advisor.name}`} className="mt-3 rounded-lg border border-gray-200 p-4">
       <div className="flex items-start justify-between gap-2">
@@ -357,14 +364,11 @@ export function AdvisorReview({ cycle, kind, advisor, meetingDate, onChanged, on
           <input className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm" value={subject}
             disabled={!templateReady} onChange={(e) => { setSubject(e.target.value); dropPreview(); }} />
         </label>
-        <label className="block text-sm font-medium text-gray-800">
-          Message
-          <textarea className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" rows={6} value={message}
+        <div className="block text-sm font-medium text-gray-800">
+          <WritingField notice={messageGuidance} label="Message" className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" rows={6} value={message}
             disabled={!templateReady} onChange={(e) => { setMessage(e.target.value); dropPreview(); }} />
-        </label>
-        <p className="text-xs text-gray-600">
-          {'{{name}}'} becomes {advisor.name}. The proposals{meetingDate ? `, with links that work until the Board meeting on ${formatMeeting(meetingDate)},` : ''} and your signature are added below your message.
-        </p>
+        </div>
+        {messageGuidance}
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" disabled={!templateReady || Boolean(busy) || !proposals.length} loading={busy === 'preview'} onClick={prepare}>Preview email</Button>
           <Button size="sm" variant="secondary" disabled={!templateReady || Boolean(busy)} loading={busy === 'save'} onClick={saveDefault}>Save as my default</Button>

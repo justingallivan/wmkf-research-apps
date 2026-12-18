@@ -4,6 +4,7 @@
  * The parent owns reloading and outcome display. Server contract:
  * lib/services/admin/prompts-catalog-service.js (PATCH /api/admin/prompts/[name]).
  */
+import { WritingField } from '../EditorFocus';
 import { useState } from 'react';
 import { requestEnvelope } from '../../utils/api-request';
 import { TONE } from './prompt-editor-utils';
@@ -78,10 +79,9 @@ export default function PromptCatalogForm({ prompt, fallback, groups = ADMIN_PRO
         Title
         <input type="text" value={values.title} onChange={set('title')} maxLength={LIMITS.title} placeholder={fallback.title} className={input} />
       </label>
-      <label className="block text-xs text-gray-700">
-        Description
-        <textarea value={values.description} onChange={set('description')} rows={3} placeholder={fallback.description} className={input} />
-      </label>
+      <div className="block text-xs text-gray-700">
+        <WritingField label="Description" prompt value={values.description} onChange={set('description')} rows={3} placeholder={fallback.description} className={input} />
+      </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="block text-xs text-gray-700">
           Group
@@ -107,10 +107,9 @@ export default function PromptCatalogForm({ prompt, fallback, groups = ADMIN_PRO
           </select>
         </label>
       </div>
-      <label className="block text-xs text-gray-700">
-        Used by
-        <textarea value={values.usedBy} onChange={set('usedBy')} rows={2} placeholder={fallback.usedBy} className={input} />
-      </label>
+      <div className="block text-xs text-gray-700">
+        <WritingField label="Used by" prompt value={values.usedBy} onChange={set('usedBy')} rows={2} placeholder={fallback.usedBy} className={input} />
+      </div>
       {issues.length > 0 && (
         <ul className={`text-xs px-3 py-2 rounded border list-disc pl-6 ${TONE.red}`}>
           {issues.map((issue) => <li key={issue}>{issue}</li>)}

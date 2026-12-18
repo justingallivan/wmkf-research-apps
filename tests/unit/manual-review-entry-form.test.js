@@ -38,6 +38,6 @@ test('staff manual review entry uses the compact rich-text toolbar', async () =>
 
   const toolbar = await screen.findByRole('toolbar', { name: 'Question 1 formatting' });
   expect(within(toolbar).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
-    'Bold', 'Italic', 'Subscript', 'Superscript', 'Undo', 'Redo',
+    'Bold', 'Italic', 'Subscript', 'Superscript', 'Undo', 'Redo', `Expand Review question 1`,
   ]);
 });

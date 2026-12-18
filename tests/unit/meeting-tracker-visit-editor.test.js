@@ -184,11 +184,20 @@ test('an existing visit: the form loads it, sends activityId + etag, and a write
 
   expect(await screen.findByRole('heading', { name: /^Research presentation · #1003222/ })).toBeInTheDocument();
   fireEvent.click(await screen.findByRole('button', { name: 'Edit research presentation details' }));
+  const notes = screen.getByLabelText('Notes');
+  const panel = notes.closest('dialog');
+  panel.show = () => { panel.open = true; };
+  fireEvent.click(screen.getByRole('button', { name: 'Expand Site visit notes' }));
+  expect(notes).toHaveValue('Bring slides');
+  fireEvent.change(notes, { target: { value: 'Bring slides and handouts' } });
+  fireEvent.keyDown(notes, { key: 'Escape' });
+  expect(global.fetch.mock.calls.some(([, options]) => options?.method === 'PATCH')).toBe(false);
   expect(screen.getByLabelText('Location or meeting link')).toHaveValue('https://zoom.example/v');
   expect(screen.getByLabelText('Format')).toHaveValue('100000001');
   fireEvent.click(screen.getByRole('button', { name: 'Save research presentation' }));
 
   const [, options] = await waitFor(() => global.fetch.mock.calls.find(([, o]) => o?.method === 'PATCH'));
+  expect(JSON.parse(options.body).description).toBe('Bring slides and handouts');
   expect(JSON.parse(options.body)).toMatchObject({ activityId: 'a1', etag: 'W/"1"', requiredAttendees: [{ kind: 'roster', rosterId: 3 }], optionalAttendees: [{ kind: 'staff', profileId: 8 }] });
   expect(await screen.findByRole('alert')).toHaveTextContent('changed since this page loaded');
   await waitFor(() => expect(gets).toBe(2));

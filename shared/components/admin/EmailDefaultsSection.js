@@ -1,3 +1,4 @@
+import { FocusTextarea } from '../EditorFocus';
 import { useEffect, useState } from 'react';
 import DataverseFieldInfoButton, { appSystemSettingField } from './DataverseFieldInfoButton';
 import DisclosureRow from './DisclosureRow';
@@ -153,17 +154,12 @@ export default function EmailDefaultsSection() {
     const savedValue = savedValues[entry.key] ?? '';
     const status = statusByKey[entry.key];
     const dirty = drafts[entry.key] !== savedValues[entry.key];
-    const Input = entry.multiline ? 'textarea' : 'input';
     const inputId = fieldInputId(entry);
     const dataverseFields = [
       appSystemSettingField(entry.label, entry.key, 'The admin editor reads and writes this setting value.'),
     ];
-    return (
-      <div key={entry.key} className="space-y-2">
-        <div className="flex items-start justify-between gap-3">
-          <label htmlFor={inputId} className="text-sm font-medium text-gray-700">{fieldLabel(entry)}</label>
-          <DataverseFieldInfoButton items={dataverseFields} />
-        </div>
+    const guidance = (
+      <div className="space-y-1">
         <p className="text-xs text-gray-500">{entry.description}</p>
         {entry.placeholders?.length ? (
           <p className="text-xs text-gray-500">
@@ -172,17 +168,35 @@ export default function EmailDefaultsSection() {
             ), [])}
           </p>
         ) : null}
-
-        <Input
-          id={inputId}
-          type={entry.multiline ? undefined : 'text'}
-          value={value}
-          onChange={(e) => updateDraft(entry.key, e.target.value)}
-          rows={entry.multiline ? 8 : undefined}
-          disabled={entry.unavailable}
-          className={`${INPUT_CLASS} ${entry.multiline ? 'font-mono' : ''}`}
-          aria-label={entry.label}
-        />
+      </div>
+    );
+    const heading = (
+      <>
+        <label htmlFor={inputId} className="text-sm font-medium text-gray-700">{fieldLabel(entry)}</label>
+        <DataverseFieldInfoButton items={dataverseFields} />
+      </>
+    );
+    const inputProps = {
+      id: inputId,
+      value,
+      onChange: (e) => updateDraft(entry.key, e.target.value),
+      disabled: entry.unavailable,
+      'aria-label': entry.label,
+    };
+    return (
+      <div key={entry.key} className="space-y-2">
+        {entry.multiline ? (
+          <FocusTextarea {...inputProps} label={entry.label} inlineLabel={heading} monospace
+            rows={8} className={`${INPUT_CLASS} mt-2 font-mono`} notice={guidance}
+            hint="Collapse to review and save this template." />
+        ) : (
+          <>
+            <div className="flex items-start justify-between gap-3">{heading}</div>
+            {guidance}
+            <input {...inputProps} type="text" className={INPUT_CLASS} />
+          </>
+        )}
+        {entry.multiline && guidance}
 
         <div className="flex flex-wrap items-center gap-2">
           {entry.unavailable ? (

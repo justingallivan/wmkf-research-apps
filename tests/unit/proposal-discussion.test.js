@@ -10,18 +10,28 @@ import {
   discussionConfig,
   verifyProposalToken,
 } from '../../lib/services/workbench/discussion/access';
-import { renderProposalPage } from '../../lib/services/workbench/discussion/render';
-import { selectProposal, proposalSnapshot } from '../../lib/services/workbench/discussion/document';
+import { renderProposalPage, renderNarrative } from '../../lib/services/workbench/discussion/render';
+import { narrativeContext, admittedRequest, selectProposal, proposalSnapshot } from '../../lib/services/workbench/discussion/document';
 import { GraphService } from '../../lib/services/graph-service';
 import { listProposalDocuments } from '../../lib/services/workbench-proposal-documents';
+
+jest.mock('../../lib/dataverse/adapters/contact', () => ({ getByIdWithSelect: jest.fn() }));
+jest.mock('../../lib/dataverse/adapters/app-request-person', () => ({ queryAllPersons: jest.fn() }));
+const { getByIdWithSelect } = require('../../lib/dataverse/adapters/contact');
+const { queryAllPersons } = require('../../lib/dataverse/adapters/app-request-person');
+const context = { record: { title: 'Record' }, claims: { Risks: 'Claim' } };
 
 jest.mock('../../lib/services/graph-service', () => ({
   GraphService: { downloadFile: jest.fn(), getFileMetadataByPath: jest.fn() },
 }));
 jest.mock('../../lib/services/workbench-proposal-documents', () => ({ listProposalDocuments: jest.fn() }));
-jest.mock('../../lib/dataverse/adapters/grant-request', () => ({}));
-jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({}));
-jest.mock('../../lib/services/workbench/phase-admission', () => ({}));
+jest.mock('../../lib/dataverse/adapters/grant-request', () => ({
+  getById: jest.fn(), SELECT_PROFILES: { DOCUMENT_SCOPE: ['akoya_requestnum', 'akoya_requestid'] },
+}));
+jest.mock('../../lib/dataverse/adapters/grant-program', () => ({ listActive: jest.fn() }));
+jest.mock('../../lib/utils/workbench-field-readiness', () => ({ pdNotesFieldReady: () => true }));
+jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({ linkedCycleCode: r => r?.wmkf_GrantCycle?.wmkf_cyclecode, linkedCycleExpand: () => 'cycle' }));
+jest.mock('../../lib/services/workbench/phase-admission', () => ({ resolvePhaseAdmission: jest.fn() }));
 jest.mock('../../lib/services/app-access-service', () => ({ listAppKeysForUser: jest.fn() }));
 jest.mock('@vercel/postgres', () => ({ sql: jest.fn() }));
 jest.mock('../../lib/dataverse/core/context', () => ({ withDalContext: (_, fn) => fn() }));
@@ -103,6 +113,8 @@ test('a selected file must stay at its version across the download', async () =>
   const narrative = { ...staffVersion, key: 'proposalNarrative', name: 'other.pdf' };
   const listing = { layout: 'single-submission', staffVersion, aiMaterials: [narrative] };
   expect(selectProposal(listing)).toBe(staffVersion);
+  expect(selectProposal(listing, true)).toBe(narrative);
+  expect(selectProposal({ ...listing, aiMaterials: [] }, true)).toBeNull();
   expect(selectProposal({ ...listing, staffVersion: { duplicate: true } })).toBeNull();
   expect(selectProposal({ ...listing, staffVersion: null })).toBe(narrative);
   listProposalDocuments.mockResolvedValue(listing);
@@ -171,4 +183,110 @@ test('pilot allowlist, active mapping, browser profile and fresh grant must all 
     environment: config.environment,
   });
   expect(await discussionActor(config, oid)).toBeNull();
+});
+
+test('only ready J27 requests in the unique active Research program qualify', async () => {
+  const requestId = randomUUID(), program = randomUUID();
+  const row = { akoya_requestid: requestId, akoya_requestnum: '1234567', wmkf_readyforreview: true,
+    wmkf_GrantCycle: { wmkf_cyclecode: 'J27' }, _wmkf_grantprogram_value: program };
+  const { getById } = require('../../lib/dataverse/adapters/grant-request');
+  const { listActive } = require('../../lib/dataverse/adapters/grant-program');
+  const { resolvePhaseAdmission } = require('../../lib/services/workbench/phase-admission');
+  resolvePhaseAdmission.mockResolvedValue(true);
+  const research = { wmkf_grantprogramid: program, wmkf_name: 'Research' };
+  listActive.mockResolvedValue({ records: [research] });
+  getById.mockResolvedValue(row);
+  expect(await admittedRequest(requestId)).toMatchObject({ narrative: true, number: '1234567' });
+  for (const change of [{ wmkf_readyforreview: false }, { _wmkf_grantprogram_value: randomUUID() },
+    { wmkf_GrantCycle: { wmkf_cyclecode: 'D27' } }, { akoya_requestid: randomUUID() }]) {
+    getById.mockResolvedValueOnce({ ...row, ...change });
+    expect(await admittedRequest(requestId)).toBeNull();
+  }
+  listActive.mockResolvedValueOnce({ records: [research, { ...research, wmkf_grantprogramid: randomUUID() }] });
+  expect(await admittedRequest(requestId)).toBeNull();
+  resolvePhaseAdmission.mockResolvedValueOnce(false);
+  expect(await admittedRequest(requestId)).toBeNull();
+});
+
+test('six ordered full pages preserve scans and vector content regardless of figure placement', async () => {
+  const pdf = await PDFDocument.create();
+  const sharp = require('sharp');
+  for (let i = 1; i <= 6; i++) {
+    const page = pdf.addPage([612, i === 2 ? 792.75 : 792]);
+    if (i !== 3) page.drawText('Page marker ' + i, { x: 50, y: 600 });
+    page.drawRectangle({ x: 10, y: 5, width: 40, height: 40, color: require('pdf-lib').rgb(1, 0, 0) });
+    if (i === 5) await expect(renderNarrative(await pdf.save(), context)).rejects.toThrow();
+  }
+  const blocks = await renderNarrative(await pdf.save(), context);
+  expect(blocks).toHaveLength(15);
+  expect(blocks[0].text).toContain(JSON.stringify(context.record));
+  expect(blocks[1].text).toContain('unverified claims');
+  expect(blocks[1].text).toContain(JSON.stringify(context.claims));
+  expect(blocks[2].text).toContain('Original project narrative');
+  await expect(renderNarrative(await pdf.save(), { ...context, claims: { Risks: 'x'.repeat(3000000) } }))
+    .rejects.toThrow('Narrative too large');
+  for (let i = 0; i < 6; i++) {
+    expect(blocks[3 + i * 2].text).toContain(i === 2 ? 'No extracted text' : 'Page marker ' + (i + 1));
+    const image = blocks[4 + i * 2];
+    expect(image.mimeType).toBe('image/jpeg');
+    const page = sharp(Buffer.from(image.data, 'base64'));
+    expect((await page.metadata()).height).toBe(1200);
+    const rgb = await page.extract({ left: 30, top: 1170, width: 1, height: 1 }).raw().toBuffer();
+    expect(rgb[0]).toBeGreaterThan(220);
+    expect(rgb[1]).toBeLessThan(25);
+  }
+  pdf.addPage();
+  await expect(renderNarrative(await pdf.save(), context)).rejects.toThrow();
+}, 15000);
+
+test('oversized content fails as a unit', async () => {
+  const pdf = await PDFDocument.create();
+  const jpeg = await require('sharp')(require('node:crypto').randomBytes(1000 * 1200 * 3),
+    { raw: { width: 1000, height: 1200, channels: 3 } }).jpeg({ quality: 95 }).toBuffer();
+  const image = await pdf.embedJpg(jpeg);
+  for (let i = 0; i < 6; i++) pdf.addPage([1000, 1200]).drawImage(image);
+  await expect(renderNarrative(await pdf.save(), context)).rejects.toThrow('Narrative too large');
+}, 15000);
+
+test('confirmation binds the selected narrative to its exact bytes', async () => {
+  const requestId = randomUUID();
+  const number = '1003568';
+  const folder = number + '_' + requestId.replaceAll('-', '').toUpperCase();
+  const file = { library: 'akoya_request', folder, name: 'test.pdf', found: true, key: 'proposalNarrative' };
+  listProposalDocuments.mockResolvedValue({ layout: 'single-submission', aiMaterials: [file] });
+  GraphService.getFileMetadataByPath.mockResolvedValue({ driveId: 'a', id: 'b', eTag: 'v', name: file.name, size: 6 });
+  GraphService.downloadFile.mockResolvedValue({ buffer: Buffer.from('%PDF-a'), filename: file.name });
+  const args = { requestId, number, cycleCode: 'J27', narrative: true };
+  require('../../lib/dataverse/adapters/grant-request').getById.mockResolvedValue({ akoya_requestid: requestId, akoya_requestnum: number });
+  queryAllPersons.mockResolvedValue({ records: [] });
+  const first = await proposalSnapshot(args);
+  expect(first.fingerprint).toHaveLength(64);
+  GraphService.downloadFile.mockResolvedValue({ buffer: Buffer.from('%PDF-b'), filename: file.name });
+  expect((await proposalSnapshot(args)).fingerprint).not.toBe(first.fingerprint);
+});
+
+test('only recorded investigators and the six original applicant answers reach the discussion', async () => {
+  const requestId = randomUUID(), pi = randomUUID(), co = randomUUID();
+  const row = {
+    akoya_requestid: requestId, akoya_requestnum: '123', akoya_title: 'Title',
+    _wmkf_projectleader_value: pi, _akoya_applicantid_value_formatted: 'Applicant',
+    wmkf_summaryscientificquestion: 'Why?', wmkf_summarypotentialimpact: 'Impact',
+    wmkf_summaryrisks: 'Risk\n"quoted"', wmkf_summaryenablingadvances: 'Advance',
+    wmkf_summarynewarea: 'New', wmkf_summarypeergroups: 'Peers',
+    wmkf_ai_summary: 'private', wmkf_recommendationrationale: 'private', wmkf_summarypriorsupport: 'private',
+  };
+  require('../../lib/dataverse/adapters/grant-request').getById.mockResolvedValue(row);
+  getByIdWithSelect.mockResolvedValue({ fullname: 'PI Name', department: 'Geology', adx_organizationname: 'University', emailaddress1: 'private' });
+  const member = { wmkf_role: 100000001, _wmkf_contact_value: co, wmkf_Contact: { fullname: 'Co Name', telephone1: 'private' } };
+  queryAllPersons.mockResolvedValue({ records: [member, member, { ...member, _wmkf_contact_value: pi }] });
+  expect(await narrativeContext(requestId, '123')).toEqual({
+    record: { requestNumber: '123', title: 'Title', applicantInstitution: 'Applicant', investigators: [
+      { role: 'PI', name: 'PI Name', department: 'Geology', institution: 'University' },
+      { role: 'Co-PI', name: 'Co Name', department: null, institution: null },
+    ] },
+    claims: { 'Scientific question': 'Why?', 'Potential impact': 'Impact', Risks: 'Risk\n"quoted"',
+      'Enabling advances': 'Advance', 'New area': 'New', 'Peer groups': 'Peers' },
+  });
+  queryAllPersons.mockResolvedValue({ records: [member], capped: true });
+  await expect(narrativeContext(requestId, '123')).rejects.toThrow('Incomplete');
 });

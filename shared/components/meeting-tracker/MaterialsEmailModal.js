@@ -1,3 +1,4 @@
+import { WritingField } from '../EditorFocus';
 import { Button } from '../Layout';
 import { EndpointWordingDefault } from '../EmailWordingDefault';
 import EmailDialog from '../EmailDialog';
@@ -150,6 +151,10 @@ export default function MaterialsEmailModal({ requestId, action, onClose, onSent
     }
   };
 
+  const messageGuidance = (
+    <p className="mt-2 text-xs text-gray-500">Keep the required {kind === 'invitation' ? '{{checklist}}' : '{{missingItems}}'} placeholder. The secure upload link and action button are added by the server.</p>
+  );
+
   return (
     <EmailDialog label="Materials email" busy={sending || saving || wordingBusy} onClose={onClose}>
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
@@ -160,8 +165,9 @@ export default function MaterialsEmailModal({ requestId, action, onClose, onSent
         {feedback && <EmailSendFeedback className="mt-4" status={feedback.status} message={feedback.message} data-testid="materials-email-feedback" />}
         {savedMessage && <div role="status" className="mt-4 rounded border border-green-200 bg-green-50 p-3 text-sm text-green-800">{savedMessage}</div>}
         <label className="mt-4 block text-sm font-semibold">Subject<input value={template.subject} onChange={(e) => update('subject', e.target.value)} disabled={sending || saving || wordingBusy} className="mt-1 w-full rounded border border-gray-300 p-2 font-normal" /></label>
-        <label className="mt-4 block text-sm font-semibold">Message<textarea value={template.body} onChange={(e) => update('body', e.target.value)} disabled={sending || saving || wordingBusy} rows={10} className="mt-1 w-full rounded border border-gray-300 p-2 font-normal" /></label>
-        <p className="mt-2 text-xs text-gray-500">Keep the required {kind === 'invitation' ? '{{checklist}}' : '{{missingItems}}'} placeholder. The secure upload link and action button are added by the server.</p>
+        <div className="mt-4 block text-sm font-semibold">
+          <WritingField notice={messageGuidance} label="Message" value={template.body} onChange={(e) => update('body', e.target.value)} disabled={sending || saving || wordingBusy} rows={10} className="mt-1 w-full rounded border border-gray-300 p-2 font-normal" /></div>
+        {messageGuidance}
         <div className="mt-4"><EndpointWordingDefault endpoint="/api/meeting-tracker/materials-email-preferences" kind={kind} scopeKey={contextKey} disabled={busy || saving || sending} onBusyChange={setWordingBusy} hint={`Keep the required ${kind === 'invitation' ? '{{checklist}}' : '{{missingItems}}'} placeholder.`} /></div>
         {preview?.canSend === false && <p role="note" className="mt-4 text-sm text-gray-700">{preview.sendUnavailableReason || 'Only the assigned Program Coordinator can send this email. They must open and review their own preview.'}</p>}
         {preview && <div className="mt-5 rounded-lg border border-gray-200 bg-gray-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Rendered preview</p><p className="mt-2 text-xs text-gray-600"><strong>From:</strong> {preview.fromEmail}</p><p className="text-xs text-gray-600"><strong>To:</strong> {preview.recipients?.map((person) => person.email).join(', ')}</p>{preview.ccRecipients?.length > 0 && <p className="text-xs text-gray-600"><strong>Cc:</strong> {preview.ccRecipients.map((person) => person.email).join(', ')}</p>}<p className="mt-2 font-semibold">{preview.subject}</p><pre className="mt-2 whitespace-pre-wrap font-sans text-sm text-gray-800">{preview.bodyText}</pre>{preview.secureLinkPlaceholder && <p className="mt-3 text-xs font-medium text-amber-800">The secure link will be generated when you send.</p>}</div>}

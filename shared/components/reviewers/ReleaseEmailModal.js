@@ -1,3 +1,4 @@
+import { WritingField } from '../EditorFocus';
 import { Button } from '../Layout';
 import EmailAddressSummary from '../EmailAddressSummary';
 import EmailDialog from '../EmailDialog';
@@ -436,16 +437,15 @@ export default function ReleaseEmailModal({ requestId, suggestionIds, reviewers 
                   className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm"
                 />
               </label>
-              <label className="block">
-                <span className="text-xs font-medium text-gray-600">Message</span>
-                <textarea
+              <div className="block">
+                <WritingField label="Message" caption={<span className="text-xs font-medium text-gray-600">Message</span>}
                   rows={12}
                   value={valueFor(draft, 'bodyText')}
                   onChange={(e) => setField(draft.suggestionId, 'bodyText', e.target.value)}
                   disabled={refreshing || wordingBusy}
                   className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm font-mono"
                 />
-              </label>
+              </div>
             </div>
           ))}
 

@@ -190,6 +190,8 @@ export default function StaffTextEditor({
   ariaLabelledBy,
   describedBy,
   maxLength,
+  toolbarEnd,
+  expanded = false,
   toolbarLabel = 'Text formatting',
   // Change on every load from the server (even one equal to the draft) to
   // reseed the editor and clear its undo history.
@@ -273,8 +275,8 @@ export default function StaffTextEditor({
   const toggleSuperscript = () => editor.chain().focus().unsetSubscript().toggleSuperscript().run();
 
   return (
-    <div>
-      <div className="border border-gray-300 rounded-lg bg-white focus-within:ring-2 focus-within:ring-gray-900">
+    <div className={expanded ? 'flex min-h-48 flex-1 flex-col' : undefined}>
+      <div className={`border border-gray-300 rounded-lg bg-white focus-within:ring-2 focus-within:ring-gray-900 ${expanded ? 'flex min-h-0 flex-1 flex-col' : ''}`}>
         <div role="toolbar" aria-label={toolbarLabel} className="flex flex-wrap gap-1 border-b border-gray-200 p-2 bg-gray-50 rounded-t-lg">
           <ToolbarButton label="Bold" active={editor.isActive('bold')} disabled={locked} onClick={() => editor.chain().focus().toggleBold().run()}><strong>B</strong></ToolbarButton>
           <ToolbarButton label="Italic" active={editor.isActive('italic')} disabled={locked} onClick={() => editor.chain().focus().toggleItalic().run()}><em>I</em></ToolbarButton>
@@ -283,8 +285,11 @@ export default function StaffTextEditor({
           <ToolbarButton label="Superscript" active={editor.isActive('superscript')} disabled={locked} onClick={toggleSuperscript}>X²</ToolbarButton>
           <ToolbarButton label="Undo" disabled={locked || !editor.can().undo()} onClick={() => editor.chain().focus().undo().run()}>Undo</ToolbarButton>
           <ToolbarButton label="Redo" disabled={locked || !editor.can().redo()} onClick={() => editor.chain().focus().redo().run()}>Redo</ToolbarButton>
+          {toolbarEnd}
         </div>
-        <EditorContent editor={editor} />
+        <EditorContent editor={editor} className={expanded
+          ? 'flex-1 overflow-auto overscroll-contain [&>.ProseMirror]:min-h-full [&>.ProseMirror]:text-base [&>.ProseMirror]:leading-relaxed'
+          : undefined} />
       </div>
       {overLimit && (
         <p role="alert" className="mt-1 text-xs text-red-700">

@@ -1,3 +1,4 @@
+import { WritingField } from '../EditorFocus';
 import { Button } from '../Layout';
 import EmailAddressSummary from '../EmailAddressSummary';
 import EmailDialog from '../EmailDialog';
@@ -177,6 +178,10 @@ export default function ReviewerDueDateEditor({ suggestionId, reviewerName, over
   const validDraft = operation !== 'save' || (isYmd(draft) && draft >= minimumDate && draft > defaultDate && draft !== overrideDate);
   const inputClass = 'mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:bg-gray-50';
   const locked = busy || uncertain || sent;
+  const messageGuidance = (
+    <p className="text-xs text-gray-500">Optional placeholders: {'{{greeting}}, {{reviewerName}}, {{proposalTitle}}, {{reviewDueDate}}, {{signature}}'}. The calendar attachment always uses the saved deadline.</p>
+  );
+
   return (
     <div className="text-xs">
       <p className="text-gray-700">{overrideDate ? 'Extended' : 'Due'}: {formatDate(effectiveDate || defaultDate)}</p>
@@ -206,10 +211,10 @@ export default function ReviewerDueDateEditor({ suggestionId, reviewerName, over
             <label className="block text-sm font-medium text-gray-700">Subject
               <input className={inputClass} maxLength={500} value={template.subject} disabled={locked} onChange={(e) => { invalidate(); setTemplate({ ...template, subject: e.target.value }); }} />
             </label>
-            <label className="block text-sm font-medium text-gray-700">Message (optional)
-              <textarea className={inputClass} rows={7} maxLength={12000} value={template.body} disabled={locked} onChange={(e) => { invalidate(); setTemplate({ ...template, body: e.target.value }); }} />
-            </label>
-            <p className="text-xs text-gray-500">Optional placeholders: {'{{greeting}}, {{reviewerName}}, {{proposalTitle}}, {{reviewDueDate}}, {{signature}}'}. The calendar attachment always uses the saved deadline.</p>
+            <div className="block text-sm font-medium text-gray-700">
+              <WritingField notice={messageGuidance} label="Message (optional)" className={inputClass} rows={7} maxLength={12000} value={template.body} disabled={locked} onChange={(e) => { invalidate(); setTemplate({ ...template, body: e.target.value }); }} />
+            </div>
+            {messageGuidance}
           </div>}
           <div className="mt-3"><DeadlineWordingDefault disabled={working || uncertain || sent} onBusyChange={setPreferenceBusy} /></div>
           {working && <p role="status" className="mt-3 text-sm text-gray-600">Preparing the deadline email…</p>}

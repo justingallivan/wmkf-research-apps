@@ -328,7 +328,13 @@ describe('update-abstract (:648)', () => {
   async function openEditorAndSave(newText = 'Fixed abstract text.') {
     fireEvent.click(await screen.findByRole('button', { name: 'Edit abstract' }));
     const textarea = screen.getByDisplayValue('Old abstract text (reflowed).');
+    const panel = textarea.closest('dialog');
+    panel.show = () => { panel.open = true; };
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Proposal abstract' }));
     fireEvent.change(textarea, { target: { value: newText } });
+    fireEvent.keyDown(textarea, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Expand Proposal abstract' })).toBeVisible();
+    expect(screen.getByDisplayValue(newText)).toBe(textarea);
     fireEvent.click(screen.getByRole('button', { name: /save abstract/i }));
   }
 

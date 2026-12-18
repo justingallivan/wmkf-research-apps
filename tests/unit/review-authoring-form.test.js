@@ -15,7 +15,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-test('external reviewer authoring selects the compact six-button toolbar', async () => {
+test('external reviewer authoring selects the compact formatting toolbar with focus mode', async () => {
   jest.spyOn(global, 'fetch').mockResolvedValue({
     ok: true,
     json: async () => ({ ok: true, draftJson: {} }),
@@ -38,7 +38,7 @@ test('external reviewer authoring selects the compact six-button toolbar', async
   for (const field of richtextFields) {
     const toolbar = screen.getByRole('toolbar', { name: `Question ${field.order} formatting` });
     expect(within(toolbar).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
-      'Bold', 'Italic', 'Subscript', 'Superscript', 'Undo', 'Redo',
+      'Bold', 'Italic', 'Subscript', 'Superscript', 'Undo', 'Redo', `Expand Review question ${field.order}`,
     ]);
   }
 });

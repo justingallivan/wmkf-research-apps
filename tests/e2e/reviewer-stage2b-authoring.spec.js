@@ -70,11 +70,20 @@ test.describe('Reviewer stage2b in-browser authoring', () => {
 
     // (c) Editing a rich-text answer triggers a debounced autosave PUT.
     const q2 = page.locator('[aria-label^="Q2 —"]');
+    await page.getByRole('button', { name: 'Expand Review question 2', exact: true }).click();
+    const focus = page.getByRole('dialog', { name: 'Review question 2 focus mode' });
+    await expect(focus.getByText(/Q2 — What specific significant impacts/)).toBeVisible();
     await q2.click();
     await page.keyboard.type('This work could reshape the field.');
     await expect.poll(() => draftCalls.puts.length, { timeout: 5000 }).toBeGreaterThan(0);
     const lastPut = draftCalls.puts[draftCalls.puts.length - 1];
     expect(lastPut.draftJson.foreseenImpacts).toContain('This work could reshape the field.');
+
+    await expect(focus.getByText('Saved', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(focus).toHaveCount(0);
+    await expect(q2).toContainText('This work could reshape the field.');
+    await expect(page.getByRole('button', { name: 'Submit review' })).toBeDisabled();
 
     // Also exercise a multiselect checkbox + bold formatting (toolbar wiring).
     await page.getByLabel('Revise textbooks').check();

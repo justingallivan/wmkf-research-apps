@@ -1,41 +1,22 @@
-# Session 732 Prompt — local Claude fixture round trip verified
+# Session 734 Prompt — Claude rollout review deferred
 
-## Session 731 summary (Justin and Codex, December 15, 2026)
+## Session 733 summary (Justin and Codex, December 2026)
 
-- [VERIFIED via Justin's observation and the local fixture return receipt] Justin opened actual Claude Desktop from a local request with a synthetic stream-monitoring PDF already attached. The fixture-only stdio connector read page 1 directly and returned the answer to the local PD Notes preview. No manual PDF upload was needed.
-- [VERIFIED via Justin's December 15 report] Separately, Justin signed in to the production WMKF Workbench connector in Claude Team and saw both proposal tools listed. That test ended at discovery. Production proposal reads, draft returns and the end-to-end workflow remain unverified. December 14 policy and discussion counts are historical.
-- **Parked at Justin's request:** the handoff between Workbench, Claude and PD Notes felt clunky. Revisit UI/UX when Justin reopens the discussion. No production sharing or assignment changes were made.
-- The preview and its fixture connector were temporary local files outside the repository. Claude Desktop has a local registration pointing to the temporary connector. No application release or development-log milestone.
-- **Operator follow-up:** the Entra client credential was visible during browser inspection. Rotation was flagged to Justin. Verify rotation status with the credential owner before further production testing.
-
-Prior Peer Review handoff and verification history: `git show c3064e4af:SESSION_PROMPT.md`.
+- **Shipped** [VERIFIED via Git and production deployment checks] Justin’s J27 Research Claude Desktop pilot reads the six narrative pages, investigator records and separately labeled applicant claims through authenticated MCP. Returns update a shared Claude analysis and a two-hour private Workbench draft. Saving PD Notes remains explicit. See `lib/services/workbench/discussion/` and `shared/components/workbench/ProposalDiscussion.js`. Key changes include `83f4bd63c`, `4dcb5b7ea`, `bb5386920`, `ee5c474db`, `ccb70446a`, `b50af7630`, `fb83f8888`, `76644ea37` and `0472a06af`.
+- **Done** [VERIFIED via Git and Vercel] Focus mode shipped from PD Notes through workflow templates, policy, meeting notes, roster, service reviews and question editing. See `shared/components/EditorFocus.js` and `db47ad58e`, `77c65f3a4`, `68c3d345b`, `25b5d3e94`, `b1a3f4ae8`, `76c5dd208`, `2c9bdac4f`. Final wave passed 1,916 unit tests and 28 mocked Chromium/WebKit scenarios. Firefox could not launch for testing. Justin closed that follow-up unless an issue is reported.
+- **Checkout** [VERIFIED via Git] Runtime branch `codex/remaining-focus-editors` reached main at `2c9bdac4f`. Docs go via `codex/session-733-handoff`. Local main has separate unpublished synthetic test commit `6f52be36c`. Preserve it and do not merge it into production. Prior handoff is available at `git show 2c9bdac4f:SESSION_PROMPT.md`.
 
 ## Next items
 
-### Owner decision needed
-1. **Peer Review pilot.** Decide whether to admit a limited staff cohort. Check the
-   development/test gates above before planning rollout. Keep the existing workflow available
-   and follow `docs/CAMPAIGN_RELEASE_AND_DATAVERSE_TEST_STRATEGY.md`. No live sends authorized.
+**Deferred by Justin — review before inviting another PD.** On request, review access, ownership and onboarding. No expansion, migration, outreach or new Claude usage is authorized by this handoff.
 
-### Prior owner decisions pending recheck
-1. **Archive record attribution.** Every D26 `wmkf_requestdocument` create fell back from the
-   owner's impersonation to the service principal (`0x80040220`, no Request Document create).
-   Evidence: production logs on 2026-12-14; `docs/REQUEST_DOCUMENT_ATTRIBUTION_ROLE_PLAN.md`.
-2. **Staff role on the original 7 staff accounts.** Not needed for app access; decide with Connor
-   whether to keep it.
+1. [VERIFIED via read-only production policy and constraint query, migration 127 and access.js] The pilot allows one staff account across eligible requests. All-request mode requires exactly one account. Compare a shared explicit request list for two named testers with a migration for broader J27 access. Policy edits invalidate active references. Confirm scope with Justin first.
+2. [VERIFIED via migration 129 and store.js] Links are per owner and proposal. Decide whether independent PD analyses should remain separate. Test two-way draft and reference isolation, artifact view versus edit rights, exact returns, concurrent edits and preservation of independent PD Notes on synthetic records. Confirm expiry, revocation and rollback before real use.
+3. **Verify before acting.** Check active profiles and reviewers grants, Entra assignments, both staff allowlists, connector and Workbench Buttons distribution, WMKF folder permissions, retention and included Team usage. Prepare a short onboarding guide and propose one additional PD for an uncoached trial. Recheck source against the dated OAuth plan and proposal discussion Atlas page, which still describe earlier page-by-page behavior.
 
-### Parked
-- Justin deferred further withdrawal work. Reopen only on request.
-1. **Redesign the `board_source_changed` check** to compare version and content, not raw bytes/eTag.
-   Evidence: Atlas `docs/atlas/postgres-board-writeup-runs.md` (D26 section). Re-open before the next
-   Board cycle, or sooner if metadata rewrites recur. The bulk confirm button is the workaround.
+**J27 Reviewer Coordinator — parked by Justin.** Give PDs time to learn earlier stages. Resume only on request, potentially six to eight weeks before invitations. Recheck J27 dates and current recruitment behavior then. All lead PDs may opt in per proposal. Every send requires approval. Keep 5/4/2, day-five replacement eligibility, seven days to reply, no withdrawal, no eight-person ceiling, linked reissues and one applicant nominee even if independently found. Replay D26 and test safely before considering live use. No autonomous sending.
 
-### Verify before acting
-- Check whether Amy’s staffing responsibilities were published before taking further action.
-  See the D26 handoff at `3be79f5c6` for the last recorded state.
-- J27 items carried from Session 728 (UX check of Research June 2027 after #762, Preview alias
-  hygiene, v1 fallback retention) need a fresh check. See `git show c1467d092:SESSION_PROMPT.md`.
-  #765 (Codex, J27 request tab memory and centered navigation) merged as `639417610` before this session.
+**Prior work — verify before acting.** Exact previous handoff at `git show 76644ea37:SESSION_PROMPT.md`. Preserve the credential rotation check before production connector testing, local fixture registration cleanup context, dependency PR and install checks, separate Peer Review cohort decision, archive attribution and staff role decisions, deferred withdrawals, board source check, Amy staffing and J27 UX/alias/fallback checks. Prior permissions do not carry forward.
 
 ## Concurrent workstreams — verify carryovers before acting
 
@@ -56,4 +37,5 @@ Prior Peer Review handoff and verification history: `git show c3064e4af:SESSION_
 | Memory hygiene (Codex) | `docs/audits/memory-routine-audit-2026-12-06.md` | Next audit when the router nears 8 KiB |
 | Find contact ownership / J27 pilot (Codex) | branch `codex/pre-j27-find-pdf-readiness`; PR #688 open | Owner decision |
 | J27 self-service contact (Codex) | worktree `outputs/j27-staff-release` | Check with Codex first |
-| Proposal discussions (separate Codex stream) | `docs/plans/WORKBENCH_CLAUDE_OAUTH_PILOT_2026-12-12.md` | December 15: Team sign-in and tool discovery reported. Local fixture read and return verified separately. UI/UX parked. Production proposal sharing remains out of scope. |
+| Proposal discussions (separate Codex stream) | `docs/plans/WORKBENCH_CLAUDE_OAUTH_PILOT_2026-12-12.md` | Single-account J27 Research pilot live. Multi-PD review deferred by Justin. See above before using the original plan. |
+| J27 Reviewer Coordinator | [Pilot plan](docs/plans/J27_REVIEWER_COORDINATOR_2026-12-17.md) | Parked pending Justin’s direction. No staff announcement. |

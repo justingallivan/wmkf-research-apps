@@ -1,3 +1,4 @@
+import { WritingField } from '../shared/components/EditorFocus';
 import { useState } from 'react';
 import { useSession } from 'next-auth/react';
 import Layout, { PageHeader, Card, Button } from '../shared/components/Layout';
@@ -116,8 +117,7 @@ export default function TestEmail() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Body (HTML)</label>
-            <textarea
+            <WritingField label="Body (HTML)"
               value={body}
               onChange={e => setBody(e.target.value)}
               rows={5}

@@ -24,6 +24,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { requestJson, requestEnvelope } from '../../utils/api-request';
+import { FocusRichEditor } from '../EditorFocus';
 import RichReviewEditor from '../external/RichReviewEditor';
 import { Button } from '../Layout';
 
@@ -747,7 +748,8 @@ export default function ConsultantFeedbackSection({ requestId, previewReadOnly =
           <div>
             <label className="block text-xs font-medium text-gray-700">Feedback</label>
             <div className="mt-1">
-              <RichReviewEditor
+              <FocusRichEditor editor={RichReviewEditor}
+                hint="Collapse to review sharing and attachments before saving."
                 value={form.bodyHtml}
                 onChange={(html) => setForm((f) => ({ ...f, bodyHtml: html }))}
                 ariaLabel="Consultant feedback"

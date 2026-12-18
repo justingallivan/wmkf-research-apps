@@ -4,6 +4,13 @@ const {
 } = require('./lib/utils/legacy-host-redirect');
 const { withWorkflow } = require('workflow/next');
 
+// Both the staff preflight and the authenticated read render in a worker.
+const proposalWorkerFiles = [
+  './lib/services/workbench/discussion/page-worker.cjs',
+  './node_modules/@hyzyla/pdfium/dist/**',
+  './node_modules/@hyzyla/pdfium/package.json',
+];
+
 const securityHeaders = [
   {
     key: 'Strict-Transport-Security',
@@ -84,11 +91,8 @@ const nextConfig = {
   // runtime. Include them explicitly because the filenames are resolved by the
   // shared renderer rather than through a static JavaScript import.
   outputFileTracingIncludes: {
-    '/api/external/proposal-mcp': [
-      './lib/services/workbench/discussion/page-worker.cjs',
-      './node_modules/@hyzyla/pdfium/dist/**',
-      './node_modules/@hyzyla/pdfium/package.json',
-    ],
+    '/api/external/proposal-mcp': proposalWorkerFiles,
+    '/api/workbench/proposal-discussion': proposalWorkerFiles,
     '/api/review-manager/export-reviews': ['./shared/templates/reviews/*.docx'],
     '/api/cron/send-review-thankyous': ['./shared/templates/reviews/*.docx'],
     // music-metadata is loaded by a Worker whose entrypoint is resolved at

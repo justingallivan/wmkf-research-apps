@@ -1,3 +1,4 @@
+import { WritingField } from '../EditorFocus';
 import EmailDialog from '../EmailDialog';
 import { Button } from '../Layout';
 import EmailAddressSummary from '../EmailAddressSummary';
@@ -42,6 +43,7 @@ import {
   MAX_GRANTEE_ABSTRACT_MARKDOWN_LENGTH,
   MAX_GRANTEE_CAPTION_MARKDOWN_LENGTH,
 } from '../../config/granteeAbstract';
+import { FocusRichEditor } from '../EditorFocus';
 import GranteeAbstractEditor from '../external/GranteeAbstractEditor';
 
 const isEmail = (s) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(s || '').trim());
@@ -1043,7 +1045,10 @@ export default function AwardeeTab({ requestId, context }) {
                 ? 'Editing the grantee-approved version — this is what publishes to the website.'
                 : 'Editing the draft — review and refine before sending it to the grantee.'}
             </p>
-            <GranteeAbstractEditor
+            <FocusRichEditor editor={GranteeAbstractEditor}
+              hint={abstractField === 'approved'
+                ? 'This is the grantee-approved version used on the website. Collapse to review the form.'
+                : 'This is the draft for grantee review. Collapse to return to the form.'}
               ariaLabel="Formatted abstract"
               value={abstractText}
               htmlValue={abstractHtml}
@@ -1328,7 +1333,7 @@ export default function AwardeeTab({ requestId, context }) {
         </div>
         <div className="space-y-1">
           <div className="flex items-center justify-between text-sm">
-            <span className="font-medium text-gray-800">Email body — edit before sending</span>
+            <span className="font-medium text-gray-800">Edit before sending</span>
             <Button variant="link" size="sm"
               type="button"
               onClick={resetToFoundationDefault}
@@ -1337,7 +1342,7 @@ export default function AwardeeTab({ requestId, context }) {
               Use shared wording for this email
             </Button>
           </div>
-          <textarea aria-label="Email body" value={body} onChange={handleBodyChange} rows={8} className="w-full border rounded p-2" />
+          <WritingField label="Email body" value={body} onChange={handleBodyChange} rows={8} className="w-full border rounded p-2" />
         </div>
         <p className="text-xs text-gray-500">
           A secure magic-link and your saved email signature are added automatically — don’t include a signature here.

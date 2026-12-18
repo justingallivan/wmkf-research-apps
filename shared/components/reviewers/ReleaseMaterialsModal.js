@@ -1,3 +1,4 @@
+import { WritingField } from '../EditorFocus';
 import EmailAddressSummary from '../EmailAddressSummary';
 import LegacyWordingDefault from './LegacyWordingDefault';
 import EmailDialog from '../EmailDialog';
@@ -894,6 +895,23 @@ export default function ReleaseMaterialsModal({ isOpen, onClose, reviewers, prop
 
   if (!isOpen) return null;
 
+  const messageGuidance = (
+    <div className="bg-gray-50 rounded-lg p-3">
+      <p className="text-xs font-medium text-gray-600 mb-1">Available Placeholders</p>
+      <div className="flex flex-wrap gap-1">
+        {['greeting', 'recipientName', 'salutation', 'recipientLastName',
+          'proposalTitle', 'piName', 'piInstitution', 'externalLink',
+          'reviewDueDate', 'programName', 'signature',
+          'investigatorTeam', 'reviewerFormLink',
+          'customField:honorarium'].map(p => (
+          <code key={p} className="text-xs bg-white px-1.5 py-0.5 rounded border border-gray-200 text-gray-600">
+            {`{{${p}}}`}
+          </code>
+        ))}
+      </div>
+    </div>
+  );
+
   return (
     <EmailDialog label="Release proposal to reviewers" busy={step === 'sending' || defaultWordingBusy} onClose={onClose}>
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
@@ -1093,9 +1111,7 @@ export default function ReleaseMaterialsModal({ isOpen, onClose, reviewers, prop
 
               {/* Body */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Message</label>
-                <textarea disabled={defaultWordingBusy}
-                  aria-label="Message" value={currentTemplate.body}
+                <WritingField notice={messageGuidance} label="Message" disabled={defaultWordingBusy} value={currentTemplate.body}
                   onChange={e => { templateEditRef.current++; setTemplates(prev => ({
                     ...prev,
                     [templateType]: { ...prev[templateType], body: e.target.value },
@@ -1106,20 +1122,7 @@ export default function ReleaseMaterialsModal({ isOpen, onClose, reviewers, prop
               </div>
 
               {/* Placeholders reference */}
-              <div className="bg-gray-50 rounded-lg p-3">
-                <p className="text-xs font-medium text-gray-600 mb-1">Available Placeholders</p>
-                <div className="flex flex-wrap gap-1">
-                  {['greeting', 'recipientName', 'salutation', 'recipientLastName',
-                    'proposalTitle', 'piName', 'piInstitution', 'externalLink',
-                    'reviewDueDate', 'programName', 'signature',
-                    'investigatorTeam', 'reviewerFormLink',
-                    'customField:honorarium'].map(p => (
-                    <code key={p} className="text-xs bg-white px-1.5 py-0.5 rounded border border-gray-200 text-gray-600">
-                      {`{{${p}}}`}
-                    </code>
-                  ))}
-                </div>
-              </div>
+              {messageGuidance}
 
               {/* Recipients summary */}
               <div className="bg-blue-50 rounded-lg p-3">
@@ -1172,8 +1175,7 @@ export default function ReleaseMaterialsModal({ isOpen, onClose, reviewers, prop
                           className="w-full mb-2 px-3 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-gray-400"
                           placeholder="Subject"
                         />
-                        <textarea disabled={defaultWordingBusy}
-                          aria-label={`Message for ${d.candidateName || d.suggestionId}`} value={d.body}
+                        <WritingField label={`Message for ${d.candidateName || d.suggestionId}`} disabled={defaultWordingBusy} value={d.body}
                           onChange={e => updateDraft(d.suggestionId, 'body', e.target.value)}
                           rows={8}
                           className="w-full px-3 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-gray-400 font-mono"

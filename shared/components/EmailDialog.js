@@ -27,9 +27,9 @@ export default function EmailDialog({ children, label, onClose, busy = false, in
   }, []);
   return <dialog ref={dialogRef} aria-modal="true" aria-label={label} tabIndex={-1}
     className="email-dialog fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none border-0 bg-transparent p-0 text-gray-900"
-    onCancel={(event) => { event.preventDefault(); event.stopPropagation(); if (!busy) onClose?.(); }}
+    onCancel={(event) => { event.preventDefault(); event.stopPropagation(); if (event.target === event.currentTarget && !busy) onClose?.(); }}
     onKeyDown={(event) => {
-      if (event.key !== 'Tab' || event.defaultPrevented || event.target.closest('dialog') !== event.currentTarget) return;
+      if (event.key !== 'Tab' || event.defaultPrevented || event.target.closest('dialog:not([data-inline-editor])') !== event.currentTarget) return;
       const node = dialogRef.current;
       const fields = [...node.querySelectorAll(FOCUSABLE)].filter((field) => field.getClientRects().length && !field.closest('dialog:not([open])'));
       if (!fields.length) { event.preventDefault(); node.focus(); return; }

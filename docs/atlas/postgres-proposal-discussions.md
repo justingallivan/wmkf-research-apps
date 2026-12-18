@@ -1,6 +1,6 @@
 # Workbench proposal discussions with Claude
 
-[VERIFIED via migrations 126–127 and lib/services/workbench/discussion] Branch implementation.
+[VERIFIED via migrations 126–130 and lib/services/workbench/discussion] Branch implementation.
 [PLANNED] Remote pilot. No hosted setup, migration application or release is implied.
 
 ## Boundaries
@@ -9,7 +9,7 @@ A phase-admitted staff member uses Discuss with Claude on Overview or Initial As
 The staff POST at `/api/workbench/proposal-discussion` previews a filename and fingerprint.
 Confirmation rechecks SharePoint drive, item, version, size and bytes. One staff version is
 preferred, with a unique project narrative as fallback if absent. Ambiguous staff versions
-block launch. The Desktop link prefills a random reference and instructions. The PD sends it.
+block launch. The Desktop link prefills a random reference, instructions and the saved analysis URL when available. The PD sends it.
 The URL has no document bytes, file path, applicant identity or authorization credential.
 
 The external POST at `/api/external/proposal-mcp` authenticates each call independently.
@@ -23,18 +23,43 @@ A failed read does not authorize a first draft.
 
 ## Ownership and retention
 
+[VERIFIED via migration 129 and the discussion store] Postgres `proposal_analysis_links`
+retains the canonical Claude document URL independently of the private draft. The
+return trigger adopts a bare link on the last line of an authorized draft and rejects
+a conflicting binding atomically. Migration 129 also adopts links from existing live,
+delivered drafts. The key includes environment, origin, Dataverse host, tenant,
+profile, Entra owner and proposal. The link survives discussion closure, expiry and
+policy rotation. Access still requires a current grant. Profile deletion cascades
+to the link. Removing a link does not delete the shared Claude document.
+The skill reads the document as prior analysis, checks it against the current
+narrative and consolidates in place only on explicit return. A new discussion has
+its own first draft and does not reuse the earlier revision receipt.
+
+
 Postgres `proposal_discussions` has one row per deployment realm, profile, Entra object
 and request. The realm is the current policy generation, binding environment, canonical origin, Dataverse host, tenant, API, client and allowlists.
 The browser starts and checks the discussion. The connector supplies only a reference
 and a page or notes. The store in `lib/services/workbench/discussion/store.js` checks
-ownership and expiry in each query. Identical draft retries succeed, conflicting drafts
-are refused. Workbench stores a fingerprint, reference, counters, expiry and optional
-draft up to 6,000 characters. It stores neither the PDF nor the chat transcript.
+ownership and expiry in each query. Identical draft retries succeed. A changed draft requires the previous SHA-256
+receipt and the same standalone Claude artifact URL on the final line. The store checks
+both atomically. Only the latest snapshot is kept. The editor refreshes until expiry
+and preserves local edits for comparison. Migration 130 stores a reviewed flag on the
+temporary row. The staff review action checks the reference, owner and draft SHA-256
+before marking that version reviewed. Changed returns reset the flag, identical retries
+preserve it. The notice and folded badge appear only for an unread draft whose text
+is absent from saved PD Notes and the current editor. The staff endpoint compares
+visible text without passing shared notes to Claude. Reviewing never saves PD Notes.
+The personal Workbench Buttons skill shares the substantive discussion via the
+WMKF Viewer folder on explicit return and updates that document on subsequent returns.
+The artifact is separate from the private draft and survives expiry. A failed draft
+return after a successful artifact edit does not roll back the shared document. Workbench stores a fingerprint, reference, counters, expiry and optional
+draft up to 32,000 UTF-16 units at the connector and editor (migration 128 allows 32,000 PostgreSQL characters). It stores neither the PDF nor the chat transcript.
 Ending the discussion deletes the private row. After two hours it becomes inaccessible
 and daily `/api/cron/maintenance` removes expired rows. An expired row can be reused with
 a new reference. Ending access cannot erase material already in Claude or a browser.
 
-Check for draft in PD Notes lets staff edit and append into the unsaved rich text.
+Review draft opens the private text in PD Notes. Staff can add it or update an
+existing linked analysis in unsaved rich text, with confirmation for edits or duplicates.
 The normal shared PD Notes save still requires human action and uses the existing hash,
 ETag and staff attribution. In sandbox, inspect the draft near Proposal without relying
 on production-only PD Notes. Private draft edits are local until appended and saved.
@@ -106,7 +131,7 @@ RETURNING enabled;
 
 Rehearse without live data using
 `node --experimental-test-module-mocks --test scripts/test-proposal-discussion-pilot.mjs`.
-This uses in-memory PostgreSQL, migrations 126 and 127 and the store's real SQL.
+This uses in-memory PostgreSQL, migrations 126 through 130 and the store's real SQL.
 
 ## Pilot configuration and release prerequisites
 
@@ -125,7 +150,7 @@ Justin connects. Only after Justin approves expansion may approved PDs join.
    with the OAuth client ID and secret. The client secret stays in that connector.
    Each PD connects individually. No Anthropic API keys, Claude session tokens or
    per-device MCP configuration belong in Workbench.
-3. Apply migrations 126 and 127 with `node scripts/apply-migrations.js` to the approved database
+3. Apply migrations 126 through 130 with `node scripts/apply-migrations.js` to the approved database
    before shipping the maintenance job. Fresh installations use the same migration chain.
    Pin `AZURE_AD_TENANT_ID`, `NEXTAUTH_URL` and `DYNAMICS_URL`. Set server-only
    `PROPOSAL_DISCUSSION_API_ID`, `PROPOSAL_DISCUSSION_CLIENT_ID`,

@@ -6,6 +6,7 @@
  * page, and the Share email already read. Attendees are staff/Board/consultant references
  * from the tracker's recipient directory plus manual applicant-side entries.
  */
+import { WritingField } from '../EditorFocus';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
@@ -419,7 +420,9 @@ export default function SiteVisitEditor() {
             <label className="text-sm font-medium text-gray-700 md:col-span-2">Starts<input required type="datetime-local" value={form.startLocal} onChange={(event) => updateForm('startLocal', event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" /></label>
             <label className="text-sm font-medium text-gray-700 md:col-span-2">Ends<input required type="datetime-local" value={form.endLocal} onChange={(event) => updateForm('endLocal', event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" /></label>
             <label className="text-sm font-medium text-gray-700 md:col-span-2 lg:col-span-4">Location or meeting link<input required value={form.locationOrLink} onChange={(event) => updateForm('locationOrLink', event.target.value)} placeholder="Campus address, or an https:// link for a remote research presentation" className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" /></label>
-            <label className="text-sm font-medium text-gray-700 md:col-span-2 lg:col-span-4">Notes<textarea rows="3" value={form.description} onChange={(event) => updateForm('description', event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" /></label>
+            <div className="text-sm font-medium text-gray-700 md:col-span-2 lg:col-span-4">
+              <WritingField label="Site visit notes" caption="Notes" rows={3} value={form.description} onChange={(event) => updateForm('description', event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
+            </div>
           </div>
 
           <fieldset className="mt-6 border-t border-gray-100 pt-5">

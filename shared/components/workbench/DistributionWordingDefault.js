@@ -1,3 +1,4 @@
+import { WritingField } from '../EditorFocus';
 import { Button } from '../Layout';
 
 /** View only: request, mutation and dirty state belong to the retained panel. */
@@ -7,8 +8,9 @@ export default function DistributionWordingDefault({ open, onOpen, template, onC
     <p className="mt-2 text-sm text-gray-600">Used for future emails. The current email is unchanged. Use {'{{requestNumber}}'} in the default subject only.</p>
     <label className="mt-3 block text-sm font-medium text-gray-800" htmlFor="distribution-default-subject">Default subject</label>
     <input id="distribution-default-subject" className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" value={template.subject} disabled={busy || blocked} maxLength={500} onChange={event => onChange({ ...template, subject: event.target.value })} />
-    <label className="mt-3 block text-sm font-medium text-gray-800" htmlFor="distribution-default-message">Default message</label>
-    <textarea id="distribution-default-message" className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" rows={5} value={template.body} disabled={busy || blocked} maxLength={20000} onChange={event => onChange({ ...template, body: event.target.value })} />
+    <div className="mt-3">
+      <WritingField label="Default message" id="distribution-default-message" className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" rows={5} value={template.body} disabled={busy || blocked} maxLength={20000} onChange={event => onChange({ ...template, body: event.target.value })} />
+    </div>
     {message && <p className="mt-2 text-sm text-gray-800" role="status">{message}</p>}
     <div className="mt-3 flex flex-wrap gap-3">
       <Button type="button" variant="secondary" size="sm" disabled={busy || blocked || !data?.canSave} onClick={onSave}>Save as my default</Button>

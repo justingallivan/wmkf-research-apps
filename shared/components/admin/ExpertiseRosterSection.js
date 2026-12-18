@@ -1,3 +1,4 @@
+import { WritingField } from '../EditorFocus';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../Layout';
 import RosterContactField from '../expertise-finder/RosterContactField';
@@ -98,9 +99,16 @@ export function RosterEditor({ initial, users, onSaved, onCancel }) {
       <div className="grid gap-4 md:grid-cols-2">
         <label htmlFor={prefix + 'name'} className="text-sm font-medium">Name<input id={prefix + 'name'} required maxLength={255} className={INPUT} value={form.name} onChange={e => set('name', e.target.value)} /></label>
         <label htmlFor={prefix + 'category'} className="text-sm font-medium">Category<select id={prefix + 'category'} className={INPUT} value={form.role_type} onChange={e => setForm(old => ({ ...old, role_type: e.target.value, lead_pd_eligible: false, dataverse_user_id: e.target.value === 'Research Program Staff' ? old.dataverse_user_id : null }))}>{CATEGORIES.map(c => <option key={c}>{c}</option>)}</select></label>
-        {FIELDS.map(([key, label]) => <label key={key} htmlFor={prefix + key} className={`text-sm font-medium ${LONG.has(key) ? 'md:col-span-2' : ''}`}>{label}{LONG.has(key)
-          ? <textarea id={prefix + key} rows={3} className={INPUT} value={form[key] || ''} onChange={e => set(key, e.target.value)} />
-          : <input id={prefix + key} className={INPUT} value={form[key] || ''} onChange={e => set(key, e.target.value)} />}</label>)}
+        {FIELDS.map(([key, label]) => LONG.has(key) ? (
+          <div key={key} className="md:col-span-2">
+            <WritingField label={label} id={prefix + key} rows={3} className={INPUT}
+              value={form[key] || ''} onChange={e => set(key, e.target.value)} />
+          </div>
+        ) : (
+          <label key={key} htmlFor={prefix + key} className="text-sm font-medium">{label}
+            <input id={prefix + key} className={INPUT} value={form[key] || ''} onChange={e => set(key, e.target.value)} />
+          </label>
+        ))}
       </div>
       <RosterContactField endpoint={ENDPOINT} contactId={form.dataverse_contact_id} memberName={form.name}
         onSelect={contact => setForm(old => ({ ...old, dataverse_contact_id: contact.contactId, preferred_email: initial.id ? old.preferred_email : null }))} onClear={() => set('dataverse_contact_id', null)} />

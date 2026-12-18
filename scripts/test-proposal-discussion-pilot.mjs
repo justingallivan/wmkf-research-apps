@@ -2,7 +2,7 @@
 // Runs the real migration and store queries against disposable in-memory Postgres.
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 
@@ -12,7 +12,7 @@ test('private discussions, rollback and per-user budgets', async (t) => {
   await db.exec(
     'CREATE TABLE user_profiles(id integer PRIMARY KEY); INSERT INTO user_profiles VALUES(1),(2);',
   );
-  for (const file of ['126_proposal_discussions', '127_proposal_discussion_pilot']) {
+  for (const file of ['126_proposal_discussions', '127_proposal_discussion_pilot', '128_proposal_draft_length', '129_proposal_analysis_links', '130_proposal_draft_review']) {
     await db.exec(readFileSync('lib/db/migrations/' + file + '.sql', 'utf8'));
   }
   const sql = async (parts, ...values) => {
@@ -66,10 +66,12 @@ test('private discussions, rollback and per-user budgets', async (t) => {
     assert(!(await store.stage(b, r, 'attack')));
     assert(!(await store.end(b, request, r)));
   }
-  assert(await store.stage(a, r, 'draft'));
-  assert(await store.stage(a, r, 'draft'));
+  const analysis = 'Δ'.repeat(32000);
+  await assert.rejects(store.stage(a, r, analysis + 'x'), /proposal_discussions_draft_check/);
+  assert(await store.stage(a, r, analysis));
+  assert(await store.stage(a, r, analysis));
   assert(!(await store.stage(a, r, 'overwrite')));
-  assert.equal((await store.current(a, request)).draft, 'draft');
+  assert.equal((await store.current(a, request)).draft, analysis);
   assert.equal(await store.reservePage(a, r), 3);
   await db.exec('UPDATE proposal_discussion_pilots SET enabled=false');
   assert.equal(await loadPilot(cfg), null);
@@ -151,9 +153,50 @@ test('private discussions, rollback and per-user budgets', async (t) => {
   assert(!(await store.lookup(outsider, discussion.reference)));
   assert(await store.reservePage(solo, discussion.reference));
   assert(await store.finishPage(solo, discussion.reference, 1, true));
-  assert(await store.stage(solo, discussion.reference, 'private'));
-  assert.equal((await store.current(solo, request)).draft, 'private');
+  const link = '\nhttps://claude.ai/artifact/demo';
+  const first = 'First' + link;
+  const second = 'First and second' + link;
+  const revision = createHash('sha256').update(first).digest('hex');
+  const stage = (notes, token) => store.stage(solo, discussion.reference, notes, token);
+  assert(!(await stage(second, revision)));
+  assert(await stage(first));
+  const review = (actor, token) => store.markReviewed(actor, request, discussion.reference, token);
+  assert.equal((await store.current(solo, request)).revision, revision);
+  assert(!(await review(outsider, revision)));
+  assert(!(await review({ ...solo, profile: solo.profile + 1 }, revision)));
+  assert(await review(solo, revision));
+  assert(await stage(first));
+  assert.equal((await store.current(solo, request)).reviewed, true);
+  assert(!(await stage(second)));
+  assert(!(await stage(second + 'other', revision)));
+  assert(!(await stage('missing link', revision)));
+  assert(await stage(second, revision));
+  assert(await stage(second, revision));
+  assert(!(await review(solo, revision)));
+  assert.equal((await store.current(solo, request)).reviewed, false);
+  assert(!(await stage(first, revision)));
+  assert.equal((await store.current(solo, request)).draft, second);
+  assert.equal((await store.current(solo, request)).artifact_url, link.trim());
+  assert(await store.end(solo, request, discussion.reference));
+  assert.equal(await store.linkedRequest(solo, link.trim()), request);
+  assert.equal(await store.linkedRequest(outsider, link.trim()), null);
+  assert.equal(await store.linkedRequest({ ...solo, profile: solo.profile + 1 }, link.trim()), null);
+  assert.equal(await store.linkedRequest(solo, link.trim() + 'x'), null);
+  const nextDoc = await store.begin(solo, request, 'confirmed');
+  assert.equal(nextDoc.artifact_url, link.trim());
+  assert.equal((await store.current(solo, request)).draft, null);
+  assert.equal((await store.begin(solo, other, 'other')).artifact_url, null);
+  assert.equal(await store.reservePage(solo, nextDoc.reference), 1);
+  assert(await store.finishPage(solo, nextDoc.reference, 1, true));
+  assert(!(await store.stage(solo, nextDoc.reference, 'missing link')));
+  await assert.rejects(store.stage(solo, nextDoc.reference, first + 'wrong'), /Analysis link mismatch/);
+  assert.equal((await store.current(solo, request)).draft, null);
+  assert(await store.stage(solo, nextDoc.reference, 'Consolidated' + link));
+  await db.exec("UPDATE proposal_discussions SET expires_at = now() - interval '1 minute'");
+  await store.purgeExpiredDiscussions();
+  assert.equal((await store.begin(solo, request, 'confirmed')).artifact_url, link.trim());
   await db.exec('UPDATE proposal_discussion_pilots SET enabled=false');
+  assert.equal(await store.linkedRequest(solo, link.trim()), null);
   assert(!(await permitsRequest(solo, request)));
   assert(!(await store.current(solo, request)));
   assert(!(await store.stage(solo, discussion.reference, 'private')));

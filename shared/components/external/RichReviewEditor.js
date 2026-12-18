@@ -81,6 +81,8 @@ export default function RichReviewEditor({
   onChange,
   disabled = false,
   ariaLabel,
+  expanded = false,
+  toolbarEnd,
   toolbarLabel = 'Review formatting',
   toolbarVariant = 'compact',
 }) {
@@ -146,7 +148,7 @@ export default function RichReviewEditor({
   const compactToolbar = toolbarVariant !== 'full';
 
   return (
-    <div className="border border-gray-300 rounded-lg focus-within:ring-2 focus-within:ring-gray-900">
+    <div className={`border border-gray-300 rounded-lg focus-within:ring-2 focus-within:ring-gray-900 ${expanded ? 'flex min-h-0 flex-1 flex-col' : ''}`}>
       <div role="toolbar" aria-label={toolbarLabel} className="flex flex-wrap gap-1 border-b border-gray-200 p-2 bg-gray-50 rounded-t-lg">
         <ToolbarButton label="Bold" active={editor.isActive('bold')} disabled={disabled} onClick={() => editor.chain().focus().toggleBold().run()}><strong>B</strong></ToolbarButton>
         <ToolbarButton label="Italic" active={editor.isActive('italic')} disabled={disabled} onClick={() => editor.chain().focus().toggleItalic().run()}><em>I</em></ToolbarButton>
@@ -167,8 +169,11 @@ export default function RichReviewEditor({
             <ToolbarButton label="Link" active={editor.isActive('link')} disabled={disabled} onClick={setLink}>🔗</ToolbarButton>
           </>
         )}
+        {toolbarEnd}
       </div>
-      <EditorContent editor={editor} />
+      <EditorContent editor={editor} className={expanded
+        ? 'flex-1 overflow-auto overscroll-contain [&>.ProseMirror]:min-h-full [&>.ProseMirror]:text-base [&>.ProseMirror]:leading-relaxed'
+        : undefined} />
     </div>
   );
 }

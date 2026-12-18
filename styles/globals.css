@@ -2,6 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Keep the document stationary behind an expanded editor, including on unmount. */
+html:has(dialog[data-editor-focus]:modal) {
+  overflow: hidden;
+}
+
 /* Custom global styles */
 @layer base {
   html {

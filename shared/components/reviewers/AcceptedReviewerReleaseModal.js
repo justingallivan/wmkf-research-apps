@@ -1,3 +1,4 @@
+import { WritingField } from '../EditorFocus';
 import { Button } from '../Layout';
 import EmailAddressSummary from '../EmailAddressSummary';
 import EmailDialog from '../EmailDialog';
@@ -288,10 +289,9 @@ export default function AcceptedReviewerReleaseModal({ reviewer, requestId, onCl
                     <span className="text-xs font-medium text-gray-600">Subject</span>
                     <input value={subject} onChange={(event) => setSubject(event.target.value)} disabled={refreshing || wordingBusy} className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" />
                   </label>
-                  <label className="block">
-                    <span className="text-xs font-medium text-gray-600">Message</span>
-                    <textarea rows={10} value={bodyText} onChange={(event) => setBodyText(event.target.value)} disabled={refreshing || wordingBusy} className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm font-mono" />
-                  </label>
+                  <div className="block">
+                    <WritingField label="Message" caption={<span className="text-xs font-medium text-gray-600">Message</span>} rows={10} value={bodyText} onChange={(event) => setBodyText(event.target.value)} disabled={refreshing || wordingBusy} className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm font-mono" />
+                  </div>
                   <ReleaseWordingDefault kind="release" senderId={draft.senderId} disabled={saving || refreshing} onChanged={refreshWording} onBusyChange={setWordingBusy} />
                 </div>
               )}

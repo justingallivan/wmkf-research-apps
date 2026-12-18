@@ -705,8 +705,17 @@ test('retry after a failed post-create navigation reuses the created session', a
   const start = await screen.findByLabelText('Date and start time');
   await waitFor(() => expect(start).toBeEnabled());
   fireEvent.change(start, { target: { value: '2026-10-10T10:00' } });
+  const notes = screen.getByLabelText('Notes');
+  const panel = notes.closest('dialog');
+  panel.show = () => { panel.open = true; };
+  fireEvent.click(screen.getByRole('button', { name: 'Expand Meeting session notes' }));
+  fireEvent.change(notes, { target: { value: 'Bring slides' } });
+  fireEvent.keyDown(notes, { key: 'Escape' });
+  expect(notes).toHaveValue('Bring slides');
+  expect(sessionPosts).toBe(0);
   fireEvent.click(screen.getByRole('button', { name: 'Create session' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('The created session could not be opened. Please try again.');
+  expect(notes).toBeDisabled();
   expect(screen.getByLabelText('Date and start time')).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Continue to created session' }));
   await waitFor(() => expect(routerReplace).toHaveBeenCalledTimes(2));

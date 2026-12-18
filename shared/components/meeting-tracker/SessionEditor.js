@@ -1,3 +1,4 @@
+import { WritingField } from '../EditorFocus';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
@@ -628,7 +629,9 @@ export default function SessionEditor() {
           <label className="text-sm font-medium text-gray-700">Status<select disabled={Boolean(createdSessionId)} value={form.status} onChange={(event) => updateForm('status', Number(event.target.value))} className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2"><option value="100000000">Planned</option><option value="100000001">Held</option><option value="100000002">Cancelled</option></select></label>
           <label className="text-sm font-medium text-gray-700 md:col-span-2">Location<input disabled={Boolean(createdSessionId)} value={form.location} onChange={(event) => updateForm('location', event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" /></label>
           <label className="text-sm font-medium text-gray-700 md:col-span-2">Zoom link<input type="url" disabled={Boolean(createdSessionId)} value={form.meetingLink} onChange={(event) => updateForm('meetingLink', event.target.value)} placeholder="https://zoom.us/…" className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" /></label>
-          <label className="text-sm font-medium text-gray-700 md:col-span-2 lg:col-span-4">Notes<textarea rows="3" disabled={Boolean(createdSessionId)} value={form.notes} onChange={(event) => updateForm('notes', event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" /></label>
+          <div className="text-sm font-medium text-gray-700 md:col-span-2 lg:col-span-4">
+            <WritingField label="Meeting session notes" caption="Notes" rows={3} disabled={Boolean(createdSessionId)} value={form.notes} onChange={(event) => updateForm('notes', event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
+          </div>
         </div>
 
         <fieldset className="mt-6 border-t border-gray-100 pt-5">
