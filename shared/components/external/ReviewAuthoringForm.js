@@ -30,6 +30,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestEnvelope } from '../../utils/api-request';
+import EditorFocus from '../EditorFocus';
 import RichReviewEditor from './RichReviewEditor';
 import ProgramDirectorContact from './ProgramDirectorContact';
 
@@ -364,6 +365,7 @@ export default function ReviewAuthoringForm({ data, token, onSubmitted }) {
       </p>
 
       <ReviewQuestionFields
+        saveState={saveState}
         fields={fields}
         values={values}
         onChange={update}
@@ -406,6 +408,7 @@ export default function ReviewAuthoringForm({ data, token, onSubmitted }) {
 }
 
 export function ReviewQuestionFields({
+  saveState,
   fields,
   values,
   onChange,
@@ -417,6 +420,7 @@ export function ReviewQuestionFields({
     <div className={className}>
       {(fields || []).map((field) => (
         <FieldRow
+          saveState={saveState}
           key={field.key}
           field={field}
           value={values?.[field.key]}
@@ -429,7 +433,7 @@ export function ReviewQuestionFields({
   );
 }
 
-function FieldRow({ field, value, onChange, disabled = false, richTextToolbar = 'compact' }) {
+function FieldRow({ saveState, field, value, onChange, disabled = false, richTextToolbar = 'compact' }) {
   const id = `rf-${field.key}`;
   const hintId = field.hint ? `${id}-hint` : undefined;
   const selectedValues = field.type === 'multiselect'
@@ -531,16 +535,31 @@ function FieldRow({ field, value, onChange, disabled = false, richTextToolbar = 
       )}
 
       {field.type === 'richtext' && (
-        <RichReviewEditor
-          value={value ?? ''}
-          onChange={(html) => onChange(field.key, html)}
-          ariaLabel={field.label}
-          toolbarLabel={Number.isFinite(field.order)
-            ? `Question ${field.order} formatting`
-            : `${field.label || field.key || 'Review'} formatting`}
-          disabled={disabled}
-          toolbarVariant={richTextToolbar}
-        />
+        <EditorFocus label={Number.isFinite(field.order) ? `Review question ${field.order}` : field.label}
+          notice={saveState && <SaveIndicator state={saveState} />}>
+          {({ expanded, control }) => (
+            <>
+              {expanded && (
+                <div className="max-h-[25dvh] overflow-auto text-sm">
+                  <p className="font-semibold">{field.label}{field.required && ' (required)'}</p>
+                  {field.hint && <p className="text-gray-600">{field.hint}</p>}
+                </div>
+              )}
+              <RichReviewEditor
+                expanded={expanded}
+                toolbarEnd={control}
+                value={value ?? ''}
+                onChange={(html) => onChange(field.key, html)}
+                ariaLabel={field.label}
+                toolbarLabel={Number.isFinite(field.order)
+                  ? `Question ${field.order} formatting`
+                  : `${field.label || field.key || 'Review'} formatting`}
+                disabled={disabled}
+                toolbarVariant={richTextToolbar}
+              />
+            </>
+          )}
+        </EditorFocus>
       )}
     </div>
   );

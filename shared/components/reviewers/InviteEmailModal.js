@@ -1,4 +1,4 @@
-import EditorFocus, { WritingField } from '../EditorFocus';
+import EditorFocus, { FocusTextarea, WritingField } from '../EditorFocus';
 import { reserveInvitations, settleInvitations } from './invitation-delivery';
 import { Button } from '../Layout';
 import EmailAddressSummary from '../EmailAddressSummary';
@@ -1123,7 +1123,9 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                     We reflowed the wrapped text — add a blank line between paragraphs if needed. This updates the
                     proposal&rsquo;s abstract of record (used everywhere it appears, not just this email).
                   </p>
-                  <textarea disabled={defaultWordingBusy}
+                  <FocusTextarea label="Proposal abstract" monospace
+                    hint="Collapse to review edits. Saving updates the abstract everywhere it appears."
+                    disabled={defaultWordingBusy}
                     className="mt-2 w-full text-xs border border-gray-300 rounded px-2 py-1 font-mono resize-y min-h-[12rem]"
                     rows={12}
                     value={abstractDraft}

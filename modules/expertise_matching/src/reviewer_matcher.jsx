@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 
 const REVIEWERS = [
   {
@@ -547,6 +547,59 @@ const MATCH_COLORS = [
   { bg: "#7bafd4", text: "#fff", label: "Partial match" },
 ];
 
+// This matcher runs standalone, without the Workbench component library or CSS.
+function ProposalDescription({ value, onChange }) {
+  const id = useId();
+  const dialog = useRef(null);
+  const input = useRef(null);
+  const [expanded, setExpanded] = useState(false);
+  const action = expanded ? "Collapse" : "Expand";
+
+  function toggle() {
+    const panel = dialog.current;
+    const field = input.current;
+    const { selectionStart, selectionEnd, selectionDirection } = field;
+    panel.close();
+    if (expanded) panel.show();
+    else panel.showModal();
+    setExpanded(!expanded);
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+  }
+
+  return (
+    <dialog open ref={dialog} role={expanded ? undefined : "group"}
+      aria-label={expanded ? "Proposal description focus mode" : undefined}
+      onCancel={event => { if (expanded) { event.preventDefault(); toggle(); } }}
+      style={{
+        display: "flex", flexDirection: "column", gap: "0.6rem", border: 0, boxSizing: "border-box",
+        ...(expanded
+          ? { position: "fixed", inset: 0, margin: "auto", width: "94vw", maxWidth: 1024, height: "88dvh", padding: "1rem", borderRadius: 8 }
+          : { position: "static", margin: 0, padding: 0, width: "100%", maxWidth: "none", maxHeight: "none" }),
+      }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <label htmlFor={id} style={{ fontSize: "0.75rem", letterSpacing: "0.1em", textTransform: "uppercase", color: "#6a5a4a" }}>
+          Proposal Description
+        </label>
+        <button type="button" aria-label={action + " proposal description"}
+          onMouseDown={event => event.preventDefault()} onClick={toggle}
+          style={{ border: "1px solid #d5cfc5", background: "#fff", borderRadius: 4, padding: "6px 10px", cursor: "pointer" }}>
+          {action}
+        </button>
+      </div>
+      <textarea id={id} ref={input} value={value} onChange={onChange}
+        placeholder="Paste proposal title, abstract, or description here..."
+        style={{
+          width: "100%", minHeight: 140, border: "1px solid #d5cfc5", flex: expanded ? 1 : "none",
+          borderRadius: 4, padding: "0.75rem", fontSize: expanded ? "1rem" : "0.9rem",
+          fontFamily: "Georgia, serif", color: "#2a2a2a", resize: expanded ? "none" : "vertical",
+          background: "#fdfcfa", boxSizing: "border-box", lineHeight: 1.6,
+        }}
+      />
+    </dialog>
+  );
+}
+
 export default function ReviewerMatcher() {
   const [proposal, setProposal] = useState("");
   const [filterRole, setFilterRole] = useState("All");
@@ -672,20 +725,7 @@ Order by match strength. Return [] if no reviewer is relevant.`;
         {tab === "match" && (
           <>
             <div style={{ background: "#fff", border: "1px solid #ddd8d0", borderRadius: 6, padding: "1.25rem", marginBottom: "1.25rem" }}>
-              <label style={{ display: "block", fontSize: "0.75rem", letterSpacing: "0.1em", textTransform: "uppercase", color: "#6a5a4a", marginBottom: "0.6rem" }}>
-                Proposal Description
-              </label>
-              <textarea
-                value={proposal}
-                onChange={e => setProposal(e.target.value)}
-                placeholder="Paste proposal title, abstract, or description here..."
-                style={{
-                  width: "100%", minHeight: 140, border: "1px solid #d5cfc5",
-                  borderRadius: 4, padding: "0.75rem", fontSize: "0.9rem",
-                  fontFamily: "Georgia, serif", color: "#2a2a2a", resize: "vertical",
-                  background: "#fdfcfa", outline: "none", boxSizing: "border-box", lineHeight: 1.6,
-                }}
-              />
+              <ProposalDescription value={proposal} onChange={e => setProposal(e.target.value)} />
               <div style={{ marginTop: "0.9rem", display: "flex", justifyContent: "flex-end" }}>
                 <button onClick={runMatch} disabled={loading || !proposal.trim()} style={{
                   background: proposal.trim() && !loading ? "#1a3a5c" : "#aaa",
