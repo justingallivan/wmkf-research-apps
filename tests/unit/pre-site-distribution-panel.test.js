@@ -328,8 +328,8 @@ test('recipient picker traps focus, closes with Escape, and restores the directo
   fireEvent.keyDown(document.activeElement, { key: 'Tab', shiftKey: true });
   expect(cancel).toHaveFocus();
 
-  fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  fireEvent(screen.getByRole('dialog', { name: 'Add recipients' }), new Event('cancel', { cancelable: true }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add recipients' })).not.toBeInTheDocument());
   expect(trigger).toHaveFocus();
   rectangles.mockRestore();
 });

@@ -254,11 +254,11 @@ async function openSendModal() {
   const pageButton = screen.getByRole('button', { name: /send invitation/i });
   await waitFor(() => expect(pageButton).toBeEnabled());
   fireEvent.click(pageButton);
-  return screen.findByRole('dialog');
+  return screen.findByRole('dialog', { name: 'Send invitation' });
 }
 
 function confirmSendInModal() {
-  const dialog = screen.getByRole('dialog');
+  const dialog = screen.getByRole('dialog', { name: 'Send invitation' });
   fireEvent.click(within(dialog).getByRole('button', { name: /send invitation/i }));
 }
 
@@ -1656,7 +1656,7 @@ test('the page button opens a confirm step and sends nothing on its own', async 
 
   fireEvent.click(screen.getByRole('button', { name: /send invitation/i }));
 
-  const dialog = screen.getByRole('dialog');
+  const dialog = screen.getByRole('dialog', { name: 'Send invitation' });
   expect(dialog).toHaveAttribute('aria-modal', 'true');
   expect(within(dialog).getByText('Send invitation?')).toBeInTheDocument();
   expect(global.fetch.mock.calls.some(([u]) => String(u).includes('/send-invite'))).toBe(false);
@@ -1668,7 +1668,7 @@ test('the confirm step shows who the invitation goes to', async () => {
   await waitFor(() => expect(screen.getByLabelText('To email')).toHaveValue('monika.raj@emory.edu'));
   fireEvent.click(screen.getByRole('button', { name: /send invitation/i }));
 
-  const dialog = screen.getByRole('dialog');
+  const dialog = screen.getByRole('dialog', { name: 'Send invitation' });
   expect(within(dialog).getByText('monika.raj@emory.edu')).toBeInTheDocument();
   expect(within(dialog).getByText('lorena.mclaren@emory.edu')).toBeInTheDocument();
   expect(within(dialog).getByText('Monika Raj')).toBeInTheDocument();
@@ -1680,9 +1680,9 @@ test('Cancel closes the confirm step without sending', async () => {
   await waitFor(() => expect(screen.getByLabelText('Formatted abstract')).toHaveValue('Ready abstract.'));
 
   fireEvent.click(screen.getByRole('button', { name: /send invitation/i }));
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /cancel/i }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Send invitation' })).getByRole('button', { name: /cancel/i }));
 
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: 'Send invitation' })).not.toBeInTheDocument();
   expect(global.fetch.mock.calls.some(([u]) => String(u).includes('/send-invite'))).toBe(false);
 });
 
@@ -1695,14 +1695,14 @@ test('the sent receipt names the recipient and the estimated response date', asy
   confirmSendInModal();
 
   await waitFor(() => expect(screen.getByText(/Sent for delivery/)).toBeInTheDocument());
-  const dialog = screen.getByRole('dialog');
+  const dialog = screen.getByRole('dialog', { name: 'Invitation status' });
   expect(within(dialog).getByText(/Sent to Monika Raj/)).toBeInTheDocument();
   // +14d from the recorded invite date, and the day-12 reminder is stated.
   expect(within(dialog).getByText(/Estimated response due August 23, 2026/)).toBeInTheDocument();
   expect(within(dialog).getByText(/reminder sends automatically at day 12/i)).toBeInTheDocument();
 
   fireEvent.click(within(dialog).getByRole('button', { name: /done/i }));
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: 'Invitation status' })).not.toBeInTheDocument();
   // The durable confirmation is the status header, which now carries the date.
   expect(screen.getByText(/Invited Aug 9, 2026/)).toBeInTheDocument();
 });
@@ -1716,8 +1716,8 @@ test('a send failure remains visible in the modal with the recipient', async () 
   confirmSendInModal();
 
   await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
-  expect(screen.getByRole('dialog')).toBeInTheDocument();
-  expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent(/send failed/i);
+  expect(screen.getByRole('dialog', { name: 'Invitation status' })).toBeInTheDocument();
+  expect(within(screen.getByRole('dialog', { name: 'Invitation status' })).getByRole('alert')).toHaveTextContent(/send failed/i);
 });
 
 test('an already-invited award relabels the button and warns before re-sending', async () => {
@@ -1729,7 +1729,7 @@ test('an already-invited award relabels the button and warns before re-sending',
   const btn = screen.getByRole('button', { name: /re-send invitation/i });
   fireEvent.click(btn);
 
-  const dialog = screen.getByRole('dialog');
+  const dialog = screen.getByRole('dialog', { name: 'Send invitation' });
   expect(within(dialog).getByText('Re-send this invitation?')).toBeInTheDocument();
   // The service keeps the original invite date, so the deadline will not move.
   expect(within(dialog).getByText(/keeps the original invitation date/i)).toBeInTheDocument();
@@ -1750,7 +1750,7 @@ test('the old top-of-pane sent banner is gone', async () => {
   await openSendModal();
   confirmSendInModal();
   await waitFor(() => expect(screen.getByText(/Sent for delivery/)).toBeInTheDocument());
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /done/i }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Invitation status' })).getByRole('button', { name: /done/i }));
 
   // Dismissing the receipt leaves no stray inline banner behind.
   expect(screen.queryByText('Invitation sent to the grantee.')).not.toBeInTheDocument();
@@ -1782,7 +1782,7 @@ test('a disabled send button cannot open the confirm modal', async () => {
   fireEvent.click(screen.getByRole('tab', { name: /Invitation/ }));
   fireEvent.click(screen.getByRole('button', { name: /send invitation/i }));
 
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: 'Send invitation' })).not.toBeInTheDocument();
   expect(global.fetch.mock.calls.some(([u]) => String(u).includes('/send-invite'))).toBe(false);
 });
 
@@ -2142,7 +2142,7 @@ test('T2 send: non-2xx with outcome:"uncertain" keeps the uncertain step (body-f
   await readyRender({ send: async () => ({ ok: false, status: 502, json: async () => ({ error: 'gateway hiccup', outcome: 'uncertain' }) }) });
   await openSendModal();
   confirmSendInModal();
-  await waitFor(() => expect(within(screen.getByRole('dialog')).getByText(/gateway hiccup/i)).toBeInTheDocument());
+  await waitFor(() => expect(within(screen.getByRole('dialog', { name: 'Invitation status' })).getByText(/gateway hiccup/i)).toBeInTheDocument());
 });
 
 // T2 axis (e) (Stage 2 review, correction round 1): a non-2xx response whose
@@ -2153,21 +2153,21 @@ test('T2 send: non-2xx with an unparseable body (502 gateway page) keeps the unc
   await readyRender({ send: async () => ({ ok: false, status: 502, json: async () => { throw new SyntaxError('Unexpected token <'); } }) });
   await openSendModal();
   confirmSendInModal();
-  await waitFor(() => expect(within(screen.getByRole('dialog')).getByText(/could not confirm the result/i)).toBeInTheDocument());
+  await waitFor(() => expect(within(screen.getByRole('dialog', { name: 'Invitation status' })).getByText(/could not confirm the result/i)).toBeInTheDocument());
 });
 
 test('T2 send: plain non-2xx {error} without outcome is a failed receipt with the body message', async () => {
   await readyRender({ send: async () => ({ ok: false, status: 400, json: async () => ({ error: 'X' }) }) });
   await openSendModal();
   confirmSendInModal();
-  await waitFor(() => expect(within(screen.getByRole('dialog')).getByText('X')).toBeInTheDocument());
+  await waitFor(() => expect(within(screen.getByRole('dialog', { name: 'Invitation status' })).getByText('X')).toBeInTheDocument());
 });
 
 test('T2 send: plain non-2xx {} (parseable, no error field) is a failed receipt with the default message', async () => {
   await readyRender({ send: async () => ({ ok: false, status: 400, json: async () => ({}) }) });
   await openSendModal();
   confirmSendInModal();
-  await waitFor(() => expect(within(screen.getByRole('dialog')).getByText('The invitation was not sent.')).toBeInTheDocument());
+  await waitFor(() => expect(within(screen.getByRole('dialog', { name: 'Invitation status' })).getByText('The invitation was not sent.')).toBeInTheDocument());
 });
 
 test('T2 send: request bytes are exact (POST, headers, body)', async () => {

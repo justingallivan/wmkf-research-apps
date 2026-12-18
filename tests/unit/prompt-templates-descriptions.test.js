@@ -128,7 +128,7 @@ test('publishing a descriptively titled prompt still addresses its original tech
   serve([prompt('executor.echo-parity')]);
   await renderOpenWorkflows();
   fireEvent.click(await screen.findByRole('button', { name: 'Edit & publish' }));
-  fireEvent.change(screen.getByLabelText(/^Prompt body/), { target: { value: 'Updated prompt body.' } });
+  fireEvent.change(screen.getByRole('textbox', { name: /^Prompt body/ }), { target: { value: 'Updated prompt body.' } });
   fireEvent.click(screen.getByRole('button', { name: 'Publish v2' }));
   await waitFor(() => expect(global.fetch).toHaveBeenCalledWith('/api/admin/prompts/executor.echo-parity', expect.objectContaining({ method: 'PUT' })));
   const [, options] = global.fetch.mock.calls.find(([, opts]) => opts?.method === 'PUT');
@@ -160,11 +160,11 @@ test('collapses only audited stored references and preserves their drafts when t
   expect(reference).toBeVisible();
   expect(within(reference).getByText('phase-ii.qa')).toBeVisible();
   fireEvent.click(within(reference).getByRole('button', { name: 'Edit & publish' }));
-  fireEvent.change(within(reference).getByLabelText(/^Prompt body/), { target: { value: 'Unsaved reference draft.' } });
+  fireEvent.change(within(reference).getByRole('textbox', { name: /^Prompt body/ }), { target: { value: 'Unsaved reference draft.' } });
   fireEvent.click(summary);
   expect(reference).not.toBeVisible();
   fireEvent.click(summary);
-  expect(within(reference).getByLabelText(/^Prompt body/)).toHaveValue('Unsaved reference draft.');
+  expect(within(reference).getByRole('textbox', { name: /^Prompt body/ })).toHaveValue('Unsaved reference draft.');
 });
 
 test('omits an empty legacy-reference group', async () => {
@@ -210,7 +210,7 @@ test('search preserves an unsaved editor and shows an actionable empty result', 
   const input = await screen.findByLabelText('Search prompts');
   const card = screen.getByRole('article', { name: 'Executor echo and cache diagnostic' });
   fireEvent.click(within(card).getByRole('button', { name: 'Edit & publish' }));
-  fireEvent.change(within(card).getByLabelText(/^Prompt body/), { target: { value: 'Keep this unsaved draft.' } });
+  fireEvent.change(within(card).getByRole('textbox', { name: /^Prompt body/ }), { target: { value: 'Keep this unsaved draft.' } });
   fireEvent.change(input, { target: { value: 'no-such-prompt' } });
   expect(screen.getByText('No prompts match your search.')).toBeVisible();
   expect(card).not.toBeVisible();
@@ -219,7 +219,7 @@ test('search preserves an unsaved editor and shows an actionable empty result', 
   expect(screen.getByText('new.prompt')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
   fireEvent.click(screen.getByText('Diagnostics and drafts (1)'));
-  expect(within(card).getByLabelText(/^Prompt body/)).toHaveValue('Keep this unsaved draft.');
+  expect(within(card).getByRole('textbox', { name: /^Prompt body/ })).toHaveValue('Keep this unsaved draft.');
   expect(global.fetch.mock.calls.every(([, options]) => options?.method !== 'PUT')).toBe(true);
 });
 
@@ -285,13 +285,13 @@ test('workflow disclosures expand independently and preserve an unsaved draft wh
   expect(reviewers.closest('details')).not.toHaveAttribute('open');
   const card = screen.getByRole('article', { name: 'Phase I proposal summary' });
   fireEvent.click(within(card).getByRole('button', { name: 'Edit & publish' }));
-  fireEvent.change(within(card).getByLabelText(/^Prompt body/), { target: { value: 'Retain this workflow draft.' } });
+  fireEvent.change(within(card).getByRole('textbox', { name: /^Prompt body/ }), { target: { value: 'Retain this workflow draft.' } });
   fireEvent.click(preflight);
   expect(card).not.toBeVisible();
   fireEvent.click(reviewers);
   expect(preflight.closest('details')).not.toHaveAttribute('open');
   fireEvent.click(preflight);
-  expect(within(card).getByLabelText(/^Prompt body/)).toHaveValue('Retain this workflow draft.');
+  expect(within(card).getByRole('textbox', { name: /^Prompt body/ })).toHaveValue('Retain this workflow draft.');
 });
 
 
@@ -325,7 +325,7 @@ test('Add prompt: lists placeholders, blocks an existing name, and posts a new p
 
   fireEvent.change(within(form).getByLabelText(/^Name/), { target: { value: 'phase-i.summary' } });
   fireEvent.change(within(form).getByLabelText(/^Title/), { target: { value: 'Budget check' } });
-  fireEvent.change(within(form).getByLabelText(/^Prompt body/), { target: { value: 'Check {{budget_text}} for {{program}}.' } });
+  fireEvent.change(within(form).getByRole('textbox', { name: /^Prompt body/ }), { target: { value: 'Check {{budget_text}} for {{program}}.' } });
   expect(within(form).getByText(/already exists/)).toBeInTheDocument();
   expect(create).toBeDisabled();
   expect(within(form).getByText('budget_text')).toBeInTheDocument();
@@ -357,15 +357,15 @@ test('Add prompt: a Variables declaration is validated and posted as written', a
   const create = within(form).getByRole('button', { name: 'Create and publish v1' });
   fireEvent.change(within(form).getByLabelText(/^Name/), { target: { value: 'grants.budget-check' } });
   fireEvent.change(within(form).getByLabelText(/^Title/), { target: { value: 'Budget check' } });
-  fireEvent.change(within(form).getByLabelText(/^Prompt body/), { target: { value: 'Check {{budget_text}}.' } });
+  fireEvent.change(within(form).getByRole('textbox', { name: /^Prompt body/ }), { target: { value: 'Check {{budget_text}}.' } });
   expect(create).toBeEnabled();
 
-  fireEvent.change(within(form).getByLabelText(/^Variables/), { target: { value: '{"execution":{}}' } });
+  fireEvent.change(within(form).getByRole('textbox', { name: /^Variables/ }), { target: { value: '{"execution":{}}' } });
   expect(within(form).getByText('Variables must be blank or a JSON object with a "variables" array.')).toBeInTheDocument();
   expect(create).toBeDisabled();
 
   const declared = '{"variables":[{"name":"budget_text","source":{"kind":"override","default":"None"},"required":false}]}';
-  fireEvent.change(within(form).getByLabelText(/^Variables/), { target: { value: declared } });
+  fireEvent.change(within(form).getByRole('textbox', { name: /^Variables/ }), { target: { value: declared } });
   expect(create).toBeEnabled();
   fireEvent.click(create);
   await screen.findByText('Prompt created and published as v1.');
@@ -380,8 +380,8 @@ test('Add prompt: a native structured-output schema requires a compatible concre
   const form = screen.getByRole('region', { name: 'Add prompt' });
   fireEvent.change(within(form).getByLabelText(/^Name/), { target: { value: 'grants.structured' } });
   fireEvent.change(within(form).getByLabelText(/^Title/), { target: { value: 'Structured' } });
-  fireEvent.change(within(form).getByLabelText(/^Prompt body/), { target: { value: 'Summarize.' } });
-  fireEvent.change(within(form).getByLabelText(/^Output schema/), { target: { value: '{"generationMode":"native-json-schema","parseMode":"json","outputs":[{"name":"x"}],"jsonSchema":{"type":"object"}}' } });
+  fireEvent.change(within(form).getByRole('textbox', { name: /^Prompt body/ }), { target: { value: 'Summarize.' } });
+  fireEvent.change(within(form).getByRole('textbox', { name: /^Output schema/ }), { target: { value: '{"generationMode":"native-json-schema","parseMode":"json","outputs":[{"name":"x"}],"jsonSchema":{"type":"object"}}' } });
   expect(within(form).getByText(/choose a compatible concrete model/)).toBeInTheDocument();
   expect(within(form).getByRole('button', { name: 'Create and publish v1' })).toBeDisabled();
 });
