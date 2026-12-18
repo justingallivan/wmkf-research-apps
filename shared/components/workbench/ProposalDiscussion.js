@@ -279,7 +279,7 @@ function Controls({ requestId, store, disabled, conflict, discussion, refresh, u
           </button>
           <p className="mt-1 max-w-lg text-xs text-gray-600">
             Opens Claude Desktop and grants WMKF Claude access to this six-page narrative for two hours.
-            Includes your saved Claude analysis link if available. Pages may remain in your chat history.
+            Includes PI and co-PI details, six applicant statements and your saved Claude analysis link if available. Pages may remain in your chat history.
           </p>
         </>
       )}

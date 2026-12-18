@@ -100,7 +100,7 @@ beforeEach(() => {
   store.reservePage.mockResolvedValue(1);
   store.finishPage.mockResolvedValue(true);
   admittedRequest.mockResolvedValue({ requestId });
-  proposalSnapshot.mockResolvedValue({ fingerprint: 'confirmed', filename: 'proposal.pdf', buffer: 'pdf' });
+  proposalSnapshot.mockResolvedValue({ fingerprint: 'confirmed', filename: 'proposal.pdf', buffer: 'pdf', context: { record: {}, claims: {} } });
   renderProposalPage.mockResolvedValue([{ type: 'text', text: 'page one' }]);
 });
 test('disabled pilot discloses no challenge or metadata', async () => {
@@ -270,7 +270,7 @@ test('launch binds the server-rendered snapshot, never a browser fingerprint', a
   expect(store.begin).not.toHaveBeenCalled();
   store.begin.mockResolvedValueOnce({ reference, expires_at: 'expiry' });
   expect((await launch()).data).toEqual({ reference, expires_at: 'expiry', narrative: true });
-  expect(renderNarrative).toHaveBeenLastCalledWith('pdf');
+  expect(renderNarrative).toHaveBeenLastCalledWith('pdf', { record: {}, claims: {} });
   expect(store.begin).toHaveBeenCalledWith(actor, requestId, 'confirmed');
   expect((await launch()).statusCode).toBe(409);
   expect(store.end).not.toHaveBeenCalled();
@@ -327,5 +327,6 @@ test('resume only a canonical owner link, never expose draft text or replace a l
   store.begin.mockResolvedValue(row);
   expect((await resume()).content).toEqual([{ type: 'text', text: JSON.stringify(receipt) }, page]);
   expect(store.begin).toHaveBeenCalledWith(actor, requestId, 'confirmed');
+  for (const args of renderNarrative.mock.calls) expect(args).toEqual(['pdf', { record: {}, claims: {} }]);
   expect(store.stage).not.toHaveBeenCalled();
 });

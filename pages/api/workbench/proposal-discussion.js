@@ -65,7 +65,7 @@ export default async function handler(req, res) {
         // Check the exact revision before offering access. Never cache or send the preview pixels.
         if ((launching || action === 'prepare') && request.narrative && file) {
           try {
-            await renderNarrative(file.buffer);
+            await renderNarrative(file.buffer, file.context);
           } catch {
             return { unsupported: true };
           }

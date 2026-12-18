@@ -11,9 +11,15 @@ import {
   verifyProposalToken,
 } from '../../lib/services/workbench/discussion/access';
 import { renderProposalPage, renderNarrative } from '../../lib/services/workbench/discussion/render';
-import { admittedRequest, selectProposal, proposalSnapshot } from '../../lib/services/workbench/discussion/document';
+import { narrativeContext, admittedRequest, selectProposal, proposalSnapshot } from '../../lib/services/workbench/discussion/document';
 import { GraphService } from '../../lib/services/graph-service';
 import { listProposalDocuments } from '../../lib/services/workbench-proposal-documents';
+
+jest.mock('../../lib/dataverse/adapters/contact', () => ({ getByIdWithSelect: jest.fn() }));
+jest.mock('../../lib/dataverse/adapters/app-request-person', () => ({ queryAllPersons: jest.fn() }));
+const { getByIdWithSelect } = require('../../lib/dataverse/adapters/contact');
+const { queryAllPersons } = require('../../lib/dataverse/adapters/app-request-person');
+const context = { record: { title: 'Record' }, claims: { Risks: 'Claim' } };
 
 jest.mock('../../lib/services/graph-service', () => ({
   GraphService: { downloadFile: jest.fn(), getFileMetadataByPath: jest.fn() },
@@ -209,13 +215,19 @@ test('six ordered full pages preserve scans and vector content regardless of fig
     const page = pdf.addPage([612, i === 2 ? 792.75 : 792]);
     if (i !== 3) page.drawText('Page marker ' + i, { x: 50, y: 600 });
     page.drawRectangle({ x: 10, y: 5, width: 40, height: 40, color: require('pdf-lib').rgb(1, 0, 0) });
-    if (i === 5) await expect(renderNarrative(await pdf.save())).rejects.toThrow();
+    if (i === 5) await expect(renderNarrative(await pdf.save(), context)).rejects.toThrow();
   }
-  const blocks = await renderNarrative(await pdf.save());
-  expect(blocks).toHaveLength(12);
+  const blocks = await renderNarrative(await pdf.save(), context);
+  expect(blocks).toHaveLength(15);
+  expect(blocks[0].text).toContain(JSON.stringify(context.record));
+  expect(blocks[1].text).toContain('unverified claims');
+  expect(blocks[1].text).toContain(JSON.stringify(context.claims));
+  expect(blocks[2].text).toContain('Original project narrative');
+  await expect(renderNarrative(await pdf.save(), { ...context, claims: { Risks: 'x'.repeat(3000000) } }))
+    .rejects.toThrow('Narrative too large');
   for (let i = 0; i < 6; i++) {
-    expect(blocks[i * 2].text).toContain(i === 2 ? 'No extracted text' : 'Page marker ' + (i + 1));
-    const image = blocks[i * 2 + 1];
+    expect(blocks[3 + i * 2].text).toContain(i === 2 ? 'No extracted text' : 'Page marker ' + (i + 1));
+    const image = blocks[4 + i * 2];
     expect(image.mimeType).toBe('image/jpeg');
     const page = sharp(Buffer.from(image.data, 'base64'));
     expect((await page.metadata()).height).toBe(1200);
@@ -224,7 +236,7 @@ test('six ordered full pages preserve scans and vector content regardless of fig
     expect(rgb[1]).toBeLessThan(25);
   }
   pdf.addPage();
-  await expect(renderNarrative(await pdf.save())).rejects.toThrow();
+  await expect(renderNarrative(await pdf.save(), context)).rejects.toThrow();
 }, 15000);
 
 test('oversized content fails as a unit', async () => {
@@ -233,7 +245,7 @@ test('oversized content fails as a unit', async () => {
     { raw: { width: 1000, height: 1200, channels: 3 } }).jpeg({ quality: 95 }).toBuffer();
   const image = await pdf.embedJpg(jpeg);
   for (let i = 0; i < 6; i++) pdf.addPage([1000, 1200]).drawImage(image);
-  await expect(renderNarrative(await pdf.save())).rejects.toThrow('Narrative too large');
+  await expect(renderNarrative(await pdf.save(), context)).rejects.toThrow('Narrative too large');
 }, 15000);
 
 test('confirmation binds the selected narrative to its exact bytes', async () => {
@@ -245,8 +257,36 @@ test('confirmation binds the selected narrative to its exact bytes', async () =>
   GraphService.getFileMetadataByPath.mockResolvedValue({ driveId: 'a', id: 'b', eTag: 'v', name: file.name, size: 6 });
   GraphService.downloadFile.mockResolvedValue({ buffer: Buffer.from('%PDF-a'), filename: file.name });
   const args = { requestId, number, cycleCode: 'J27', narrative: true };
+  require('../../lib/dataverse/adapters/grant-request').getById.mockResolvedValue({ akoya_requestid: requestId, akoya_requestnum: number });
+  queryAllPersons.mockResolvedValue({ records: [] });
   const first = await proposalSnapshot(args);
   expect(first.fingerprint).toHaveLength(64);
   GraphService.downloadFile.mockResolvedValue({ buffer: Buffer.from('%PDF-b'), filename: file.name });
   expect((await proposalSnapshot(args)).fingerprint).not.toBe(first.fingerprint);
+});
+
+test('only recorded investigators and the six original applicant answers reach the discussion', async () => {
+  const requestId = randomUUID(), pi = randomUUID(), co = randomUUID();
+  const row = {
+    akoya_requestid: requestId, akoya_requestnum: '123', akoya_title: 'Title',
+    _wmkf_projectleader_value: pi, _akoya_applicantid_value_formatted: 'Applicant',
+    wmkf_summaryscientificquestion: 'Why?', wmkf_summarypotentialimpact: 'Impact',
+    wmkf_summaryrisks: 'Risk\n"quoted"', wmkf_summaryenablingadvances: 'Advance',
+    wmkf_summarynewarea: 'New', wmkf_summarypeergroups: 'Peers',
+    wmkf_ai_summary: 'private', wmkf_recommendationrationale: 'private', wmkf_summarypriorsupport: 'private',
+  };
+  require('../../lib/dataverse/adapters/grant-request').getById.mockResolvedValue(row);
+  getByIdWithSelect.mockResolvedValue({ fullname: 'PI Name', department: 'Geology', adx_organizationname: 'University', emailaddress1: 'private' });
+  const member = { wmkf_role: 100000001, _wmkf_contact_value: co, wmkf_Contact: { fullname: 'Co Name', telephone1: 'private' } };
+  queryAllPersons.mockResolvedValue({ records: [member, member, { ...member, _wmkf_contact_value: pi }] });
+  expect(await narrativeContext(requestId, '123')).toEqual({
+    record: { requestNumber: '123', title: 'Title', applicantInstitution: 'Applicant', investigators: [
+      { role: 'PI', name: 'PI Name', department: 'Geology', institution: 'University' },
+      { role: 'Co-PI', name: 'Co Name', department: null, institution: null },
+    ] },
+    claims: { 'Scientific question': 'Why?', 'Potential impact': 'Impact', Risks: 'Risk\n"quoted"',
+      'Enabling advances': 'Advance', 'New area': 'New', 'Peer groups': 'Peers' },
+  });
+  queryAllPersons.mockResolvedValue({ records: [member], capped: true });
+  await expect(narrativeContext(requestId, '123')).rejects.toThrow('Incomplete');
 });
