@@ -41,6 +41,8 @@ jest.mock('../../lib/dataverse/adapters/potential-reviewer.js', () => ({
 jest.mock('../../lib/dataverse/adapters/system-user', () => ({
   getByIdWithSelect: jest.fn(async () => null),
 }));
+const mockQueryAccounts = jest.fn(async () => ({ records: [] }));
+jest.mock('../../lib/dataverse/adapters/account', () => ({ queryAccounts: (...a) => mockQueryAccounts(...a) }));
 jest.mock('../../lib/dataverse/adapters/review-answer', () => ({
   answerUpsertDescriptor: jest.fn((id, row) => ({ method: 'PATCH', url: `answers(${row.key})`, body: row })),
 }));
@@ -202,6 +204,19 @@ describe('buildReviewContext', () => {
     expect(uploaded.submission.filename).toBe('review.pdf');
   });
 
+  it('the header shows the applicant institution by its AKA, and the formal name when the account cannot be read', async () => {
+    const applicant = '55555555-5555-4555-8555-555555555555';
+    const withApplicant = { ...request, _akoya_applicantid_value: applicant, '_akoya_applicantid_value@OData.Community.Display.V1.FormattedValue': 'Trustees of Boston University' };
+    mockQueryAccounts.mockResolvedValueOnce({ records: [{ accountid: applicant, akoya_aka: 'Boston University' }] });
+    const shown = await buildReviewContext({ suggestion: baseSuggestion(), request: withApplicant, reviewer });
+    expect(shown.proposal.applicantInstitution).toBe('Boston University');
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockQueryAccounts.mockRejectedValueOnce(new Error('denied'));
+    const fallback = await buildReviewContext({ suggestion: baseSuggestion(), request: withApplicant, reviewer });
+    expect(fallback.proposal.applicantInstitution).toBe('Trustees of Boston University');
+    warn.mockRestore();
+  });
+
   it('stage2a policy failure throws the explicit fail-closed body', async () => {
     getActivePolicies.mockRejectedValueOnce(new Error('slot missing'));
     await expect(buildReviewContext({ suggestion: baseSuggestion(), request, reviewer }))
@@ -219,7 +234,10 @@ describe('buildReviewContext', () => {
     // lib/external/review-answer-snapshot.js (S333 Stage 4b trust-model
     // tightening, site 44) — a sixth narrow scope, same label, same
     // sibling-to-not-inside-the-others posture as before the move.
+    // 'external-context-applicant-aka' (2026-12-19): the header's institution
+    // AKA, read through the account adapter (AKA plan).
     expect(labels).toEqual([
+      'external-context-applicant-aka',
       'external-first-access',
       'external-context-refetch-etag',
       'read-ratings-by-suggestion',
