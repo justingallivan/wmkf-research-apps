@@ -1,6 +1,8 @@
 jest.mock('../../lib/services/execute-prompt.js', () => ({ executePrompt: jest.fn() }));
 jest.mock('../../lib/utils/usage-logger.js', () => ({ logUsage: jest.fn() }));
 jest.mock('../../lib/services/workbench-proposal-documents.js', () => ({ getAiProposalNarrativeText: jest.fn() }));
+const mockQueryAccounts = jest.fn(async () => ({ records: [] }));
+jest.mock('../../lib/dataverse/adapters/account', () => ({ queryAccounts: (...a) => mockQueryAccounts(...a) }));
 jest.mock('../../lib/dataverse/adapters/grant-request.js', () => ({ getById: jest.fn() }));
 jest.mock('../../lib/services/prompt-store.js', () => ({ fetchCurrentPrompt: jest.fn() }));
 jest.mock('../../lib/services/openalex-service.js', () => ({ OpenAlexService: { searchWorks: jest.fn() } }));
@@ -262,4 +264,13 @@ test('each paid stage logs one api_usage_log row for the run owner, on success a
   expect(logUsage).toHaveBeenCalledTimes(1);
   expect(logUsage).toHaveBeenCalledWith(expect.objectContaining({ appName: 'cycle-dossier', userProfileId: 2, status: 'error', errorMessage: 'provider 529', inputTokens: 0, outputTokens: 0 }));
   expect(typeof logUsage.mock.calls[0][0].model).toBe('string');
+});
+
+test('the institution is the applicant AKA, and an unreadable account stops the input (generated output; AKA rule, 2026-12-19)', async () => {
+  const account = 'dddddddd-1111-4111-8111-111111111111';
+  requests.getById.mockResolvedValue({ ...ROW, _akoya_applicantid_value: account, _akoya_applicantid_value_formatted: 'Trustees of Example' });
+  mockQueryAccounts.mockResolvedValueOnce({ records: [{ accountid: account, akoya_aka: 'Example U' }] });
+  expect((await prepareRequestInput(ID)).institution).toBe('Example U');
+  mockQueryAccounts.mockRejectedValueOnce(new Error('denied'));
+  await expect(prepareRequestInput(ID)).rejects.toThrow('denied');
 });
