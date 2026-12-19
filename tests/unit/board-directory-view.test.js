@@ -308,18 +308,25 @@ describe('Scored proposals (plan step B)', () => {
   afterEach(() => { global.fetch = previous; });
 
   test('the reader shows two sections by recommendation, and says when none are shared', () => {
-    const items = [{...item, recommendation:'invite'}, {...item, number:'112', title:'Other', branch:'Physical Sciences', group:'Physics', recommendation:'do-not-invite'},
+    // Opposing recommendations share a discipline, so only the section keeps them apart.
+    const items = [{...item, recommendation:'invite'}, {...item, number:'112', title:'Other', recommendation:'do-not-invite'},
       {...item, number:'113', title:'Third', recommendation:'invite'}];
     const { unmount } = render(<Directory kind="scored" items={items} name="Member" cycleLabel="June 2027" />);
     expect(screen.getByRole('heading', {level:1, name:'Scored research proposals'})).toBeTruthy();
     expect(screen.queryByText(/go forward/)).toBeNull();
     const sections = screen.getAllByRole('heading', {level:2}).map(h => h.textContent);
     expect(sections).toEqual(['Recommended to invite2', 'Recommended not to invite1']);
-    // Picking a discipline inside a section keeps to that section.
+    const titles = () => screen.getAllByRole('heading', {level:3}).map(h => h.textContent);
+    // Picking the same discipline inside each section keeps to that section.
     fireEvent.click(screen.getAllByRole('button', {name:/Life Sciences/})[0]);
     expect(screen.getByRole('heading', {name:'2 proposals'})).toBeTruthy();
-    expect(screen.getAllByText('Recommended to invite').length).toBeGreaterThan(0);
-    expect(screen.queryByText('Other')).toBeNull();
+    expect(titles()).toEqual(['Study', 'Third']);
+    expect(screen.getByLabelText('Recommendation').value).toBe('Recommended to invite');
+    fireEvent.click(screen.getByText('Back to disciplines'));
+    fireEvent.click(screen.getAllByRole('button', {name:/Life Sciences/})[1]);
+    expect(screen.getByRole('heading', {name:'1 proposal'})).toBeTruthy();
+    expect(titles()).toEqual(['Other']);
+    expect(screen.getByLabelText('Recommendation').value).toBe('Recommended not to invite');
     // Search covers both sections.
     fireEvent.click(screen.getByText('Back to disciplines'));
     fireEvent.change(screen.getByRole('searchbox'), {target:{value:'other'}});

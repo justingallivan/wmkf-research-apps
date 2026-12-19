@@ -69,6 +69,12 @@ describe('the statuses read again before an approval is written', () => {
     await expect(confirmScoredStatuses('J27', before)).rejects.toThrow(/changed during the check/);
   });
 
+  test('a confirmation read without readiness refuses instead of emptying the set', async () => {
+    const { wmkf_readyforreview: _drop, ...noReady } = row(1, { wmkf_phaseistatus: CHAIRS_RECOMMENDATION_STATUS.yes });
+    queryAllRequests.mockResolvedValue({ records: [noReady, row(2, { wmkf_phaseistatus: SCORING_STATUS.no })] });
+    await expect(confirmScoredStatuses('J27', before)).rejects.toThrow(/Readiness is missing/);
+  });
+
   test('a vote entered during the scan refuses with the vote message', async () => {
     queryAllRequests.mockResolvedValue(records(CHAIRS_RECOMMENDATION_STATUS.yes, 100000003));
     await expect(confirmScoredStatuses('J27', before)).rejects.toThrow(/chairs' decisions are recorded/);

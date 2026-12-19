@@ -538,6 +538,11 @@ Design:
   unrecognised status) with Approve disabled while either is non-empty.
 - **Migration 132.** Unchanged; it is not applied anywhere, and the item shape is checked in
   code, not in SQL.
+- **Codex code review (2026-12-19), fixed.** A missing or malformed readiness value counted as
+  not ready, so a voted or undecided proposal could escape the hold and the freeze (and the
+  confirmation read could repeat the omission). Scored reads now refuse unless every ordinary row
+  has readiness true, false or null. The reader test now puts opposing recommendations in the
+  same discipline, so it fails if the section filter is lost.
 - **Timing (consequence).** Scored links can go out only after every Scored proposal has a
   recommendation, later than the end of Scoring.
 

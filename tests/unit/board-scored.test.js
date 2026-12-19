@@ -194,6 +194,19 @@ describe('Scored membership (decisions 42 to 46)', () => {
     expect(result.excluded.map((item) => item.number)).toEqual(['2']);
   });
 
+  test.each([['missing', undefined], ['malformed', 'yes']])('%s readiness refuses, even on a voted or undecided row', async (_, value) => {
+    for (const phase of [INVITED, SCORED]) {
+      const bad = row(2, phase);
+      if (value === undefined) delete bad.wmkf_readyforreview; else bad.wmkf_readyforreview = value;
+      await expect(prepare([row(1), bad], taxonomy, ok, 'J27', new Map(), { scored: true })).rejects.toThrow(/Readiness is missing/);
+      expect(() => scoredStatuses([bad])).toThrow(/Readiness is missing/);
+    }
+  });
+
+  test('null readiness means not ready', () => {
+    expect(scoredStatuses([row(1), { ...row(2, SCORED), wmkf_readyforreview: null }])).toEqual(['1:invite']);
+  });
+
   test('statuses ignore rows that are not ready', () => {
     expect(scoredStatuses([row(1), { ...row(2, SCORED), wmkf_readyforreview: false }])).toEqual(['1:invite']);
   });
