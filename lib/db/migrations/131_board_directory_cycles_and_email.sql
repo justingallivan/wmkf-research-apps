@@ -18,8 +18,21 @@
 --    board_directory_links. preview_hash covers the rendered HTML (which holds
 --    the URL), sender, recipient, subject and link.
 
-ALTER TABLE board_directory_editions DROP CONSTRAINT IF EXISTS board_directory_editions_scope_check;
-ALTER TABLE board_directory_editions DROP CONSTRAINT IF EXISTS board_directory_editions_scope_shape;
+-- Drop the J27-only scope CHECK from migration 124 whatever name it was given
+-- (unnamed there; Postgres normally calls it board_directory_editions_scope_check),
+-- and any earlier copy of the new rule, so a replay is safe. The items CHECK is
+-- left alone.
+DO $$
+DECLARE c record;
+BEGIN
+  FOR c IN
+    SELECT conname FROM pg_constraint
+     WHERE conrelid = 'board_directory_editions'::regclass AND contype = 'c'
+       AND (conname = 'board_directory_editions_scope_shape' OR pg_get_constraintdef(oid) LIKE '%scope%')
+  LOOP
+    EXECUTE format('ALTER TABLE board_directory_editions DROP CONSTRAINT %I', c.conname);
+  END LOOP;
+END $$;
 ALTER TABLE board_directory_editions ADD CONSTRAINT board_directory_editions_scope_shape
   CHECK (scope ~ '^(production|sandbox):[JD][0-9]{2}(:scored)?$');
 

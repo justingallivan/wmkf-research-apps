@@ -113,6 +113,7 @@ function setup({ scope = 'production:J27', overrides = {} } = {}) {
     hashToken: (token) => 'digest:' + token,
     verifyToken: async (token) => (token === 'token-1' ? { id: LINK } : null),
     baseUrl: () => ORIGIN,
+    approvedPublicOrigin: () => null,
     resolveSignature: async () => 'Sam Sender',
     emailStore: store,
     createEmailActivity: jest.fn(async (input) => {
@@ -198,6 +199,22 @@ describe('prepare', () => {
     const env = setup({ overrides });
     await expect(prepared(env)).rejects.toMatchObject({ code });
     expect(env.store.rows.size).toBe(0);
+  });
+
+  test('a Production link may use the approved public origin; a sandbox link may not', async () => {
+    const env = setup({ overrides: { baseUrl: () => 'https://public.example.org', approvedPublicOrigin: () => 'https://public.example.org' } });
+    await expect(prepared(env)).resolves.toMatchObject({ to: 'ada@example.org' });
+    const sandbox = setup({ scope: 'sandbox:J27', overrides: { baseUrl: () => 'https://public.example.org', approvedPublicOrigin: () => 'https://public.example.org' } });
+    process.env = { ...process.env, VERCEL_ENV: 'preview', DYNAMICS_URL: 'https://orgd9e66399.crm.dynamics.com' };
+    await expect(prepared(sandbox)).rejects.toMatchObject({ code: 'directory_email_origin_mismatch' });
+  });
+
+  test('the approved public origin is trusted only on the Production deployment', () => {
+    const { DIRECTORY_EMAIL_DEPENDENCIES } = require('../../lib/services/board-directory/email-service');
+    process.env = { ...process.env, VERCEL_ENV: 'production', DELIBERATION_BRIEFING_PUBLIC_BASE_URL: 'https://public.example.org' };
+    expect(DIRECTORY_EMAIL_DEPENDENCIES.approvedPublicOrigin()).toBe('https://public.example.org');
+    process.env = { ...process.env, VERCEL_ENV: 'preview' };
+    expect(DIRECTORY_EMAIL_DEPENDENCIES.approvedPublicOrigin()).toBeNull();
   });
 
   test('refuses when the request origin is unknown', async () => {
@@ -303,6 +320,20 @@ describe('send', () => {
     const preview = await prepared(env);
     await expect(sendDirectoryEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: { systemUserId: SUPER, azureEmail: 's@example.org', profileId: 99 }, requestOrigin: ORIGIN }, env.deps))
       .rejects.toMatchObject({ code: 'directory_email_not_found' });
+  });
+});
+
+describe('status for the overview', () => {
+  test('only the person who prepared a waiting send is offered Check again', async () => {
+    const { directoryEmailStatus } = require('../../lib/services/board-directory/email-service');
+    const env = setup();
+    env.deps.sendEmail = jest.fn(async () => { throw new Error('timeout'); });
+    const preview = await prepared(env);
+    await expect(sendDirectoryEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: cso, requestOrigin: ORIGIN }, env.deps)).rejects.toBeTruthy();
+    const mine = await directoryEmailStatus([LINK], cso, env.deps);
+    expect(mine[LINK]).toMatchObject({ state: 'send_requested', previewHash: preview.previewHash });
+    const theirs = await directoryEmailStatus([LINK], { systemUserId: SUPER }, env.deps);
+    expect(theirs[LINK]).toMatchObject({ state: 'send_requested', previewHash: null });
   });
 });
 

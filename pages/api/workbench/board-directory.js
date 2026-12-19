@@ -50,7 +50,7 @@ export default async function handler(req, res) {
       if (req.body.action !== 'overview') return result;
       const ids = (result.links || []).map(link => link.id);
       const [emailStatus, canSend] = await Promise.all([
-        directoryEmailStatus(ids).catch(() => null),
+        directoryEmailStatus(ids, actor).catch(() => null),
         maySendDirectoryEmail(actor).catch(() => false),
       ]);
       return { ...result, emailStatus, canSend };

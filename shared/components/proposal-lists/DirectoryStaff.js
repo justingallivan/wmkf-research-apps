@@ -115,12 +115,12 @@ function LinkEmail({ cycle, link, status, refresh, setNotice }) {
     setNotice('');
     try { await fn(); } catch (e) { setNotice(e.message); } finally { setWorking(''); }
   }
+  // Refresh first: the overview clears the panel notice, so set it afterwards.
   const finish = async (response) => {
     setDraft(null);
     setPreview(null);
-    if (response?.code === 'directory_email_unconfirmed') setNotice(response.error);
-    else setNotice('Email sent to ' + link.name + '.');
     await refresh();
+    setNotice(response?.code === 'directory_email_unconfirmed' ? response.error : 'Email sent to ' + link.name + '.');
   };
   if (status?.state === 'sent') {
     return <p>Emailed {date(status.sentAt)}{status.resolvedManually ? ' (marked as sent)' : ''}. To send again, revoke this link and issue a new one.</p>;

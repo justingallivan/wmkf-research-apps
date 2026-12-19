@@ -219,3 +219,28 @@ describe('emailing a personal link', () => {
     expect(screen.queryByText('Email this link')).toBeNull();
   });
 });
+
+test('changing cycle starts a fresh panel; a late answer for the old cycle never shows', async () => {
+  const DirectoryStaff = require('../../shared/components/proposal-lists/DirectoryStaff').default;
+  const previous = global.fetch;
+  const pending = {};
+  const make = (cycle) => ({edition:{items:[{number:cycle === 'J27' ? '111' : '222',title:'Study',branch:'B',group:'G',institution:'U',pi:'P'}],approved_at:'2026-12-11T00:00:00Z'},
+    cutoff:'2027-06-10T07:00:00Z', members:[], canSend:false, emailStatus:{},
+    links:[{id:cycle, name:cycle === 'J27' ? 'June Person' : 'December Person', email:'x@example.org', institutions:[], expiresAt:'2027-06-10T07:00:00Z', url:'https://a/b'}]});
+  global.fetch = jest.fn((_, init) => {
+    const body = JSON.parse(init.body);
+    return new Promise(resolve => { pending[body.cycle] = () => resolve({ok:true,status:200,json:async()=>make(body.cycle)}); });
+  });
+  function Host({ cycle }) { return <DirectoryStaff key={cycle} cycle={cycle} />; }
+  try {
+    const view = render(<Host cycle="J27" />);
+    view.rerender(<Host cycle="D27" />);
+    pending.D27();
+    expect((await screen.findAllByText(/December Person/)).length).toBeGreaterThan(0);
+    expect(screen.getByText('December 2027 Board directory')).toBeTruthy();
+    pending.J27();
+    await new Promise(r => setTimeout(r, 0));
+    expect(screen.queryByText(/June Person/)).toBeNull();
+    expect(JSON.parse(global.fetch.mock.calls[1][1].body)).toEqual({action:'overview', cycle:'D27'});
+  } finally { global.fetch = previous; }
+});

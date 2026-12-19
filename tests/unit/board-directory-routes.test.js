@@ -92,7 +92,7 @@ describe('emailing links', () => {
     email.maySendDirectoryEmail.mockResolvedValue(true);
     const res = response();
     await staff({method:'POST',headers:{'content-type':'application/json'},body:{action:'overview',cycle:'J27'}},res);
-    expect(email.directoryEmailStatus).toHaveBeenCalledWith(['l1','l2']);
+    expect(email.directoryEmailStatus).toHaveBeenCalledWith(['l1','l2'], actor);
     expect(email.maySendDirectoryEmail).toHaveBeenCalledWith(actor);
     expect(res.json).toHaveBeenCalledWith({edition:null, links:[{id:'l1'},{id:'l2'}], emailStatus:{l1:{state:'sent'}}, canSend:true});
   });
