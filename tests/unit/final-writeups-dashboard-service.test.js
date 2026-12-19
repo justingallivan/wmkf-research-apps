@@ -257,6 +257,23 @@ test('derives open, reviewed-history, and responsible-PD stewardship queues serv
   expect(dependencies.getFileMetadataById).toHaveBeenCalledTimes(3);
 });
 
+test('rows show the applicant AKA through injected queryAccounts, and the formal name when accounts cannot be read', async () => {
+  const APPLICANT = '77777777-7777-4777-8777-777777777777';
+  const { dependencies, requests } = harness();
+  Object.assign(requests[0], { _akoya_applicantid_value: APPLICANT, _akoya_applicantid_value_formatted: 'Trustees of Boston University' });
+  dependencies.queryAccounts = jest.fn(async () => ({ records: [{ accountid: APPLICANT, akoya_aka: 'Boston University' }] }));
+  const result = await loadFinalWriteupsDashboard({ actingUserSystemId: ACTOR_ID }, dependencies);
+  expect(result.queues.open[0]).toMatchObject({ requestId: REQUEST_A_ID, institution: 'Boston University' });
+  expect(dependencies.queryAccounts).toHaveBeenCalledTimes(1);
+
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  dependencies.queryAccounts.mockRejectedValueOnce(new Error('unreadable'));
+  const fallback = await loadFinalWriteupsDashboard({ actingUserSystemId: ACTOR_ID }, dependencies);
+  expect(fallback.queues.open[0].institution).toBe('Trustees of Boston University');
+  expect(warn).toHaveBeenCalled();
+  warn.mockRestore();
+});
+
 test('superuser index includes the complete neutral coordinator matrix', async () => {
   const { dependencies } = harness();
   const result = await loadFinalWriteupsDashboard({

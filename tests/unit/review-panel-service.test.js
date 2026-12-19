@@ -8,6 +8,8 @@
  *
  * @jest-environment node
  */
+const mockQueryAccounts = jest.fn(async () => ({ records: [] }));
+jest.mock('../../lib/dataverse/adapters/account', () => ({ queryAccounts: (...a) => mockQueryAccounts(...a) }));
 jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ queryAllRequests: jest.fn() }));
 jest.mock('../../lib/services/workbench/program-scope-service', () => ({
   resolveWorkbenchProgramScope: jest.fn(async () => ({ programId: 'program-1', discoveryScope: { readinessOnlyProgramIds: [] } })),
@@ -629,4 +631,20 @@ test('plan F2: the roster query carries the discovery projection and passes the 
   expect((await loadReviewPanelRoster()).map((r) => r.requestNumber)).toEqual(['ready-sa']);
   assertDiscoveryQuery(requests.queryAllRequests.mock.calls[0][0]);
   expect(rollout.buildReviewPanelRosterFilter).toHaveBeenCalledWith('program-1', { readinessOnlyProgramIds: ['94cab30b-958f-ee11-8179-000d3a341e8f'] });
+});
+
+test('panel roster shows the applicant AKA, and the formal name when accounts cannot be read', async () => {
+  const APPLICANT = '77777777-7777-4777-8777-777777777777';
+  requests.queryAllRequests.mockResolvedValue({ records: [
+    { ...rosterRecord(REQ_A, 'aka'), _akoya_applicantid_value: APPLICANT, _akoya_applicantid_value_formatted: 'Trustees of Boston University' },
+  ] });
+  const { loadReviewPanelRoster } = require('../../lib/services/review-panel-service');
+  mockQueryAccounts.mockResolvedValueOnce({ records: [{ accountid: APPLICANT, akoya_aka: 'Boston University' }] });
+  expect((await loadReviewPanelRoster())[0].institution).toBe('Boston University');
+
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  mockQueryAccounts.mockRejectedValueOnce(new Error('unreadable'));
+  expect((await loadReviewPanelRoster())[0].institution).toBe('Trustees of Boston University');
+  expect(warn).toHaveBeenCalled();
+  warn.mockRestore();
 });

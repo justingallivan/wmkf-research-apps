@@ -222,3 +222,26 @@ test.each(['Deliberation session · 2026-09-15T16:00:00.000Z', 'Custom annual pr
   expect(patch.wmkf_notes).toBe('Updated notes');
   expect(row.wmkf_name).toBe(name);
 });
+
+test('slots show the applicant AKA; unreadable AKAs omit the institution rather than show the formal name (AKA rule, 2026-12-19)', async () => {
+  const R1 = 'aaaaaaaa-0000-4000-8000-000000000001';
+  const ACCOUNT = 'bbbbbbbb-0000-4000-8000-000000000001';
+  const base = {
+    getSession: jest.fn(async () => storedRow()),
+    getRecipientDirectory: jest.fn(async () => ({ staff: [], external: [] })),
+    resolveAttendeesLenient: jest.fn(async () => ({ attendees: [], issues: [] })),
+    findSlotsBySession: jest.fn(async () => ({ records: [{ wmkf_deliberationslotid: 's1', _wmkf_request_value: R1, wmkf_order: 1 }] })),
+    getBriefingLink: jest.fn(async () => null),
+    findRequestsByIds: jest.fn(async () => ({ records: [
+      { akoya_requestid: R1, _akoya_applicantid_value: ACCOUNT, _akoya_applicantid_value_formatted: 'Regents of the University of California, Los Angeles' },
+    ] })),
+  };
+  const queryAccounts = jest.fn(async () => ({ records: [{ accountid: ACCOUNT, akoya_aka: 'UCLA' }] }));
+  const { slots } = await getDeliberationSession({ sessionId: SESSION_ID }, dependencies({ ...base, queryAccounts }));
+  expect(slots[0].institution).toBe('UCLA');
+
+  const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+  const unreadable = await getDeliberationSession({ sessionId: SESSION_ID }, dependencies({ ...base, queryAccounts: jest.fn(async () => { throw new Error('denied'); }) }));
+  consoleError.mockRestore();
+  expect(unreadable.slots[0].institution).toBeNull();
+});

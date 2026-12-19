@@ -276,7 +276,7 @@ describe('any cycle from June 2027 (plan step A)', () => {
 });
 
 describe('institution common names (akoya_aka)', () => {
-  const { applicantCommonNames } = require('../../lib/services/board-directory/inventory');
+  const { loadApplicantAkas: applicantCommonNames } = require('../../lib/services/institution-names');
   const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222';
   const withApplicant = (n, applicant, formal) => ({ ...row(n), _akoya_applicantid_value: applicant, _akoya_applicantid_value_formatted: formal });
 

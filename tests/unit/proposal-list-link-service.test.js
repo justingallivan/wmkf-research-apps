@@ -558,6 +558,31 @@ describe('advisor pick collation', () => {
     return made;
   }
 
+  test('institutions show the AKA; the advisor email asks for a strict read (AKA plan, 2026-12-19)', async () => {
+    const APPLICANT = '77777777-7777-4777-8777-777777777777';
+    const made = makeDeps({
+      readRequests: jest.fn(async () => [request(REQ_A, 1001, { _akoya_applicantid_value: APPLICANT, _akoya_applicantid_value_formatted: 'Regents of the University of California, Los Angeles' })]),
+      applicantAkas: jest.fn(async () => new Map([[APPLICANT, 'UCLA']])),
+    });
+    await made.deps.store.setPick(REQ_A, 7, true);
+    const loose = await getAdvisorPickCollation({ cycleCode: 'J27' }, made.deps);
+    expect(loose.advisors[0].proposals[0].institution).toBe('UCLA');
+    expect(made.deps.applicantAkas).toHaveBeenLastCalledWith([expect.objectContaining({ akoya_requestnum: 1001 })], { strict: false });
+    await getAdvisorPickCollation({ cycleCode: 'J27', strictNames: true }, made.deps);
+    expect(made.deps.applicantAkas).toHaveBeenLastCalledWith(expect.any(Array), { strict: true });
+    // Scoped to one advisor: only that advisor's proposals are read (Codex review).
+    const OTHER = '88888888-8888-4888-8888-888888888888';
+    made.deps.readRequests.mockResolvedValueOnce([
+      request(REQ_A, 1001, { _akoya_applicantid_value: APPLICANT }),
+      request(REQ_B, 1002, { _akoya_applicantid_value: OTHER }),
+    ]);
+    await made.deps.store.setPick(REQ_B, 9, true);
+    await getAdvisorPickCollation({ cycleCode: 'J27', strictNames: true, namesForRosterId: 7 }, made.deps);
+    expect(made.deps.applicantAkas).toHaveBeenLastCalledWith([expect.objectContaining({ akoya_requestnum: 1001 })], { strict: true });
+    made.deps.applicantAkas.mockRejectedValueOnce(new Error('unreadable'));
+    await expect(getAdvisorPickCollation({ cycleCode: 'J27', strictNames: true }, made.deps)).rejects.toThrow('unreadable');
+  });
+
   test('groups the cycle’s picks by advisor, Board first, with email, who ticked and the current status', async () => {
     const { deps } = collationDeps();
     for (const [id, roster] of [[REQ_B, 7], [REQ_A, 7], [REQ_A, 9], [REQ_A, 8], [REQ_A, 10], [REQ_A, 99], [REQ_A, 98],
@@ -678,6 +703,24 @@ describe('advisor email overview (all kinds, display only)', () => {
     expect(advisor.test).toMatchObject({ total: 1, newCount: 1, lastSentAt: null });
     expect(deps.emailState).toHaveBeenCalledWith({ cycleCode: 'J27', ownerStaff: ACTOR.systemUserId });
     expect(result).toMatchObject({ csoAssigned: true, actorIsCso: false, isolationOn: true, boardPassed: false });
+  });
+
+  test('institutions show the AKA from a non-strict read, and the formal name for an account without one', async () => {
+    const APPLICANT = '88888888-8888-4888-8888-888888888888';
+    const { deps } = overviewDeps();
+    deps.readRequests = jest.fn(async () => [
+      request(REQ_A, 1001, { _akoya_applicantid_value: APPLICANT, _akoya_applicantid_value_formatted: 'Regents of the University of California, Los Angeles' }),
+      request(REQ_ODD, 1050, { _akoya_applicantid_value: '99999999-9999-4999-8999-999999999999', _akoya_applicantid_value_formatted: 'Trustees of Boston University' }),
+    ]);
+    deps.applicantAkas = jest.fn(async () => new Map([[APPLICANT, 'UCLA']]));
+    for (const id of [REQ_A, REQ_ODD]) await deps.store.setPick(id, 7, true);
+    const result = await getAdvisorEmailOverview({ cycleCode: 'J27', actor: ACTOR }, deps);
+    expect(result.advisors[0].proposals.map((p) => [p.requestNumber, p.institution])).toEqual([
+      ['1001', 'UCLA'],
+      ['1050', 'Trustees of Boston University'],
+    ]);
+    expect(deps.applicantAkas).toHaveBeenCalledTimes(1);
+    expect(deps.applicantAkas).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ akoya_requestnum: 1001 })]), { strict: false });
   });
 
   test('with isolation off nothing is labelled test', async () => {

@@ -2,6 +2,8 @@
 
 const queryAllRequests = jest.fn();
 const queryRequestBatch = jest.fn();
+const mockQueryAccounts = jest.fn(async () => ({ records: [] }));
+jest.mock('../../lib/dataverse/adapters/account', () => ({ queryAccounts: (...a) => mockQueryAccounts(...a) }));
 jest.mock('../../lib/services/workbench/program-scope-service.js', () => ({
   resolveWorkbenchProgramScope: jest.fn(async () => ({
     programs: [{ programId: 'program-1', name: 'Research' }],
@@ -130,4 +132,24 @@ test('the complete Tracker path keeps legacy rollup but schedule reads skip it w
     siteVisitNeedsReconciliation: legacy.proposals[0].siteVisitNeedsReconciliation,
     needsScheduling: legacy.proposals[0].needsScheduling,
   });
+});
+
+test('Workbench and Tracker proposal rows show the applicant AKA, and the formal name when accounts cannot be read', async () => {
+  const APPLICANT = '22222222-2222-4222-8222-222222222222';
+  queryAllRequests.mockResolvedValue({ records: [{ ...sourceRow(), _akoya_applicantid_value: APPLICANT, _akoya_applicantid_value_formatted: 'California Institute of Technology' }], capped: false });
+  mockQueryAccounts.mockResolvedValue({ records: [{ accountid: APPLICANT, akoya_aka: 'Caltech' }] });
+  const args = { azureEmail: 'pd@example.org', profileId: 1, callerSystemId: 'pd-1', cycleCode: 'D26', scope: 'my', includeSetAside: false };
+  const dashboard = await loadDashboard(args);
+  expect(dashboard.proposals[0].institution).toBe('Caltech');
+  expect(dashboard.proposals[0].applicant).toBe('California Institute of Technology');
+  const selection = await loadMeetingTrackerSelection(args);
+  expect(selection.proposals[0].institution).toBe('Caltech');
+
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  mockQueryAccounts.mockRejectedValue(new Error('unreadable'));
+  expect((await loadDashboard(args)).proposals[0].institution).toBe('California Institute of Technology');
+  expect(warn).toHaveBeenCalled();
+  warn.mockRestore();
+  mockQueryAccounts.mockReset();
+  mockQueryAccounts.mockImplementation(async () => ({ records: [] }));
 });

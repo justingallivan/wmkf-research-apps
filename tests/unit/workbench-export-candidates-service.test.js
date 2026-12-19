@@ -7,6 +7,8 @@
  */
 
 const getById = jest.fn();
+const mockQueryAccounts = jest.fn(async () => ({ records: [] }));
+jest.mock('../../lib/dataverse/adapters/account', () => ({ queryAccounts: (...a) => mockQueryAccounts(...a) }));
 const queryRequests = jest.fn();
 jest.mock('../../lib/dataverse/adapters/grant-request', () => ({
   getById: (...a) => getById(...a),
@@ -64,7 +66,6 @@ test('golden path: authoritative meta + dated filename', async () => {
       requestNumber: '1002794',
       institution: 'Example University',
       pi: 'Dr. Ada Lovelace',
-      applicant: 'Example University',
       title: 'A Study',
       program: null,
       cycleLabel: 'June 2026',
@@ -79,6 +80,26 @@ test('golden path: authoritative meta + dated filename', async () => {
   expect(getById.mock.calls[0][1].select.split(',')).not.toContain('wmkf_meetingdate');
   expect(buffer).toEqual(Buffer.from('xlsx-bytes'));
   expect(filename).toMatch(/^reviewer-candidates-1002794-\d{4}-\d{2}-\d{2}\.xlsx$/);
+});
+
+test('meta institution shows the applicant AKA and no second Applicant name; formal name when accounts cannot be read', async () => {
+  const APPLICANT = '66666666-6666-4666-8666-666666666666';
+  getById.mockResolvedValue({
+    akoya_requestnum: '1002794',
+    _akoya_applicantid_value: APPLICANT,
+    _akoya_applicantid_value_formatted: 'California Institute of Technology',
+  });
+  mockQueryAccounts.mockResolvedValueOnce({ records: [{ accountid: APPLICANT, akoya_aka: 'Caltech' }] });
+  await exportCandidates({ requestId: REQ, candidates: CANDIDATES });
+  expect(buildReviewerCandidateWorkbook.mock.calls[0][0].meta.institution).toBe('Caltech');
+  expect(buildReviewerCandidateWorkbook.mock.calls[0][0].meta).not.toHaveProperty('applicant');
+
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  mockQueryAccounts.mockRejectedValueOnce(new Error('unreadable'));
+  await exportCandidates({ requestId: REQ, candidates: CANDIDATES });
+  expect(buildReviewerCandidateWorkbook.mock.calls[1][0].meta.institution).toBe('California Institute of Technology');
+  expect(warn).toHaveBeenCalled();
+  warn.mockRestore();
 });
 
 test('filename sanitizes the request number and falls back to "request"', async () => {

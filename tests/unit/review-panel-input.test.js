@@ -1,5 +1,7 @@
 /** @jest-environment node */
 jest.mock('../../lib/services/workbench-proposal-documents.js', () => ({ getAiProposalNarrativeText: jest.fn() }));
+const mockQueryAccounts = jest.fn(async () => ({ records: [] }));
+jest.mock('../../lib/dataverse/adapters/account', () => ({ queryAccounts: (...a) => mockQueryAccounts(...a) }));
 jest.mock('../../lib/dataverse/adapters/grant-request.js', () => ({ getById: jest.fn() }));
 
 import { getAiProposalNarrativeText } from '../../lib/services/workbench-proposal-documents.js';
@@ -75,4 +77,13 @@ test('an invalid requestId is rejected before any adapter call', async () => {
 test('a missing request row fails closed', async () => {
   requests.getById.mockResolvedValue(null);
   await expect(prepareReviewPanelInput(ID)).rejects.toMatchObject({ code: 'review_panel_request_missing' });
+});
+
+test('the institution is the applicant AKA, and an unreadable account stops the input (generated output; AKA rule, 2026-12-19)', async () => {
+  const account = 'dddddddd-1111-4111-8111-111111111111';
+  requests.getById.mockResolvedValue({ ...rowWithMemos, _akoya_applicantid_value: account, _akoya_applicantid_value_formatted: 'Trustees of Example' });
+  mockQueryAccounts.mockResolvedValueOnce({ records: [{ accountid: account, akoya_aka: 'Example U' }] });
+  expect((await prepareReviewPanelInput(ID)).institution).toBe('Example U');
+  mockQueryAccounts.mockRejectedValueOnce(new Error('denied'));
+  await expect(prepareReviewPanelInput(ID)).rejects.toThrow('denied');
 });

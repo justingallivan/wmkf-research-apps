@@ -201,6 +201,46 @@ test('each Leadership-persona recipient gets one digest from the system mailbox;
   expect(store.rows.get(`${PRESIDENT}|${DAY}`).accepted_at).toBeTruthy();
 });
 
+test('digest items show the applicant AKA through injected queryAccounts; formal name when accounts cannot be read', async () => {
+  const APPLICANT = '55555555-5555-4555-8555-555555555555';
+  const row = request(1, { _akoya_applicantid_value: APPLICANT, _akoya_applicantid_value_formatted: 'Trustees of Boston University' });
+  const queryAccounts = jest.fn(async () => ({ records: [{ accountid: APPLICANT, akoya_aka: 'Boston University' }] }));
+  const { dependencies, store } = harness({ requests: [row], overrides: { queryAccounts } });
+  await runLeadershipDigests(dependencies);
+  expect(store.rows.get(`${PRESIDENT}|${DAY}`).membership[0].institution).toBe('Boston University');
+  expect(dependencies.createEmailActivity.mock.calls[0][0].body).toContain('Boston University');
+  expect(dependencies.createEmailActivity.mock.calls[0][0].body).not.toContain('Trustees of Boston University');
+
+  // Unreadable names: no new membership is frozen (Codex review); the next run recovers.
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const failingQuery = jest.fn(async () => { throw new Error('unreadable'); });
+  const failing = harness({ requests: [row], overrides: { queryAccounts: failingQuery } });
+  const refused = await runLeadershipDigests(failing.dependencies);
+  expect(refused.results.every((result) => result.status === 'institution_names_unavailable')).toBe(true);
+  expect(failing.store.rows.get(`${PRESIDENT}|${DAY}`)).toBeUndefined();
+  expect(failing.dependencies.createEmailActivity).not.toHaveBeenCalled();
+  failingQuery.mockImplementation(queryAccounts);
+  await runLeadershipDigests(failing.dependencies);
+  expect(failing.store.rows.get(`${PRESIDENT}|${DAY}`).membership[0].institution).toBe('Boston University');
+  warn.mockRestore();
+});
+
+test('a retry of a frozen membership still sends while names are unreadable (AKA rule, 2026-12-19)', async () => {
+  const APPLICANT = '55555555-5555-4555-8555-555555555555';
+  const row = request(1, { _akoya_applicantid_value: APPLICANT, _akoya_applicantid_value_formatted: 'Trustees of Boston University' });
+  const queryAccounts = jest.fn(async () => ({ records: [{ accountid: APPLICANT, akoya_aka: 'Boston University' }] }));
+  const { dependencies, store } = harness({ requests: [row], overrides: { queryAccounts } });
+  dependencies.createEmailActivity.mockRejectedValueOnce(Object.assign(new Error('down'), { code: 'leadership_digest_failed' }));
+  await runLeadershipDigests(dependencies);
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  queryAccounts.mockRejectedValue(new Error('unreadable'));
+  await runLeadershipDigests(dependencies);
+  warn.mockRestore();
+  expect(store.rows.get(`${PRESIDENT}|${DAY}`).accepted_at).toBeTruthy();
+  const bodies = dependencies.createEmailActivity.mock.calls.map(([args]) => args.body).filter((body) => body.includes('Boston'));
+  expect(bodies.every((body) => !body.includes('Trustees of Boston University'))).toBe(true);
+});
+
 test('a second run on the same day sends nothing more', async () => {
   const { dependencies } = harness();
   await runLeadershipDigests(dependencies);
@@ -380,4 +420,41 @@ test('the rendered digest escapes staff-entered text and links each request to i
   expect(html).toContain('href="https://apps.example/workbench/r-1?tab=final-writeup"');
   expect(html).toContain('&lt;b&gt;Cells&lt;/b&gt;');
   expect(html).toContain('A &amp; B · Lead PD: Lead');
+});
+
+test('an unreadable account on an expired writeup does not block the eligible digest (AKA rule, 2026-12-19)', async () => {
+  const READABLE = '66666666-6666-4666-8666-666666666661';
+  const GONE = '66666666-6666-4666-8666-666666666662';
+  const requests = [
+    request(1, { _akoya_applicantid_value: READABLE, _akoya_applicantid_value_formatted: 'Trustees of Readable' }),
+    request(4, { _akoya_applicantid_value: GONE, _akoya_applicantid_value_formatted: 'Gone Formal' }),
+  ];
+  const documents = [final(1), final(4, { wmkf_leadershipreviewstartedat: hoursAgo(LOOKBACK_DAYS * 24 + 1) })];
+  const queryAccounts = jest.fn(async ({ filter }) => ({
+    records: filter.includes(READABLE) ? [{ accountid: READABLE, akoya_aka: 'Readable U' }] : [],
+  }));
+  const { dependencies, store } = harness({ requests, documents, overrides: { queryAccounts } });
+  await runLeadershipDigests(dependencies);
+  expect(store.rows.get(`${PRESIDENT}|${DAY}`).membership.map((item) => item.institution)).toEqual(['Readable U']);
+  expect(queryAccounts.mock.calls.every(([{ filter }]) => !filter.includes(GONE))).toBe(true);
+});
+
+test('an unreadable account on a writeup the recipient was already told about does not block new ones (AKA rule, 2026-12-19)', async () => {
+  const TOLD = '77777777-7777-4777-8777-777777777771';
+  const FRESH = '77777777-7777-4777-8777-777777777772';
+  const requests = [
+    request(1, { _akoya_applicantid_value: TOLD, _akoya_applicantid_value_formatted: 'Told Formal' }),
+    request(2, { _akoya_applicantid_value: FRESH, _akoya_applicantid_value_formatted: 'Fresh Formal' }),
+  ];
+  const queryAccounts = jest.fn(async ({ filter }) => ({
+    records: filter.includes(FRESH) ? [{ accountid: FRESH, akoya_aka: 'Fresh U' }] : [],
+  }));
+  const { dependencies, store } = harness({ requests, documents: [final(1), final(2)], overrides: { queryAccounts } });
+  const toldFinal = String(requests[0]._wmkf_currentfinalwriteup_value).toLowerCase();
+  dependencies.listTold = jest.fn(async () => [toldFinal]);
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  await runLeadershipDigests(dependencies);
+  warn.mockRestore();
+  expect(store.rows.get(`${PRESIDENT}|${DAY}`).membership.map((item) => item.institution)).toEqual(['Fresh U']);
+  expect(queryAccounts.mock.calls.every(([{ filter }]) => !filter.includes(TOLD))).toBe(true);
 });

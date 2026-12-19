@@ -208,6 +208,10 @@ describe('reviewer request context', () => {
       names: ['Applicant University', 'Applicant U', 'Applicant University Legal Name'],
     });
     expect(context.requestContext.coInvestigators).toBe('None');
+    // Prompts show the AKA; the conflict inputs keep every name form (AKA rule, 2026-12-19).
+    expect(context.requestContext.authorInstitutionLabel).toBe('Applicant U');
+    expect(context.requestContext.authorInstitution).toBe('Applicant University');
+    expect(formatTrustedRequestMetadata(context.requestContext)).toMatch(/^AUTHOR_INSTITUTION: Applicant U$/m);
     expect(context.institutionEntries).toEqual([
       { identity: 'Applicant University', display: 'Applicant University' },
       { identity: 'Applicant U', display: 'Applicant U' },

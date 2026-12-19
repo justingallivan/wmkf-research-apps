@@ -15,6 +15,8 @@ import { narrativeContext, admittedRequest, selectProposal, proposalSnapshot } f
 import { GraphService } from '../../lib/services/graph-service';
 import { listProposalDocuments } from '../../lib/services/workbench-proposal-documents';
 
+const mockQueryAccounts = jest.fn(async () => ({ records: [] }));
+jest.mock('../../lib/dataverse/adapters/account', () => ({ queryAccounts: (...a) => mockQueryAccounts(...a) }));
 jest.mock('../../lib/dataverse/adapters/contact', () => ({ getByIdWithSelect: jest.fn() }));
 jest.mock('../../lib/dataverse/adapters/app-request-person', () => ({ queryAllPersons: jest.fn() }));
 const { getByIdWithSelect } = require('../../lib/dataverse/adapters/contact');
@@ -289,4 +291,21 @@ test('only recorded investigators and the six original applicant answers reach t
   });
   queryAllPersons.mockResolvedValue({ records: [member], capped: true });
   await expect(narrativeContext(requestId, '123')).rejects.toThrow('Incomplete');
+});
+
+test('the discussion record names the applicant by its AKA, and by its formal name when accounts cannot be read', async () => {
+  const requestId = randomUUID(), applicant = randomUUID();
+  require('../../lib/dataverse/adapters/grant-request').getById.mockResolvedValue({
+    akoya_requestid: requestId, akoya_requestnum: '123', akoya_title: 'Title',
+    _akoya_applicantid_value: applicant, _akoya_applicantid_value_formatted: 'California Institute of Technology',
+  });
+  queryAllPersons.mockResolvedValue({ records: [] });
+  mockQueryAccounts.mockResolvedValueOnce({ records: [{ accountid: applicant, akoya_aka: 'Caltech' }] });
+  expect((await narrativeContext(requestId, '123')).record.applicantInstitution).toBe('Caltech');
+
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  mockQueryAccounts.mockRejectedValueOnce(new Error('unreadable'));
+  expect((await narrativeContext(requestId, '123')).record.applicantInstitution).toBe('California Institute of Technology');
+  expect(warn).toHaveBeenCalled();
+  warn.mockRestore();
 });

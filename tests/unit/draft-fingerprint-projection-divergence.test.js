@@ -109,6 +109,13 @@ jest.mock('../../lib/dataverse/adapters/grant-request', () => ({
   updateById: (...a) => updateRequestById(...a),
 }));
 
+// Applicant account AKAs (AKA plan, 2026-12-19): render and send read them the same way.
+let ACCOUNT_AKA = 'Acme U';
+const queryAccounts = jest.fn(async ({ filter }) => ({
+  records: filter.split(' or ').map((part) => ({ accountid: part.slice('accountid eq '.length), akoya_aka: ACCOUNT_AKA })),
+}));
+jest.mock('../../lib/dataverse/adapters/account', () => ({ queryAccounts: (...a) => queryAccounts(...a) }));
+
 const { renderEmails } = require('../../lib/services/review-manager/render-emails-service');
 const { sendEmails } = require('../../lib/services/review-manager/send-emails-service');
 const { computeFixtureFingerprint } = require('../helpers/draft-fingerprint');
@@ -145,7 +152,7 @@ const REQUEST_FULL = {
   akoya_title: 'A Nontrivial Study of Something',
   wmkf_abstract: 'This is a nontrivial abstract with real, non-empty content.',
   wmkf_organizationname: 'Acme Research University',
-  _akoya_applicantid_value: 'applicant-1',
+  _akoya_applicantid_value: '44444444-4444-4444-8444-444444444444',
   _akoya_applicantid_value_formatted: 'Acme Research University (Applicant)',
   _wmkf_projectleader_value: 'pi-1',
   _wmkf_projectleader_value_formatted: 'Dr. Sam Principal',
@@ -180,6 +187,10 @@ beforeEach(() => {
   getPersonById.mockImplementation(async (id, { select } = {}) => project(PERSON_FULL, select));
   getRequestById.mockImplementation(async (id, { select } = {}) => project(REQUEST_FULL, select));
   mintAndStore.mockResolvedValue({ jwt: 'aaa.bbb.ccc' });
+  ACCOUNT_AKA = 'Acme U';
+  queryAccounts.mockImplementation(async ({ filter }) => ({
+    records: filter.split(' or ').map((part) => ({ accountid: part.slice('accountid eq '.length), akoya_aka: ACCOUNT_AKA })),
+  }));
 });
 
 test('Case A: both routes’ real selects request every fingerprinted field — render’s fingerprint matches send’s recompute — sent', async () => {
@@ -266,4 +277,41 @@ test('Case B: a request read whose select omits wmkf_abstract (simulated, produc
   expect(createAndSendEmail).not.toHaveBeenCalled();
   expect(updateLifecycle).not.toHaveBeenCalled();
   expect(mintAndStore).not.toHaveBeenCalled();
+});
+
+describe('institution AKA (plan 2026-12-19)', () => {
+  async function rendered() {
+    const { drafts } = await renderEmails({ suggestionIds: [SUG], template: { subject: 'S', body: 'From {{proposalTitle}}.\n{{externalLink}}' }, settings: {}, templateType: 'materials', actingUserSystemId: 'u-1' });
+    return { suggestionId: SUG, subject: drafts[0].subject, body: drafts[0].body, externalLinkExpected: drafts[0].externalLinkExpected, draftFingerprint: drafts[0].draftFingerprint };
+  }
+
+  test('the fingerprint covers the AKA, and an unchanged preview still sends', async () => {
+    const draft = await rendered();
+    const formal = computeFixtureFingerprint({ templateType: 'materials', suggestionId: SUG, suggestion: SUGGESTION, person: PERSON_FULL, request: REQUEST_FULL });
+    expect(draft.draftFingerprint).not.toBe(formal);
+    const result = await send([draft]);
+    expect(result.sent).toHaveLength(1);
+    expect(queryAccounts).toHaveBeenCalledTimes(2);
+  });
+
+  test('an AKA edited between preview and send makes the preview stale; nothing is sent', async () => {
+    const draft = await rendered();
+    ACCOUNT_AKA = 'Acme University';
+    const result = await send([draft]);
+    expect(result.sent).toEqual([]);
+    expect(result.skipped).toEqual([expect.objectContaining({ suggestionId: SUG, reason: 'draft_stale' })]);
+    expect(createAndSendEmail).not.toHaveBeenCalled();
+  });
+
+  test('a failed account read stops the preview and stops the send before any email', async () => {
+    const draft = await rendered();
+    queryAccounts.mockRejectedValue(new Error('denied'));
+    await expect(renderEmails({ suggestionIds: [SUG], template: TEMPLATE, settings: {}, templateType: 'materials', actingUserSystemId: 'u-1' }))
+      .rejects.toMatchObject({ httpStatus: 503 });
+    const emitted = [];
+    await sendEmails({ requestBody: { drafts: [draft], templateType: 'materials' }, fromEmail: 'staff@wmkeck.org', actorProfileId: 7, actingUserSystemId: 'u-1',
+      authorizedProgramDirectorByRequestId: { [REQUEST_ID]: REQUEST_FULL._wmkf_programdirector_value } }, (e) => emitted.push(e));
+    expect(emitted.find((e) => e.event === 'error')?.data?.message).toMatch(/Institution names could not be read/);
+    expect(createAndSendEmail).not.toHaveBeenCalled();
+  });
 });
