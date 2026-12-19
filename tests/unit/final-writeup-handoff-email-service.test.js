@@ -961,21 +961,27 @@ test('render resolves tokens, escapes HTML and adds the writeup link', () => {
   expect(html).toContain('href="https://apps.example.org/w?a=1&amp;b=2"');
 });
 
-test('the default request read attaches the applicant AKA and the email shows it; formal name when accounts cannot be read', async () => {
-  const APPLICANT = '44444444-4444-4444-8444-444444444444';
-  mockGetRequestById.mockResolvedValue(request({ _akoya_applicantid_value: APPLICANT, _akoya_applicantid_value_formatted: 'Trustees of Boston University' }));
-  mockQueryAccounts.mockResolvedValueOnce({ records: [{ accountid: APPLICANT, akoya_aka: 'Boston University' }] });
-  const render = (row) => renderHandoffEmail({
-    subjectTemplate: '{{requestNumber}} {{institution}}', bodyTemplate: 'Body', request: row, writeupUrl: 'https://apps.example.org/w',
-  }).subject;
-  expect(render(await FINAL_WRITEUP_HANDOFF_EMAIL_DEPENDENCIES.getRequest(REQUEST_ID))).toBe('1003010 Boston University');
-  expect(mockGetRequestById).toHaveBeenCalledWith(REQUEST_ID, expect.any(Object));
+test('a fresh handoff email names the institution by a strict AKA read; unreadable names leave it pending, then it recovers (AKA rule, 2026-12-19)', async () => {
+  expect(typeof FINAL_WRITEUP_HANDOFF_EMAIL_DEPENDENCIES.institutionNames).toBe('function');
+  const { deps, getRow } = harness({ existingRow: pendingRow() });
+  deps.institutionNames = jest.fn(async () => { throw new Error('unreadable'); });
+  const spy = quiet();
+  expect(await deliverHandoffEmail(SOURCE_ID, deps)).toEqual({ status: 'failed', code: 'handoff_email_institution_unavailable' });
+  spy.mockRestore();
+  expect(deps.createEmailActivity).not.toHaveBeenCalled();
+  expect(getRow()).toMatchObject({ state: 'pending', last_error_code: 'handoff_email_institution_unavailable' });
+  deps.institutionNames = jest.fn(async (row) => ({ ...row, displayInstitution: 'Example U' }));
+  expect(await deliverHandoffEmail(SOURCE_ID, deps)).toEqual({ status: 'sent' });
+  expect(deps.createEmailActivity.mock.calls[0][0].subject).toContain('Example U');
+});
 
-  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+test('the default strict reader attaches the AKA and refuses an unreadable account', async () => {
+  const APPLICANT = '44444444-4444-4444-8444-444444444444';
+  const row = request({ _akoya_applicantid_value: APPLICANT, _akoya_applicantid_value_formatted: 'Trustees of Boston University' });
+  mockQueryAccounts.mockResolvedValueOnce({ records: [{ accountid: APPLICANT, akoya_aka: 'Boston University' }] });
+  expect((await FINAL_WRITEUP_HANDOFF_EMAIL_DEPENDENCIES.institutionNames(row)).displayInstitution).toBe('Boston University');
   mockQueryAccounts.mockRejectedValueOnce(new Error('unreadable'));
-  expect(render(await FINAL_WRITEUP_HANDOFF_EMAIL_DEPENDENCIES.getRequest(REQUEST_ID))).toBe('1003010 Trustees of Boston University');
-  expect(warn).toHaveBeenCalled();
-  warn.mockRestore();
+  await expect(FINAL_WRITEUP_HANDOFF_EMAIL_DEPENDENCIES.institutionNames(row)).rejects.toThrow('unreadable');
 });
 
 describe('lead PD sender (owner, 2026-10-07: from the lead PD, never the system mailbox)', () => {

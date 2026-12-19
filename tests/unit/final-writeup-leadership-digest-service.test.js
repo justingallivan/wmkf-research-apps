@@ -421,3 +421,20 @@ test('the rendered digest escapes staff-entered text and links each request to i
   expect(html).toContain('&lt;b&gt;Cells&lt;/b&gt;');
   expect(html).toContain('A &amp; B · Lead PD: Lead');
 });
+
+test('an unreadable account on an expired writeup does not block the eligible digest (AKA rule, 2026-12-19)', async () => {
+  const READABLE = '66666666-6666-4666-8666-666666666661';
+  const GONE = '66666666-6666-4666-8666-666666666662';
+  const requests = [
+    request(1, { _akoya_applicantid_value: READABLE, _akoya_applicantid_value_formatted: 'Trustees of Readable' }),
+    request(4, { _akoya_applicantid_value: GONE, _akoya_applicantid_value_formatted: 'Gone Formal' }),
+  ];
+  const documents = [final(1), final(4, { wmkf_leadershipreviewstartedat: hoursAgo(LOOKBACK_DAYS * 24 + 1) })];
+  const queryAccounts = jest.fn(async ({ filter }) => ({
+    records: filter.includes(READABLE) ? [{ accountid: READABLE, akoya_aka: 'Readable U' }] : [],
+  }));
+  const { dependencies, store } = harness({ requests, documents, overrides: { queryAccounts } });
+  await runLeadershipDigests(dependencies);
+  expect(store.rows.get(`${PRESIDENT}|${DAY}`).membership.map((item) => item.institution)).toEqual(['Readable U']);
+  expect(queryAccounts.mock.calls.every(([{ filter }]) => !filter.includes(GONE))).toBe(true);
+});
