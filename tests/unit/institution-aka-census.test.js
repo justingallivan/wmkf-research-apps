@@ -32,7 +32,6 @@ const ALLOWED = {
   'lib/services/reviewer-request-context.js': 'conflict-matching name union; prompts use authorInstitutionLabel',
   'lib/services/workbench/dashboard-service.js': 'formal `applicant` beside the AKA institution',
   'lib/services/workbench/resolve-request-service.js': 'formal `applicant` beside the AKA institution',
-  'lib/services/workbench/export-candidates-service.js': 'formal `applicant` beside the AKA institution',
   'lib/dataverse/adapters/reviewer-suggestion.js': 'adapter returns the formal name; services add the AKA',
   // Identity uses that keep the formal name.
   'lib/services/board-directory/inventory.js': 'directory formalName for search and either-name matching',

@@ -840,3 +840,21 @@ test.each(['create','invite','remind'])('impersonation-off %s refuses before min
  const d=deps({impersonationEnabled:()=>false});await expect(runMaterialsAction(action,d)).rejects.toMatchObject({httpStatus:503,code:'site_visit_materials_impersonation_required',dispatched:false});
  for(const name of ['mint','insertCollection','updateContacts','claimManualReminder','sendEmail'])expect(d[name]).not.toHaveBeenCalled();
 });
+
+test('email previews and sends read names strictly; the staff view falls back (AKA rule, 2026-12-19)', async () => {
+  const modes = [];
+  const unreadable = deps({ institutionNames: jest.fn(async (request, { strict }) => {
+    modes.push(strict);
+    if (strict) throw new Error('denied');
+    return { ...request, displayInstitution: request._akoya_applicantid_value_formatted };
+  }) });
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  await expect(previewMaterialsEmail({ requestId: REQUEST_ID, action: 'create', actorId: ACTOR, profileId: 7, fromEmail: 'pc@wmkeck.org' }, unreadable))
+    .rejects.toMatchObject({ httpStatus: 503, code: 'site_visit_materials_institution_unavailable' });
+  await expect(createMaterialsCollection({ requestId: REQUEST_ID, actorId: ACTOR, profileId: 7, fromEmail: 'pc@wmkeck.org' }, unreadable))
+    .rejects.toMatchObject({ httpStatus: 503 });
+  expect(unreadable.sendEmail).not.toHaveBeenCalled();
+  await getMaterialsCollection({ requestId: REQUEST_ID }, unreadable);
+  expect(modes).toEqual([true, true, false]);
+  warn.mockRestore();
+});

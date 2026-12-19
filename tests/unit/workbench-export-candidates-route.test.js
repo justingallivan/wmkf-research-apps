@@ -120,7 +120,6 @@ test('golden path: builds the workbook from the authoritatively-fetched request 
       requestNumber: '1002794',
       institution: 'Example University',
       pi: 'Dr. Ada Lovelace',
-      applicant: 'Example University',
       title: 'A Study',
       program: null,
       cycleLabel: 'June 2026',

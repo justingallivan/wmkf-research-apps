@@ -66,7 +66,6 @@ test('golden path: authoritative meta + dated filename', async () => {
       requestNumber: '1002794',
       institution: 'Example University',
       pi: 'Dr. Ada Lovelace',
-      applicant: 'Example University',
       title: 'A Study',
       program: null,
       cycleLabel: 'June 2026',
@@ -83,7 +82,7 @@ test('golden path: authoritative meta + dated filename', async () => {
   expect(filename).toMatch(/^reviewer-candidates-1002794-\d{4}-\d{2}-\d{2}\.xlsx$/);
 });
 
-test('meta institution shows the applicant AKA (applicant stays formal); formal name when accounts cannot be read', async () => {
+test('meta institution shows the applicant AKA and no second Applicant name; formal name when accounts cannot be read', async () => {
   const APPLICANT = '66666666-6666-4666-8666-666666666666';
   getById.mockResolvedValue({
     akoya_requestnum: '1002794',
@@ -92,9 +91,8 @@ test('meta institution shows the applicant AKA (applicant stays formal); formal 
   });
   mockQueryAccounts.mockResolvedValueOnce({ records: [{ accountid: APPLICANT, akoya_aka: 'Caltech' }] });
   await exportCandidates({ requestId: REQ, candidates: CANDIDATES });
-  expect(buildReviewerCandidateWorkbook.mock.calls[0][0].meta).toMatchObject({
-    institution: 'Caltech', applicant: 'California Institute of Technology',
-  });
+  expect(buildReviewerCandidateWorkbook.mock.calls[0][0].meta.institution).toBe('Caltech');
+  expect(buildReviewerCandidateWorkbook.mock.calls[0][0].meta).not.toHaveProperty('applicant');
 
   const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
   mockQueryAccounts.mockRejectedValueOnce(new Error('unreadable'));

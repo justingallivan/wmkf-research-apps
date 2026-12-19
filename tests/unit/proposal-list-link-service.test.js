@@ -570,6 +570,15 @@ describe('advisor pick collation', () => {
     expect(made.deps.applicantAkas).toHaveBeenLastCalledWith([expect.objectContaining({ akoya_requestnum: 1001 })], { strict: false });
     await getAdvisorPickCollation({ cycleCode: 'J27', strictNames: true }, made.deps);
     expect(made.deps.applicantAkas).toHaveBeenLastCalledWith(expect.any(Array), { strict: true });
+    // Scoped to one advisor: only that advisor's proposals are read (Codex review).
+    const OTHER = '88888888-8888-4888-8888-888888888888';
+    made.deps.readRequests.mockResolvedValueOnce([
+      request(REQ_A, 1001, { _akoya_applicantid_value: APPLICANT }),
+      request(REQ_B, 1002, { _akoya_applicantid_value: OTHER }),
+    ]);
+    await made.deps.store.setPick(REQ_B, 9, true);
+    await getAdvisorPickCollation({ cycleCode: 'J27', strictNames: true, namesForRosterId: 7 }, made.deps);
+    expect(made.deps.applicantAkas).toHaveBeenLastCalledWith([expect.objectContaining({ akoya_requestnum: 1001 })], { strict: true });
     made.deps.applicantAkas.mockRejectedValueOnce(new Error('unreadable'));
     await expect(getAdvisorPickCollation({ cycleCode: 'J27', strictNames: true }, made.deps)).rejects.toThrow('unreadable');
   });

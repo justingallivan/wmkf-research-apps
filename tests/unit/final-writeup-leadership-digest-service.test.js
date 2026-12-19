@@ -211,12 +211,34 @@ test('digest items show the applicant AKA through injected queryAccounts; formal
   expect(dependencies.createEmailActivity.mock.calls[0][0].body).toContain('Boston University');
   expect(dependencies.createEmailActivity.mock.calls[0][0].body).not.toContain('Trustees of Boston University');
 
+  // Unreadable names: no new membership is frozen (Codex review); the next run recovers.
   const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-  const failing = harness({ requests: [row], overrides: { queryAccounts: jest.fn(async () => { throw new Error('unreadable'); }) } });
+  const failingQuery = jest.fn(async () => { throw new Error('unreadable'); });
+  const failing = harness({ requests: [row], overrides: { queryAccounts: failingQuery } });
+  const refused = await runLeadershipDigests(failing.dependencies);
+  expect(refused.results.every((result) => result.status === 'institution_names_unavailable')).toBe(true);
+  expect(failing.store.rows.get(`${PRESIDENT}|${DAY}`)).toBeUndefined();
+  expect(failing.dependencies.createEmailActivity).not.toHaveBeenCalled();
+  failingQuery.mockImplementation(queryAccounts);
   await runLeadershipDigests(failing.dependencies);
-  expect(failing.store.rows.get(`${PRESIDENT}|${DAY}`).membership[0].institution).toBe('Trustees of Boston University');
-  expect(warn).toHaveBeenCalled();
+  expect(failing.store.rows.get(`${PRESIDENT}|${DAY}`).membership[0].institution).toBe('Boston University');
   warn.mockRestore();
+});
+
+test('a retry of a frozen membership still sends while names are unreadable (AKA rule, 2026-12-19)', async () => {
+  const APPLICANT = '55555555-5555-4555-8555-555555555555';
+  const row = request(1, { _akoya_applicantid_value: APPLICANT, _akoya_applicantid_value_formatted: 'Trustees of Boston University' });
+  const queryAccounts = jest.fn(async () => ({ records: [{ accountid: APPLICANT, akoya_aka: 'Boston University' }] }));
+  const { dependencies, store } = harness({ requests: [row], overrides: { queryAccounts } });
+  dependencies.createEmailActivity.mockRejectedValueOnce(Object.assign(new Error('down'), { code: 'leadership_digest_failed' }));
+  await runLeadershipDigests(dependencies);
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  queryAccounts.mockRejectedValue(new Error('unreadable'));
+  await runLeadershipDigests(dependencies);
+  warn.mockRestore();
+  expect(store.rows.get(`${PRESIDENT}|${DAY}`).accepted_at).toBeTruthy();
+  const bodies = dependencies.createEmailActivity.mock.calls.map(([args]) => args.body).filter((body) => body.includes('Boston'));
+  expect(bodies.every((body) => !body.includes('Trustees of Boston University'))).toBe(true);
 });
 
 test('a second run on the same day sends nothing more', async () => {
