@@ -291,9 +291,12 @@ describe('institution common names (akoya_aka)', () => {
 
   test('accounts are read 25 at a time, and an incomplete read stops the check', async () => {
     const rows = Array.from({ length: 30 }, (_, i) => withApplicant(i + 1, `${String(i).padStart(8, '0')}-1111-4111-8111-111111111111`, 'X'));
-    const query = jest.fn(async () => ({ records: [] }));
-    await applicantCommonNames(rows, query);
-    expect(query).toHaveBeenCalledTimes(2);
+    const echo = jest.fn(async ({ filter }) => ({ records: filter.split(' or ').map(part => ({ accountid: part.slice('accountid eq '.length), akoya_aka: '' })) }));
+    await applicantCommonNames(rows, echo);
+    expect(echo).toHaveBeenCalledTimes(2);
+    // A response that is internally consistent but leaves out one account, in the second chunk.
+    const missing = jest.fn(async (args) => { const page = await echo(args); return args.filter.includes(rows[27]._akoya_applicantid_value) ? { records: page.records.filter(r => r.accountid !== rows[27]._akoya_applicantid_value), totalCount: page.records.length - 1 } : page; });
+    await expect(applicantCommonNames(rows, missing)).rejects.toThrow(/could not be read/);
     await expect(applicantCommonNames(rows, async () => ({ records: [], hasMore: true }))).rejects.toThrow(/Incomplete read/);
   });
 });
