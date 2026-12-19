@@ -3,7 +3,7 @@ title: Share Scored proposals the same way as All proposals
 domain: workbench
 kind: plan
 status: draft
-summary: "Share Proposals in two releases. Step A opens All proposals (the Board directory) to any cycle and lets the CSO or a superuser email each personal link from the app, once per link. Step B rebuilds the Scored lists tab on the same workflow: one approved Scored edition per cycle, live personal links, the directory reader worded as the proposals recommended to go forward. The old Scored lists are retired last. Owner decisions 24 to 39, revised after two Codex plan reviews on 2026-12-18. Draft; nothing built."
+summary: "Share Proposals in two releases. Step A opens All proposals (the Board directory) to any cycle and lets the CSO or a superuser email each personal link from the app, once per link. Step B rebuilds the Scored lists tab on the same workflow: one approved Scored edition per cycle, live personal links, the directory reader worded as the proposals recommended to go forward. The old Scored lists are retired last. Owner decisions 24 to 39, revised after three Codex plan reviews on 2026-12-18. Draft; nothing built."
 canonical: false
 cataloged: 2026-12-17
 last_verified: 2026-12-18
@@ -302,11 +302,13 @@ step today; staff copy each link.
   never does this. Once send intent is recorded, the link is released only on firm proof
   that nothing was sent: the transport's own pre-dispatch failure (`dispatched: false`,
   `advisor-email-service.js:625-629`) or a terminal Dynamics status that is not a send.
-  A Draft after an unclear dispatch keeps the record send requested; staff resolve it
-  with "Mark as sent" (after finding it in Sent Items) or "Not sent, release link"
-  (after finding it is not there), both recorded with who and when. Tests: an unclear
-  timeout followed by Draft, then a second prepare and a "Sent by hand" attempt (both
-  refused), then delayed acceptance (recorded as sent).
+  A Draft after an unclear dispatch keeps the record send requested; there is no manual
+  release, because an email missing from Sent Items may still be accepted later. Staff
+  either "Mark as sent" (after finding it in Sent Items) or revoke the link and issue a
+  new one (decision 39), which also stops a late-arriving email's link from opening.
+  Tests: an unclear timeout followed by Draft, then a second prepare and a "Sent by hand"
+  attempt (both refused), then delayed acceptance (recorded as sent); and revoke and
+  reissue after an unclear send, where the old link no longer opens.
 - **Sent by hand is not "Mark as sent".** "Sent by hand" records that the link went out
   outside the app; it has no Dynamics email. "Mark as sent" confirms an app send that
   Dynamics never confirmed (as for advisor emails), and applies only to a send requested
