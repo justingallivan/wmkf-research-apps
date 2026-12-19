@@ -38,7 +38,7 @@ test('staff review flags independently for each recipient and issue only the sel
     return {ok:true,json:async()=>body.action === 'overview' ? overview : {}};
   });
   try {
-    render(<DirectoryStaff />);
+    render(<DirectoryStaff cycle="J27" />);
     const member = await screen.findByLabelText(/Board member/);
     fireEvent.change(member,{target:{value:'1'}});
     expect(screen.getByRole('checkbox').checked).toBe(true);
@@ -46,7 +46,8 @@ test('staff review flags independently for each recipient and issue only the sel
     expect(screen.getByRole('checkbox').checked).toBe(false);
     fireEvent.click(screen.getByText('Create personal link for Second'));
     await screen.findByText('Select a recipient');
-    expect(actions[1]).toEqual({action:'issue',rosterId:2,email:'b@example.org',cutoff:overview.cutoff,institutions:[]});
+    expect(actions[0]).toEqual({action:'overview',cycle:'J27'});
+    expect(actions[1]).toEqual({action:'issue',cycle:'J27',rosterId:2,email:'b@example.org',cutoff:overview.cutoff,institutions:[]});
   } finally { global.fetch = previous; }
 });
 
@@ -67,7 +68,7 @@ test('marked tests are automatically excluded without staff acknowledgement', as
   ]};
   global.fetch = jest.fn(async () => ({ok:true,json:async()=>({members:[], snapshot})}));
   try {
-    render(<DirectoryStaff />);
+    render(<DirectoryStaff cycle="J27" />);
     fireEvent.click(await screen.findByText('Check proposals and PDFs'));
     const summary = await screen.findByText('2 test requests automatically excluded');
     expect(summary.closest('details').open).toBe(false);
@@ -89,7 +90,7 @@ test('preparation offers one action and preserves results through a failed appro
     return {ok:true,json:async()=>action === 'check' ? {snapshot} : overview};
   });
   try {
-    render(<DirectoryStaff />);
+    render(<DirectoryStaff cycle="J27" />);
     const start = await screen.findByText('Check proposals and PDFs');
     expect(screen.getAllByRole('button')).toEqual([start]);
     expect(screen.queryByText(/access expires|copy each|refresh status/i)).toBeNull();
@@ -119,17 +120,17 @@ test('only approved directories offer Check again and replacements require expli
     return {ok:true,json:async()=>body.action === 'check' ? {snapshot} : {edition,members:[]}};
   });
   try {
-    render(<DirectoryStaff />);
+    render(<DirectoryStaff cycle="J27" />);
     fireEvent.click(await screen.findByText('Check again'));
     fireEvent.click(await screen.findByText('Discard replacement'));
     expect(actions.map(a=>a.action)).toEqual(['overview','check']);
     fireEvent.click(screen.getByText('Check again'));
     fireEvent.click(await screen.findByText('Approve replacement'));
-    expect(actions.at(-1)).toEqual({action:'check',revision:'v1'});
+    expect(actions.at(-1)).toEqual({action:'check',cycle:'J27',revision:'v1'});
     expect(screen.queryByText('Check again')).toBeNull();
     fireEvent.click(screen.getByText('Approve replacement'));
     await screen.findByText('Check again');
-    expect(actions.at(-2)).toEqual({action:'replace',hash:'draft',revision:'v1',checkInComplete:true,acknowledged:[]});
-    expect(actions.at(-1)).toEqual({action:'overview'});
+    expect(actions.at(-2)).toEqual({action:'replace',cycle:'J27',hash:'draft',revision:'v1',checkInComplete:true,acknowledged:[]});
+    expect(actions.at(-1)).toEqual({action:'overview',cycle:'J27'});
   } finally { global.fetch = previous; confirm.mockRestore(); }
 });

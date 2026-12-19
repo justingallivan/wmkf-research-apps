@@ -1,6 +1,7 @@
 import { requestJson } from '../../utils/api-request';
 import { useEffect, useState } from 'react';
 import Directory from './Directory';
+import { cycleCodeToLabel } from '../../../lib/utils/cycle-code';
 
 const style = 'rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50';
 const primary = 'rounded-lg bg-blue-800 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-50';
@@ -20,18 +21,18 @@ function Checking({ approving }) {
   </div>;
 }
 
-async function request(action, params = {}) {
-  return requestJson('/api/workbench/board-directory', { method: 'POST', body: { action, ...params } });
+async function request(cycle, action, params = {}) {
+  return requestJson('/api/workbench/board-directory', { method: 'POST', body: { action, cycle, ...params } });
 }
 
-function Preview({ items, name, flags = [] }) {
+function Preview({ items, name, flags = [], cycleLabel }) {
   return <details className="rounded-lg border">
     <summary className="cursor-pointer p-3 text-blue-800">Preview directory for {name}</summary>
-    <Directory name={name} items={items.map(item => ({ ...item, own: flags.includes(item.institution), unavailable: Boolean(item.problem) }))} />
+    <Directory name={name} cycleLabel={cycleLabel} items={items.map(item => ({ ...item, own: flags.includes(item.institution), unavailable: Boolean(item.problem) }))} />
   </details>;
 }
 
-function Publication({ snapshot, run, edition, back }) {
+function Publication({ snapshot, run, edition, back, cycleLabel }) {
   const [ack, setAck] = useState([]);
   const { items, pending, incomplete, excluded, hash } = snapshot;
   const problems = items.filter(item => item.problem);
@@ -56,7 +57,7 @@ function Publication({ snapshot, run, edition, back }) {
       <label key={item.number} className="block"><input type="checkbox" checked={ack.includes(item.number)}
         onChange={e => setAck(e.target.checked ? [...ack,item.number] : ack.filter(n => n !== item.number))} />
         {' '}Include #{item.number} · {item.title} with PDF unavailable ({item.problem})</label>)}
-    <Preview items={items} name="Board member" />
+    <Preview items={items} name="Board member" cycleLabel={cycleLabel} />
     <p>{edition
       ? 'Approval replaces the current directory for everyone with an active link. Their links, expiration dates and institution flags stay the same.'
       : 'Approve after check-in is complete. You’ll choose who receives access in the next step.'}</p>
@@ -77,7 +78,7 @@ function Publication({ snapshot, run, edition, back }) {
   </div>;
 }
 
-function Recipient({ member, items, cutoff, run }) {
+function Recipient({ member, items, cutoff, run, cycleLabel }) {
   const institutions = [...new Set(items.map(r => r.institution))].sort();
   const [flags,setFlags] = useState(() => institutions.filter(i => i.trim().toLowerCase() === member.affiliation?.trim().toLowerCase()));
   const [search,setSearch] = useState('');
@@ -91,7 +92,7 @@ function Recipient({ member, items, cutoff, run }) {
         <label key={i} className="block py-1"><input type="checkbox" checked={flags.includes(i)}
           onChange={e => setFlags(e.target.checked ? [...flags,i] : flags.filter(name => name !== i))} /> {i}</label>)}
     </div>
-    <Preview key={JSON.stringify(flags)} name={member.name} items={items} flags={flags} />
+    <Preview key={JSON.stringify(flags)} name={member.name} items={items} flags={flags} cycleLabel={cycleLabel} />
     <p>Creating a link gives anyone who has it access without signing in. No email is sent automatically.</p>
     <button className={primary} disabled={!cutoff}
       onClick={() => run('issue', { rosterId: member.rosterId, email: member.email, institutions: flags, cutoff })}>
@@ -100,7 +101,9 @@ function Recipient({ member, items, cutoff, run }) {
   </div>;
 }
 
-export default function DirectoryStaff() {
+/** One cycle's panel; the parent keys it by cycle, so a cycle change starts a fresh panel. */
+export default function DirectoryStaff({ cycle }) {
+  const cycleLabel = cycleCodeToLabel(cycle) || cycle;
   const [state,setState] = useState(null);
   const [snapshot,setSnapshot] = useState(null);
   const [busy,setBusy] = useState('overview');
@@ -108,17 +111,17 @@ export default function DirectoryStaff() {
   const [chosen,setChosen] = useState('');
   useEffect(() => {
     let live = true;
-    request('overview').then(data => { if (live) setState(data); })
+    request(cycle, 'overview').then(data => { if (live) setState(data); })
       .catch(e => { if (live) setNotice(e.message); })
       .finally(() => { if (live) setBusy(''); });
     return () => { live = false; };
-  }, []);
+  }, [cycle]);
 
   async function run(action, params) {
     setBusy(action);
     setNotice('');
     try {
-      const response = await request(action,params);
+      const response = await request(cycle, action, params);
       if (action === 'check') setSnapshot(response.snapshot);
       else {
         setChosen('');
@@ -126,7 +129,7 @@ export default function DirectoryStaff() {
           setSnapshot(null);
           setState(null);
         }
-        const overview = action === 'overview' ? response : await request('overview');
+        const overview = action === 'overview' ? response : await request(cycle, 'overview');
         if (overview.edition) setSnapshot(null);
         setState(overview);
       }
@@ -140,7 +143,7 @@ export default function DirectoryStaff() {
   const step = snapshot ? 1 : edition ? 2 : 0;
   const checking = busy === 'check' || busy === 'approve' || busy === 'replace';
   return <section className="space-y-5">
-    <h2 className="text-xl font-semibold">June 2027 Board directory</h2>
+    <h2 className="text-xl font-semibold">{cycleLabel} Board directory</h2>
     {state && <ol aria-label="Directory preparation" className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
       {['Prepare','Review and approve','Share'].map((title,index) =>
         <li key={title} aria-current={step === index ? 'step' : undefined}
@@ -160,7 +163,7 @@ export default function DirectoryStaff() {
       {snapshot && <>
         <p>{edition ? 'Review the replacement. The approved directory stays available until you approve this version.' :
           checking || notice ? 'Showing the last completed check.' : 'Review the results and preview the directory. Nothing has been shared.'}</p>
-        <Publication key={snapshot.hash} snapshot={snapshot} run={run} edition={edition} back={() => { setSnapshot(null); setNotice(''); }} />
+        <Publication key={snapshot.hash} snapshot={snapshot} run={run} edition={edition} cycleLabel={cycleLabel} back={() => { setSnapshot(null); setNotice(''); }} />
       </>}
       {edition && !snapshot && <>
         <h3 className="font-semibold">{edition.items.length} {edition.items.length === 1 ? 'proposal' : 'proposals'} approved on {date(edition.approved_at)}</h3>
@@ -170,7 +173,7 @@ export default function DirectoryStaff() {
         {links.map(link => <div key={link.id} className="space-y-3 rounded-lg border p-4">
           <h3 className="font-semibold">{link.name} · {link.email}</h3>
           <p>Expires {date(link.expiresAt)} · {link.institutions.join(', ') || 'No institutions flagged'}</p>
-          <Preview name={link.name} items={edition.items} flags={link.institutions} />
+          <Preview name={link.name} items={edition.items} flags={link.institutions} cycleLabel={cycleLabel} />
           {cutoff && Date.parse(cutoff) !== Date.parse(link.expiresAt) && <p>Meeting date changed. <button className={style}
             onClick={() => run('adjust',{linkId: link.id, cutoff})}>Update expiration</button></p>}
           <div className="flex gap-3">
@@ -189,7 +192,7 @@ export default function DirectoryStaff() {
             {available.map(m => <option key={m.rosterId} value={m.rosterId}>{m.name}</option>)}
           </select>
         </label>}
-        {member && <Recipient key={chosen} member={member} items={edition.items} cutoff={cutoff} run={run} />}
+        {member && <Recipient key={chosen} member={member} items={edition.items} cutoff={cutoff} run={run} cycleLabel={cycleLabel} />}
         <div className="border-t pt-4 space-y-2">
           <p>Prepare a replacement for review. Existing links will keep showing the approved directory.</p>
           <button className={style} onClick={() => run('check', {revision:edition.revision})}>Check again</button>

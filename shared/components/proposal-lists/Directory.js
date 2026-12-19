@@ -32,7 +32,7 @@ function Index({ items, pick }) {
   </div>;
 }
 
-export default function Directory({ items, name, endpoint }) {
+export default function Directory({ items, name, endpoint, cycleLabel }) {
   const [filters, setFilters] = useState(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('institution');
@@ -60,7 +60,7 @@ export default function Directory({ items, name, endpoint }) {
     </div>
     <div className="mx-auto max-w-6xl px-6 pb-16">
       <h1 className="mt-8 text-4xl font-semibold tracking-tight">Research proposals</h1>
-      <p className="mb-6 mt-2 text-gray-600">June 2027 · {items.length} proposals from {unique(items,'institution').length} institutions</p>
+      <p className="mb-6 mt-2 text-gray-600">{cycleLabel ? cycleLabel + ' · ' : ''}{items.length} proposals from {unique(items,'institution').length} institutions</p>
       <input type="search" aria-label="Search proposals" className="w-full rounded-lg border border-gray-400 p-4 placeholder:text-gray-600"
         placeholder="Search by title, investigator, institution or subject" value={query}
         onChange={event => { setQuery(event.target.value); setPage(0); }} />

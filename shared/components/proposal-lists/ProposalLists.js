@@ -21,6 +21,7 @@ import { useRouter } from 'next/router';
 import { Button, Card, PageHeader } from '../Layout';
 import { requestJson } from '../../utils/api-request';
 import { conventionalCycles, cycleCodeToLabel } from '../../../lib/utils/cycle-code';
+import { isJ27ScopeCycle } from '../../../lib/services/workbench/j27-read-model';
 import AdvisorEmails from './AdvisorEmails';
 
 /** A cycle as staff say it ("June 2027"), falling back to its code. */
@@ -487,7 +488,7 @@ export default function ProposalLists() {
       )}
       {cycle && !overview && !error && listsLive && <p className="text-sm text-gray-500">Loading…</p>}
       </div>
-      {tab === 'directory' && cycle && (cycle === 'J27' ? <DirectoryStaff /> : <p>Choose June 2027 to share all proposals.</p>)}
+      {tab === 'directory' && cycle && (isJ27ScopeCycle(cycle) ? <DirectoryStaff key={cycle} cycle={cycle} /> : <p>Choose June 2027 or a later cycle to share all proposals.</p>)}
       {tab === 'advisors' && cycle && <AdvisorEmails key={cycle} cycle={cycle} />}
       {tab === 'lists' && cycle && kind === 'ordinary' && (
         <p className="text-right text-xs text-gray-500">

@@ -2,7 +2,7 @@
 import { getById } from '../../lib/dataverse/adapters/grant-request';
 import { listAll } from '../../lib/dataverse/adapters/keyword';
 import { prepare, staffFiles, inventory } from '../../lib/services/board-directory/inventory';
-import { directoryScope, publicDirectory, directoryDocument, verifyBoardDirectoryToken } from '../../lib/services/board-directory/access';
+import { directoryScope, cycleOfScope, publicDirectory, directoryDocument, verifyBoardDirectoryToken } from '../../lib/services/board-directory/access';
 import { validateApproval, manageDirectory } from '../../lib/services/board-directory/staff';
 import { verifyToken } from '../../lib/services/external-token';
 import { sql } from '@vercel/postgres';
@@ -36,7 +36,7 @@ test('ready, regardless of scoring, with more than 600 items and no test or pend
   const rows = Array.from({length:601}, (_,i) => row(i+1));
   rows[0]._wmkf_programareaserved_value = null;
   const result = await prepare([...rows, {...row(602), wmkf_readyforreview:false},
-    {...row(603), wmkf_istestrequest:true, wmkf_testcreationrunid:id}, {...row(604), wmkf_istestrequest:true}], taxonomy, ok);
+    {...row(603), wmkf_istestrequest:true, wmkf_testcreationrunid:id}, {...row(604), wmkf_istestrequest:true}], taxonomy, ok, 'J27');
   expect(result.items).toHaveLength(601);
   expect(result.items[0].branch).toBe('Unassigned');
   expect(result.items[1].subject).toBe('Optics');
@@ -47,18 +47,18 @@ test('ready, regardless of scoring, with more than 600 items and no test or pend
 test('missing markers, duplicate membership and failed reads cannot be approved', async () => {
   const bad = row(1);
   delete bad.wmkf_testcreationrunid;
-  await expect(prepare([bad],taxonomy,ok)).rejects.toThrow(/marker/);
-  await expect(prepare([row(1),row(1)],taxonomy,ok)).rejects.toThrow(/duplicate/);
-  const snap = await prepare([row(1)],taxonomy,async () => { throw Error(); });
+  await expect(prepare([bad],taxonomy,ok,'J27')).rejects.toThrow(/marker/);
+  await expect(prepare([row(1),row(1)],taxonomy,ok,'J27')).rejects.toThrow(/duplicate/);
+  const snap = await prepare([row(1)],taxonomy,async () => { throw Error(); },'J27');
   expect(() => validateApproval(snap,{checkInComplete:true, hash:snap.hash, acknowledged:['1']})).toThrow(/incomplete/);
 });
 
 test('file exceptions require exact acknowledgment and a fresh preview', async () => {
-  const snap = await prepare([row(1), row(2)],taxonomy,async (_,n) => ({staffVersion:{found:false,duplicate:n==='2'}}));
+  const snap = await prepare([row(1), row(2)],taxonomy,async (_,n) => ({staffVersion:{found:false,duplicate:n==='2'}}),'J27');
   const args = {checkInComplete:true, hash:snap.hash, acknowledged:['2','1']};
   validateApproval(snap,args);
   expect(() => validateApproval(snap,{...args,acknowledged:['2']})).toThrow();
-  const corrected = await prepare([row(1),row(2)],taxonomy,ok);
+  const corrected = await prepare([row(1),row(2)],taxonomy,ok,'J27');
   expect(() => validateApproval(corrected,args)).toThrow(/changed/);
 });
 
@@ -69,7 +69,7 @@ test('member-specific flags do not remove rows or expose internal attributes', (
 });
 
 test('active-root duplicate is unavailable, then a corrected staff PDF opens without a rebuild', async () => {
-  const link = {items:[{id,number:'1',problem:'Multiple matches'}]};
+  const link = {cycle:'J27',items:[{id,number:'1',problem:'Multiple matches'}]};
   await expect(directoryDocument(link,'2')).rejects.toMatchObject({httpStatus:404});
   expect(getRequestSharePointBuckets).not.toHaveBeenCalled();
   getRequestSharePointBuckets.mockResolvedValue([{source:'dynamics',library:'akoya_request',folder:'A'}]);
@@ -86,22 +86,22 @@ test('active-root duplicate is unavailable, then a corrected staff PDF opens wit
 });
 
 test('deployment and credential boundaries precede lookup and actor is mandatory', async () => {
-  expect(directoryScope({...env, VERCEL_ENV:'preview'})).toBeNull();
-  expect(directoryScope({...env, BOARD_DIRECTORY_READY:''})).toBeNull();
-  expect(directoryScope(env)).toBe('production:J27');
+  expect(directoryScope('J27', {...env, VERCEL_ENV:'preview'})).toBeNull();
+  expect(directoryScope('J27', {...env, BOARD_DIRECTORY_READY:''})).toBeNull();
+  expect(directoryScope('J27', env)).toBe('production:J27');
   await expect(manageDirectory(null,{action:'approve'})).rejects.toMatchObject({httpStatus:403});
   verifyToken.mockResolvedValue({valid:true,payload:{aud:'proposal-list',subject:id}});
   expect(await verifyBoardDirectoryToken('other')).toBeNull();
   expect(sql).not.toHaveBeenCalled();
   verifyToken.mockResolvedValue({valid:true,payload:{aud:'board-directory',subject:id}});
-  sql.mockResolvedValueOnce({rows:[{id}]}).mockResolvedValueOnce({rows:[]});
-  expect(await verifyBoardDirectoryToken('valid')).toEqual({id});
+  sql.mockResolvedValueOnce({rows:[{id,scope:'production:J27'}]}).mockResolvedValueOnce({rows:[]});
+  expect(await verifyBoardDirectoryToken('valid')).toEqual({id,scope:'production:J27',cycle:'J27'});
   expect(await verifyBoardDirectoryToken('valid')).toBeNull();
   expect(sql.mock.calls[0][0].join('')).toMatch(/revoked_at IS NULL AND l.expires_at > now/);
 });
 
 test('missing institution is safe to preview, but a publication blocker', async () => {
-  const snapshot = await prepare([{...row(1), _akoya_applicantid_value_formatted:null},row(2)],taxonomy,ok);
+  const snapshot = await prepare([{...row(1), _akoya_applicantid_value_formatted:null},row(2)],taxonomy,ok,'J27');
   expect(snapshot.items[0].institution).toBe('');
   expect(snapshot.incomplete).toEqual(['1']);
   expect(() => validateApproval(snapshot,{hash:snapshot.hash,checkInComplete:true,acknowledged:[]})).toThrow(/incomplete/);
@@ -110,20 +110,20 @@ test('missing institution is safe to preview, but a publication blocker', async 
 test('confirmed absent folder is an acknowledgeable exception, transient failures are retried', async () => {
   getRequestSharePointBuckets.mockResolvedValue([{source:'dynamics',library:'akoya_request',folder:'A'}]);
   GraphService.listFiles.mockRejectedValueOnce(Object.assign(Error('missing'),{code:'graph_folder_not_found'}));
-  const snap = await prepare([row(1)],taxonomy,staffFiles);
+  const snap = await prepare([row(1)],taxonomy,staffFiles,'J27');
   expect(snap.incomplete).toEqual([]);
   expect(snap.items[0].problem).toBe('Missing PDF');
   expect(() => validateApproval(snap,{hash:snap.hash,acknowledged:['1']})).toThrow(/Confirm/);
   validateApproval(snap,{hash:snap.hash,acknowledged:['1'],checkInComplete:true});
   const temporary = jest.fn().mockRejectedValueOnce(Error('temporary')).mockResolvedValueOnce({staffVersion:{found:true}});
-  expect((await prepare([row(1)],taxonomy,temporary)).items[0].problem).toBeNull();
+  expect((await prepare([row(1)],taxonomy,temporary,'J27')).items[0].problem).toBeNull();
   expect(temporary).toHaveBeenCalledTimes(2);
 });
 
 describe('directory staff PDF selection', () => {
   const current = {name:'Sample_Optics_Staff-Version_1.pdf'};
   const other = {name:'Sample_Quantum Optics_Staff-Version_1.pdf'};
-  const link = {items:[{id,number:'1',subject:'Quantum Optics'}]};
+  const link = {cycle:'J27',items:[{id,number:'1',subject:'Quantum Optics'}]};
   beforeEach(() => {
     getRequestSharePointBuckets.mockResolvedValue([{source:'dynamics',library:'akoya_request',folder:'A'}]);
     GraphService.listFiles.mockResolvedValue([other,current]);
@@ -133,7 +133,7 @@ describe('directory staff PDF selection', () => {
   });
 
   test('inventory and open use the live discipline even when the edition shows an older label', async () => {
-    const preview = await prepare([row(1)],taxonomy,staffFiles);
+    const preview = await prepare([row(1)],taxonomy,staffFiles,'J27');
     expect(preview.items[0].problem).toBeNull();
     expect(getById).not.toHaveBeenCalled();
     await directoryDocument(link,'1');
@@ -190,7 +190,7 @@ describe('directory staff PDF selection', () => {
 
 describe('approved directory replacement', () => {
   const edition = {revision:'123.456789',items:[row(1)]};
-  const body = {action:'replace', revision:edition.revision, checkInComplete:true, hash:'new', acknowledged:[]};
+  const body = {action:'replace', cycle:'J27', revision:edition.revision, checkInComplete:true, hash:'new', acknowledged:[]};
   const snapshot = {items:[row(2)], hash:'new', incomplete:[]};
   beforeEach(() => {
     inventory.mockResolvedValue(snapshot);
@@ -199,7 +199,7 @@ describe('approved directory replacement', () => {
   afterEach(() => { inventory.mockReset(); sql.mockReset(); });
 
   test('checking a replacement is read only', async () => {
-    await expect(manageDirectory(id,{action:'check',revision:edition.revision})).resolves.toEqual({snapshot});
+    await expect(manageDirectory(id,{action:'check',cycle:'J27',revision:edition.revision})).resolves.toEqual({snapshot});
     expect(sql).toHaveBeenCalledTimes(1);
     expect(sql.mock.calls[0][0].join('')).toMatch(/SELECT items/);
   });
@@ -219,5 +219,58 @@ describe('approved directory replacement', () => {
   test('a concurrent approval during verification cannot be overwritten', async () => {
     sql.mockResolvedValueOnce({rows:[]});
     await expect(manageDirectory(id,body)).rejects.toThrow(/Another approval/);
+  });
+});
+
+describe('any cycle from June 2027 (plan step A)', () => {
+  test('scopes name the environment and a June 2027 or later cycle', () => {
+    expect(directoryScope('D27', env)).toBe('production:D27');
+    const sandbox = {...env, VERCEL_ENV:'preview', DYNAMICS_URL:'https://orgd9e66399.crm.dynamics.com'};
+    expect(directoryScope('J28', sandbox)).toBe('sandbox:J28');
+    expect(cycleOfScope('sandbox:J28', sandbox)).toBe('J28');
+    expect(cycleOfScope('production:J28', sandbox)).toBeNull();
+    expect(directoryScope('J26', env)).toBeNull();
+    expect(directoryScope('j27', env)).toBeNull();
+    expect(directoryScope(undefined, env)).toBeNull();
+    expect(cycleOfScope('production:D27', env)).toBe('D27');
+    expect(cycleOfScope('sandbox:D27', env)).toBeNull();
+    expect(cycleOfScope('production:D27:scored', env)).toBeNull();
+    expect(cycleOfScope('production:J26', env)).toBeNull();
+    expect(cycleOfScope('production:J27x', env)).toBeNull();
+  });
+
+  test.each([
+    ['another environment', {id, scope:'sandbox:J27'}],
+    ['a Scored scope', {id, scope:'production:J27:scored'}],
+    ['a cycle before June 2027', {id, scope:'production:J26'}],
+    ['another link id', {id:'99999999-2222-4333-8444-555555555555', scope:'production:J27'}],
+  ])('the courtesy reader refuses a row with %s', async (_, found) => {
+    verifyToken.mockResolvedValue({valid:true,payload:{aud:'board-directory',subject:id}});
+    sql.mockResolvedValueOnce({rows:[found]});
+    expect(await verifyBoardDirectoryToken('valid')).toBeNull();
+  });
+
+  test('a later cycle verifies and reads its own PDFs and label', async () => {
+    verifyToken.mockResolvedValue({valid:true,payload:{aud:'board-directory',subject:id}});
+    sql.mockResolvedValueOnce({rows:[{id, scope:'production:D27', recipient_name:'Ada', institutions:[], items:[]}]});
+    const link = await verifyBoardDirectoryToken('valid');
+    expect(link.cycle).toBe('D27');
+    expect(publicDirectory(link).cycleLabel).toBe('December 2027');
+    expect(sql.mock.calls[0][0].join('')).not.toMatch(/l\.scope =/);
+  });
+
+  test('staff actions need a June 2027 or later cycle before any read', async () => {
+    for (const cycle of [undefined, 'J26', 'x']) {
+      await expect(manageDirectory(id,{action:'overview',cycle})).rejects.toMatchObject({httpStatus:400});
+    }
+    expect(sql).not.toHaveBeenCalled();
+  });
+
+  test('the inventory keeps only rows linked to the chosen cycle', async () => {
+    const other = {...row(2), wmkf_GrantCycle:{wmkf_cyclecode:'D27'}};
+    await expect(prepare([row(1), other],taxonomy,ok,'J27')).rejects.toThrow(/invalid or duplicate/);
+    const later = await prepare([other],taxonomy,ok,'D27');
+    expect(later.items.map(item => item.number)).toEqual(['2']);
+    await expect(prepare([row(1)],taxonomy,ok)).rejects.toMatchObject({httpStatus:400});
   });
 });
