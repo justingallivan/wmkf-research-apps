@@ -490,3 +490,38 @@ describe('Scored proposals links (plan step B)', () => {
     await expect(getDirectoryEmailTemplate({ actor: cso, kind: 'other' }, deps)).rejects.toMatchObject({ code: 'directory_email_kind_invalid' });
   });
 });
+
+describe('Mark as sent re-checks the link (Codex review, step B)', () => {
+  beforeEach(() => { process.env.BOARD_SCORED_READY = 'on'; });
+  async function waiting(scope) {
+    const env = setup({ scope });
+    env.deps.verifyToken = jest.fn(async (token) => (token === 'token-1' ? { id: LINK } : null));
+    env.deps.sendEmail = jest.fn(async () => { throw new Error('timeout'); });
+    const kind = scope.endsWith(':scored') ? 'scored' : 'courtesy';
+    const preview = await prepareDirectoryEmail({ linkId: LINK, cycleCode: 'J27', kind, ...template, actor: cso, requestOrigin: ORIGIN }, env.deps);
+    await expect(sendDirectoryEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: cso, requestOrigin: ORIGIN }, env.deps)).rejects.toBeTruthy();
+    expect(env.store.rows.get(preview.operationId).state).toBe('send_requested');
+    return { env, preview };
+  }
+
+  test('a waiting Scored email cannot be marked sent once the Scored switch is off, and the record is unchanged', async () => {
+    const { env, preview } = await waiting('production:J27:scored');
+    process.env.BOARD_SCORED_READY = '';
+    await expect(markDirectoryEmailSent({ operationId: preview.operationId, actor: cso }, env.deps)).rejects.toMatchObject({ code: 'directory_email_link_missing' });
+    expect(env.store.rows.get(preview.operationId).state).toBe('send_requested');
+  });
+
+  test('a waiting email whose link belongs to another environment cannot be marked sent', async () => {
+    const { env, preview } = await waiting('production:J27');
+    env.deps.readLink = async () => ({ id: LINK, scope: 'sandbox:J27' });
+    await expect(markDirectoryEmailSent({ operationId: preview.operationId, actor: cso }, env.deps)).rejects.toMatchObject({ code: 'directory_email_link_missing' });
+    expect(env.store.rows.get(preview.operationId).state).toBe('send_requested');
+  });
+
+  test('a waiting Scored email can be marked sent, even after its link was revoked', async () => {
+    const { env, preview } = await waiting('production:J27:scored');
+    const revoked = await env.deps.readLink(LINK);
+    env.deps.readLink = async () => ({ ...revoked, revoked_at: new Date().toISOString() });
+    await expect(markDirectoryEmailSent({ operationId: preview.operationId, actor: cso }, env.deps)).resolves.toMatchObject({ send: { state: 'sent', resolvedManually: true } });
+  });
+});

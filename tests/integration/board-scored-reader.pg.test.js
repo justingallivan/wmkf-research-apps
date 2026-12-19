@@ -69,14 +69,15 @@ const PRODUCTION = { BOARD_DIRECTORY_READY: 'on', BOARD_SCORED_READY: 'on', VERC
   beforeEach(() => { process.env = { ...process.env, ...PRODUCTION }; mockPdf.mockReset(); });
 
   let roster = 0;
-  async function issue(scope, { audience = 'board-scored', institutions = ['Somewhere University'] } = {}) {
+  async function issue(scope, { audience = 'board-scored', institutions = ['Somewhere University'], member = null } = {}) {
     const id = uuid();
     roster += 1;
+    const rosterId = member ?? roster;
     const { jwt, hash } = await mintScopedToken({ subject: id, audience, ops: ['view_scored'], expiresAt: new Date(Date.now() + 86400000) });
     await mockPool.query(`
       INSERT INTO board_directory_links (id, scope, roster_id, recipient_name, email, institutions, token_digest, token_ciphertext, expires_at, ceiling, created_by)
       VALUES ($1, $2, $3, 'Ada', $4, $5, $6, 'sealed', NOW() + INTERVAL '1 day', NOW() + INTERVAL '2 days', $7)`,
-    [id, scope, roster, `ada${roster}@example.org`, JSON.stringify(institutions), hash, ACTOR]);
+    [id, scope, rosterId, `ada${rosterId}@example.org`, JSON.stringify(institutions), hash, ACTOR]);
     return jwt;
   }
 
@@ -119,6 +120,15 @@ const PRODUCTION = { BOARD_DIRECTORY_READY: 'on', BOARD_SCORED_READY: 'on', VERC
     expect((await call(handler, token, '1001')).statusCode).toBe(401);
     expect((await call(handler, token, '3001')).statusCode).toBe(401);
     expect(mockPdf).not.toHaveBeenCalled();
+  });
+
+  test('a chair holds one All proposals link and one separate Scored link; a second Scored link is refused', async () => {
+    const member = 9000;
+    const courtesy = await issue('production:J27', { audience: 'board-directory', member });
+    const scored = await issue('production:J27:scored', { member });
+    expect((await call(courtesyHandler, courtesy)).body.items.map((item) => item.number)).toEqual(['1001']);
+    expect((await call(scoredHandler, scored)).body.items.map((item) => item.number)).toEqual(['3001']);
+    await expect(issue('production:J27:scored', { member })).rejects.toMatchObject({ code: '23505' });
   });
 
   test('the Scored switch closes Scored links only', async () => {

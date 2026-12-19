@@ -62,6 +62,7 @@ Recorded as decisions 24 to 35 in `J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md`.
 | 38 | (2026-12-18) A link already sent outside the app can be marked "Sent by hand", so a second email is not sent by mistake. |
 | 39 | (2026-12-18, after the Codex plan review) Build in two releases: step A opens All proposals to later cycles and adds sending; step B adds Scored on top of it. Each personal link is emailed at most once (by the app or by hand); to send again, revoke and issue a new link. |
 | 40 | (2026-12-19) No highlights on Scored links. "Please look at these" goes only through a feedback request (decision 33). Supersedes decision 27; owner decision 2 below is moot. |
+| 41 | (2026-12-19) When the Scored workflow ships, the Scored lists tab shows only the new workflow. The old per-person screen is no longer shown or loaded; its code and routes stay until step C. |
 
 ## Target
 
@@ -457,13 +458,20 @@ longer shown or loaded, and its code and routes stay until step C.
 - **Email.** The step A sender handles both kinds: the reader verifier and path come from the
   link's kind, and Scored has its own default wording (`SCORED_EMAIL_SEED`) and saved key
   (`scored_email_template`, reserved from the generic preferences route).
-- **Tests.** `tests/unit/board-scored.test.js`, Scored cases in the directory email and view
+- **Codex code review (2026-12-19), fixed.** Mark as sent did not re-check the link: a
+  waiting email could be confirmed for a Scored link with the Scored switch off, or for a link
+  of another environment. It now reads the link and requires `linkOfScope` before any change
+  (revoked or expired links stay resolvable). The same gap existed for step A's courtesy links.
+- **Tests.** `tests/unit/board-scored.test.js`, `tests/unit/board-scored-inventory.test.js`, Scored cases in the directory email and view
   tests, and `tests/integration/board-scored-reader.pg.test.js` (real Postgres: migration 132
   replay, isolation both ways on page data and PDF, the Scored switch, empty replacement).
 
-Remaining before release: Codex code review (decision 31); owner applies migration 132 to
-Production; merge; owner sets `BOARD_SCORED_READY=on` in Production. Then the release check of
-decision 32 once Scoring starts.
+Remaining before release: Codex re-review of the fix; the sandbox and Preview check of step B.2
+(step A's could not run because the sandbox lacks the keyword fields; owner to decide); owner
+applies migration 132 to Production; merge; owner sets `BOARD_SCORED_READY=on` in Production
+straight after the merge, because until then the Scored lists tab says Scored proposals are not
+enabled. Then the release check of decision 32 once Scoring starts; the first Check on the
+Scored tab is the first live read of `wmkf_phaseistatus` through this path.
 
 ## Owner decisions needed
 
