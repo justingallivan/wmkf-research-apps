@@ -44,7 +44,6 @@ const ALLOWED = {
   'lib/services/initial-assessment/artifact-model.js': 'generationKey input',
   'lib/services/initial-assessment/artifact-service.js': 'generationKey input',
   'lib/services/pre-rp-brief/input-service.js': 'brief fingerprint and distribution stale gate',
-  'lib/services/meeting-tracker/session-service.js': 'agenda snapshot comparison',
   'lib/services/workbench/integrity-service.js': 'integrity roster comparison',
   'lib/services/board-writeups/source.js': 'SharePoint writeup filename',
   // Not changed by decision.
