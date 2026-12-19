@@ -3,7 +3,7 @@ title: Share Scored proposals the same way as All proposals
 domain: workbench
 kind: plan
 status: draft
-summary: "Share Proposals in two releases. Step A opens All proposals (the Board directory) to any cycle and lets the CSO or a superuser email each personal link from the app, once per link. Step B rebuilds the Scored lists tab on the same workflow: one approved Scored edition per cycle, live personal links, the directory reader worded as the proposals recommended to go forward. The old Scored lists are retired last. Owner decisions 24 to 39, revised after the Codex plan review of 2026-12-18. Draft; nothing built."
+summary: "Share Proposals in two releases. Step A opens All proposals (the Board directory) to any cycle and lets the CSO or a superuser email each personal link from the app, once per link. Step B rebuilds the Scored lists tab on the same workflow: one approved Scored edition per cycle, live personal links, the directory reader worded as the proposals recommended to go forward. The old Scored lists are retired last. Owner decisions 24 to 39, revised after two Codex plan reviews on 2026-12-18. Draft; nothing built."
 canonical: false
 cataloged: 2026-12-17
 last_verified: 2026-12-18
@@ -127,20 +127,31 @@ started this work.
 
 ### Editions and links
 
-[PLANNED] One migration in step A, numbered when the build starts (130 is already claimed
-on a Codex branch [VERIFIED via `git ls-tree` across local and remote branches];
-reconfirm with `project-migration-numbers-claimed-off-main`). Each edition is a **scope
-value**, not a new key:
+[PLANNED] Two migrations, one per release, numbered when each build starts (130 is
+already claimed on a Codex branch [VERIFIED via `git ls-tree` across local and remote
+branches]; reconfirm with `project-migration-numbers-claimed-off-main`). Each edition is
+a **scope value**, not a new key. **Step A's migration:**
 
 - the `board_directory_editions.scope` CHECK becomes one anchored pattern,
   `^(production|sandbox):[JD][0-9]{2}(:scored)?$`. Courtesy scopes are
   `{environment}:{cycle}`, Scored scopes `{environment}:{cycle}:scored`. The two
   existing values (`production:J27`, `sandbox:J27`) match it unchanged, so live J27
-  rows and links keep working, and a later cycle needs no migration;
+  rows and links keep working, and a later cycle needs no migration. The pattern also
+  accepts cycles before June 2027; the staff actions refuse those (`isJ27ScopeCycle`);
+- the send table (Sending by email).
+
+**Step B's migration:**
+
 - the non-empty `items` CHECK stays for courtesy scopes and is relaxed for Scored scopes,
-  so a Scored set can be replaced by an empty one (see Frozen or live);
+  so a Scored set can be replaced by an empty one (see Frozen or live). The array-type
+  CHECK stays for both;
 - add `highlights JSONB NOT NULL DEFAULT '[]'` (request numbers) to
   `board_directory_links`, only if owner decision 1 keeps highlights.
+
+Each migration is applied to the sandbox database before its hosted check and to
+Production before the code that needs it is merged. The integration tests run the
+previous release's code against the expanded schema, so the migration can be applied
+ahead of the merge safely.
 
 Why not a `kind` column with a composite key: every current directory query selects by
 `scope` alone [VERIFIED via `lib/services/board-directory/staff.js:52,58,66,68,87` and the
@@ -181,6 +192,16 @@ scope disagree fails; each on both the page data and PDF routes.
 
 [PLANNED] Courtesy: the current directory rule, with the cycle as a parameter. Scored:
 the same rule plus `isScoredRow`. Ready rows that are not Scored are counted, not listed.
+
+- [VERIFIED via `lib/services/board-directory/inventory.js:80` (the `select`) and
+  `lib/services/proposal-lists/list-snapshot-service.js:109-110`] The directory query does
+  not read `wmkf_phaseistatus` today, and `isScoredRow` treats a missing value as not
+  Scored. [PLANNED] The Scored inventory selects `wmkf_phaseistatus` explicitly and
+  refuses the whole check if any row lacks the field in the response, so nothing can be
+  approved, as the inventory already does for missing test-marker fields
+  [VERIFIED via `lib/services/board-directory/inventory.js:94-96`]. Only a present value
+  that is not Scored counts as not Scored. Tests: a response missing the field blocks
+  approval; a populated edition becoming genuinely empty can be approved.
 
 - For a J27-or-later row in a readiness-only program, the Workbench discovery predicate
   is readiness alone [VERIFIED via `shared/config/workbenchVisibility.js:104-108`
@@ -273,6 +294,19 @@ step today; staff copy each link.
   so a race between them, or between two senders, leaves exactly one; the loser is told
   to refresh. A prepared email whose link already has such a record is refused. To send
   again, staff revoke the link and issue a new one.
+- **The link stays reserved after a possible send.** [VERIFIED via
+  `lib/services/proposal-lists/advisor-email-service.js:503-522` and
+  `lib/services/proposal-lists/advisor-email-store.js:251-263`] The advisor sender, on
+  finding a send-requested email back in Draft, returns it to activity created and clears
+  the request, which would release the unique index above. [PLANNED] The directory sender
+  never does this. Once send intent is recorded, the link is released only on firm proof
+  that nothing was sent: the transport's own pre-dispatch failure (`dispatched: false`,
+  `advisor-email-service.js:625-629`) or a terminal Dynamics status that is not a send.
+  A Draft after an unclear dispatch keeps the record send requested; staff resolve it
+  with "Mark as sent" (after finding it in Sent Items) or "Not sent, release link"
+  (after finding it is not there), both recorded with who and when. Tests: an unclear
+  timeout followed by Draft, then a second prepare and a "Sent by hand" attempt (both
+  refused), then delayed acceptance (recorded as sent).
 - **Sent by hand is not "Mark as sent".** "Sent by hand" records that the link went out
   outside the app; it has no Dynamics email. "Mark as sent" confirms an app send that
   Dynamics never confirmed (as for advisor emails), and applies only to a send requested
@@ -290,6 +324,17 @@ step today; staff copy each link.
   a Board member on the roster and their roster email still equals the link's email. The
   body names no proposal count, so replacing the edition does not change an email
   already previewed.
+- **The link points at the deployment that checked it.** [VERIFIED via
+  `lib/services/board-directory/staff.js:25-32` and
+  `lib/services/deliberation-briefing/briefing-link-service.js:53-78`] Link addresses are
+  built from a configurable public origin (an override or `NEXTAUTH_URL`) that is not tied
+  to the deployment whose reader verified the token. [PLANNED] At prepare and at send the
+  full link URL is checked: its origin must equal the expected public origin for the
+  environment the token's scope names (Production scope: the production public origin;
+  sandbox scope: the deployment's own origin), and its path must be the reader path for
+  the link's kind. The URL is part of the preview hash (it is never stored). Tests: a
+  Preview configured with the production origin, and an unexpected override, are both
+  refused.
 - **Wording.** Its own default subject and message and its own saved-wording key. The
   advisor text ("each link opens one proposal") does not fit. Draft default, for the
   owner to edit: subject "Proposals for the upcoming Board meeting from the W. M. Keck
@@ -338,7 +383,7 @@ Two releases, then the retirement (decision 39).
 
 **Step A: All proposals for any cycle, and sending.** Tier 2 branch from `origin/main`.
 
-1. Migration (scope pattern, send table), courtesy staff actions and reader taking the
+1. Step A's migration (scope pattern, send table), courtesy staff actions and reader taking the
    cycle as above, send prepare and send, "Sent by hand", staff panel keyed by cycle with
    Send beside Copy link.
 2. Tests: unit tests; integration tests in `tests/integration` against real Postgres rows
@@ -350,20 +395,24 @@ Two releases, then the retirement (decision 39).
    (the staff route `/api/workbench/board-directory` row is at line 445), route counts in
    `CANONICAL_COUNTS`. Gates: `check:migrations-manifest`, `check:atlas`,
    `check:api-routes`, `check:fact-consistency`.
-4. Hosted check on a Preview deployment against the sandbox, with June 2027 data: prepare
+4. Owner applies step A's migration to the sandbox database.
+5. Hosted check on a Preview deployment against the sandbox, with June 2027 data: prepare
    and send an email (it goes to the sender), open the emailed link, open a PDF, mark
    another link "Sent by hand", switch cycles.
-5. Codex reviews the code (decision 31); owner applies the migration and merges. Live J27
-   links are re-opened by the owner after release to confirm they still work.
+6. Codex reviews the code (decision 31); owner applies the migration to Production, then
+   merges. Live J27 links are re-opened by the owner after release to confirm they still
+   work.
 
 **Step B: Scored.** Same shape, reusing step A.
 
-1. Scored scope and `board-scored` reader, Scored membership, empty-set withdrawal,
-   highlights if kept, `BOARD_SCORED_READY` (a row beside `BOARD_DIRECTORY_READY` in
+1. Step B's migration (Scored items rule, highlights if kept), the `board-scored`
+   reader, Scored membership with the phase status guard, empty-set withdrawal,
+   `BOARD_SCORED_READY` (a row beside `BOARD_DIRECTORY_READY` in
    `docs/CREDENTIALS_RUNBOOK.md`, line 325), the Scored staff panel with its empty state,
    and Scored email wording.
-2. Integration tests as in step A, plus courtesy/Scored isolation in both directions and
-   an edition replaced by an empty one.
+2. Integration tests as in step A, plus courtesy/Scored isolation in both directions, an
+   edition replaced by an empty one, and a missing phase status. Owner applies step B's
+   migration to the sandbox before checking it on a Preview deployment.
 3. Hosted check (decision 32): production has no Scored J27 proposals until Scoring
    starts [REPORTED by owner, decision 28]. Release with the empty state; once the first
    proposals are Scored, prepare and approve a Scored edition and look at it in the staff
@@ -372,7 +421,7 @@ Two releases, then the retirement (decision 39).
    items in the page and does not use a token, the external routes or the PDF lookup, so
    it checks the content only; the reader and PDF path are covered by the integration
    tests and by opening the first real link.
-4. Codex reviews the code; owner applies the migration, merges and sets
+4. Codex reviews the code; owner applies step B's migration to Production, merges and sets
    `BOARD_SCORED_READY=on`.
 
 **Step C: Retire the old Scored lists (last, in two releases).** Only after a real Scored
