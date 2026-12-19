@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import React from 'react';
-import { fireEvent, screen, render } from '@testing-library/react';
+import { fireEvent, screen, render, waitFor } from '@testing-library/react';
 import Directory from '../../shared/components/proposal-lists/Directory';
 
 test('directory to subgroup, paginated results, flagged access, retry and search', () => {
@@ -38,7 +38,7 @@ test('staff review flags independently for each recipient and issue only the sel
     return {ok:true,json:async()=>body.action === 'overview' ? overview : {}};
   });
   try {
-    render(<DirectoryStaff />);
+    render(<DirectoryStaff cycle="J27" />);
     const member = await screen.findByLabelText(/Board member/);
     fireEvent.change(member,{target:{value:'1'}});
     expect(screen.getByRole('checkbox').checked).toBe(true);
@@ -46,7 +46,8 @@ test('staff review flags independently for each recipient and issue only the sel
     expect(screen.getByRole('checkbox').checked).toBe(false);
     fireEvent.click(screen.getByText('Create personal link for Second'));
     await screen.findByText('Select a recipient');
-    expect(actions[1]).toEqual({action:'issue',rosterId:2,email:'b@example.org',cutoff:overview.cutoff,institutions:[]});
+    expect(actions[0]).toEqual({action:'overview',cycle:'J27'});
+    expect(actions[1]).toEqual({action:'issue',cycle:'J27',rosterId:2,email:'b@example.org',cutoff:overview.cutoff,institutions:[]});
   } finally { global.fetch = previous; }
 });
 
@@ -67,7 +68,7 @@ test('marked tests are automatically excluded without staff acknowledgement', as
   ]};
   global.fetch = jest.fn(async () => ({ok:true,json:async()=>({members:[], snapshot})}));
   try {
-    render(<DirectoryStaff />);
+    render(<DirectoryStaff cycle="J27" />);
     fireEvent.click(await screen.findByText('Check proposals and PDFs'));
     const summary = await screen.findByText('2 test requests automatically excluded');
     expect(summary.closest('details').open).toBe(false);
@@ -89,7 +90,7 @@ test('preparation offers one action and preserves results through a failed appro
     return {ok:true,json:async()=>action === 'check' ? {snapshot} : overview};
   });
   try {
-    render(<DirectoryStaff />);
+    render(<DirectoryStaff cycle="J27" />);
     const start = await screen.findByText('Check proposals and PDFs');
     expect(screen.getAllByRole('button')).toEqual([start]);
     expect(screen.queryByText(/access expires|copy each|refresh status/i)).toBeNull();
@@ -119,17 +120,132 @@ test('only approved directories offer Check again and replacements require expli
     return {ok:true,json:async()=>body.action === 'check' ? {snapshot} : {edition,members:[]}};
   });
   try {
-    render(<DirectoryStaff />);
+    render(<DirectoryStaff cycle="J27" />);
     fireEvent.click(await screen.findByText('Check again'));
     fireEvent.click(await screen.findByText('Discard replacement'));
     expect(actions.map(a=>a.action)).toEqual(['overview','check']);
     fireEvent.click(screen.getByText('Check again'));
     fireEvent.click(await screen.findByText('Approve replacement'));
-    expect(actions.at(-1)).toEqual({action:'check',revision:'v1'});
+    expect(actions.at(-1)).toEqual({action:'check',cycle:'J27',revision:'v1'});
     expect(screen.queryByText('Check again')).toBeNull();
     fireEvent.click(screen.getByText('Approve replacement'));
     await screen.findByText('Check again');
-    expect(actions.at(-2)).toEqual({action:'replace',hash:'draft',revision:'v1',checkInComplete:true,acknowledged:[]});
-    expect(actions.at(-1)).toEqual({action:'overview'});
+    expect(actions.at(-2)).toEqual({action:'replace',cycle:'J27',hash:'draft',revision:'v1',checkInComplete:true,acknowledged:[]});
+    expect(actions.at(-1)).toEqual({action:'overview',cycle:'J27'});
   } finally { global.fetch = previous; confirm.mockRestore(); }
+});
+
+describe('emailing a personal link', () => {
+  const DirectoryStaff = () => require('../../shared/components/proposal-lists/DirectoryStaff').default;
+  const edition = {items:[{number:'111',title:'Study',branch:'Life Sciences',group:'Neuroscience',institution:'University',pi:'Member'}],
+    approved_at:'2026-12-11T00:00:00Z', revision:'v1'};
+  const link = {id:'l1', name:'Ada Board', email:'ada@example.org', institutions:[], expiresAt:'2027-06-10T07:00:00Z', url:'https://apps.example.org/external/proposal-list/directory/t'};
+  let previous;
+  beforeEach(() => { previous = global.fetch; window.confirm = jest.fn(() => true); });
+  afterEach(() => { global.fetch = previous; });
+
+  function serve(overview, replies = {}) {
+    const actions = [];
+    global.fetch = jest.fn(async (_, init) => {
+      const body = JSON.parse(init.body);
+      actions.push(body);
+      const reply = body.action === 'overview' ? overview : (replies[body.action] || {});
+      // A fresh object per response, as over the network.
+      return {ok:true,status:200,json:async()=>JSON.parse(JSON.stringify(reply))};
+    });
+    return actions;
+  }
+
+  test('the CSO edits, previews and sends; the panel then shows it as emailed', async () => {
+    const base = {edition, cutoff:link.expiresAt, members:[], links:[link], canSend:true, emailStatus:{}};
+    const actions = serve(base, {
+      'email-template': {subject:'Proposals', message:'Dear {{name}},'},
+      'prepare-email': {operationId:'op1', previewHash:'h1', to:'ada@example.org', from:'cso@example.org', subject:'Proposals', html:'<p>Dear Ada Board,</p>', toSender:false},
+      'send-email': {send:{state:'sent'}},
+    });
+    const Staff = DirectoryStaff();
+    render(<Staff cycle="J27" />);
+    fireEvent.click(await screen.findByText('Email this link'));
+    const subject = await screen.findByLabelText('Subject');
+    fireEvent.change(subject, {target:{value:'Proposals for June'}});
+    fireEvent.click(screen.getByText('Preview email'));
+    expect(await screen.findByText(/ada@example.org · /)).toBeTruthy();
+    expect(screen.getByTitle('Email preview for Ada Board').getAttribute('sandbox')).toBe('');
+    expect(actions.find(a => a.action === 'prepare-email')).toEqual({action:'prepare-email', cycle:'J27', linkId:'l1', subject:'Proposals for June', message:'Dear {{name}},'});
+    // After sending, the overview says it was emailed.
+    base.emailStatus = {l1:{state:'sent', sentAt:'2027-01-05T00:00:00Z'}};
+    fireEvent.click(screen.getByText('Send email'));
+    expect(await screen.findByText(/^Emailed /)).toBeTruthy();
+    expect(actions.find(a => a.action === 'send-email')).toEqual({action:'send-email', cycle:'J27', operationId:'op1', previewHash:'h1'});
+    expect(screen.queryByText('Email this link')).toBeNull();
+  });
+
+  test('outside Production the preview says the email goes to the sender', async () => {
+    serve({edition, cutoff:link.expiresAt, members:[], links:[link], canSend:true, emailStatus:{}}, {
+      'email-template': {subject:'S', message:'M'},
+      'prepare-email': {operationId:'op1', previewHash:'h1', to:'cso@example.org', from:'cso@example.org', subject:'S', html:'', toSender:true},
+    });
+    const Staff = DirectoryStaff();
+    render(<Staff cycle="J27" />);
+    fireEvent.click(await screen.findByText('Email this link'));
+    fireEvent.click(await screen.findByText('Preview email'));
+    expect(await screen.findByText('Outside Production, this email goes to you only.')).toBeTruthy();
+  });
+
+  test('a waiting send offers Check again and Mark as sent, never a new email', async () => {
+    const actions = serve({edition, cutoff:link.expiresAt, members:[], links:[link], canSend:true,
+      emailStatus:{l1:{state:'send_requested', operationId:'op1', previewHash:'h1'}}});
+    const Staff = DirectoryStaff();
+    render(<Staff cycle="J27" />);
+    expect(await screen.findByText(/waiting for confirmation from Dynamics/)).toBeTruthy();
+    expect(screen.queryByText('Email this link')).toBeNull();
+    expect(screen.queryByText('Mark as sent by hand')).toBeNull();
+    fireEvent.click(screen.getByText('Mark as sent'));
+    await screen.findByText(/waiting for confirmation/);
+    expect(actions.some(a => a.action === 'mark-email-sent' && a.operationId === 'op1')).toBe(true);
+    // The first Check again is the waiting email's; the other prepares a replacement edition.
+    await waitFor(() => expect(screen.getByText('Refresh status')).toBeTruthy()); // the refresh after Mark as sent is done
+    fireEvent.click(screen.getAllByText('Check again')[0]);
+    await screen.findByText('Email confirmed as sent.');
+    expect(actions.find(a => a.action === 'send-email')).toEqual({action:'send-email', cycle:'J27', operationId:'op1', previewHash:'h1', reconcileOnly:true});
+  });
+
+  test('sent by hand is recorded after confirmation; staff who may not send see status only', async () => {
+    const actions = serve({edition, cutoff:link.expiresAt, members:[], links:[link], canSend:true, emailStatus:{}});
+    const Staff = DirectoryStaff();
+    const { unmount } = render(<Staff cycle="J27" />);
+    fireEvent.click(await screen.findByText('Mark as sent by hand'));
+    await screen.findByText('Email this link');
+    expect(actions.some(a => a.action === 'sent-by-hand' && a.linkId === 'l1' && a.cycle === 'J27')).toBe(true);
+    unmount();
+    serve({edition, cutoff:link.expiresAt, members:[], links:[link], canSend:false, emailStatus:{l1:{state:'sent_by_hand', byHand:true}}});
+    render(<Staff cycle="J27" />);
+    expect(await screen.findByText('Sent by hand.')).toBeTruthy();
+    expect(screen.queryByText('Email this link')).toBeNull();
+  });
+});
+
+test('changing cycle starts a fresh panel; a late answer for the old cycle never shows', async () => {
+  const DirectoryStaff = require('../../shared/components/proposal-lists/DirectoryStaff').default;
+  const previous = global.fetch;
+  const pending = {};
+  const make = (cycle) => ({edition:{items:[{number:cycle === 'J27' ? '111' : '222',title:'Study',branch:'B',group:'G',institution:'U',pi:'P'}],approved_at:'2026-12-11T00:00:00Z'},
+    cutoff:'2027-06-10T07:00:00Z', members:[], canSend:false, emailStatus:{},
+    links:[{id:cycle, name:cycle === 'J27' ? 'June Person' : 'December Person', email:'x@example.org', institutions:[], expiresAt:'2027-06-10T07:00:00Z', url:'https://a/b'}]});
+  global.fetch = jest.fn((_, init) => {
+    const body = JSON.parse(init.body);
+    return new Promise(resolve => { pending[body.cycle] = () => resolve({ok:true,status:200,json:async()=>make(body.cycle)}); });
+  });
+  function Host({ cycle }) { return <DirectoryStaff key={cycle} cycle={cycle} />; }
+  try {
+    const view = render(<Host cycle="J27" />);
+    view.rerender(<Host cycle="D27" />);
+    pending.D27();
+    expect((await screen.findAllByText(/December Person/)).length).toBeGreaterThan(0);
+    expect(screen.getByText('December 2027 Board directory')).toBeTruthy();
+    pending.J27();
+    await new Promise(r => setTimeout(r, 0));
+    expect(screen.queryByText(/June Person/)).toBeNull();
+    expect(JSON.parse(global.fetch.mock.calls[1][1].body)).toEqual({action:'overview', cycle:'D27'});
+  } finally { global.fetch = previous; }
 });

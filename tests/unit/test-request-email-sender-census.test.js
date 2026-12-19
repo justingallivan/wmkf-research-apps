@@ -35,6 +35,8 @@ const RECORDED_SENDERS = {
   // journal/email writes; historical notices expose only revalidated labels.
   'lib/services/board-writeups/notifications.js': { audience: 'staff', early: [] },
   'lib/services/admin/test-email-service.js': { audience: 'staff', early: [] },
+  // All proposals link email (plan step A): not regarding any request; the edition it links excludes test requests.
+  'lib/services/board-directory/email-service.js': { audience: 'board', early: [] },
   // Group-review handoff (Stage 4): regarding the request, so the delivery seam refuses test requests.
   'lib/services/final-writeup/handoff-email-service.js': { audience: 'staff', early: [] },
   // Leadership digest (Stage 5): not regarding one request, so test requests are excluded in its request query.

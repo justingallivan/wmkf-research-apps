@@ -1,6 +1,7 @@
 import { requestJson } from '../../utils/api-request';
 import { useEffect, useState } from 'react';
 import Directory from './Directory';
+import { cycleCodeToLabel } from '../../../lib/utils/cycle-code';
 
 const style = 'rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50';
 const primary = 'rounded-lg bg-blue-800 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-50';
@@ -20,18 +21,18 @@ function Checking({ approving }) {
   </div>;
 }
 
-async function request(action, params = {}) {
-  return requestJson('/api/workbench/board-directory', { method: 'POST', body: { action, ...params } });
+async function request(cycle, action, params = {}) {
+  return requestJson('/api/workbench/board-directory', { method: 'POST', body: { action, cycle, ...params } });
 }
 
-function Preview({ items, name, flags = [] }) {
+function Preview({ items, name, flags = [], cycleLabel }) {
   return <details className="rounded-lg border">
     <summary className="cursor-pointer p-3 text-blue-800">Preview directory for {name}</summary>
-    <Directory name={name} items={items.map(item => ({ ...item, own: flags.includes(item.institution), unavailable: Boolean(item.problem) }))} />
+    <Directory name={name} cycleLabel={cycleLabel} items={items.map(item => ({ ...item, own: flags.includes(item.institution), unavailable: Boolean(item.problem) }))} />
   </details>;
 }
 
-function Publication({ snapshot, run, edition, back }) {
+function Publication({ snapshot, run, edition, back, cycleLabel }) {
   const [ack, setAck] = useState([]);
   const { items, pending, incomplete, excluded, hash } = snapshot;
   const problems = items.filter(item => item.problem);
@@ -56,7 +57,7 @@ function Publication({ snapshot, run, edition, back }) {
       <label key={item.number} className="block"><input type="checkbox" checked={ack.includes(item.number)}
         onChange={e => setAck(e.target.checked ? [...ack,item.number] : ack.filter(n => n !== item.number))} />
         {' '}Include #{item.number} · {item.title} with PDF unavailable ({item.problem})</label>)}
-    <Preview items={items} name="Board member" />
+    <Preview items={items} name="Board member" cycleLabel={cycleLabel} />
     <p>{edition
       ? 'Approval replaces the current directory for everyone with an active link. Their links, expiration dates and institution flags stay the same.'
       : 'Approve after check-in is complete. You’ll choose who receives access in the next step.'}</p>
@@ -77,7 +78,7 @@ function Publication({ snapshot, run, edition, back }) {
   </div>;
 }
 
-function Recipient({ member, items, cutoff, run }) {
+function Recipient({ member, items, cutoff, run, cycleLabel }) {
   const institutions = [...new Set(items.map(r => r.institution))].sort();
   const [flags,setFlags] = useState(() => institutions.filter(i => i.trim().toLowerCase() === member.affiliation?.trim().toLowerCase()));
   const [search,setSearch] = useState('');
@@ -91,7 +92,7 @@ function Recipient({ member, items, cutoff, run }) {
         <label key={i} className="block py-1"><input type="checkbox" checked={flags.includes(i)}
           onChange={e => setFlags(e.target.checked ? [...flags,i] : flags.filter(name => name !== i))} /> {i}</label>)}
     </div>
-    <Preview key={JSON.stringify(flags)} name={member.name} items={items} flags={flags} />
+    <Preview key={JSON.stringify(flags)} name={member.name} items={items} flags={flags} cycleLabel={cycleLabel} />
     <p>Creating a link gives anyone who has it access without signing in. No email is sent automatically.</p>
     <button className={primary} disabled={!cutoff}
       onClick={() => run('issue', { rosterId: member.rosterId, email: member.email, institutions: flags, cutoff })}>
@@ -100,7 +101,103 @@ function Recipient({ member, items, cutoff, run }) {
   </div>;
 }
 
-export default function DirectoryStaff() {
+/**
+ * Email one personal link from the sender's own mailbox (CSO or superuser),
+ * or record that it went out by hand. Each link is emailed at most once;
+ * to send again, revoke it and issue a new link.
+ */
+function LinkEmail({ cycle, link, status, refresh, setNotice }) {
+  const [draft, setDraft] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [working, setWorking] = useState('');
+  async function act(name, fn) {
+    setWorking(name);
+    setNotice('');
+    try { await fn(); } catch (e) { setNotice(e.message); } finally { setWorking(''); }
+  }
+  // Refresh first: the overview clears the panel notice, so set it afterwards.
+  const finish = async (response) => {
+    setDraft(null);
+    setPreview(null);
+    await refresh();
+    setNotice(response?.code === 'directory_email_unconfirmed' ? response.error : 'Email sent to ' + link.name + '.');
+  };
+  if (status?.state === 'sent') {
+    return <p>Emailed {date(status.sentAt)}{status.resolvedManually ? ' (marked as sent)' : ''}. To send again, revoke this link and issue a new one.</p>;
+  }
+  if (status?.state === 'sent_by_hand') return <p>Sent by hand (recorded {date(status.sentAt)}). To send again, revoke this link and issue a new one.</p>;
+  if (status?.state === 'send_requested') {
+    return <div className="space-y-2">
+      <p role="status">Email waiting for confirmation from Dynamics. If it is in your Sent Items, mark it as sent. If it is not, revoke this link and issue a new one.</p>
+      <div className="flex gap-3">
+        {status.previewHash && <button className={style} disabled={!!working} onClick={() => act('check', async () => {
+          // Check only: this never sends. A send Dynamics shows as never sent frees the link.
+          const result = await request(cycle, 'send-email', { operationId: status.operationId, previewHash: status.previewHash, reconcileOnly: true });
+          await refresh();
+          setNotice(result?.code === 'directory_email_unconfirmed' ? result.error
+            : result?.notSent ? 'Dynamics shows this email was never sent. You can email the link again.'
+            : 'Email confirmed as sent.');
+        })}>Check again</button>}
+        <button className={style} disabled={!!working} onClick={() => act('mark', async () => {
+          if (!window.confirm('Did you find this email in your Sent Items?')) return;
+          await request(cycle, 'mark-email-sent', { operationId: status.operationId });
+          await refresh();
+        })}>Mark as sent</button>
+      </div>
+    </div>;
+  }
+  if (!link.url) return null;
+  if (preview) {
+    return <div className="space-y-3 rounded-lg border border-blue-200 p-3">
+      <p><strong>To:</strong> {preview.to} · <strong>From:</strong> {preview.from}</p>
+      {preview.toSender && <p role="note">Outside Production, this email goes to you only.</p>}
+      <p><strong>Subject:</strong> {preview.subject}</p>
+      <iframe title={'Email preview for ' + link.name} sandbox="" srcDoc={preview.html} className="h-64 w-full rounded border" />
+      <div className="flex gap-3">
+        <button className={primary} disabled={!!working} onClick={() => act('send', async () =>
+          finish(await request(cycle, 'send-email', { operationId: preview.operationId, previewHash: preview.previewHash })))}>
+          {working === 'send' ? 'Sending…' : 'Send email'}
+        </button>
+        <button className={style} disabled={!!working} onClick={() => setPreview(null)}>Back to editing</button>
+      </div>
+    </div>;
+  }
+  if (draft) {
+    return <div className="space-y-3 rounded-lg border border-blue-200 p-3">
+      <label className="block">Subject
+        <input className="mt-1 block w-full rounded-lg border p-2" value={draft.subject} onChange={e => setDraft({ ...draft, subject: e.target.value })} />
+      </label>
+      <label className="block">Message
+        <textarea className="mt-1 block h-40 w-full rounded-lg border p-2" value={draft.message} onChange={e => setDraft({ ...draft, message: e.target.value })} />
+      </label>
+      <p className="text-sm text-gray-600">{'{{name}}'} becomes the recipient’s name. The link and your signature are added below the message.</p>
+      <div className="flex flex-wrap gap-3">
+        <button className={primary} disabled={!!working} onClick={() => act('prepare', async () =>
+          setPreview(await request(cycle, 'prepare-email', { linkId: link.id, subject: draft.subject, message: draft.message })))}>Preview email</button>
+        <button className={style} disabled={!!working} onClick={() => act('save', async () => {
+          await request(cycle, 'save-email-template', { subject: draft.subject, message: draft.message });
+          setNotice('Saved as your default wording.');
+        })}>Save as my default</button>
+        <button className={style} disabled={!!working} onClick={() => setDraft(null)}>Cancel</button>
+      </div>
+    </div>;
+  }
+  return <div className="flex flex-wrap gap-3">
+    <button className={primary} disabled={!!working} onClick={() => act('template', async () => {
+      const wording = await request(cycle, 'email-template');
+      setDraft({ subject: wording.subject, message: wording.message });
+    })}>Email this link</button>
+    <button className={style} disabled={!!working} onClick={() => act('hand', async () => {
+      if (!window.confirm('Record that the link for ' + link.name + ' was already sent outside the app? It cannot then be emailed from here.')) return;
+      await request(cycle, 'sent-by-hand', { linkId: link.id });
+      await refresh();
+    })}>Mark as sent by hand</button>
+  </div>;
+}
+
+/** One cycle's panel; the parent keys it by cycle, so a cycle change starts a fresh panel. */
+export default function DirectoryStaff({ cycle }) {
+  const cycleLabel = cycleCodeToLabel(cycle) || cycle;
   const [state,setState] = useState(null);
   const [snapshot,setSnapshot] = useState(null);
   const [busy,setBusy] = useState('overview');
@@ -108,17 +205,17 @@ export default function DirectoryStaff() {
   const [chosen,setChosen] = useState('');
   useEffect(() => {
     let live = true;
-    request('overview').then(data => { if (live) setState(data); })
+    request(cycle, 'overview').then(data => { if (live) setState(data); })
       .catch(e => { if (live) setNotice(e.message); })
       .finally(() => { if (live) setBusy(''); });
     return () => { live = false; };
-  }, []);
+  }, [cycle]);
 
   async function run(action, params) {
     setBusy(action);
     setNotice('');
     try {
-      const response = await request(action,params);
+      const response = await request(cycle, action, params);
       if (action === 'check') setSnapshot(response.snapshot);
       else {
         setChosen('');
@@ -126,7 +223,7 @@ export default function DirectoryStaff() {
           setSnapshot(null);
           setState(null);
         }
-        const overview = action === 'overview' ? response : await request('overview');
+        const overview = action === 'overview' ? response : await request(cycle, 'overview');
         if (overview.edition) setSnapshot(null);
         setState(overview);
       }
@@ -134,13 +231,13 @@ export default function DirectoryStaff() {
       setNotice(e.message);
     } finally { setBusy(''); }
   }
-  const { edition, links = [], members, cutoff } = state || {};
+  const { edition, links = [], members, cutoff, emailStatus, canSend } = state || {};
   const available = (members || []).filter(m => !links.some(l => l.rosterId === m.rosterId || l.email === m.email));
   const member = available.find(m => String(m.rosterId) === chosen);
   const step = snapshot ? 1 : edition ? 2 : 0;
   const checking = busy === 'check' || busy === 'approve' || busy === 'replace';
   return <section className="space-y-5">
-    <h2 className="text-xl font-semibold">June 2027 Board directory</h2>
+    <h2 className="text-xl font-semibold">{cycleLabel} Board directory</h2>
     {state && <ol aria-label="Directory preparation" className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
       {['Prepare','Review and approve','Share'].map((title,index) =>
         <li key={title} aria-current={step === index ? 'step' : undefined}
@@ -160,17 +257,18 @@ export default function DirectoryStaff() {
       {snapshot && <>
         <p>{edition ? 'Review the replacement. The approved directory stays available until you approve this version.' :
           checking || notice ? 'Showing the last completed check.' : 'Review the results and preview the directory. Nothing has been shared.'}</p>
-        <Publication key={snapshot.hash} snapshot={snapshot} run={run} edition={edition} back={() => { setSnapshot(null); setNotice(''); }} />
+        <Publication key={snapshot.hash} snapshot={snapshot} run={run} edition={edition} cycleLabel={cycleLabel} back={() => { setSnapshot(null); setNotice(''); }} />
       </>}
       {edition && !snapshot && <>
         <h3 className="font-semibold">{edition.items.length} {edition.items.length === 1 ? 'proposal' : 'proposals'} approved on {date(edition.approved_at)}</h3>
         {available.length > 0 && <p>Select a board member, review their institution flags and create a personal link.</p>}
         {cutoff ? <p>Access expires {date(cutoff)} for new links</p> : <p>Access expiration unavailable. Refresh to retry before creating a link.</p>}
-        {links.some(link => link.url) && <p>Copy each personal link into your own email to the named recipient. Anyone with the link can open the directory without signing in.</p>}
+        {links.some(link => link.url) && <p>{canSend ? 'Email each personal link from here, or copy it into your own email to the named recipient.' : 'Copy each personal link into your own email to the named recipient. The CSO or a superuser can also email it from here.'} Anyone with the link can open the directory without signing in.</p>}
+        {canSend && links.length > 0 && !emailStatus && <p role="alert">Email status unavailable. Refresh before sending.</p>}
         {links.map(link => <div key={link.id} className="space-y-3 rounded-lg border p-4">
           <h3 className="font-semibold">{link.name} · {link.email}</h3>
           <p>Expires {date(link.expiresAt)} · {link.institutions.join(', ') || 'No institutions flagged'}</p>
-          <Preview name={link.name} items={edition.items} flags={link.institutions} />
+          <Preview name={link.name} items={edition.items} flags={link.institutions} cycleLabel={cycleLabel} />
           {cutoff && Date.parse(cutoff) !== Date.parse(link.expiresAt) && <p>Meeting date changed. <button className={style}
             onClick={() => run('adjust',{linkId: link.id, cutoff})}>Update expiration</button></p>}
           <div className="flex gap-3">
@@ -180,6 +278,8 @@ export default function DirectoryStaff() {
             }}>Copy link</button> : <span>Expired or unavailable. Revoke before reissuing.</span>}
             <button className={style} onClick={() => { if (window.confirm('Revoke access for ' + link.name + '?')) run('revoke',{linkId:link.id}); }}>Revoke</button>
           </div>
+          {canSend && emailStatus && <LinkEmail cycle={cycle} link={link} status={emailStatus[link.id]} refresh={() => run('overview')} setNotice={setNotice} />}
+          {!canSend && emailStatus?.[link.id] && <p>{emailStatus[link.id].byHand ? 'Sent by hand.' : emailStatus[link.id].state === 'sent' ? 'Emailed ' + date(emailStatus[link.id].sentAt) + '.' : 'Email waiting for confirmation.'}</p>}
         </div>)}
         {members?.length === 0 && !links.length && <p>No board members are available.</p>}
         {!members && <p>Recipient roster unavailable. Refresh to retry.</p>}
@@ -189,7 +289,7 @@ export default function DirectoryStaff() {
             {available.map(m => <option key={m.rosterId} value={m.rosterId}>{m.name}</option>)}
           </select>
         </label>}
-        {member && <Recipient key={chosen} member={member} items={edition.items} cutoff={cutoff} run={run} />}
+        {member && <Recipient key={chosen} member={member} items={edition.items} cutoff={cutoff} run={run} cycleLabel={cycleLabel} />}
         <div className="border-t pt-4 space-y-2">
           <p>Prepare a replacement for review. Existing links will keep showing the approved directory.</p>
           <button className={style} onClick={() => run('check', {revision:edition.revision})}>Check again</button>

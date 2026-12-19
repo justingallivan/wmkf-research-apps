@@ -127,7 +127,7 @@ describe('tabs', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  test('with no cycle chosen, All proposals asks for one; another cycle points to June 2027', async () => {
+  test('with no cycle chosen, All proposals asks for one; a later cycle opens it and an earlier one points to June 2027', async () => {
     mockQuery = {};
     global.fetch = fetchBoth();
     const { unmount } = render(<ProposalLists />);
@@ -135,8 +135,12 @@ describe('tabs', () => {
     expect(screen.queryByText('Directory staff')).not.toBeInTheDocument();
     unmount();
     mockQuery = { cycle: 'D27' };
+    const later = render(<ProposalLists />);
+    expect(await screen.findByText('Directory staff')).toBeInTheDocument();
+    later.unmount();
+    mockQuery = { cycle: 'J26' };
     render(<ProposalLists />);
-    expect(await screen.findByText('Choose June 2027 to share all proposals.')).toBeInTheDocument();
+    expect(await screen.findByText('Choose June 2027 or a later cycle to share all proposals.')).toBeInTheDocument();
   });
 
   test('?tab=lists opens Scored lists and shows no advisor card', async () => {

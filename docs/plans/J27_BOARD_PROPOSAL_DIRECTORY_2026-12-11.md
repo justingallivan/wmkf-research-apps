@@ -53,7 +53,7 @@ All steps below are proposed. Keep the prototype files and applicant data out of
 
 ## Branch build and review, December 11, 2026
 
-[VERIFIED via the directory services, migration 124 and tests/unit/board-directory*.test.js on the feature branch] The staff tab, reader and access routes are implemented locally. The first release is J27 only. Staff choose recipients individually from the Board roster. The two intended readers are an operational choice, not a hard-coded cap. The signed link itself grants access, so staff should copy only the intended recipient's URL.
+[VERIFIED via the directory services, migration 124 and tests/unit/board-directory*.test.js on the feature branch] The staff tab, reader and access routes are implemented locally. The first release is J27 only. [PLANNED, on branch `claude/all-proposals-send` (migration 131), not on main] Opens the directory to June 2027 and later cycles and lets the CSO or a superuser email each personal link from the app; see docs/plans/SCORED_PROPOSALS_SHARING_PLAN_2026-12-17.md, step A. The "no email integration" choice in step 4 above is superseded there (owner decisions 34 and 36). Staff choose recipients individually from the Board roster. The two intended readers are an operational choice, not a hard-coded cap. The signed link itself grants access, so staff should copy only the intended recipient's URL.
 
 [VERIFIED via read-only invocation of inventory() with the Production J27 data] A local run took 41.7 seconds for 508 eligible, three pending and 28 excluded requests. No reads failed. Before the keyword tie-breaker, the two requests with duplicate filenames were ambiguous. Allow time for a second scan on approval. Local duration does not establish hosted performance.
 

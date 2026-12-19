@@ -126,6 +126,7 @@
     "127_proposal_discussion_pilot.sql",
     "128_proposal_draft_length.sql",
     "129_proposal_analysis_links.sql",
-    "130_proposal_draft_review.sql"
+    "130_proposal_draft_review.sql",
+    "131_board_directory_cycles_and_email.sql"
   ]
 }
