@@ -24,7 +24,7 @@ related:
 
 State labels: `[VERIFIED via X]` was read in this session (2026-12-17) on `main` at
 `81807a5cf`; `[REPORTED by owner]` is Justin's statement; `[PLANNED]` is intent;
-`[ASSUMED]` is unconfirmed. Step A is live; step B is built on a branch (see "Step B as built"); feedback requests and step C are not built.
+`[ASSUMED]` is unconfirmed. Step A and step B are live (see "Step B as built"); feedback requests and step C are not built.
 
 ## The ask (owner, 2026-12-17)
 
@@ -437,6 +437,13 @@ link has been sent and opened, PDF included.
 3. Before either: grep live callers again, read production row counts with the owner's
    permission (November rehearsal test lists may exist), and stop if anything is live.
    Keep advisor picks, advisor links, advisor emails and every shared helper they use.
+
+[VERIFIED via a read-only Production query, owner-approved, 2026-12-19] `proposal_list_links`
+holds 3 links (created 2026-11-19 and 2026-11-20, the November rehearsal) and
+`proposal_list_items` 6 items. Two links are revoked; one, created 2026-11-20 04:26 UTC, is
+unrevoked and expires 2027-06-11, so it still opens. Since decision 41 the old staff screen is
+not shown, so it cannot be revoked from the app. Owner decision (2026-12-19): step C waits
+entirely until a real Scored link has been sent and opened.
 
 ## Step B as built (2026-12-19, PR #783)
 
