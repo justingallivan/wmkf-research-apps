@@ -3,10 +3,12 @@
  * (docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md).
  *
  * "Share Proposals" has three tabs, one job each, and opens on All proposals
- * (the searchable June Board directory, DirectoryStaff.js). Scored lists
- * (`?tab=lists`): staff give a Board member a personal list of the scored
- * proposals, choose the proposals to highlight for that person, and copy or
- * preview the link. Advisors to consult
+ * (the searchable Board directory, DirectoryStaff.js). Scored lists
+ * (`?tab=lists`) runs the same workflow for the Scored proposals, the ones
+ * staff recommend to go forward (DirectoryStaff.js with kind "scored";
+ * docs/plans/SCORED_PROPOSALS_SHARING_PLAN_2026-12-17.md step B). The old
+ * per-person Scored list screen below is no longer shown or loaded; its code
+ * and routes are removed in step C. Advisors to consult
  * (`?tab=advisors`, AdvisorEmails.js, decision 22): the CSO reviews each
  * advisor's recommended proposals and sends them by email from here. The page
  * remembers the last cycle in this browser. On Scored lists, a `test` list
@@ -246,10 +248,10 @@ export default function ProposalLists() {
   // A static page has no query until the router is ready: choose no tab until
   // then, so a ?tab= link never mounts (and reads) the default tab first.
   const tab = pickedTab ?? (!router.isReady ? null : ['advisors', 'lists'].includes(router.query.tab) ? router.query.tab : 'directory');
-  // Scored lists loads only once it is opened, then stays mounted while hidden,
-  // so unsaved highlights survive a look at the Advisors tab.
-  const [listsOpened, setListsOpened] = useState(false);
-  const listsLive = tab === 'lists' || listsOpened;
+  // The old Scored list screen is replaced by the Scored workflow (step B,
+  // owner 2026-12-19) and never loads; step C removes it.
+  const [, setListsOpened] = useState(false);
+  const listsLive = false;
   const [kind, setKind] = useState('ordinary');
   const [overview, setOverview] = useState(null);
   const [error, setError] = useState(null);
@@ -488,13 +490,9 @@ export default function ProposalLists() {
       )}
       {cycle && !overview && !error && listsLive && <p className="text-sm text-gray-500">Loading…</p>}
       </div>
-      {tab === 'directory' && cycle && (isJ27ScopeCycle(cycle) ? <DirectoryStaff key={cycle} cycle={cycle} /> : <p>Choose June 2027 or a later cycle to share all proposals.</p>)}
+      {tab === 'directory' && cycle && (isJ27ScopeCycle(cycle) ? <DirectoryStaff key={'courtesy:' + cycle} cycle={cycle} /> : <p>Choose June 2027 or a later cycle to share all proposals.</p>)}
+      {tab === 'lists' && cycle && (isJ27ScopeCycle(cycle) ? <DirectoryStaff key={'scored:' + cycle} cycle={cycle} kind="scored" /> : <p>Choose June 2027 or a later cycle to share Scored proposals.</p>)}
       {tab === 'advisors' && cycle && <AdvisorEmails key={cycle} cycle={cycle} />}
-      {tab === 'lists' && cycle && kind === 'ordinary' && (
-        <p className="text-right text-xs text-gray-500">
-          <button type="button" className="underline" onClick={() => resetFor(() => setKind('test'))}>Show test requests</button>
-        </p>
-      )}
     </div>
   );
 }

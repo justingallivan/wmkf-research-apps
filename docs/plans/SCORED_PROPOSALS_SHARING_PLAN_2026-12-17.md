@@ -3,10 +3,10 @@ title: Share Scored proposals the same way as All proposals
 domain: workbench
 kind: plan
 status: draft
-summary: "Share Proposals in two releases. Step A opens All proposals (the Board directory) to any cycle and lets the CSO or a superuser email each personal link from the app, once per link. Step B rebuilds the Scored lists tab on the same workflow: one approved Scored edition per cycle, live personal links, the directory reader worded as the proposals recommended to go forward. The old Scored lists are retired last. Owner decisions 24 to 39, revised after three Codex plan reviews on 2026-12-18. Step A is live in Production (PR #780, 2026-12-19; migration 131 applied 2026-12-18); step B is not built."
+summary: "Share Proposals in two releases. Step A opens All proposals (the Board directory) to any cycle and lets the CSO or a superuser email each personal link from the app, once per link. Step B rebuilds the Scored lists tab on the same workflow: one approved Scored edition per cycle, live personal links, the directory reader worded as the proposals recommended to go forward. The old Scored lists are retired last. Owner decisions 24 to 39, revised after three Codex plan reviews on 2026-12-18. Step A is live in Production (PR #780, 2026-12-19; migration 131 applied 2026-12-18); step B is built on branch claude/scored-lists (2026-12-19), not merged, migration 132 not applied."
 canonical: false
 cataloged: 2026-12-17
-last_verified: 2026-12-18
+last_verified: 2026-12-19
 owner: product-engineering
 related:
   - docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md
@@ -24,7 +24,7 @@ related:
 
 State labels: `[VERIFIED via X]` was read in this session (2026-12-17) on `main` at
 `81807a5cf`; `[REPORTED by owner]` is Justin's statement; `[PLANNED]` is intent;
-`[ASSUMED]` is unconfirmed. Nothing in this plan is built.
+`[ASSUMED]` is unconfirmed. Step A is live; step B is built on a branch (see "Step B as built"); feedback requests and step C are not built.
 
 ## The ask (owner, 2026-12-17)
 
@@ -431,6 +431,39 @@ link has been sent and opened, PDF included.
 3. Before either: grep live callers again, read production row counts with the owner's
    permission (November rehearsal test lists may exist), and stop if anything is live.
    Keep advisor picks, advisor links, advisor emails and every shared helper they use.
+
+## Step B as built (2026-12-19, branch `claude/scored-lists`)
+
+[BUILT, not merged; migration 132 not applied to any shared database.] Owner decision 41
+(2026-12-19): the Scored lists tab shows only the new workflow; the old per-person screen is no
+longer shown or loaded, and its code and routes stay until step C.
+
+- **One code path, two kinds.** `lib/services/board-directory/access.js` `KINDS` holds each
+  kind's audience (`board-directory`, `board-scored`), anchored scope grammar, reader path and
+  token op. `kindOf` accepts only `courtesy` (the default when absent) and `scored`. Scored also
+  needs `BOARD_SCORED_READY=on` on top of `BOARD_DIRECTORY_READY`. `cycleOfScope` keeps its
+  courtesy-only default; `linkOfScope` reads either kind from a stored scope for the email
+  actions, so Send and Mark as sent take the kind from the link row, never the request.
+- **Membership.** `inventory(cycle, 'scored')` selects `wmkf_phaseistatus`, refuses the check
+  when any row lacks it, lists `isScoredRow` rows and counts the rest of the ready rows as
+  `notScored`. `isScoredRow` counts every later Phase I status as Scored, including a chairs'
+  "not recommended", as this plan specified.
+- **Empty sets.** Migration 132 relaxes the non-empty items CHECK for `:scored` scopes only.
+  `manageDirectory` refuses an empty first approval; an empty replacement is allowed and the UI
+  warns that it withdraws every Scored proposal.
+- **Badge.** A Scored link stores the roster affiliation as written; the reader matches it to
+  each item's institution or formal name without case, so later-Scored proposals match too.
+  Courtesy links keep their staff-reviewed flags (now also compared without case).
+- **Email.** The step A sender handles both kinds: the reader verifier and path come from the
+  link's kind, and Scored has its own default wording (`SCORED_EMAIL_SEED`) and saved key
+  (`scored_email_template`, reserved from the generic preferences route).
+- **Tests.** `tests/unit/board-scored.test.js`, Scored cases in the directory email and view
+  tests, and `tests/integration/board-scored-reader.pg.test.js` (real Postgres: migration 132
+  replay, isolation both ways on page data and PDF, the Scored switch, empty replacement).
+
+Remaining before release: Codex code review (decision 31); owner applies migration 132 to
+Production; merge; owner sets `BOARD_SCORED_READY=on` in Production. Then the release check of
+decision 32 once Scoring starts.
 
 ## Owner decisions needed
 

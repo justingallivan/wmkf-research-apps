@@ -46,8 +46,8 @@ test('staff review flags independently for each recipient and issue only the sel
     expect(screen.getByRole('checkbox').checked).toBe(false);
     fireEvent.click(screen.getByText('Create personal link for Second'));
     await screen.findByText('Select a recipient');
-    expect(actions[0]).toEqual({action:'overview',cycle:'J27'});
-    expect(actions[1]).toEqual({action:'issue',cycle:'J27',rosterId:2,email:'b@example.org',cutoff:overview.cutoff,institutions:[]});
+    expect(actions[0]).toEqual({action:'overview',cycle:'J27', kind:'courtesy'});
+    expect(actions[1]).toEqual({action:'issue',cycle:'J27', kind:'courtesy',rosterId:2,email:'b@example.org',cutoff:overview.cutoff,institutions:[]});
   } finally { global.fetch = previous; }
 });
 
@@ -126,12 +126,12 @@ test('only approved directories offer Check again and replacements require expli
     expect(actions.map(a=>a.action)).toEqual(['overview','check']);
     fireEvent.click(screen.getByText('Check again'));
     fireEvent.click(await screen.findByText('Approve replacement'));
-    expect(actions.at(-1)).toEqual({action:'check',cycle:'J27',revision:'v1'});
+    expect(actions.at(-1)).toEqual({action:'check',cycle:'J27', kind:'courtesy',revision:'v1'});
     expect(screen.queryByText('Check again')).toBeNull();
     fireEvent.click(screen.getByText('Approve replacement'));
     await screen.findByText('Check again');
-    expect(actions.at(-2)).toEqual({action:'replace',cycle:'J27',hash:'draft',revision:'v1',checkInComplete:true,acknowledged:[]});
-    expect(actions.at(-1)).toEqual({action:'overview',cycle:'J27'});
+    expect(actions.at(-2)).toEqual({action:'replace',cycle:'J27', kind:'courtesy',hash:'draft',revision:'v1',checkInComplete:true,acknowledged:[]});
+    expect(actions.at(-1)).toEqual({action:'overview',cycle:'J27', kind:'courtesy'});
   } finally { global.fetch = previous; confirm.mockRestore(); }
 });
 
@@ -171,12 +171,12 @@ describe('emailing a personal link', () => {
     fireEvent.click(screen.getByText('Preview email'));
     expect(await screen.findByText(/ada@example.org · /)).toBeTruthy();
     expect(screen.getByTitle('Email preview for Ada Board').getAttribute('sandbox')).toBe('');
-    expect(actions.find(a => a.action === 'prepare-email')).toEqual({action:'prepare-email', cycle:'J27', linkId:'l1', subject:'Proposals for June', message:'Dear {{name}},'});
+    expect(actions.find(a => a.action === 'prepare-email')).toEqual({action:'prepare-email', cycle:'J27', kind:'courtesy', linkId:'l1', subject:'Proposals for June', message:'Dear {{name}},'});
     // After sending, the overview says it was emailed.
     base.emailStatus = {l1:{state:'sent', sentAt:'2027-01-05T00:00:00Z'}};
     fireEvent.click(screen.getByText('Send email'));
     expect(await screen.findByText(/^Emailed /)).toBeTruthy();
-    expect(actions.find(a => a.action === 'send-email')).toEqual({action:'send-email', cycle:'J27', operationId:'op1', previewHash:'h1'});
+    expect(actions.find(a => a.action === 'send-email')).toEqual({action:'send-email', cycle:'J27', kind:'courtesy', operationId:'op1', previewHash:'h1'});
     expect(screen.queryByText('Email this link')).toBeNull();
   });
 
@@ -207,7 +207,7 @@ describe('emailing a personal link', () => {
     await waitFor(() => expect(screen.getByText('Refresh status')).toBeTruthy()); // the refresh after Mark as sent is done
     fireEvent.click(screen.getAllByText('Check again')[0]);
     await screen.findByText('Email confirmed as sent.');
-    expect(actions.find(a => a.action === 'send-email')).toEqual({action:'send-email', cycle:'J27', operationId:'op1', previewHash:'h1', reconcileOnly:true});
+    expect(actions.find(a => a.action === 'send-email')).toEqual({action:'send-email', cycle:'J27', kind:'courtesy', operationId:'op1', previewHash:'h1', reconcileOnly:true});
   });
 
   test('sent by hand is recorded after confirmation; staff who may not send see status only', async () => {
@@ -246,7 +246,7 @@ test('changing cycle starts a fresh panel; a late answer for the old cycle never
     pending.J27();
     await new Promise(r => setTimeout(r, 0));
     expect(screen.queryByText(/June Person/)).toBeNull();
-    expect(JSON.parse(global.fetch.mock.calls[1][1].body)).toEqual({action:'overview', cycle:'D27'});
+    expect(JSON.parse(global.fetch.mock.calls[1][1].body)).toEqual({action:'overview', cycle:'D27', kind:'courtesy'});
   } finally { global.fetch = previous; }
 });
 
@@ -297,5 +297,74 @@ describe('institution common names', () => {
       fireEvent.click(screen.getByText('Browse all proposals'));
       expect(screen.getAllByText('Your institution')).toHaveLength(1);
     } finally { global.fetch = previous; }
+  });
+});
+
+describe('Scored proposals (plan step B)', () => {
+  const DirectoryStaff = () => require('../../shared/components/proposal-lists/DirectoryStaff').default;
+  const item = {number:'111',title:'Study',branch:'Life Sciences',group:'Neuroscience',institution:'University',pi:'Member'};
+  let previous;
+  beforeEach(() => { previous = global.fetch; });
+  afterEach(() => { global.fetch = previous; });
+
+  test('the reader is worded as the proposals recommended to go forward, and says when none are shared', () => {
+    const { unmount } = render(<Directory kind="scored" items={[item]} name="Member" cycleLabel="June 2027" />);
+    expect(screen.getByRole('heading', {name:'Proposals recommended to go forward'})).toBeTruthy();
+    unmount();
+    render(<Directory kind="scored" items={[]} name="Member" cycleLabel="June 2027" />);
+    expect(screen.getByText(/No proposals are shared on this page right now/)).toBeTruthy();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  });
+
+  test('with nothing Scored yet the check shows the empty state and cannot be approved', async () => {
+    const actions = [];
+    const snapshot = {items:[], pending:['9'], incomplete:[], excluded:[], notScored:['5','6'], hash:'h'};
+    global.fetch = jest.fn(async (_,init) => {
+      const body = JSON.parse(init.body);
+      actions.push(body);
+      return {ok:true,json:async()=>body.action === 'overview' ? {edition:null,links:[],members:[]} : {snapshot}};
+    });
+    const Staff = DirectoryStaff();
+    render(<Staff cycle="J27" kind="scored" />);
+    expect(await screen.findByRole('heading', {name:'June 2027 Scored proposals'})).toBeTruthy();
+    fireEvent.click(await screen.findByText('Check proposals and PDFs'));
+    expect(await screen.findByText(/No June 2027 proposals are Scored yet/)).toBeTruthy();
+    expect(screen.getByText('0 Scored · 2 not Scored yet · 1 not marked ready')).toBeTruthy();
+    expect(screen.getByText('Approve Scored proposals').disabled).toBe(true);
+    expect(actions.map(a => a.kind)).toEqual(['scored','scored']);
+  });
+
+  test('an empty replacement warns that it withdraws every Scored proposal and can be approved', async () => {
+    const snapshot = {items:[], pending:[], incomplete:[], excluded:[], notScored:['111'], hash:'h'};
+    global.fetch = jest.fn(async (_,init) => {
+      const body = JSON.parse(init.body);
+      return {ok:true,json:async()=>body.action === 'overview'
+        ? {edition:{items:[item], approved_at:'2027-01-20T00:00:00Z', revision:'r1'}, links:[], members:[], cutoff:'2027-06-10T08:00:00Z'}
+        : {snapshot}};
+    });
+    const Staff = DirectoryStaff();
+    render(<Staff cycle="J27" kind="scored" />);
+    fireEvent.click(await screen.findByText('Check again'));
+    expect(await screen.findByText(/withdraws every Scored proposal from all active links/)).toBeTruthy();
+    expect(screen.getByText('Approve replacement').disabled).toBe(false);
+  });
+
+  test('a Scored link takes the badge from the roster, with no flag step', async () => {
+    const actions = [];
+    const overview = {edition:{items:[item], approved_at:'2027-01-20T00:00:00Z', revision:'r1'}, links:[],
+      members:[{rosterId:1,email:'a@example.org',name:'First',affiliation:'University'}], cutoff:'2027-06-10T08:00:00Z'};
+    global.fetch = jest.fn(async (_,init) => {
+      const body = JSON.parse(init.body);
+      actions.push(body);
+      return {ok:true,json:async()=>body.action === 'overview' ? overview : {}};
+    });
+    const Staff = DirectoryStaff();
+    render(<Staff cycle="J27" kind="scored" />);
+    fireEvent.change(await screen.findByLabelText(/Board member/),{target:{value:'1'}});
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.getByText(/matches this affiliation exactly/)).toBeTruthy();
+    fireEvent.click(screen.getByText('Create personal link for First'));
+    await waitFor(() => expect(actions.find(a => a.action === 'issue')).toEqual(
+      {action:'issue',cycle:'J27',kind:'scored',rosterId:1,email:'a@example.org',cutoff:overview.cutoff,institutions:[]}));
   });
 });

@@ -70,7 +70,7 @@ describe('emailing links', () => {
       body:{action:'prepare-email',cycle:'J27',linkId:'l1',subject:'S',message:'M',actor:{systemUserId:'evil'},requestOrigin:'https://evil.example'}};
     const res = response();
     await staff(req,res);
-    expect(email.prepareDirectoryEmail).toHaveBeenCalledWith({linkId:'l1',cycleCode:'J27',subject:'S',message:'M',actor,requestOrigin:'https://apps.example.org'});
+    expect(email.prepareDirectoryEmail).toHaveBeenCalledWith({linkId:'l1',cycleCode:'J27',kind:'courtesy',subject:'S',message:'M',actor,requestOrigin:'https://apps.example.org'});
     expect(manageDirectory).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(200);
   });

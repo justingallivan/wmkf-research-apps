@@ -21,13 +21,16 @@ function requestOrigin(req) {
 
 function emailAction(action, body, actor, origin) {
   const cycleCode = String(body.cycle || '');
+  // Absent means All proposals; the services refuse an unknown kind. A send
+  // and a Mark as sent take the kind from the link's own validated scope.
+  const kind = body.kind ?? 'courtesy';
   switch (action) {
-    case 'email-template': return getDirectoryEmailTemplate({ actor });
-    case 'save-email-template': return saveDirectoryEmailTemplate({ subject: body.subject, message: body.message, actor });
-    case 'prepare-email': return prepareDirectoryEmail({ linkId: String(body.linkId || ''), cycleCode, subject: body.subject, message: body.message, actor, requestOrigin: origin });
+    case 'email-template': return getDirectoryEmailTemplate({ actor, kind });
+    case 'save-email-template': return saveDirectoryEmailTemplate({ subject: body.subject, message: body.message, actor, kind });
+    case 'prepare-email': return prepareDirectoryEmail({ linkId: String(body.linkId || ''), cycleCode, kind, subject: body.subject, message: body.message, actor, requestOrigin: origin });
     case 'send-email': return sendDirectoryEmail({ operationId: String(body.operationId || ''), previewHash: String(body.previewHash || ''), reconcileOnly: body.reconcileOnly === true, actor, requestOrigin: origin });
     case 'mark-email-sent': return markDirectoryEmailSent({ operationId: String(body.operationId || ''), actor });
-    default: return markDirectoryLinkSentByHand({ linkId: String(body.linkId || ''), cycleCode, actor });
+    default: return markDirectoryLinkSentByHand({ linkId: String(body.linkId || ''), cycleCode, kind, actor });
   }
 }
 

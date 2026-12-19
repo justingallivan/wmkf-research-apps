@@ -32,7 +32,12 @@ function Index({ items, pick }) {
   </div>;
 }
 
-export default function Directory({ items, name, endpoint, cycleLabel }) {
+/**
+ * The Board reader. `kind` "scored" words it as the proposals staff recommend
+ * to go forward (plan step B); otherwise it is the courtesy directory.
+ */
+export default function Directory({ items, name, endpoint, cycleLabel, kind = 'courtesy' }) {
+  const scored = kind === 'scored';
   const [filters, setFilters] = useState(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('institution');
@@ -59,8 +64,10 @@ export default function Directory({ items, name, endpoint, cycleLabel }) {
       </div>
     </div>
     <div className="mx-auto max-w-6xl px-6 pb-16">
-      <h1 className="mt-8 text-4xl font-semibold tracking-tight">Research proposals</h1>
-      <p className="mb-6 mt-2 text-gray-600">{cycleLabel ? cycleLabel + ' · ' : ''}{items.length} proposals from {unique(items,'institution').length} institutions</p>
+      <h1 className="mt-8 text-4xl font-semibold tracking-tight">{scored ? 'Proposals recommended to go forward' : 'Research proposals'}</h1>
+      {scored && <p className="mt-3 max-w-3xl text-gray-700">Staff recommend these Research proposals to go forward to the Board this cycle.</p>}
+      <p className="mb-6 mt-2 text-gray-600">{cycleLabel ? cycleLabel + ' · ' : ''}{items.length} {items.length === 1 ? 'proposal' : 'proposals'} from {unique(items,'institution').length} {unique(items,'institution').length === 1 ? 'institution' : 'institutions'}</p>
+      {!items.length ? <p role="status" className="rounded-lg border p-4">No proposals are shared on this page right now. Please contact the Foundation if you expected to see some.</p> : <>
       <input type="search" aria-label="Search proposals" className="w-full rounded-lg border border-gray-400 p-4 placeholder:text-gray-600"
         placeholder="Search by title, investigator, institution or subject" value={query}
         onChange={event => { setQuery(event.target.value); setPage(0); }} />
@@ -115,6 +122,7 @@ export default function Directory({ items, name, endpoint, cycleLabel }) {
           <span>{page+1} of {Math.ceil(rows.length/20)}</span>
           <button className={button + ' disabled:opacity-50'} disabled={(page+1)*20>=rows.length} onClick={() => turn(page+1)}>Next</button>
         </div>}
+      </>}
       </>}
     </div>
   </div>;
