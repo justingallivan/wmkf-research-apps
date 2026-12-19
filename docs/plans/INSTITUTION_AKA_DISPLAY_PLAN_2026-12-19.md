@@ -2,8 +2,8 @@
 title: Show institutions by their AKA across the apps
 domain: platform
 kind: plan
-status: draft
-summary: "Owner rule (2026-12-19): the apps show an institution by the applicant account's AKA (akoya_aka), not its formal name. Revised after two Codex plan reviews (filed review documents and the Production-bound admin Test Request tools keep the formal name): AKAs come from restriction-checked account-adapter reads (not a request $expand), display sites move to an explicit display accessor while requestInstitution stays the formal-name accessor for identity uses, and preview/send pairs change together. Draft; nothing built."
+status: active
+summary: "Owner rule (2026-12-19): the apps show an institution by the applicant account's AKA (akoya_aka), not its formal name. Revised after two Codex plan reviews (filed review documents and the Production-bound admin Test Request tools keep the formal name): AKAs come from restriction-checked account-adapter reads (not a request $expand), display sites move to an explicit display accessor while requestInstitution stays the formal-name accessor for identity uses, and preview/send pairs change together. Slices 0-4 built on branch claude/institution-aka (2026-12-19), not merged; tests/unit/institution-aka-census.test.js lists every remaining formal-name reader with its reason."
 canonical: false
 cataloged: 2026-12-19
 last_verified: 2026-12-19
@@ -64,7 +64,7 @@ Display (switch), grouped by audience:
 | Applicant PI or liaison | `site-visit-materials/collection-service.js:518`; `site-visit-materials/contributor-service.js:145` |
 | Public website, grantees | `grantee-document-assembly.js:131` |
 | Staff | `workbench/{dashboard,request-search,resolve-request,triage-meeting,export-candidates}-service.js`; `meeting-tracker/program-briefing-service.js`; `site-visit/logistics-service.js`; `final-writeup/{dashboard,handoff-email,leadership-digest}-service.js`; `review-panel-service.js`; `cycle-dossier-service.js`; `reviewer-finder/{my-proposals,my-candidates}-service.js`; `review-manager/reviewers-service.js`; `dataverse/adapters/reviewer-suggestion.js` (applicant label); `pre-site-visit/cycle-list-service.js`; `dynamics-explorer/tools/get-related.js` |
-| AI inputs and generated documents | `cycle-dossier-generation.js`; `review-panel-input.js`; `workbench/discussion/document.js`; `initial-assessment/artifact-model.js` (list DTO only); `reviewer-request-context.js` `authorInstitution` (prompt and analysis label) |
+| AI inputs and generated documents | `cycle-dossier-generation.js`; `review-panel-input.js`; `workbench/discussion/document.js`; `reviewer-request-context.js` (prompt label only) `authorInstitution` (prompt and analysis label) |
 
 Identity (keep the formal name; decide per site in slice 0 after reading the code):
 

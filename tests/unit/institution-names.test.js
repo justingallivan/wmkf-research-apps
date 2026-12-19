@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { loadApplicantAkas, loadApplicantAkasOrNone, displayInstitution } from '../../lib/services/institution-names';
+import { loadApplicantAkas, loadApplicantAkasOrNone, displayInstitution } from '../../lib/services/institution-names.js';
 import { withDynamicsContext } from '../../lib/services/dynamics-context.js';
 
 const A = 'aaaaaaaa-1111-4111-8111-111111111111';
