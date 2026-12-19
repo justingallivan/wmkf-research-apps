@@ -87,8 +87,9 @@ Decisions 6, 11 and 13 above are edited to match.
 | 34 | (owner, 2026-12-17) The CSO chooses between app-sent emails and pasting links, applied the same way across the tabs. (2026-12-18) She chose app-sent emails. |
 | 35 | (owner, 2026-12-17) Proposals added after a feedback request is sent are handled by emailing the PDF. |
 | 36 | (owner, 2026-12-18) All proposals links can be emailed from the app by the CSO or a superuser, from their own mailbox. |
-| 37 | (owner, 2026-12-18) First real use is the next cycle; it ships with the Scored build, which also opens All proposals to later cycles. |
+| 37 | (owner, 2026-12-18) First real use is the next cycle; All proposals opens to later cycles in the same work. |
 | 38 | (owner, 2026-12-18) A link sent outside the app can be marked "Sent by hand". |
+| 39 | (owner, 2026-12-18) Two releases: All proposals for any cycle plus sending, then Scored. Each personal link is emailed at most once; to resend, revoke and reissue. |
 
 ## Advisor picks and scored-only lists [LIVE]
 

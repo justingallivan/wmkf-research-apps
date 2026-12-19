@@ -3,7 +3,7 @@ title: Share Scored proposals the same way as All proposals
 domain: workbench
 kind: plan
 status: draft
-summary: "Rebuild the Scored lists tab of Share Proposals on the All proposals (June Board directory) workflow: one approved Scored edition per cycle, personal no-login links for Board members with per-person highlights, and the searchable directory reader worded as the proposals recommended to go forward. The current per-person frozen Scored lists are retired last. Owner decisions 24 to 38, 2026-12-17 and 18; app-sent emails for every link. Draft for owner review; nothing built."
+summary: "Share Proposals in two releases. Step A opens All proposals (the Board directory) to any cycle and lets the CSO or a superuser email each personal link from the app, once per link. Step B rebuilds the Scored lists tab on the same workflow: one approved Scored edition per cycle, live personal links, the directory reader worded as the proposals recommended to go forward. The old Scored lists are retired last. Owner decisions 24 to 39, revised after the Codex plan review of 2026-12-18. Draft; nothing built."
 canonical: false
 cataloged: 2026-12-17
 last_verified: 2026-12-18
@@ -58,8 +58,9 @@ Recorded as decisions 24 to 35 in `J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md`.
 | 34 | Whether the app sends these emails from the CSO's mailbox or staff paste links into their own email is the CSO's choice, to apply the same way across the tabs. **The CSO chose app-sent emails (2026-12-18).** |
 | 35 | No feature for proposals added after a feedback request is sent. Those are edge cases; staff email the PDF. |
 | 36 | (2026-12-18) All proposals links can be emailed from the app. The CSO or a superuser sends, from their own mailbox. The June 2027 courtesy links already went out by hand. |
-| 37 | (2026-12-18) The first real use is the next cycle, so the work ships with the Scored build, and All proposals opens to cycles after June 2027 in the same release. |
+| 37 | (2026-12-18) The first real use is the next cycle. All proposals opens to cycles after June 2027 in the same work (step A, decision 39). |
 | 38 | (2026-12-18) A link already sent outside the app can be marked "Sent by hand", so a second email is not sent by mistake. |
+| 39 | (2026-12-18, after the Codex plan review) Build in two releases: step A opens All proposals to later cycles and adds sending; step B adds Scored on top of it. Each personal link is emailed at most once (by the app or by hand); to send again, revoke and issue a new link. |
 
 ## Target
 
@@ -72,7 +73,7 @@ different wording.
    **Check again** and **Approve replacement** work as they do for All proposals.
 3. **Share.** Pick a Board member (their institution badge is set automatically from the
    roster affiliation, with no review step), choose their highlights,
-   create the link and **Copy link**. Staff can change a link's highlights later without
+   create the link, then **Send** it or **Copy link**. Staff can change a link's highlights later without
    changing the link.
 
 The reader page is the directory reader (search, discipline and subject filters, sort,
@@ -84,7 +85,7 @@ staff PDF) with:
 - a **Highlighted for you** group at the top when the person has highlights. Each
   highlighted proposal also stays in its normal place in the results, so search and
   filters still find it. This revises decision 8 (highlights only at the top), which was
-  made for a page without search; see owner decision 4 below.
+  made for a page without search; see owner decision 2 below.
 
 A chair who received the courtesy link gets a second, separate Scored link.
 
@@ -126,42 +127,60 @@ started this work.
 
 ### Editions and links
 
-[PLANNED] One migration, numbered when the build starts (130 is already claimed on a
-Codex branch [VERIFIED via `git ls-tree` across local and remote branches]; reconfirm
-with `project-migration-numbers-claimed-off-main`). The Scored edition is a new **scope
+[PLANNED] One migration in step A, numbered when the build starts (130 is already claimed
+on a Codex branch [VERIFIED via `git ls-tree` across local and remote branches];
+reconfirm with `project-migration-numbers-claimed-off-main`). Each edition is a **scope
 value**, not a new key:
 
-- widen the `board_directory_editions.scope` CHECK to also accept
-  `production:{cycle}:scored` and `sandbox:{cycle}:scored` for J/D cycle codes (a pattern,
-  so a later cycle needs no migration); the two existing values stay valid;
+- the `board_directory_editions.scope` CHECK becomes one anchored pattern,
+  `^(production|sandbox):[JD][0-9]{2}(:scored)?$`. Courtesy scopes are
+  `{environment}:{cycle}`, Scored scopes `{environment}:{cycle}:scored`. The two
+  existing values (`production:J27`, `sandbox:J27`) match it unchanged, so live J27
+  rows and links keep working, and a later cycle needs no migration;
+- the non-empty `items` CHECK stays for courtesy scopes and is relaxed for Scored scopes,
+  so a Scored set can be replaced by an empty one (see Frozen or live);
 - add `highlights JSONB NOT NULL DEFAULT '[]'` (request numbers) to
-  `board_directory_links`.
+  `board_directory_links`, only if owner decision 1 keeps highlights.
 
 Why not a `kind` column with a composite key: every current directory query selects by
 `scope` alone [VERIFIED via `lib/services/board-directory/staff.js:52,58,66,68,87` and the
 reader's `JOIN board_directory_editions e USING (scope)` at
-`lib/services/board-directory/access.js:23`]. A composite key would make those queries
-see both editions until all of them were rewritten in the same release. A distinct scope
-value never matches `scope = 'production:J27'`, so the live courtesy links and their
-code are untouched; the existing per-scope unique indexes already give each Scored
-edition its own one-link-per-member rule. The migration test checks that an existing
-courtesy link still verifies and that its overview lists no Scored links.
+`lib/services/board-directory/access.js:23`]. A distinct scope value never equals another
+edition's scope, and the existing per-scope unique indexes
+(`board_directory_member`, `board_directory_address`) give each edition its own
+one-link-per-member rule.
 
-### Link isolation
+### Verifying a link
 
-[PLANNED] Scored links use their own token audience (`board-scored`), their own reader
-path (`/external/proposal-list/scored/{token}`) and their own API route. The courtesy
-verifier already requires the exact courtesy scope in SQL
-[VERIFIED via `lib/services/board-directory/access.js:18-26`: audience check, then
-`l.scope = ${scope}` from `directoryScope()`], so a Scored link row cannot satisfy it. The
-Scored verifier checks the `board-scored` audience and a `:scored` scope for the current
-environment. Tests cover both directions with real rows of each kind present.
+[VERIFIED via `lib/services/board-directory/access.js:9-27` and
+`pages/api/external/proposal-list/directory/[token].js`] Today the external request
+carries only the token; its subject is the link id, and the scope comes from
+`directoryScope()`, which returns the literal `J27`. With more than one cycle the
+environment can no longer name the scope. [PLANNED] Each reader (courtesy and Scored)
+verifies a token this way, on both the page data and the PDF route:
+
+1. the token's signature and expiry are valid under the current keys (`verifyToken`);
+2. its audience is exactly the reader's: `board-directory` for courtesy, a new
+   `board-scored` for Scored;
+3. the link row is found by token digest, its id equals the token subject, it is not
+   revoked and not expired;
+4. the row's scope matches the reader's anchored grammar for **this** environment:
+   courtesy `^{env}:[JD][0-9]{2}$`, Scored `^{env}:[JD][0-9]{2}:scored$`, where `{env}`
+   is `production` or `sandbox` from the same Vercel and Dynamics target classification
+   `directoryScope()` uses today, and the reader's switch is on;
+5. the cycle used for the PDF lookup and the page label is read from that validated
+   scope, never from the request or a literal.
+
+Scored links use their own reader path (`/external/proposal-list/scored/{token}`) and API
+route. Tests (with real rows of every kind present): existing J27 courtesy tokens still
+open; a later-cycle courtesy link opens; a Scored token fails the courtesy reader and the
+reverse; a sandbox row fails in Production and the reverse; a token whose audience and
+scope disagree fails; each on both the page data and PDF routes.
 
 ### Membership
 
-[PLANNED] The directory rule plus Scored: linked to the cycle, Grant program Research,
-ordinary by `classifyTestRequestSnapshot`, ready for review, and `isScoredRow`. Ready rows
-that are not Scored are counted, not listed.
+[PLANNED] Courtesy: the current directory rule, with the cycle as a parameter. Scored:
+the same rule plus `isScoredRow`. Ready rows that are not Scored are counted, not listed.
 
 - For a J27-or-later row in a readiness-only program, the Workbench discovery predicate
   is readiness alone [VERIFIED via `shared/config/workbenchVisibility.js:104-108`
@@ -175,13 +194,13 @@ that are not Scored are counted, not listed.
 
 ### Highlights
 
-[PLANNED] Set when the link is created and editable afterwards (a new `highlight` action
-that replaces the link's whole set, checked against the current edition). Highlights
-never pre-fill from advisor ticks (decision 20), but the picker shows who each proposal
-was ticked for, as the current highlight editor does [VERIFIED via
-`shared/components/proposal-lists/ProposalLists.js:190-191`]. After **Approve
-replacement**, a highlighted proposal no longer in the Scored set is not shown to the
-reader, and staff see it flagged on that link.
+[PLANNED, only if owner decision 1 keeps them] Set when the link is created and editable
+afterwards (a `highlight` action that replaces the link's whole set, checked against the
+current edition). Highlights never pre-fill from advisor ticks (decision 20), but the
+picker shows who each proposal was ticked for, as the current highlight editor does
+[VERIFIED via `shared/components/proposal-lists/ProposalLists.js:190-191`]. After
+**Approve replacement**, a highlighted proposal no longer in the Scored set is not shown
+to the reader, and staff see it flagged on that link.
 
 ### Frozen or live
 
@@ -189,72 +208,43 @@ Live (decision 30). Every Scored link reads the latest approved Scored edition, 
 directory's links do, so a correction (a proposal unscored, a corrected PDF) reaches every
 recipient by approving a replacement, without reissuing links.
 
+[VERIFIED via `lib/services/board-directory/inventory.js:117` and migration 124's
+`jsonb_array_length(items) > 0`] Today an empty set cannot be approved. [PLANNED] For
+Scored, **Check again** may return no proposals; staff can then approve the empty set,
+which withdraws every Scored proposal at once. Links stay valid and the reader says no
+proposals are currently shared; both the page data and the PDF route read the empty
+edition, so a withdrawn PDF stops opening immediately. Test: a populated Scored edition
+replaced by an empty one while links are live.
+
 ### Cycle
 
-[PLANNED] The Scored edition is keyed by cycle and offered for J27 and later cycles
-(`isJ27ScopeCycle`), using the page's cycle picker, with no cycle literal
-(`feedback-minimize-per-cycle-configuration`). The courtesy directory's own `J27`
-literals are not changed by this work; they are a follow-up for its owner.
+[PLANNED] Both editions are keyed by cycle and offered for J27 and later cycles
+(`isJ27ScopeCycle`), from the page's cycle picker, with no cycle literal
+(`feedback-minimize-per-cycle-configuration`). Step A removes the courtesy directory's
+`J27` literals [VERIFIED via `lib/services/board-directory/access.js:12-13,43`,
+`lib/services/board-directory/inventory.js:81,104,117`,
+`lib/services/board-directory/staff.js:15`,
+`shared/components/proposal-lists/ProposalLists.js:490`,
+`shared/components/proposal-lists/DirectoryStaff.js:143` and
+`shared/components/proposal-lists/Directory.js:63`]: the staff actions take the cycle
+in the request and check it, the reader takes it from the validated link (Verifying a
+link, item 5), and labels come from the cycle name.
+
+### Staff panel and cycle changes
+
+[VERIFIED via `shared/components/proposal-lists/DirectoryStaff.js:103-139`] The panel
+loads its overview once on mount and has no guard against late responses. [PLANNED] The
+panel is keyed by cycle and kind, so a cycle change mounts a fresh panel; every request
+carries that cycle and kind; a response that arrives after a change is dropped. Tests:
+switching cycles during a check, an overview load and a send preview never shows the
+other cycle's edition, recipients or links.
 
 ### Switch
 
 [PLANNED] A new environment flag, `BOARD_SCORED_READY`, read like `BOARD_DIRECTORY_READY`.
 The migration is applied first; the flag is set per environment after it.
 
-## Feedback requests (Advisors to consult) [PLANNED, after Scored]
-
-Decisions 33 to 35. A third personal link, built on the same parts after the Scored work:
-
-- **Who:** any Board member or consultant ticked on a proposal (the current advisor
-  picks, unchanged). A chair who also has courtesy and Scored links gets a third,
-  separate link, because a feedback request is a distinct task.
-- **What the page shows:** only the proposals ticked for that person, on the same reader
-  page, worded as a request for feedback. Search and filters appear only on long lists.
-- **Contents:** [PLANNED] the proposals in the request when it is sent. Removing a
-  proposal (which also removes the tick) stops it opening. A proposal ticked after the
-  request is sent is not added; staff email its PDF (decision 35).
-- **Sending:** the app sends it from the CSO's mailbox (decision 34), with the review,
-  preview and record of sends the advisor emails have today. The email carries one link
-  instead of one link per proposal.
-- **Current per-proposal advisor links:** no consultant has received one [REPORTED by
-  owner]. [ASSUMED] Whether any Board member has; check read-only with the owner's
-  permission before retiring them.
-
-## Build steps
-
-1. **Data and services (Tier 2 branch).** Migration, kind-aware staff actions with
-   membership by Scored, `highlight` action, Scored verifier and API route. Unit tests,
-   isolated Postgres rehearsal as for the directory, both-direction isolation tests.
-   Durable surfaces in the same branch: the migration and manifest, the Atlas page
-   `docs/atlas/postgres-board-directory.md` (Scored scope, `highlights`), two new rows in
-   `docs/API_ROUTE_SECURITY_MATRIX.md` (the Scored external route; the staff route if not
-   reusing `/api/workbench/board-directory`, whose row is at line 445), route counts in
-   `CANONICAL_COUNTS`, and a `BOARD_SCORED_READY` row beside `BOARD_DIRECTORY_READY` in
-   `docs/CREDENTIALS_RUNBOOK.md` (line 325). Gates: `check:migrations-manifest`,
-   `check:atlas`, `check:api-routes`, `check:fact-consistency`.
-2. **Staff tab.** The Scored lists tab becomes the same three-step panel as All
-   proposals, parameterised by kind, with the empty state and the highlight picker.
-3. **Reader.** `Directory.js` takes a title, an opening line and highlights; the Scored
-   page and route wrap it.
-4. **Hosted check (decision 32).** Production has no Scored J27 proposals until Scoring
-   starts [REPORTED by owner, decision 28]. Release first with the empty state, then,
-   once the first real proposals are Scored, prepare and approve a Scored edition and
-   check the page through the staff preview without issuing a link (the directory's staff
-   tab already previews the page per member [VERIFIED via
-   `shared/components/proposal-lists/DirectoryStaff.js:27-29,94,173`]). Factory test
-   requests are excluded by the membership rule, as in the directory.
-5. **Release.** Codex reviews the code (decision 31). Owner applies the migration, merges,
-   sets `BOARD_SCORED_READY=on` and checks the empty state. All before Scored links are
-   needed.
-6. **Retire the old Scored lists (last, separate).** Only after step 5 is checked. Remove
-   the create, rebuild, highlight and revoke list actions, the
-   `/external/proposal-list/{token}` page and its `context` and `document` routes, and
-   then the `proposal_list_links` and `proposal_list_items` tables. Keep advisor picks,
-   advisor links, advisor emails and every shared helper they use. Before removing
-   anything, grep live callers again, read production row counts with the owner's
-   permission (November rehearsal test lists may exist), and stop if anything is live.
-
-## Sending by email (decisions 34, 36 to 38)
+## Sending by email (decisions 34, 36 to 39)
 
 The CSO chose app-sent emails for all three links (decision 34). [VERIFIED via
 `lib/services/proposal-lists/advisor-email-service.js`] Advisor emails already send from
@@ -263,55 +253,142 @@ correlation key, a record of sends and "Mark as sent". [VERIFIED via
 `shared/components/proposal-lists/DirectoryStaff.js:169-180`] All proposals has no send
 step today; staff copy each link.
 
-[PLANNED] One email per personal link, for All proposals first, then Scored and feedback
-links:
+[PLANNED] One email per personal link, for courtesy and Scored links:
 
 - **Who sends:** the CSO (`getRole('cso')`) or a superuser (`dynamics_user_roles.role =
   'superuser'`, as `requireSuperuser` in `lib/utils/auth.js` reads it), from their own
-  mailbox (decision 36). The check runs on the server at prepare and again at send.
+  mailbox (decision 36). Checked on the server at prepare, at send intent and at "Sent by
+  hand". A prepared email can be sent only by the person who prepared it.
 - **Its own send record.** [VERIFIED via
   `lib/services/proposal-lists/advisor-email-store.js:71-124` and migration 118] The advisor
   send queries are keyed by cycle, kind and roster id, and the item rows reference
   `advisor_proposal_links`. Directory sends in that table would block or mark stale the
   advisor emails to the same Board member. So a new table, keyed on the personal link
-  (`board_directory_links.id`), holds the same states (prepared, activity created, send
-  requested, sent, failed), lease, hashes and manual resolution. It stores no URL and no
-  composed body. One unresolved send per link. Scored and feedback links later use the
-  same table because they are rows in the same link table.
+  (`board_directory_links.id`), holds the states prepared, activity created, send
+  requested, sent, failed, and sent by hand, with the lease, hashes and manual
+  resolution. It stores no URL and no composed body.
+- **One email per link (decision 39).** A partial unique index on the link id where the
+  state is send requested, sent or sent by hand allows at most one such record per link,
+  whichever way it went out. Send intent and "Sent by hand" both write under that index,
+  so a race between them, or between two senders, leaves exactly one; the loser is told
+  to refresh. A prepared email whose link already has such a record is refused. To send
+  again, staff revoke the link and issue a new one.
+- **Sent by hand is not "Mark as sent".** "Sent by hand" records that the link went out
+  outside the app; it has no Dynamics email. "Mark as sent" confirms an app send that
+  Dynamics never confirmed (as for advisor emails), and applies only to a send requested
+  record.
 - **Shared transport, not shared rules.** The Dynamics sequence (create the activity with
-  a correlation key, check it matches, record intent, send, read back) is reused. The
-  freshness check is the directory's own. [PLANNED] Whether to extract the sequence into a
-  helper or copy it is decided at build time, after the contract review: extracting it
-  touches the live advisor sender.
-- **Refuse a stale send.** At send time: the link is not revoked or expired, its end date
-  equals the current Board meeting cutoff ("Update expiration" first otherwise), the
-  roster email still equals the link's email, and the token unseals and matches its
-  digest. The body names no proposal count, so replacing the edition does not change an
-  email already previewed.
+  a correlation key, check it matches, record intent, send, read back) is reused, with its
+  own correlation-key prefix. The freshness check is the directory's own. [PLANNED]
+  Whether to extract the sequence into a helper or copy it is decided at build time,
+  after the contract review: extracting it touches the live advisor sender.
+- **Refuse a stale or unusable send.** At prepare and again just before send intent: the
+  recovered token passes the reader's own verification (Verifying a link, items 1 to 4,
+  for the link's kind), so a token signed with a retired key or a reader switched off is
+  caught before it is emailed; the link is not revoked or expired; its end date equals the
+  current Board meeting cutoff ("Update expiration" first otherwise); the person is still
+  a Board member on the roster and their roster email still equals the link's email. The
+  body names no proposal count, so replacing the edition does not change an email
+  already previewed.
 - **Wording.** Its own default subject and message and its own saved-wording key. The
   advisor text ("each link opens one proposal") does not fit. Draft default, for the
   owner to edit: subject "Proposals for the upcoming Board meeting from the W. M. Keck
   Foundation"; message "Dear {{name}},\n\nThe link below opens all of this cycle's
   proposals in one searchable page. It needs no login and works until the Board meeting.
-  Please do not forward it."
+  Please do not forward it." Scored has its own default, worded for proposals
+  recommended to go forward.
 - **Outside Production.** The Board roster is real in the sandbox too. A send outside
-  Production goes only to the signed-in sender's own address, enforced on the server. This
-  is also how the feature is checked on a Preview deployment without emailing anyone.
-- **Sent by hand (decision 38).** A staff member can mark a link "Sent by hand". The mark
-  is a send record with no Dynamics email; it hides Send for that link.
+  Production goes only to the signed-in sender's own address. The server checks this at
+  prepare and again immediately before the Dynamics send, against the activity's one To
+  party. This is also how step A is checked on a Preview deployment without emailing
+  anyone.
 - **Copy link stays** for a one-off message.
 - **Durable surfaces:** the migration and manifest, the Atlas page, the API matrix row if a
   new route is added, the credentials runbook only if a new switch is added.
 
-### Opening All proposals to later cycles (decision 37)
+## Feedback requests (Advisors to consult) [PLANNED, after Scored]
 
-[VERIFIED via `lib/services/board-directory/access.js:9-14,43`,
-`lib/services/board-directory/inventory.js:81,104,117`,
-`lib/services/board-directory/staff.js:15`, migration 124's scope CHECK and
-`shared/components/proposal-lists/ProposalLists.js:490`] The directory is tied to J27 in
-the code and the database. [PLANNED] The scope becomes `{production|sandbox}:{cycle}`,
-the CHECK a pattern, and the cycle comes from the page's cycle selector. Existing J27 rows
-keep their scope value, so live J27 links keep working.
+Decisions 33 to 35. A third personal link, built after the Scored work:
+
+- **Who:** any Board member or consultant ticked on a proposal (the current advisor
+  picks, unchanged). A chair who also has courtesy and Scored links gets a third,
+  separate link, because a feedback request is a distinct task.
+- **Not the directory link table.** [VERIFIED via migration 124 and
+  `lib/services/board-directory/access.js:21-45`] A directory link shows its edition's
+  whole item list, and the per-scope unique indexes allow one link per member. A feedback
+  link must show only that person's proposals. [PLANNED] It needs its own audience, its
+  own record of the request (the request ids and pick generations frozen when it is
+  sent) and its own reader, which lists and opens a proposal only while it is in that
+  record **and** its pick is still live. Tests: untick, re-tick, and a proposal ticked
+  after sending.
+- **What the page shows:** only those proposals, on the same reader layout, worded as a
+  request for feedback. Search and filters appear only on long lists.
+- **Added later:** a proposal ticked after the request is sent is not added; staff email
+  its PDF (decision 35).
+- **Sending:** the app sends it (decision 34), with the same rules as above. The email
+  carries one link instead of one link per proposal. Whether it shares the send table or
+  has its own is decided with its design.
+- **Current per-proposal advisor links:** no consultant has received one [REPORTED by
+  owner]. [ASSUMED] Whether any Board member has; check read-only with the owner's
+  permission before retiring them.
+
+## Build steps
+
+Two releases, then the retirement (decision 39).
+
+**Step A: All proposals for any cycle, and sending.** Tier 2 branch from `origin/main`.
+
+1. Migration (scope pattern, send table), courtesy staff actions and reader taking the
+   cycle as above, send prepare and send, "Sent by hand", staff panel keyed by cycle with
+   Send beside Copy link.
+2. Tests: unit tests; integration tests in `tests/integration` against real Postgres rows
+   (run by the Postgres integration CI job) with minted tokens through the page data and
+   PDF routes, covering the verifier cases, the one-email-per-link races, stale
+   previews, the non-production recipient rule and cycle switching.
+3. Durable surfaces: the migration and manifest, `docs/atlas/postgres-board-directory.md`
+   (scope grammar, send table), `docs/API_ROUTE_SECURITY_MATRIX.md` for any new route
+   (the staff route `/api/workbench/board-directory` row is at line 445), route counts in
+   `CANONICAL_COUNTS`. Gates: `check:migrations-manifest`, `check:atlas`,
+   `check:api-routes`, `check:fact-consistency`.
+4. Hosted check on a Preview deployment against the sandbox, with June 2027 data: prepare
+   and send an email (it goes to the sender), open the emailed link, open a PDF, mark
+   another link "Sent by hand", switch cycles.
+5. Codex reviews the code (decision 31); owner applies the migration and merges. Live J27
+   links are re-opened by the owner after release to confirm they still work.
+
+**Step B: Scored.** Same shape, reusing step A.
+
+1. Scored scope and `board-scored` reader, Scored membership, empty-set withdrawal,
+   highlights if kept, `BOARD_SCORED_READY` (a row beside `BOARD_DIRECTORY_READY` in
+   `docs/CREDENTIALS_RUNBOOK.md`, line 325), the Scored staff panel with its empty state,
+   and Scored email wording.
+2. Integration tests as in step A, plus courtesy/Scored isolation in both directions and
+   an edition replaced by an empty one.
+3. Hosted check (decision 32): production has no Scored J27 proposals until Scoring
+   starts [REPORTED by owner, decision 28]. Release with the empty state; once the first
+   proposals are Scored, prepare and approve a Scored edition and look at it in the staff
+   preview before any link is issued. [VERIFIED via
+   `shared/components/proposal-lists/DirectoryStaff.js:27-32`] That preview renders the
+   items in the page and does not use a token, the external routes or the PDF lookup, so
+   it checks the content only; the reader and PDF path are covered by the integration
+   tests and by opening the first real link.
+4. Codex reviews the code; owner applies the migration, merges and sets
+   `BOARD_SCORED_READY=on`.
+
+**Step C: Retire the old Scored lists (last, in two releases).** Only after a real Scored
+link has been sent and opened, PDF included.
+
+1. Application release: remove the create, rebuild, highlight and revoke list actions,
+   the `/external/proposal-list/{token}` page and its `context` and `document` routes, and
+   the staff read paths backed by the old tables [VERIFIED via
+   `pages/api/workbench/proposal-lists.js:132-142`: the `linkId` detail read and the
+   default overview read], with their client callers. The same route keeps serving
+   advisor picks, links and emails; check each of those separately after the release.
+2. A later migration drops `proposal_list_links` and `proposal_list_items`, so the
+   application change can be rolled back before the data is gone.
+3. Before either: grep live callers again, read production row counts with the owner's
+   permission (November rehearsal test lists may exist), and stop if anything is live.
+   Keep advisor picks, advisor links, advisor emails and every shared helper they use.
 
 ## Owner decisions needed
 
