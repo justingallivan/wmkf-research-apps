@@ -3,7 +3,7 @@ title: Show institutions by their AKA across the apps
 domain: platform
 kind: plan
 status: draft
-summary: "Owner rule (2026-12-19): the apps show an institution by the applicant account's AKA (akoya_aka), not its formal name. One shared rule in requestInstitution, an akoya_applicantid expand on each display query, the three account-reading pages switched, and name-as-identity uses (matching, fingerprints, filenames, frozen snapshots) handled deliberately. Draft for Codex review; nothing built."
+summary: "Owner rule (2026-12-19): the apps show an institution by the applicant account's AKA (akoya_aka), not its formal name. Revised after the Codex plan review: AKAs come from restriction-checked account-adapter reads (not a request $expand), display sites move to an explicit display accessor while requestInstitution stays the formal-name accessor for identity uses, and preview/send pairs change together. Draft; nothing built."
 canonical: false
 cataloged: 2026-12-19
 last_verified: 2026-12-19
@@ -25,51 +25,69 @@ related:
 
 - [VERIFIED via `shared/utils/institution.js:10-12`] `requestInstitution(request)` returns `_akoya_applicantid_value_formatted`, the formal account name ("Trustees of Boston University").
 - [VERIFIED via read-only Production census, 2026-12-19, owner-approved] All 221 June 2027 applicant accounts have an AKA; 73 differ from the formal name; none is shared by two accounts.
-- [VERIFIED via read-only sandbox query, 2026-12-19] A request query accepts `$expand=akoya_applicantid($select=akoya_aka)` and returns `akoya_applicantid: { accountid, akoya_aka }` per row. Sandbox AKAs include `null` and `" "`, so the fallback must trim. `akoya_applicantid_account` and `akoya_Applicantid` are rejected.
-- [VERIFIED via `lib/services/dynamics/restrictions.js:68-81`] Restriction checks validate `$expand` navigation properties and nested `$select` fields; an account-table or `akoya_aka` restriction would refuse the read rather than degrade.
-- [VERIFIED via `lib/dataverse/adapters/grant-request.js` `getById`] `expand` requires `select`; full-record reads (no select) cannot carry the expand.
-- [VERIFIED via `lib/services/pre-site-visit/funding-history.js:85-91`] Pre-site-visit already prefers `akoya_aka`, then account `name`, then the formatted name.
-- [ASSUMED] The applicant lookup always targets an account (the sandbox and Production samples did); a contact applicant would expand to nothing and fall back to the formal name.
+- [VERIFIED via read-only sandbox query, 2026-12-19] Sandbox AKAs include `null` and `" "`, so every fallback trims.
+- [VERIFIED via `lib/services/dynamics/restrictions.js:68-81`] **A request `$expand` is not a safe route to the AKA.** A table restriction matches only when the navigation property name contains the table name (`akoya_applicantid` does not contain `account`), and a nested-field restriction is compared against the root table. An account restriction would be bypassed. (Codex plan review, finding 1.)
+- [VERIFIED via `lib/services/board-directory/inventory.js` `applicantCommonNames`, PR #781] The account adapter (`queryAccounts`) runs the ordinary restriction check on the `accounts` table, reads 25 accounts per call and can verify that every requested account came back.
+- [VERIFIED via `lib/services/board-directory/inventory.js:138-144`] The directory relies on `requestInstitution` returning the formal name (it stores it as `formalName`).
+- [VERIFIED via `lib/services/review-manager/draft-fingerprint.js:66-85`, `render-emails-service.js:334` and `send-emails-service.js:503-505,1010-1025`] Invitation send reloads the request and recomputes the draft fingerprint, which includes the institution. The fingerprint carries a version `v` that is bumped when inputs change, which marks older previews stale (`draft_stale`) so staff re-render them.
+- [VERIFIED via `lib/services/proposal-lists/list-link-service.js:603-646,687-767` and `advisor-email-service.js:374-387`] Advisor collation and the advisor email overview are live (not only the old Scored lists), and advisor send rebuilds the HTML and checks hashes.
+- [VERIFIED via `lib/external/verify-suggestion-token.js:144-153,189-200` and `external-review/context-service.js:230-232`] The reviewer portal's request arrives nested under the suggestion (`wmkf_Request`); its institution reads two annotation forms.
+- [VERIFIED via `pre-rp-brief/input-service.js:98-107`] The pre-RP brief overwrites the formatted name with the account `name` after an account read.
+- [VERIFIED via `reviewer-request-context.js:209-214,309-326` and `reviewer-prompt-composer.js:125`] `authorInstitution` (formal) goes into trusted prompt metadata and analysis output, separate from the conflict-matching name union.
+- [ASSUMED] The applicant lookup targets an account (all sampled rows did). A non-account applicant has no AKA and keeps its formatted name.
 
 ## Design
 
-1. **One rule.** `requestInstitution(request)` returns `trim(request.akoya_applicantid?.akoya_aka)` when non-empty, else the current formatted name. Add `APPLICANT_AKA_EXPAND = 'akoya_applicantid($select=akoya_aka)'` and a `withApplicantAka(expand)` helper that appends it to an existing `$expand` with a comma (no duplicate), in the grant-request adapter or `shared/utils/institution.js` (adapter side, so pages do not compose OData).
-2. **Display queries add the expand.** Each request query whose rows reach `requestInstitution` or a raw `_akoya_applicantid_value_formatted` display read gets the expand; raw display reads switch to `requestInstitution`. Queries with an existing expand combine via the helper.
-3. **Account readers switch field.** The deliberation briefing page, the post-presentation materials page and grantee document assembly already read the account; they select `akoya_aka` and prefer it over `name`.
-4. **Full-record reads** (no select): add a select, or read the account once, per site.
-5. **Fail behavior.** The expand rides on the existing read, so a refused expand fails that read as today's reads fail (no silent fallback to the formal name on error). A returned account with a blank AKA falls back.
+1. **Two accessors, explicit migration.** `requestInstitution(request)` keeps returning the formal name and is the identity accessor (matching, filenames, the directory's `formalName`). A new `displayInstitution(request, akas)` returns the trimmed AKA for the request's applicant account from a resolved map, else the formal name. Display sites switch to it one by one; nothing changes behavior implicitly.
+2. **One restriction-checked lookup.** Move the directory's `applicantCommonNames` into a shared service (`lib/services/institution-names.js`): batched `queryAccounts` reads (25 per call, GUID-validated ids), coverage check (every requested account returned), trimmed AKA. Single-request sites call it with one row. The directory imports it from there.
+3. **Failure classes.** Blank AKA or non-account applicant: formal name (normal). Account missing from a response, denied read or dependency failure:
+   - **persisted, hashed or fingerprinted outputs** (directory editions, invitation and advisor email preview/send, generated documents and their registry rows, Postgres snapshots): fail the operation with a retryable error, never fall back, so preview and send cannot disagree;
+   - **ephemeral display** (staff lists, link pages rendered per view): show the formal name and log a warning. The owner's cost model treats institution-label errors as cheap at the display tier (`project-institution-identity-cost-calibration`).
+4. **Preview/send pairs change together.** Invitation render, send and `buildDraftFingerprintInputs` all use `displayInstitution` from the same lookup; bump the fingerprint version so previews made before the release are reported stale and re-rendered. Advisor collation, the advisor email preview and the advisor send rebuild use it together; previews made before release fail their hash and are re-prepared.
+5. **Account readers.** Briefing page, presentation page, grantee document assembly and pre-RP brief select `akoya_aka` and prefer it; the pre-RP overwrite with `name` is removed. They follow the failure classes above (the grantee outputs and the pre-RP brief are generated documents: fail; the two link pages: formal name and a warning).
+6. **Nested reviewer portal.** `context-service` reads the AKA with one account-adapter call for the nested request's `_akoya_applicantid_value`, keeping both annotation forms as the formal fallback. The shared token verifier is not changed.
+7. **Reviewer request context.** Add an AKA-first `authorInstitutionLabel` for prompts and analysis output from the account it already loads; keep the name union for conflict matching unchanged.
 
 ## Sites
 
-Display (switch to the AKA):
+Inventory before the build (slice 0): a committed list of every display read: raw annotations (`_akoya_applicantid_value_formatted` and the `@OData...FormattedValue` form), `requestInstitution` callers, account `name` reads used as a label, and every API response field that carries an institution (`institution`, `applicant`, `applicantInstitution`, `applicantLabel`, `authorInstitution`) with its UI, email, PDF, DOCX, export or prompt consumer. Each entry is display (switch) or identity (keep, with the reason). The grep gate at the end checks the list.
+
+Display (switch), grouped by audience:
 
 | Audience | Site |
 |---|---|
 | Board (link pages) | `deliberation-briefing/briefing-page-service.js:211`; `post-presentation-materials/presentation-page-service.js:328` |
-| External reviewers | `review-manager/render-emails-service.js:334` (invitation emails); `external-review/context-service.js:230` (portal header) |
+| External reviewers | invitation render `review-manager/render-emails-service.js:334`, send `send-emails-service.js:503`, fingerprint `draft-fingerprint.js:66` (together); portal `external-review/context-service.js:230` |
+| Board members and consultants (advisor emails) | `proposal-lists/list-link-service.js:646,767` collation and overview, `advisor-email-service.js` send rebuild, `shared/components/proposal-lists/AdvisorEmails.js:305`, `advisor-email-model.js:34` (together) |
 | Applicant PI or liaison | `site-visit-materials/collection-service.js:518`; `site-visit-materials/contributor-service.js:145` |
-| Public website, grantees | `grantee-document-assembly.js:131` (portal preview, website HTML, cycle export) |
-| Staff | `workbench/{dashboard,request-search,resolve-request,triage-meeting,export-candidates}-service.js`; `meeting-tracker/{program-briefing,session}-service.js`; `site-visit/logistics-service.js`; `final-writeup/{dashboard,handoff-email,leadership-digest}-service.js`; `review-panel-service.js`; `cycle-dossier-service.js`; `reviewer-finder/{my-proposals,my-candidates}-service.js`; `review-manager/reviewers-service.js`; `dataverse/adapters/reviewer-suggestion.js` (applicant label); `pre-site-visit/cycle-list-service.js`; `dynamics-explorer/tools/get-related.js` |
-| AI inputs and generated documents | `cycle-dossier-generation.js`; `review-panel-input.js`; `pre-rp-brief/input-service.js`; `workbench/discussion/document.js`; `workbench/integrity-service.js`; `initial-assessment/artifact-{model,service}.js`; `review-documents/individual-{file-service,review-builder}.js` |
+| Public website, grantees | `grantee-document-assembly.js:131` |
+| Staff | `workbench/{dashboard,request-search,resolve-request,triage-meeting,export-candidates}-service.js`; `meeting-tracker/{program-briefing,session}-service.js`; `site-visit/logistics-service.js`; `final-writeup/{dashboard,handoff-email,leadership-digest}-service.js`; `review-panel-service.js`; `cycle-dossier-service.js`; `reviewer-finder/{my-proposals,my-candidates}-service.js`; `review-manager/reviewers-service.js`; `dataverse/adapters/reviewer-suggestion.js` (applicant label); `pre-site-visit/cycle-list-service.js`; `dynamics-explorer/tools/get-related.js`; admin Test Request preview and run (`test-requests/admin-preview-service.js:246-255`, `admin-run-service.js:452-469`, its direct OData client keeps its own cycle expand) |
+| AI inputs and generated documents | `cycle-dossier-generation.js`; `review-panel-input.js`; `pre-rp-brief/input-service.js:98-107`; `workbench/discussion/document.js`; `workbench/integrity-service.js`; `initial-assessment/artifact-{model,service}.js`; `review-documents/individual-{file-service,review-builder}.js`; `reviewer-request-context.js` `authorInstitution` (prompt and analysis label) |
 
-Name used as identity (decide per site; do not switch blindly):
+Identity (keep the formal name; decide per site in slice 0 after reading the code):
 
 | Site | Use | Plan |
 |---|---|---|
-| `reviewer-request-context.js` | conflict matching on every name form | Keep all forms; add the AKA it already reads. No change. |
-| `review-manager/draft-fingerprint.js:66` | change detection for saved drafts | Keep the formal name, or switching marks every saved draft changed. Verify what the fingerprint guards before deciding. |
-| `board-writeups/source.js:46` (`filename`) and model | SharePoint filename and labels | Check whether existing files are found by this filename. If yes, keep the formal name in the filename and show the AKA in labels. |
-| `initial-assessment/artifact-service.js:84` | required field and document text | Check whether the institution enters a filename, hash or registry key. |
-| `review-documents/individual-file-service.js:268` | applicant label on files | Same check. |
-| `board-directory/inventory.js` | done in PR #781 | none |
-| `proposal-lists/list-{link,snapshot}-service.js` | old Scored lists, retired by step B | Leave; step B replaces them. |
+| `reviewer-request-context.js` name union | conflict matching | Keep every form. |
+| `board-directory/inventory.js` | `formalName` for search and saved flags | Keep `requestInstitution`; switch its AKA lookup to the shared service. |
+| `board-writeups/source.js:46` `filename` | SharePoint filename | If files are found by this name, keep the formal name in the filename and show the AKA in labels. |
+| `initial-assessment/artifact-service.js:84`, `review-documents/individual-file-service.js:268` | document text, possibly filenames or keys | Split label from any filename, hash or registry key. |
+| `proposal-lists/list-snapshot-service.js` | frozen old Scored snapshots | Leave; step B retires them. Advisor reads in `list-link-service.js` are display (above). |
 
-Persisted copies keep the name they were written with until regenerated: proposal-list snapshot items, cycle dossiers, review panel inputs, generated documents, Postgres caches. The plan changes new writes only and lists, per site, whether old rows need a refresh.
+Persisted copies keep the name they were written with until regenerated (snapshots, dossiers, review panel inputs, generated documents). Slice 0 records, per store, whether a refresh is needed.
 
 ## Build
 
-One branch, Tier 2, in slices that each pass tests: (1) helper + `requestInstitution` + tests; (2) external-facing sites; (3) staff sites; (4) AI inputs and documents after the identity checks above. Tests: `requestInstitution` (AKA, blank AKA, missing expand), the expand helper (combining, no duplicate), and one test per changed query asserting the expand is requested and the AKA shown. Grep gate afterwards: no display read of `_akoya_applicantid_value_formatted` outside `shared/utils/institution.js` and the recorded identity sites. Codex reviews this plan before the build and the code before merge.
+One branch, Tier 2, slices that each pass tests:
+
+0. Inventory (above), committed in this plan.
+1. Shared lookup service and `displayInstitution`; the directory switched to it. Tests: AKA, blank AKA, missing account, denied read through the real restriction checker with an `accounts` table restriction and an `akoya_aka` field restriction.
+2. External-facing sites, with preview/send pairs: invitation fingerprint version bump and tests for unchanged preview-to-send success and stale rejection after an AKA change; advisor email hash parity; portal through the real verifier-to-context path with populated and blank AKAs.
+3. Staff sites, admin Test Request projections.
+4. AI inputs and generated documents, after the identity splits.
+
+Every changed site gets a fixture where the AKA and formal name differ, asserting the AKA in the final response, email or document. Grep gate: no display read of the formal name outside the slice 0 identity list. Codex reviews this plan before the build and the code before merge.
 
 ## Verification
 
-Unit tests per site. A read-only Production check (owner permission) on a few pages after release. Sandbox Preview is limited (missing keyword fields block some flows) but works for Workbench reads.
+Unit and component tests per site; restriction-checker denial tests. A read-only Production look (owner permission) at a few pages after release.
