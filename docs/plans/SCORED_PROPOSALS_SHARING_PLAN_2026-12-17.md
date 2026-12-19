@@ -3,7 +3,7 @@ title: Share Scored proposals the same way as All proposals
 domain: workbench
 kind: plan
 status: draft
-summary: "Share Proposals in two releases. Step A opens All proposals (the Board directory) to any cycle and lets the CSO or a superuser email each personal link from the app, once per link. Step B rebuilds the Scored lists tab on the same workflow: one approved Scored edition per cycle, live personal links, the reader showing the proposals with a recommendation to Chairs in two sections, Recommended to invite and Recommended not to invite (decisions 42 to 46). The old Scored lists are retired last. Owner decisions 24 to 46, revised after three Codex plan reviews on 2026-12-18. Step A is live in Production (PR #780, 2026-12-19; migration 131 applied 2026-12-18); step B is built on branch claude/scored-lists (2026-12-19), not merged, migration 132 not applied."
+summary: "Share Proposals in two releases. Step A opens All proposals (the Board directory) to any cycle and lets the CSO or a superuser email each personal link from the app, once per link. Step B rebuilds the Scored lists tab on the same workflow: one approved Scored edition per cycle, live personal links, the reader showing the proposals with a recommendation to Chairs in two sections, Recommended to invite and Recommended not to invite (decisions 42 to 46). The old Scored lists are retired last. Owner decisions 24 to 46, revised after three Codex plan reviews on 2026-12-18. Step A is live in Production (PR #780, 2026-12-19; migration 131 applied 2026-12-18); step B is live in Production (PR #783, 2026-12-19; migration 132 applied and BOARD_SCORED_READY on the same day)."
 canonical: false
 cataloged: 2026-12-17
 last_verified: 2026-12-19
@@ -438,9 +438,9 @@ link has been sent and opened, PDF included.
    permission (November rehearsal test lists may exist), and stop if anything is live.
    Keep advisor picks, advisor links, advisor emails and every shared helper they use.
 
-## Step B as built (2026-12-19, branch `claude/scored-lists`)
+## Step B as built (2026-12-19, PR #783)
 
-[BUILT, not merged; migration 132 not applied to any shared database.] Owner decision 41
+[LIVE in Production since PR #783, merged 2026-12-19 (`824fd6343`); migration 132 applied to Production 2026-12-19; `BOARD_SCORED_READY=on` (Config) in Production] Owner decision 41
 (2026-12-19): the Scored lists tab shows only the new workflow; the old per-person screen is no
 longer shown or loaded, and its code and routes stay until step C.
 
@@ -471,14 +471,15 @@ longer shown or loaded, and its code and routes stay until step C.
   tests, and `tests/integration/board-scored-reader.pg.test.js` (real Postgres: migration 132
   replay, isolation both ways on page data and PDF, the Scored switch, empty replacement).
 
-Remaining before release: Codex code review of the two-section revision (below); the sandbox and Preview check of step B.2
-(step A's could not run because the sandbox lacks the keyword fields; owner to decide); owner
-applies migration 132 to Production; merge; owner sets `BOARD_SCORED_READY=on` in Production
-straight after the merge, because until then the Scored lists tab says Scored proposals are not
-enabled. Then the release check of decision 32 once Scoring starts; the first Check on the
-Scored tab is the first live read of `wmkf_phaseistatus` through this path.
+Released 2026-12-19: Codex code reviews approved; owner applied migration 132 to Production (only
+132 applied), set `BOARD_SCORED_READY=on` (Config) in Production before the merge, and merged PR
+#783; the production deploy succeeded. No sandbox or Preview check was run (decision 32).
+Remaining: the release check of decision 32 once staff record recommendations to Chairs in
+Dynamics; the first Check on the Scored tab is the first live read of `wmkf_phaseistatus` and
+readiness through this path ("Scoring status is missing" or "Readiness is missing" would mean a
+field is not returned). Then step C.
 
-## Step B revision: two sections (decisions 42 to 46) [BUILT on branch `claude/scored-lists`, 2026-12-19]
+## Step B revision: two sections (decisions 42 to 46) [LIVE, PR #783, 2026-12-19]
 
 Facts behind it:
 - [VERIFIED via `lib/services/workbench/scoring-service.js:21,77` and `shared/config/j27Scoring.js:8`]

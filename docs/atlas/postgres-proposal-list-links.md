@@ -9,7 +9,7 @@ environment values unread; setting it is an owner step].
 Nothing reads or writes these tables until that flag is the literal `on`. Plan:
 `docs/plans/J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md`.
 
-**Staff screen retired from the tab (step B).** [BUILT on branch `claude/scored-lists`, 2026-12-19; not merged] The Share Proposals Scored lists tab now runs the Scored proposals workflow (`docs/atlas/postgres-board-directory.md`, owner decision 41 in `docs/plans/SCORED_PROPOSALS_SHARING_PLAN_2026-12-17.md`). The per-person list screen that writes these two tables is no longer shown or loaded; the staff and external routes stay until step C removes them, and advisor picks, links and emails are unchanged.
+**Staff screen retired from the tab (step B).** [LIVE in Production since PR #783, 2026-12-19] The Share Proposals Scored lists tab now runs the Scored proposals workflow (`docs/atlas/postgres-board-directory.md`, owner decision 41 in `docs/plans/SCORED_PROPOSALS_SHARING_PLAN_2026-12-17.md`). The per-person list screen that writes these two tables is no longer shown or loaded; the staff and external routes stay until step C removes them, and advisor picks, links and emails are unchanged.
 
 ## What the tables hold
 
