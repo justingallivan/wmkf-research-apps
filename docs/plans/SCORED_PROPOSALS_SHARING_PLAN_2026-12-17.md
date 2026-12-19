@@ -63,6 +63,9 @@ Recorded as decisions 24 to 35 in `J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md`.
 | 39 | (2026-12-18, after the Codex plan review) Build in two releases: step A opens All proposals to later cycles and adds sending; step B adds Scored on top of it. Each personal link is emailed at most once (by the app or by hand); to send again, revoke and issue a new link. |
 | 40 | (2026-12-19) No highlights on Scored links. "Please look at these" goes only through a feedback request (decision 33). Supersedes decision 27; owner decision 2 below is moot. |
 | 41 | (2026-12-19) When the Scored workflow ships, the Scored lists tab shows only the new workflow. The old per-person screen is no longer shown or loaded; its code and routes stay until step C. |
+| 42 | (2026-12-19) Staff send the chairs both the Recommended Invite and the Recommended Do Not Invite proposals. The Scored page shows them in two sections on one page, with one link per person. Replaces "Scored, or any later status" as the membership rule. |
+| 43 | (2026-12-19) Hold until all decided: approval is refused while any ready proposal is Scored without a recommendation to Chairs, so the chairs never see a partial list. |
+| 44 | (2026-12-19) No replacement after the vote: once any ready proposal shows Invited or Not Invited, Check refuses for that cycle. The page already sent keeps its two sections; revoking a link is the only way to withdraw a page after the vote. |
 
 ## Target
 
@@ -447,8 +450,8 @@ longer shown or loaded, and its code and routes stay until step C.
   actions, so Send and Mark as sent take the kind from the link row, never the request.
 - **Membership.** `inventory(cycle, 'scored')` selects `wmkf_phaseistatus`, refuses the check
   when any row lacks it, lists `isScoredRow` rows and counts the rest of the ready rows as
-  `notScored`. `isScoredRow` counts every later Phase I status as Scored, including a chairs'
-  "not recommended", as this plan specified.
+  `notScored`. [SUPERSEDED by decisions 42 to 44, see "Step B revision: two sections"] The
+  first build used `isScoredRow` (every later Phase I status counted as Scored).
 - **Empty sets.** Migration 132 relaxes the non-empty items CHECK for `:scored` scopes only.
   `manageDirectory` refuses an empty first approval; an empty replacement is allowed and the UI
   warns that it withdraws every Scored proposal.
@@ -472,6 +475,57 @@ applies migration 132 to Production; merge; owner sets `BOARD_SCORED_READY=on` i
 straight after the merge, because until then the Scored lists tab says Scored proposals are not
 enabled. Then the release check of decision 32 once Scoring starts; the first Check on the
 Scored tab is the first live read of `wmkf_phaseistatus` through this path.
+
+## Step B revision: two sections (decisions 42 to 44) [PLANNED]
+
+Facts behind it:
+- [VERIFIED via `lib/services/workbench/scoring-service.js:21,77` and `shared/config/j27Scoring.js:8`]
+  Staff record the recommendation to Chairs in the Workbench Scoring card. It overwrites
+  `wmkf_phaseistatus` with 707510005 (Recommended Invite) or 707510006 (Recommended Do Not
+  Invite). The chairs' vote, 100000003 (Invited) or 100000002 (Not Invited), overwrites the same
+  field. No app writer for the vote values was found (`rg` over `lib`), so it is entered in
+  Dynamics. After the vote the recommendation is no longer in this field
+  [VERIFIED via `lib/services/workbench/j27-read-model.js:127-150`: both vote values map to
+  `chairsRecommendation: 'inferred-yes'`].
+- [VERIFIED via `lib/services/board-directory/staff.js:87-91`] Approve and Replace run the
+  inventory again, so a refusal raised there applies at approval, not only in the Check preview.
+- [VERIFIED via `lib/services/board-directory/access.js:111`] The reader projection lists item
+  fields explicitly; a new item field must be added there.
+
+Design:
+- **Classifier.** A new `scoredSection(row)` in `lib/services/board-directory/inventory.js`
+  maps every `wmkf_phaseistatus` value of a ready, ordinary row to exactly one outcome:
+
+  | Status | Outcome |
+  |---|---|
+  | Recommended Invite (707510005) | listed, `recommendation: 'invite'` |
+  | Recommended Do Not Invite (707510006) | listed, `recommendation: 'do-not-invite'` |
+  | Scored (100000004) | `awaitingRecommendation`; approval refused (decision 43) |
+  | Invited (100000003), Not Invited (100000002) | the whole check refused (decision 44) |
+  | Not Scored (100000005), Pending Committee Review (100000000), blank | counted in `notScored`; not listed, does not block |
+  | Any other value | `unrecognised`; approval refused |
+
+  `isScoredRow` stays unchanged for the old screen until step C.
+- **Edition item.** Each Scored item stores `recommendation`, written at approval. The reader
+  renders sections only from the stored edition, never from a live read, so a page keeps its
+  sections after the vote. `publicDirectory` passes `recommendation` through; a Scored edition
+  item without a valid value makes the page unavailable, never silently dropped.
+- **Refusals at approval.** `validateApproval` (Scored only) refuses while `awaitingRecommendation`
+  or `unrecognised` is non-empty. The vote refusal is raised in the inventory, so Check, Approve
+  and Replace all stop: "The chairs' decisions are recorded for N proposals. The Scored page
+  cannot be replaced after the vote; revoke a link to withdraw a page." It also blocks the empty
+  replacement after the vote.
+- **Reader.** Two sections, "Recommended to invite" and "Recommended not to invite", each with
+  its count and the usual discipline grouping inside; keyword search filters both. A section with
+  no proposals says so. Title "Scored research proposals"; the intro says staff recommend whether
+  to invite each proposal. The "recommended to go forward" wording goes from the page and from
+  `SCORED_EMAIL_SEED`.
+- **Staff preview.** Counts per section, plus the blocking lists (no recommendation yet,
+  unrecognised status) with Approve disabled while either is non-empty.
+- **Migration 132.** Unchanged; it is not applied anywhere, and the item shape is checked in
+  code, not in SQL.
+- **Timing (consequence).** Scored links can go out only after every Scored proposal has a
+  recommendation, later than the end of Scoring.
 
 ## Owner decisions needed
 
