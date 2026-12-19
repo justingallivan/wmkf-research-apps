@@ -438,3 +438,23 @@ test('an unreadable account on an expired writeup does not block the eligible di
   expect(store.rows.get(`${PRESIDENT}|${DAY}`).membership.map((item) => item.institution)).toEqual(['Readable U']);
   expect(queryAccounts.mock.calls.every(([{ filter }]) => !filter.includes(GONE))).toBe(true);
 });
+
+test('an unreadable account on a writeup the recipient was already told about does not block new ones (AKA rule, 2026-12-19)', async () => {
+  const TOLD = '77777777-7777-4777-8777-777777777771';
+  const FRESH = '77777777-7777-4777-8777-777777777772';
+  const requests = [
+    request(1, { _akoya_applicantid_value: TOLD, _akoya_applicantid_value_formatted: 'Told Formal' }),
+    request(2, { _akoya_applicantid_value: FRESH, _akoya_applicantid_value_formatted: 'Fresh Formal' }),
+  ];
+  const queryAccounts = jest.fn(async ({ filter }) => ({
+    records: filter.includes(FRESH) ? [{ accountid: FRESH, akoya_aka: 'Fresh U' }] : [],
+  }));
+  const { dependencies, store } = harness({ requests, documents: [final(1), final(2)], overrides: { queryAccounts } });
+  const toldFinal = String(requests[0]._wmkf_currentfinalwriteup_value).toLowerCase();
+  dependencies.listTold = jest.fn(async () => [toldFinal]);
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  await runLeadershipDigests(dependencies);
+  warn.mockRestore();
+  expect(store.rows.get(`${PRESIDENT}|${DAY}`).membership.map((item) => item.institution)).toEqual(['Fresh U']);
+  expect(queryAccounts.mock.calls.every(([{ filter }]) => !filter.includes(TOLD))).toBe(true);
+});
