@@ -10,6 +10,8 @@ const aggregateRequests = jest.fn();
 const aggregateLinkedCycles = jest.fn();
 const aggregateStatusesByGrantProgram = jest.fn();
 const searchDirectoryByName = jest.fn();
+const mockQueryAccounts = jest.fn(async () => ({ records: [] }));
+jest.mock('../../lib/dataverse/adapters/account', () => ({ queryAccounts: (...a) => mockQueryAccounts(...a) }));
 jest.mock('../../lib/services/workbench/program-scope-service.js', () => ({
   resolveWorkbenchProgramScope: jest.fn(async () => ({
     programs: [{ programId: '94cab30b-958f-ee11-8179-000d3a341e8f', name: 'Research' }],
@@ -162,6 +164,24 @@ test('a cycle label outside the offered list is a 400, never a fiscal-year strin
     name: 'ServiceHttpError', httpStatus: 400, message: 'Select a cycle from the list.',
   });
   expect(queryRequests).not.toHaveBeenCalled();
+});
+
+test('results show the applicant AKA, and the formal name when accounts cannot be read (AKA plan, 2026-12-19)', async () => {
+  const APPLICANT = '44444444-4444-4444-8444-444444444444';
+  const row = requestRow('11111111-1111-1111-1111-111111111111', {
+    _akoya_applicantid_value: APPLICANT,
+    _akoya_applicantid_value_formatted: 'Regents of the University of California, Los Angeles',
+  });
+  queryRequests.mockResolvedValue({ records: [row], totalCount: 1 });
+  mockQueryAccounts.mockResolvedValueOnce({ records: [{ accountid: APPLICANT, akoya_aka: 'UCLA' }] });
+  expect((await searchWorkbenchRequests({ cycle: 'December 2026' })).results[0].institution).toBe('UCLA');
+
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  mockQueryAccounts.mockRejectedValueOnce(new Error('unreadable'));
+  expect((await searchWorkbenchRequests({ cycle: 'December 2026' })).results[0].institution)
+    .toBe('Regents of the University of California, Los Angeles');
+  expect(warn).toHaveBeenCalled();
+  warn.mockRestore();
 });
 
 test('text search applies escaped server filters, hydrates rows, and preserves relevance order', async () => {

@@ -276,6 +276,17 @@ describe('getMeetingState', () => {
     process.env.TEST_REQUEST_ISOLATION = 'off';
     expect((await getMeetingState({ cycleCode: 'J27', actor: DRIVER })).rows.every((r) => r.closeScope === null)).toBe(true);
   });
+  test('a row shows the AKA the record selector attached, and its formal name without one (AKA plan, 2026-12-19)', async () => {
+    // selectTriageMeetingRecords (mocked here) attaches displayInstitution; its account read is
+    // covered in meeting-tracker-read-performance.test.js.
+    const APPLICANT = '33333333-3333-4333-8333-333333333333';
+    selectTriageMeetingRecords.mockResolvedValue([
+      request(1, { _akoya_applicantid_value: APPLICANT, _akoya_applicantid_value_formatted: 'Trustees of Boston University', displayInstitution: 'Boston University' }),
+      request(2, { _akoya_applicantid_value: APPLICANT, _akoya_applicantid_value_formatted: 'Trustees of Boston University' }),
+    ]);
+    const state = await getMeetingState({ cycleCode: 'J27', actor: DRIVER });
+    expect(state.rows.map((r) => r.institution)).toEqual(['Boston University', 'Trustees of Boston University']);
+  });
   test('rows are living, admitted and in the cycle, banded from placements and recommendations', async () => {
     selectTriageMeetingRecords.mockResolvedValue([
       request(1), request(2), request(3), request(4, { wmkf_phaseistatus: SCORING_STATUS.no }), request(5, { cycleCode: 'D26' }), request(6),

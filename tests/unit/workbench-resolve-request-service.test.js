@@ -8,6 +8,8 @@
  */
 
 const getById = jest.fn();
+const mockQueryAccounts = jest.fn(async () => ({ records: [] }));
+jest.mock('../../lib/dataverse/adapters/account', () => ({ queryAccounts: (...a) => mockQueryAccounts(...a) }));
 const findByRequestNumber = jest.fn();
 // The admission policy itself is covered in workbench-phase-admission.test.js; here, only that the
 // context asks it with the fresh cycle and returns its answer.
@@ -101,6 +103,21 @@ test('GUID path: adapter getById, DTO projected', async () => {
   // meetingDate is the linked cycle's calendar Board date, not the request's own date.
   expect(getCycleDatesById).toHaveBeenCalledWith(CYCLE_ID);
   expect(body).toMatchObject({ cycleCode: 'J26', cycleLabel: 'June 2026', meetingDate: '2026-06-04' });
+});
+
+test('institution shows the applicant AKA while applicant stays the formal name; formal name when accounts cannot be read', async () => {
+  const APPLICANT = '55555555-5555-4555-8555-555555555555';
+  getById.mockResolvedValue({ ...RECORD, _akoya_applicantid_value: APPLICANT, _akoya_applicantid_value_formatted: 'Trustees of Boston University' });
+  mockQueryAccounts.mockResolvedValueOnce({ records: [{ accountid: APPLICANT, akoya_aka: 'Boston University' }] });
+  const body = await resolveWorkbenchRequest({ requestId: REQ, requestNumber: '' });
+  expect(body).toMatchObject({ institution: 'Boston University', applicant: 'Trustees of Boston University' });
+
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  mockQueryAccounts.mockRejectedValueOnce(new Error('unreadable'));
+  const fallback = await resolveWorkbenchRequest({ requestId: REQ, requestNumber: '' });
+  expect(fallback).toMatchObject({ institution: 'Trustees of Boston University', applicant: 'Trustees of Boston University' });
+  expect(warn).toHaveBeenCalled();
+  warn.mockRestore();
 });
 
 test.each([['GUID', 'J27'], ['number', 'J27'], ['GUID', 'D27']])('%s path: exposes the normalized row version and Phase I status for %s', async (path, cycle) => {

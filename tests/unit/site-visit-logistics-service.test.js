@@ -1,3 +1,6 @@
+const mockQueryAccounts = jest.fn(async () => ({ records: [] }));
+jest.mock('../../lib/dataverse/adapters/account', () => ({ queryAccounts: (...a) => mockQueryAccounts(...a) }));
+
 import {
   getSiteVisitLogistics,
   getSiteVisitLogisticsSnapshot,
@@ -394,6 +397,22 @@ test('the Meeting Tracker opt-in adds the request identity for the page header (
     requestNumber: '1003222', title: 'Quantum dots for imaging', institution: 'Example University',
     grantProgram: 'Research Program', cycleLabel: 'December 2026',
   });
+});
+
+test('the request identity shows the applicant AKA, and the formal name when accounts cannot be read', async () => {
+  const APPLICANT = '66666666-6666-4666-8666-666666666666';
+  const deps = dependencies();
+  const row = await deps.getRequestIdentity();
+  deps.getRequestIdentity.mockResolvedValue({ ...row, _akoya_applicantid_value: APPLICANT, _akoya_applicantid_value_formatted: 'California Institute of Technology' });
+  mockQueryAccounts.mockResolvedValueOnce({ records: [{ accountid: APPLICANT, akoya_aka: 'Caltech' }] });
+  expect((await getSiteVisitLogistics({ requestId: REQUEST_ID, includeRequestIdentity: true }, deps)).request.institution).toBe('Caltech');
+
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  mockQueryAccounts.mockRejectedValueOnce(new Error('unreadable'));
+  expect((await getSiteVisitLogistics({ requestId: REQUEST_ID, includeRequestIdentity: true }, deps)).request.institution)
+    .toBe('California Institute of Technology');
+  expect(warn).toHaveBeenCalled();
+  warn.mockRestore();
 });
 
 test('the request identity shows no cycle label for a December meeting date without a linked Grant Cycle', async () => {

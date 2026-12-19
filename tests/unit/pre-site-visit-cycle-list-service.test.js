@@ -1,5 +1,7 @@
 /** @jest-environment node */
 
+const mockQueryAccounts = jest.fn(async () => ({ records: [] }));
+jest.mock('../../lib/dataverse/adapters/account', () => ({ queryAccounts: (...a) => mockQueryAccounts(...a) }));
 jest.mock('../../lib/services/dynamics-service.js', () => ({ DynamicsService: { queryAllRecords: jest.fn(), checkRestriction: jest.fn() } }));
 jest.mock('../../lib/utils/final-writeup-readiness.js', () => ({ isFinalWriteupSchemaReady: () => true }));
 jest.mock('../../lib/dataverse/adapters/request-document.js', () => ({ findByRequests: jest.fn() }));
@@ -145,6 +147,28 @@ it('all-PDs removes only the lead-PD predicate and retains request-first documen
   expect(result.artifacts.map((item) => item.requestId)).toEqual([R1, R2]);
   expect(result.artifacts[1].writeup).toMatchObject({ availability: 'missing', file: null });
   expect(result.requestCounts).toEqual({ total: 2, ordinary: 2, test: 0 });
+});
+
+it('rows with and without a draft show the applicant AKA, and formal names when accounts cannot be read', async () => {
+  const APPLICANT = 'cccccccc-0000-4000-8000-000000000001';
+  const formal = { _akoya_applicantid_value: APPLICANT, _akoya_applicantid_value_formatted: 'Trustees of Boston University' };
+  grantRequestAdapter.queryAllRequests.mockResolvedValue({ records: [
+    req(R1, { ...formal, _wmkf_currentpresitevisit_value: 'writeup-1' }),
+    req(R2, formal),
+  ], capped: false });
+  mockQueryAccounts.mockResolvedValueOnce({ records: [{ accountid: APPLICANT, akoya_aka: 'Boston University' }] });
+  const result = await list();
+  expect(result.artifacts.map((item) => [item.requestId, item.artifactId || null, item.institution])).toEqual([
+    [R1, 'writeup-1', 'Boston University'],
+    [R2, null, 'Boston University'],
+  ]);
+
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  mockQueryAccounts.mockRejectedValueOnce(new Error('unreadable'));
+  expect((await list()).artifacts.map((item) => item.institution))
+    .toEqual(['Trustees of Boston University', 'Trustees of Boston University']);
+  expect(warn).toHaveBeenCalled();
+  warn.mockRestore();
 });
 
 it('does not promote an orphaned Ready Word row or a broken pointer to the current writeup', async () => {

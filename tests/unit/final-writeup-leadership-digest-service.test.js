@@ -201,6 +201,24 @@ test('each Leadership-persona recipient gets one digest from the system mailbox;
   expect(store.rows.get(`${PRESIDENT}|${DAY}`).accepted_at).toBeTruthy();
 });
 
+test('digest items show the applicant AKA through injected queryAccounts; formal name when accounts cannot be read', async () => {
+  const APPLICANT = '55555555-5555-4555-8555-555555555555';
+  const row = request(1, { _akoya_applicantid_value: APPLICANT, _akoya_applicantid_value_formatted: 'Trustees of Boston University' });
+  const queryAccounts = jest.fn(async () => ({ records: [{ accountid: APPLICANT, akoya_aka: 'Boston University' }] }));
+  const { dependencies, store } = harness({ requests: [row], overrides: { queryAccounts } });
+  await runLeadershipDigests(dependencies);
+  expect(store.rows.get(`${PRESIDENT}|${DAY}`).membership[0].institution).toBe('Boston University');
+  expect(dependencies.createEmailActivity.mock.calls[0][0].body).toContain('Boston University');
+  expect(dependencies.createEmailActivity.mock.calls[0][0].body).not.toContain('Trustees of Boston University');
+
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const failing = harness({ requests: [row], overrides: { queryAccounts: jest.fn(async () => { throw new Error('unreadable'); }) } });
+  await runLeadershipDigests(failing.dependencies);
+  expect(failing.store.rows.get(`${PRESIDENT}|${DAY}`).membership[0].institution).toBe('Trustees of Boston University');
+  expect(warn).toHaveBeenCalled();
+  warn.mockRestore();
+});
+
 test('a second run on the same day sends nothing more', async () => {
   const { dependencies } = harness();
   await runLeadershipDigests(dependencies);
