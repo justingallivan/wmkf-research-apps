@@ -3,7 +3,7 @@ title: Share Scored proposals the same way as All proposals
 domain: workbench
 kind: plan
 status: draft
-summary: "Share Proposals in two releases. Step A opens All proposals (the Board directory) to any cycle and lets the CSO or a superuser email each personal link from the app, once per link. Step B rebuilds the Scored lists tab on the same workflow: one approved Scored edition per cycle, live personal links, the directory reader worded as the proposals recommended to go forward. The old Scored lists are retired last. Owner decisions 24 to 39, revised after three Codex plan reviews on 2026-12-18. Step A is built on branch claude/all-proposals-send (migration 131), not merged or released; step B is not built."
+summary: "Share Proposals in two releases. Step A opens All proposals (the Board directory) to any cycle and lets the CSO or a superuser email each personal link from the app, once per link. Step B rebuilds the Scored lists tab on the same workflow: one approved Scored edition per cycle, live personal links, the directory reader worded as the proposals recommended to go forward. The old Scored lists are retired last. Owner decisions 24 to 39, revised after three Codex plan reviews on 2026-12-18. Step A is live in Production (PR #780, 2026-12-19; migration 131 applied 2026-12-18); step B is not built."
 canonical: false
 cataloged: 2026-12-17
 last_verified: 2026-12-18
@@ -48,7 +48,7 @@ Recorded as decisions 24 to 35 in `J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md`.
 | 24 | Scored proposals go to a larger Board group than the courtesy directory. The program chairs must act on them, outside the Workbench. |
 | 25 | The staff version PDF is enough at this stage. No scores, summaries, rationale or rankings. |
 | 26 | No tracking of opens or reviews, and no feedback capture, on either tab. |
-| 27 | Per-person highlights stay on Scored links. They are for Board members with domain expertise; the chairs read everything. |
+| 27 | [SUPERSEDED by 40] Per-person highlights stay on Scored links. They are for Board members with domain expertise; the chairs read everything. |
 | 28 | Scoring is at least a month away (no earlier than about 2027-01-17). No real Scored-list link has been sent [REPORTED by owner]. |
 | 29 | Staff do not review institutional conflicts. Board members may see every proposal, must not vote on their own institution's, and can read the affiliation themselves. A "Your institution" badge may appear on the reader's page when it is computed automatically (exact match of the roster affiliation to the proposal's institution, as the directory already suggests); there is no staff flag step, and a missed match is acceptable. |
 | 30 | Scored links are live: every link reads the latest approved Scored edition, so a replacement reaches everyone without new links. Supersedes decision 11 for Scored links. |
@@ -61,6 +61,7 @@ Recorded as decisions 24 to 35 in `J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md`.
 | 37 | (2026-12-18) The first real use is the next cycle. All proposals opens to cycles after June 2027 in the same work (step A, decision 39). |
 | 38 | (2026-12-18) A link already sent outside the app can be marked "Sent by hand", so a second email is not sent by mistake. |
 | 39 | (2026-12-18, after the Codex plan review) Build in two releases: step A opens All proposals to later cycles and adds sending; step B adds Scored on top of it. Each personal link is emailed at most once (by the app or by hand); to send again, revoke and issue a new link. |
+| 40 | (2026-12-19) No highlights on Scored links. "Please look at these" goes only through a feedback request (decision 33). Supersedes decision 27; owner decision 2 below is moot. |
 
 ## Target
 
@@ -72,9 +73,8 @@ different wording.
    test requests left out and any PDF problems, then approve the Scored set once.
    **Check again** and **Approve replacement** work as they do for All proposals.
 3. **Share.** Pick a Board member (their institution badge is set automatically from the
-   roster affiliation, with no review step), choose their highlights,
-   create the link, then **Send** it or **Copy link**. Staff can change a link's highlights later without
-   changing the link.
+   roster affiliation, with no review step),
+   create the link, then **Send** it or **Copy link**.
 
 The reader page is the directory reader (search, discipline and subject filters, sort,
 staff PDF) with:
@@ -82,10 +82,7 @@ staff PDF) with:
 - a title and opening line that say these are the proposals recommended to go forward,
   not the courtesy directory;
 - the total count;
-- a **Highlighted for you** group at the top when the person has highlights. Each
-  highlighted proposal also stays in its normal place in the results, so search and
-  filters still find it. This revises decision 8 (highlights only at the top), which was
-  made for a page without search; see owner decision 2 below.
+- no highlights (decision 40).
 
 A chair who received the courtesy link gets a second, separate Scored link.
 
@@ -145,8 +142,7 @@ a **scope value**, not a new key. **Step A's migration:**
 - the non-empty `items` CHECK stays for courtesy scopes and is relaxed for Scored scopes,
   so a Scored set can be replaced by an empty one (see Frozen or live). The array-type
   CHECK stays for both;
-- add `highlights JSONB NOT NULL DEFAULT '[]'` (request numbers) to
-  `board_directory_links`, only if owner decision 1 keeps highlights.
+- no highlights column (decision 40).
 
 Each migration is applied to the sandbox database before its hosted check and to
 Production before the code that needs it is merged. The integration tests run the
@@ -215,13 +211,7 @@ the same rule plus `isScoredRow`. Ready rows that are not Scored are counted, no
 
 ### Highlights
 
-[PLANNED, only if owner decision 1 keeps them] Set when the link is created and editable
-afterwards (a `highlight` action that replaces the link's whole set, checked against the
-current edition). Highlights never pre-fill from advisor ticks (decision 20), but the
-picker shows who each proposal was ticked for, as the current highlight editor does
-[VERIFIED via `shared/components/proposal-lists/ProposalLists.js:190-191`]. After
-**Approve replacement**, a highlighted proposal no longer in the Scored set is not shown
-to the reader, and staff see it flagged on that link.
+None on Scored links (decision 40). Targeted pointers go through feedback requests.
 
 ### Frozen or live
 
@@ -335,7 +325,7 @@ step today; staff copy each link.
   (the deployment the sender is using, whose reader verified the token), and its path
   must be the reader path for the link's kind. The URL is part of the preview hash (it
   is never stored). Tests: a link built for another site, and an unknown request origin,
-  are both refused. (Built for step A on `claude/all-proposals-send`; the first draft of
+  are both refused. (Live for step A since PR #780; the first draft of
   this rule named a per-environment public origin, which had no source independent of
   the configured base URL.)
 - **Wording.** Its own default subject and message and its own saved-wording key. The
@@ -408,7 +398,7 @@ Two releases, then the retirement (decision 39).
 
 **Step B: Scored.** Same shape, reusing step A.
 
-1. Step B's migration (Scored items rule, highlights if kept), the `board-scored`
+1. Step B's migration (Scored items rule), the `board-scored`
    reader, Scored membership with the phase status guard, empty-set withdrawal,
    `BOARD_SCORED_READY` (a row beside `BOARD_DIRECTORY_READY` in
    `docs/CREDENTIALS_RUNBOOK.md`, line 325), the Scored staff panel with its empty state,
@@ -444,9 +434,9 @@ link has been sent and opened, PDF included.
 
 ## Owner decisions needed
 
-1. **Highlights on Scored links.** With feedback requests as their own link (decision 33),
+1. **[DECIDED 2026-12-19, decision 40: dropped]** **Highlights on Scored links.** With feedback requests as their own link (decision 33),
    do Scored links still need per-person highlights (decision 27), or does the feedback
    request replace them?
-2. **Highlights in the results** (only if 1 keeps highlights). Should a highlighted
+2. **[MOOT, decision 40]** **Highlights in the results** (only if 1 keeps highlights). Should a highlighted
    proposal also appear in its normal place in the results, or only at the top, as
    decision 8 said?
