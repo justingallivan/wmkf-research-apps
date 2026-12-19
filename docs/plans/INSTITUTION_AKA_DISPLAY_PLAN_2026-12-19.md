@@ -3,7 +3,7 @@ title: Show institutions by their AKA across the apps
 domain: platform
 kind: plan
 status: draft
-summary: "Owner rule (2026-12-19): the apps show an institution by the applicant account's AKA (akoya_aka), not its formal name. Revised after the Codex plan review: AKAs come from restriction-checked account-adapter reads (not a request $expand), display sites move to an explicit display accessor while requestInstitution stays the formal-name accessor for identity uses, and preview/send pairs change together. Draft; nothing built."
+summary: "Owner rule (2026-12-19): the apps show an institution by the applicant account's AKA (akoya_aka), not its formal name. Revised after two Codex plan reviews (filed review documents and the Production-bound admin Test Request tools keep the formal name): AKAs come from restriction-checked account-adapter reads (not a request $expand), display sites move to an explicit display accessor while requestInstitution stays the formal-name accessor for identity uses, and preview/send pairs change together. Draft; nothing built."
 canonical: false
 cataloged: 2026-12-19
 last_verified: 2026-12-19
@@ -34,6 +34,8 @@ related:
 - [VERIFIED via `lib/external/verify-suggestion-token.js:144-153,189-200` and `external-review/context-service.js:230-232`] The reviewer portal's request arrives nested under the suggestion (`wmkf_Request`); its institution reads two annotation forms.
 - [VERIFIED via `pre-rp-brief/input-service.js:98-107`] The pre-RP brief overwrites the formatted name with the account `name` after an account read.
 - [VERIFIED via `reviewer-request-context.js:209-214,309-326` and `reviewer-prompt-composer.js:125`] `authorInstitution` (formal) goes into trusted prompt metadata and analysis output, separate from the conflict-matching name union.
+- [VERIFIED via `test-requests/admin-run-service.js:362-365,452-469,674-680`] The admin Test Request run reads its source request through an explicitly production-bound client even when the destination is sandbox; the shared account adapter follows the deployment's `DYNAMICS_URL`. (Codex plan re-review.)
+- [VERIFIED via `review-documents/individual-review-builder.js:45-57`, `docx-renderer.js:411` and `individual-file-service.js:524-545,902-914`] Individual review DOCX files render the institution, and retained-file verification regenerates the content and compares a semantic hash with the filed SharePoint file. Changing the label would turn every already-filed review whose AKA differs into a `content_conflict`. (Codex plan re-review.)
 - [ASSUMED] The applicant lookup targets an account (all sampled rows did). A non-account applicant has no AKA and keeps its formatted name.
 
 ## Design
@@ -61,8 +63,8 @@ Display (switch), grouped by audience:
 | Board members and consultants (advisor emails) | `proposal-lists/list-link-service.js:646,767` collation and overview, `advisor-email-service.js` send rebuild, `shared/components/proposal-lists/AdvisorEmails.js:305`, `advisor-email-model.js:34` (together) |
 | Applicant PI or liaison | `site-visit-materials/collection-service.js:518`; `site-visit-materials/contributor-service.js:145` |
 | Public website, grantees | `grantee-document-assembly.js:131` |
-| Staff | `workbench/{dashboard,request-search,resolve-request,triage-meeting,export-candidates}-service.js`; `meeting-tracker/{program-briefing,session}-service.js`; `site-visit/logistics-service.js`; `final-writeup/{dashboard,handoff-email,leadership-digest}-service.js`; `review-panel-service.js`; `cycle-dossier-service.js`; `reviewer-finder/{my-proposals,my-candidates}-service.js`; `review-manager/reviewers-service.js`; `dataverse/adapters/reviewer-suggestion.js` (applicant label); `pre-site-visit/cycle-list-service.js`; `dynamics-explorer/tools/get-related.js`; admin Test Request preview and run (`test-requests/admin-preview-service.js:246-255`, `admin-run-service.js:452-469`, its direct OData client keeps its own cycle expand) |
-| AI inputs and generated documents | `cycle-dossier-generation.js`; `review-panel-input.js`; `pre-rp-brief/input-service.js:98-107`; `workbench/discussion/document.js`; `workbench/integrity-service.js`; `initial-assessment/artifact-{model,service}.js`; `review-documents/individual-{file-service,review-builder}.js`; `reviewer-request-context.js` `authorInstitution` (prompt and analysis label) |
+| Staff | `workbench/{dashboard,request-search,resolve-request,triage-meeting,export-candidates}-service.js`; `meeting-tracker/{program-briefing,session}-service.js`; `site-visit/logistics-service.js`; `final-writeup/{dashboard,handoff-email,leadership-digest}-service.js`; `review-panel-service.js`; `cycle-dossier-service.js`; `reviewer-finder/{my-proposals,my-candidates}-service.js`; `review-manager/reviewers-service.js`; `dataverse/adapters/reviewer-suggestion.js` (applicant label); `pre-site-visit/cycle-list-service.js`; `dynamics-explorer/tools/get-related.js` |
+| AI inputs and generated documents | `cycle-dossier-generation.js`; `review-panel-input.js`; `pre-rp-brief/input-service.js:98-107`; `workbench/discussion/document.js`; `workbench/integrity-service.js`; `initial-assessment/artifact-{model,service}.js` (subject to the slice 0 verification check); `reviewer-request-context.js` `authorInstitution` (prompt and analysis label) |
 
 Identity (keep the formal name; decide per site in slice 0 after reading the code):
 
@@ -73,6 +75,9 @@ Identity (keep the formal name; decide per site in slice 0 after reading the cod
 | `board-writeups/source.js:46` `filename` | SharePoint filename | If files are found by this name, keep the formal name in the filename and show the AKA in labels. |
 | `initial-assessment/artifact-service.js:84`, `review-documents/individual-file-service.js:268` | document text, possibly filenames or keys | Split label from any filename, hash or registry key. |
 | `proposal-lists/list-snapshot-service.js` | frozen old Scored snapshots | Leave; step B retires them. Advisor reads in `list-link-service.js` are display (above). |
+| `review-documents/individual-{review-builder,file-service}.js` | governed DOCX content checked by retained-file verification | **Keep the formal name.** A label change would make filed reviews fail verification. Any change needs a separate reviewed migration through the guarded replacement flow. |
+| Any other generated document with retained-file or content-hash verification (found in slice 0) | regenerated and compared | Same rule as individual reviews: keep the current rendering. |
+| `test-requests/admin-preview-service.js:246-255`, `admin-run-service.js:452-469` | superuser-only Test Request tools whose source is bound to Production | **Keep the formal name.** A deployment-bound account lookup could resolve the wrong environment; not worth an environment-bound reader for an admin label. |
 
 Persisted copies keep the name they were written with until regenerated (snapshots, dossiers, review panel inputs, generated documents). Slice 0 records, per store, whether a refresh is needed.
 
@@ -83,8 +88,8 @@ One branch, Tier 2, slices that each pass tests:
 0. Inventory (above), committed in this plan.
 1. Shared lookup service and `displayInstitution`; the directory switched to it. Tests: AKA, blank AKA, missing account, denied read through the real restriction checker with an `accounts` table restriction and an `akoya_aka` field restriction.
 2. External-facing sites, with preview/send pairs: invitation fingerprint version bump and tests for unchanged preview-to-send success and stale rejection after an AKA change; advisor email hash parity; portal through the real verifier-to-context path with populated and blank AKAs.
-3. Staff sites, admin Test Request projections.
-4. AI inputs and generated documents, after the identity splits.
+3. Staff sites.
+4. AI inputs and generated documents, after slice 0 confirms each has no retained-file or content-hash verification (those keep their rendering, as above).
 
 Every changed site gets a fixture where the AKA and formal name differ, asserting the AKA in the final response, email or document. Grep gate: no display read of the formal name outside the slice 0 identity list. Codex reviews this plan before the build and the code before merge.
 
