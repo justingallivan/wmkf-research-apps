@@ -1,0 +1,13 @@
+/**
+ * Wording for emailing a personal All proposals link
+ * (docs/plans/SCORED_PROPOSALS_SHARING_PLAN_2026-12-17.md, "Sending by email").
+ * The sender's subject and message only; the link and signature are added by
+ * the server. One placeholder, {{name}}, the recipient's name. Validation and
+ * placeholder rules are the advisor email's (shared/config/advisorEmail.js).
+ */
+export const DIRECTORY_EMAIL_SEED = Object.freeze({
+  subject: 'Proposals for the upcoming Board meeting from the W. M. Keck Foundation',
+  body: 'Dear {{name}},\n\n'
+    + 'The link below opens all of this cycle’s proposals in one searchable page. '
+    + 'It needs no login and works until the Board meeting. Please do not forward it.',
+});

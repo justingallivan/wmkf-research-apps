@@ -66,6 +66,8 @@ export const PREFERENCE_KEYS = {
   MEETING_AGENDA_TEMPLATE: 'meeting_agenda_template',
   // The CSO's advisor email wording (Share Proposals → Advisors to consult).
   ADVISOR_EMAIL_TEMPLATE: 'advisor_email_template',
+  // The sender's wording for emailing personal All proposals links (Share Proposals → All proposals).
+  DIRECTORY_EMAIL_TEMPLATE: 'directory_email_template',
   REVIEWER_DEADLINE_UPDATE_TEMPLATE: 'reviewer_deadline_update_template',
   REVIEWER_RELEASE_TEMPLATE: 'reviewer_release_template',
   // Per-PD scheduled-email review-all override: { reviewAll: boolean }

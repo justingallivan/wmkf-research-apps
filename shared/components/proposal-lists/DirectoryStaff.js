@@ -101,6 +101,94 @@ function Recipient({ member, items, cutoff, run, cycleLabel }) {
   </div>;
 }
 
+/**
+ * Email one personal link from the sender's own mailbox (CSO or superuser),
+ * or record that it went out by hand. Each link is emailed at most once;
+ * to send again, revoke it and issue a new link.
+ */
+function LinkEmail({ cycle, link, status, refresh, setNotice }) {
+  const [draft, setDraft] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [working, setWorking] = useState('');
+  async function act(name, fn) {
+    setWorking(name);
+    setNotice('');
+    try { await fn(); } catch (e) { setNotice(e.message); } finally { setWorking(''); }
+  }
+  const finish = async (response) => {
+    setDraft(null);
+    setPreview(null);
+    if (response?.code === 'directory_email_unconfirmed') setNotice(response.error);
+    else setNotice('Email sent to ' + link.name + '.');
+    await refresh();
+  };
+  if (status?.state === 'sent') {
+    return <p>Emailed {date(status.sentAt)}{status.resolvedManually ? ' (marked as sent)' : ''}. To send again, revoke this link and issue a new one.</p>;
+  }
+  if (status?.state === 'sent_by_hand') return <p>Sent by hand (recorded {date(status.sentAt)}). To send again, revoke this link and issue a new one.</p>;
+  if (status?.state === 'send_requested') {
+    return <div className="space-y-2">
+      <p role="status">Email waiting for confirmation from Dynamics. If it is in your Sent Items, mark it as sent. If it is not, revoke this link and issue a new one.</p>
+      <div className="flex gap-3">
+        {status.previewHash && <button className={style} disabled={!!working} onClick={() => act('check', async () =>
+          finish(await request(cycle, 'send-email', { operationId: status.operationId, previewHash: status.previewHash })))}>Check again</button>}
+        <button className={style} disabled={!!working} onClick={() => act('mark', async () => {
+          if (!window.confirm('Did you find this email in your Sent Items?')) return;
+          await request(cycle, 'mark-email-sent', { operationId: status.operationId });
+          await refresh();
+        })}>Mark as sent</button>
+      </div>
+    </div>;
+  }
+  if (!link.url) return null;
+  if (preview) {
+    return <div className="space-y-3 rounded-lg border border-blue-200 p-3">
+      <p><strong>To:</strong> {preview.to} · <strong>From:</strong> {preview.from}</p>
+      {preview.toSender && <p role="note">Outside Production, this email goes to you only.</p>}
+      <p><strong>Subject:</strong> {preview.subject}</p>
+      <iframe title={'Email preview for ' + link.name} sandbox="" srcDoc={preview.html} className="h-64 w-full rounded border" />
+      <div className="flex gap-3">
+        <button className={primary} disabled={!!working} onClick={() => act('send', async () =>
+          finish(await request(cycle, 'send-email', { operationId: preview.operationId, previewHash: preview.previewHash })))}>
+          {working === 'send' ? 'Sending…' : 'Send email'}
+        </button>
+        <button className={style} disabled={!!working} onClick={() => setPreview(null)}>Back to editing</button>
+      </div>
+    </div>;
+  }
+  if (draft) {
+    return <div className="space-y-3 rounded-lg border border-blue-200 p-3">
+      <label className="block">Subject
+        <input className="mt-1 block w-full rounded-lg border p-2" value={draft.subject} onChange={e => setDraft({ ...draft, subject: e.target.value })} />
+      </label>
+      <label className="block">Message
+        <textarea className="mt-1 block h-40 w-full rounded-lg border p-2" value={draft.message} onChange={e => setDraft({ ...draft, message: e.target.value })} />
+      </label>
+      <p className="text-sm text-gray-600">{'{{name}}'} becomes the recipient’s name. The link and your signature are added below the message.</p>
+      <div className="flex flex-wrap gap-3">
+        <button className={primary} disabled={!!working} onClick={() => act('prepare', async () =>
+          setPreview(await request(cycle, 'prepare-email', { linkId: link.id, subject: draft.subject, message: draft.message })))}>Preview email</button>
+        <button className={style} disabled={!!working} onClick={() => act('save', async () => {
+          await request(cycle, 'save-email-template', { subject: draft.subject, message: draft.message });
+          setNotice('Saved as your default wording.');
+        })}>Save as my default</button>
+        <button className={style} disabled={!!working} onClick={() => setDraft(null)}>Cancel</button>
+      </div>
+    </div>;
+  }
+  return <div className="flex flex-wrap gap-3">
+    <button className={primary} disabled={!!working} onClick={() => act('template', async () => {
+      const wording = await request(cycle, 'email-template');
+      setDraft({ subject: wording.subject, message: wording.message });
+    })}>Email this link</button>
+    <button className={style} disabled={!!working} onClick={() => act('hand', async () => {
+      if (!window.confirm('Record that the link for ' + link.name + ' was already sent outside the app? It cannot then be emailed from here.')) return;
+      await request(cycle, 'sent-by-hand', { linkId: link.id });
+      await refresh();
+    })}>Mark as sent by hand</button>
+  </div>;
+}
+
 /** One cycle's panel; the parent keys it by cycle, so a cycle change starts a fresh panel. */
 export default function DirectoryStaff({ cycle }) {
   const cycleLabel = cycleCodeToLabel(cycle) || cycle;
@@ -137,7 +225,7 @@ export default function DirectoryStaff({ cycle }) {
       setNotice(e.message);
     } finally { setBusy(''); }
   }
-  const { edition, links = [], members, cutoff } = state || {};
+  const { edition, links = [], members, cutoff, emailStatus, canSend } = state || {};
   const available = (members || []).filter(m => !links.some(l => l.rosterId === m.rosterId || l.email === m.email));
   const member = available.find(m => String(m.rosterId) === chosen);
   const step = snapshot ? 1 : edition ? 2 : 0;
@@ -169,7 +257,8 @@ export default function DirectoryStaff({ cycle }) {
         <h3 className="font-semibold">{edition.items.length} {edition.items.length === 1 ? 'proposal' : 'proposals'} approved on {date(edition.approved_at)}</h3>
         {available.length > 0 && <p>Select a board member, review their institution flags and create a personal link.</p>}
         {cutoff ? <p>Access expires {date(cutoff)} for new links</p> : <p>Access expiration unavailable. Refresh to retry before creating a link.</p>}
-        {links.some(link => link.url) && <p>Copy each personal link into your own email to the named recipient. Anyone with the link can open the directory without signing in.</p>}
+        {links.some(link => link.url) && <p>{canSend ? 'Email each personal link from here, or copy it into your own email to the named recipient.' : 'Copy each personal link into your own email to the named recipient. The CSO or a superuser can also email it from here.'} Anyone with the link can open the directory without signing in.</p>}
+        {canSend && links.length > 0 && !emailStatus && <p role="alert">Email status unavailable. Refresh before sending.</p>}
         {links.map(link => <div key={link.id} className="space-y-3 rounded-lg border p-4">
           <h3 className="font-semibold">{link.name} · {link.email}</h3>
           <p>Expires {date(link.expiresAt)} · {link.institutions.join(', ') || 'No institutions flagged'}</p>
@@ -183,6 +272,8 @@ export default function DirectoryStaff({ cycle }) {
             }}>Copy link</button> : <span>Expired or unavailable. Revoke before reissuing.</span>}
             <button className={style} onClick={() => { if (window.confirm('Revoke access for ' + link.name + '?')) run('revoke',{linkId:link.id}); }}>Revoke</button>
           </div>
+          {canSend && emailStatus && <LinkEmail cycle={cycle} link={link} status={emailStatus[link.id]} refresh={() => run('overview')} setNotice={setNotice} />}
+          {!canSend && emailStatus?.[link.id] && <p>{emailStatus[link.id].byHand ? 'Sent by hand.' : emailStatus[link.id].state === 'sent' ? 'Emailed ' + date(emailStatus[link.id].sentAt) + '.' : 'Email waiting for confirmation.'}</p>}
         </div>)}
         {members?.length === 0 && !links.length && <p>No board members are available.</p>}
         {!members && <p>Recipient roster unavailable. Refresh to retry.</p>}

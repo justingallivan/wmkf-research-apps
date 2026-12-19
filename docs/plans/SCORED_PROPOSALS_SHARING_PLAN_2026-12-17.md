@@ -331,12 +331,13 @@ step today; staff copy each link.
   `lib/services/deliberation-briefing/briefing-link-service.js:53-78`] Link addresses are
   built from a configurable public origin (an override or `NEXTAUTH_URL`) that is not tied
   to the deployment whose reader verified the token. [PLANNED] At prepare and at send the
-  full link URL is checked: its origin must equal the expected public origin for the
-  environment the token's scope names (Production scope: the production public origin;
-  sandbox scope: the deployment's own origin), and its path must be the reader path for
-  the link's kind. The URL is part of the preview hash (it is never stored). Tests: a
-  Preview configured with the production origin, and an unexpected override, are both
-  refused.
+  full link URL is checked: its origin must equal the origin the staff request arrived on
+  (the deployment the sender is using, whose reader verified the token), and its path
+  must be the reader path for the link's kind. The URL is part of the preview hash (it
+  is never stored). Tests: a link built for another site, and an unknown request origin,
+  are both refused. (Built for step A on `claude/all-proposals-send`; the first draft of
+  this rule named a per-environment public origin, which had no source independent of
+  the configured base URL.)
 - **Wording.** Its own default subject and message and its own saved-wording key. The
   advisor text ("each link opens one proposal") does not fit. Draft default, for the
   owner to edit: subject "Proposals for the upcoming Board meeting from the W. M. Keck
