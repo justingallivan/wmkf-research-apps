@@ -436,6 +436,60 @@ describe('send', () => {
     expect(dyn.sendEmail).toHaveBeenCalledTimes(1);
   });
 
+  describe('institution AKA (plan 2026-12-19)', () => {
+    const unreadable = () => Object.assign(new Error('Institution names could not be read. Try again.'), { httpStatus: 503, code: 'institution_names_unavailable' });
+    const renamed = (deps) => {
+      const original = deps.collation.getMockImplementation();
+      deps.collation.mockImplementation(async (args) => {
+        const out = await original(args);
+        return { advisors: out.advisors.map((g) => ({ ...g, proposals: g.proposals.map((p) => ({ ...p, institution: 'Caltech U' })) })) };
+      });
+    };
+
+    test('an AKA edited between preview and send makes the preview stale; nothing is created or sent', async () => {
+      const { world, dyn, deps } = setup();
+      world.pick(REQ_A, 7);
+      const preview = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
+      renamed(deps);
+      await expect(sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps))
+        .rejects.toMatchObject({ code: 'advisor_email_stale' });
+      expect(dyn.createEmailActivity).not.toHaveBeenCalled();
+      expect(dyn.sendEmail).not.toHaveBeenCalled();
+    });
+
+    test('unreadable names before the Dynamics email exists: nothing created, the same preview sends on retry', async () => {
+      const { world, dyn, deps } = setup();
+      world.pick(REQ_A, 7);
+      const preview = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
+      deps.collation.mockRejectedValueOnce(unreadable());
+      await expect(sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps))
+        .rejects.toMatchObject({ code: 'institution_names_unavailable', httpStatus: 503 });
+      expect(dyn.createEmailActivity).not.toHaveBeenCalled();
+      const retry = await sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps);
+      expect(retry.send.state).toBe('sent');
+      expect(dyn.sendEmail).toHaveBeenCalledTimes(1);
+    });
+
+    test('unreadable names after the Dynamics email exists: not sent, the retry reuses that email and sends once', async () => {
+      const { world, ledger, dyn, deps } = setup();
+      world.pick(REQ_A, 7);
+      const preview = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
+      const original = deps.collation.getMockImplementation();
+      deps.collation
+        .mockImplementationOnce(original) // the check before the email is created
+        .mockRejectedValueOnce(unreadable()); // the check before it is sent
+      await expect(sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps))
+        .rejects.toMatchObject({ code: 'institution_names_unavailable', httpStatus: 503 });
+      expect(dyn.createEmailActivity).toHaveBeenCalledTimes(1);
+      expect(dyn.sendEmail).not.toHaveBeenCalled();
+      expect(ledger.sends.get(preview.operationId).state).toBe('activity_created');
+      const retry = await sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps);
+      expect(retry.send.state).toBe('sent');
+      expect(dyn.createEmailActivity).toHaveBeenCalledTimes(1);
+      expect(dyn.sendEmail).toHaveBeenCalledTimes(1);
+    });
+  });
+
   test('a Dynamics read error before dispatch sends nothing and leaves the same preview sendable', async () => {
     const { world, ledger, dyn, deps } = setup();
     world.pick(REQ_A, 7);

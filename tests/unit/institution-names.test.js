@@ -67,3 +67,18 @@ test('withDisplayInstitution attaches the AKA, or the formal name when the accou
   warn.mockRestore();
   expect(await withDisplayInstitution(null)).toBeNull();
 });
+
+test('more than 25 applicants are read in parallel chunks; a gap in any chunk refuses', async () => {
+  const { loadApplicantAkas } = require('../../lib/services/institution-names');
+  const ids = Array.from({ length: 30 }, (_, i) => `${String(i).padStart(8, '0')}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`);
+  const all = Object.fromEntries(ids.map((id, i) => [id, `AKA ${i}`]));
+  const query = jest.fn(echo(all));
+  const akas = await loadApplicantAkas(ids.map((id) => req(id, 'formal')), query);
+  expect(query).toHaveBeenCalledTimes(2);
+  expect(akas.size).toBe(30);
+  const dropsLast = async (args) => {
+    const out = await echo(all)(args);
+    return { records: out.records.filter((row) => row.accountid !== ids[29]) };
+  };
+  await expect(loadApplicantAkas(ids.map((id) => req(id, 'formal')), dropsLast)).rejects.toMatchObject({ code: 'institution_names_unavailable' });
+});
