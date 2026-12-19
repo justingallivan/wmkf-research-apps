@@ -558,6 +558,22 @@ describe('advisor pick collation', () => {
     return made;
   }
 
+  test('institutions show the AKA; the advisor email asks for a strict read (AKA plan, 2026-12-19)', async () => {
+    const APPLICANT = '77777777-7777-4777-8777-777777777777';
+    const made = makeDeps({
+      readRequests: jest.fn(async () => [request(REQ_A, 1001, { _akoya_applicantid_value: APPLICANT, _akoya_applicantid_value_formatted: 'Regents of the University of California, Los Angeles' })]),
+      applicantAkas: jest.fn(async () => new Map([[APPLICANT, 'UCLA']])),
+    });
+    await made.deps.store.setPick(REQ_A, 7, true);
+    const loose = await getAdvisorPickCollation({ cycleCode: 'J27' }, made.deps);
+    expect(loose.advisors[0].proposals[0].institution).toBe('UCLA');
+    expect(made.deps.applicantAkas).toHaveBeenLastCalledWith([expect.objectContaining({ akoya_requestnum: 1001 })], { strict: false });
+    await getAdvisorPickCollation({ cycleCode: 'J27', strictNames: true }, made.deps);
+    expect(made.deps.applicantAkas).toHaveBeenLastCalledWith(expect.any(Array), { strict: true });
+    made.deps.applicantAkas.mockRejectedValueOnce(new Error('unreadable'));
+    await expect(getAdvisorPickCollation({ cycleCode: 'J27', strictNames: true }, made.deps)).rejects.toThrow('unreadable');
+  });
+
   test('groups the cycle’s picks by advisor, Board first, with email, who ticked and the current status', async () => {
     const { deps } = collationDeps();
     for (const [id, roster] of [[REQ_B, 7], [REQ_A, 7], [REQ_A, 9], [REQ_A, 8], [REQ_A, 10], [REQ_A, 99], [REQ_A, 98],

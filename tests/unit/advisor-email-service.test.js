@@ -293,7 +293,7 @@ describe('prepare', () => {
     world.pick(REQ_A, 7);
     world.pick(REQ_B, 7);
     const preview = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
-    expect(deps.collation).toHaveBeenCalledWith({ cycleCode: 'J27', listKind: 'ordinary' });
+    expect(deps.collation).toHaveBeenCalledWith({ cycleCode: 'J27', listKind: 'ordinary', strictNames: true });
     expect(preview).toMatchObject({ from: 'cso@wmkeck.org', to: 'ada@example.org', subject: 'Proposals for Ada Board', missingStaffVersion: ['1002'] });
     expect(preview.proposals.map((p) => [p.requestNumber, p.section, p.institution])).toEqual([['1001', 'new', 'Caltech'], ['1002', 'new', 'Caltech']]);
     expect(preview.html).toContain('Dear Ada Board,');
