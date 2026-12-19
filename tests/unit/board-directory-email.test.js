@@ -118,7 +118,7 @@ function setup({ scope = 'production:J27', overrides = {} } = {}) {
     emailStore: store,
     createEmailActivity: jest.fn(async (input) => {
       Object.assign(activity, { subject: input.subject, description: input.body, subcategory: input.correlationKey,
-        email_activity_parties: [{ participationtypemask: 1, addressused: input.from }, ...input.to.map((to) => ({ participationtypemask: 2, addressused: to }))] });
+        email_activity_parties: [{ participationtypemask: 1, addressused: input.from, _partyid_value: input.actingUserSystemId }, ...input.to.map((to) => ({ participationtypemask: 2, addressused: to }))] });
       return EMAIL_ID;
     }),
     getEmailActivity: jest.fn(async () => ({ ...activity })),
@@ -320,6 +320,85 @@ describe('send', () => {
     const preview = await prepared(env);
     await expect(sendDirectoryEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: { systemUserId: SUPER, azureEmail: 's@example.org', profileId: 99 }, requestOrigin: ORIGIN }, env.deps))
       .rejects.toMatchObject({ code: 'directory_email_not_found' });
+  });
+});
+
+describe('code review regressions', () => {
+  test('a preparer who lost the CSO role cannot reconcile, release or send a waiting email', async () => {
+    const env = setup();
+    env.deps.sendEmail = jest.fn(async () => { throw new Error('timeout'); });
+    const preview = await prepared(env);
+    const args = { operationId: preview.operationId, previewHash: preview.previewHash, actor: cso, requestOrigin: ORIGIN };
+    await expect(sendDirectoryEmail(args, env.deps)).rejects.toMatchObject({ code: 'directory_email_unconfirmed' });
+    env.deps.getCsoSystemUserId = async () => OTHER;
+    const reads = env.deps.getEmailActivity.mock.calls.length;
+    env.activity.statuscode = 3;
+    await expect(sendDirectoryEmail(args, env.deps)).rejects.toMatchObject({ code: 'directory_email_not_allowed' });
+    await expect(sendDirectoryEmail({ ...args, reconcileOnly: true }, env.deps)).rejects.toMatchObject({ code: 'directory_email_not_allowed' });
+    expect(env.deps.getEmailActivity.mock.calls.length).toBe(reads);
+    expect(env.store.rows.get(preview.operationId).state).toBe('send_requested');
+  });
+
+  test('a waiting send for a link in another environment is not reconciled here', async () => {
+    const env = setup();
+    env.deps.sendEmail = jest.fn(async () => { throw new Error('timeout'); });
+    const preview = await prepared(env);
+    const args = { operationId: preview.operationId, previewHash: preview.previewHash, actor: cso, requestOrigin: ORIGIN };
+    await expect(sendDirectoryEmail(args, env.deps)).rejects.toMatchObject({ code: 'directory_email_unconfirmed' });
+    env.activity.statuscode = 3;
+    const reads = env.deps.getEmailActivity.mock.calls.length;
+    process.env = { ...process.env, VERCEL_ENV: 'preview', DYNAMICS_URL: 'https://orgd9e66399.crm.dynamics.com' };
+    await expect(sendDirectoryEmail(args, env.deps)).rejects.toMatchObject({ code: 'directory_email_link_missing' });
+    expect(env.deps.getEmailActivity.mock.calls.length).toBe(reads);
+    expect(env.store.rows.get(preview.operationId).state).toBe('send_requested');
+  });
+
+  test('a Dynamics sender with the right address but another identity is refused before dispatch', async () => {
+    const env = setup();
+    const create = env.deps.createEmailActivity;
+    env.deps.createEmailActivity = jest.fn(async (input) => {
+      const id = await create(input);
+      env.activity.email_activity_parties[0]._partyid_value = OTHER;
+      return id;
+    });
+    const preview = await prepared(env);
+    await expect(sendDirectoryEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: cso, requestOrigin: ORIGIN }, env.deps))
+      .rejects.toMatchObject({ code: 'directory_email_mismatch' });
+    expect(env.deps.sendEmail).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['a pasted personal link in the message', { message: 'See https://apps.example.org/external/proposal-list/directory/abc' }],
+    ['a pasted token in the subject', { subject: 'Link eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJlLXZhbHVl' }],
+  ])('wording with %s is refused for preview and for saving', async (_, change) => {
+    const { saveDirectoryEmailTemplate } = require('../../lib/services/board-directory/email-service');
+    const env = setup();
+    env.deps.prefs = { listByOwnerAndKey: jest.fn(async () => []), create: jest.fn(), update: jest.fn() };
+    await expect(prepareDirectoryEmail({ linkId: LINK, cycleCode: 'J27', ...template, ...change, actor: cso, requestOrigin: ORIGIN }, env.deps))
+      .rejects.toMatchObject({ code: 'directory_email_wording_link' });
+    await expect(saveDirectoryEmailTemplate({ ...template, ...change, actor: cso }, env.deps)).rejects.toMatchObject({ code: 'directory_email_wording_link' });
+    expect(env.store.rows.size).toBe(0);
+    expect(env.deps.prefs.create).not.toHaveBeenCalled();
+  });
+
+  test('a saved default that already holds a personal link is not used', async () => {
+    const { deps } = setup();
+    deps.prefs = { listByOwnerAndKey: async () => [{ wmkf_isencrypted: false, wmkf_preferencevalue: JSON.stringify({ subject: 'S', body: 'Old https://a/external/proposal-list/directory/x' }) }] };
+    await expect(getDirectoryEmailTemplate({ actor: cso }, deps)).resolves.toMatchObject({ source: 'built_in' });
+  });
+
+  test('Check again never dispatches; a never-sent email frees the link for a fresh preview', async () => {
+    const env = setup();
+    const renew = env.store.renewSendLease;
+    env.store.renewSendLease = async () => null; // stop after intent, before dispatch
+    const preview = await prepared(env);
+    const args = { operationId: preview.operationId, previewHash: preview.previewHash, actor: cso, requestOrigin: ORIGIN };
+    await expect(sendDirectoryEmail(args, env.deps)).rejects.toMatchObject({ code: 'directory_email_lease_lost' });
+    env.store.renewSendLease = renew;
+    await expect(sendDirectoryEmail({ ...args, reconcileOnly: true }, env.deps)).resolves.toMatchObject({ notSent: true });
+    expect(env.deps.sendEmail).not.toHaveBeenCalled();
+    expect(await env.store.getReserving(LINK)).toBeNull();
+    await expect(prepared(env)).resolves.toMatchObject({ to: 'ada@example.org' });
   });
 });
 

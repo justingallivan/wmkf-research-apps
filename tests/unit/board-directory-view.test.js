@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import React from 'react';
-import { fireEvent, screen, render } from '@testing-library/react';
+import { fireEvent, screen, render, waitFor } from '@testing-library/react';
 import Directory from '../../shared/components/proposal-lists/Directory';
 
 test('directory to subgroup, paginated results, flagged access, retry and search', () => {
@@ -203,6 +203,11 @@ describe('emailing a personal link', () => {
     fireEvent.click(screen.getByText('Mark as sent'));
     await screen.findByText(/waiting for confirmation/);
     expect(actions.some(a => a.action === 'mark-email-sent' && a.operationId === 'op1')).toBe(true);
+    // The first Check again is the waiting email's; the other prepares a replacement edition.
+    await waitFor(() => expect(screen.getByText('Refresh status')).toBeTruthy()); // the refresh after Mark as sent is done
+    fireEvent.click(screen.getAllByText('Check again')[0]);
+    await screen.findByText('Email confirmed as sent.');
+    expect(actions.find(a => a.action === 'send-email')).toEqual({action:'send-email', cycle:'J27', operationId:'op1', previewHash:'h1', reconcileOnly:true});
   });
 
   test('sent by hand is recorded after confirmation; staff who may not send see status only', async () => {

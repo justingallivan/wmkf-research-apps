@@ -25,7 +25,7 @@ function emailAction(action, body, actor, origin) {
     case 'email-template': return getDirectoryEmailTemplate({ actor });
     case 'save-email-template': return saveDirectoryEmailTemplate({ subject: body.subject, message: body.message, actor });
     case 'prepare-email': return prepareDirectoryEmail({ linkId: String(body.linkId || ''), cycleCode, subject: body.subject, message: body.message, actor, requestOrigin: origin });
-    case 'send-email': return sendDirectoryEmail({ operationId: String(body.operationId || ''), previewHash: String(body.previewHash || ''), actor, requestOrigin: origin });
+    case 'send-email': return sendDirectoryEmail({ operationId: String(body.operationId || ''), previewHash: String(body.previewHash || ''), reconcileOnly: body.reconcileOnly === true, actor, requestOrigin: origin });
     case 'mark-email-sent': return markDirectoryEmailSent({ operationId: String(body.operationId || ''), actor });
     default: return markDirectoryLinkSentByHand({ linkId: String(body.linkId || ''), cycleCode, actor });
   }

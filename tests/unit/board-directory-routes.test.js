@@ -80,7 +80,7 @@ describe('emailing links', () => {
     email.sendDirectoryEmail.mockRejectedValue(new ServiceHttpError('Waiting', {httpStatus:202, body:{error:'Waiting', code:'directory_email_unconfirmed'}}));
     const res = response();
     await staff({method:'POST',headers:{'content-type':'application/json',host:'localhost:3000'},body:{action:'send-email',operationId:'op',previewHash:'h'}},res);
-    expect(email.sendDirectoryEmail).toHaveBeenCalledWith({operationId:'op',previewHash:'h',actor,requestOrigin:'http://localhost:3000'});
+    expect(email.sendDirectoryEmail).toHaveBeenCalledWith({operationId:'op',previewHash:'h',reconcileOnly:false,actor,requestOrigin:'http://localhost:3000'});
     expect(res.status).toHaveBeenCalledWith(202);
     expect(res.json).toHaveBeenCalledWith({error:'Waiting', code:'directory_email_unconfirmed'});
   });

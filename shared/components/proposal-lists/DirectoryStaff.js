@@ -130,8 +130,14 @@ function LinkEmail({ cycle, link, status, refresh, setNotice }) {
     return <div className="space-y-2">
       <p role="status">Email waiting for confirmation from Dynamics. If it is in your Sent Items, mark it as sent. If it is not, revoke this link and issue a new one.</p>
       <div className="flex gap-3">
-        {status.previewHash && <button className={style} disabled={!!working} onClick={() => act('check', async () =>
-          finish(await request(cycle, 'send-email', { operationId: status.operationId, previewHash: status.previewHash })))}>Check again</button>}
+        {status.previewHash && <button className={style} disabled={!!working} onClick={() => act('check', async () => {
+          // Check only: this never sends. A send Dynamics shows as never sent frees the link.
+          const result = await request(cycle, 'send-email', { operationId: status.operationId, previewHash: status.previewHash, reconcileOnly: true });
+          await refresh();
+          setNotice(result?.code === 'directory_email_unconfirmed' ? result.error
+            : result?.notSent ? 'Dynamics shows this email was never sent. You can email the link again.'
+            : 'Email confirmed as sent.');
+        })}>Check again</button>}
         <button className={style} disabled={!!working} onClick={() => act('mark', async () => {
           if (!window.confirm('Did you find this email in your Sent Items?')) return;
           await request(cycle, 'mark-email-sent', { operationId: status.operationId });
