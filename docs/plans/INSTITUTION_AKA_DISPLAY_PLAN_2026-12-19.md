@@ -62,7 +62,7 @@ Display (switch), grouped by audience:
 | External reviewers | invitation render `review-manager/render-emails-service.js:334`, send `send-emails-service.js:503`, fingerprint `draft-fingerprint.js:66` (together); portal `external-review/context-service.js:230` |
 | Board members and consultants (advisor emails) | `proposal-lists/list-link-service.js:646,767` collation and overview, `advisor-email-service.js` send rebuild, `shared/components/proposal-lists/AdvisorEmails.js:305`, `advisor-email-model.js:34` (together) |
 | Applicant PI or liaison | `site-visit-materials/collection-service.js:518`; `site-visit-materials/contributor-service.js:145` |
-| Public website, grantees | `grantee-document-assembly.js:131` |
+| Public website, grantees | `grantee-document-assembly.js:131` (owner confirmed the AKA for the public website HTML and cycle export, 2026-12-19) |
 | Staff | `workbench/{dashboard,request-search,resolve-request,triage-meeting,export-candidates}-service.js`; `meeting-tracker/program-briefing-service.js`; `site-visit/logistics-service.js`; `final-writeup/{dashboard,handoff-email,leadership-digest}-service.js`; `review-panel-service.js`; `cycle-dossier-service.js`; `reviewer-finder/{my-proposals,my-candidates}-service.js`; `review-manager/reviewers-service.js`; `dataverse/adapters/reviewer-suggestion.js` (applicant label); `pre-site-visit/cycle-list-service.js`; `dynamics-explorer/tools/get-related.js` |
 | AI inputs and generated documents | `cycle-dossier-generation.js`; `review-panel-input.js`; `workbench/discussion/document.js`; `reviewer-request-context.js` (prompt label only) `authorInstitution` (prompt and analysis label) |
 
