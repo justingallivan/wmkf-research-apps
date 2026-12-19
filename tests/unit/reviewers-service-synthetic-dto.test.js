@@ -49,6 +49,8 @@ jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({
       ? cycle.wmkf_meetingdate : null;
   },
 }));
+const mockQueryAccounts = jest.fn(async () => ({ records: [] }));
+jest.mock('../../lib/dataverse/adapters/account', () => ({ queryAccounts: (...a) => mockQueryAccounts(...a) }));
 jest.mock('../../lib/dataverse/adapters/grant-request', () => ({
   getById: (...a) => getRequestById(...a),
   queryRequests: jest.fn(async () => ({ records: [] })),
@@ -152,4 +154,13 @@ test('getWriteupRoster: switch OFF emits no isSyntheticReviewer key', async () =
   queryReviewers.mockResolvedValueOnce({ records: [{ wmkf_potentialreviewersid: PERSON, wmkf_name: 'Ada' }] });
   const out = await getWriteupRoster({ requestId: REQ });
   expect(out.reviewers[0]).not.toHaveProperty('isSyntheticReviewer');
+});
+
+test('the proposal institution is the applicant AKA (AKA rule, 2026-12-19)', async () => {
+  const account = 'cccccccc-1111-4111-8111-111111111111';
+  const base = await getRequestById(REQ, {});
+  getRequestById.mockResolvedValueOnce({ ...base, _akoya_applicantid_value: account, _akoya_applicantid_value_formatted: 'Regents of Example' });
+  mockQueryAccounts.mockResolvedValueOnce({ records: [{ accountid: account, akoya_aka: 'Example U' }] });
+  const out = await getReviewers({ proposalId: REQ, azureEmail: 'pd@wmkeck.org' });
+  expect(out.proposals[0].proposalInstitution).toBe('Example U');
 });

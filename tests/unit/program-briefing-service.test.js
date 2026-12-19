@@ -175,3 +175,15 @@ test('plan F2: the briefing query carries the discovery projection, keeps SE/MR 
   expect(query.filter).toContain('_wmkf_grantprogram_value eq 94cab30b-958f-ee11-8179-000d3a341e8f) and wmkf_readyforreview eq true');
   expect(body.groups.flatMap((g) => g.proposals.map((p) => p.requestNumber))).toEqual(['1003']);
 });
+
+test('headings show the institution AKA; an unreadable account shows the formal name (AKA rule, 2026-12-19)', async () => {
+  const account = 'aaaaaaaa-1111-4111-8111-111111111111';
+  deps.queryRequests.mockResolvedValue({ records: [{ ...request(1), _akoya_applicantid_value: account }], capped: false });
+  deps.queryAccounts = jest.fn(async () => ({ records: [{ accountid: account, akoya_aka: 'Inst One' }] }));
+  expect((await load()).groups[0].proposals[0].institution).toBe('Inst One');
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  deps.queryAccounts.mockRejectedValue(new Error('denied'));
+  expect((await load()).groups[0].proposals[0].institution).toBe('Institution 1');
+  warn.mockRestore();
+  delete deps.queryAccounts;
+});

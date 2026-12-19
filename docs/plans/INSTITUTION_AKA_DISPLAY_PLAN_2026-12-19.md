@@ -86,6 +86,8 @@ Identity (keep the formal name; decide per site in slice 0 after reading the cod
 
 [VERIFIED via a slice 0 trace of each site, 2026-12-19] Display-only (no hash or key): cycle dossier entries (its `rosterHash` matters only between preview and launch), review panel, final writeup dashboard, handoff email and digest, discussion prompt, grantee assembly, both link pages (the review-bundle key excludes the institution), program briefing, logistics, both materials services, pre-site-visit lists.
 
+Built slice 3 notes (2026-12-19): staff lists attach AKAs once where they read rows (`withDisplayInstitutions` / `shownInstitution` in `lib/services/institution-names.js`) and fall back to formal names with a warning. The cycle dossier roster is the exception: it feeds the generated dossier, so an unreadable account stops it (503). Where a DTO already had both `institution` and `applicant`, `applicant` stays the formal account name. Not changed: `reviewer-finder/my-candidates-service.js` (already preferred the AKA), the `applicant` field of `reviewer-finder/my-proposals-service.js` (no UI reads it), and `dynamics-explorer/tools/get-related.js` (the Explorer shows CRM field values as stored).
+
 Persisted copies keep the name they were written with until regenerated (snapshots, dossiers, review panel inputs, generated documents). Slice 0 records, per store, whether a refresh is needed.
 
 ## Build

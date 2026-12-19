@@ -6,6 +6,8 @@ jest.mock('../../lib/dataverse/adapters/grant-request.js', () => ({
   queryAllRequests: jest.fn(),
   getById: jest.fn(),
 }));
+const mockQueryAccounts = jest.fn(async () => ({ records: [] }));
+jest.mock('../../lib/dataverse/adapters/account', () => ({ queryAccounts: (...a) => mockQueryAccounts(...a) }));
 jest.mock('../../lib/services/workbench/program-scope-service.js', () => ({
   resolveWorkbenchProgramScope: jest.fn(async () => ({
     programs: [{ programId: '94cab30b-958f-ee11-8179-000d3a341e8f', name: 'Research' }],
@@ -317,4 +319,17 @@ test('launch accepts a preview destination whose keys came back from JSONB in a 
   store.readDossierPreview.mockResolvedValue({ id: PREVIEW, dossier_id: 'dossier-1', data: { rosterHash, items: [{ ...item, destinationHash: undefined }] } });
   store.findDossierLaunch.mockResolvedValue(null);
   await expect(launchCycleDossier(7, { previewId: PREVIEW, idempotencyKey: '11111111-1111-4111-8111-111111111111', budgetUsd: 15 })).rejects.toThrow(/destination changed/i);
+});
+
+test('the roster names institutions by AKA and stops when an account cannot be read (generated output; AKA rule, 2026-12-19)', async () => {
+  const account = 'bbbbbbbb-1111-4111-8111-111111111111';
+  const { records } = await requests.queryAllRequests();
+  requests.queryAllRequests.mockResolvedValueOnce({ capped: false, records: records.map((r) => ({ ...r, _akoya_applicantid_value: account, _akoya_applicantid_value_formatted: 'Trustees of Example' })) });
+  mockQueryAccounts.mockResolvedValueOnce({ records: [{ accountid: account, akoya_aka: 'Example U' }] });
+  expect((await loadDossierRoster())[0].institution).toBe('Example U');
+  requests.queryAllRequests.mockResolvedValueOnce({ capped: false, records: records.map((r) => ({ ...r, _akoya_applicantid_value: account })) });
+  mockQueryAccounts.mockRejectedValueOnce(new Error('denied'));
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  await expect(loadDossierRoster()).rejects.toMatchObject({ httpStatus: 503, message: 'Institution names could not be read. Please retry.' });
+  warn.mockRestore();
 });
