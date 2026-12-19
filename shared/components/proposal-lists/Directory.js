@@ -1,12 +1,16 @@
 import { useState } from 'react';
 
-const fields = { branch: 'Discipline', group: 'Subgroup', subject: 'Subject', institution: 'Institution' };
+const courtesyFields = { branch: 'Discipline', group: 'Subgroup', subject: 'Subject', institution: 'Institution' };
+const scoredFields = { section: 'Recommendation', ...courtesyFields };
+// The two sections of a Scored page, in page order (plan decision 42).
+const SECTIONS = [['invite', 'Recommended to invite'], ['do-not-invite', 'Recommended not to invite']];
+const SECTION_LABEL = Object.fromEntries(SECTIONS);
 const unique = (rows, key) => [...new Set(rows.map(row => row[key]).filter(Boolean))].sort((a,b) => a.localeCompare(b));
 const normalize = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const button = 'rounded-md border border-gray-300 bg-white px-4 py-2 font-medium text-blue-800 hover:bg-blue-50';
 const select = 'mt-1 block w-full rounded-md border border-gray-300 bg-white p-2 text-base font-normal';
 
-function Index({ items, pick }) {
+function Index({ items, pick, heading: Heading = 'h2' }) {
   const branches = unique(items, 'branch').map(branch => ({
     branch, rows: items.filter(item => item.branch === branch),
   })).sort((a,b) => b.rows.length - a.rows.length);
@@ -20,8 +24,8 @@ function Index({ items, pick }) {
   return <div className="grid gap-x-10 md:grid-cols-2">
     {columns.map((column, i) => <div key={i}>
       {column.map(({ branch, rows }) => <section key={branch} className="mt-7 border-t-2 border-slate-800">
-        <h2><button className="flex w-full justify-between gap-3 py-3 text-left text-xl font-semibold hover:text-blue-800"
-          onClick={() => pick({ branch })}>{branch}<span>{rows.length}</span></button></h2>
+        <Heading><button className="flex w-full justify-between gap-3 py-3 text-left text-xl font-semibold hover:text-blue-800"
+          onClick={() => pick({ branch })}>{branch}<span>{rows.length}</span></button></Heading>
         {unique(rows, 'group').map(group => <button key={group} onClick={() => pick({ branch, group })}
           className="flex min-h-12 w-full items-center justify-between gap-3 border-t py-3 text-left text-blue-800 hover:bg-blue-50">
           {group === branch ? 'Browse by subject' : group}
@@ -32,7 +36,15 @@ function Index({ items, pick }) {
   </div>;
 }
 
-export default function Directory({ items, name, endpoint, cycleLabel }) {
+/**
+ * The Board reader. `kind` "scored" shows the Scored proposals in two
+ * sections, recommended to invite and not (plan decision 42); otherwise it is
+ * the courtesy directory.
+ */
+export default function Directory({ items: given, name, endpoint, cycleLabel, kind = 'courtesy' }) {
+  const scored = kind === 'scored';
+  const fields = scored ? scoredFields : courtesyFields;
+  const items = scored ? given.map(item => ({ ...item, section: SECTION_LABEL[item.recommendation] || '' })) : given;
   const [filters, setFilters] = useState(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('institution');
@@ -59,13 +71,22 @@ export default function Directory({ items, name, endpoint, cycleLabel }) {
       </div>
     </div>
     <div className="mx-auto max-w-6xl px-6 pb-16">
-      <h1 className="mt-8 text-4xl font-semibold tracking-tight">Research proposals</h1>
-      <p className="mb-6 mt-2 text-gray-600">{cycleLabel ? cycleLabel + ' · ' : ''}{items.length} proposals from {unique(items,'institution').length} institutions</p>
+      <h1 className="mt-8 text-4xl font-semibold tracking-tight">{scored ? 'Scored research proposals' : 'Research proposals'}</h1>
+      {scored && <p className="mt-3 max-w-3xl text-gray-700">These are the Research proposals Scored this cycle. Staff recommend inviting the proposals in the first section and not inviting those in the second.</p>}
+      <p className="mb-6 mt-2 text-gray-600">{cycleLabel ? cycleLabel + ' · ' : ''}{items.length} {items.length === 1 ? 'proposal' : 'proposals'} from {unique(items,'institution').length} {unique(items,'institution').length === 1 ? 'institution' : 'institutions'}</p>
+      {!items.length ? <p role="status" className="rounded-lg border p-4">No proposals are shared on this page right now. Please contact the Foundation if you expected to see some.</p> : <>
       <input type="search" aria-label="Search proposals" className="w-full rounded-lg border border-gray-400 p-4 placeholder:text-gray-600"
         placeholder="Search by title, investigator, institution or subject" value={query}
         onChange={event => { setQuery(event.target.value); setPage(0); }} />
       {!filters && !terms.length ? <>
-        <Index items={items} pick={pick} />
+        {scored ? SECTIONS.map(([key, label]) => {
+          const part = items.filter(item => item.recommendation === key);
+          return <section key={key} className="mt-10">
+            <h2 className="flex justify-between gap-3 border-b-4 border-slate-800 pb-2 text-2xl font-semibold">{label}<span>{part.length}</span></h2>
+            {part.length ? <Index items={part} heading="h3" pick={next => pick({ ...next, section: label })} />
+              : <p className="mt-4 text-gray-700">No proposals in this section.</p>}
+          </section>;
+        }) : <Index items={items} pick={pick} />}
         <div className="mt-8 flex flex-wrap gap-4">
           <button className={button} onClick={() => pick({})}>Browse all proposals</button>
           <button className={button} onClick={() => { pick({}); requestAnimationFrame(() => document.getElementById('directory-institution')?.focus()); }}>Find an institution</button>
@@ -99,6 +120,7 @@ export default function Directory({ items, name, endpoint, cycleLabel }) {
         {!rows.length && <p>Try a shorter search or clear the filters.</p>}
         {rows.slice(page*20,page*20+20).map(row => <article key={row.number} className="flex flex-col gap-4 border-t py-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 break-words">
+            {scored && <p className="mb-1 text-sm font-semibold uppercase tracking-wide text-slate-700">{row.section}</p>}
             <h3 className="text-lg font-semibold">{row.title}</h3>
             <p className="my-1 text-gray-700">{row.institution} · {row.pi}</p>
             {row.own && <strong className="mr-3 text-sm text-amber-900">Your institution</strong>}
@@ -115,6 +137,7 @@ export default function Directory({ items, name, endpoint, cycleLabel }) {
           <span>{page+1} of {Math.ceil(rows.length/20)}</span>
           <button className={button + ' disabled:opacity-50'} disabled={(page+1)*20>=rows.length} onClick={() => turn(page+1)}>Next</button>
         </div>}
+      </>}
       </>}
     </div>
   </div>;

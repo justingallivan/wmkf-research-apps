@@ -95,7 +95,7 @@ test('deployment and credential boundaries precede lookup and actor is mandatory
   expect(sql).not.toHaveBeenCalled();
   verifyToken.mockResolvedValue({valid:true,payload:{aud:'board-directory',subject:id}});
   sql.mockResolvedValueOnce({rows:[{id,scope:'production:J27'}]}).mockResolvedValueOnce({rows:[]});
-  expect(await verifyBoardDirectoryToken('valid')).toEqual({id,scope:'production:J27',cycle:'J27'});
+  expect(await verifyBoardDirectoryToken('valid')).toEqual({id,scope:'production:J27',cycle:'J27',kind:'courtesy'});
   expect(await verifyBoardDirectoryToken('valid')).toBeNull();
   expect(sql.mock.calls[0][0].join('')).toMatch(/revoked_at IS NULL AND l.expires_at > now/);
 });

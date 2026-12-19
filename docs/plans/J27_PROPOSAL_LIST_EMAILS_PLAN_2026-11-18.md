@@ -91,6 +91,12 @@ Decisions 6, 11 and 13 above are edited to match.
 | 38 | (owner, 2026-12-18) A link sent outside the app can be marked "Sent by hand". |
 | 39 | (owner, 2026-12-18) Two releases: All proposals for any cycle plus sending, then Scored. Each personal link is emailed at most once; to resend, revoke and reissue. |
 | 40 | (owner, 2026-12-19) No per-person highlights on Scored links; feedback requests (decision 33) carry "please look at these". Supersedes decision 27. |
+| 41 | (owner, 2026-12-19) The Scored workflow replaces the old per-person Scored list screen on the tab when it ships; the old code and routes are removed in step C (`docs/plans/SCORED_PROPOSALS_SHARING_PLAN_2026-12-17.md`). |
+| 42 | (owner, 2026-12-19) The Scored page shows the Recommended Invite and Recommended Do Not Invite proposals in two sections on one page, one link per person (`docs/plans/SCORED_PROPOSALS_SHARING_PLAN_2026-12-17.md`). |
+| 43 | (owner, 2026-12-19) Scored approval is refused while any ready proposal is Scored without a recommendation to Chairs. |
+| 44 | (owner, 2026-12-19) No Scored replacement once the chairs' vote (Invited or Not Invited) is recorded for any ready proposal of the cycle. |
+| 45 | (owner, 2026-12-19) Staff record the recommendation to Chairs in Dynamics directly; the Scored page does not depend on the Workbench control. |
+| 46 | (owner, 2026-12-19) A ready proposal with Pending Committee Review or blank Phase I status blocks Scored approval. |
 
 ## Advisor picks and scored-only lists [LIVE]
 
