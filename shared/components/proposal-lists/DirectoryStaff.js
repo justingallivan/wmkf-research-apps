@@ -28,7 +28,7 @@ async function request(cycle, action, params = {}) {
 function Preview({ items, name, flags = [], cycleLabel }) {
   return <details className="rounded-lg border">
     <summary className="cursor-pointer p-3 text-blue-800">Preview directory for {name}</summary>
-    <Directory name={name} cycleLabel={cycleLabel} items={items.map(item => ({ ...item, own: flags.includes(item.institution), unavailable: Boolean(item.problem) }))} />
+    <Directory name={name} cycleLabel={cycleLabel} items={items.map(item => ({ ...item, own: flags.includes(item.institution) || (Boolean(item.formalName) && flags.includes(item.formalName)), unavailable: Boolean(item.problem) }))} />
   </details>;
 }
 

@@ -249,3 +249,32 @@ test('changing cycle starts a fresh panel; a late answer for the old cycle never
     expect(JSON.parse(global.fetch.mock.calls[1][1].body)).toEqual({action:'overview', cycle:'D27'});
   } finally { global.fetch = previous; }
 });
+
+describe('institution common names', () => {
+  const items = [
+    { number: '1', title: 'Optics study', institution: 'Boston University', formalName: 'Trustees of Boston University', pi: 'Lead', branch: 'B', group: 'G', subject: 'S' },
+    { number: '2', title: 'Other study', institution: 'Rice University', pi: 'Lead', branch: 'B', group: 'G', subject: 'S' },
+  ];
+
+  test('a search for the formal name finds the proposal shown under its common name', () => {
+    render(<Directory name="Ada" items={items} />);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'trustees' } });
+    expect(screen.getByText('Optics study')).toBeTruthy();
+    expect(screen.queryByText('Other study')).toBeNull();
+    expect(screen.getByText(/Boston University · Lead/)).toBeTruthy();
+  });
+
+  test('the staff preview flags a proposal for a link saved under the formal name', async () => {
+    const DirectoryStaff = require('../../shared/components/proposal-lists/DirectoryStaff').default;
+    const previous = global.fetch;
+    const overview = { edition: { items, approved_at: '2026-12-11T00:00:00Z' }, members: [], cutoff: '2027-06-10T08:00:00Z', canSend: false, emailStatus: {},
+      links: [{ id: 'l1', name: 'Ada Board', email: 'ada@example.org', institutions: ['Trustees of Boston University'], expiresAt: '2027-06-10T07:00:00Z', url: 'https://a/b' }] };
+    global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(overview)) }));
+    try {
+      render(<DirectoryStaff cycle="J27" />);
+      fireEvent.click(await screen.findByText('Preview directory for Ada Board'));
+      fireEvent.click(screen.getByText('Browse all proposals'));
+      expect(screen.getAllByText('Your institution')).toHaveLength(1);
+    } finally { global.fetch = previous; }
+  });
+});

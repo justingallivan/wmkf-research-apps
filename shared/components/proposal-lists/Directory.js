@@ -39,7 +39,7 @@ export default function Directory({ items, name, endpoint, cycleLabel }) {
   const [page, setPage] = useState(0);
   const terms = normalize(query).split(/\s+/).filter(Boolean);
   const base = items.filter(row => {
-    const text = normalize([row.title, row.pi, ...Object.keys(fields).map(k => row[k])].join(' '));
+    const text = normalize([row.title, row.pi, row.formalName, ...Object.keys(fields).map(k => row[k])].join(' '));
     return terms.every(term => text.includes(term));
   });
   const match = (row, omit = []) => Object.keys(fields).every(k => omit.includes(k) || !filters?.[k] || row[k] === filters[k]);
