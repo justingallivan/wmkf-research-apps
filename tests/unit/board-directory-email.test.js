@@ -483,8 +483,8 @@ describe('Scored proposals links (plan step B)', () => {
     const keys = [];
     const { deps } = setup({ overrides: { prefs: { listByOwnerAndKey: async (_, key) => { keys.push(key); return []; } } } });
     const wording = await getDirectoryEmailTemplate({ actor: cso, kind: 'scored' }, deps);
-    expect(wording.message).toMatch(/recommending to go forward/);
-    expect(wording.subject).toMatch(/recommended/i);
+    expect(wording.message).toMatch(/recommend inviting and those staff recommend not inviting/);
+    expect(wording.subject).toMatch(/^Scored proposals/);
     await getDirectoryEmailTemplate({ actor: cso }, deps);
     expect(keys).toEqual(['scored_email_template', 'directory_email_template']);
     await expect(getDirectoryEmailTemplate({ actor: cso, kind: 'other' }, deps)).rejects.toMatchObject({ code: 'directory_email_kind_invalid' });

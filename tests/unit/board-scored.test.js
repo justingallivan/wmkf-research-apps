@@ -11,14 +11,14 @@ import {
   verifyBoardDirectoryToken, verifyBoardScoredToken,
 } from '../../lib/services/board-directory/access';
 import { manageDirectory, urlFor } from '../../lib/services/board-directory/staff';
-import { inventory } from '../../lib/services/board-directory/inventory';
+import { inventory, confirmScoredStatuses, scoredOutcome, scoredStatuses } from '../../lib/services/board-directory/inventory';
 import { verifyToken, mintScopedToken } from '../../lib/services/external-token';
 import { getSiteVisitRecipientDirectory } from '../../lib/services/site-visit/recipient-directory-service';
 import { sql } from '@vercel/postgres';
-import { SCORING_STATUS } from '../../shared/config/j27Scoring.js';
+import { SCORING_STATUS, CHAIRS_RECOMMENDATION_STATUS } from '../../shared/config/j27Scoring.js';
 
 jest.mock('../../lib/services/board-directory/inventory', () => ({
-  ...jest.requireActual('../../lib/services/board-directory/inventory'), inventory: jest.fn(),
+  ...jest.requireActual('../../lib/services/board-directory/inventory'), inventory: jest.fn(), confirmScoredStatuses: jest.fn(),
 }));
 jest.mock('@vercel/postgres', () => ({ sql: jest.fn() }));
 jest.mock('../../lib/services/external-token', () => ({
@@ -41,7 +41,12 @@ const taxonomy = [{ wmkf_programlevel3id: id, wmkf_keywordtype_formatted: 'Disci
   wmkf_keyworddisciplinebranch_formatted: 'Physical Sciences', wmkf_keyworddisciplinegroup_formatted: 'Physics' }];
 const SCORED = SCORING_STATUS.yes;
 const NOT_SCORED = SCORING_STATUS.no;
-const row = (n, phase = SCORED) => ({ akoya_requestid: String(n).padStart(8, '0') + id.slice(8), akoya_requestnum: String(n),
+const INVITE = CHAIRS_RECOMMENDATION_STATUS.yes;
+const DO_NOT_INVITE = CHAIRS_RECOMMENDATION_STATUS.no;
+const INVITED = 100000003;
+const NOT_INVITED = 100000002;
+const PENDING = 100000000;
+const row = (n, phase = INVITE) => ({ akoya_requestid: String(n).padStart(8, '0') + id.slice(8), akoya_requestnum: String(n),
   akoya_title: 'Study', _akoya_applicantid_value_formatted: 'School', _wmkf_projectleader_value_formatted: 'Leader',
   _wmkf_programareaserved_value: id, wmkf_GrantCycle: { wmkf_cyclecode: 'J27' }, wmkf_readyforreview: true,
   wmkf_istestrequest: false, wmkf_testcreationrunid: null, wmkf_phaseistatus: phase });
@@ -101,6 +106,27 @@ describe('each reader opens only its own kind', () => {
     expect(await verify('t')).toBeNull();
   });
 
+  test.each([
+    ['missing', { number: '1' }], ['null', { number: '1', recommendation: null }], ['unknown', { number: '1', recommendation: 'yes' }],
+  ])('a Scored edition with an item whose recommendation is %s opens neither the page nor the PDF', async (_, bad) => {
+    verifyToken.mockResolvedValue({ valid: true, payload: { aud: 'board-scored', subject: id } });
+    sql.mockResolvedValue({ rows: [{ ...scoredRow, items: [{ number: '2', recommendation: 'invite' }, bad] }] });
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    // The page data and the PDF route both start from this verifier.
+    expect(await verifyBoardScoredToken('t')).toBeNull();
+  });
+
+  test('a valid Scored edition passes each section to the reader; courtesy items need none', async () => {
+    verifyToken.mockResolvedValue({ valid: true, payload: { aud: 'board-scored', subject: id } });
+    sql.mockResolvedValueOnce({ rows: [{ ...scoredRow, items: [{ number: '1', recommendation: 'invite' }, { number: '2', recommendation: 'do-not-invite' }] }] });
+    const link = await verifyBoardScoredToken('t');
+    expect(publicDirectory(link).items.map((item) => item.recommendation)).toEqual(['invite', 'do-not-invite']);
+    verifyToken.mockResolvedValue({ valid: true, payload: { aud: 'board-directory', subject: id } });
+    sql.mockResolvedValueOnce({ rows: [{ ...courtesyRow, items: [{ number: '1', recommendation: 'invite' }] }] });
+    const courtesy = await verifyBoardDirectoryToken('t');
+    expect(publicDirectory(courtesy).items[0]).not.toHaveProperty('recommendation');
+  });
+
   test('the Scored reader is closed when its switch is off, before any lookup', async () => {
     process.env.BOARD_SCORED_READY = '';
     verifyToken.mockResolvedValue({ valid: true, payload: { aud: 'board-scored', subject: id } });
@@ -115,13 +141,31 @@ describe('each reader opens only its own kind', () => {
   });
 });
 
-describe('Scored membership', () => {
-  test('lists only Scored rows; ready rows not Scored are counted, not listed', async () => {
-    const result = await prepare([row(1), row(2, NOT_SCORED), row(3, null), { ...row(4), wmkf_readyforreview: false }],
-      taxonomy, ok, 'J27', new Map(), { scored: true });
+describe('Scored membership (decisions 42 to 46)', () => {
+  test('every Phase I status maps to exactly one outcome; unknown values block', () => {
+    expect([INVITE, DO_NOT_INVITE, SCORED, NOT_SCORED, INVITED, NOT_INVITED, null, undefined, PENDING, 123, '707510005']
+      .map(scoredOutcome)).toEqual(['invite', 'do-not-invite', 'awaiting', 'not-scored', 'voted', 'voted',
+      'unscored', 'unscored', 'unscored', 'unrecognised', 'unrecognised']);
+  });
+
+  test('lists both recommendations with their section; every other ready row is counted in its bucket', async () => {
+    const result = await prepare([row(1), row(2, DO_NOT_INVITE), row(3, NOT_SCORED), row(4, null), row(5, PENDING),
+      row(6, SCORED), row(7, 999), { ...row(8), wmkf_readyforreview: false }],
+    taxonomy, ok, 'J27', new Map(), { scored: true });
+    expect(result.items.map((item) => [item.number, item.recommendation])).toEqual([['1', 'invite'], ['2', 'do-not-invite']]);
+    expect(result).toMatchObject({ notScored: ['3'], unscored: ['4', '5'], awaitingRecommendation: ['6'], unrecognised: ['7'], pending: ['8'] });
+    expect(result.statuses).toEqual(['1:invite', '2:do-not-invite', '3:not-scored', '4:unscored', '5:unscored', '6:awaiting', '7:unrecognised']);
+  });
+
+  test.each([['Invited', INVITED], ['Not Invited', NOT_INVITED]])('one ready %s row refuses the whole check (decision 44)', async (_, vote) => {
+    await expect(prepare([row(1), row(2, vote)], taxonomy, ok, 'J27', new Map(), { scored: true }))
+      .rejects.toThrow(/chairs' decisions are recorded for 1 proposal/);
+  });
+
+  test('a vote on a request that is not ready, or a test request, does not freeze the cycle', async () => {
+    const result = await prepare([row(1), { ...row(2, INVITED), wmkf_readyforreview: false },
+      { ...row(3, INVITED), wmkf_istestrequest: true, wmkf_testcreationrunid: id }], taxonomy, ok, 'J27', new Map(), { scored: true });
     expect(result.items.map((item) => item.number)).toEqual(['1']);
-    expect(result.notScored).toEqual(['2', '3']);
-    expect(result.pending).toEqual(['4']);
   });
 
   test('a response missing the scoring field refuses the whole check', async () => {
@@ -137,16 +181,28 @@ describe('Scored membership', () => {
     await expect(prepare([{ ...row(1), wmkf_readyforreview: false }], taxonomy, ok, 'J27')).rejects.toThrow(/No eligible/);
   });
 
+  test('courtesy items carry no recommendation', async () => {
+    const result = await prepare([row(1)], taxonomy, ok, 'J27');
+    expect(result.items[0]).not.toHaveProperty('recommendation');
+    expect(result).not.toHaveProperty('statuses');
+  });
+
   test('test requests never enter a Scored set', async () => {
     const result = await prepare([row(1), { ...row(2), wmkf_istestrequest: true, wmkf_testcreationrunid: id }],
       taxonomy, ok, 'J27', new Map(), { scored: true });
     expect(result.items.map((item) => item.number)).toEqual(['1']);
     expect(result.excluded.map((item) => item.number)).toEqual(['2']);
   });
+
+  test('statuses ignore rows that are not ready', () => {
+    expect(scoredStatuses([row(1), { ...row(2, SCORED), wmkf_readyforreview: false }])).toEqual(['1:invite']);
+  });
 });
 
 describe('Scored staff actions', () => {
   const approve = { action: 'approve', cycle: 'J27', kind: 'scored', checkInComplete: true, hash: 'h', acknowledged: [] };
+  const snap = (over = {}) => ({ items: [{ number: '1', recommendation: 'invite' }], pending: [], incomplete: [], excluded: [],
+    notScored: [], unscored: [], awaitingRecommendation: [], unrecognised: [], hash: 'h', statuses: ['1:invite'], ...over });
 
   test('an unknown kind and a switched-off Scored workflow are refused before any read', async () => {
     await expect(manageDirectory(actor, { action: 'overview', cycle: 'J27', kind: 'advisor' })).rejects.toMatchObject({ httpStatus: 400 });
@@ -165,15 +221,49 @@ describe('Scored staff actions', () => {
 
   test('an empty first approval is refused', async () => {
     sql.mockResolvedValueOnce({ rows: [] });
-    inventory.mockResolvedValue({ items: [], pending: [], incomplete: [], excluded: [], notScored: ['1'], hash: 'h' });
-    await expect(manageDirectory(actor, approve)).rejects.toThrow(/No proposals in this cycle are Scored yet/);
+    inventory.mockResolvedValue(snap({ items: [], notScored: ['1'], statuses: ['1:not-scored'] }));
+    await expect(manageDirectory(actor, approve)).rejects.toThrow(/have a recommendation to Chairs yet/);
     expect(sql).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([['unscored', ['2']], ['awaitingRecommendation', ['2']], ['unrecognised', ['2']], ['unscored', undefined]])(
+    'approval is refused while %s is %p (decisions 43 and 46)', async (key, value) => {
+      sql.mockResolvedValueOnce({ rows: [] });
+      inventory.mockResolvedValue(snap({ [key]: value }));
+      await expect(manageDirectory(actor, approve)).rejects.toThrow(/needs a scoring decision and a recommendation/);
+      expect(confirmScoredStatuses).not.toHaveBeenCalled();
+      expect(sql).toHaveBeenCalledTimes(1);
+    });
+
+  test('approval reads the statuses again after the PDF scan and writes the recommendation', async () => {
+    sql.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [] });
+    inventory.mockResolvedValue(snap());
+    await manageDirectory(actor, approve);
+    expect(confirmScoredStatuses).toHaveBeenCalledWith('J27', ['1:invite']);
+    expect(JSON.parse(sql.mock.calls[1][2])).toEqual([{ number: '1', recommendation: 'invite' }]);
+  });
+
+  test.each(['approve', 'replace'])('a status change during the scan stops %s before any write', async (action) => {
+    sql.mockResolvedValueOnce({ rows: action === 'replace' ? [{ items: [row(1)], revision: 'r1' }] : [] });
+    inventory.mockResolvedValue(snap());
+    confirmScoredStatuses.mockRejectedValueOnce(Object.assign(new Error('Scoring statuses changed during the check.'), { httpStatus: 409 }));
+    await expect(manageDirectory(actor, { ...approve, action, revision: action === 'replace' ? 'r1' : undefined }))
+      .rejects.toThrow(/changed during the check/);
+    expect(sql).toHaveBeenCalledTimes(1);
+  });
+
+  test('courtesy approval does not read Scored statuses', async () => {
+    sql.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [] });
+    inventory.mockResolvedValue({ items: [{ number: '1' }], pending: [], incomplete: [], excluded: [], hash: 'h' });
+    await manageDirectory(actor, { ...approve, kind: 'courtesy' });
+    expect(confirmScoredStatuses).not.toHaveBeenCalled();
   });
 
   test('an empty replacement withdraws every Scored proposal', async () => {
     sql.mockResolvedValueOnce({ rows: [{ items: [row(1)], revision: 'r1' }] }).mockResolvedValueOnce({ rows: [{ scope: 'production:J27:scored' }] });
-    inventory.mockResolvedValue({ items: [], pending: [], incomplete: [], excluded: [], notScored: ['1'], hash: 'h' });
+    inventory.mockResolvedValue(snap({ items: [], notScored: ['1'], statuses: ['1:not-scored'] }));
     await manageDirectory(actor, { ...approve, action: 'replace', revision: 'r1' });
+    expect(confirmScoredStatuses).toHaveBeenCalledWith('J27', ['1:not-scored']);
     const [query, ...values] = sql.mock.calls[1];
     expect(query.join('')).toMatch(/UPDATE board_directory_editions/);
     expect(values).toEqual(['[]', actor, 'production:J27:scored', 'r1']);

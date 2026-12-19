@@ -95,6 +95,8 @@ Decisions 6, 11 and 13 above are edited to match.
 | 42 | (owner, 2026-12-19) The Scored page shows the Recommended Invite and Recommended Do Not Invite proposals in two sections on one page, one link per person (`docs/plans/SCORED_PROPOSALS_SHARING_PLAN_2026-12-17.md`). |
 | 43 | (owner, 2026-12-19) Scored approval is refused while any ready proposal is Scored without a recommendation to Chairs. |
 | 44 | (owner, 2026-12-19) No Scored replacement once the chairs' vote (Invited or Not Invited) is recorded for any ready proposal of the cycle. |
+| 45 | (owner, 2026-12-19) Staff record the recommendation to Chairs in Dynamics directly; the Scored page does not depend on the Workbench control. |
+| 46 | (owner, 2026-12-19) A ready proposal with Pending Committee Review or blank Phase I status blocks Scored approval. |
 
 ## Advisor picks and scored-only lists [LIVE]
 

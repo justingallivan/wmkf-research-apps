@@ -4,8 +4,8 @@
  *
  * "Share Proposals" has three tabs, one job each, and opens on All proposals
  * (the searchable Board directory, DirectoryStaff.js). Scored lists
- * (`?tab=lists`) runs the same workflow for the Scored proposals, the ones
- * staff recommend to go forward (DirectoryStaff.js with kind "scored";
+ * (`?tab=lists`) runs the same workflow for the Scored proposals, in two
+ * sections by recommendation to Chairs (DirectoryStaff.js with kind "scored";
  * docs/plans/SCORED_PROPOSALS_SHARING_PLAN_2026-12-17.md step B). The old
  * per-person Scored list screen below is no longer shown or loaded; its code
  * and routes are removed in step C. Advisors to consult

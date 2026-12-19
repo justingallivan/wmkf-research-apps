@@ -307,18 +307,36 @@ describe('Scored proposals (plan step B)', () => {
   beforeEach(() => { previous = global.fetch; });
   afterEach(() => { global.fetch = previous; });
 
-  test('the reader is worded as the proposals recommended to go forward, and says when none are shared', () => {
-    const { unmount } = render(<Directory kind="scored" items={[item]} name="Member" cycleLabel="June 2027" />);
-    expect(screen.getByRole('heading', {name:'Proposals recommended to go forward'})).toBeTruthy();
+  test('the reader shows two sections by recommendation, and says when none are shared', () => {
+    const items = [{...item, recommendation:'invite'}, {...item, number:'112', title:'Other', branch:'Physical Sciences', group:'Physics', recommendation:'do-not-invite'},
+      {...item, number:'113', title:'Third', recommendation:'invite'}];
+    const { unmount } = render(<Directory kind="scored" items={items} name="Member" cycleLabel="June 2027" />);
+    expect(screen.getByRole('heading', {level:1, name:'Scored research proposals'})).toBeTruthy();
+    expect(screen.queryByText(/go forward/)).toBeNull();
+    const sections = screen.getAllByRole('heading', {level:2}).map(h => h.textContent);
+    expect(sections).toEqual(['Recommended to invite2', 'Recommended not to invite1']);
+    // Picking a discipline inside a section keeps to that section.
+    fireEvent.click(screen.getAllByRole('button', {name:/Life Sciences/})[0]);
+    expect(screen.getByRole('heading', {name:'2 proposals'})).toBeTruthy();
+    expect(screen.getAllByText('Recommended to invite').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Other')).toBeNull();
+    // Search covers both sections.
+    fireEvent.click(screen.getByText('Back to disciplines'));
+    fireEvent.change(screen.getByRole('searchbox'), {target:{value:'other'}});
+    expect(screen.getByRole('heading', {name:'1 proposal'})).toBeTruthy();
+    expect(screen.getByText('Recommended not to invite', {selector:'p'})).toBeTruthy();
     unmount();
+    const one = render(<Directory kind="scored" items={[items[0]]} name="Member" cycleLabel="June 2027" />);
+    expect(screen.getByText('No proposals in this section.')).toBeTruthy();
+    one.unmount();
     render(<Directory kind="scored" items={[]} name="Member" cycleLabel="June 2027" />);
     expect(screen.getByText(/No proposals are shared on this page right now/)).toBeTruthy();
     expect(screen.queryByRole('searchbox')).toBeNull();
   });
 
-  test('with nothing Scored yet the check shows the empty state and cannot be approved', async () => {
+  test('with no recommendation recorded yet the check shows the empty state and cannot be approved', async () => {
     const actions = [];
-    const snapshot = {items:[], pending:['9'], incomplete:[], excluded:[], notScored:['5','6'], hash:'h'};
+    const snapshot = {items:[], pending:['9'], incomplete:[], excluded:[], notScored:['5','6'], unscored:[], awaitingRecommendation:[], unrecognised:[], hash:'h'};
     global.fetch = jest.fn(async (_,init) => {
       const body = JSON.parse(init.body);
       actions.push(body);
@@ -328,14 +346,31 @@ describe('Scored proposals (plan step B)', () => {
     render(<Staff cycle="J27" kind="scored" />);
     expect(await screen.findByRole('heading', {name:'June 2027 Scored proposals'})).toBeTruthy();
     fireEvent.click(await screen.findByText('Check proposals and PDFs'));
-    expect(await screen.findByText(/No June 2027 proposals are Scored yet/)).toBeTruthy();
-    expect(screen.getByText('0 Scored · 2 not Scored yet · 1 not marked ready')).toBeTruthy();
+    expect(await screen.findByText(/No June 2027 proposals have a recommendation to Chairs yet/)).toBeTruthy();
+    expect(screen.getByText('0 recommended to invite · 0 recommended not to invite · 2 Not Scored · 1 not marked ready')).toBeTruthy();
     expect(screen.getByText('Approve Scored proposals').disabled).toBe(true);
     expect(actions.map(a => a.kind)).toEqual(['scored','scored']);
   });
 
+  test.each([['unscored', /No scoring decision yet/], ['awaitingRecommendation', /no recommendation to Chairs yet: 7/], ['unrecognised', /not recognised: 7/]])(
+    'a ready proposal in %s holds approval and is named', async (key, text) => {
+      const snapshot = {items:[{...item, recommendation:'invite'}], pending:[], incomplete:[], excluded:[], notScored:[],
+        unscored:[], awaitingRecommendation:[], unrecognised:[], [key]:['7'], hash:'h'};
+      global.fetch = jest.fn(async (_,init) => {
+        const body = JSON.parse(init.body);
+        return {ok:true,json:async()=>body.action === 'overview' ? {edition:null,links:[],members:[]} : {snapshot}};
+      });
+      const Staff = DirectoryStaff();
+      render(<Staff cycle="J27" kind="scored" />);
+      fireEvent.click(await screen.findByText('Check proposals and PDFs'));
+      expect(await screen.findByText(text)).toBeTruthy();
+      expect(screen.getByText(/Record them in Dynamics/)).toBeTruthy();
+      expect(screen.getByText('1 recommended to invite · 0 recommended not to invite · 0 Not Scored · 0 not marked ready')).toBeTruthy();
+      expect(screen.getByText('Approve Scored proposals').disabled).toBe(true);
+    });
+
   test('an empty replacement warns that it withdraws every Scored proposal and can be approved', async () => {
-    const snapshot = {items:[], pending:[], incomplete:[], excluded:[], notScored:['111'], hash:'h'};
+    const snapshot = {items:[], pending:[], incomplete:[], excluded:[], notScored:['111'], unscored:[], awaitingRecommendation:[], unrecognised:[], hash:'h'};
     global.fetch = jest.fn(async (_,init) => {
       const body = JSON.parse(init.body);
       return {ok:true,json:async()=>body.action === 'overview'
@@ -345,7 +380,8 @@ describe('Scored proposals (plan step B)', () => {
     const Staff = DirectoryStaff();
     render(<Staff cycle="J27" kind="scored" />);
     fireEvent.click(await screen.findByText('Check again'));
-    expect(await screen.findByText(/withdraws every Scored proposal from all active links/)).toBeTruthy();
+    expect(await screen.findByText(/No proposals have a recommendation to Chairs now/)).toBeTruthy();
+    expect(screen.getByText(/withdraws every Scored proposal from all active links/)).toBeTruthy();
     expect(screen.getByText('Approve replacement').disabled).toBe(false);
   });
 

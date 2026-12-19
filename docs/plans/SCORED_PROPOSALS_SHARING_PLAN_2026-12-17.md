@@ -3,7 +3,7 @@ title: Share Scored proposals the same way as All proposals
 domain: workbench
 kind: plan
 status: draft
-summary: "Share Proposals in two releases. Step A opens All proposals (the Board directory) to any cycle and lets the CSO or a superuser email each personal link from the app, once per link. Step B rebuilds the Scored lists tab on the same workflow: one approved Scored edition per cycle, live personal links, the directory reader worded as the proposals recommended to go forward. The old Scored lists are retired last. Owner decisions 24 to 39, revised after three Codex plan reviews on 2026-12-18. Step A is live in Production (PR #780, 2026-12-19; migration 131 applied 2026-12-18); step B is built on branch claude/scored-lists (2026-12-19), not merged, migration 132 not applied."
+summary: "Share Proposals in two releases. Step A opens All proposals (the Board directory) to any cycle and lets the CSO or a superuser email each personal link from the app, once per link. Step B rebuilds the Scored lists tab on the same workflow: one approved Scored edition per cycle, live personal links, the reader showing the proposals with a recommendation to Chairs in two sections, Recommended to invite and Recommended not to invite (decisions 42 to 46). The old Scored lists are retired last. Owner decisions 24 to 46, revised after three Codex plan reviews on 2026-12-18. Step A is live in Production (PR #780, 2026-12-19; migration 131 applied 2026-12-18); step B is built on branch claude/scored-lists (2026-12-19), not merged, migration 132 not applied."
 canonical: false
 cataloged: 2026-12-17
 last_verified: 2026-12-19
@@ -66,6 +66,8 @@ Recorded as decisions 24 to 35 in `J27_PROPOSAL_LIST_EMAILS_PLAN_2026-11-18.md`.
 | 42 | (2026-12-19) Staff send the chairs both the Recommended Invite and the Recommended Do Not Invite proposals. The Scored page shows them in two sections on one page, with one link per person. Replaces "Scored, or any later status" as the membership rule. |
 | 43 | (2026-12-19) Hold until all decided: approval is refused while any ready proposal is Scored without a recommendation to Chairs, so the chairs never see a partial list. |
 | 44 | (2026-12-19) No replacement after the vote: once any ready proposal shows Invited or Not Invited, Check refuses for that cycle. The page already sent keeps its two sections; revoking a link is the only way to withdraw a page after the vote. |
+| 45 | (2026-12-19) Staff record Recommended Invite or Recommended Do Not Invite directly in Dynamics (Phase I status). The Scored page does not depend on the Workbench recommendation control, which still saves only on sandbox test requests. |
+| 46 | (2026-12-19, after the Codex plan review) A ready proposal with Pending Committee Review or a blank Phase I status also blocks approval: every ready proposal must be Not Scored or carry a recommendation. |
 
 ## Target
 
@@ -83,8 +85,8 @@ different wording.
 The reader page is the directory reader (search, discipline and subject filters, sort,
 staff PDF) with:
 
-- a title and opening line that say these are the proposals recommended to go forward,
-  not the courtesy directory;
+- a title and opening line that say these are the Scored proposals, in two sections by
+  recommendation to Chairs (decision 42), not the courtesy directory;
 - the total count;
 - no highlights (decision 40).
 
@@ -337,8 +339,8 @@ step today; staff copy each link.
   owner to edit: subject "Proposals for the upcoming Board meeting from the W. M. Keck
   Foundation"; message "Dear {{name}},\n\nThe link below opens all of this cycle's
   proposals in one searchable page. It needs no login and works until the Board meeting.
-  Please do not forward it." Scored has its own default, worded for proposals
-  recommended to go forward.
+  Please do not forward it." Scored has its own default, worded for the two
+  sections (decision 42).
 - **Outside Production.** The Board roster is real in the sandbox too. A send outside
   Production goes only to the signed-in sender's own address. The server checks this at
   prepare and again immediately before the Dynamics send, against the activity's one To
@@ -469,20 +471,21 @@ longer shown or loaded, and its code and routes stay until step C.
   tests, and `tests/integration/board-scored-reader.pg.test.js` (real Postgres: migration 132
   replay, isolation both ways on page data and PDF, the Scored switch, empty replacement).
 
-Remaining before release: Codex re-review of the fix; the sandbox and Preview check of step B.2
+Remaining before release: Codex code review of the two-section revision (below); the sandbox and Preview check of step B.2
 (step A's could not run because the sandbox lacks the keyword fields; owner to decide); owner
 applies migration 132 to Production; merge; owner sets `BOARD_SCORED_READY=on` in Production
 straight after the merge, because until then the Scored lists tab says Scored proposals are not
 enabled. Then the release check of decision 32 once Scoring starts; the first Check on the
 Scored tab is the first live read of `wmkf_phaseistatus` through this path.
 
-## Step B revision: two sections (decisions 42 to 44) [PLANNED]
+## Step B revision: two sections (decisions 42 to 46) [BUILT on branch `claude/scored-lists`, 2026-12-19]
 
 Facts behind it:
 - [VERIFIED via `lib/services/workbench/scoring-service.js:21,77` and `shared/config/j27Scoring.js:8`]
-  Staff record the recommendation to Chairs in the Workbench Scoring card. It overwrites
-  `wmkf_phaseistatus` with 707510005 (Recommended Invite) or 707510006 (Recommended Do Not
-  Invite). The chairs' vote, 100000003 (Invited) or 100000002 (Not Invited), overwrites the same
+  The recommendation to Chairs is stored in `wmkf_phaseistatus` as 707510005 (Recommended Invite) or 707510006 (Recommended Do Not
+  Invite). The Workbench Scoring card can write it, but outside a designated Preview rehearsal it
+  saves only on sandbox factory test requests [VERIFIED via `lib/services/workbench/scoring-service.js:52-68`],
+  so for real proposals staff set it in Dynamics (decision 45). The chairs' vote, 100000003 (Invited) or 100000002 (Not Invited), overwrites the same
   field. No app writer for the vote values was found (`rg` over `lib`), so it is entered in
   Dynamics. After the vote the recommendation is no longer in this field
   [VERIFIED via `lib/services/workbench/j27-read-model.js:127-150`: both vote values map to
@@ -502,7 +505,8 @@ Design:
   | Recommended Do Not Invite (707510006) | listed, `recommendation: 'do-not-invite'` |
   | Scored (100000004) | `awaitingRecommendation`; approval refused (decision 43) |
   | Invited (100000003), Not Invited (100000002) | the whole check refused (decision 44) |
-  | Not Scored (100000005), Pending Committee Review (100000000), blank | counted in `notScored`; not listed, does not block |
+  | Not Scored (100000005) | counted in `notScored`; not listed, does not block |
+  | Pending Committee Review (100000000), blank | `unscored`; approval refused (decision 46) |
   | Any other value | `unrecognised`; approval refused |
 
   `isScoredRow` stays unchanged for the old screen until step C.
@@ -510,16 +514,26 @@ Design:
   renders sections only from the stored edition, never from a live read, so a page keeps its
   sections after the vote. `publicDirectory` passes `recommendation` through; a Scored edition
   item without a valid value makes the page unavailable, never silently dropped.
-- **Refusals at approval.** `validateApproval` (Scored only) refuses while `awaitingRecommendation`
-  or `unrecognised` is non-empty. The vote refusal is raised in the inventory, so Check, Approve
+- **Refusals at approval.** `validateApproval` (Scored only) refuses while `unscored`,
+  `awaitingRecommendation` or `unrecognised` is non-empty. The vote refusal is raised in the inventory, so Check, Approve
   and Replace all stop: "The chairs' decisions are recorded for N proposals. The Scored page
   cannot be replaced after the vote; revoke a link to withdraw a page." It also blocks the empty
   replacement after the vote.
+- **Race during the PDF scan (Codex plan review).** The statuses are read before the SharePoint
+  scan, which can take a while. Before writing, Approve and Replace read the cycle's statuses
+  again and refuse if any ready proposal's outcome or recommendation changed. What remains is the
+  short gap between that read and the database write; a vote entered in Dynamics in that gap is
+  not seen. Revoke still works.
+- **Malformed edition (Codex plan review).** The check of each Scored item's `recommendation`
+  sits in the shared link verification, so both the page data and the PDF request refuse a link
+  whose edition has an item without a valid value. An empty edition stays valid.
 - **Reader.** Two sections, "Recommended to invite" and "Recommended not to invite", each with
   its count and the usual discipline grouping inside; keyword search filters both. A section with
   no proposals says so. Title "Scored research proposals"; the intro says staff recommend whether
   to invite each proposal. The "recommended to go forward" wording goes from the page and from
-  `SCORED_EMAIL_SEED`.
+  `SCORED_EMAIL_SEED`, and from the staff guidance and empty states on the Scored tab. A saved
+  personal Scored wording takes precedence over the seed: none should exist yet, but staff check
+  their saved wording before the first send.
 - **Staff preview.** Counts per section, plus the blocking lists (no recommendation yet,
   unrecognised status) with Approve disabled while either is non-empty.
 - **Migration 132.** Unchanged; it is not applied anywhere, and the item shape is checked in

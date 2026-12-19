@@ -39,7 +39,10 @@ function Preview({ items, name, flags = [], cycleLabel, kind }) {
 function Publication({ snapshot, run, edition, back, cycleLabel, kind }) {
   const scored = kind === 'scored';
   const [ack, setAck] = useState([]);
-  const { items, pending, incomplete, excluded, hash, notScored = [] } = snapshot;
+  const { items, pending, incomplete, excluded, hash, notScored = [], unscored = [], awaitingRecommendation = [], unrecognised = [] } = snapshot;
+  const invite = items.filter(item => item.recommendation === 'invite').length;
+  // Decisions 43 and 46: every ready proposal is Not Scored or recommended.
+  const held = scored && (unscored.length + awaitingRecommendation.length + unrecognised.length) > 0;
   const problems = items.filter(item => item.problem);
   const marked = [], uncertain = [];
   for (const row of excluded) {
@@ -48,7 +51,7 @@ function Publication({ snapshot, run, edition, back, cycleLabel, kind }) {
   }
   return <div className="space-y-3">
     <h3 className="text-lg font-semibold">{scored
-      ? items.length + ' Scored · ' + notScored.length + ' not Scored yet · ' + pending.length + ' not marked ready'
+      ? invite + ' recommended to invite · ' + (items.length - invite) + ' recommended not to invite · ' + notScored.length + ' Not Scored · ' + pending.length + ' not marked ready'
       : items.length + ' ready · ' + pending.length + ' pending'}</h3>
     {marked.length > 0 && <details>
       <summary className="cursor-pointer">{marked.length} test {marked.length === 1 ? 'request' : 'requests'} automatically excluded</summary>
@@ -64,15 +67,21 @@ function Publication({ snapshot, run, edition, back, cycleLabel, kind }) {
       <label key={item.number} className="block"><input type="checkbox" checked={ack.includes(item.number)}
         onChange={e => setAck(e.target.checked ? [...ack,item.number] : ack.filter(n => n !== item.number))} />
         {' '}Include #{item.number} · {item.title} with PDF unavailable ({item.problem})</label>)}
-    {scored && !items.length && !edition && <p role="status">No {cycleLabel} proposals are Scored yet. Scored proposals can be shared once Scoring has started. To send the full set as a courtesy, use All proposals.</p>}
-    {scored && !items.length && edition && <p role="alert">No proposals are Scored now. Approving this replacement withdraws every Scored proposal from all active links. The links stay valid and show that nothing is shared.</p>}
+    {held && <div role="alert" className="space-y-1">
+      <p>Approval waits until every ready proposal is Not Scored or has a recommendation to Chairs. Record them in Dynamics (Phase I status), then check again.</p>
+      {unscored.length > 0 && <p>No scoring decision yet (Pending Committee Review or blank): {unscored.join(', ')}</p>}
+      {awaitingRecommendation.length > 0 && <p>Scored, no recommendation to Chairs yet: {awaitingRecommendation.join(', ')}</p>}
+      {unrecognised.length > 0 && <p>Phase I status not recognised: {unrecognised.join(', ')}</p>}
+    </div>}
+    {scored && !items.length && !edition && !held && <p role="status">No {cycleLabel} proposals have a recommendation to Chairs yet. Scored proposals can be shared once staff have recorded them. To send the full set as a courtesy, use All proposals.</p>}
+    {scored && !items.length && edition && !held && <p role="alert">No proposals have a recommendation to Chairs now. Approving this replacement withdraws every Scored proposal from all active links. The links stay valid and show that nothing is shared.</p>}
     {(items.length > 0 || !scored) && <Preview items={items} name="Board member" cycleLabel={cycleLabel} kind={kind} />}
     <p>{edition
       ? (scored ? 'Approval replaces the Scored proposals for everyone with an active link. Their links and expiration dates stay the same.'
         : 'Approval replaces the current directory for everyone with an active link. Their links, expiration dates and institution flags stay the same.')
       : 'Approve after check-in is complete. You’ll choose who receives access in the next step.'}</p>
     <div className="flex flex-wrap gap-3">
-      <button className={primary} disabled={!!incomplete.length || ack.length !== problems.length || (scored && !items.length && !edition)}
+      <button className={primary} disabled={!!incomplete.length || ack.length !== problems.length || held || (scored && !items.length && !edition)}
         onClick={() => {
           const noun = scored ? 'Scored proposals' : 'directory';
           const message = edition
@@ -288,7 +297,7 @@ export default function DirectoryStaff({ cycle, kind = 'courtesy' }) {
     <fieldset disabled={!!busy} className="min-w-0 space-y-4">
       {state && !edition && !snapshot && !checking && <>
         <p className="max-w-2xl">{scored
-          ? 'Check the Research proposals that are Scored, the ones staff recommend to go forward, and verify that their staff PDFs are available. You can preview the page before approving it.'
+          ? 'Check the Scored Research proposals and their recommendations to Chairs (Recommended Invite or Recommended Do Not Invite), and verify that their staff PDFs are available. Every ready proposal needs a decision first. You can preview the page before approving it.'
           : 'Check all Research proposals marked ready, regardless of score, and verify that their staff PDFs are available. You can preview the directory before approving it.'}</p>
         <button className={primary} onClick={() => run('check')}>Check proposals and PDFs</button>
         <p className="text-sm text-gray-600">This takes a few minutes. Keep this tab open. Nothing will be shared.</p>

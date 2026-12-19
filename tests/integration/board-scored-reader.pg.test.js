@@ -38,7 +38,7 @@ const PRODUCTION = { BOARD_DIRECTORY_READY: 'on', BOARD_SCORED_READY: 'on', VERC
   let courtesyHandler;
   let mintScopedToken;
   const original = process.env;
-  const items = (n, institution = 'School') => JSON.stringify([{ id: uuid(), number: n, title: 'Study ' + n, institution, pi: 'Lead', branch: 'B', group: 'G', subject: 'S', problem: null }]);
+  const items = (n, institution = 'School', extra = {}) => JSON.stringify([{ id: uuid(), number: n, title: 'Study ' + n, institution, pi: 'Lead', branch: 'B', group: 'G', subject: 'S', problem: null, ...extra }]);
 
   beforeAll(async () => {
     process.env = { ...original, EXTERNAL_LINK_SECRET: 'x'.repeat(48), ...PRODUCTION };
@@ -53,7 +53,7 @@ const PRODUCTION = { BOARD_DIRECTORY_READY: 'on', BOARD_SCORED_READY: 'on', VERC
     // A replay is safe and leaves exactly one items rule and one scope rule.
     await mockPool.query(migration('132_board_scored_editions.sql'));
     await mockPool.query('INSERT INTO board_directory_editions (scope, items, approved_by) VALUES ($1, $2, $3), ($4, $5, $3)',
-      ['production:J27', items('1001'), ACTOR, 'production:J27:scored', items('3001', 'somewhere university')]);
+      ['production:J27', items('1001'), ACTOR, 'production:J27:scored', items('3001', 'somewhere university', { recommendation: 'do-not-invite' })]);
     ({ mintScopedToken } = require('../../lib/services/external-token'));
     scoredHandler = require('../../pages/api/external/proposal-list/scored/[token]').default;
     courtesyHandler = require('../../pages/api/external/proposal-list/directory/[token]').default;
@@ -102,10 +102,22 @@ const PRODUCTION = { BOARD_DIRECTORY_READY: 'on', BOARD_SCORED_READY: 'on', VERC
     const page = await call(scoredHandler, token);
     expect(page.statusCode).toBe(200);
     expect(page.body).toMatchObject({ kind: 'scored', cycleLabel: 'June 2027' });
-    expect(page.body.items.map((item) => [item.number, item.own])).toEqual([['3001', true]]);
+    expect(page.body.items.map((item) => [item.number, item.own, item.recommendation])).toEqual([['3001', true, 'do-not-invite']]);
     mockPdf.mockResolvedValue({ buffer: Buffer.from('%PDF') });
     expect((await call(scoredHandler, token, '3001')).statusCode).toBe(200);
     expect(mockPdf).toHaveBeenCalledWith(expect.objectContaining({ requestNumber: '3001', cycleCode: 'J27' }), expect.anything());
+  });
+
+  test('a Scored edition with an item lacking its section opens neither the page nor the PDF', async () => {
+    const token = await issue('production:J27:scored');
+    await mockPool.query(`UPDATE board_directory_editions SET items = $1::jsonb WHERE scope = 'production:J27:scored'`, [items('3001')]);
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await call(scoredHandler, token)).statusCode).toBe(401);
+    expect((await call(scoredHandler, token, '3001')).statusCode).toBe(401);
+    expect(mockPdf).not.toHaveBeenCalled();
+    await mockPool.query(`UPDATE board_directory_editions SET items = $1::jsonb WHERE scope = 'production:J27:scored'`,
+      [items('3001', 'somewhere university', { recommendation: 'do-not-invite' })]);
+    expect((await call(scoredHandler, token)).statusCode).toBe(200);
   });
 
   test.each([

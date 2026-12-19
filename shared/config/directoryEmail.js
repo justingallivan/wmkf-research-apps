@@ -12,10 +12,11 @@ export const DIRECTORY_EMAIL_SEED = Object.freeze({
     + 'It needs no login and works until the Board meeting. Please do not forward it.',
 });
 
-// Scored proposals: the proposals staff recommend to go forward (owner to edit).
+// Scored proposals in two sections by recommendation to Chairs (owner to edit).
 export const SCORED_EMAIL_SEED = Object.freeze({
-  subject: 'Proposals recommended for the upcoming Board meeting from the W. M. Keck Foundation',
+  subject: 'Scored proposals for the upcoming Board meeting from the W. M. Keck Foundation',
   body: 'Dear {{name}},\n\n'
-    + 'The link below opens the proposals staff are recommending to go forward this cycle, in one searchable page. '
+    + 'The link below opens this cycle\'s Scored proposals in one searchable page, in two sections: '
+    + 'those staff recommend inviting and those staff recommend not inviting. '
     + 'It needs no login and works until the Board meeting. Please do not forward it.',
 });

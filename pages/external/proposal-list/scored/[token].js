@@ -25,7 +25,7 @@ function Reader({ endpoint }) {
 export default function ScoredPage() {
   const { token } = useRouter().query;
   return <main>
-    <Head><title>Recommended research proposals · W. M. Keck Foundation</title><meta name="robots" content="noindex,nofollow" /><meta name="referrer" content="no-referrer" /></Head>
+    <Head><title>Scored research proposals · W. M. Keck Foundation</title><meta name="robots" content="noindex,nofollow" /><meta name="referrer" content="no-referrer" /></Head>
     {typeof token === 'string' && <Reader key={token} endpoint={'/api/external/proposal-list/scored/' + encodeURIComponent(token)} />}
   </main>;
 }
