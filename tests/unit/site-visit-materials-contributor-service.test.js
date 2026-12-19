@@ -651,3 +651,9 @@ test.each(['infected', 'error', 'throw'])('event-store failure preserves scan ou
   expect(d.recordEvent).toHaveBeenCalledTimes(1);
   expect(d.uploadFile).not.toHaveBeenCalled();
 });
+
+test('the page shows the institution AKA the request was loaded with (AKA rule, 2026-12-19)', async () => {
+  const d = deps({ getRequest: async () => ({ ...REQUEST, _akoya_applicantid_value_formatted: 'California Institute of Technology', displayInstitution: 'Caltech' }), findDocumentsByRequest: async () => ({ records: [] }) });
+  const ctx = await buildContributorContext({ collection: collection() }, d);
+  expect(ctx.institution).toBe('Caltech');
+});

@@ -1706,3 +1706,9 @@ describe('briefing presentation video', () => {
     await expectBriefingNotFound(resolveBriefingMediaMember({ requestId: REQUEST_ID, member: briefingMember(PRESENTATION_ID), mode: 'open' }, d));
   });
 });
+
+test('the page title is the institution AKA, then the account name, then the formatted applicant name (AKA rule, 2026-12-19)', async () => {
+  const titled = async (getAccount) => (await buildBriefingContext({ requestId: REQUEST_ID, link: LINK }, deps({ getAccount }))).title;
+  expect(await titled(jest.fn(async () => ({ name: 'Trustees of Example University', akoya_aka: ' Example U ' })))).toBe('Example U');
+  expect(await titled(jest.fn(async () => ({ name: 'Trustees of Example University', akoya_aka: ' ' })))).toBe('Trustees of Example University');
+});

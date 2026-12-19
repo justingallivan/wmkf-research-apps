@@ -57,3 +57,13 @@ describe('the real restriction checker refuses the account read', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 });
+
+test('withDisplayInstitution attaches the AKA, or the formal name when the account cannot be read', async () => {
+  const { withDisplayInstitution } = require('../../lib/services/institution-names');
+  const row = req(A, 'Trustees of Boston University');
+  expect((await withDisplayInstitution(row, { query: echo({ [A]: 'Boston University' }) })).displayInstitution).toBe('Boston University');
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  expect((await withDisplayInstitution(row, { query: async () => { throw new Error('x'); } })).displayInstitution).toBe('Trustees of Boston University');
+  warn.mockRestore();
+  expect(await withDisplayInstitution(null)).toBeNull();
+});

@@ -715,3 +715,9 @@ describe('staff presentation video', () => {
     expect(deps.findDocuments).not.toHaveBeenCalled();
   });
 });
+
+test('the page title is the institution AKA when the account has one (AKA rule, 2026-12-19)', async () => {
+  const deps = dependencies([summaryRow()], { getAccount: jest.fn(async () => ({ name: 'Trustees of Example University', akoya_aka: 'Example U' })) });
+  const context = await buildPresentationContext({ requestId: REQUEST_ID, link: { expires_at: new Date('2026-11-24T12:00:00Z') } }, deps);
+  expect(context.title).toBe('Example U');
+});

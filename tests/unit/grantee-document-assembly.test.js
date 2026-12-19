@@ -103,6 +103,14 @@ describe('assembleGranteeDocument', () => {
     });
   }
 
+  test('the institution is the account AKA when it has one, and the account selects it (AKA rule, 2026-12-19)', async () => {
+    wireReads({ account: { ...ACCOUNT, name: 'Oregon State University Foundation', akoya_aka: ' Oregon State University ' } });
+    const m = await assembleGranteeDocument('req-guid');
+    expect(m.institution).toBe('Oregon State University');
+    const accountCall = DynamicsService.getRecord.mock.calls.find(([set]) => set === 'accounts');
+    expect(accountCall[2].select).toContain('akoya_aka');
+  });
+
   test('assembles the canonical model', async () => {
     wireReads();
     const m = await assembleGranteeDocument('req-guid');
