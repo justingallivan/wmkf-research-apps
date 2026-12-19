@@ -274,3 +274,26 @@ describe('any cycle from June 2027 (plan step A)', () => {
     await expect(prepare([row(1)],taxonomy,ok)).rejects.toMatchObject({httpStatus:400});
   });
 });
+
+describe('institution common names (akoya_aka)', () => {
+  const { applicantCommonNames } = require('../../lib/services/board-directory/inventory');
+  const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222';
+  const withApplicant = (n, applicant, formal) => ({ ...row(n), _akoya_applicantid_value: applicant, _akoya_applicantid_value_formatted: formal });
+
+  test('the directory shows the common name and keeps the formal name when an account has none', async () => {
+    const query = jest.fn(async () => ({ records: [{ accountid: A.toUpperCase(), akoya_aka: ' Boston University ' }, { accountid: B, akoya_aka: '' }] }));
+    const names = await applicantCommonNames([withApplicant(1, A, 'Trustees of Boston University'), withApplicant(2, B, 'Rice University'), withApplicant(3, A, 'Trustees of Boston University')], query);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0][0]).toMatchObject({ select: 'accountid,akoya_aka', filter: `accountid eq ${A} or accountid eq ${B}` });
+    const snap = await prepare([withApplicant(1, A, 'Trustees of Boston University'), withApplicant(2, B, 'Rice University')], taxonomy, ok, 'J27', names);
+    expect(snap.items.map(item => item.institution)).toEqual(['Boston University', 'Rice University']);
+  });
+
+  test('accounts are read 25 at a time, and an incomplete read stops the check', async () => {
+    const rows = Array.from({ length: 30 }, (_, i) => withApplicant(i + 1, `${String(i).padStart(8, '0')}-1111-4111-8111-111111111111`, 'X'));
+    const query = jest.fn(async () => ({ records: [] }));
+    await applicantCommonNames(rows, query);
+    expect(query).toHaveBeenCalledTimes(2);
+    await expect(applicantCommonNames(rows, async () => ({ records: [], hasMore: true }))).rejects.toThrow(/Incomplete read/);
+  });
+});
