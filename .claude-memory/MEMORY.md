@@ -24,6 +24,7 @@
 - Planning scope, owner review, rehearsal venue, release, UI and writing: reference-working-norms.md
 - J27 Workbench scope and membership: project-workbench-is-research-only.md; project-program-field-retired-use-grant-program.md; project-j27-cycle-page-rules.md; PDs not onboarded yet (release timing): project-pds-not-yet-onboarded.md
 - Empty intake field or unknown writer: project-empty-dataverse-field-means-never-written.md
+- Institution names shown to users (AKA, not formal name): project-apps-show-institution-aka.md
 
 ## Task Routing
 - Reviewer origination / retrieval / find and search follow-ups / excluded-reviewer intake: ../docs/agent-wiki/topics/reviewer-origination.md; ../docs/agent-wiki/topics/reviewer-find-applicant-flow.md; ../docs/EXCLUDED_REVIEWERS_STRUCTURED_INTAKE_PLAN.md

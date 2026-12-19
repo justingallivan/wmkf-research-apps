@@ -28,7 +28,7 @@ async function request(cycle, action, params = {}) {
 function Preview({ items, name, flags = [], cycleLabel }) {
   return <details className="rounded-lg border">
     <summary className="cursor-pointer p-3 text-blue-800">Preview directory for {name}</summary>
-    <Directory name={name} cycleLabel={cycleLabel} items={items.map(item => ({ ...item, own: flags.includes(item.institution), unavailable: Boolean(item.problem) }))} />
+    <Directory name={name} cycleLabel={cycleLabel} items={items.map(item => ({ ...item, own: flags.includes(item.institution) || (Boolean(item.formalName) && flags.includes(item.formalName)), unavailable: Boolean(item.problem) }))} />
   </details>;
 }
 
@@ -80,7 +80,11 @@ function Publication({ snapshot, run, edition, back, cycleLabel }) {
 
 function Recipient({ member, items, cutoff, run, cycleLabel }) {
   const institutions = [...new Set(items.map(r => r.institution))].sort();
-  const [flags,setFlags] = useState(() => institutions.filter(i => i.trim().toLowerCase() === member.affiliation?.trim().toLowerCase()));
+  // Each common name also answers to its formal name ("Trustees of Boston University").
+  const aliases = new Map(institutions.map(i => [i, [i]]));
+  for (const r of items) if (r.formalName && !aliases.get(r.institution).includes(r.formalName)) aliases.get(r.institution).push(r.formalName);
+  const affiliation = member.affiliation?.trim().toLowerCase();
+  const [flags,setFlags] = useState(() => institutions.filter(i => aliases.get(i).some(name => name.trim().toLowerCase() === affiliation)));
   const [search,setSearch] = useState('');
   return <div className="space-y-3">
     <p>{member.email} · {member.affiliation || 'No affiliation on file'}</p>
@@ -88,7 +92,7 @@ function Recipient({ member, items, cutoff, run, cycleLabel }) {
     <p className="font-medium">{flags.join(', ') || 'No institutions flagged'}</p>
     <input className="rounded-lg border p-2" aria-label="Filter institutions" placeholder="Filter institutions" value={search} onChange={e => setSearch(e.target.value)} />
     <div className="max-h-48 overflow-auto rounded-lg border p-3">
-      {institutions.filter(i => i.toLowerCase().includes(search.toLowerCase())).map(i =>
+      {institutions.filter(i => aliases.get(i).some(name => name.toLowerCase().includes(search.toLowerCase()))).map(i =>
         <label key={i} className="block py-1"><input type="checkbox" checked={flags.includes(i)}
           onChange={e => setFlags(e.target.checked ? [...flags,i] : flags.filter(name => name !== i))} /> {i}</label>)}
     </div>

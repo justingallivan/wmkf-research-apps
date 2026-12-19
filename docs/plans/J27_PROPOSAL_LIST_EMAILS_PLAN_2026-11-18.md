@@ -90,6 +90,7 @@ Decisions 6, 11 and 13 above are edited to match.
 | 37 | (owner, 2026-12-18) First real use is the next cycle; All proposals opens to later cycles in the same work. |
 | 38 | (owner, 2026-12-18) A link sent outside the app can be marked "Sent by hand". |
 | 39 | (owner, 2026-12-18) Two releases: All proposals for any cycle plus sending, then Scored. Each personal link is emailed at most once; to resend, revoke and reissue. |
+| 40 | (owner, 2026-12-19) No per-person highlights on Scored links; feedback requests (decision 33) carry "please look at these". Supersedes decision 27. |
 
 ## Advisor picks and scored-only lists [LIVE]
 
