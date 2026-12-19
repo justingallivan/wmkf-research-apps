@@ -3,7 +3,7 @@ title: Share Scored proposals the same way as All proposals
 domain: workbench
 kind: plan
 status: draft
-summary: "Share Proposals in two releases. Step A opens All proposals (the Board directory) to any cycle and lets the CSO or a superuser email each personal link from the app, once per link. Step B rebuilds the Scored lists tab on the same workflow: one approved Scored edition per cycle, live personal links, the directory reader worded as the proposals recommended to go forward. The old Scored lists are retired last. Owner decisions 24 to 39, revised after three Codex plan reviews on 2026-12-18. Step A is built on branch claude/all-proposals-send (migration 131), not merged or released; step B is not built."
+summary: "Share Proposals in two releases. Step A opens All proposals (the Board directory) to any cycle and lets the CSO or a superuser email each personal link from the app, once per link. Step B rebuilds the Scored lists tab on the same workflow: one approved Scored edition per cycle, live personal links, the directory reader worded as the proposals recommended to go forward. The old Scored lists are retired last. Owner decisions 24 to 39, revised after three Codex plan reviews on 2026-12-18. Step A is live in Production (PR #780, 2026-12-19; migration 131 applied 2026-12-18); step B is not built."
 canonical: false
 cataloged: 2026-12-17
 last_verified: 2026-12-18
@@ -335,7 +335,7 @@ step today; staff copy each link.
   (the deployment the sender is using, whose reader verified the token), and its path
   must be the reader path for the link's kind. The URL is part of the preview hash (it
   is never stored). Tests: a link built for another site, and an unknown request origin,
-  are both refused. (Built for step A on `claude/all-proposals-send`; the first draft of
+  are both refused. (Live for step A since PR #780; the first draft of
   this rule named a per-environment public origin, which had no source independent of
   the configured base URL.)
 - **Wording.** Its own default subject and message and its own saved-wording key. The
