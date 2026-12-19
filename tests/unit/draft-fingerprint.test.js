@@ -36,8 +36,9 @@ function baseArgs() {
 
 // Golden hash for baseArgs() above — the canonical fixture every other case
 // in this file is diffed against.
-// Re-pinned 2026-10-29 for the D48 version bump (v1→v2 for non-invitations).
-const BASE_HASH = '1f1ae1ba76ad71d86568887d7cb27a842e857acfd41252fb12f0badc16748832';
+// Re-pinned 2026-12-19 for the AKA version bump (invitation v3→v4, others v2→v3);
+// earlier: 2026-10-29 for the D48 bump (v1→v2 for non-invitations).
+const BASE_HASH = 'b559e452d1007bf606a4bb829ccba16769d3bc8f503e737c35daa6909241907e';
 
 describe('fingerprintDraft golden hashes', () => {
   test('base fixture hashes to the pinned golden value', () => {
@@ -56,10 +57,10 @@ describe('fingerprintDraft golden hashes', () => {
     expect(fingerprintDraft(buildDraftFingerprintInputs(args))).toBe(BASE_HASH);
   });
 
-  test('only invitation fingerprints use v3 and bind the normalized request Program Director', () => {
+  test('only invitation fingerprints use v4 and bind the normalized request Program Director', () => {
     const invite = { ...baseArgs(), templateType: 'invitation' };
     const first = buildDraftFingerprintInputs(invite);
-    expect(first.v).toBe(3);
+    expect(first.v).toBe(4);
     expect(first.request.programDirectorId).toBe('pd-a');
 
     invite.request._wmkf_programdirector_value = 'pd-b';
@@ -67,7 +68,7 @@ describe('fingerprintDraft golden hashes', () => {
       .not.toBe(fingerprintDraft(first));
 
     const materials = buildDraftFingerprintInputs(baseArgs());
-    expect(materials.v).toBe(2);
+    expect(materials.v).toBe(3);
     expect(materials.request).not.toHaveProperty('programDirectorId');
     expect(fingerprintDraft(materials)).toBe(BASE_HASH);
   });
@@ -96,7 +97,7 @@ describe('fingerprintDraft golden hashes', () => {
     args.person.wmkf_primaryaffiliation = null;
     args.person.wmkf_organizationname = null;
     const hash = fingerprintDraft(buildDraftFingerprintInputs(args));
-    expect(hash).toBe('b2b40d759ec58dc2d10b1650668d82067aa60a64f7d50b82a372833296a859c7');
+    expect(hash).toBe('351bf40fde2708b09566cb151939e785fbbcc84994281488045fe2c6f82cef8b');
     expect(hash).not.toBe(BASE_HASH);
   });
 
@@ -105,22 +106,22 @@ describe('fingerprintDraft golden hashes', () => {
   // field proving each flips the hash") plus the co-PI *order* sensitivity
   // case (order is part of the body — the plan documents this explicitly).
   test.each([
-    ['templateType (invitation v3)', (a) => { a.templateType = 'invitation'; }, 'fc868fe3cfef0a30cbc0b8db8acf3bb72bc615d1217d7fa5ffbf532dc3319672'],
-    ['suggestionId (a different GUID)', (a) => { a.suggestionId = '33333333-3333-4333-8333-333333333333'; }, '5c6c5a0cc41628e2424cedea50d2f901b275b73d6c3830dcc978bf06fea28cda'],
-    ['candidate.name', (a) => { a.person.wmkf_name = 'Dr. Other Name'; }, 'cb5ace75a426a3f835f76ffe53bd8c196ee7d6d8f314e5ee4e06b7b301efa920'],
-    ['candidate.affiliation', (a) => { a.person.wmkf_primaryaffiliation = 'Uni B'; }, '21407f7ff8b0a199ae04cf6151b435d2c76f2f393c78b199ec9c3feb55ec8b12'],
-    ['proposal.title', (a) => { a.request.akoya_title = 'Different title'; }, 'a8bea9c05d817ed75d25b1878ff506ed632c411362596b8e1e75a7f8f032164b'],
-    ['proposal.abstract', (a) => { a.request.wmkf_abstract = 'Different abstract'; }, '88ce8619680c7159007af696d2537eec5e5f6d1181cc7ae58da2363fd482b9cf'],
-    ['proposal.authors', (a) => { a.request._wmkf_projectleader_value_formatted = 'Dr. Other PI'; }, '2d09150df0591efa1c04ce53f4492386519d11c873e124e9e0974f2fea6279f7'],
-    ['proposal.institution', (a) => { a.request._akoya_applicantid_value_formatted = 'Org B'; }, '26af4c13358ebd265e31ce7b1221451ab4591620d95ac122ad7d4c902afa5ea3'],
-    ['proposal.coInvestigators (membership)', (a) => { a.coPINames = ['Dr. Alex Co']; }, '8afb0df10a984215d4ee9ac22987af1782903a1da537ead9b45dca3fa637377f'],
-    ['proposal.coInvestigators (order only, same membership)', (a) => { a.coPINames = ['Dr. Bea Co', 'Dr. Alex Co']; }, 'd86516fa65d6ef27924c3e6d51da6f2fa07043910e55a1f95c376b6d6fbd7e59'],
-    ['engagement.reviewDueDateOverride', (a) => { a.suggestion = { wmkf_reviewduedateoverride: '2099-03-01' }; }, 'a0e37d188a5de1343c55dbbdb088688774b2849f928d0651ee8fc9808b2046f4'],
-    ['request.reviewDueDate', (a) => { a.request.wmkf_reviewduedate = '2099-04-01'; }, 'ee16f62b9913dc63b4740aefb0a2d7d3532c10a8abe32908785d0985635a00ce'],
-    ['request.grantCycleId', (a) => { a.request._wmkf_grantcycle_value = '26262626-2626-4626-8626-262626262626'; }, '74004440d6a62c6159218272e579400fc3b970923dab3537090cb0178276d9c1'],
-    ['cycle.programName', (a) => { a.cycle.program_name = 'Different Program'; }, 'f2d20acc1d399afe334d1a3e192d81cb11cb4800fb41a98e98440103e38fc6f3'],
-    ['cycle.customFields', (a) => { a.cycle.custom_fields = { foo: 'baz' }; }, '9cc55ec82e9a823af19f0a4f704ba21379463ea2ccd03431ff46d780db621b50'],
-    ['honorariumAmount', (a) => { a.honorariumAmount = 999; }, '3b97f56c0a4514f8bfef02f06503da6e88fb55f3b47097f012dfe023b50eec0e'],
+    ['templateType (invitation v4)', (a) => { a.templateType = 'invitation'; }, '9280c5b18f470779eb1b08154752bf3a649f6fe24451c392277309bb4b73dcfa'],
+    ['suggestionId (a different GUID)', (a) => { a.suggestionId = '33333333-3333-4333-8333-333333333333'; }, 'dcefebf17fb2941ef7313248d96f4cb0c0fb53b936fe8491d5468ff5e4f4513d'],
+    ['candidate.name', (a) => { a.person.wmkf_name = 'Dr. Other Name'; }, '0a19305c9780e90fee1c8a29f1c66f7c0562ff88f45377e9cb09250f398b6b88'],
+    ['candidate.affiliation', (a) => { a.person.wmkf_primaryaffiliation = 'Uni B'; }, '141a552f384813c2e1ce4f43b2678fbf96775b3fe6722da78e5ed4aafdcb429c'],
+    ['proposal.title', (a) => { a.request.akoya_title = 'Different title'; }, '14817186d003fe0bb97669fc3940f947038afd253948ae428a54e37a514e2049'],
+    ['proposal.abstract', (a) => { a.request.wmkf_abstract = 'Different abstract'; }, '535865c5424f10bbfc31b1d68d0d52ca577e4fa3b7178eb593593b39d2fab9dd'],
+    ['proposal.authors', (a) => { a.request._wmkf_projectleader_value_formatted = 'Dr. Other PI'; }, '498e145185eda4a14036ed802281e602d22846381b282f6fdb9ad6e533159ab1'],
+    ['proposal.institution', (a) => { a.request._akoya_applicantid_value_formatted = 'Org B'; }, 'b1a1ef27c38452fbea6459aaec8f5ab5b52ace00eafa30a7a9721cc1a73cba2f'],
+    ['proposal.coInvestigators (membership)', (a) => { a.coPINames = ['Dr. Alex Co']; }, '3a92eb334c205acb14fc491eae6068bb2b4d795145abf11eb676930f5fe2483c'],
+    ['proposal.coInvestigators (order only, same membership)', (a) => { a.coPINames = ['Dr. Bea Co', 'Dr. Alex Co']; }, '8e04a2a6fbe5ba4faa7c48f15d96115022a812803756fe6495d686b74ca23183'],
+    ['engagement.reviewDueDateOverride', (a) => { a.suggestion = { wmkf_reviewduedateoverride: '2099-03-01' }; }, '5c05e4d8adef1f2bf6d7594c403ad8f069601730db8651723fc8f61555be0570'],
+    ['request.reviewDueDate', (a) => { a.request.wmkf_reviewduedate = '2099-04-01'; }, 'f692e56258516ac0f82452c729e5e93b79a24534687fcb70a15820fec86c4a1e'],
+    ['request.grantCycleId', (a) => { a.request._wmkf_grantcycle_value = '26262626-2626-4626-8626-262626262626'; }, '767a7505bcedb0f39e9b71ff06b7f8d2d52b0b2892fcb48fb1ee11a971d50fde'],
+    ['cycle.programName', (a) => { a.cycle.program_name = 'Different Program'; }, '7ce99494b4a02a141bf2f910dbbf1c22f54172392f6f7202216263526ffd5190'],
+    ['cycle.customFields', (a) => { a.cycle.custom_fields = { foo: 'baz' }; }, '9ec4c609bfd8a2c8b134e1ee18642ead406b162a1939e5a41593552c50fceac5'],
+    ['honorariumAmount', (a) => { a.honorariumAmount = 999; }, '10659465293de94d9998866041fe096e4e241a0c2ddeeb75ce2a9a818feb6130'],
   ])('changing %s alone flips the hash away from the base golden value', (label, mutate, goldenForMutation) => {
     const args = baseArgs();
     mutate(args);

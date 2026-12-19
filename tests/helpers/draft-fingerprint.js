@@ -87,12 +87,13 @@ function buildFingerprintInputsFromFixture({
   const candidateAffiliation = person?.wmkf_primaryaffiliation || person?.wmkf_organizationname || null;
   const authors = stripHonorific(request?._wmkf_projectleader_value_formatted) || null;
   // Applicant lookup only: request.wmkf_organizationname is a Bill.com field (see shared/utils/institution.js).
-  const institution = String(request?._akoya_applicantid_value_formatted || '').trim() || null;
+  // The AKA when render/send attached it, else the formal applicant name (AKA plan, 2026-12-19).
+  const institution = request?.displayInstitution ?? (String(request?._akoya_applicantid_value_formatted || '').trim() || null);
   const coInvestigators = (Array.isArray(coPINames) ? coPINames : []).map(stripHonorific);
 
   const isInvitation = templateType === 'invitation';
   return {
-    v: isInvitation ? 3 : 2, // D48 bump, mirrors production (2026-10-29)
+    v: isInvitation ? 4 : 3, // AKA bump (2026-12-19), mirrors production; D48 bump was 2026-10-29
     templateType: templateType ?? null,
     suggestionId: String(suggestionId || '').toLowerCase(),
     candidate: {
