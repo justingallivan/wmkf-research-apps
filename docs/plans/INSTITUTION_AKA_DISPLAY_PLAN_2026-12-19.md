@@ -2,8 +2,8 @@
 title: Show institutions by their AKA across the apps
 domain: platform
 kind: plan
-status: active
-summary: "Owner rule (2026-12-19): the apps show an institution by the applicant account's AKA (akoya_aka), not its formal name. Revised after two Codex plan reviews (filed review documents and the Production-bound admin Test Request tools keep the formal name): AKAs come from restriction-checked account-adapter reads (not a request $expand), display sites move to an explicit display accessor while requestInstitution stays the formal-name accessor for identity uses, and preview/send pairs change together. Slices 0-4 built on branch claude/institution-aka (2026-12-19), not merged; tests/unit/institution-aka-census.test.js lists every remaining formal-name reader with its reason."
+status: complete
+summary: "Owner rule (2026-12-19): the apps show an institution by the applicant account's AKA (akoya_aka), not its formal name. Revised after two Codex plan reviews (filed review documents and the Production-bound admin Test Request tools keep the formal name): AKAs come from restriction-checked account-adapter reads (not a request $expand), display sites move to an explicit display accessor while requestInstitution stays the formal-name accessor for identity uses, and preview/send pairs change together. Built and live in production via PR #782 (merge 15f8e21e8, 2026-12-19); tests/unit/institution-aka-census.test.js lists every remaining formal-name reader with its reason."
 canonical: false
 cataloged: 2026-12-19
 last_verified: 2026-12-19
