@@ -10,6 +10,17 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — Share Proposals: emailed Board links, Scored page and common names (Session 734)
+
+**Milestone** — Board proposal links go out from the app, Scored proposals have their own live page, and staff-facing screens use institutions' common names.
+**Sessions** — 734, Justin and Claude (Codex reviewed each plan and PR), across the preceding handoffs.
+**Ship state** [VERIFIED via merged PRs and production deploy checks]
+- All proposals links open to any cycle and can be emailed by the CSO or a superuser, once per link, or marked sent by hand (#780, migration 131).
+- The Scored lists tab runs the same workflow: one live link per Board member showing Recommended to invite and Recommended not to invite (#783, migration 132, `BOARD_SCORED_READY=on`). The old per-person screen is hidden; its removal (step C) waits for the first real Scored link.
+- Board pages, staff screens, AI inputs and emails show the account's AKA instead of the formal name (#781, #782).
+**Why it matters** — One consistent, revocable way to share proposals with the Board; the chairs get both recommendation lists on one page.
+**Pointers** — `docs/plans/SCORED_PROPOSALS_SHARING_PLAN_2026-12-17.md`, `docs/plans/INSTITUTION_AKA_DISPLAY_PLAN_2026-12-19.md`, `docs/atlas/postgres-board-directory.md`, `29b2c8ccb`, `3704a39e1`, `15f8e21e8`, `824fd6343`.
+
 ## December 2026 — J27 Claude discussion pilot and expandable editors (Session 733)
 
 **Milestone** — A PD can discuss a J27 Research narrative in Claude and review the returned analysis in Workbench.

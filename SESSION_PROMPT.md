@@ -1,4 +1,19 @@
-# Session 735 Prompt — Workbench feedback pending
+# Session 735 Prompt — Share Proposals live; Claude rollout review deferred
+
+## Session 734 summary (Justin and Claude, 2026-12-17 to 2026-12-19)
+
+- **Shipped** [VERIFIED via merged PRs and production deploy] Share Proposals, plan `docs/plans/SCORED_PROPOSALS_SHARING_PLAN_2026-12-17.md`:
+  - All proposals links open to any cycle and can be emailed from the app (CSO or superuser, once per link, or Sent by hand): PR #780 (`29b2c8ccb`), migration 131.
+  - Scored lists tab on the same workflow (step B): one live link per Board member; the page shows Recommended to invite and Recommended not to invite (owner decisions 41 to 46): PR #783 (`824fd6343`). Migration 132 applied to Production and `BOARD_SCORED_READY=on` (Config) in Production, both 2026-12-19. Docs `85d0c61eb`, `aaa0e7208`.
+- **Shipped** [VERIFIED via merged PRs] Institutions' common name (AKA) instead of the formal name across Board pages, staff screens, AI inputs and emails: PR #781 (`3704a39e1`), PR #782 (`15f8e21e8`), plan `docs/plans/INSTITUTION_AKA_DISPLAY_PLAN_2026-12-19.md`. Owner rule: apps use the AKA; the apps are not used for payments.
+- **Milestone** entry added to `DEVELOPMENT_LOG.md`.
+- **Checkout** [VERIFIED via Git] Claude worked in worktree `/Users/gallivan/Code/WMKF_Apps-claude-2026-12-17` (branch `claude/scored-live-docs`, all commits on main). Local `main` in the shared checkout still holds Codex's unpublished commits `6f52be36c` and merge `530a0d1f4`; Claude did not touch them. Prior handoff: `git show aaa0e7208:SESSION_PROMPT.md`.
+
+## Next items — Share Proposals (Claude)
+
+1. **Release check — waiting on staff** [VERIFIED via plan "Step B as built"]. Once staff record Recommended Invite / Do Not Invite in Dynamics (Phase I status, decision 45; the Workbench control still saves only on sandbox test requests), run Check on Share Proposals → Scored lists. It is the first live read of `wmkf_phaseistatus` and readiness through this path; "Scoring status is missing" or "Readiness is missing" means a field is not returned. Approval is held while any ready proposal is Pending/blank, Scored without a recommendation, or unrecognised; any Invited/Not Invited freezes the cycle (revoke links to withdraw). Scored email wording (`SCORED_EMAIL_SEED`) is a draft for the owner.
+2. **Step C — parked by owner (2026-12-19)** until a real Scored link has been sent and opened, PDF included. Read-only Production counts (owner-approved): `proposal_list_links` 3 rehearsal links, 1 still unrevoked (created 2026-11-20, expires 2027-06-11; owner said leave it), `proposal_list_items` 6. Before acting: grep live callers again; keep advisor picks, links, emails and shared helpers (`buildKeywordIndex`, `sectionForRequest`; `isScoredRow` is now used only by the old screen).
+3. **Feedback requests — planned, not built** (decision 33): one link per consultant or Board member showing only ticked proposals. Plan section "Feedback requests (Advisors to consult)".
 
 ## Session 734 summary (Justin and Codex, December 2026)
 
@@ -24,12 +39,12 @@
 
 | Stream | Owning reference | Resume boundary |
 |---|---|---|
-| Scored proposals (Claude) | `docs/plans/SCORED_PROPOSALS_SHARING_PLAN_2026-12-17.md` | #783 merged. Step C waits per owner (aaa0e7208). |
 | Board writeups release and archive (Claude) | `docs/plans/RESEARCH_WRITEUP_RELEASE_AND_BOARD_ARCHIVE_PLAN_2026-10-16.md`; `docs/atlas/postgres-board-writeup-runs.md` | D26 archived 23/23 (#766–#770); source-change check redesign parked |
 | J27 request layout v2 (Claude) | `docs/plans/WORKBENCH_REQUEST_LAYOUT_V2_PLAN_2026-12-11.md` | All five steps shipped through #757. Queue refinements through #762 |
 | Workbench Stage 3 decision panel (Claude) | `docs/plans/WORKBENCH_STAGE3_DECISION_PANEL_BUILD_PLAN_2026-12-11.md` | Complete (#744–#750); superseded on Production by layout v2 |
 | Workbench J27 flow critique (Claude) | `docs/plans/WORKBENCH_J27_FLOW_CRITIQUE_PLAN_2026-12-10.md` | Historical stage list. Compare with #757–#762 before proposing more work |
-| June Board directory (Codex) | `docs/atlas/postgres-board-directory.md`; `docs/plans/J27_BOARD_PROPOSAL_DIRECTORY_2026-12-11.md` | Live; owner sends links |
+| Share Proposals: All proposals, Scored, emails (Claude) | `docs/plans/SCORED_PROPOSALS_SHARING_PLAN_2026-12-17.md`; `docs/atlas/postgres-board-directory.md` | Steps A and B live (#780, #783); release check waits on recommendations; step C parked |
+| Institution AKA display (Claude) | `docs/plans/INSTITUTION_AKA_DISPLAY_PLAN_2026-12-19.md` | Live (#781, #782) |
 | J27 PD ask model (Claude) | `docs/plans/J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md` | PR 1 and PR 2 merged; questions 7–10 answered (D93); Peer Review scope awaits owner direction |
 | Workbench phase-list UI (Claude) | `docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md` | Historical plan. Compare with phase search, row and toolbar changes in #757–#762 |
 | J27 list grouping and first visit (Claude) | D91; `docs/plans/J27_REQUEST_FIRST_VISIT_OVERVIEW_PLAN_2026-12-09.md` | Merged (#731–#733); checked on Production |
