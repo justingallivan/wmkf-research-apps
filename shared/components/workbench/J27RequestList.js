@@ -27,7 +27,7 @@ import {
 } from '../../config/j27Labels';
 import {
   J27_ASK_FILTER_KEYS, J27_SHOWING_KEYS, J27_SHOWING_LABEL, J27_STANDING_KEYS, degradedEverywhere, isHiddenClosedRow, matchesPhaseFilters,
-  chipToneKey, groupByDiscipline, groupByInstitution, matchesSearch, matchesShowing, rowChip, rowLine, rowNotes, rowsForTab, standingCounts, personalStepBreakdown,
+  chipToneKey, groupByDiscipline, groupByInstitution, groupByRecommendation, recommendationStatus, matchesSearch, matchesShowing, rowChip, rowLine, rowNotes, rowsForTab, standingCounts, personalStepBreakdown,
 } from '../../utils/j27CycleRows';
 import { J27_CHIP_TONE_CLASS, j27AskRowView } from '../../utils/j27AskView';
 
@@ -339,8 +339,13 @@ export default function J27RequestList({
   const standingFilter = tab === 'initial-assessment' ? standing : '';
   const byStanding = tab === 'initial-assessment' ? standingCounts(tabRows, viewer) : null;
   const personalFilter = standingFilter?.startsWith('my-');
-  const breakdown = allRequests && onOpenTask
-    ? personalStepBreakdown(rowsForTab(tabRows, 'initial-assessment'), viewer)
+  const taskRows = allRequests && onOpenTask && viewer ? rowsForTab(tabRows, 'initial-assessment') : null;
+  const myStatuses = taskRows?.filter(row => row.viewerIsLead).map(recommendationStatus) || [];
+  const incomplete = myStatuses.includes('unknown');
+  const triaged = myStatuses.filter(status => status === 'triage').length;
+  const saved = myStatuses.filter(status => status === 'save').length;
+  const breakdown = taskRows
+    ? personalStepBreakdown(taskRows, viewer)
     : byStanding && (byStanding['needs-step'] || personalFilter)
       ? personalStepBreakdown(tabRows, viewer, standingFilter) : [];
   const visible = matching.filter((row) => (allRequests
@@ -362,11 +367,16 @@ export default function J27RequestList({
   const searching = query.trim().length > 0;
   const showLoading = loadingCycles || (!hasSnapshot && !error);
   // Display choice is shared by every J27 list tab, including All requests.
-  const [groupedChoice, setGrouped] = useRequestListGrouping();
+  const [preference, setGrouped] = useRequestListGrouping();
+  const canGroupRecommendations = allRequests || tab === 'initial-assessment';
+  const groupedChoice = preference === 'recommendation' && !canGroupRecommendations ? 'none' : preference;
+  const displayChoices = ['none', 'discipline', 'institution'];
+  if (canGroupRecommendations) displayChoices.push('recommendation');
   // First visit opens Overview (owner, 2026-12-09; Current layout only, see j27RequestHref `landing`):
   // requests this browser has opened.
   const opened = useOpenedRequests();
   const grouping = groupedChoice === 'institution' ? groupByInstitution(visible)
+    : groupedChoice === 'recommendation' ? groupByRecommendation(visible)
     : groupedChoice === 'discipline' ? groupByDiscipline(visible) : null;
   // Critique Stage 2: the rows in the order drawn (grouped or not), saved when a
   // row is about to be opened so the request page can offer Next. One id per
@@ -407,7 +417,7 @@ export default function J27RequestList({
     }
   }, [hasSnapshot, loading, showLoading]);
 
-  const showTasks = allRequests && hasSnapshot && !showLoading && breakdown.length > 0;
+  const showTasks = allRequests && hasSnapshot && !showLoading && (breakdown.length > 0 || triaged > 0 || saved > 0 || incomplete);
   const showMeeting = tab === 'initial-assessment' && meetingHref;
   const standingOptions = byStanding && J27_STANDING_KEYS.map(key => (
     <option key={key} value={key} disabled={!byStanding[key]}>{J27_STANDING_LABEL[key]} ({byStanding[key]})</option>
@@ -434,7 +444,7 @@ export default function J27RequestList({
     <ListDisclosure alignRight label={viewState || 'View options'} active={Boolean(viewState)}>
       <fieldset className="border-b border-gray-200 pb-2">
         <legend className="px-2 py-1 text-xs font-semibold text-gray-600">Display</legend>
-        {['none', 'discipline', 'institution'].map(choice => (
+        {displayChoices.map(choice => (
           <label key={choice} className="flex cursor-pointer items-center gap-2 rounded-lg p-2 hover:bg-gray-50">
             <input type="radio" name="request-list-display" checked={groupedChoice === choice} onChange={() => setGrouped(choice)} />
             {choice === 'none' ? 'One list' : `Group by ${choice}`}
@@ -499,6 +509,14 @@ export default function J27RequestList({
               {text}
             </button>
           ))}
+          {incomplete ? (
+            <span className="text-gray-600">Recommendation totals unavailable</span>
+          ) : myStatuses.length > 0 && (
+            <>
+              <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 font-semibold text-rose-900">{triaged} triaged</span>
+              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-900">{saved} saved for now</span>
+            </>
+          )}
         </div>
       )}
       <div className="relative mb-3 flex flex-wrap items-end gap-2">

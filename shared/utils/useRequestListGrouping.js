@@ -10,7 +10,7 @@ export function useRequestListGrouping() {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY);
       if (saved === '1') setGrouping('discipline');
-      if (saved === 'institution') setGrouping('institution');
+      if (saved === 'institution' || saved === 'recommendation') setGrouping(saved);
     } catch { /* Storage can be disabled. */ }
   }, []);
   const remember = useCallback((choice) => {

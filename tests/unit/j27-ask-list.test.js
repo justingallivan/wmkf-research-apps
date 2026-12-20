@@ -364,3 +364,30 @@ test('one task type is a direct filter, and Escape dismisses display options wit
   expect(display).toHaveAttribute('aria-expanded', 'false');
   expect(change).toHaveBeenCalledTimes(1);
 });
+
+test('personal recommendation totals survive search while grouping covers the visible program', () => {
+  const recorded = (value, mine = true) => row({
+    history: { status: 'present', lead: { value, updatedAt: at(12) }, previousLead: null },
+  }, { mine, title: value });
+  const rows = [row({}), recorded('save'), recorded('triage'), recorded('save', false), row({ phaseI: 707510005 })];
+  render(<List tab="requests" rowsState={state(rows)} onOpenTask={jest.fn()} />);
+  expect(screen.getByText('1 to recommend')).toBeVisible();
+  expect(screen.getByText('1 triaged')).toBeVisible();
+  expect(screen.getByText('1 saved for now')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'View options' }));
+  fireEvent.click(screen.getByLabelText('Group by recommendation'));
+  for (const name of ['To recommend', 'Triaged', 'Saved for now', 'Other requests']) {
+    expect(within(screen.getByRole('region', { name })).getAllByRole('link')).toHaveLength(name === 'Saved for now' ? 2 : 1);
+  }
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'save' } });
+  expect(screen.queryByRole('region', { name: 'Triaged' })).toBeNull();
+  expect(screen.getByText('1 triaged')).toBeVisible();
+  window.localStorage.removeItem('wmkf.groupByDiscipline');
+});
+
+test('a failed recommendation read does not report zero completed recommendations', () => {
+  const unavailable = row({ history: { status: 'unknown' } });
+  render(<List tab="requests" rowsState={state([unavailable])} onOpenTask={jest.fn()} />);
+  expect(screen.getByText('Recommendation totals unavailable')).toBeVisible();
+  expect(screen.queryByText('0 triaged')).toBeNull();
+});
