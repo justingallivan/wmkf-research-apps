@@ -1,16 +1,15 @@
-# Session 736 Prompt — Feedback Requests complete
+# Session 737 Prompt — Workbench recommendation counts and grouping
 
-## Session 735 summary (Justin and Codex, December 19, 2026 Pacific)
+## Session 736 summary
 
-- **DONE — Feedback Requests.** [VERIFIED via Git, Vercel, PostgreSQL and Justin] Deployed `72f82e804` and `17ddb5ff5` on main after migration 133. Justin confirmed the staff-only test on J27 Factory request 1003528 looked good. No repeat send or cleanup requested.
-- **Delivery recovery.** Fable flagged the gap between dispatch and confirmation. The reader accepts `send_requested` and `sent`, while a reset or terminal failure closes access. Every list and PDF read still requires the original live selection. Existing individual links remain supported.
-- **Verification.** [VERIFIED via local runs and GitHub Actions] Production build, 476 selected tests including the browser and isolated Postgres path, 72 checks and self-tests, and all six remote workflows on `17ddb5ff5` passed.
-- **Key files.** `lib/services/proposal-lists/feedback-request.js`, `lib/services/proposal-lists/advisor-email-service.js`, `lib/db/migrations/133_feedback_requests.sql`, `shared/components/proposal-lists/AdvisorEmails.js` and `pages/api/external/proposal-list/feedback/[token].js`.
-- **Continuity.** Prior handoff available via `git show 17ddb5ff5:SESSION_PROMPT.md`. Keep `codex/experimental-claude-chat-probes` local and unpublished. Prior permissions do not carry forward.
+- **DONE** [VERIFIED via Git, PR #784 and Vercel commit status] Branch `codex/workbench-recommendation-groups` at `86faff4b7` landed on main as `3c1f33db4`. All 13 PR checks passed and Vercel reported deployment complete. No production UI walkthrough was performed.
+- **Behavior** [VERIFIED via source and 159 local tests across five suites] All requests shows personal triaged and saved-for-now totals for the viewer’s unscored Initial Assessment requests before search. Group by recommendation groups visible rows on All requests and Initial Assessment. The browser remembers the choice. An unknown recommendation suppresses personal totals for the affected lead.
+- **Files** — `shared/components/workbench/J27RequestList.js`, `shared/utils/j27CycleRows.js`, `shared/utils/useRequestListGrouping.js`, `tests/unit/j27-ask-list.test.js`.
+- **Continuity** — Previous handoff at `git show 48c8aaac1:SESSION_PROMPT.md`. Feedback Requests shipped in S735. Do not repeat the test send. Keep `codex/experimental-claude-chat-probes` local and unpublished. Prior permissions do not carry forward.
 
 ## Next items
 
-No follow-up is due for Feedback Requests. Resume other streams only at the boundaries below.
+No follow-up requested for the Workbench list. The following are prior handoff boundaries. Recheck live state before resuming any stream.
 
 - **Scored lists — waiting on staff.** [VERIFIED via sharing plan, “Step B as built”] Once staff record recommendations in Dynamics, run Check on Scored lists. The scored email wording remains a draft.
 - **Step C — parked by Justin.** The feedback test does not satisfy the requirement for a real Scored link and PDF to be opened. Any retirement is unverified until callers are checked again. Leave the existing rehearsal link alone and preserve shared helpers, advisor and feedback routes.
