@@ -1,15 +1,15 @@
-# Session 737 Prompt — Workbench recommendation counts and grouping
+# Session 738 Prompt — Workbench private draft review
 
-## Session 736 summary
+## Session 737 summary
 
-- **DONE** [VERIFIED via Git, PR #784 and Vercel commit status] Branch `codex/workbench-recommendation-groups` at `86faff4b7` landed on main as `3c1f33db4`. All 13 PR checks passed and Vercel reported deployment complete. No production UI walkthrough was performed.
-- **Behavior** [VERIFIED via source and 159 local tests across five suites] All requests shows personal triaged and saved-for-now totals for the viewer’s unscored Initial Assessment requests before search. Group by recommendation groups visible rows on All requests and Initial Assessment. The browser remembers the choice. An unknown recommendation suppresses personal totals for the affected lead.
-- **Files** — `shared/components/workbench/J27RequestList.js`, `shared/utils/j27CycleRows.js`, `shared/utils/useRequestListGrouping.js`, `tests/unit/j27-ask-list.test.js`.
-- **Continuity** — Previous handoff at `git show 48c8aaac1:SESSION_PROMPT.md`. Feedback Requests shipped in S735. Do not repeat the test send. Keep `codex/experimental-claude-chat-probes` local and unpublished. Prior permissions do not carry forward.
+- **DONE** [VERIFIED via Git, PR #785 and GitHub Production deployment 8713276689] Branch `codex/ia-review-draft` at `b6fa3b63a` landed on main as `84852742b` after all 13 PR checks passed. Vercel reported success. No production UI walkthrough was performed.
+- **Behavior** [VERIFIED via source and 68 tests across four suites] Review draft in Initial Assessment now opens collapsed PD Notes, scrolls to the private Claude draft and focuses it. The editor uses a linked label. Navigation now targets the field by ID. The regression test failed before the fix and passed afterward.
+- **Files** — `pages/workbench/[requestId].js`, `shared/components/workbench/ProposalDiscussion.js`, `tests/unit/workbench-request-page-context.test.js`.
+- **Continuity** — Previous handoff at `git show eb14091c4:SESSION_PROMPT.md`. Workbench recommendation counts and grouping shipped in S736. Feedback Requests shipped in S735. Do not repeat the test send. Keep `codex/experimental-claude-chat-probes` local and unpublished. Prior permissions do not carry forward.
 
 ## Next items
 
-No follow-up requested for the Workbench list. The following are prior handoff boundaries. Recheck live state before resuming any stream.
+No open follow-up for the draft review fix. The following are prior handoff boundaries. Recheck live state before resuming any stream.
 
 - **Scored lists — waiting on staff.** [VERIFIED via sharing plan, “Step B as built”] Once staff record recommendations in Dynamics, run Check on Scored lists. The scored email wording remains a draft.
 - **Step C — parked by Justin.** The feedback test does not satisfy the requirement for a real Scored link and PDF to be opened. Any retirement is unverified until callers are checked again. Leave the existing rehearsal link alone and preserve shared helpers, advisor and feedback routes.
