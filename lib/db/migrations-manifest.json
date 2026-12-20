@@ -128,6 +128,7 @@
     "129_proposal_analysis_links.sql",
     "130_proposal_draft_review.sql",
     "131_board_directory_cycles_and_email.sql",
-    "132_board_scored_editions.sql"
+    "132_board_scored_editions.sql",
+    "133_feedback_requests.sql"
   ]
 }

@@ -13,7 +13,7 @@
 
 1. **Release check — waiting on staff** [VERIFIED via plan "Step B as built"]. Once staff record Recommended Invite / Do Not Invite in Dynamics (Phase I status, decision 45; the Workbench control still saves only on sandbox test requests), run Check on Share Proposals → Scored lists. It is the first live read of `wmkf_phaseistatus` and readiness through this path; "Scoring status is missing" or "Readiness is missing" means a field is not returned. Approval is held while any ready proposal is Pending/blank, Scored without a recommendation, or unrecognised; any Invited/Not Invited freezes the cycle (revoke links to withdraw). Scored email wording (`SCORED_EMAIL_SEED`) is a draft for the owner.
 2. **Step C — parked by owner (2026-12-19)** until a real Scored link has been sent and opened, PDF included. Read-only Production counts (owner-approved): `proposal_list_links` 3 rehearsal links, 1 still unrevoked (created 2026-11-20, expires 2027-06-11; owner said leave it), `proposal_list_items` 6. Before acting: grep live callers again; keep advisor picks, links, emails and shared helpers (`buildKeywordIndex`, `sectionForRequest`; `isScoredRow` is now used only by the old screen).
-3. **Feedback requests — planned, not built** (decision 33): one link per consultant or Board member showing only ticked proposals. Plan section "Feedback requests (Advisors to consult)".
+3. **Feedback requests — implemented pending release** (decision 33). Apply migration 133 before deployment and rehearse the personal link with test proposals. See the sharing plan, “Feedback requests”.
 
 ## Session 734 summary (Justin and Codex, December 2026)
 

@@ -10,8 +10,8 @@ export const ADVISOR_EMAIL_MESSAGE_LIMIT = 20000;
 export const ADVISOR_EMAIL_SEED = Object.freeze({
   subject: 'Proposals for your review from the W. M. Keck Foundation',
   body: 'Dear {{name}},\n\n'
-    + 'Program staff recommended that you look at the proposals below. Each link opens one proposal and needs no login. '
-    + 'The links work until the Board meeting. Please do not forward them.',
+    + 'Please review the proposals below and reply with your feedback. Your personal link needs no login. '
+    + 'The link works until the Board meeting. Please do not forward it.',
 });
 
 export function validateAdvisorEmailTemplate(template) {

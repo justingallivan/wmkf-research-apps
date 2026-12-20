@@ -411,3 +411,15 @@ describe('Scored proposals (plan step B)', () => {
       {action:'issue',cycle:'J27',kind:'scored',rosterId:1,email:'a@example.org',cutoff:overview.cutoff,institutions:[]}));
   });
 });
+
+test('feedback goes straight to the PDFs and only offers search on longer lists', () => {
+  const items = Array.from({ length: 11 }, (_, i) => ({ number: String(i), title: 'Study ' + i, institution: 'University' }));
+  const view = count => <Directory kind="feedback" name="Advisor" items={items.slice(0, count)} endpoint="/personal" />;
+  const { rerender } = render(view(1));
+  expect(screen.getByText('Request for feedback')).toBeTruthy();
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.getByRole('link').getAttribute('href')).toBe('/personal?request=0');
+  rerender(view(11));
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Study 10' } });
+  expect(screen.getByRole('link').getAttribute('href')).toBe('/personal?request=10');
+});

@@ -64,7 +64,7 @@ export const PREFERENCE_KEYS = {
   SCHEDULED_GRANTEE_REMINDER_TEMPLATE: 'scheduled_grantee_reminder_template',
   DELIBERATION_SHARE_TEMPLATE: 'deliberation_share_template',
   MEETING_AGENDA_TEMPLATE: 'meeting_agenda_template',
-  // The CSO's advisor email wording (Share Proposals → Advisors to consult).
+  // The CSO's advisor email wording (Share Proposals → Feedback requests).
   ADVISOR_EMAIL_TEMPLATE: 'advisor_email_template',
   // The sender's wording for emailing personal All proposals links (Share Proposals → All proposals).
   DIRECTORY_EMAIL_TEMPLATE: 'directory_email_template',

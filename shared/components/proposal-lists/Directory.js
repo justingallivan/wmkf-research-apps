@@ -38,12 +38,14 @@ function Index({ items, pick, heading: Heading = 'h2' }) {
 
 /**
  * The Board reader. `kind` "scored" shows the Scored proposals in two
- * sections, recommended to invite and not (plan decision 42); otherwise it is
- * the courtesy directory.
+ * sections (decision 42). Feedback requests open directly to a personal list.
+ * The default is the courtesy directory.
  */
 export default function Directory({ items: given, name, endpoint, cycleLabel, kind = 'courtesy' }) {
+  const feedback = kind === 'feedback';
+  const showSearch = !feedback || given.length > 10;
   const scored = kind === 'scored';
-  const fields = scored ? scoredFields : courtesyFields;
+  const fields = feedback ? { institution: 'Institution' } : scored ? scoredFields : courtesyFields;
   const items = scored ? given.map(item => ({ ...item, section: SECTION_LABEL[item.recommendation] || '' })) : given;
   const [filters, setFilters] = useState(null);
   const [query, setQuery] = useState('');
@@ -71,14 +73,15 @@ export default function Directory({ items: given, name, endpoint, cycleLabel, ki
       </div>
     </div>
     <div className="mx-auto max-w-6xl px-6 pb-16">
-      <h1 className="mt-8 text-4xl font-semibold tracking-tight">{scored ? 'Scored research proposals' : 'Research proposals'}</h1>
+      <h1 className="mt-8 text-4xl font-semibold tracking-tight">{feedback ? 'Request for feedback' : scored ? 'Scored research proposals' : 'Research proposals'}</h1>
+      {feedback && <p className="mt-3 max-w-3xl text-gray-700">Please review the proposals below and reply to the email from the Foundation with your feedback. Please keep this link confidential.</p>}
       {scored && <p className="mt-3 max-w-3xl text-gray-700">These are the Research proposals Scored this cycle. Staff recommend inviting the proposals in the first section and not inviting those in the second.</p>}
       <p className="mb-6 mt-2 text-gray-600">{cycleLabel ? cycleLabel + ' · ' : ''}{items.length} {items.length === 1 ? 'proposal' : 'proposals'} from {unique(items,'institution').length} {unique(items,'institution').length === 1 ? 'institution' : 'institutions'}</p>
       {!items.length ? <p role="status" className="rounded-lg border p-4">No proposals are shared on this page right now. Please contact the Foundation if you expected to see some.</p> : <>
-      <input type="search" aria-label="Search proposals" className="w-full rounded-lg border border-gray-400 p-4 placeholder:text-gray-600"
-        placeholder="Search by title, investigator, institution or subject" value={query}
-        onChange={event => { setQuery(event.target.value); setPage(0); }} />
-      {!filters && !terms.length ? <>
+      {showSearch && <input type="search" aria-label="Search proposals" className="w-full rounded-lg border border-gray-400 p-4 placeholder:text-gray-600"
+        placeholder={feedback ? 'Search by title or institution' : 'Search by title, investigator, institution or subject'} value={query}
+        onChange={event => { setQuery(event.target.value); setPage(0); }} />}
+      {!feedback && !filters && !terms.length ? <>
         {scored ? SECTIONS.map(([key, label]) => {
           const part = items.filter(item => item.recommendation === key);
           return <section key={key} className="mt-10">
@@ -92,8 +95,8 @@ export default function Directory({ items: given, name, endpoint, cycleLabel, ki
           <button className={button} onClick={() => { pick({}); requestAnimationFrame(() => document.getElementById('directory-institution')?.focus()); }}>Find an institution</button>
         </div>
       </> : <>
-        <button className="my-5 font-medium text-blue-800 underline" onClick={() => { setQuery(''); pick(null); }}>Back to disciplines</button>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {!feedback && <button className="my-5 font-medium text-blue-800 underline" onClick={() => { setQuery(''); pick(null); }}>Back to disciplines</button>}
+        {showSearch && <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {Object.entries(fields).map(([key, label]) => {
             const omit = key === 'branch' ? ['branch','group','subject'] : key === 'group' ? ['group','subject'] : [key];
             const pool = base.filter(r => match(r,omit));
@@ -110,19 +113,19 @@ export default function Directory({ items: given, name, endpoint, cycleLabel, ki
               </select>
             </label>;
           })}
-        </div>
+        </div>}
         <div className="my-6 flex flex-wrap items-end justify-between gap-4" id="directory-results">
           <h2 aria-live="polite" className="text-xl font-semibold">{rows.length} {rows.length === 1 ? 'proposal' : 'proposals'}</h2>
           <label className="text-sm">Sort by<select className={select} value={sort} onChange={e => { setSort(e.target.value); setPage(0); }}>
-            <option value="institution">Institution</option><option value="title">Title</option><option value="pi">Investigator</option>
+            <option value="institution">Institution</option><option value="title">Title</option>{!feedback && <option value="pi">Investigator</option>}
           </select></label>
         </div>
         {!rows.length && <p>Try a shorter search or clear the filters.</p>}
         {rows.slice(page*20,page*20+20).map(row => <article key={row.number} className="flex flex-col gap-4 border-t py-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 break-words">
             {scored && <p className="mb-1 text-sm font-semibold uppercase tracking-wide text-slate-700">{row.section}</p>}
-            <h3 className="text-lg font-semibold">{row.title}</h3>
-            <p className="my-1 text-gray-700">{row.institution} · {row.pi}</p>
+            <h3 className="text-lg font-semibold">{feedback && row.number + ' · '}{row.title}</h3>
+            <p className="my-1 text-gray-700">{row.institution}{row.pi && ' · ' + row.pi}</p>
             {row.own && <strong className="mr-3 text-sm text-amber-900">Your institution</strong>}
             <span className="text-sm text-gray-600">{[...new Set([row.branch,row.group,row.subject].filter(Boolean))].join(' / ')}</span>
           </div>

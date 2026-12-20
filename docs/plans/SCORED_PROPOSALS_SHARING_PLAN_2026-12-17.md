@@ -24,7 +24,7 @@ related:
 
 State labels: `[VERIFIED via X]` was read in this session (2026-12-17) on `main` at
 `81807a5cf`; `[REPORTED by owner]` is Justin's statement; `[PLANNED]` is intent;
-`[ASSUMED]` is unconfirmed. Step A and step B are live (see "Step B as built"); feedback requests and step C are not built.
+`[ASSUMED]` is unconfirmed. Step A and step B are live (see "Step B as built"); feedback requests are implemented pending migration 133 and release. Step C remains parked.
 
 ## The ask (owner, 2026-12-17)
 
@@ -335,7 +335,7 @@ step today; staff copy each link.
   this rule named a per-environment public origin, which had no source independent of
   the configured base URL.)
 - **Wording.** Its own default subject and message and its own saved-wording key. The
-  advisor text ("each link opens one proposal") does not fit. Draft default, for the
+  original advisor text ("each link opens one proposal") does not fit. Draft default, for the
   owner to edit: subject "Proposals for the upcoming Board meeting from the W. M. Keck
   Foundation"; message "Dear {{name}},\n\nThe link below opens all of this cycle's
   proposals in one searchable page. It needs no login and works until the Board meeting.
@@ -350,31 +350,19 @@ step today; staff copy each link.
 - **Durable surfaces:** the migration and manifest, the Atlas page, the API matrix row if a
   new route is added, the credentials runbook only if a new switch is added.
 
-## Feedback requests (Advisors to consult) [PLANNED, after Scored]
+## Feedback requests (decisions 33–35, implemented pending release)
 
-Decisions 33 to 35. A third personal link, built after the Scored work:
+Share Proposals → Feedback requests keeps the advisor picks, sender rules and test isolation.
+A preview freezes the proposal titles and institutions on the existing send items and stores
+one sealed `advisor-feedback` token and digest on the send. Send rechecks the picks, recipient
+and preview. The link opens only after send confirmation. The reader lists the original
+selections still active for this person and opens their staff PDFs. It offers search and
+institution filtering above ten proposals. Feedback goes by email. Later additions require a
+separate PDF. Unticking and re-ticking cannot restore access through the old request.
 
-- **Who:** any Board member or consultant ticked on a proposal (the current advisor
-  picks, unchanged). A chair who also has courtesy and Scored links gets a third,
-  separate link, because a feedback request is a distinct task.
-- **Not the directory link table.** [VERIFIED via migration 124 and
-  `lib/services/board-directory/access.js:21-45`] A directory link shows its edition's
-  whole item list, and the per-scope unique indexes allow one link per member. A feedback
-  link must show only that person's proposals. [PLANNED] It needs its own audience, its
-  own record of the request (the request ids and pick generations frozen when it is
-  sent) and its own reader, which lists and opens a proposal only while it is in that
-  record **and** its pick is still live. Tests: untick, re-tick, and a proposal ticked
-  after sending.
-- **What the page shows:** only those proposals, on the same reader layout, worded as a
-  request for feedback. Search and filters appear only on long lists.
-- **Added later:** a proposal ticked after the request is sent is not added; staff email
-  its PDF (decision 35).
-- **Sending:** the app sends it (decision 34), with the same rules as above. The email
-  carries one link instead of one link per proposal. Whether it shares the send table or
-  has its own is decided with its design.
-- **Current per-proposal advisor links:** no consultant has received one [REPORTED by
-  owner]. [ASSUMED] Whether any Board member has; check read-only with the owner's
-  permission before retiring them.
+Apply migration 133 before deployment. Check saved email wording for references to individual
+links and rehearse a test send to the signed-in sender before ordinary use. Existing individual
+links stay available under their original checks. Preserve the new route when working on step C.
 
 ## Build steps
 

@@ -9,7 +9,7 @@ const endpoint = '/api/workbench/proposal-lists';
  * any staff member ticks the Board members and consultants they recommend be
  * consulted on this proposal (a recommendation, not a record that anyone was
  * asked), which records who ticked and when. Ticks are collated per advisor
- * on /proposal-lists (Advisors to consult tab, linked from here) for the CSO, who sends the emails; they do not highlight
+ * on /proposal-lists (Feedback requests tab, linked from here) for the CSO, who sends the emails; they do not highlight
  * proposal lists (owner, 2026-12-02). Each tick saves on its own. Beside a
  * ticked name, its email status comes from the same server projection as
  * that tab (docs/plans/J27_ADVISOR_EMAILS_PLAN_2026-12-03.md); unticking a

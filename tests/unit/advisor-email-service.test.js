@@ -8,6 +8,7 @@
  */
 jest.mock('@vercel/postgres', () => ({ db: { connect: jest.fn() }, sql: jest.fn(async () => ({ rows: [] })) }));
 
+import { verifyFeedbackToken, publicFeedback } from '../../lib/services/proposal-lists/feedback-request';
 import { mintScopedToken } from '../../lib/services/external-token';
 import {
   prepareAdvisorEmailSend, sendAdvisorEmail, markAdvisorEmailSent, getAdvisorEmailTemplate, saveAdvisorEmailTemplate,
@@ -100,6 +101,7 @@ function emailLedger(world) {
     failRecordSentOnce: false,
     createSendWithItems: jest.fn(async (input) => {
       const row = {
+        feedback_digest: input.feedbackDigest, feedback_ciphertext: input.feedbackCiphertext,
         operation_id: input.operationId, cycle_code: input.cycleCode, list_kind: input.listKind, roster_id: input.rosterId,
         owner_staff: input.ownerStaff, recipient_name: input.recipientName, recipient_email: input.recipientEmail,
         from_email: input.fromEmail, acting_user_system_id: input.actingUserSystemId, subject: input.subject,
@@ -115,6 +117,8 @@ function emailLedger(world) {
     listSendItems: jest.fn(async (id) => (items.get(id) || []).map((item) => {
       const link = world.rows.find((r) => r.id === item.linkId);
       return {
+        feedback_title: item.title, feedback_institution: item.institution,
+        list_kind: link.list_kind, owner_staff: link.owner_staff, cycle_code: link.cycle_code,
         link_id: item.linkId, section: item.section, position: item.position, request_id: link.request_id,
         request_number: link.request_number, picked_at: link.picked_at, token_digest: link.token_digest,
         token_ciphertext: link.token_ciphertext, expires_at: link.expires_at, revoked_at: link.revoked_at,
@@ -296,8 +300,10 @@ describe('prepare', () => {
     expect(deps.collation).toHaveBeenCalledWith({ cycleCode: 'J27', listKind: 'ordinary', strictNames: true, namesForRosterId: 7 });
     expect(preview).toMatchObject({ from: 'cso@wmkeck.org', to: 'ada@example.org', subject: 'Proposals for Ada Board', missingStaffVersion: ['1002'] });
     expect(preview.proposals.map((p) => [p.requestNumber, p.section, p.institution])).toEqual([['1001', 'new', 'Caltech'], ['1002', 'new', 'Caltech']]);
+    expect(preview.html.match(/href=/g)).toHaveLength(1);
+    expect(preview.html).not.toContain('/advisor-proposal/');
     expect(preview.html).toContain('Dear Ada Board,');
-    expect(preview.html).toContain('https://apps.example.org/api/external/advisor-proposal/');
+    expect(preview.html).toContain('https://apps.example.org/external/proposal-list/feedback/');
     expect(preview.html).toContain('W. M. Keck Foundation');
     const row = ledger.sends.get(preview.operationId);
     expect(row.message_text).toBe('Dear Ada Board,\n\nPlease look.');
@@ -671,4 +677,33 @@ describe('saved wording', () => {
     await expect(saveAdvisorEmailTemplate({ subject: 'S', message: 'x', actor: CSO }, deps)).rejects.toMatchObject({ code: 'advisor_email_template_unconfirmed' });
     await expect(saveAdvisorEmailTemplate({ subject: 'S', message: '{{bad}}', actor: CSO }, deps)).rejects.toMatchObject({ httpStatus: 400 });
   });
+});
+
+test('a confirmed feedback email keeps its own selection through additions, untick, re-tick and expiry', async () => {
+  const { world, ledger, deps, state } = setup();
+  world.pick(REQ_A, 7);
+  const preview = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
+  const token = preview.html.match(/feedback\/([^"]+)/)[1];
+  const open = () => verifyFeedbackToken(token, ledger, () => true);
+  expect(await open()).toBeNull();
+  await sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps);
+  expect(await verifyFeedbackToken(token, ledger, () => false)).toBeNull();
+  expect(await verifyFeedbackToken(deps.unseal(world.rows[0].token_ciphertext), ledger, () => true)).toBeNull();
+  world.pick(REQ_B, 7);
+  state.boardDay = LATER_DAY;
+  await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
+  expect(world.rows).toHaveLength(2);
+  const exp = JSON.parse(Buffer.from(token.split('.')[1], 'base64url')).exp;
+  expect(exp * 1000).toBeGreaterThan(world.rows[0].expires_at.getTime());
+  expect(publicFeedback(await open()).items).toEqual([{ number: '1001', title: expect.any(String), institution: 'Caltech' }]);
+  const first = world.rows[0];
+  const end = first.expires_at;
+  first.expires_at = new Date(0);
+  expect(await open()).toBeNull();
+  first.expires_at = end;
+  world.untick(REQ_A, 7);
+  expect(await open()).toBeNull();
+  world.pick(REQ_A, 7);
+  first.revoked_at = null; // An untick race must still fail the generation check.
+  expect(await open()).toBeNull();
 });

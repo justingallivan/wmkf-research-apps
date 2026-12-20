@@ -233,11 +233,11 @@ describe('AdvisorReview', () => {
     expect(screen.queryByTitle('Email preview')).not.toBeInTheDocument();
   });
 
-  test('Remove warns that the recommendation goes and the link stops, then unticks', async () => {
+  test('Remove warns that the recommendation goes and the proposal disappears, then unticks', async () => {
     const posts = [];
     const onChanged = await openReview((body) => { posts.push(body); return json({ success: true }); });
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
-    expect(screen.getByText('This also removes Staff Person’s recommendation, and the link stops opening.')).toBeInTheDocument();
+    expect(screen.getByText('This also removes Staff Person’s recommendation, and the proposal disappears from their feedback requests.')).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: 'Remove' }).at(-1));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect(posts).toEqual([{ action: 'pick', requestId: 'a', rosterId: 7, picked: false }]);

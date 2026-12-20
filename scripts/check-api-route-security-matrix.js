@@ -26,6 +26,7 @@ const KNOWN_GUARDS = [
   'verifyProposalListToken',
   'verifyBoardDirectoryToken',
   'verifyBoardScoredToken',
+  'verifyFeedbackToken',
   'verifyAdvisorProposalToken',
   'getServerSession',
   'NextAuth',

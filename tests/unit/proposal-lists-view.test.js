@@ -83,7 +83,7 @@ describe('tabs', () => {
     expect(screen.getByRole('tab', { name: 'Scored lists' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByText('Advisor Person')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Show test requests' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Advisors to consult' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Feedback requests' }));
     expect(await screen.findByText('Advisor Person')).toBeInTheDocument();
     expect(screen.queryByText('Scored staff J27')).not.toBeInTheDocument();
   });
@@ -101,7 +101,7 @@ describe('tabs', () => {
     global.fetch = fetchBoth();
     render(<ProposalLists />);
     expect(await screen.findByText('Advisor Person')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Advisors to consult' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Feedback requests' })).toHaveAttribute('aria-selected', 'true');
     expect(global.fetch.mock.calls.map(([url]) => String(url)).filter((url) => !url.includes('advisorEmails=1') && !url.includes('advisorLinks=1'))).toEqual([]);
     fireEvent.click(screen.getByRole('tab', { name: 'Scored lists' }));
     expect(await screen.findByText('Scored staff J27')).toBeInTheDocument();

@@ -1,5 +1,5 @@
 /**
- * Advisors to consult tab (docs/plans/J27_ADVISOR_EMAILS_PLAN_2026-12-03.md,
+ * Feedback requests tab (docs/plans/J27_ADVISOR_EMAILS_PLAN_2026-12-03.md,
  * decision 22). Program directors tick advisors on a proposal; the CSO
  * reviews one advisor at a time here and sends their proposals by email
  * through Dynamics. Test requests are hidden unless staff choose to show
@@ -103,11 +103,11 @@ function SwitchOff({ cycle, kind, rosterId, name, count, onChanged }) {
   };
   return (
     <div className="mt-1 text-sm">
-      <span className="text-xs text-gray-600">{count} open {kind === 'test' ? 'test ' : ''}link{count === 1 ? '' : 's'}</span>{' '}
+      <span className="text-xs text-gray-600">{count} {kind === 'test' ? 'test ' : ''}proposal{count === 1 ? '' : 's'} with active access</span>{' '}
       <Button variant="link" disabled={busy} onClick={() => setConfirm(true)}>Switch off {kind === 'test' ? 'test ' : ''}links</Button>
       {confirm && (
         <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          <p>Switch off {name}’s {kind === 'test' ? 'test ' : ''}links? Every proposal link already sent to them stops opening.</p>
+          <p>Switch off {name}’s {kind === 'test' ? 'test ' : ''}links? Their {kind === 'test' ? 'test ' : ''}feedback requests and individual {kind === 'test' ? 'test ' : ''}proposal links for this cycle will stop opening.</p>
           <div className="mt-2 flex gap-2">
             <Button variant="danger" size="sm" loading={busy} onClick={run}>Switch off links</Button>
             <Button variant="secondary" size="sm" onClick={() => setConfirm(false)}>Keep links</Button>
@@ -311,7 +311,7 @@ export function AdvisorReview({ cycle, kind, advisor, meetingDate, onChanged, on
       </div>
       {confirmRemove?.requestId === p.requestId && (
         <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900">
-          <p>This also removes {p.pickedBy ? `${p.pickedBy}’s` : 'the'} recommendation, and the link stops opening.</p>
+          <p>This also removes {p.pickedBy ? `${p.pickedBy}’s` : 'the'} recommendation, and the proposal disappears from their feedback requests.</p>
           <div className="mt-2 flex gap-2">
             <Button variant="danger" size="sm" loading={busy === 'remove'} onClick={() => setPick(p.requestId, false)}>Remove</Button>
             <Button variant="secondary" size="sm" onClick={() => setConfirmRemove(null)}>Keep</Button>
@@ -323,7 +323,7 @@ export function AdvisorReview({ cycle, kind, advisor, meetingDate, onChanged, on
 
   const messageGuidance = (
     <p className="text-xs text-gray-600">
-      {'{{name}}'} becomes {advisor.name}. The proposals{meetingDate ? `, with links that work until the Board meeting on ${formatMeeting(meetingDate)},` : ''} and your signature are added below your message.
+      {'{{name}}'} becomes {advisor.name}. The proposals{meetingDate ? `, with one link that works until the Board meeting on ${formatMeeting(meetingDate)},` : ''} and your signature are added below your message.
     </p>
   );
 
@@ -387,7 +387,7 @@ export function AdvisorReview({ cycle, kind, advisor, meetingDate, onChanged, on
             <dt className="text-gray-600">Subject</dt><dd>{preview.subject}</dd>
           </dl>
           {preview.missingStaffVersion.length > 0 && (
-            <p className="mt-2 text-sm text-amber-800">No staff version yet: {preview.missingStaffVersion.join(', ')}. Its link opens once the staff version is saved.</p>
+            <p className="mt-2 text-sm text-amber-800">No staff version yet: {preview.missingStaffVersion.join(', ')}. The PDF opens once the staff version is saved.</p>
           )}
           {preview.skipped.length > 0 && <p className="mt-2 text-sm text-amber-800">Left out, no usable request number: {preview.skipped.join(', ')}.</p>}
           <iframe title="Email preview" sandbox="" srcDoc={preview.html} className="mt-3 h-80 w-full rounded border border-gray-200 bg-white" />
@@ -467,7 +467,7 @@ function AdvisorRow({ advisor, overview, open, onOpen, onClose, onChanged, cycle
   );
 }
 
-/** The Advisors to consult tab for one cycle. Mounted keyed by cycle. */
+/** The Feedback requests tab for one cycle. Mounted keyed by cycle. */
 export default function AdvisorEmails({ cycle }) {
   const [overview, setOverview] = useState(null);
   const [error, setError] = useState(null);
@@ -531,7 +531,7 @@ export default function AdvisorEmails({ cycle }) {
       <ol className="grid gap-2 text-sm text-gray-800 sm:grid-cols-3">
         <li><span className="font-semibold">1.</span> Program directors tick who should read each proposal.</li>
         <li><span className="font-semibold">2.</span> You review each person’s proposals and send them an email from here.</li>
-        <li><span className="font-semibold">3.</span> Each link opens one proposal until the Board meeting, and stops early if the proposal is removed.</li>
+        <li><span className="font-semibold">3.</span> One personal link opens the selected proposals until the Board meeting. Removing a selection withdraws that proposal. Later additions need a separate PDF.</li>
       </ol>
       {error && <p className="mt-3 text-sm text-red-700" role="alert">{error}</p>}
       {!error && !overview && <p className="mt-3 text-sm text-gray-500">Loading…</p>}

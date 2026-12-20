@@ -33,7 +33,7 @@ const HASH = 'a'.repeat(64);
     schema = `advisor_email_${uuid().replaceAll('-', '')}`;
     await admin.query(`CREATE SCHEMA "${schema}"`);
     mockPool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema}` });
-    for (const name of ['105_proposal_list_advisor_picks.sql', '117_advisor_proposal_links.sql', '118_advisor_email_sends.sql']) {
+    for (const name of ['105_proposal_list_advisor_picks.sql', '117_advisor_proposal_links.sql', '118_advisor_email_sends.sql', '133_feedback_requests.sql']) {
       await mockPool.query(migration(name));
     }
     // Replay: the migration is safe to run twice.
@@ -78,6 +78,23 @@ const HASH = 'a'.repeat(64);
     expect(row.state).toBe('prepared');
     const items = await store.listSendItems(row.operation_id);
     expect(items.map((item) => [item.link_id, item.section, item.pick_live])).toEqual([[a.linkId, 'new', true], [b.linkId, 'earlier', true]]);
+  });
+
+  test('feedback items retain only the original pick generation and frozen reader fields', async () => {
+    const a = await pickAndLink();
+    const b = await pickAndLink();
+    const row = await store.createSendWithItems(sendInput({
+      feedbackDigest: HASH, feedbackCiphertext: 'sealed',
+      items: [{ linkId: a.linkId, section: 'new', position: 0, title: 'Original', institution: 'Caltech' }],
+    }));
+    expect(row).toMatchObject({ feedback_digest: HASH, feedback_ciphertext: 'sealed' });
+    expect(await store.listSendItems(row.operation_id)).toEqual([expect.objectContaining({
+      feedback_title: 'Original', feedback_institution: 'Caltech', request_id: a.requestId, pick_live: true,
+    })]);
+    await mockPool.query("UPDATE proposal_list_advisor_picks SET picked_at = picked_at + interval '1 second' WHERE request_id = $1", [a.requestId]);
+    const items = await store.listSendItems(row.operation_id);
+    expect(items[0].pick_live).toBe(false);
+    expect(items.map(item => item.request_id)).not.toContain(b.requestId);
   });
 
   test('a bad item rolls back the send row too', async () => {

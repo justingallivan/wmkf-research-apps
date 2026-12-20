@@ -8,7 +8,7 @@
  * sections by recommendation to Chairs (DirectoryStaff.js with kind "scored";
  * docs/plans/SCORED_PROPOSALS_SHARING_PLAN_2026-12-17.md step B). The old
  * per-person Scored list screen below is no longer shown or loaded; its code
- * and routes are removed in step C. Advisors to consult
+ * and routes are removed in step C. Feedback requests
  * (`?tab=advisors`, AdvisorEmails.js, decision 22): the CSO reviews each
  * advisor's recommended proposals and sends them by email from here. The page
  * remembers the last cycle in this browser. On Scored lists, a `test` list
@@ -36,7 +36,7 @@ const CYCLE_KEY = 'proposal-lists:cycle';
 const TABS = [
   { key: 'directory', label: 'All proposals' },
   { key: 'lists', label: 'Scored lists' },
-  { key: 'advisors', label: 'Advisors to consult' },
+  { key: 'advisors', label: 'Feedback requests' },
 ];
 
 function rememberedCycle() {
