@@ -1,27 +1,19 @@
-# Session 735 Prompt — Share Proposals live; Claude rollout review deferred
+# Session 736 Prompt — Feedback Requests complete
 
-## Session 734 summary (Justin and Claude, 2026-12-17 to 2026-12-19)
+## Session 735 summary (Justin and Codex, December 19, 2026 Pacific)
 
-- **Shipped** [VERIFIED via merged PRs and production deploy] Share Proposals, plan `docs/plans/SCORED_PROPOSALS_SHARING_PLAN_2026-12-17.md`:
-  - All proposals links open to any cycle and can be emailed from the app (CSO or superuser, once per link, or Sent by hand): PR #780 (`29b2c8ccb`), migration 131.
-  - Scored lists tab on the same workflow (step B): one live link per Board member; the page shows Recommended to invite and Recommended not to invite (owner decisions 41 to 46): PR #783 (`824fd6343`). Migration 132 applied to Production and `BOARD_SCORED_READY=on` (Config) in Production, both 2026-12-19. Docs `85d0c61eb`, `aaa0e7208`.
-- **Shipped** [VERIFIED via merged PRs] Institutions' common name (AKA) instead of the formal name across Board pages, staff screens, AI inputs and emails: PR #781 (`3704a39e1`), PR #782 (`15f8e21e8`), plan `docs/plans/INSTITUTION_AKA_DISPLAY_PLAN_2026-12-19.md`. Owner rule: apps use the AKA; the apps are not used for payments.
-- **Milestone** entry added to `DEVELOPMENT_LOG.md`.
-- **Checkout** [VERIFIED via Git] Claude worked in worktree `/Users/gallivan/Code/WMKF_Apps-claude-2026-12-17` (branch `claude/scored-live-docs`, all commits on main). Prior handoff: `git show aaa0e7208:SESSION_PROMPT.md`.
-
-## Next items — Share Proposals (Claude)
-
-1. **Release check — waiting on staff** [VERIFIED via plan "Step B as built"]. Once staff record Recommended Invite / Do Not Invite in Dynamics (Phase I status, decision 45; the Workbench control still saves only on sandbox test requests), run Check on Share Proposals → Scored lists. It is the first live read of `wmkf_phaseistatus` and readiness through this path; "Scoring status is missing" or "Readiness is missing" means a field is not returned. Approval is held while any ready proposal is Pending/blank, Scored without a recommendation, or unrecognised; any Invited/Not Invited freezes the cycle (revoke links to withdraw). Scored email wording (`SCORED_EMAIL_SEED`) is a draft for the owner.
-2. **Step C — parked by owner (2026-12-19)** until a real Scored link has been sent and opened, PDF included. Read-only Production counts (owner-approved): `proposal_list_links` 3 rehearsal links, 1 still unrevoked (created 2026-11-20, expires 2027-06-11; owner said leave it), `proposal_list_items` 6. Before acting: grep live callers again; keep advisor picks, links, emails and shared helpers (`buildKeywordIndex`, `sectionForRequest`; `isScoredRow` is now used only by the old screen).
-3. **Feedback requests — implemented pending release** (decision 33). Apply migration 133 before deployment and rehearse the personal link with test proposals. See the sharing plan, “Feedback requests”.
-
-## Session 734 summary (Justin and Codex, December 2026)
-
-- **Merged** [VERIFIED via Git and GitHub Actions] #776 semver 6.3.2 (`d8353fae2`), test repair (`b58bf5d78`) and #778 Playwright 1.66.0 (`fcd627ce3`). See package.json and package-lock.json. Inline focus editors also matched broad dialog and label selectors. In tests/unit/ the awardee-tab, distribution-defaults-panel, pre-site-distribution-panel and prompt-templates-descriptions suites now select named dialogs and textboxes. Reproduced 32 failures on the base, then 262/262 passed locally and all 14 refreshed PR checks passed. No runtime UI edits.
-- **Closed** [VERIFIED via Justin] Entra credential rotated. Justin reports no archive audit requirement. [VERIFIED via read-only production Dataverse] All 23 D26 Board archive records have the application as Created By, Justin as Initiated By and an initiation time. Keep explicit attribution. The earlier role proposal is superseded. Amy Rowat’s published Final Writeup assignment is Program Director for Research.
-- **Checkout** [VERIFIED via Git] Local `main` is clean and synced with `origin/main`. The synthetic Claude Chat probes (`6f52be36c`) are preserved on the local-only branch `codex/experimental-claude-chat-probes`. Keep that branch unpublished and out of production. Previous handoff available via `git show b4b445b13:SESSION_PROMPT.md`.
+- **DONE — Feedback Requests.** [VERIFIED via Git, Vercel, PostgreSQL and Justin] Deployed `72f82e804` and `17ddb5ff5` on main after migration 133. Justin confirmed the staff-only test on J27 Factory request 1003528 looked good. No repeat send or cleanup requested.
+- **Delivery recovery.** Fable flagged the gap between dispatch and confirmation. The reader accepts `send_requested` and `sent`, while a reset or terminal failure closes access. Every list and PDF read still requires the original live selection. Existing individual links remain supported.
+- **Verification.** [VERIFIED via local runs and GitHub Actions] Production build, 476 selected tests including the browser and isolated Postgres path, 72 checks and self-tests, and all six remote workflows on `17ddb5ff5` passed.
+- **Key files.** `lib/services/proposal-lists/feedback-request.js`, `lib/services/proposal-lists/advisor-email-service.js`, `lib/db/migrations/133_feedback_requests.sql`, `shared/components/proposal-lists/AdvisorEmails.js` and `pages/api/external/proposal-list/feedback/[token].js`.
+- **Continuity.** Prior handoff available via `git show 17ddb5ff5:SESSION_PROMPT.md`. Keep `codex/experimental-claude-chat-probes` local and unpublished. Prior permissions do not carry forward.
 
 ## Next items
+
+No follow-up is due for Feedback Requests. Resume other streams only at the boundaries below.
+
+- **Scored lists — waiting on staff.** [VERIFIED via sharing plan, “Step B as built”] Once staff record recommendations in Dynamics, run Check on Scored lists. The scored email wording remains a draft.
+- **Step C — parked by Justin.** The feedback test does not satisfy the requirement for a real Scored link and PDF to be opened. Any retirement is unverified until callers are checked again. Leave the existing rehearsal link alone and preserve shared helpers, advisor and feedback routes.
 
 - **Parked by Justin** — Wait for coworker feedback on J27 Overview and Initial Assessment. Justin used both for a week and is happy with them. No proactive walkthrough or redesign. Retain the v1 fallback. Verify callers and ownership before considering any Preview alias or local Claude fixture cleanup.
 - **Owner decision deferred** — Leave the Staff role unchanged. [VERIFIED via read-only production role lookup] Seven enabled humans and the application hold it directly. If reopened, check effective privileges against lib/dataverse/schema/roles/wave1-staff.json and verify direct Dynamics, automation and impersonation dependencies with Connor before any changes. Separate from the Final Writeup Reviewer role.
@@ -43,7 +35,7 @@
 | J27 request layout v2 (Claude) | `docs/plans/WORKBENCH_REQUEST_LAYOUT_V2_PLAN_2026-12-11.md` | All five steps shipped through #757. Queue refinements through #762 |
 | Workbench Stage 3 decision panel (Claude) | `docs/plans/WORKBENCH_STAGE3_DECISION_PANEL_BUILD_PLAN_2026-12-11.md` | Complete (#744–#750); superseded on Production by layout v2 |
 | Workbench J27 flow critique (Claude) | `docs/plans/WORKBENCH_J27_FLOW_CRITIQUE_PLAN_2026-12-10.md` | Historical stage list. Compare with #757–#762 before proposing more work |
-| Share Proposals: All proposals, Scored, emails (Claude) | `docs/plans/SCORED_PROPOSALS_SHARING_PLAN_2026-12-17.md`; `docs/atlas/postgres-board-directory.md` | Steps A and B live (#780, #783); release check waits on recommendations; step C parked |
+| Share Proposals: All proposals, Scored, emails (Claude) | `docs/plans/SCORED_PROPOSALS_SHARING_PLAN_2026-12-17.md`; `docs/atlas/postgres-board-directory.md` | Steps A and B live (#780, #783). Feedback Requests complete (S735). Scored check waits on recommendations. Step C parked |
 | Institution AKA display (Claude) | `docs/plans/INSTITUTION_AKA_DISPLAY_PLAN_2026-12-19.md` | Live (#781, #782) |
 | J27 PD ask model (Claude) | `docs/plans/J27_PD_ASK_MODEL_BUILD_PLAN_2026-12-09.md` | PR 1 and PR 2 merged; questions 7–10 answered (D93); Peer Review scope awaits owner direction |
 | Workbench phase-list UI (Claude) | `docs/plans/WORKBENCH_PHASE_LIST_UI_PLAN_2026-12-08.md` | Historical plan. Compare with phase search, row and toolbar changes in #757–#762 |

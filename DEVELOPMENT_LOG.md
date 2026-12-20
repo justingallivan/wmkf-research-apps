@@ -10,6 +10,17 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — Feedback Requests live in Share Proposals (Session 735)
+
+**Milestone** — Each Board member or consultant receives one personal link to the proposals selected for their feedback.
+**Sessions** — 735, Justin and Codex, with Fable review.
+**Ship state** [VERIFIED via PostgreSQL, Vercel, GitHub Actions and Justin]
+- Migration 133 applied to Production. Deployment `dpl_2NL4gSt1M7Gt3n9SE5nmFPYe8DHN` served the new reader.
+- Removing a selection withdraws access. Later selections stay outside the original request. Legacy links still work.
+- Justin confirmed the staff-only test on request 1003528. All six GitHub workflows passed.
+**Why it matters** — Recipients can review the selected proposals together and reply by email, even while Dynamics confirmation is pending.
+**Pointers** — [Sharing plan](docs/plans/SCORED_PROPOSALS_SHARING_PLAN_2026-12-17.md), [Atlas](docs/atlas/postgres-proposal-list-links.md), `72f82e804`, `17ddb5ff5`.
+
 ## December 2026 — Share Proposals: emailed Board links, Scored page and common names (Session 734)
 
 **Milestone** — Board proposal links go out from the app, Scored proposals have their own live page, and staff-facing screens use institutions' common names.

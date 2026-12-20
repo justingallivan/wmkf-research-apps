@@ -3,7 +3,7 @@ title: Share Scored proposals the same way as All proposals
 domain: workbench
 kind: plan
 status: draft
-summary: "Share Proposals in two releases. Step A opens All proposals (the Board directory) to any cycle and lets the CSO or a superuser email each personal link from the app, once per link. Step B rebuilds the Scored lists tab on the same workflow: one approved Scored edition per cycle, live personal links, the reader showing the proposals with a recommendation to Chairs in two sections, Recommended to invite and Recommended not to invite (decisions 42 to 46). The old Scored lists are retired last. Owner decisions 24 to 46, revised after three Codex plan reviews on 2026-12-18. Step A is live in Production (PR #780, 2026-12-19; migration 131 applied 2026-12-18); step B is live in Production (PR #783, 2026-12-19; migration 132 applied and BOARD_SCORED_READY on the same day)."
+summary: "Share Proposals in two releases. Step A opens All proposals (the Board directory) to any cycle and lets the CSO or a superuser email each personal link from the app, once per link. Step B rebuilds the Scored lists tab on the same workflow: one approved Scored edition per cycle, live personal links, the reader showing the proposals with a recommendation to Chairs in two sections, Recommended to invite and Recommended not to invite (decisions 42 to 46). The old Scored lists are retired last. Owner decisions 24 to 46, revised after three Codex plan reviews on 2026-12-18. Step A is live in Production (PR #780, 2026-12-19; migration 131 applied 2026-12-18); step B is live in Production (PR #783, 2026-12-19; migration 132 applied and BOARD_SCORED_READY on the same day). Feedback Requests shipped with migration 133 and passed the owner test in Session 735."
 canonical: false
 cataloged: 2026-12-17
 last_verified: 2026-12-19
@@ -24,7 +24,7 @@ related:
 
 State labels: `[VERIFIED via X]` was read in this session (2026-12-17) on `main` at
 `81807a5cf`; `[REPORTED by owner]` is Justin's statement; `[PLANNED]` is intent;
-`[ASSUMED]` is unconfirmed. Step A and step B are live (see "Step B as built"); feedback requests are implemented pending migration 133 and release. Step C remains parked.
+`[ASSUMED]` is unconfirmed. Step A and step B are live (see "Step B as built"); Feedback Requests are live (Session 735). Step C remains parked.
 
 ## The ask (owner, 2026-12-17)
 
@@ -350,7 +350,7 @@ step today; staff copy each link.
 - **Durable surfaces:** the migration and manifest, the Atlas page, the API matrix row if a
   new route is added, the credentials runbook only if a new switch is added.
 
-## Feedback requests (decisions 33–35, implemented pending release)
+## Feedback requests (decisions 33–35, complete in Production)
 
 Share Proposals → Feedback requests keeps the advisor picks, sender rules and test isolation.
 A preview freezes the proposal titles and institutions on the existing send items and stores
@@ -369,9 +369,12 @@ with `TEST_REQUEST_LEDGER_TEST_URL` pointing to isolated loopback Postgres and
 Chromium loads the built page. The Next API handler reads the isolated ledger.
 The test substitutes the Board date check, PDF source, DAL context and rate limiter.
 
-Apply migration 133 before deployment. Check saved email wording for references to individual
-links and rehearse a test send to the signed-in sender before ordinary use. Existing individual
-links stay available under their original checks. Preserve the new route when working on step C.
+[VERIFIED via migration tracker, Vercel, send ledger and Justin] Migration 133 applied
+on 2026-12-20 UTC. Production deployed `17ddb5ff5` including `72f82e804`.
+The preview used single-link wording. Dynamics accepted the staff-only email for
+J27 test request 1003528 and Justin confirmed the result. Feedback Requests are
+complete. Existing individual links retain their original checks. Preserve the
+feedback reader during step C.
 
 ## Build steps
 
