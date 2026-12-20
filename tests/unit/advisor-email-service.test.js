@@ -9,6 +9,7 @@
 jest.mock('@vercel/postgres', () => ({ db: { connect: jest.fn() }, sql: jest.fn(async () => ({ rows: [] })) }));
 
 import { verifyFeedbackToken, publicFeedback } from '../../lib/services/proposal-lists/feedback-request';
+import { computePreviewHash, renderAdvisorEmailHtml, sha256 } from '../../lib/services/proposal-lists/advisor-email-model';
 import { mintScopedToken } from '../../lib/services/external-token';
 import {
   prepareAdvisorEmailSend, sendAdvisorEmail, markAdvisorEmailSent, getAdvisorEmailTemplate, saveAdvisorEmailTemplate,
@@ -291,6 +292,35 @@ describe('who may send', () => {
   });
 });
 
+function openFeedback(preview, ledger) {
+  const token = preview.html.match(/feedback\/([^"]+)/)[1];
+  return verifyFeedbackToken(token, ledger, () => true);
+}
+
+test('a pre-migration preview dispatches the exact original individual links', async () => {
+  const { world, ledger, dyn, deps, state } = setup();
+  world.pick(REQ_A, 7);
+  world.pick(REQ_B, 7);
+  const preview = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
+  const row = ledger.sends.get(preview.operationId);
+  const items = world.rows.map(link => ({ linkId: link.id, section: 'new' }));
+  const html = renderAdvisorEmailHtml({
+    message: row.message_text, signature: state.signature, earlierItems: [],
+    newItems: preview.proposals.map((proposal, i) => ({
+      ...proposal, url: 'https://apps.example.org/api/external/advisor-proposal/' + deps.unseal(world.rows[i].token_ciphertext),
+    })),
+  });
+  const previewHash = computePreviewHash({
+    html, fromEmail: row.from_email, recipientEmail: row.recipient_email, subject: row.subject, items,
+  });
+  Object.assign(row, { feedback_digest: null, feedback_ciphertext: null, body_sha256: sha256(html), preview_hash: previewHash });
+  const stored = await ledger.listSendItems(preview.operationId);
+  ledger.listSendItems.mockResolvedValue(stored.map(item => ({ ...item, feedback_title: null, feedback_institution: null })));
+  await sendAdvisorEmail({ operationId: preview.operationId, previewHash, actor: CSO }, deps);
+  expect(html.match(/advisor-proposal\//g)).toHaveLength(2);
+  expect(dyn.createEmailActivity.mock.calls[0][0].body).toBe(html);
+});
+
 describe('prepare', () => {
   test('first email: every proposal new, exact preview, attempt recorded with no URL', async () => {
     const { world, ledger, deps } = setup();
@@ -412,6 +442,7 @@ describe('send', () => {
       .rejects.toMatchObject({ code: 'advisor_email_mismatch' });
     expect(dyn.sendEmail).not.toHaveBeenCalled();
     expect(ledger.sends.get(preview.operationId).state).toBe('failed');
+    expect(await openFeedback(preview, ledger)).toBeNull();
     // The failed row blocks nothing: a fresh preview can be sent.
     const again = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
     await sendAdvisorEmail({ operationId: again.operationId, previewHash: again.previewHash, actor: CSO }, deps);
@@ -436,6 +467,7 @@ describe('send', () => {
     await expect(sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps))
       .rejects.toMatchObject({ code: 'advisor_email_draft_missing' });
     expect(ledger.sends.get(preview.operationId).state).toBe('failed');
+    expect(await openFeedback(preview, ledger)).toBeNull();
     expect(dyn.sendEmail).not.toHaveBeenCalled();
     const again = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
     await sendAdvisorEmail({ operationId: again.operationId, previewHash: again.previewHash, actor: CSO }, deps);
@@ -489,6 +521,7 @@ describe('send', () => {
       expect(dyn.createEmailActivity).toHaveBeenCalledTimes(1);
       expect(dyn.sendEmail).not.toHaveBeenCalled();
       expect(ledger.sends.get(preview.operationId).state).toBe('activity_created');
+      expect(await openFeedback(preview, ledger)).toBeNull();
       const retry = await sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps);
       expect(retry.send.state).toBe('sent');
       expect(dyn.createEmailActivity).toHaveBeenCalledTimes(1);
@@ -504,6 +537,7 @@ describe('send', () => {
     await expect(sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps))
       .rejects.toMatchObject({ code: 'advisor_email_dynamics_unavailable', httpStatus: 503 });
     expect(ledger.sends.get(preview.operationId).state).toBe('activity_created');
+    expect(await openFeedback(preview, ledger)).toBeNull();
     expect(dyn.sendEmail).not.toHaveBeenCalled();
     const retry = await sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps);
     expect(retry.send.state).toBe('sent');
@@ -519,6 +553,7 @@ describe('send', () => {
     await expect(sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps))
       .rejects.toMatchObject({ code: 'advisor_email_not_dispatched', httpStatus: 503 });
     expect(ledger.sends.get(preview.operationId).state).toBe('activity_created');
+    expect(await openFeedback(preview, ledger)).toBeNull();
     // Another preview is not blocked, and the same preview can be retried.
     await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
     const retry = await sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps);
@@ -567,6 +602,7 @@ describe('send', () => {
     const preview = await prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps);
     ledger.failRecordSentOnce = true;
     await expect(sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps)).rejects.toMatchObject({ code: 'advisor_email_persist_failed' });
+    expect(await openFeedback(preview, ledger)).toBeTruthy();
     const retry = await sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps);
     expect(retry).toMatchObject({ reused: true, send: { state: 'sent' } });
     expect(dyn.sendEmail).toHaveBeenCalledTimes(1);
@@ -581,9 +617,11 @@ describe('send', () => {
     await expect(sendAdvisorEmail({ operationId: preview.operationId, previewHash: preview.previewHash, actor: CSO }, deps))
       .rejects.toMatchObject({ httpStatus: 202, code: 'advisor_email_unconfirmed' });
     await expect(prepareAdvisorEmailSend({ ...PREPARE, actor: CSO }, deps)).rejects.toMatchObject({ code: 'advisor_email_unresolved' });
+    expect(await openFeedback(preview, ledger)).toBeTruthy();
     await expect(markAdvisorEmailSent({ operationId: preview.operationId, actor: STAFF }, deps)).rejects.toMatchObject({ code: 'advisor_email_not_cso' });
     const marked = await markAdvisorEmailSent({ operationId: preview.operationId, actor: CSO }, deps);
     expect(marked.send).toMatchObject({ state: 'sent', resolvedManually: true });
+    expect(await openFeedback(preview, ledger)).toBeTruthy();
     expect(ledger.sends.get(preview.operationId).resolved_by).toBe(CSO.systemUserId);
   });
 

@@ -2,6 +2,17 @@
 // Migration 118 and the advisor email ledger against a real, isolated, loopback Postgres.
 // Runs only with TEST_REQUEST_LEDGER_TEST_URL set (see project-local-docker-is-colima).
 import fs from 'node:fs';
+import http from 'node:http';
+import { mintScopedToken } from '../../lib/services/external-token';
+import { verifyFeedbackToken } from '../../lib/services/proposal-lists/feedback-request';
+
+// Keep the real reader, token checks and send ledger. No external services.
+jest.mock('../../lib/services/proposal-lists/advisor-link-service', () => ({ assertAdvisorLinkWithinBoardDate: async () => {} }));
+jest.mock('../../lib/services/proposal-lists/list-page-service', () => ({
+  resolveStaffVersionPdf: async ({ requestNumber }) => ({ buffer: Buffer.from('Synthetic PDF ' + requestNumber) }),
+}));
+jest.mock('../../lib/dataverse/core/context', () => ({ withDalContext: (_, run) => run() }));
+jest.mock('../../lib/external/rate-limit', () => ({ checkRateLimit: async () => ({ ok: true }), recordTokenOutcome: jest.fn() }));
 import path from 'node:path';
 import crypto from 'node:crypto';
 import pg from 'pg';
@@ -132,6 +143,88 @@ const HASH = 'a'.repeat(64);
     const claimed = await store.claimSend(row.operation_id);
     return store.recordEmailActivity(claimed, uuid());
   }
+
+  describe('feedback reader with persisted send and item rows', () => {
+    const original = process.env;
+    beforeAll(() => {
+      process.env = { ...original, EXTERNAL_LINK_SECRET: 'x'.repeat(48), PROPOSAL_LIST_SCHEMA_READY: 'on' };
+    });
+    afterAll(() => { process.env = original; });
+
+    async function feedback(rosterId, kind) {
+      const owner = kind === 'test' ? uuid() : null;
+      const link = await pickAndLink({ rosterId, kind, owner });
+      const operationId = uuid();
+      const { jwt, hash } = await mintScopedToken({
+        subject: operationId, audience: 'advisor-feedback', ops: ['view_feedback_proposals'],
+        expiresAt: new Date(Date.now() + 3600000),
+      });
+      const attempt = await toSendRequested(sendInput({
+        operationId, rosterId, listKind: kind, ownerStaff: owner, actingUserSystemId: owner || uuid(),
+        feedbackDigest: hash, feedbackCiphertext: 'sealed',
+        items: [{ linkId: link.linkId, section: 'new', position: 0, title: 'Synthetic study', institution: 'Sample University' }],
+      }));
+      return { jwt, attempt, link };
+    }
+
+    test.each(['ordinary', 'test'])('%s scope opens during confirmation and respects the original selection', async kind => {
+      const { jwt, attempt, link } = await feedback(kind === 'ordinary' ? 101 : 102, kind);
+      expect((await verifyFeedbackToken(jwt)).items.map(i => i.request_id)).toEqual([link.requestId]);
+      await store.recordSent(attempt, { statecode: 1, statuscode: 3 });
+      expect(await verifyFeedbackToken(jwt)).toBeTruthy();
+      if (kind === 'test') {
+        await mockPool.query('UPDATE advisor_email_sends SET owner_staff = $1 WHERE operation_id = $2', [uuid(), attempt.operation_id]);
+        expect(await verifyFeedbackToken(jwt)).toBeNull();
+      } else {
+        await mockPool.query('DELETE FROM proposal_list_advisor_picks WHERE request_id = $1', [link.requestId]);
+        expect(await verifyFeedbackToken(jwt)).toBeNull();
+      }
+    });
+
+    // Opt in with the port of a local production build. Route the browser's
+    // API traffic to the real Next handler backed by this isolated schema.
+    const port = process.env.FEEDBACK_READER_TEST_PORT;
+    (port ? test : test.skip)('browser loads the pending request, opens its PDF and loses access on failure', async () => {
+      const { chromium } = require('playwright');
+      const { apiResolver } = require('next/dist/server/api-utils/node/api-resolver');
+      const reader = require('../../pages/api/external/proposal-list/feedback/[token]');
+      const { jwt, attempt } = await feedback(103, 'test');
+      const server = http.createServer((req, res) => {
+        const url = new URL(req.url, 'http://localhost');
+        const query = { ...Object.fromEntries(url.searchParams), token: url.pathname.split('/').pop() };
+        return apiResolver(req, res, query, reader, {}, false);
+      });
+      const browser = await chromium.launch();
+      try {
+        await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+        const page = await browser.newPage();
+        await page.route('**/api/**', async route => {
+          const url = new URL(route.request().url());
+          if (!url.pathname.startsWith('/api/external/proposal-list/feedback/')) return route.abort();
+          url.port = String(server.address().port);
+          await route.fulfill({ response: await route.fetch({ url: url.href }) });
+        });
+        await page.goto('http://127.0.0.1:' + Number(port) + '/external/proposal-list/feedback/' + jwt);
+        const pdf = page.getByRole('link', { name: 'View staff PDF' });
+        await pdf.waitFor({ timeout: 5000 });
+        expect(await page.getByRole('article').innerText()).toContain('Synthetic study');
+        const href = await pdf.getAttribute('href');
+        const read = () => page.evaluate(async url => {
+          const response = await fetch(url);
+          return [response.status, await response.text()];
+        }, href);
+        expect(await read()).toEqual([200, 'Synthetic PDF 1003001']);
+        await store.recordTerminalFailure(attempt);
+        expect((await read())[0]).toBe(401);
+        await page.reload();
+        await page.getByText(/This link is inactive/).waitFor({ timeout: 5000 });
+        expect(await page.getByRole('article').count()).toBe(0);
+      } finally {
+        await browser.close();
+        server.close();
+      }
+    }, 20000);
+  });
 
   test('only one unresolved ordinary send per advisor, across staff; test scopes are per staff member', async () => {
     const rosterId = 41;

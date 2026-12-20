@@ -355,10 +355,19 @@ step today; staff copy each link.
 Share Proposals → Feedback requests keeps the advisor picks, sender rules and test isolation.
 A preview freezes the proposal titles and institutions on the existing send items and stores
 one sealed `advisor-feedback` token and digest on the send. Send rechecks the picks, recipient
-and preview. The link opens only after send confirmation. The reader lists the original
-selections still active for this person and opens their staff PDFs. It offers search and
+and preview. The link opens when the ledger records send intent (`send_requested`), before
+the last Dynamics draft check. This keeps a delivered link usable during uncertain
+delivery and after confirmation (`sent`). A reset to draft or a terminal failure
+closes access. This does not mark the email sent or permit a second dispatch.
+The reader lists the original selections still active for this person and opens their staff PDFs. It offers search and
 institution filtering above ten proposals. Feedback goes by email. Later additions require a
 separate PDF. Unticking and re-ticking cannot restore access through the old request.
+
+To test the reader locally, run `tests/integration/advisor-email-sends.pg.test.js`
+with `TEST_REQUEST_LEDGER_TEST_URL` pointing to isolated loopback Postgres and
+`FEEDBACK_READER_TEST_PORT` set to the port of a running local production build.
+Chromium loads the built page. The Next API handler reads the isolated ledger.
+The test substitutes the Board date check, PDF source, DAL context and rate limiter.
 
 Apply migration 133 before deployment. Check saved email wording for references to individual
 links and rehearse a test send to the signed-in sender before ordinary use. Existing individual
