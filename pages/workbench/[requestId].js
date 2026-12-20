@@ -338,7 +338,7 @@ export function WorkbenchRequest({ previewReadOnly = false, staffReviewSummary =
       recommend: 'input[type="radio"]',
       'write-rationale': '[aria-label="Staff rationale"] [contenteditable="true"], textarea[aria-label="Staff rationale"]',
       'record-drop-reason': '[aria-label="Initial assessment"] select',
-      'private-draft': 'textarea[aria-label="Private Claude draft"]',
+      'private-draft': '#private-claude-draft',
       notes: '[aria-labelledby="pd-notes-heading"] [contenteditable="true"], [aria-labelledby="pd-notes-heading"] textarea',
       'review-integrity': '#integrity-review-notes',
     };

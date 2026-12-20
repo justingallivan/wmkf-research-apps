@@ -344,7 +344,7 @@ function Controls({ requestId, markReviewed, store, disabled, conflict, discussi
                   </button>
                 </div>
               )}
-              <FocusTextarea label="Private Claude draft"
+              <FocusTextarea id="private-claude-draft" label="Private Claude draft"
                 hint="Private draft only. Collapse to review changes before adding them to PD Notes."
                 notice={conflict && <p role="alert">Claude returned a newer draft. Collapse to compare it with your edits.</p>}
                 onFocus={markReviewed}

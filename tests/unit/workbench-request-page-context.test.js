@@ -14,7 +14,7 @@ jest.mock('../../lib/services/settings-service', () => ({ getSettingStrict: jest
 jest.mock('next/router', () => ({
   useRouter: () => ({ ...mockNavigation, query: { requestId: routeId, tab: tabName }, push: jest.fn() }),
 }));
-jest.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { profileName: 'Test User', dynamicsSystemuserId: 'user-1' } } }) }));
+jest.mock('next-auth/react', () => ({ useSession: () => ({ status: 'authenticated', data: { user: { userType: 'staff', profileId: 7, profileName: 'Test User', dynamicsSystemuserId: 'user-1' } } }) }));
 jest.mock('next/link', () => function LinkStub({ children }) { return <a href="#">{children}</a>; });
 // The real staff text editor is covered by staff-text-editor.test.js; a text box
 // stands in so this page test can drive the rationale draft across tabs.
@@ -584,4 +584,31 @@ test('another navigation cancels focus while notes are loading', async () => {
   await act(async () => pending.get('/api/workbench/pd-notes?requestId=' + routeId)(
     { ok: true, json: async () => ({ notes: '', notesHash: 'a'.repeat(64) }) }));
   expect(screen.getByRole('textbox', { name: 'PD Notes' })).not.toHaveFocus();
+});
+
+test('Review draft opens collapsed Initial Assessment PD Notes and focuses the private draft', async () => {
+  const previous = process.env.NEXT_PUBLIC_PROPOSAL_DISCUSSION;
+  process.env.NEXT_PUBLIC_PROPOSAL_DISCUSSION = 'on';
+  try {
+    tabName = 'initial-assessment';
+    render(<WorkbenchRequest staffReviewSummary initialRationaleEnabled requestLayout="on" />);
+    const reply = (url, data) => act(async () => pending.get('/api/workbench/' + url)(
+      { ok: true, json: async () => data }));
+    await reply('resolve-request?requestId=' + routeId, { success: true, requestId: routeId, phaseLayout: true });
+    await reply('pd-notes?requestId=' + routeId, { notes: '', notesHash: 'a'.repeat(64) });
+    await reply('proposal-discussion', { eligible: true });
+    await reply('proposal-discussion', { discussion: {
+      reference: '99999999-1111-4111-8111-000000000001', draft: 'Returned note',
+      expires_at: new Date(Date.now() + 600000).toISOString(),
+    } });
+    const field = screen.getByLabelText('Private Claude draft');
+    const notes = field.closest('details');
+    expect(notes.open).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Review draft' }));
+    expect(notes.open).toBe(true);
+    expect(field).toHaveFocus();
+  } finally {
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_PROPOSAL_DISCUSSION;
+    else process.env.NEXT_PUBLIC_PROPOSAL_DISCUSSION = previous;
+  }
 });
