@@ -423,3 +423,21 @@ export function groupByInstitution(rows) {
   }));
   return { available: true, sections };
 }
+
+// Use the current lead's recommendation, never a previous lead's or a meeting outcome.
+export function recommendationStatus(row) {
+  const ask = askOf(row);
+  if (stageOf(row)?.phase !== 'initial-assessment' || ask?.standing.key !== 'unscored') return 'other';
+  if (ask.recommendation === null) return 'pending';
+  return ['triage', 'save'].includes(ask.recommendation?.value) ? ask.recommendation.value : 'unknown';
+}
+
+export function groupByRecommendation(rows) {
+  const buckets = { pending: [], triage: [], save: [], unknown: [], other: [] };
+  for (const row of rows) buckets[recommendationStatus(row)].push(row);
+  const labels = { pending: 'To recommend', triage: 'Triaged', save: 'Saved for now', unknown: 'Recommendation unavailable', other: 'Other requests' };
+  const sections = Object.entries(buckets).filter(([, items]) => items.length).map(([key, items]) => ({
+    key, label: labels[key], count: items.length, groups: [{ label: null, rows: items }],
+  }));
+  return { available: true, sections };
+}
