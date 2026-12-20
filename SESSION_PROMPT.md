@@ -7,7 +7,7 @@
   - Scored lists tab on the same workflow (step B): one live link per Board member; the page shows Recommended to invite and Recommended not to invite (owner decisions 41 to 46): PR #783 (`824fd6343`). Migration 132 applied to Production and `BOARD_SCORED_READY=on` (Config) in Production, both 2026-12-19. Docs `85d0c61eb`, `aaa0e7208`.
 - **Shipped** [VERIFIED via merged PRs] Institutions' common name (AKA) instead of the formal name across Board pages, staff screens, AI inputs and emails: PR #781 (`3704a39e1`), PR #782 (`15f8e21e8`), plan `docs/plans/INSTITUTION_AKA_DISPLAY_PLAN_2026-12-19.md`. Owner rule: apps use the AKA; the apps are not used for payments.
 - **Milestone** entry added to `DEVELOPMENT_LOG.md`.
-- **Checkout** [VERIFIED via Git] Claude worked in worktree `/Users/gallivan/Code/WMKF_Apps-claude-2026-12-17` (branch `claude/scored-live-docs`, all commits on main). Local `main` in the shared checkout still holds Codex's unpublished commits `6f52be36c` and merge `530a0d1f4`; Claude did not touch them. Prior handoff: `git show aaa0e7208:SESSION_PROMPT.md`.
+- **Checkout** [VERIFIED via Git] Claude worked in worktree `/Users/gallivan/Code/WMKF_Apps-claude-2026-12-17` (branch `claude/scored-live-docs`, all commits on main). Prior handoff: `git show aaa0e7208:SESSION_PROMPT.md`.
 
 ## Next items — Share Proposals (Claude)
 
@@ -19,7 +19,7 @@
 
 - **Merged** [VERIFIED via Git and GitHub Actions] #776 semver 6.3.2 (`d8353fae2`), test repair (`b58bf5d78`) and #778 Playwright 1.66.0 (`fcd627ce3`). See package.json and package-lock.json. Inline focus editors also matched broad dialog and label selectors. In tests/unit/ the awardee-tab, distribution-defaults-panel, pre-site-distribution-panel and prompt-templates-descriptions suites now select named dialogs and textboxes. Reproduced 32 failures on the base, then 262/262 passed locally and all 14 refreshed PR checks passed. No runtime UI edits.
 - **Closed** [VERIFIED via Justin] Entra credential rotated. Justin reports no archive audit requirement. [VERIFIED via read-only production Dataverse] All 23 D26 Board archive records have the application as Created By, Justin as Initiated By and an initiation time. Keep explicit attribution. The earlier role proposal is superseded. Amy Rowat’s published Final Writeup assignment is Program Director for Research.
-- **Checkout caution** [VERIFIED via Git] Local main contains unpublished synthetic probes `6f52be36c` and local merge `530a0d1f4`. Do not push them or promote work based on them. Use clean origin/main for new work. The docs branch is codex/session-734-handoff. Previous handoff available via `git show b4b445b13:SESSION_PROMPT.md`.
+- **Checkout** [VERIFIED via Git] Local `main` is clean and synced with `origin/main`. The synthetic Claude Chat probes (`6f52be36c`) are preserved on the local-only branch `codex/experimental-claude-chat-probes`. Keep that branch unpublished and out of production. Previous handoff available via `git show b4b445b13:SESSION_PROMPT.md`.
 
 ## Next items
 
