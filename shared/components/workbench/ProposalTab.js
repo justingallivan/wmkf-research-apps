@@ -16,7 +16,7 @@ import ProposalDiscussion from './ProposalDiscussion';
 import { useState, useEffect, useRef } from 'react';
 import { requestEnvelope } from '../../utils/api-request';
 import { Card } from '../Layout';
-import { parseFieldPrimerEnvelope } from '../../utils/field-primer-envelope';
+import { parseFieldPrimerEnvelope, parseFieldPrimerLease } from '../../utils/field-primer-envelope';
 import { expertProfileLinks, expertMetrics } from '../../utils/field-primer-display';
 
 const USD = new Intl.NumberFormat('en-US', {
@@ -234,7 +234,7 @@ export function FieldPrimer({ requestId, initialRaw, exportMeta }) {
   const [envelope, setEnvelope] = useState(() => parseFieldPrimerEnvelope(initialRaw));
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState(null);
-  const [pending, setPending] = useState(false); // another session is generating
+  const [pending, setPending] = useState(false);
   // null | 'pdf' | 'docx' — which export is in flight, if any.
   const [exporting, setExporting] = useState(null);
   const [exportError, setExportError] = useState(null);
@@ -253,6 +253,7 @@ export function FieldPrimer({ requestId, initialRaw, exportMeta }) {
     // request's button stays stuck on "Preparing PDF…".
     setExporting(null);
     setExportError(null);
+    return () => { reqRef.current += 1; };
   }, [requestId, initialRaw]);
 
   const generate = async (regenerate) => {
@@ -268,15 +269,39 @@ export function FieldPrimer({ requestId, initialRaw, exportMeta }) {
         body: { requestId, ...(regenerate ? { regenerate: true } : {}) },
         tolerantBody: true,
       });
+      if (token !== reqRef.current) return;
       if (!resOk) {
-        const responseError = body && typeof body === 'object' ? body.error : null;
-        throw new Error(responseError || `Generation failed (${resStatus})`);
+        setError(body?.error || `Generation failed (${resStatus})`);
+        return;
       }
-      if (token !== reqRef.current) return; // request changed mid-flight — ignore stale response
-      if (body.envelope) setEnvelope(body.envelope);
-      else if (body.status === 'generating') setPending(true);
+      if (body?.envelope) setEnvelope(body.envelope);
+      else if (body?.status === 'generating') setPending(true);
+      else throw new Error('Could not read the field primer response.');
     } catch (e) {
-      if (token === reqRef.current) setError(e.message);
+      if (token !== reqRef.current) return;
+      // A lost response can outlive a successful write. Read once without
+      // retrying the paid POST or replacing the page's other draft state.
+      const result = await requestEnvelope(
+        `/api/workbench/resolve-request?requestId=${encodeURIComponent(requestId)}`,
+        { headers: { 'Cache-Control': 'no-cache' } },
+      ).catch(() => null);
+      if (token !== reqRef.current) return;
+      const data = result?.data;
+      if (result?.ok && data?.success === true && typeof data.requestId === 'string'
+        && data.requestId.toLowerCase() === requestId.toLowerCase()) {
+        const raw = data.aiContent?.fieldPrimer;
+        const saved = parseFieldPrimerEnvelope(raw);
+        // A failed regeneration can restore the prior envelope.
+        if (saved && (!envelope || Date.parse(saved.generatedAt) > Date.parse(envelope.generatedAt))) {
+          setEnvelope(saved);
+          return;
+        }
+        if (parseFieldPrimerLease(raw, Date.now())?.fresh) {
+          setPending(true);
+          return;
+        }
+      }
+      setError(e.message);
     } finally {
       if (token === reqRef.current) setGenerating(false);
     }
@@ -378,8 +403,8 @@ export function FieldPrimer({ requestId, initialRaw, exportMeta }) {
       </div>
       {error && <p className="text-sm text-amber-600 mb-2">{error}</p>}
       {exportError && <p className="text-sm text-amber-600 mb-2">{exportError}</p>}
-      {pending && !envelope && (
-        <p className="text-sm text-gray-500">Another session is generating this primer — refresh in a moment.</p>
+      {pending && (
+        <p className="text-sm text-gray-500">Field primer generation is still in progress. Refresh in a moment.</p>
       )}
       {generating && !envelope && (
         <p className="text-sm text-gray-500">Generating the field primer — this can take several minutes…</p>
