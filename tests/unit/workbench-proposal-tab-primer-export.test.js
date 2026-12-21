@@ -11,7 +11,7 @@
  */
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import ProposalTab from '../../shared/components/workbench/ProposalTab';
+import ProposalTab, { FieldPrimer } from '../../shared/components/workbench/ProposalTab';
 import { generateFieldPrimerPdf, fieldPrimerPdfFilename } from '../../shared/utils/field-primer-pdf';
 import { generateFieldPrimerDocx, fieldPrimerDocxFilename } from '../../shared/utils/field-primer-docx';
 import { downloadPdf } from '../../shared/utils/pdf-export';
@@ -343,4 +343,70 @@ test('a malformed stored primer offers generation, not export', async () => {
   render(<ProposalTab context={context('{"schema":"something-else"}')} />);
   expect(await screen.findByRole('button', { name: 'Generate field primer' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Export PDF/ })).not.toBeInTheDocument();
+});
+
+function savedResponse(fieldPrimer, requestId = REQUEST_ID) {
+  return { ok: true, status: 200, json: async () => ({ success: true, ...context(fieldPrimer), requestId }) };
+}
+
+test('recovers a saved primer after a lost response without generating twice', async () => {
+  global.fetch.mockRejectedValueOnce(new TypeError('Load failed'))
+    .mockResolvedValueOnce(savedResponse(JSON.stringify(ENVELOPE)));
+  render(<FieldPrimer requestId={REQUEST_ID} />);
+  fireEvent.click(screen.getByText('Generate field primer'));
+  expect(await screen.findByText('Export PDF')).toBeInTheDocument();
+  expect(global.fetch).toHaveBeenCalledTimes(2);
+  expect(global.fetch).toHaveBeenLastCalledWith(
+    `/api/workbench/resolve-request?requestId=${REQUEST_ID}`, expect.objectContaining({ method: 'GET' }));
+  expect(screen.queryByText('Load failed')).toBeNull();
+});
+
+test.each([
+  ['no primer', savedResponse(null)],
+  ['different request', savedResponse(JSON.stringify(ENVELOPE), 'other')],
+  ['failed read', null],
+  ['unchanged regeneration', savedResponse(JSON.stringify(ENVELOPE))],
+])('preserves the generation error on %s', async (scenario, response) => {
+  const regenerate = scenario === 'unchanged regeneration';
+  global.fetch.mockRejectedValueOnce(new TypeError('Load failed'));
+  if (response) global.fetch.mockResolvedValueOnce(response);
+  else global.fetch.mockRejectedValueOnce(new Error('Read failed'));
+  render(<FieldPrimer requestId={REQUEST_ID} initialRaw={regenerate ? JSON.stringify(ENVELOPE) : null} />);
+  fireEvent.click(screen.getByText(regenerate ? 'Regenerate' : 'Generate field primer'));
+  expect(await screen.findByText('Load failed')).toBeInTheDocument();
+  expect(global.fetch).toHaveBeenCalledTimes(2);
+  expect(!!screen.queryByText('Export PDF')).toBe(regenerate);
+});
+
+test('reports a live generation lease after losing the response', async () => {
+  global.fetch.mockRejectedValueOnce(new TypeError('Load failed'))
+    .mockResolvedValueOnce(savedResponse(JSON.stringify({
+      schema: 'field-primer/lease', startedAt: new Date().toISOString(),
+    })));
+  render(<FieldPrimer requestId={REQUEST_ID} />);
+  fireEvent.click(screen.getByText('Generate field primer'));
+  expect(await screen.findByText(/generation is still in progress/i)).toBeInTheDocument();
+  expect(screen.queryByText('Load failed')).toBeNull();
+});
+
+test('ignores a saved primer if the request changed during recovery', async () => {
+  let finish;
+  const read = new Promise(resolve => { finish = resolve; });
+  global.fetch.mockRejectedValueOnce(new TypeError('Load failed')).mockReturnValueOnce(read);
+  const view = render(<FieldPrimer requestId={REQUEST_ID} />);
+  fireEvent.click(screen.getByText('Generate field primer'));
+  await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
+  view.rerender(<FieldPrimer requestId="other" />);
+  await act(async () => { finish(savedResponse(JSON.stringify(ENVELOPE))); });
+  expect(screen.queryByText('Export PDF')).toBeNull();
+  expect(screen.queryByText('Load failed')).toBeNull();
+  expect(screen.getByText('Generate field primer')).toBeEnabled();
+});
+
+test('shows explicit server errors without a recovery request', async () => {
+  global.fetch.mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({ error: 'Access denied' }) });
+  render(<FieldPrimer requestId={REQUEST_ID} />);
+  fireEvent.click(screen.getByText('Generate field primer'));
+  expect(await screen.findByText('Access denied')).toBeInTheDocument();
+  expect(global.fetch).toHaveBeenCalledTimes(1);
 });
