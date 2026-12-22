@@ -539,6 +539,7 @@ describe('ask model rows through the shell', () => {
     expect(screen.getByRole('searchbox')).toHaveValue('Theirs');
     expect(badge()).toHaveTextContent('2 need you');
     fireEvent.click(shortcut);
+    fireEvent.click(screen.getByRole('button', { name: 'Open tasks' }));
     expect(await screen.findByText('Mine to recommend')).toBeVisible();
     expect(screen.getByText('Also mine')).toBeVisible();
     expect(screen.queryByText('Theirs')).toBeNull();

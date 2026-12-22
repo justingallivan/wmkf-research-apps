@@ -417,3 +417,34 @@ test('groups visible requests by director and remembers the selection across lis
     window.localStorage.removeItem('wmkf.groupByDiscipline');
   }
 });
+
+test('personal pills show their own East/West split independent of search and exclude other leads', () => {
+  const proposal = (institutionGeography, value, mine = true) => ({
+    ...row(value ? { history: { status: 'present', lead: { value, updatedAt: at(12) }, previousLead: null } } : {}, { mine }),
+    institutionGeography,
+  });
+  const rows = [
+    proposal('East'), proposal('West'), proposal('East', null, false),
+    proposal('West', 'triage'), proposal('East', 'triage', false),
+    proposal(null, 'save'), proposal('East', 'save'),
+  ];
+  const open = jest.fn();
+  render(<List tab="requests" rowsState={state(rows)} onOpenTask={open} />);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'no match' } });
+  const click = name => fireEvent.click(screen.getByRole('button', { name }));
+  click('2 to recommend');
+  expect(open).not.toHaveBeenCalled();
+  expect(screen.getAllByText('1 (50%)')).toHaveLength(2);
+  click('Open tasks');
+  expect(open).toHaveBeenCalledWith('my-recommend');
+  click('1 triaged');
+  expect(screen.getByText('West').parentElement).toHaveTextContent('1 (100%)');
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(screen.queryByText('East / West')).toBeNull();
+  expect(screen.getByText('1 triaged')).toHaveFocus();
+  click('2 saved for now');
+  expect(screen.getByText('Unknown').parentElement).toHaveTextContent('1 (50%)');
+  expect(screen.getByText('East').parentElement).toHaveTextContent('1 (50%)');
+  fireEvent.pointerDown(document.body);
+  expect(screen.queryByText('East / West')).toBeNull();
+});

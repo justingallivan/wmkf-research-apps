@@ -8,6 +8,8 @@
  * sorting/dedupe, canManage projection, and the rollup summary.
  */
 
+const mockQueryAccounts = jest.fn();
+jest.mock('../../lib/dataverse/adapters/account.js', () => ({ queryAccounts: (...args) => mockQueryAccounts(...args) }));
 const queryAllRequests = jest.fn();
 const listBoardDates = jest.fn();
 const getCycleDatesById = jest.fn();
@@ -530,6 +532,20 @@ describe('J27 read model on the proposal list (plan C7)', () => {
     });
     expect(byNumber['1000385'].j27).not.toHaveProperty('input');
     expect(byNumber['1000385'].reviewers.candidates).toBe(1);
+  });
+  test('reads institution geography with names, including blank AKAs and unknown options', async () => {
+    const accounts = [100000000, 100000001, 999].map((wmkf_eastwest, index) => ({
+      accountid: 'aaaaaaaa-1111-4111-8111-11111111111' + index, wmkf_eastwest, akoya_aka: index ? null : 'Common name',
+    }));
+    mockQueryAccounts.mockResolvedValueOnce({ records: accounts });
+    queryAllRequests.mockResolvedValue({ capped: false, records: accounts.map((account, index) => ({
+      ...j27(80 + index), _akoya_applicantid_value: account.accountid,
+    })) });
+    const { proposals } = await loadDashboard(args({ cycleCode: 'J27', scope: 'all' }));
+    expect(mockQueryAccounts).toHaveBeenCalledTimes(1);
+    expect(mockQueryAccounts.mock.calls[0][0].select).toBe('accountid,akoya_aka,wmkf_eastwest');
+    expect(proposals.map(p => p.institutionGeography)).toEqual(['East', 'West', undefined]);
+    expect(proposals[0].institution).toBe('Common name');
   });
   test('an admitted row with the rationale editor provisioned: the lead PD recommendation drives the scoring task and standing', async () => {
     const env = jest.replaceProperty(process, 'env', { ...process.env, INITIAL_RATIONALE_SCHEMA_READY: 'on', DYNAMICS_URL: 'https://orgd9e66399.crm.dynamics.com' });

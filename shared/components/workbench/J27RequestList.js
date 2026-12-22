@@ -246,8 +246,32 @@ function TriageMeetingButton({ href }) {
   );
 }
 
+function GeographyPill({ rows, label, tone, onOpen }) {
+  const east = rows.filter(row => row.institutionGeography === 'East').length;
+  const west = rows.filter(row => row.institutionGeography === 'West').length;
+  const unknown = rows.length - east - west;
+  return (
+    <ListDisclosure label={label} pillClass={`rounded-full border px-2.5 py-1 font-semibold hover:border-gray-600 focus-visible:ring-2 focus-visible:ring-blue-600 ${tone}`}>
+      <p className="mb-2 font-semibold">East / West</p>
+      {rows.length === 0 ? <p>No proposals</p> : (
+        <dl className="space-y-1 tabular-nums">
+          {[['East', east], ['West', west], ['Unknown', unknown]].map(([name, count]) => (
+            name === 'Unknown' && !count ? null : (
+              <div key={name} className="flex justify-between">
+                <dt>{name}</dt>
+                <dd>{count} ({Math.round(100 * count / rows.length)}%)</dd>
+              </div>
+            )
+          ))}
+        </dl>
+      )}
+      {onOpen && <button type="button" className="mt-3 font-medium text-indigo-700 underline" onClick={onOpen}>Open tasks</button>}
+    </ListDisclosure>
+  );
+}
+
 // Non-modal disclosure: ordinary buttons and form controls keep their native keyboard behavior.
-function ListDisclosure({ label, description, active, alignRight = false, children }) {
+function ListDisclosure({ label, description, active, alignRight = false, pillClass, children }) {
   const [open, setOpen] = useState(false);
   const root = useRef(null);
   const trigger = useRef(null);
@@ -273,20 +297,20 @@ function ListDisclosure({ label, description, active, alignRight = false, childr
     };
   }, [open]);
   return (
-    <div ref={root} className={alignRight ? 'ml-auto max-w-full' : 'max-w-full'}>
+    <div ref={root} className={pillClass ? 'sm:relative' : alignRight ? 'ml-auto max-w-full' : 'max-w-full'}>
       {alignRight && active && <span id={stateId} hidden>{label}</span>}
       <button ref={trigger} type="button" aria-expanded={open}
         aria-label={alignRight ? 'View options' : undefined}
         aria-describedby={alignRight && active ? stateId : description}
         aria-current={!alignRight && active ? 'true' : undefined} onClick={() => setOpen(!open)}
-        className={`inline-flex max-w-full items-center gap-2 border px-3 py-1.5 text-sm font-semibold hover:border-gray-500 focus-visible:ring-2 focus-visible:ring-blue-600 ${alignRight ? 'rounded-lg' : 'rounded-full'} ${active ? 'border-gray-900 bg-gray-200 text-gray-900' : alignRight ? 'border-transparent text-gray-700' : 'border-gray-300 bg-white text-gray-700'}`}>
+        className={pillClass || `inline-flex max-w-full items-center gap-2 border px-3 py-1.5 text-sm font-semibold hover:border-gray-500 focus-visible:ring-2 focus-visible:ring-blue-600 ${alignRight ? 'rounded-lg' : 'rounded-full'} ${active ? 'border-gray-900 bg-gray-200 text-gray-900' : alignRight ? 'border-transparent text-gray-700' : 'border-gray-300 bg-white text-gray-700'}`}>
         {alignRight && <svg aria-hidden="true" className="h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
           <path d="M1 6h4m4 0h10M1 14h10m4 0h4" /><circle cx="7" cy="6" r="2" /><circle cx="13" cy="14" r="2" />
         </svg>}
-        {label}<span aria-hidden="true">▾</span>
+        {label}{!pillClass && <span aria-hidden="true">▾</span>}
       </button>
       {open && <div onClick={event => { if (event.target.closest('button')) close(); }}
-        className={`absolute z-20 mt-1 w-72 max-w-full rounded-xl border border-gray-200 bg-white p-2 text-sm text-gray-900 shadow-lg ${alignRight ? 'right-0' : 'left-0 sm:left-12'}`}>
+        className={pillClass ? 'absolute left-0 z-20 mt-1 w-48 max-w-full rounded-xl border border-gray-200 bg-white p-3 text-gray-900 shadow-lg sm:left-1/2 sm:max-w-none sm:-translate-x-1/2' : `absolute z-20 mt-1 w-72 max-w-full rounded-xl border border-gray-200 bg-white p-2 text-sm text-gray-900 shadow-lg ${alignRight ? 'right-0' : 'left-0 sm:left-12'}`}>
         {children}
       </div>}
     </div>
@@ -340,10 +364,10 @@ export default function J27RequestList({
   const byStanding = tab === 'initial-assessment' ? standingCounts(tabRows, viewer) : null;
   const personalFilter = standingFilter?.startsWith('my-');
   const taskRows = allRequests && onOpenTask && viewer ? rowsForTab(tabRows, 'initial-assessment') : null;
-  const myStatuses = taskRows?.filter(row => row.viewerIsLead).map(recommendationStatus) || [];
-  const incomplete = myStatuses.includes('unknown');
-  const triaged = myStatuses.filter(status => status === 'triage').length;
-  const saved = myStatuses.filter(status => status === 'save').length;
+  const myRows = taskRows?.filter(row => row.viewerIsLead) || [];
+  const incomplete = myRows.some(row => recommendationStatus(row) === 'unknown');
+  const triaged = myRows.filter(row => recommendationStatus(row) === 'triage');
+  const saved = myRows.filter(row => recommendationStatus(row) === 'save');
   const breakdown = taskRows
     ? personalStepBreakdown(taskRows, viewer)
     : byStanding && (byStanding['needs-step'] || personalFilter)
@@ -418,7 +442,7 @@ export default function J27RequestList({
     }
   }, [hasSnapshot, loading, showLoading]);
 
-  const showTasks = allRequests && hasSnapshot && !showLoading && (breakdown.length > 0 || triaged > 0 || saved > 0 || incomplete);
+  const showTasks = allRequests && hasSnapshot && !showLoading && (breakdown.length > 0 || triaged.length > 0 || saved.length > 0 || incomplete);
   const showMeeting = tab === 'initial-assessment' && meetingHref;
   const standingOptions = byStanding && J27_STANDING_KEYS.map(key => (
     <option key={key} value={key} disabled={!byStanding[key]}>{J27_STANDING_LABEL[key]} ({byStanding[key]})</option>
@@ -502,9 +526,13 @@ export default function J27RequestList({
       onClickCapture={saveSnapshot}
     >
       {showTasks && (
-        <div role="group" aria-labelledby="tasks-heading" className="mb-2 flex flex-wrap items-center gap-1 text-sm">
+        <div role="group" aria-labelledby="tasks-heading" className="relative mb-2 flex flex-wrap items-center gap-1 text-sm">
           <span id="tasks-heading" className="mr-1 font-medium text-gray-700">My Initial Assessment tasks{error && ' (not current)'}</span>
-          {breakdown.map(({ key, text }) => (
+          {breakdown.map(({ key, text }) => key === 'my-recommend' ? (
+            <GeographyPill key={key} label={text} tone="border-amber-200 bg-amber-50 text-amber-950"
+              rows={taskRows.filter(row => matchesPhaseFilters(row, { standing: key, viewer }))}
+              onOpen={() => onOpenTask(key)} />
+          ) : (
             <button key={key} type="button" onClick={() => onOpenTask(key)}
               className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 font-semibold text-amber-950 hover:border-gray-600">
               {text}
@@ -512,10 +540,10 @@ export default function J27RequestList({
           ))}
           {incomplete ? (
             <span className="text-gray-600">Recommendation totals unavailable</span>
-          ) : myStatuses.length > 0 && (
+          ) : myRows.length > 0 && (
             <>
-              <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 font-semibold text-rose-900">{triaged} triaged</span>
-              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-900">{saved} saved for now</span>
+              <GeographyPill label={`${triaged.length} triaged`} rows={triaged} tone="border-rose-200 bg-rose-50 text-rose-900" />
+              <GeographyPill label={`${saved.length} saved for now`} rows={saved} tone="border-emerald-200 bg-emerald-50 text-emerald-900" />
             </>
           )}
         </div>

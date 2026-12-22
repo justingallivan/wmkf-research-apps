@@ -82,3 +82,19 @@ test('more than 25 applicants are read in parallel chunks; a gap in any chunk re
   };
   await expect(loadApplicantAkas(ids.map((id) => req(id, 'formal')), dropsLast)).rejects.toMatchObject({ code: 'institution_names_unavailable' });
 });
+
+test('a denied geography read falls back to a names-only query', async () => {
+  const { withDisplayInstitutions } = require('../../lib/services/institution-names');
+  const query = echo({ [A]: 'Common name' }).mockRejectedValueOnce(new Error('Access denied'));
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const [row] = await withDisplayInstitutions([req(A, 'Formal name')], { query, includeGeography: true });
+    expect(query.mock.calls.map(([options]) => options.select)).toEqual([
+      'accountid,akoya_aka,wmkf_eastwest', 'accountid,akoya_aka',
+    ]);
+    expect(row.displayInstitution).toBe('Common name');
+    expect(row.institutionGeography).toBeUndefined();
+  } finally {
+    warn.mockRestore();
+  }
+});
