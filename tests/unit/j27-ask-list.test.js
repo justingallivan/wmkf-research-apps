@@ -391,3 +391,60 @@ test('a failed recommendation read does not report zero completed recommendation
   expect(screen.getByText('Recommendation totals unavailable')).toBeVisible();
   expect(screen.queryByText('0 triaged')).toBeNull();
 });
+
+test('groups visible requests by director and remembers the selection across lists', () => {
+  const rows = ['Pat Lee', null, 'Alex Reed', ' pat lee '].map((programDirector, index) => ({
+    ...row({}, { title: 'Proposal ' + index }), programDirector,
+  }));
+  try {
+    const view = render(<List tab="requests" rowsState={state(rows)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'View options' }));
+    fireEvent.click(screen.getByLabelText('Group by program director'));
+    const sections = within(screen.getByRole('region', { name: 'All requests' })).getAllByRole('region');
+    expect(sections.map(section => section.getAttribute('aria-label'))).toEqual([
+      'Alex Reed', 'Pat Lee', 'Program director unavailable',
+    ]);
+    const links = within(sections[1]).getAllByRole('link');
+    expect(links).toHaveLength(2);
+    expect(links[0]).toHaveTextContent(rows[0].requestNumber);
+    expect(links[1]).toHaveTextContent(rows[3].requestNumber);
+    view.unmount();
+    render(<List rowsState={state(rows)} />);
+    expect(screen.getByRole('button', { name: 'View options' })).toHaveTextContent('By program director');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Proposal 2' } });
+    expect(screen.getByRole('region', { name: 'Alex Reed' })).toBeVisible();    expect(screen.queryByRole('region', { name: 'Pat Lee' })).toBeNull();
+  } finally {
+    window.localStorage.removeItem('wmkf.groupByDiscipline');
+  }
+});
+
+test('personal pills show their own East/West split independent of search and exclude other leads', () => {
+  const proposal = (institutionGeography, value, mine = true) => ({
+    ...row(value ? { history: { status: 'present', lead: { value, updatedAt: at(12) }, previousLead: null } } : {}, { mine }),
+    institutionGeography,
+  });
+  const rows = [
+    proposal('East'), proposal('West'), proposal('East', null, false),
+    proposal('West', 'triage'), proposal('East', 'triage', false),
+    proposal(null, 'save'), proposal('East', 'save'),
+  ];
+  const open = jest.fn();
+  render(<List tab="requests" rowsState={state(rows)} onOpenTask={open} />);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'no match' } });
+  const click = name => fireEvent.click(screen.getByRole('button', { name }));
+  click('2 to recommend');
+  expect(open).not.toHaveBeenCalled();
+  expect(screen.getAllByText('1 (50%)')).toHaveLength(2);
+  click('Open tasks');
+  expect(open).toHaveBeenCalledWith('my-recommend');
+  click('1 triaged');
+  expect(screen.getByText('West').parentElement).toHaveTextContent('1 (100%)');
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(screen.queryByText('East / West')).toBeNull();
+  expect(screen.getByText('1 triaged')).toHaveFocus();
+  click('2 saved for now');
+  expect(screen.getByText('Unknown').parentElement).toHaveTextContent('1 (50%)');
+  expect(screen.getByText('East').parentElement).toHaveTextContent('1 (50%)');
+  fireEvent.pointerDown(document.body);
+  expect(screen.queryByText('East / West')).toBeNull();
+});
