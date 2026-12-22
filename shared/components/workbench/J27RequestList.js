@@ -27,7 +27,7 @@ import {
 } from '../../config/j27Labels';
 import {
   J27_ASK_FILTER_KEYS, J27_SHOWING_KEYS, J27_SHOWING_LABEL, J27_STANDING_KEYS, degradedEverywhere, isHiddenClosedRow, matchesPhaseFilters,
-  chipToneKey, groupByDiscipline, groupByInstitution, groupByRecommendation, recommendationStatus, matchesSearch, matchesShowing, rowChip, rowLine, rowNotes, rowsForTab, standingCounts, personalStepBreakdown,
+  chipToneKey, groupByDiscipline, groupByInstitution, groupByProgramDirector, groupByRecommendation, recommendationStatus, matchesSearch, matchesShowing, rowChip, rowLine, rowNotes, rowsForTab, standingCounts, personalStepBreakdown,
 } from '../../utils/j27CycleRows';
 import { J27_CHIP_TONE_CLASS, j27AskRowView } from '../../utils/j27AskView';
 
@@ -370,12 +370,13 @@ export default function J27RequestList({
   const [preference, setGrouped] = useRequestListGrouping();
   const canGroupRecommendations = allRequests || tab === 'initial-assessment';
   const groupedChoice = preference === 'recommendation' && !canGroupRecommendations ? 'none' : preference;
-  const displayChoices = ['none', 'discipline', 'institution'];
+  const displayChoices = ['none', 'discipline', 'institution', 'program director'];
   if (canGroupRecommendations) displayChoices.push('recommendation');
   // First visit opens Overview (owner, 2026-12-09; Current layout only, see j27RequestHref `landing`):
   // requests this browser has opened.
   const opened = useOpenedRequests();
   const grouping = groupedChoice === 'institution' ? groupByInstitution(visible)
+    : groupedChoice === 'program director' ? groupByProgramDirector(visible)
     : groupedChoice === 'recommendation' ? groupByRecommendation(visible)
     : groupedChoice === 'discipline' ? groupByDiscipline(visible) : null;
   // Critique Stage 2: the rows in the order drawn (grouped or not), saved when a
