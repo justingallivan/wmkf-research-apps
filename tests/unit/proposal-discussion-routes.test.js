@@ -264,6 +264,31 @@ test('narrative tool requires a current pilot confirmation and a successful leas
   expect(store.stage).not.toHaveBeenCalled();
 });
 
+test('combined page recovery requires delivery and rechecks the snapshot and lease for each page', async () => {
+  admittedRequest.mockResolvedValue({ requestId, narrative: true });
+  const row = { request_id: requestId, fingerprint: 'confirmed' };
+  const page = n => call({ reference, page: n });
+  store.lookup.mockResolvedValueOnce({ ...row, delivered: false });
+  expect((await page(10)).data.result.isError).toBe(true);
+  expect(store.reservePage).not.toHaveBeenCalled();
+  expect(proposalSnapshot).not.toHaveBeenCalled();
+  store.lookup.mockResolvedValue({ ...row, delivered: true });
+  for (const n of [10, 11]) {
+    renderProposalPage.mockResolvedValueOnce([{ type: 'text', text: 'Page ' + n + ' of 11' }]);
+    expect((await page(n)).data.result.content[0].text).toBe('Page ' + n + ' of 11');
+    expect(renderProposalPage).toHaveBeenLastCalledWith('pdf', n);
+    expect(store.finishPage).toHaveBeenLastCalledWith(actor, reference, 1, true);
+  }
+  proposalSnapshot.mockResolvedValueOnce({ fingerprint: 'changed' });
+  expect((await page(10)).data.result.isError).toBe(true);
+  expect(store.finishPage).toHaveBeenLastCalledWith(actor, reference, 1, false);
+  store.reservePage.mockResolvedValueOnce(null);
+  expect((await page(10)).data.result.isError).toBe(true);
+  expect(renderProposalPage).toHaveBeenCalledTimes(2);
+  expect(renderNarrative).not.toHaveBeenCalled();
+  expect(store.stage).not.toHaveBeenCalled();
+});
+
 test('launch binds the server-rendered snapshot, never a browser fingerprint', async () => {
   const launch = () => request(staff, { requestId, action: 'launch', fingerprint: 'client-value' });
   expect((await launch()).statusCode).toBe(404);
