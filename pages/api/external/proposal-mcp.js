@@ -83,7 +83,7 @@ export default async function handler(req, res) {
         const result = await withDalContext('proposal-discussion-tool', () => callTool(actor, params));
         audit.outcome = result.isError ? 'failed' : 'ok';
         if (!result.isError && params.name === tools[0].name) audit.pages = 1;
-        if (!result.isError && (params.name === narrativeTool || params.name === resumeTool)) audit.pages = 6;
+        if (!result.isError && (params.name === narrativeTool || params.name === resumeTool)) audit.pages = result.content.filter(block => block.type === 'image').length;
         return reply(result);
       }
       default:

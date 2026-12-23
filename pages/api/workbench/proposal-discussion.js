@@ -1,4 +1,4 @@
-// Browser side only. The staff launch click authorizes the current narrative.
+// Browser side only. The staff launch click authorizes the current combined PDF.
 // The connector cannot start a discussion with its token.
 import { requireAppAccess } from '../../../lib/utils/auth';
 import { isGuid } from '../../../lib/utils/guid';
@@ -87,9 +87,9 @@ export default async function handler(req, res) {
       if (limited) return res.status(429).json({ error: 'Discussion busy. Try again in a minute.' });
       if (!(await permitsRequest(actor, requestId))) return unavailable();
       if (snapshot?.unsupported)
-        return res.status(422).json({ error: 'Could not prepare six full narrative pages within 3 MB. No access was granted.' });
+        return res.status(422).json({ error: 'Could not prepare the full narrative and bibliography within the connector limits (100 pages, 3 MB response). No access was granted.' });
       if (!snapshot && launching)
-        return res.status(422).json({ error: 'Could not verify the project narrative. No access was granted.' });
+        return res.status(422).json({ error: 'Could not verify the combined narrative and bibliography PDF in AI Materials. No access was granted.' });
       if (!snapshot) return unavailable();
       if (action === 'prepare')
         return res.json({ ...mode, filename: snapshot.filename, fingerprint: snapshot.fingerprint });

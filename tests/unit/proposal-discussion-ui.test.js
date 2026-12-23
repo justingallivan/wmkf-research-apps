@@ -44,7 +44,7 @@ test('one disclosed click launches the validated reference and leaves a direct f
       .mockResolvedValueOnce({ ok: true, data: { reference, expires_at, narrative: true, artifact_url: "https://claude.ai/artifact/demo" } });
     render(<Request requestId="request-secret" />);
     const launch = await screen.findByText('Discuss with Claude');
-    expect(screen.getByText(/six-page narrative for two hours/)).toBeTruthy();
+    expect(screen.getByText(/combined narrative and bibliography for two hours/)).toBeTruthy();
     expect(open).not.toHaveBeenCalled();
     fireEvent.click(launch);
     fireEvent.click(launch);

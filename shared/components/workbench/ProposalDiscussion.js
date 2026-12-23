@@ -309,7 +309,7 @@ function Controls({ requestId, markReviewed, store, disabled, conflict, discussi
             {busy ? 'Opening Claude…' : 'Discuss with Claude'}
           </button>
           <p className="mt-1 max-w-lg text-xs text-gray-600">
-            Opens Claude Desktop and grants WMKF Claude access to this six-page narrative for two hours.
+            Opens Claude Desktop and grants WMKF Claude access to this combined narrative and bibliography for two hours.
             Includes PI and co-PI details, six applicant statements and your saved Claude analysis link if available. Pages may remain in your chat history.
           </p>
         </>

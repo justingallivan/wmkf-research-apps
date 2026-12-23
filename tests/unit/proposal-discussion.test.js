@@ -13,7 +13,7 @@ import {
 import { renderProposalPage, renderNarrative } from '../../lib/services/workbench/discussion/render';
 import { narrativeContext, admittedRequest, selectProposal, proposalSnapshot } from '../../lib/services/workbench/discussion/document';
 import { GraphService } from '../../lib/services/graph-service';
-import { listProposalDocuments } from '../../lib/services/workbench-proposal-documents';
+import { listProposalDocuments, resolveActiveAiMaterialsFolder } from '../../lib/services/workbench-proposal-documents';
 
 const mockQueryAccounts = jest.fn(async () => ({ records: [] }));
 jest.mock('../../lib/dataverse/adapters/account', () => ({ queryAccounts: (...a) => mockQueryAccounts(...a) }));
@@ -26,7 +26,7 @@ const context = { record: { title: 'Record' }, claims: { Risks: 'Claim' } };
 jest.mock('../../lib/services/graph-service', () => ({
   GraphService: { downloadFile: jest.fn(), getFileMetadataByPath: jest.fn() },
 }));
-jest.mock('../../lib/services/workbench-proposal-documents', () => ({ listProposalDocuments: jest.fn() }));
+jest.mock('../../lib/services/workbench-proposal-documents', () => ({ listProposalDocuments: jest.fn(), resolveActiveAiMaterialsFolder: jest.fn() }));
 jest.mock('../../lib/dataverse/adapters/grant-request', () => ({
   getById: jest.fn(), SELECT_PROFILES: { DOCUMENT_SCOPE: ['akoya_requestnum', 'akoya_requestid'] },
 }));
@@ -115,8 +115,8 @@ test('a selected file must stay at its version across the download', async () =>
   const narrative = { ...staffVersion, key: 'proposalNarrative', name: 'other.pdf' };
   const listing = { layout: 'single-submission', staffVersion, aiMaterials: [narrative] };
   expect(selectProposal(listing)).toBe(staffVersion);
-  expect(selectProposal(listing, true)).toBe(narrative);
-  expect(selectProposal({ ...listing, aiMaterials: [] }, true)).toBeNull();
+  resolveActiveAiMaterialsFolder.mockResolvedValueOnce(null);
+  await expect(proposalSnapshot({ requestId, number, narrative: true })).resolves.toBeNull();
   expect(selectProposal({ ...listing, staffVersion: { duplicate: true } })).toBeNull();
   expect(selectProposal({ ...listing, staffVersion: null })).toBe(narrative);
   listProposalDocuments.mockResolvedValue(listing);
@@ -210,24 +210,25 @@ test('only ready J27 requests in the unique active Research program qualify', as
   expect(await admittedRequest(requestId)).toBeNull();
 });
 
-test('six ordered full pages preserve scans and vector content regardless of figure placement', async () => {
+test('combined PDF preserves every page, including bibliography images and text', async () => {
   const pdf = await PDFDocument.create();
   const sharp = require('sharp');
-  for (let i = 1; i <= 6; i++) {
+  for (let i = 1; i <= 9; i++) {
     const page = pdf.addPage([612, i === 2 ? 792.75 : 792]);
     if (i !== 3) page.drawText('Page marker ' + i, { x: 50, y: 600 });
     page.drawRectangle({ x: 10, y: 5, width: 40, height: 40, color: require('pdf-lib').rgb(1, 0, 0) });
-    if (i === 5) await expect(renderNarrative(await pdf.save(), context)).rejects.toThrow();
+    if (i === 5) expect(await renderNarrative(await pdf.save(), context)).toHaveLength(13);
   }
   const blocks = await renderNarrative(await pdf.save(), context);
-  expect(blocks).toHaveLength(15);
+  expect(blocks).toHaveLength(21);
   expect(blocks[0].text).toContain(JSON.stringify(context.record));
   expect(blocks[1].text).toContain('unverified claims');
   expect(blocks[1].text).toContain(JSON.stringify(context.claims));
-  expect(blocks[2].text).toContain('Original project narrative');
+  expect(blocks[2].text).toContain('Project narrative and bibliography');
   await expect(renderNarrative(await pdf.save(), { ...context, claims: { Risks: 'x'.repeat(3000000) } }))
     .rejects.toThrow('Narrative too large');
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 9; i++) {
+    expect(blocks[3 + i * 2].text).toContain(`page ${i + 1} of 9`);
     expect(blocks[3 + i * 2].text).toContain(i === 2 ? 'No extracted text' : 'Page marker ' + (i + 1));
     const image = blocks[4 + i * 2];
     expect(image.mimeType).toBe('image/jpeg');
@@ -237,7 +238,7 @@ test('six ordered full pages preserve scans and vector content regardless of fig
     expect(rgb[0]).toBeGreaterThan(220);
     expect(rgb[1]).toBeLessThan(25);
   }
-  pdf.addPage();
+  while (pdf.getPageCount() < 101) pdf.addPage();
   await expect(renderNarrative(await pdf.save(), context)).rejects.toThrow();
 }, 15000);
 
@@ -246,23 +247,28 @@ test('oversized content fails as a unit', async () => {
   const jpeg = await require('sharp')(require('node:crypto').randomBytes(1000 * 1200 * 3),
     { raw: { width: 1000, height: 1200, channels: 3 } }).jpeg({ quality: 95 }).toBuffer();
   const image = await pdf.embedJpg(jpeg);
-  for (let i = 0; i < 6; i++) pdf.addPage([1000, 1200]).drawImage(image);
+  for (let i = 0; i < 10; i++) pdf.addPage([1000, 1200]).drawImage(image);
   await expect(renderNarrative(await pdf.save(), context)).rejects.toThrow('Narrative too large');
 }, 15000);
 
-test('confirmation binds the selected narrative to its exact bytes', async () => {
+test('confirmation binds the combined AI Materials file to its exact bytes', async () => {
   const requestId = randomUUID();
   const number = '1003568';
   const folder = number + '_' + requestId.replaceAll('-', '').toUpperCase();
-  const file = { library: 'akoya_request', folder, name: 'test.pdf', found: true, key: 'proposalNarrative' };
-  listProposalDocuments.mockResolvedValue({ layout: 'single-submission', aiMaterials: [file] });
+  const file = { library: 'akoya_request', folder: folder + '/AI Materials', name: 'Narrative-Bibliography_1003568.pdf' };
+  resolveActiveAiMaterialsFolder.mockResolvedValue({ library: file.library, folder: file.folder });
   GraphService.getFileMetadataByPath.mockResolvedValue({ driveId: 'a', id: 'b', eTag: 'v', name: file.name, size: 6 });
   GraphService.downloadFile.mockResolvedValue({ buffer: Buffer.from('%PDF-a'), filename: file.name });
   const args = { requestId, number, cycleCode: 'J27', narrative: true };
   require('../../lib/dataverse/adapters/grant-request').getById.mockResolvedValue({ akoya_requestid: requestId, akoya_requestnum: number });
   queryAllPersons.mockResolvedValue({ records: [] });
   const first = await proposalSnapshot(args);
+  expect(GraphService.getFileMetadataByPath).toHaveBeenLastCalledWith(file.library, file.folder, file.name);
   expect(first.fingerprint).toHaveLength(64);
+  GraphService.getFileMetadataByPath.mockResolvedValueOnce(null);
+  expect(await proposalSnapshot(args)).toBeNull();
+  GraphService.getFileMetadataByPath.mockResolvedValueOnce({ name: 'Project-Narrative_1003568.pdf', driveId: 'a', id: 'b', eTag: 'v', size: 6 });
+  expect(await proposalSnapshot(args)).toBeNull();
   GraphService.downloadFile.mockResolvedValue({ buffer: Buffer.from('%PDF-b'), filename: file.name });
   expect((await proposalSnapshot(args)).fingerprint).not.toBe(first.fingerprint);
 });
