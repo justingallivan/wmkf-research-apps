@@ -20,7 +20,7 @@ related:
 
 [VERIFIED via public NextAuth providers and Entra redirect hosts] Staff sign-in points to `https://applications.wmkeck.org`. [VERIFIED via Microsoft Graph on December 13] The dedicated single-tenant API and confidential Web client exist. Both enterprise applications require assignment and have Justin alone assigned. IT has been asked for tenant-wide consent to the single delegated scope. Consent does not replace assignment or Workbench authorization.
 
-### Disabled production deployment
+### Historical disabled production deployment (December 13)
 
 [APPROVED by Justin, December 13] Promote the disabled feature on the existing deployment while waiting for IT. Apply only migrations 126 and 127 through the existing runner. Leave the policy table empty and both flags absent. Do not configure credentials, activate the connector or share documents in this release. Live sign-in gates activation. Keep ordinary staff login unchanged.
 
@@ -35,15 +35,14 @@ related:
 | [VERIFIED via public tenant metadata GET] Both versioned discovery paths below | HTTP 200, matching versioned issuer and endpoints, S256, client_secret_basic and client_secret_post advertised | A candidate for a no-data authentication trial. No token was requested. |
 | [ASSUMED pending trial] Claude Team can complete this flow with a pre-registered confidential client | The earlier local Desktop test used stdio. Neither discovery nor that test proved remote compatibility. | Require connection and authenticated tool listing before document access. Require renewal or approved reconnection before expansion. |
 
-## 1. Branch implementation and remaining infrastructure
+## 1. Pilot setup and verification
 
 [VERIFIED via branch source and local tests] Versioned discovery, the separate token issuer,
 the capability action, runtime policy and quota checks are implemented. The
-[operator procedure](../atlas/postgres-proposal-discussions.md) covers migrations 126 and 127.
+[operator procedure](../atlas/postgres-proposal-discussions.md) covers migrations 126 through 130.
 Ordinary NextAuth sign-in is unchanged. The checklist below describes the release requirements.
 
-[PLANNED] Consent, policy provisioning, deployment,
-live OAuth exchange and the tester waves remain outstanding.
+[VERIFIED via production policy, December 22] One staff identity is enabled for admitted requests. The initial rollout steps below document the original setup. Use the [discussion Atlas](../atlas/postgres-proposal-discussions.md) for current file selection and delivery. Expansion still requires approval.
 
 - Define `authorizationServer` as `https://login.microsoftonline.com/<tenant>/oauth21/2026-08` using the configured tenant GUID. Publish this value alone in `authorization_servers`. Keep the exact canonical HTTPS MCP endpoint as the resource and the resource plus `/Proposal.Discuss` as the requested scope. Keep the 401 challenge and verify the metadata URL works from outside the deployment. If Claude requires standard discovery, serve the same document at the resource-specific RFC 9728 well-known path with the same disabled behavior. Keep Preview protected.
 - Keep the JWT issuer pinned to `https://login.microsoftonline.com/<tenant>/v2.0` and the existing tenant v2 signing-key URL. [Microsoft's MCP guidance](https://learn.microsoft.com/en-us/entra/agent-id/secure-mcp-server-with-entra-id) distinguishes the versioned discovery identifier from v2 access-token claims. Require RS256, valid lifetime, exact API GUID audience, tenant, approved client GUID, `azpacr` of `1` or `2`, `ver=2.0`, an exact `Proposal.Discuss` entry in `scp` and staff `oid`. Reject `idtyp=app`, roles-only tokens, ID tokens, other clients, tenants, audiences and issuers. Never infer trusted issuers or key URLs from tokens.
@@ -72,7 +71,7 @@ live OAuth exchange and the tester waves remain outstanding.
 
 | Test | Evidence required to pass |
 |---|---|
-| Usability and fidelity | From Overview and Initial Assessment, confirm the filename, open Claude Desktop, send without handling files. Check a known chart, a dense scan and a multi-page narrative against page numbers. Confirm explicit notice on omitted images. Reject changed, ambiguous, oversized or unreadable files safely. |
+| Usability and fidelity | From Overview and Initial Assessment, launch the combined PDF, open Claude Desktop, send without handling files. Check a known chart, a dense scan and a multi-page narrative against page numbers. Verify all narrative and bibliography pages, including scans, and confirm the Dataverse fields on launch and resume. Reject changed, ambiguous, oversized or unreadable files safely. |
 | Private return | Ask for a draft, check it in Workbench, retry the same content and refuse a conflicting retry. End access and confirm the reference stops working. Verify two-hour expiry, scheduled cleanup, stale tabs and two simultaneous requests. |
 | Isolation | A nonmember cannot see controls or invoke either route. Another eligible test identity cannot reuse Justin's reference, read his draft or end his session. Test revoked grant, disabled account and removal during a session. Record results without content. |
 | Shared notes | Test edit, append, discard, existing dirty notes and concurrent edits locally. Verify that the draft is private until Justin explicitly saves and that the saved note has correct attribution. |

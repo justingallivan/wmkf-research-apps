@@ -15,7 +15,7 @@ import { admittedRequest, proposalSnapshot } from '../../lib/services/workbench/
 import { renderProposalPage, renderNarrative } from '../../lib/services/workbench/discussion/render';
 import { loadPilot, permitsRequest, withDocumentBudget } from '../../lib/services/workbench/discussion/pilot';
 jest.mock('../../lib/services/workbench/discussion/pilot', () => ({
-  auditCall: () => ({}),
+  auditCall: () => mockAudit,
   auditActor: () => 'synthetic',
   loadPilot: jest.fn(),
   permitsRequest: jest.fn(),
@@ -45,6 +45,7 @@ jest.mock('../../lib/services/workbench/discussion/store', () => ({
   reservePage: jest.fn(),
   finishPage: jest.fn(),
 }));
+const mockAudit = {};
 const reference = randomUUID(),
   requestId = randomUUID(),
   oid = randomUUID(),
@@ -348,4 +349,35 @@ test('check compares unread drafts to saved PD Notes', async () => {
   savedNotesContainDraft.mockResolvedValueOnce(true);
   expect((await request(staff, { action: 'check', requestId })).data.discussion.inNotes).toBe(true);
   expect(savedNotesContainDraft).toHaveBeenCalledWith(requestId, 'Private');
+});
+
+test.each([
+  ['timeout', '10 seconds'],
+  ['dimensions', 'dimensions'],
+  ['page_limit', '100 pages'],
+  ['text_limit', '12,000 characters'],
+  ['response_limit', '3 MB'],
+  ['pdf_input_limit', '30 MiB'],
+  ['unexpected', 'password protection'],
+])('launch explains %s without disclosing parser details or granting access', async (code, message) => {
+  admittedRequest.mockResolvedValue({ requestId, narrative: true });
+  const source = code === 'pdf_input_limit' ? proposalSnapshot : renderNarrative;
+  source.mockRejectedValueOnce(Object.assign(Error('confidential path'), { code }));
+  const response = await request(staff, { requestId, action: 'launch' });
+  expect(response.statusCode).toBe(422);
+  expect(response.data.error).toContain(message);
+  expect(response.data.error).not.toContain('confidential path');
+  expect(store.begin).not.toHaveBeenCalled();
+});
+
+test('a previous document fingerprint cannot read the combined file and audit counts delivered images', async () => {
+  admittedRequest.mockResolvedValue({ requestId, narrative: true });
+  store.lookup.mockResolvedValueOnce({ request_id: requestId, fingerprint: 'narrative-only' });
+  const read = () => call({ reference }, 'wmkf_read_narrative');
+  expect((await read()).data.result.isError).toBe(true);
+  expect(renderNarrative).not.toHaveBeenCalled();
+  expect(store.finishPage).toHaveBeenLastCalledWith(actor, reference, 1, false);
+  renderNarrative.mockResolvedValueOnce([{ type: 'text' }, ...Array(14).fill({ type: 'image' })]);
+  expect((await read()).data.result.content).toHaveLength(15);
+  expect(mockAudit.pages).toBe(14);
 });

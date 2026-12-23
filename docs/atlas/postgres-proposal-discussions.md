@@ -1,25 +1,50 @@
 # Workbench proposal discussions with Claude
 
-[VERIFIED via migrations 126–130 and lib/services/workbench/discussion] Branch implementation.
-[PLANNED] Remote pilot. No hosted setup, migration application or release is implied.
+[VERIFIED via a read-only production policy query, 2026-12-22] The enabled pilot
+allows one staff identity across admitted requests. The combined PDF behavior
+below describes the branch implementation. Production deployment and Claude
+Desktop delivery of combined files have not been verified.
 
 ## Boundaries
 
-A phase-admitted staff member uses Discuss with Claude on Overview or Initial Assessment.
-The staff POST at `/api/workbench/proposal-discussion` previews a filename and fingerprint.
-Confirmation rechecks SharePoint drive, item, version, size and bytes. One staff version is
-preferred, with a unique project narrative as fallback if absent. Ambiguous staff versions
-block launch. The Desktop link prefills a random reference, instructions and the saved analysis URL when available. The PD sends it.
-The URL has no document bytes, file path, applicant identity or authorization credential.
+[VERIFIED via the staff route, discussion tools and renderer] Discuss with Claude
+on Overview or Initial Assessment launches through the authenticated staff POST
+at `/api/workbench/proposal-discussion`. Capability checks eligibility only.
+Launch verifies and renders the exact active SharePoint file
+`AI Materials/Narrative-Bibliography_{requestNumber}.pdf` before granting access.
+A missing file blocks launch. The staff version and separate narrative are never
+substitutes. Workbench checks the request folder, drive, item, version, size
+and bytes. Older prepare/confirm clients must present the current fingerprint.
+A reference issued for the earlier narrative cannot read the combined file.
+Review any private draft before ending an old discussion or letting it expire.
 
-The external POST at `/api/external/proposal-mcp` authenticates each call independently.
-The pilot requires both an explicit reviewers grant and a listed Entra object ID, even for
-superusers. The linked cycle and phase policy are checked server-side. The bridge permits
-only reading individual pages of the selected file and returning one private plain-text
-draft. Applicant content is untrusted. It cannot grant access to other files or save notes.
-The worker enforces 20 MiB input at download, 100 pages, 300 serialized read attempts per discussion,
-a 10-second render deadline, 1.5 MB image limit (PNG, JPEG fallback, then explicit text-only notice) and 12,000 characters of labeled text per page.
-A failed read does not authorize a first draft.
+The PD sends a prefilled Claude Desktop prompt with the reference and any saved
+analysis URL. Each external POST to `/api/external/proposal-mcp` checks the
+delegated token, Entra identity, active staff profile, reviewers grant and
+pilot policy. Document reads recheck request permission, J27 Research readiness,
+phase admission and the file fingerprint. `wmkf_read_narrative` returns the
+request number, title, institution, PI and co-PI roles, names, affiliations
+and departments, six unverified applicant statements, and every PDF page in
+order. `wmkf_resume_analysis` uses an owner-bound artifact URL and returns the
+same material with a receipt. The earlier single-page tool cannot read this mode.
+`wmkf_return_draft` stages a private draft only after delivery. No shared notes
+are written by the connector.
+
+Limits are 30 MiB input, 1–100 pages, 12,000 extracted characters per page,
+a 10-second worker deadline and 300 serialized attempts per discussion.
+The renderer accounts for serialized context, page labels and text before
+compressing images, reserving 512 bytes of the 3 MB budget for resume.
+Each page includes a JPEG and extracted text or an explicit missing-text notice.
+Images start at 1,200 pixels high. When necessary, pages with text can shrink
+to 720 pixels. Image-only pages retain their dimensions. The whole read fails
+if it cannot fit. The connector checks file identity, not the presence or
+completeness of citations within the document.
+
+Run `scripts/probe-discussion-pdfs.cjs` with the configured read-only environment
+and Poppler installed. `--inventory` lists file metrics for ready non-test
+J27 Research requests in the rollout. Request numbers instead exercise
+selection, context, rendering and receipt size locally. Neither mode creates
+discussions or invokes Claude. This does not test hosted OAuth or client display.
 
 ## Ownership and retention
 
@@ -32,14 +57,13 @@ profile, Entra owner and proposal. The link survives discussion closure, expiry 
 policy rotation. Access still requires a current grant. Profile deletion cascades
 to the link. Removing a link does not delete the shared Claude document.
 The skill reads the document as prior analysis, checks it against the current
-narrative and consolidates in place only on explicit return. A new discussion has
+combined PDF and consolidates in place only on explicit return. A new discussion has
 its own first draft and does not reuse the earlier revision receipt.
 
 
 Postgres `proposal_discussions` has one row per deployment realm, profile, Entra object
 and request. The realm is the current policy generation, binding environment, canonical origin, Dataverse host, tenant, API, client and allowlists.
-The browser starts and checks the discussion. The connector supplies only a reference
-and a page or notes. The store in `lib/services/workbench/discussion/store.js` checks
+The browser starts and checks the discussion. Connector calls supply a reference for reads and draft returns or an owner-linked artifact URL for resume. The store in `lib/services/workbench/discussion/store.js` checks
 ownership and expiry in each query. Identical draft retries succeed. A changed draft requires the previous SHA-256
 receipt and the same standalone Claude artifact URL on the final line. The store checks
 both atomically. Only the latest snapshot is kept. The editor refreshes until expiry
@@ -67,7 +91,7 @@ A saved note survives discussion cleanup.
 
 ## Live policy and quota contract
 
-[VERIFIED via migration 127 and `lib/services/workbench/discussion/pilot.js`, branch only]
+[VERIFIED via migration 127 and `lib/services/workbench/discussion/pilot.js`]
 Postgres `proposal_discussion_pilots` starts empty. The release operator owns the row
 per environment and canonical origin. No HTTP handler can provision or enable it.
 The server reads it without caching for each call, including discovery. Deployment,
@@ -92,7 +116,7 @@ Postgres `proposal_discussion_quotas` tracks an Entra object ID per environment.
 A separate 90-check rolling minute budget covers mapped staff requests before
 the fresh Dataverse grant check. The capability action changes only quota and
 audit state. It cannot create discussions or change grants.
-Prepare, confirm and page rendering share 30 reservations per rolling minute
+Launch, prepare, confirm and document rendering share 30 reservations per rolling minute
 and two concurrent slots. Work releases its own ticket in a finally block.
 Abandoned tickets expire after 75 seconds, longer than either route's 60-second
 limit. Daily maintenance removes quota rows idle over 24 hours and discussions
@@ -104,7 +128,7 @@ the key in operator receipts. Workbench stores no raw OAuth tokens.
 
 ## Operator procedure for the existing Workbench deployment
 
-[PLANNED] Verify the database, migration ledger, host and test assignments with
+For a fresh deployment, verify the database, migration ledger, host and test assignments with
 the release owner. Use an operator database session with bound parameters. Create
 the row disabled, populating `environment` (production for this pilot), `origin`,
 `target_host`, `tenant_id`, `api_id`, `client_id`, `staff_oids` and `request_ids`.
@@ -135,10 +159,9 @@ This uses in-memory PostgreSQL, migrations 126 through 130 and the store's real 
 
 ## Pilot configuration and release prerequisites
 
-[PLANNED] Follow the [OAuth and limited pilot plan](../plans/WORKBENCH_CLAUDE_OAUTH_PILOT_2026-12-12.md)
+Use the [dated OAuth and limited pilot plan](../plans/WORKBENCH_CLAUDE_OAUTH_PILOT_2026-12-12.md)
 for release order and approval gates. The configuration below is insufficient for launch by itself.
-Rehearse runtime revocation, request eligibility, UI visibility and throttling before
-Justin connects. Only after Justin approves expansion may approved PDs join.
+Rehearse runtime revocation, request eligibility, UI visibility and throttling before expanding access. Only after Justin approves expansion may approved PDs join.
 
 1. Obtain owner approval for Claude Team retention, permitted document classes and other
    tools in the chat. Justin may choose real proposals already available to him after the
@@ -169,7 +192,7 @@ Justin connects. Only after Justin approves expansion may approved PDs join.
    turn off the runtime policy and advance its generation first. Then disable the server flag, redeploy, disable the Entra client and remove the Team
    connector. Leave cleanup active. Review already-shared Claude history separately.
 
-## Feasibility record and open release checks (2026-12-12)
+## Historical feasibility record (2026-12-12)
 
 [VERIFIED via Claude Desktop synthetic trial] The Team desktop client read a chart
 and returned a draft through a temporary local stdio connector. No live proposal
@@ -182,8 +205,7 @@ The RFC 8414 path for the same issuer returned HTTP 404. The
 requires advertised PKCE support. The branch advertises the versioned authorization
 server for discovery and verifies v2 tokens against the separate tenant v2 issuer.
 [VERIFIED via `scripts/probe-proposal-oauth-discovery.mjs`, 2026-12-12] The versioned
-Entra OAuth 2.1 endpoints returned HTTP 200 and advertised S256. Compatibility with
-the registered Claude client is untested and blocks proposal sharing. The disabled production release can proceed before consent. Do not disable
+Entra OAuth 2.1 endpoints returned HTTP 200 and advertised S256. The discovery probe alone did not establish client interoperability. Do not disable
 PKCE or fabricate metadata. If Claude refuses the exchange, a compatible managed
 authorization provider or a separately reviewed OAuth bridge is needed.
 The [Team connector setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
