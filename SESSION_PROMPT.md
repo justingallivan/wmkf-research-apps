@@ -1,22 +1,22 @@
-# Session 739 Prompt — Workbench discussions and page recovery
+# Session 740 Prompt — Production dependency cleanup
 
-## Session 738 summary
+## Session 739 summary
 
-**DONE** [VERIFIED via Git and production deployment `dpl_HdDmetwMcEQ3URx5BqzS4oDXfyF2`] Four Workbench changes landed on main.
-- `45196e10e` (#787) checks for a saved field primer after a lost generation response in `shared/components/workbench/ProposalTab.js`.
-- `5c699ca17` (#788) adds program director grouping and East/West breakdowns to the recommendation pills in `shared/components/workbench/J27RequestList.js`. Open tasks is inside the amber popup.
-- `d47a3ae8a` (#789) reads the AI Materials Narrative-Bibliography PDF up to 30 MiB with the investigator record and six statements. See `lib/services/workbench/discussion/document.js`, `page-worker.cjs` and `scripts/probe-discussion-pdfs.cjs`.
-- `c7216cebc` (#790) enables sequential page recovery after delivery on the same reference and fingerprint. See `lib/services/workbench/discussion/tools.js`, `store.js` and `docs/atlas/postgres-proposal-discussions.md`. Fable reviewed before implementation. The 60 focused tests, SQL pilot rehearsal and release checks passed.
+**DONE** [VERIFIED via Git, GitHub release checks, Vercel and Dependabot] Two dependency changes shipped on main.
+- `3e10c38ef` (#791) removed the unused direct jsdom dependency from `package.json` and `package-lock.json`. A clean production install contained neither jsdom nor parse5. GitHub automatically dismissed #155 as development-only. Jest still uses jsdom 26.1.0 and affected parse5 7.3.0.
+- `22c0551f9` (#792) updated `package-lock.json` to domutils 4.1.2, dom-serializer 3.2.0 and its nested entities 9.0.0. GitHub marked #156–161 fixed. Production deployment `dpl_46DAEs7pmdWEgmQDWUjprtZqkqv9` served the expected Workbench sign-in redirect.
 
-**Desktop verification** [VERIFIED via inventory and Claude Desktop] Scanned 511 eligible PDFs. The client still reported a 25,000-token cutoff after inheriting 50,000. The Mac user setting remains. The connector cannot detect client truncation. The skill requests incomplete pages one at a time. Request 1003613 recovered pages 10–11 and passed five citation checks. Six further stress cases included the largest file (1003879), both image extremes and three 18-page PDFs. One initially missed the unlabeled final page. After tightening the skill, 1003748 automatically recovered pages 10–18 in a fresh chat. Only that case was retested with the final revision. No live resume or draft return test in this round.
+**Testing** [VERIFIED via Node 22 regression runs and PR checks] Both releases passed build, types, lint with warnings, 298 PostgreSQL integration tests and 79 Chromium tests. Final Jest runs passed 30,660 tests with 441 skipped. A 5 ms integrity deadline test failed once during #792 and passed unchanged in isolation and the full rerun. All release checks passed.
+
+**Continuity** — See `git show 64d5bfb74:SESSION_PROMPT.md` for S738 Workbench releases, recovery tests and private skill history. Do not repeat the Feedback Requests test send. Keep `codex/experimental-claude-chat-probes` local and unpublished. Prior permissions do not carry forward.
 
 **Private skill** [VERIFIED via local Git and Claude Desktop] `~/Code/WMKF_Claude_Skills` on the testing Mac has no remote. Original export `a768f44`, combined PDF `e70bc8b`, recovery `dbdb9b4`, final checklist `1346b2d` installed privately. Follow its README. Keep the source and package out of this repository. A future private remote requires an owner decision.
 
-**Continuity** — Retrieve the prior handoff with `git show adc94f0a1:SESSION_PROMPT.md`. S737 shipped private draft focus (#785). Do not repeat the Feedback Requests test send. Keep `codex/experimental-claude-chat-probes` local and unpublished. Prior permissions do not carry forward.
-
 ## Next items
 
-No outstanding implementation task for this release. Recheck the following prior handoff boundaries before resuming any stream.
+**Verify before acting** [VERIFIED via `npm audit --omit=dev --package-lock-only` and `npm ls jsdom parse5 domutils --all`] The production audit at handoff reported 17 moderate findings and zero high or critical findings. No further changes requested. If revisiting, refresh the audit and check Jest compatibility before changing its development-only parser.
+
+Recheck the following prior handoff boundaries before resuming any stream.
 
 - **Scored lists — waiting on staff.** [VERIFIED via sharing plan, “Step B as built”] Once staff record recommendations in Dynamics, run Check on Scored lists. The scored email wording remains a draft.
 - **Step C — parked by Justin.** The feedback test does not satisfy the requirement for a real Scored link and PDF to be opened. Any retirement is unverified until callers are checked again. Leave the existing rehearsal link alone and preserve shared helpers, advisor and feedback routes.
