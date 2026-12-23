@@ -17,6 +17,16 @@ import { pdNotesFieldReady } from '../../../lib/utils/workbench-field-readiness'
 import { renderNarrative } from '../../../lib/services/workbench/discussion/render';
 import * as store from '../../../lib/services/workbench/discussion/store';
 
+// Never forward parser, worker or SharePoint error details to the browser.
+const preparationErrors = new Map([
+  ['pdf_input_limit', 'The combined PDF exceeds the 20 MiB download limit.'],
+  ['page_limit', 'The combined PDF must have between 1 and 100 pages.'],
+  ['text_limit', 'A page in the combined PDF exceeds 12,000 characters of extracted text.'],
+  ['dimensions', 'The combined PDF contains a page with unsupported dimensions.'],
+  ['timeout', 'Preparing the combined PDF took longer than 10 seconds. Please try again.'],
+  ['response_limit', 'The combined PDF and proposal details exceed the 3 MB connector response limit.'],
+]);
+
 export const maxDuration = 60;
 export const config = { api: { bodyParser: { sizeLimit: '4kb' } } };
 export default async function handler(req, res) {
@@ -73,13 +83,19 @@ export default async function handler(req, res) {
         return res.json({ discussion: { ...current, ...mode, inNotes } });
       }
       const { limited, value: snapshot } = await withDocumentBudget(actor, async () => {
-        const file = await proposalSnapshot(request);
+        let file;
+        try {
+          file = await proposalSnapshot(request);
+        } catch (error) {
+          if (error?.code === 'pdf_input_limit') return { unsupported: preparationErrors.get(error.code) };
+          throw error;
+        }
         // Check the exact revision before offering access. Never cache or send the preview pixels.
         if ((launching || action === 'prepare') && request.narrative && file) {
           try {
             await renderNarrative(file.buffer, file.context);
-          } catch {
-            return { unsupported: true };
+          } catch (error) {
+            return { unsupported: preparationErrors.get(error?.code) || 'Could not read the combined PDF. Check for damage or password protection.' };
           }
         }
         return file;
@@ -87,7 +103,7 @@ export default async function handler(req, res) {
       if (limited) return res.status(429).json({ error: 'Discussion busy. Try again in a minute.' });
       if (!(await permitsRequest(actor, requestId))) return unavailable();
       if (snapshot?.unsupported)
-        return res.status(422).json({ error: 'Could not prepare the full narrative and bibliography within the connector limits (100 pages, 3 MB response). No access was granted.' });
+        return res.status(422).json({ error: `${snapshot.unsupported} No access was granted.` });
       if (!snapshot && launching)
         return res.status(422).json({ error: 'Could not verify the combined narrative and bibliography PDF in AI Materials. No access was granted.' });
       if (!snapshot) return unavailable();
