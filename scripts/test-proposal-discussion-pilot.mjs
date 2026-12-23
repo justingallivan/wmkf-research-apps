@@ -52,10 +52,12 @@ test('private discussions, rollback and per-user budgets', async (t) => {
   assert.equal(await store.reservePage(a, r), 1);
   assert(!(await store.reservePage(a, r)));
   assert(await store.finishPage(a, r, 1, false));
+  assert.equal((await store.lookup(a, r)).delivered, false);
   assert(!(await store.stage(a, r, 'draft')));
   assert.equal(await store.reservePage(a, r), 2);
   assert(!(await store.finishPage(a, r, 1, true)));
   assert(await store.finishPage(a, r, 2, true));
+  assert.equal((await store.lookup(a, r)).delivered, true);
   for (const b of [
     { ...a, profile: 2 },
     { ...a, oid: other },

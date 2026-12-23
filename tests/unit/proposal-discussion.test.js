@@ -221,6 +221,10 @@ test('combined PDF preserves every page, including bibliography images and text'
   }
   const blocks = await renderNarrative(await pdf.save(), context);
   expect(blocks).toHaveLength(21);
+  const [last, lastImage] = await renderProposalPage(await pdf.save(), 9);
+  expect(last.text).toContain('Page 9 of 9');
+  expect(last.text.split('\n').slice(1)).toEqual(blocks[19].text.split('\n').slice(1));
+  expect(lastImage.type).toBe('image');
   expect(blocks[0].text).toContain(JSON.stringify(context.record));
   expect(blocks[1].text).toContain('unverified claims');
   expect(blocks[1].text).toContain(JSON.stringify(context.claims));

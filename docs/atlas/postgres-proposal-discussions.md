@@ -1,9 +1,8 @@
 # Workbench proposal discussions with Claude
 
 [VERIFIED via a read-only production policy query, 2026-12-22] The enabled pilot
-allows one staff identity across admitted requests. The combined PDF behavior
-below describes the branch implementation. Production deployment and Claude
-Desktop delivery of combined files have not been verified.
+allows one staff identity across admitted requests. [VERIFIED via Claude Desktop, 2026-12-22]
+A combined read can succeed on the server while the client truncates its result.
 
 ## Boundaries
 
@@ -26,7 +25,12 @@ phase admission and the file fingerprint. `wmkf_read_narrative` returns the
 request number, title, institution, PI and co-PI roles, names, affiliations
 and departments, six unverified applicant statements, and every PDF page in
 order. `wmkf_resume_analysis` uses an owner-bound artifact URL and returns the
-same material with a receipt. The earlier single-page tool cannot read this mode.
+same material with a receipt. After a successful full delivery, the same
+reference allows `wmkf_read_proposal_page` to recover a numbered page from the
+same combined PDF. The skill identifies incomplete pages and requests them
+sequentially. The server cannot see client truncation. It checks delivery,
+ownership, admission, fingerprint, lease and quotas for each page. Each recovery
+downloads the source again and consumes a read attempt once reserved.
 `wmkf_return_draft` stages a private draft only after delivery. No shared notes
 are written by the connector.
 
