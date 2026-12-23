@@ -266,9 +266,10 @@ test('confirmation binds the combined AI Materials file to its exact bytes', asy
   GraphService.getFileMetadataByPath.mockClear();
   expect(await proposalSnapshot(args)).toBeNull();
   expect(GraphService.getFileMetadataByPath).not.toHaveBeenCalled();
-  GraphService.getFileMetadataByPath.mockResolvedValueOnce({ name: file.name, size: 21 * 1024 * 1024 });
+  GraphService.getFileMetadataByPath.mockResolvedValueOnce({ name: file.name, size: 30 * 1024 * 1024 + 1 });
   await expect(proposalSnapshot(args)).rejects.toMatchObject({ code: 'pdf_input_limit' });
   const first = await proposalSnapshot(args);
+  expect(GraphService.downloadFile).toHaveBeenLastCalledWith('a', 'b', { maxBytes: 30 * 1024 * 1024 });
   expect(GraphService.getFileMetadataByPath).toHaveBeenLastCalledWith(file.library, file.folder, file.name);
   expect(first.fingerprint).toHaveLength(64);
   GraphService.getFileMetadataByPath.mockResolvedValueOnce(null);

@@ -30,7 +30,7 @@ same material with a receipt. The earlier single-page tool cannot read this mode
 `wmkf_return_draft` stages a private draft only after delivery. No shared notes
 are written by the connector.
 
-Limits are 20 MiB input, 1–100 pages, 12,000 extracted characters per page,
+Limits are 30 MiB input, 1–100 pages, 12,000 extracted characters per page,
 a 10-second worker deadline and 300 serialized attempts per discussion.
 The renderer accounts for serialized context, page labels and text before
 compressing images, reserving 512 bytes of the 3 MB budget for resume.

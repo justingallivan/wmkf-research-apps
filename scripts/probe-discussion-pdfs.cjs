@@ -23,7 +23,7 @@ async function inventory(requestId, number) {
   const name = expectedNarrativeBibliographyFilename(number);
   const item = await GraphService.getFileMetadataByPath(location.library, location.folder, name);
   if (item?.name !== name) return { error: 'file' };
-  const maxBytes = 20 * 1024 * 1024;
+  const maxBytes = 30 * 1024 * 1024;
   if (item.size > maxBytes) return { error: 'oversize', bytes: item.size };
   const { buffer, filename } = await GraphService.downloadFile(item.driveId, item.id, { maxBytes });
   if (filename !== name || buffer.length !== item.size) return { error: 'changed' };

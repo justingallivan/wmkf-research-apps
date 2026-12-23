@@ -19,7 +19,7 @@ import * as store from '../../../lib/services/workbench/discussion/store';
 
 // Never forward parser, worker or SharePoint error details to the browser.
 const preparationErrors = new Map([
-  ['pdf_input_limit', 'The combined PDF exceeds the 20 MiB download limit.'],
+  ['pdf_input_limit', 'The combined PDF exceeds the 30 MiB download limit.'],
   ['page_limit', 'The combined PDF must have between 1 and 100 pages.'],
   ['text_limit', 'A page in the combined PDF exceeds 12,000 characters of extracted text.'],
   ['dimensions', 'The combined PDF contains a page with unsupported dimensions.'],

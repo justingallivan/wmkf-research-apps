@@ -357,7 +357,7 @@ test.each([
   ['page_limit', '100 pages'],
   ['text_limit', '12,000 characters'],
   ['response_limit', '3 MB'],
-  ['pdf_input_limit', '20 MiB'],
+  ['pdf_input_limit', '30 MiB'],
   ['unexpected', 'password protection'],
 ])('launch explains %s without disclosing parser details or granting access', async (code, message) => {
   admittedRequest.mockResolvedValue({ requestId, narrative: true });
