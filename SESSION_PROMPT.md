@@ -1,15 +1,22 @@
-# Session 738 Prompt — Workbench private draft review
+# Session 739 Prompt — Workbench discussions and page recovery
 
-## Session 737 summary
+## Session 738 summary
 
-- **DONE** [VERIFIED via Git, PR #785 and GitHub Production deployment 8713276689] Branch `codex/ia-review-draft` at `b6fa3b63a` landed on main as `84852742b` after all 13 PR checks passed. Vercel reported success. No production UI walkthrough was performed.
-- **Behavior** [VERIFIED via source and 68 tests across four suites] Review draft in Initial Assessment now opens collapsed PD Notes, scrolls to the private Claude draft and focuses it. The editor uses a linked label. Navigation now targets the field by ID. The regression test failed before the fix and passed afterward.
-- **Files** — `pages/workbench/[requestId].js`, `shared/components/workbench/ProposalDiscussion.js`, `tests/unit/workbench-request-page-context.test.js`.
-- **Continuity** — Previous handoff at `git show eb14091c4:SESSION_PROMPT.md`. Workbench recommendation counts and grouping shipped in S736. Feedback Requests shipped in S735. Do not repeat the test send. Keep `codex/experimental-claude-chat-probes` local and unpublished. Prior permissions do not carry forward.
+**DONE** [VERIFIED via Git and production deployment `dpl_HdDmetwMcEQ3URx5BqzS4oDXfyF2`] Four Workbench changes landed on main.
+- `45196e10e` (#787) checks for a saved field primer after a lost generation response in `shared/components/workbench/ProposalTab.js`.
+- `5c699ca17` (#788) adds program director grouping and East/West breakdowns to the recommendation pills in `shared/components/workbench/J27RequestList.js`. Open tasks is inside the amber popup.
+- `d47a3ae8a` (#789) reads the AI Materials Narrative-Bibliography PDF up to 30 MiB with the investigator record and six statements. See `lib/services/workbench/discussion/document.js`, `page-worker.cjs` and `scripts/probe-discussion-pdfs.cjs`.
+- `c7216cebc` (#790) enables sequential page recovery after delivery on the same reference and fingerprint. See `lib/services/workbench/discussion/tools.js`, `store.js` and `docs/atlas/postgres-proposal-discussions.md`. Fable reviewed before implementation. The 60 focused tests, SQL pilot rehearsal and release checks passed.
+
+**Desktop verification** [VERIFIED via inventory and Claude Desktop] Scanned 511 eligible PDFs. The client still reported a 25,000-token cutoff after inheriting 50,000. The Mac user setting remains. The connector cannot detect client truncation. The skill requests incomplete pages one at a time. Request 1003613 recovered pages 10–11 and passed five citation checks. Six further stress cases included the largest file (1003879), both image extremes and three 18-page PDFs. One initially missed the unlabeled final page. After tightening the skill, 1003748 automatically recovered pages 10–18 in a fresh chat. Only that case was retested with the final revision. No live resume or draft return test in this round.
+
+**Private skill** [VERIFIED via local Git and Claude Desktop] `~/Code/WMKF_Claude_Skills` on the testing Mac has no remote. Original export `a768f44`, combined PDF `e70bc8b`, recovery `dbdb9b4`, final checklist `1346b2d` installed privately. Follow its README. Keep the source and package out of this repository. A future private remote requires an owner decision.
+
+**Continuity** — Retrieve the prior handoff with `git show adc94f0a1:SESSION_PROMPT.md`. S737 shipped private draft focus (#785). Do not repeat the Feedback Requests test send. Keep `codex/experimental-claude-chat-probes` local and unpublished. Prior permissions do not carry forward.
 
 ## Next items
 
-No open follow-up for the draft review fix. The following are prior handoff boundaries. Recheck live state before resuming any stream.
+No outstanding implementation task for this release. Recheck the following prior handoff boundaries before resuming any stream.
 
 - **Scored lists — waiting on staff.** [VERIFIED via sharing plan, “Step B as built”] Once staff record recommendations in Dynamics, run Check on Scored lists. The scored email wording remains a draft.
 - **Step C — parked by Justin.** The feedback test does not satisfy the requirement for a real Scored link and PDF to be opened. Any retirement is unverified until callers are checked again. Leave the existing rehearsal link alone and preserve shared helpers, advisor and feedback routes.
@@ -22,7 +29,7 @@ No open follow-up for the draft review fix. The following are prior handoff boun
 
 1. [VERIFIED via read-only production policy and constraint query, migration 127 and access.js] The pilot allows one staff account across eligible requests. All-request mode requires exactly one account. Compare a shared explicit request list for two named testers with a migration for broader J27 access. Policy edits invalidate active references. Confirm scope with Justin first.
 2. [VERIFIED via migration 129 and store.js] Links are per owner and proposal. Decide whether independent PD analyses should remain separate. Test two-way draft and reference isolation, artifact view versus edit rights, exact returns, concurrent edits and preservation of independent PD Notes on synthetic records. Confirm expiry, revocation and rollback before real use.
-3. **Verify before acting.** Check active profiles and reviewers grants, Entra assignments, both staff allowlists, connector and Workbench Buttons distribution, WMKF folder permissions, retention and included Team usage. Prepare a short onboarding guide and propose one additional PD for an uncoached trial. Recheck source against the dated OAuth plan and proposal discussion Atlas page, which still describe earlier page-by-page behavior.
+3. **Verify before acting.** Check active profiles and reviewers grants, Entra assignments, both staff allowlists, connector and Workbench Buttons distribution, WMKF folder permissions, retention and included Team usage. Prepare a short onboarding guide and propose one additional PD for an uncoached trial. Use the discussion Atlas and live source for combined reads and recovery. The dated OAuth plan predates this change.
 
 **J27 Reviewer Coordinator — parked by Justin.** Give PDs time to learn earlier stages. Resume only on request, potentially six to eight weeks before invitations. Recheck J27 dates and current recruitment behavior then. All lead PDs may opt in per proposal. Every send requires approval. Keep 5/4/2, day-five replacement eligibility, seven days to reply, no withdrawal, no eight-person ceiling, linked reissues and one applicant nominee even if independently found. Replay D26 and test safely before considering live use. No autonomous sending.
 

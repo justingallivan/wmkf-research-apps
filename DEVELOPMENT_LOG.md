@@ -10,6 +10,17 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — Workbench Claude discussions include bibliographies and recover missing pages (Session 738)
+
+**Milestone** — The J27 Research pilot now delivers the combined narrative and bibliography with Workbench investigator details and applicant statements.
+**Sessions** — 738, Justin and Codex, with Fable review.
+**Ship state** [VERIFIED via Vercel, GitHub checks and Claude Desktop]
+- Production accepts the combined AI Materials PDF up to 30 MiB.
+- The private Workbench Buttons skill checks labeled pages and requests only incomplete pages using the authorized discussion reference.
+- A fresh 18-page test recovered pages 10–18 automatically after the initial response was truncated.
+**Why it matters** — Staff can check citations even when Claude limits the first response.
+**Pointers** — [Discussion Atlas](docs/atlas/postgres-proposal-discussions.md), `d47a3ae8a` (#789), `c7216cebc` (#790).
+
 ## December 2026 — Feedback Requests live in Share Proposals (Session 735)
 
 **Milestone** — Each Board member or consultant receives one personal link to the proposals selected for their feedback.
