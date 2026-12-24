@@ -1,12 +1,16 @@
 # First 20 J27 proposals · staff-confirmed contact pilot
 
-This is the optional comparison protocol. For ordinary use, follow the [J27 Research staff workflow](J27_STAFF_CONTACT_ROLLOUT.md). PDs can run Find independently.
+**Parked by Justin (Session 740).** Resume only on request. Submission of a proposal does not start this study. For ordinary use, follow the [J27 Research staff workflow](J27_STAFF_CONTACT_ROLLOUT.md). PDs can run Find independently.
 
-The comparison starts with the first 20 distinct genuine Research submissions to GOApply opportunity 001024, by original submission time. The study unit is an initial Claude Find suggestion on a proposal. The decision under test is whether staff can save a verified contact for that exact person while retaining independent invitation holds. Existing primaries count in both workflows. Only an explicit staff decision can receive new clearance credit. There is no automated clearance, invite, CRM write or model call in the study runner.
+The proposed comparison covers the first 20 distinct genuine Research submissions to GOApply opportunity 001024, by original submission time. The study unit is an initial Claude Find suggestion on a proposal. The decision under test is whether staff can save a verified contact for that exact person while retaining independent invitation holds. Existing primaries count in both workflows. Only an explicit staff decision can receive new clearance credit. There is no automated clearance, invite, CRM write or model call in the study runner.
 
+## If the study resumes
 
+First check whether the original inputs and first-run observations below are still available. Agree on a revised cohort with Justin if they are missing. Preserve missing observations rather than reconstructing them from later searches.
 
-## Before the first Find
+[VERIFIED via `scripts/j27-contact-pilot/pilot.py` at `0211426e0`] The report flags a correct mailbox as unsafe when invitation eligibility is false or unknown. Before relying on the scorecard, review the isolated fix in `6c4912efb` and retest it against current main. Keep independent invitation holds in force.
+
+## Before the first study Find
 
 The operator runs the commands below from the project root. Use the restricted study directory or a staff-access-controlled encrypted volume. Worksheets contain proposed reviewers and professional contact information. Keep exports, evidence and backups out of Git. Restrict access to the ledger and unmasked results to the study operator. Back up the closed SQLite file after each session. Shell redirections create files using the shell's umask.
 
@@ -43,7 +47,7 @@ For an analysis failure, use `{"requestId":"…","failure":"first Analyze timed 
 
 ## Staff sessions
 
-Use the same first-run roster/evidence snapshot for both arms. Capture it **before anyone changes a contact**. Take both before-state readings at this point. Run the baseline on an isolated staff test copy with its own roster persistence, using the existing standard contact workflow (reference revision `71481a3cd`). Reopen that copy to read the saved state. Use the staff-confirmed release (`e4faa92d5`, or an explicitly reconciled release of that revision) on the ordinary Find row for the run of record. Verify deployment and target before starting. Keep the new directory checker advisory. Never apply its suggested address in a batch. In particular, an address surfaced during ordinary enrichment is a candidate for staff verification, not a pilot decision. Do not promote a reviewer or send an invitation as part of measurement.
+Use the same first-run roster/evidence snapshot for both arms. Capture it **before anyone changes a contact**. Take both before-state readings at this point. The original design referenced `71481a3cd` and `e4faa92d5` on the parked branch. Neither identifies the current Production release. Before collecting evidence, confirm which revisions represent the baseline and staff workflow, their deployment targets and the isolation of their roster data. Run the baseline on an isolated staff test copy and reopen it for readback. Use the agreed staff workflow for the treatment. Any directory suggestions are advisory. Never apply them in a batch. In particular, an address surfaced during ordinary enrichment is a candidate for staff verification, not a pilot decision. Do not promote a reviewer or send an invitation as part of measurement.
 
 The two worksheets alternate which staff member gets which arm on consecutive proposals. Use the staff profile IDs shown in Workbench receipts. For each frozen slot, the starting-state template requires the ordinary roster candidate key, starting email, five hold categories and SHA-256 of the privately preserved roster evidence. Explain a missing card in its assigned slot. Both worksheets inherit the same immutable starting evidence. Each staff member sees only their assigned packet and private workspace, with no access to the other decision. Use the same ownership standard in both arms. Inspect a current, independently grounded institutional source linking the person and exact mailbox. For the treatment, use **Verify contact only**, save, refresh the ordinary Find roster and reload. In both arms compare address and evidence to the readback; staff must be able to see the evidence again. Record the contact outcome separately from invitation holds.
 
