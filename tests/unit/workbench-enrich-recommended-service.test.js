@@ -151,6 +151,10 @@ jest.mock('../../lib/utils/contact-parser', () => ({
 }));
 jest.mock('../../lib/utils/name-normalization', () => ({ normalizeName: (n) => String(n).toLowerCase() }));
 
+const { ClaudeReviewerService } = require('../../lib/services/claude-reviewer-service');
+const { fetchPublicBlob } = require('../../lib/utils/public-blob-fetch');
+const { findProposalPdf } = require('../fixtures/find-proposal-pdf');
+
 const { ContactParser } = require('../../lib/utils/contact-parser');
 const {
   createConflictPendingState,
@@ -237,6 +241,20 @@ afterEach(() => jest.restoreAllMocks());
 
 afterAll(() => {
   delete process.env.NEXT_PUBLIC_INSTITUTION_STAGE2_PRESENTATION;
+});
+
+test('reads the narrative and last reference from a Factory-built proposal PDF', async () => {
+  const { response, body, lastReference } = await findProposalPdf();
+  fetchPublicBlob.mockResolvedValueOnce(response);
+  const blobUrl = 'https://example.test/combined.pdf';
+  ClaudeReviewerService.analyzeProposal.mockResolvedValueOnce(args().analysisResult);
+  const { events, onEvent } = recorder();
+  await enrichRecommended(args({ blobUrl, analysisResult: undefined }), onEvent);
+  expect(events.at(-1).event).toBe('complete');
+  expect(ClaudeReviewerService.analyzeProposal).toHaveBeenCalledTimes(1);
+  const [text] = ClaudeReviewerService.analyzeProposal.mock.calls[0];
+  expect(text).toContain(body);
+  expect(text.indexOf(lastReference)).toBeGreaterThan(text.indexOf(body));
 });
 
 test('happy path: progress frames strictly precede one terminal complete; never touches res', async () => {

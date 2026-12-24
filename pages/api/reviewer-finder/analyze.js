@@ -155,8 +155,9 @@ export default async function handler(req, res) {
         // Parse PDF
         sendEvent('progress', { stage: 'processing', message: 'Extracting text from PDF...' });
         const pdfParse = (await import('pdf-parse')).default;
-        const pdfBuffer = Buffer.from(await blobResponse.arrayBuffer());
-        const pdfData = await pdfParse(pdfBuffer, mode === 'expertise' ? {
+        // PDF.js expects slice() to copy bytes. Buffer.slice() shares the original storage.
+        const pdfBytes = new Uint8Array(await blobResponse.arrayBuffer());
+        const pdfData = await pdfParse(pdfBytes, mode === 'expertise' ? {
           pagerender: collectExpertisePage(pages),
         } : undefined);
         sourceLabel = 'page';
