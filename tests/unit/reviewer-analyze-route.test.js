@@ -45,6 +45,10 @@ const { authorizeReviewerRequestMutation } = require('../../lib/services/reviewe
 const { ClaudeReviewerService } = require('../../lib/services/claude-reviewer-service');
 const { loadReviewerRequestContext } = require('../../lib/services/reviewer-request-context');
 
+jest.mock('../../lib/utils/public-blob-fetch', () => ({ fetchPublicBlob: jest.fn() }));
+const { fetchPublicBlob } = require('../../lib/utils/public-blob-fetch');
+const { findProposalPdf } = require('../fixtures/find-proposal-pdf');
+
 function mockRes() {
   const res = {};
   res.statusCode = 200;
@@ -73,6 +77,20 @@ describe('/api/reviewer-finder/analyze', () => {
 
   afterAll(() => {
     process.env.CLAUDE_API_KEY = oldApiKey;
+  });
+
+  test('reads the narrative and last reference from a Factory-built proposal PDF', async () => {
+    const { response, body, lastReference } = await findProposalPdf();
+    fetchPublicBlob.mockResolvedValueOnce(response);
+    const blobUrl = 'https://example.test/combined.pdf';
+    ClaudeReviewerService.analyzeProposal.mockResolvedValueOnce({ success: true, reviewerSuggestions: [] });
+    const res = mockRes();
+    await handler({ method: 'POST', body: { requestId: REQUEST_ID, blobUrl } }, res);
+    expect(res.write.mock.calls.flat().join('')).toContain('event: result');
+    expect(ClaudeReviewerService.analyzeProposal).toHaveBeenCalledTimes(1);
+    const [text] = ClaudeReviewerService.analyzeProposal.mock.calls[0];
+    expect(text).toContain(body);
+    expect(text.indexOf(lastReference)).toBeGreaterThan(text.indexOf(body));
   });
 
   test('analysis_invalid emits retryable error SSE and no result frame', async () => {
