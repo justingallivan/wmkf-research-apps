@@ -6,7 +6,7 @@ import { hasTrustedDalContext } from '../../lib/dataverse/core/context';
 import { getById } from '../../lib/dataverse/adapters/grant-request';
 import { findById } from '../../lib/dataverse/adapters/reviewer-suggestion';
 import { findCandidateBySuggestionAnchor } from '../../lib/services/reviewer-roster-store';
-import { phaseRouteAdmitted, resolvePhaseAdmission } from '../../lib/services/workbench/phase-admission';
+import { phaseRouteAdmitted, loadPhaseAdmission } from '../../lib/services/workbench/phase-admission';
 import { resolveReviewerBindCapability } from '../../lib/services/test-requests/synthetic-reviewer-capability';
 import { authorizeReviewerRequestMutation } from '../../lib/services/reviewer-request-authorization';
 import { captureFindCitations, loadReviewerEvidence, readReviewerEvidence, recordReviewerEvidence } from '../../lib/services/workbench/reviewer-scientific-evidence';
@@ -28,7 +28,7 @@ jest.mock('../../lib/dataverse/adapters/reviewer-suggestion', () => ({
 }));
 jest.mock('../../lib/services/reviewer-roster-store', () => ({ findCandidateBySuggestionAnchor: jest.fn() }));
 jest.mock('../../lib/services/workbench/phase-admission', () => ({
-  resolvePhaseAdmission: jest.fn(), phaseRouteAdmitted: jest.fn(),
+  loadPhaseAdmission: jest.fn(), phaseRouteAdmitted: jest.fn(),
 }));
 jest.mock('../../lib/services/test-requests/synthetic-reviewer-capability', () => ({ resolveReviewerBindCapability: jest.fn() }));
 jest.mock('../../lib/services/reviewer-request-authorization', () => ({ authorizeReviewerRequestMutation: jest.fn() }));
@@ -57,7 +57,7 @@ beforeEach(() => {
     DYNAMICS_URL: 'https://orgd9e66399.crm.dynamics.com' };
   hasTrustedDalContext.mockReturnValue(true);
   getById.mockResolvedValue({ akoya_requestid: id(2), cycle: 'J27' });
-  resolvePhaseAdmission.mockResolvedValue(true);
+  loadPhaseAdmission.mockReset().mockResolvedValue(() => true);
   resolveReviewerBindCapability.mockResolvedValue(capability);
   findById.mockResolvedValue(saved);
   sql.mockResolvedValue({ rows: [] });
@@ -72,7 +72,7 @@ test.each([
   ['unknown host', () => { process.env.DYNAMICS_URL = 'https://unknown.invalid'; }],
   ['untrusted context', () => hasTrustedDalContext.mockReturnValue(false)],
   ['wrong cycle', () => getById.mockResolvedValue({ akoya_requestid: id(2), cycle: 'D26' })],
-  ['phase disabled', () => resolvePhaseAdmission.mockResolvedValue(false)],
+  ['phase disabled', () => loadPhaseAdmission.mockResolvedValue(Object.assign(() => false, { diagnose: () => 'off' }))],
   ['ordinary person', () => resolveReviewerBindCapability.mockResolvedValue({ kind: 'ordinary' })],
   ['invalid run', () => resolveReviewerBindCapability.mockResolvedValue({ ...capability, requestState: { kind: 'unknown' } })],
   ['excluded', () => findById.mockResolvedValue({ ...saved, wmkf_applicantdisposition: 100000001 })],
@@ -522,3 +522,20 @@ test('manual definitions preserve priority-only edits and retire changed or dele
       FROM reviewer_panel_history`);
     await expect(read()).rejects.toMatchObject({ httpStatus: 409, code: 'proposal_history_conflict' });
   }), 20000);
+
+test('retry only an indeterminate phase read, never a refusal or the write', async () => {
+  const unknown = Object.assign(() => false, { diagnose: () => 'cannot-tell' });
+  const off = Object.assign(() => false, { diagnose: () => 'off' });
+  loadPhaseAdmission.mockResolvedValueOnce(off);
+  await expect(readReviewerEvidence(access, target)).rejects.toMatchObject({ httpStatus: 403 });
+  expect(loadPhaseAdmission).toHaveBeenCalledTimes(1);
+  loadPhaseAdmission.mockClear().mockResolvedValueOnce(unknown).mockResolvedValueOnce(unknown);
+  await expect(readReviewerEvidence(access, target)).rejects.toMatchObject({
+    httpStatus: 503, code: 'phase_setting_unavailable',
+  });
+  expect(loadPhaseAdmission).toHaveBeenCalledTimes(2);
+  expect(sql).not.toHaveBeenCalled();
+  loadPhaseAdmission.mockClear().mockResolvedValueOnce(unknown);
+  await expect(readReviewerEvidence(access, target)).resolves.toBeDefined();
+  expect(loadPhaseAdmission).toHaveBeenCalledTimes(2);
+});

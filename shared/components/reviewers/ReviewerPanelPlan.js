@@ -36,7 +36,7 @@ export function ReadOnlyEvidence({ roster, requestId }) {
   </details>;
 }
 
-export default function ReviewerPanelPlan({ target, disabled, roster = [], saved = [], reviewDrafts }) {
+export default function ReviewerPanelPlan({ target, disabled, roster = [], saved = [], reviewDrafts, rosterKey, onPin, suspended }) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -53,10 +53,16 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
     return () => { handoff.current = null; };
   }, [disabled, reviewDrafts]);
   const members = data?.members || [];
+  const editor = editing && members.find(m => m.id === drawer);
+  useLayoutEffect(() => {
+    if (!editor || !onPin) return;
+    onPin({ key: rosterKey, requestId: target.requestId, id: editor.id, reviewerId: editor.reviewerId, name: editor.name });
+    return () => onPin(null);
+  }, [editor, onPin, rosterKey, target.requestId]);
   const now = members.filter(m => stageOf(m) === 'Invite now');
   const batch = now.map(m => saved.find(c => matches(c, m) && c.email)).filter(Boolean);
   async function load(change, fromEditor = false) {
-    if (running.current || (change && disabled)) return;
+    if (running.current || suspended || (change && disabled)) return;
     const controller = new AbortController();
     running.current = controller;
     const { signal } = controller;
@@ -110,7 +116,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
   }).join(', ');
   const areas = data?.areas.filter(a => !data.areas.some(x => x.role === role) || a.role === role) || [];
   const reserves = members.filter(m => m.rank).length;
-  const locked = editing || busy || disabled || !data?.canEdit;
+  const locked = suspended || editing || busy || disabled || !data?.canEdit;
   const stages = new Set(['Invite now', 'Awaiting', 'Accepted', 'Completed', 'Reserve', 'Undecided', ...members.map(stageOf)]);
   const order = m => m.rank || (m.decision === 'Invite now' ? 0 : Infinity);
   const draftReady = reviewDrafts && batch.length === now.length;
@@ -125,7 +131,9 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
     <span role="status" className="ml-2">{busy ? 'Checking panel…' : error || (data && 'Plan revision ' + data.revision)}</span>
     {editing && <p role="status">Finish or cancel the evidence edit before changing the panel.</p>}
     {error && !data && <ReadOnlyEvidence roster={roster} requestId={target.requestId} />}
+    {suspended && <p role="alert">The roster changed. Finish or cancel this edit to refresh the panel.</p>}
     {data && <>
+      {!suspended && <>
       <div className="flex flex-wrap gap-4 rounded-lg bg-slate-900 p-4 text-white">
         {[...stages].map(stage => {
           const rows = members.filter(m => stageOf(m) === stage);
@@ -156,6 +164,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
         </article>)}
       </div>
       <p>Planned includes Invite now and Awaiting, plus confirmed reviewers. Confirmed includes Accepted and Completed.</p>
+      </>}
       <div className="overflow-x-auto">
         <table className="block w-full text-left lg:table" aria-label="Compare reviewer fit">
           <thead className="hidden bg-slate-100 lg:table-header-group"><tr>
@@ -165,7 +174,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
               <button type="button" className="text-left text-blue-900 underline" onClick={() => setSort(a.role)}>
                 {a.label}{sort === a.role ? ' ↓' : ' ↕'}</button><small className="block">{a.priority}</small></th>)}
           </tr></thead>
-          <tbody className="block lg:table-row-group">{ordered.map(m => {
+          <tbody className="block lg:table-row-group">{ordered.filter(m => !suspended || m.id === drawer).map(m => {
             const c = roster.find(r => matches(r, m) && r.isSyntheticReviewer && r.showScientificEvidence);
             return <tr key={m.id} className="block border-t align-top lg:table-row">
               <th scope="row" className="block p-3 font-normal lg:table-cell lg:min-w-52">
@@ -215,7 +224,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
           })}</tbody>
         </table>
       </div>
-      <div className="rounded-lg border border-blue-200 bg-blue-50 p-4">
+      {!suspended && <div className="rounded-lg border border-blue-200 bg-blue-50 p-4">
         <strong>Invite now · {now.length}</strong>
         {batch.map(c => <p key={c.suggestionId}>{c.name} · {c.email}</p>)}
         {now.length > 0 && !draftReady && <p>Check contacts, holds and any separate batch before preparing drafts. Refresh Invite if details changed.</p>}
@@ -224,7 +233,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
           onClick={() => load({ action: 'drafts', recipients: batch.map(({ suggestionId, potentialReviewerId, name, email }) =>
             ({ suggestionId, potentialReviewerId, name, email })) })}>Review invitation drafts</button>
         <p>Only these recipients will appear. You can edit each draft before sending.</p>
-      </div>
+      </div>}
     </>}
   </section>;
 }

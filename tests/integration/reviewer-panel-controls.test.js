@@ -1,5 +1,7 @@
 /** @jest-environment jsdom */
 import { render, fireEvent, screen } from '@testing-library/react';
+import Shortlist from '../../shared/components/reviewers/ShortlistComparison';
+import ReviewerFit from '../../shared/components/reviewers/ReviewerFit';
 import Panel from '../../shared/components/reviewers/ReviewerPanelPlan';
 import { requestJson } from '../../shared/utils/api-request';
 
@@ -102,4 +104,67 @@ test('preserve the displayed mixed-case address and explain an intervening deliv
   fireEvent.click(await screen.findByText('Review invitation drafts'));
   await screen.findByText(/Delivery is pending/);
   expect(review.mock.calls[0][1].recipients[0].email).toBe(maya.email);
+});
+
+test('sibling contact changes and cross-tab delivery holds preserve an active work without carrying it to a new identity', async () => {
+  const nora = { ...maya, name: 'Nora', suggestionId: 'b', potentialReviewerId: 'q', email: 'n@example.invalid' };
+  const view = (saved, heldRows = []) => <Shortlist requestId="request" reviewDrafts={jest.fn()}
+    groups={{ saved, active: [], pending: [], contact: [] }} receivedCandidates={[]} batch={[]}
+    deliveryPending={!!heldRows.length} heldRows={heldRows}/>;
+  requestJson.mockReset().mockImplementation(async url => url.includes('view=panel') ? current : { works: [], suggestions: [] });
+  const { rerender } = render(view([nora, maya]));
+  fireEvent.click(await screen.findByText('Evidence and profile'));
+  fireEvent.click(screen.getByText('Scientific evidence +'));
+  fireEvent.click(await screen.findByText('Add work'));
+  const title = screen.getByLabelText('Title');
+  fireEvent.change(title, { target: { value: 'Preserve this' } });
+  rerender(view([maya, { ...nora, addressAction: 'ready', email: 'new@example.invalid' }]));
+  expect(screen.getByLabelText('Title')).toHaveValue('Preserve this');
+  expect(screen.getByText(/The roster changed/)).toBeVisible();
+  expect(screen.queryByText('Review invitation drafts')).toBeNull();
+  rerender(view([nora], [maya]));
+  expect(title).toBeDisabled();
+  expect(screen.getByLabelText('Title')).toHaveValue('Preserve this');
+  rerender(view([maya, nora]));
+  expect(screen.getByLabelText('Title')).toHaveValue('Preserve this');
+  rerender(view([{ ...maya, potentialReviewerId: 'different' }, nora]));
+  expect(screen.queryByDisplayValue('Preserve this')).toBeNull();
+  await screen.findByText('Reviewer changed. Refresh Invite.');
+});
+
+test.each([503, 409, 403])('work save failure %i preserves input unless access is denied', async status => {
+  requestJson.mockReset().mockResolvedValueOnce(current).mockResolvedValueOnce({ works: [], suggestions: [] })
+    .mockRejectedValueOnce(Object.assign(Error('changed'), { status }));
+  render(<Panel {...props}/>);
+  fireEvent.click(await screen.findByText('Evidence and profile'));
+  fireEvent.click(screen.getByText('Scientific evidence +'));
+  fireEvent.click(await screen.findByText('Add work'));
+  const form = screen.getByLabelText('Title').form;
+  for (const [name, value] of Object.entries({ id: 'pmid:87', title: 'Keep me', year: '2025', authors: 'Maya', basis: 'Test' })) {
+    fireEvent.change(form.elements[name], { target: { value } });
+  }
+  fireEvent.submit(form);
+  await screen.findByRole('alert');
+  if (status === 403) expect(screen.queryByDisplayValue('Keep me')).toBeNull();
+  else {
+    expect(screen.getByLabelText('Title')).toHaveValue('Keep me');
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  }
+});
+
+test.each([503, 409, 403])('fit save failure %i preserves the reason unless access is denied', async status => {
+  requestJson.mockReset().mockResolvedValueOnce({
+    canEdit: true, confirmed: true, revision: 1, inputHash: 'hash', cells: [],
+    proposal: { areas: [{ role: 'method', label: 'Methods' }] },
+    packet: [{ id: 'pmid:87', title: 'Study' }], labels: ['Insufficient evidence'],
+  }).mockRejectedValueOnce(Object.assign(Error('changed'), { status }));
+  render(<ReviewerFit target={props.target}/>);
+  fireEvent.click(screen.getByText('Assess and edit fit'));
+  fireEvent.click(await screen.findByText('Rate Methods'));
+  fireEvent.change(screen.getByLabelText('Reason for change'), { target: { value: 'Missing data' } });
+  fireEvent.click(screen.getByText('Save PD rating'));
+  await screen.findByRole('alert');
+  if (status === 403) expect(screen.queryByDisplayValue('Missing data')).toBeNull();
+  else expect(screen.getByLabelText('Reason for change')).toHaveValue('Missing data');
 });

@@ -14,7 +14,7 @@ import { findById, findByRequest } from '../../lib/dataverse/adapters/reviewer-s
 import { resolveReviewerBindCapability } from '../../lib/services/test-requests/synthetic-reviewer-capability';
 
 jest.mock('../../lib/services/review-manager/invitation-chairs-hold', () => ({
-  INVITATION_HOLD: { allowed: 'allowed' }, invitationHoldForRequest: jest.fn(async () => 'allowed'),
+  INVITATION_HOLD: { allowed: 'allowed', held: 'held', unavailable: 'unavailable' }, invitationHoldForRequest: jest.fn(async () => 'allowed'),
 }));
 jest.mock('../../lib/dataverse/adapters/system-user', () => ({
   getByIdWithSelect: async () => ({ fullname: 'Test editor' }),
@@ -28,7 +28,7 @@ jest.mock('../../lib/dataverse/adapters/reviewer-suggestion', () => ({
 }));
 jest.mock('../../lib/services/test-requests/synthetic-reviewer-capability', () => ({ resolveReviewerBindCapability: jest.fn() }));
 jest.mock('../../lib/services/reviewer-roster-store', () => ({ findCandidateBySuggestionAnchor: async () => null }));
-jest.mock('../../lib/services/workbench/phase-admission', () => ({ resolvePhaseAdmission: async () => true }));
+jest.mock('../../lib/services/workbench/phase-admission', () => ({ loadPhaseAdmission: async () => () => true }));
 
 const file = 'outputs/peer-review-comparison/stage2-reopened/cases.json';
 const lead = '11111111-1111-4111-8111-111111111111';

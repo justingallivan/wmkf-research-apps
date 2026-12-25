@@ -98,6 +98,18 @@ export default function ShortlistComparison({ requestId, coverage, groups, recei
   const roster = [...rows, ...(groups.other || [])];
   const anchor = requestId && roster.find(c =>
     c.showScientificEvidence && c.isSyntheticReviewer && c.potentialReviewerId);
+  // Keep the editor's DOM only while its exact authorized person remains present.
+  // Roster changes take effect as soon as the editor finishes. Never cache the form.
+  const [pinned, setPinned] = useState(null);
+  const allRows = [...roster, ...heldRows];
+  const rosterKey = JSON.stringify([requestId, changes, roster.map(c => [
+    c.suggestionId, c.potentialReviewerId, c.invited, c.accepted, c.declined, c.responseType, c.reviewReceivedAt,
+    c.invitationRevoked, c.addressAction, c.email, c.name])]);
+  const keep = pinned && pinned.requestId === requestId && allRows.find(c =>
+    c.showScientificEvidence && c.isSyntheticReviewer && c.suggestionId === pinned.id
+    && c.potentialReviewerId === pinned.reviewerId && c.name === pinned.name);
+  const activeKey = keep ? pinned.key : rosterKey;
+  const panelAnchor = keep || anchor;
   return (
     <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 text-sm text-gray-700">
       <p>{firstRound
@@ -107,12 +119,12 @@ export default function ShortlistComparison({ requestId, coverage, groups, recei
           : 'Check current commitments before choosing additional reviewers.'}
         {batch.length > 0 && ' Leaving Invite clears the batch, but keeps the shortlist.'}
       </p>
-      {deliveryPending && <ReadOnlyEvidence roster={[...roster, ...heldRows]} requestId={requestId} />}
-      {anchor && deliveryPending && <p>Resolve pending delivery before reviewing the panel plan.</p>}
-      {anchor && !deliveryPending && <ReviewerPanelPlan key={JSON.stringify([requestId, changes, roster.map(c => [
-        c.suggestionId, c.potentialReviewerId, c.invited, c.accepted, c.declined, c.responseType, c.reviewReceivedAt,
-        c.invitationRevoked, c.addressAction, c.email, c.name])])} roster={roster} saved={groups.saved} reviewDrafts={reviewDrafts} disabled={disabled || incomplete}
-        target={{ requestId, suggestionId: anchor.suggestionId, reviewerId: anchor.potentialReviewerId }} />}
+      {deliveryPending && !keep && <ReadOnlyEvidence roster={allRows} requestId={requestId} />}
+      {deliveryPending && <p>Resolve pending delivery before reviewing the panel plan.</p>}
+      {panelAnchor && (!deliveryPending || keep) && <ReviewerPanelPlan
+        key={activeKey} rosterKey={activeKey} onPin={setPinned} suspended={!!keep && (deliveryPending || activeKey !== rosterKey)}
+        roster={allRows} saved={groups.saved} reviewDrafts={reviewDrafts} disabled={disabled || incomplete || deliveryPending}
+        target={{ requestId, suggestionId: panelAnchor.suggestionId, reviewerId: panelAnchor.potentialReviewerId }} />}
       {incomplete && <p className="text-amber-800">Commitments may be incomplete. Check Track before preparing replacements.</p>}
       {batch.length > 0 && <div className="w-full border-y border-gray-200 py-2">
         <div className="flex flex-wrap items-center justify-between gap-2">

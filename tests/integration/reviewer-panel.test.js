@@ -4,6 +4,7 @@ import { withEvidenceDatabase } from '../fixtures/reviewer-evidence-database';
 import { panelMember } from '../../lib/services/workbench/reviewer-fit';
 import { readPanel, changePanel } from '../../lib/services/workbench/reviewer-panel';
 import { findByRequest } from '../../lib/dataverse/adapters/reviewer-suggestion';
+import { screenFirstManualInvitationInstitutionCOI as screen } from '../../lib/services/reviewer-first-manual-invitation-coi';
 import { invitationHoldForRequest } from '../../lib/services/review-manager/invitation-chairs-hold';
 
 jest.mock('../../lib/services/workbench/reviewer-fit-fixture', () => ({
@@ -22,10 +23,11 @@ jest.mock('../../lib/services/workbench/reviewer-fit', () => ({ panelMember: jes
 jest.mock('../../lib/dataverse/adapters/reviewer-suggestion', () => ({ findByRequest: jest.fn() }));
 jest.mock('../../lib/services/reviewer-request-authorization', () => ({ authorizeReviewerRequestMutation: async () => {} }));
 jest.mock('../../lib/services/review-manager/invitation-chairs-hold', () => ({
-  INVITATION_HOLD: { allowed: 'allowed' }, invitationHoldForRequest: jest.fn(),
+  INVITATION_HOLD: { allowed: 'allowed', held: 'held', unavailable: 'unavailable' }, invitationHoldForRequest: jest.fn(),
 }));
 jest.mock('../../lib/services/reviewer-first-manual-invitation-coi', () => ({
-  isFirstManualInvitation: row => row.manual, screenFirstManualInvitationInstitutionCOI: async () => { throw Error(); },
+  isFirstManualInvitation: row => row.manual,
+  screenFirstManualInvitationInstitutionCOI: jest.fn(async () => ({ applicable: true, screened: true })),
 }));
 
 const alice = '11111111-1111-4111-8111-111111111111';
@@ -93,8 +95,31 @@ test('two editors contend for one revision, then eligibility and science change 
     addresses[index] = email;
     await expect(changePanel({ actor: alice }, check)).rejects.toMatchObject({ httpStatus: 409 });
     expect(await member(winner)).toMatchObject({ decision: 'Invite now', stale: false });
-    for (const hold of ['held', 'unavailable']) {
-      invitationHoldForRequest.mockResolvedValue(hold);
+    await choose(other, 'Reserve');
+    const active = await read();
+    const guard = { ...check, expectedRevision: active.revision, inputHash: active.inputHash,
+      recipients: [{ ...recipients[0], email }] };
+    const invalidations = async () => (await query('SELECT * FROM reviewer_panel_invalidations')).rows.length;
+    const originalCount = await invalidations();
+    for (const issue of ['unavailable', 'unexpected']) {
+      invitationHoldForRequest.mockResolvedValue(issue);
+      await expect(read()).rejects.toMatchObject({ httpStatus: 503 });
+      await expect(changePanel({ actor: alice }, guard)).rejects.toMatchObject({ httpStatus: 503 });
+      invitationHoldForRequest.mockResolvedValue('allowed');
+      expect((await read()).inputHash).toBe(active.inputHash);
+    }
+    roster[index].manual = true;
+    for (const code of ['manual_institution_coi_unavailable', 'unexpected']) {
+      screen.mockRejectedValueOnce(Object.assign(Error(), { code }));
+      await expect(changePanel({ actor: alice }, guard)).rejects.toMatchObject({ httpStatus: 503 });
+      expect((await read()).inputHash).toBe(active.inputHash);
+    }
+    expect(await invalidations()).toBe(originalCount);
+    expect((await changePanel({ actor: alice }, guard)).draftIds).toEqual([winner]);
+    expect((await member(other)).rank).toBe(1);
+    roster[index].manual = false;
+    {
+      invitationHoldForRequest.mockResolvedValue('held');
       expect((await read()).areas[0].planned.supporting).toEqual([]);
       expect((await query('SELECT observed_by FROM reviewer_panel_invalidations')).rows[0].observed_by).toBe(alice);
       invitationHoldForRequest.mockResolvedValue('allowed');
@@ -103,8 +128,9 @@ test('two editors contend for one revision, then eligibility and science change 
       await choose(winner, 'Invite now');
       expect((await read()).areas[0].planned.supporting).toEqual([winner]);
     }
-    // A manual screen fails while a different editor changes another reviewer.
+    // A confirmed conflict, unlike a failed check, must require a new choice.
     roster[index].manual = true;
+    screen.mockRejectedValueOnce(Object.assign(Error(), { code: 'manual_institution_coi' }));
     expect((await member(winner)).eligible).toBe(false);
     await choose(other, 'Reserve');
     roster[index].manual = false;

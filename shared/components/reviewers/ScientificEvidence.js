@@ -57,6 +57,11 @@ export default function ScientificEvidence({ target, disabled, onChange, snapsho
       }
     } catch (err) {
       if (signal.aborted) return;
+      if (draft && change && err.status !== 403 && err.status !== 401) {
+        setError(err.status === 409 ? 'The record changed. Copy your edits before cancelling and reloading.'
+          : 'Save unconfirmed. Your input is still here. Check the record before retrying.');
+        return;
+      }
       setData(null);
       setDraft(null);
       setError(err.status === 409 ? 'The record changed. Reload before editing.'
@@ -100,7 +105,7 @@ export default function ScientificEvidence({ target, disabled, onChange, snapsho
         onClick={() => open ? setOpen(false) : load()}>Scientific evidence {open ? '−' : '+'}</button>
       {open && <>
         {busy && <p role="status">Updating evidence…</p>}
-        {error && <p role="alert">{error} <button className={action} type="button" onClick={() => load()}>Reload</button></p>}
+        {error && <p role="alert">{error} {!draft && <button className={action} type="button" onClick={() => load()}>Reload</button>}</p>}
         {data && <>
           {data.link === 'pending' && <p role="alert">Find history unavailable. Confirmed works are shown. Reopen to retry.</p>}
           {data.selected && data.link !== 'pending' && !data.archiveReplay && <p>{data.link === 'linked' ? 'Find evidence linked to this reviewer.'
@@ -146,7 +151,7 @@ export default function ScientificEvidence({ target, disabled, onChange, snapsho
               <label className="block"><input type="checkbox" name="permitted" defaultChecked={draft.abstractPermitted} /> Source permits storing this abstract</label>
               <button className="mr-3 rounded bg-blue-800 px-2 py-1 text-white" disabled={busy || fitBusy || staleDraft}>Confirm work</button>
             </fieldset>
-            <button type="button" disabled={busy || fitBusy || fitEditing} onClick={() => setDraft(null)}>Cancel</button>
+            <button type="button" disabled={busy || fitBusy || fitEditing} onClick={() => { setDraft(null); setError(''); }}>Cancel</button>
           </form>}
         </>}
       </>}

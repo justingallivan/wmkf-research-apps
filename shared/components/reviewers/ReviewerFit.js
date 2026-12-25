@@ -56,6 +56,11 @@ export default function ReviewerFit({ target, disabled, archive, onBusy, onEditi
       }
     } catch (err) {
       if (signal.aborted) return;
+      if (edit && change && err.status !== 403 && err.status !== 401) {
+        setError(err.status === 409 ? 'The assessment changed. Copy your edits before cancelling and reloading.'
+          : 'Save unconfirmed. Your input is still here. Check the assessment before retrying.');
+        return;
+      }
       setState(null);
       setEdit(null);
       setError(err.status === 422 ? 'Assessment failed validation. No ratings were saved.'

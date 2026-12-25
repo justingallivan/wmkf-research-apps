@@ -21,6 +21,10 @@ export default async function handler(req, res) {
     return res.status(200).json(result);
   } catch (err) {
     const status = err instanceof ServiceHttpError ? err.httpStatus : 503;
+    if (status === 503) return res.status(503).json({
+      error: 'Reviewer checks are temporarily unavailable. Reload before continuing.',
+      ...(err.code === 'phase_setting_unavailable' ? { code: err.code } : {}),
+    });
     if (status === 409 && ['proposal_history_conflict', 'roster_review_required'].includes(err.code)) {
       return res.status(status).json({ error: err.message, code: err.code });
     }

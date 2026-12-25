@@ -129,7 +129,7 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
     const controller = new AbortController();
     const { signal } = controller;
     for (const target of JSON.parse(targets)) {
-      checkFindReviewer(target, signal).catch(err => ({ target, failed: true, code: err.payload?.code })).then(result => {
+      checkFindReviewer(target, signal).catch(err => ({ target, failed: true, status: err.status, code: err.payload?.code })).then(result => {
         if (signal.aborted || !result) return;
         setRows(old => [...old.filter(r => r.scope === scope && r.target.suggestionId !== target.suggestionId),
           { ...result, scope, stamp }]);
@@ -207,7 +207,8 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
           {excluded.has(key) ? <p>Unavailable for assessment</p> : mixed ? null : !row ? <p role="status">Checking evidence…</p> : row.failed ? <p role="alert">{row.code === 'roster_review_required'
             ? 'Verify identity and eligibility before saving. If eligible, review publications in Invite. Prior roster evidence cannot be reused.'
             : row.code === 'proposal_history_conflict' ? 'Multiple proposal histories need review. No ratings were combined.'
-              : 'Evidence unresolved. Reload to check the saved reviewer.'}</p> : <>
+              : row.status === 503 ? 'Reviewer checks are temporarily unavailable. Reload specialties and evidence to try again.'
+                : 'Evidence unresolved. Reload to check the saved reviewer.'}</p> : <>
             {!refreshing && <FitSummary state={row.state} role={role}/>}
             <p>Publications · {row.evidence.works.filter(w => w.status === 'confirmed').length} confirmed · {row.evidence.link === 'linked'
               ? 'Find evidence linked' : row.evidence.link === 'captured' ? 'Find evidence retained' : 'No verified Find link'}</p>
