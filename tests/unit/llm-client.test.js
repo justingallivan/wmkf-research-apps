@@ -912,3 +912,24 @@ describe('reviewer-finder Opus 4.8 pinning', () => {
     expect(modelSupportsTemperature(getModelForApp('reviewer-finder'))).toBe(false);
   });
 });
+
+describe('Claude model provenance', () => {
+  test.each([undefined, '', '   ', 42, 'claude-sonnet-5-5', 'claude-other'])(
+    'preserves only an explicit provider ID (%p) in both transports',
+    async (model) => {
+      const requested = 'claude-sonnet-5-5';
+      const client = new LLMClient({ apiKey: 'test', model: requested });
+      safeFetch.mockResolvedValueOnce(jsonResponse({ model, content: [] }))
+        .mockResolvedValueOnce(streamResponse([
+          { type: 'message_start', message: { model } },
+          { type: 'message_delta', delta: { stop_reason: 'end_turn' } },
+        ]));
+      const args = { messages: [{ role: 'user', content: 'fixture' }] };
+      for (const response of [await client.complete(args), await client.stream(args)]) {
+        const expected = ['claude-sonnet-5-5', 'claude-other'].includes(model) ? model : null;
+        expect(response.providerReportedModel).toBe(expected);
+        if (model === undefined) expect(response.model).toBe(requested);
+      }
+    },
+  );
+});

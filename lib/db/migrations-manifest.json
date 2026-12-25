@@ -129,6 +129,7 @@
     "130_proposal_draft_review.sql",
     "131_board_directory_cycles_and_email.sql",
     "132_board_scored_editions.sql",
-    "133_feedback_requests.sql"
+    "133_feedback_requests.sql",
+    "134_reviewer_scientific_evidence.sql"
   ]
 }

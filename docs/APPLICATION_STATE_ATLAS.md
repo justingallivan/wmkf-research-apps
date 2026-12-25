@@ -53,6 +53,7 @@ The canonical reference for the live state of the application's data layer.
 | `grant_cycles` | 13 | drain-only post-W3 (2026-05-12); Dataverse `wmkf_appgrantcycle` is source of truth (10 rows). NOT dropped (separate domain, still draining). | [postgres-grant-cycles.md](atlas/postgres-grant-cycles.md) |
 | ~~`proposal_searches`~~ | — | **DROPPED 2026-06-04 (S219)** via migration 018 (was empty, `extract-summary` endpoint retired) | [postgres-other-reviewer-tables.md](atlas/postgres-other-reviewer-tables.md) |
 | `search_cache` | 0 | **KEPT — live cache** (0 rows but `DatabaseService.checkCache`/`cacheSearch` in pubmed/biorxiv/arxiv/chemrxiv + `/api/cron/maintenance` cleanup are live callers). Excluded from the S219 drop. | [postgres-other-reviewer-tables.md](atlas/postgres-other-reviewer-tables.md) |
+| `reviewer_scientific_evidence` | unprobed | Migration 134, rehearsal service only. Staff-confirmed work attribution history. No automatic expiry. | [postgres-reviewer-scientific-evidence.md](atlas/postgres-reviewer-scientific-evidence.md) |
 | `reviewer_find_roster` | probe required | **ACTIVE operational roster cache/source for Workbench Find**; written and read through `reviewer-roster-store.js`, not a migration drain | [postgres-reviewer-find-roster.md](atlas/postgres-reviewer-find-roster.md) |
 
 ### Reviewer-finder domain (Dataverse)

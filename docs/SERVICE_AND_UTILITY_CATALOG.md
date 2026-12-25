@@ -272,6 +272,8 @@ If you're touching a service or utility, read its header before this catalog. If
 
 ### Reviewer Finder pipeline
 
+- **`workbench/reviewer-scientific-evidence.js`** — J27 rehearsal only. Rechecks a synthetic reviewer and selected suggestion before reading or recording private work attribution revisions. See [evidence storage](atlas/postgres-reviewer-scientific-evidence.md). No route or scoring caller yet.
+
 - **`reviewer-finder/load-proposal-service.js`** — Default proposal ingestion
   prefers exactly one active `Reviewer Materials/Proposal_{Request#}.pdf`, then
   falls back only to exactly one active current-cycle
