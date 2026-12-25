@@ -1,0 +1,124 @@
+import { useEffect, useRef, useState } from 'react';
+import { requestJson } from '../../utils/api-request';
+
+const endpoint = '/api/reviewer-finder/scientific-evidence';
+const field = 'block w-full rounded border border-gray-300 p-1 text-sm';
+const action = 'text-left text-blue-800 underline disabled:opacity-50';
+
+export default function ScientificEvidence({ target, disabled }) {
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const running = useRef(null);
+  useEffect(() => () => running.current?.abort(), []);
+
+  async function load(change, history = false) {
+    if (running.current || (change && disabled)) return;
+    const controller = new AbortController();
+    running.current = controller;
+    setOpen(true);
+    setBusy(true);
+    setError('');
+    const { signal } = controller;
+    try {
+      if (change) {
+        await requestJson(endpoint, { method: 'POST', signal,
+          body: { ...target, ...change, bindingHash: data.bindingHash } });
+      }
+      const query = new URLSearchParams(target);
+      if (history) query.set('includeHistory', 'yes');
+      const next = await requestJson(endpoint + '?' + query, { signal });
+      if (!signal.aborted) {
+        setData({ ...next, checkedHistory: history });
+        setDraft(null);
+      }
+    } catch (err) {
+      if (signal.aborted) return;
+      setData(null);
+      setDraft(null);
+      setError(err.status === 409 ? 'The record changed. Reload before editing.'
+        : change ? 'Save could not be confirmed. Reload to check the latest revision.'
+          : 'Evidence unavailable. Reload to try again.');
+    } finally {
+      if (!signal.aborted) {
+        running.current = null;
+        setBusy(false);
+      }
+    }
+  }
+
+  function confirm(e) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const workId = form.get('id').trim().toLowerCase();
+    if (!/^(?:doi:10\.\d{4,9}\/\S+|pmid:[1-9]\d{0,11})$/.test(workId)) {
+      setError('Enter a DOI or PMID with its prefix.');
+      return;
+    }
+    if (form.get('abstract').trim() && !form.has('permitted')) {
+      setError('Confirm permission to store the abstract or remove it.');
+      return;
+    }
+    const prior = data.works.find(w => w.workId === workId);
+    if (prior && !draft.revision) {
+      setError('This identifier already has a record. Edit that entry instead.');
+      return;
+    }
+    load({ workId, decision: 'confirmed', sourceReceipt: draft.sourceReceipt, expectedRevision: draft.revision || 0,
+      publication: { title: form.get('title'), year: Number(form.get('year')),
+        authors: form.get('authors').split(';').map(a => a.trim()).filter(Boolean),
+        attribution: form.get('basis'), abstract: form.get('abstract').trim(), abstractPermitted: form.has('permitted') } });
+  }
+
+  return (
+    <section className="my-2 space-y-2 border-y py-2 text-sm">
+      <button className={action} type="button" aria-expanded={open} disabled={busy}
+        onClick={() => open ? setOpen(false) : load()}>Scientific evidence {open ? '−' : '+'}</button>
+      {open && <>
+        {busy && <p role="status">Updating evidence…</p>}
+        {error && <p role="alert">{error} <button className={action} type="button" onClick={() => load()}>Reload</button></p>}
+        {data && <>
+          {!data.works.length && <p>No confirmed work for this request.</p>}
+          {data.works.map(w => <div key={w.workId}>
+            <strong>{w.publication?.title || w.workId}</strong>
+            <p>{w.status} · revision {w.revision}</p>
+            {w.publication?.reconfirmedFrom && <small>Reconfirmed from {w.publication.reconfirmedFrom.cycle}</small>}
+            {w.publication && <p>{w.publication.authors.join('; ')} ({w.publication.year}) · {w.workId}<br />{w.publication.attribution}</p>}
+            {!disabled && !draft && <div className="flex gap-3">
+              <button type="button" className={action} disabled={busy}
+                onClick={() => setDraft({ ...w.publication, workId: w.workId, revision: w.revision })}>
+                {w.publication ? 'Correct' : 'Reconfirm'}</button>
+              {w.publication && <button type="button" className={action} disabled={busy}
+                onClick={() => load({ workId: w.workId, expectedRevision: w.revision, decision: 'withdrawn' })}>Withdraw attribution</button>}
+            </div>}
+          </div>)}
+          {!disabled && !draft && <>
+            <div className="flex flex-wrap gap-3">
+              <button type="button" className={action} disabled={busy} onClick={() => setDraft({})}>Add work</button>
+              <button type="button" className={action} disabled={busy} onClick={() => load(null, true)}>Check earlier cycles</button>
+            </div>
+            {data.checkedHistory && !data.suggestions.some(p => p.source === 'D26') &&
+              <p>No additional D26 publications available for review.</p>}
+            {data.suggestions.map((p, i) => <p key={i}>{p.source} · {p.title} <button type="button" disabled={busy}
+              className={action} onClick={() => setDraft(p)}>Review attribution</button></p>)}
+          </>}
+          {draft && !disabled && <form className="space-y-2" onSubmit={confirm}>
+            <p>Verify this reviewer authored the work. Only publication details are reusable.</p>
+            <label>DOI or PMID with prefix<input required readOnly={!!draft.revision || !!draft.sourceReceipt} className={field} name="id"
+              placeholder="doi:10.1234/example or pmid:1234" defaultValue={draft.workId} /></label>
+            <label>Title<input required className={field} name="title" defaultValue={draft.title} /></label>
+            <label>Year<input required type="number" min="1000" max="9999" className={field} name="year" defaultValue={draft.year} /></label>
+            <label>Authors separated by semicolons<textarea required className={field} name="authors" defaultValue={draft.authors?.join('; ')} /></label>
+            <label>How did you verify authorship?<textarea required className={field} name="basis" defaultValue={draft.attribution} /></label>
+            <label>Abstract (optional)<textarea maxLength={12000} className={field} name="abstract" defaultValue={draft.abstract} /></label>
+            <label className="block"><input type="checkbox" name="permitted" defaultChecked={draft.abstractPermitted} /> Source permits storing this abstract</label>
+            <button className="mr-3 rounded bg-blue-800 px-2 py-1 text-white" disabled={busy}>Confirm work</button>
+            <button type="button" disabled={busy} onClick={() => setDraft(null)}>Cancel</button>
+          </form>}
+        </>}
+      </>}
+    </section>
+  );
+}

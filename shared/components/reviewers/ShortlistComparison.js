@@ -1,3 +1,4 @@
+import ScientificEvidence from './ScientificEvidence';
 import { Bookmark, Check, Mail, FileCheck, SquareCheck, Clock, MailWarning } from 'lucide-react';
 import { MODE_WORK_REMAINING } from './reviewer-modes';
 
@@ -85,7 +86,7 @@ const appearance = {
   contact: { label: 'Needs email', Icon: MailWarning, card: 'border-amber-400 bg-amber-50 text-amber-950 [&_.text-gray-600]:text-amber-900', ink: 'text-amber-900' },
 };
 
-export default function ShortlistComparison({ coverage, groups, receivedCandidates, batch, clear, toggle, editContact, disabled, firstRound, incomplete }) {
+export default function ShortlistComparison({ requestId, coverage, groups, receivedCandidates, batch, clear, toggle, editContact, disabled, firstRound, incomplete }) {
   const picked = new Set(batch.map(c => c.suggestionId));
   const reserves = groups.saved.filter(c => !picked.has(c.suggestionId));
   // Keep keyboard focus and visual order stable when someone joins or leaves the batch.
@@ -129,6 +130,11 @@ export default function ShortlistComparison({ coverage, groups, receivedCandidat
                   <h4 className="mt-2 text-base font-semibold text-gray-900">{c.name}</h4>
                   <p className="text-sm text-gray-600">{c.affiliation}</p>
                   <ReviewerTracker candidate={c} state={state} />
+                  {requestId && c.showScientificEvidence && c.isSyntheticReviewer && c.potentialReviewerId && (
+                    <ScientificEvidence key={[requestId, c.suggestionId, c.potentialReviewerId].join(':')}
+                      target={{ requestId, suggestionId: c.suggestionId, reviewerId: c.potentialReviewerId }}
+                      disabled={disabled} />
+                  )}
                   <p>{typeof c.keywords === 'string' && c.keywords.trim()
                     ? 'Researcher keywords · ' + c.keywords : 'No saved expertise keywords'}</p>
                   {c.reasoning && <p className="mt-2 text-sm">Selection note · {c.reasoning}</p>}

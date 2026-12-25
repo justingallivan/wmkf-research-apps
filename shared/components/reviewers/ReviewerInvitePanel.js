@@ -704,6 +704,7 @@ function ReviewerInvitePanelForRequest({
 
       {shortlist && (candidates.length > 0 || receivedCandidates.length > 0) && (
         <ShortlistComparison
+          requestId={requestId}
           groups={groups}
           coverage={<FollowUpSummary rows={followUpRoster(reviewers, groups.pending)} />}
           receivedCandidates={receivedCandidates}
