@@ -178,9 +178,116 @@ test('mid-read removal invalidates the entire response', async () => {
   await expect(loadReviewerEvidence(access, target)).rejects.toMatchObject({ httpStatus: 403 });
 });
 
-test('withdrawn or inaccessible earlier work cannot be reconfirmed using an old receipt', async () => {
+test('missing earlier work cannot be reconfirmed using an old receipt', async () => {
   const { bindingHash } = await readReviewerEvidence(access, target);
   await expect(recordReviewerEvidence(access, { ...input, bindingHash, sourceReceipt: 'old' }))
     .rejects.toMatchObject({ httpStatus: 409 });
   expect(sql.mock.calls.some(([segments]) => segments.join('').includes('INSERT INTO'))).toBe(false);
 });
+
+test('sparse enrichment keeps citations only for the original reviewer and suggestion', () => {
+  const old = captureFindCitations(id(4), id(3), [{ ...publication, pmid: '123' }], []);
+  expect(captureFindCitations(id(4), id(3), [], [], old)).toEqual(old);
+  expect(captureFindCitations(id(4), id(8), [], [], old).works).toEqual([]);
+  expect(captureFindCitations(id(8), id(3), [], [], old).works).toEqual([]);
+});
+
+test('history failures are distinguishable from no publications', async () => {
+  sql.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [
+    { request_id: id(6), suggestion_id: id(7), synthetic_run_id: id(8) },
+  ] });
+  authorizeReviewerRequestMutation.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('timeout'));
+  const result = await loadReviewerEvidence(access, { ...target, includeHistory: 'yes' });
+  expect(result).toMatchObject({ historyIncomplete: true, suggestions: [] });
+});
+
+test('migration 134 enforces competing revisions, identity and cross-cycle receipt history', async () => {
+  // PGlite dynamically imports WASM support outside Jest's VM.
+  const { Worker, MessageChannel } = require('node:worker_threads');
+  const db = new Worker(`
+    const { parentPort } = require('node:worker_threads');
+    const { PGlite } = require('@electric-sql/pglite');
+    const db = new PGlite();
+    parentPort.on('message', async ({ query, args, port }) => {
+      try {
+        const { rows } = await db.query(query, args);
+        port.postMessage({ rows });
+      } catch (e) {
+        port.postMessage({ error: e.message });
+      }
+    });
+  `, { eval: true });
+  const query = (text, args = []) => new Promise((resolve, reject) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.once('message', result => {
+      port1.close();
+      if (result.error) reject(new Error(result.error));
+      else resolve(result);
+    });
+    db.postMessage({ query: text, args, port: port2 }, [port2]);
+  });
+  try {
+    await query(require('fs').readFileSync('lib/db/migrations/134_reviewer_scientific_evidence.sql', 'utf8'));
+    sql.mockImplementation((parts, ...args) => query(parts.reduce((q, part, i) => q + '$' + i + part), args));
+    const { bindingHash } = await readReviewerEvidence(access, target);
+    const submit = () => recordReviewerEvidence(access, { ...input, bindingHash });
+    const results = await Promise.allSettled([submit(), submit()]);
+    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    expect(results.find(r => r.status === 'rejected').reason.httpStatus).toBe(409);
+    findById.mockResolvedValue({ ...saved, _etag: 'v2' });
+    resolveReviewerBindCapability.mockResolvedValue({ ...capability, person: { ...capability.person, _etag: 'p2' } });
+    const current = await readReviewerEvidence(access, target);
+    expect(current.bindingHash).not.toBe(bindingHash);
+    expect(current.works[0]).toMatchObject({ status: 'confirmed', publication });
+    resolveReviewerBindCapability.mockResolvedValue({ ...capability, person: { ...capability.person, wmkf_name: 'Other' } });
+    expect((await readReviewerEvidence(access, target)).works[0]).toMatchObject({ status: 'stale', publication: null });
+
+    // Put seven other J27 bindings ahead of an eligible D26 source.
+    resolveReviewerBindCapability.mockResolvedValue(capability);
+    const source = { requestId: id(8), suggestionId: id(9), reviewerId: target.reviewerId };
+    let historical = false;
+    getById.mockImplementation(async request => ({
+      akoya_requestid: request, cycle: historical && request === source.requestId ? 'D26' : 'J27',
+    }));
+    phaseRouteAdmitted.mockResolvedValue(true);
+    findById.mockImplementation(async suggestion => suggestion === source.suggestionId
+      ? { ...saved, _wmkf_request_value: source.requestId, wmkf_appreviewersuggestionid: suggestion }
+      : saved);
+    const sourceBinding = await readReviewerEvidence(access, source);
+    const seed = { ...input, ...source, workId: 'pmid:765', bindingHash: sourceBinding.bindingHash };
+    await recordReviewerEvidence(access, seed);
+    await query(`INSERT INTO reviewer_scientific_evidence
+      SELECT target_host, synthetic_run_id, ('00000000-1111-4111-8111-11111111111' || n)::uuid,
+        suggestion_id, reviewer_id, binding_hash, work_id, revision, decision, publication, actor_id, recorded_at
+      FROM reviewer_scientific_evidence CROSS JOIN generate_series(1, 7) n WHERE request_id=$1`, [source.requestId]);
+    historical = true;
+    const history = () => loadReviewerEvidence(access, { ...target, includeHistory: 'yes' });
+    const first = await history();
+    expect(first.suggestions).toHaveLength(1);
+    const original = first.suggestions[0];
+    expect(original).toMatchObject({ source: 'D26', workId: seed.workId });
+    expect(original).not.toHaveProperty('request');
+    const imported = { ...input, workId: seed.workId, bindingHash: first.bindingHash, sourceReceipt: original.sourceReceipt };
+    await expect(recordReviewerEvidence(access, {
+      ...imported, publication: { ...publication, title: 'Unrelated' },
+    })).rejects.toMatchObject({ httpStatus: 409 });
+    // Simulate a withdrawal in the archive, then a new verification.
+    const revise = (revision, decision) => query(`INSERT INTO reviewer_scientific_evidence
+      SELECT target_host, synthetic_run_id, request_id, suggestion_id, reviewer_id, binding_hash, work_id,
+        $1, $2, CASE WHEN $2 = 'confirmed' THEN publication END, actor_id, now()
+      FROM reviewer_scientific_evidence WHERE request_id=$3 AND revision=1`, [revision, decision, source.requestId]);
+    await revise(2, 'withdrawn');
+    await expect(recordReviewerEvidence(access, imported)).rejects.toMatchObject({ httpStatus: 409 });
+    await revise(3, 'confirmed');
+    const { sourceReceipt } = (await history()).suggestions[0];
+    expect(sourceReceipt).not.toEqual(original.sourceReceipt);
+    await recordReviewerEvidence(access, { ...imported, sourceReceipt });
+    await recordReviewerEvidence(access, {
+      ...imported, sourceReceipt: undefined, expectedRevision: 1, publication: { ...publication, year: 2024 },
+    });
+    const corrected = (await history()).works.find(w => w.workId === seed.workId);
+    expect(corrected.publication.reconfirmedFrom).toEqual({ cycle: 'D26', receipt: sourceReceipt, edited: true });
+  } finally {
+    await db.terminate();
+  }
+}, 30000);

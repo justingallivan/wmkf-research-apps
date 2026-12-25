@@ -40,3 +40,13 @@ test('read only users cannot confirm work and switching candidates aborts the pr
   rerender(<ScientificEvidence disabled key="b" target={{ ...target, reviewerId: 'other' }} />);
   expect(requestJson.mock.calls[1][1].signal.aborted).toBe(true);
 });
+
+test('an incomplete scan leaves a retry and does not claim the archive is empty', async () => {
+  requestJson.mockResolvedValueOnce(empty).mockResolvedValueOnce({ ...empty, historyIncomplete: true });
+  render(<ScientificEvidence target={target} />);
+  fireEvent.click(screen.getByText(/Scientific evidence/));
+  fireEvent.click(await screen.findByText('Check earlier cycles'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/checked in part/);
+  expect(screen.queryByText(/No additional D26/)).toBeNull();
+  expect(screen.getByText('Check earlier cycles')).toBeEnabled();
+});

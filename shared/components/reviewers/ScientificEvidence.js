@@ -68,7 +68,7 @@ export default function ScientificEvidence({ target, disabled }) {
     }
     load({ workId, decision: 'confirmed', sourceReceipt: draft.sourceReceipt, expectedRevision: draft.revision || 0,
       publication: { title: form.get('title'), year: Number(form.get('year')),
-        authors: form.get('authors').split(';').map(a => a.trim()).filter(Boolean),
+        authors: draft.sourceReceipt ? draft.authors : form.get('authors').split(';').map(a => a.trim()).filter(Boolean),
         attribution: form.get('basis'), abstract: form.get('abstract').trim(), abstractPermitted: form.has('permitted') } });
   }
 
@@ -84,7 +84,7 @@ export default function ScientificEvidence({ target, disabled }) {
           {data.works.map(w => <div key={w.workId}>
             <strong>{w.publication?.title || w.workId}</strong>
             <p>{w.status} · revision {w.revision}</p>
-            {w.publication?.reconfirmedFrom && <small>Reconfirmed from {w.publication.reconfirmedFrom.cycle}</small>}
+            {w.publication?.reconfirmedFrom && <small>Reconfirmed from {w.publication.reconfirmedFrom.cycle}{w.publication.reconfirmedFrom.edited && ' · edited locally'}</small>}
             {w.publication && <p>{w.publication.authors.join('; ')} ({w.publication.year}) · {w.workId}<br />{w.publication.attribution}</p>}
             {!disabled && !draft && <div className="flex gap-3">
               <button type="button" className={action} disabled={busy}
@@ -99,18 +99,20 @@ export default function ScientificEvidence({ target, disabled }) {
               <button type="button" className={action} disabled={busy} onClick={() => setDraft({})}>Add work</button>
               <button type="button" className={action} disabled={busy} onClick={() => load(null, true)}>Check earlier cycles</button>
             </div>
-            {data.checkedHistory && !data.suggestions.some(p => p.source === 'D26') &&
+            {data.historyIncomplete && <p role="alert">Earlier publications could only be checked in part. Try again.</p>}
+            {data.checkedHistory && !data.historyIncomplete && !data.suggestions.some(p => p.source === 'D26') &&
               <p>No additional D26 publications available for review.</p>}
             {data.suggestions.map((p, i) => <p key={i}>{p.source} · {p.title} <button type="button" disabled={busy}
               className={action} onClick={() => setDraft(p)}>Review attribution</button></p>)}
           </>}
           {draft && !disabled && <form className="space-y-2" onSubmit={confirm}>
             <p>Verify this reviewer authored the work. Only publication details are reusable.</p>
+            {draft.sourceReceipt && <p>Confirm the original citation first. You can correct it after saving.</p>}
             <label>DOI or PMID with prefix<input required readOnly={!!draft.revision || !!draft.sourceReceipt} className={field} name="id"
               placeholder="doi:10.1234/example or pmid:1234" defaultValue={draft.workId} /></label>
-            <label>Title<input required className={field} name="title" defaultValue={draft.title} /></label>
-            <label>Year<input required type="number" min="1000" max="9999" className={field} name="year" defaultValue={draft.year} /></label>
-            <label>Authors separated by semicolons<textarea required className={field} name="authors" defaultValue={draft.authors?.join('; ')} /></label>
+            <label>Title<input required className={field} readOnly={!!draft.sourceReceipt} name="title" defaultValue={draft.title} /></label>
+            <label>Year<input required type="number" min="1000" max="9999" className={field} readOnly={!!draft.sourceReceipt} name="year" defaultValue={draft.year} /></label>
+            <label>Authors separated by semicolons<textarea required className={field} readOnly={!!draft.sourceReceipt} name="authors" defaultValue={draft.authors?.join('; ')} /></label>
             <label>How did you verify authorship?<textarea required className={field} name="basis" defaultValue={draft.attribution} /></label>
             <label>Abstract (optional)<textarea maxLength={12000} className={field} name="abstract" defaultValue={draft.abstract} /></label>
             <label className="block"><input type="checkbox" name="permitted" defaultChecked={draft.abstractPermitted} /> Source permits storing this abstract</label>

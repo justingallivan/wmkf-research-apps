@@ -1705,3 +1705,32 @@ test('does not schedule shadow work when no enrichment result carries an input',
   expect(keepAlive).not.toHaveBeenCalled();
   expect(runEnrichmentShadowComparisons).not.toHaveBeenCalled();
 });
+
+test('synthetic Find persists the citation after pruning and an empty verified retry', async () => {
+  const { resolveReviewerBindCapability } = require('../../lib/services/test-requests/synthetic-reviewer-capability');
+  const { pruneCandidateForRoster } = require('../../shared/utils/reviewer-roster-projection');
+  const original = process.env.J27_REVIEWER_EVIDENCE;
+  process.env.J27_REVIEWER_EVIDENCE = 'on';
+  try {
+    const person = { wmkf_potentialreviewersid: PR, wmkf_name: 'Test Reviewer', statecode: 0 };
+    const synthetic = { kind: 'synthetic', person };
+    const paper = { title: 'Test paper', year: 2025, authors: ['Test Reviewer'], pmid: '345' };
+    verifyClaudeSuggestions.mockImplementationOnce(async rows => ({
+      verified: rows.map(r => ({ ...r, verified: true, publications: [paper] })), unverified: [],
+    }));
+    for (let i = 0; i < 2; i++) {
+      resolveReviewerBindCapability.mockResolvedValueOnce(synthetic).mockResolvedValueOnce(synthetic);
+      pruneCandidateForRoster.mockImplementationOnce(({ name, suggestionId }) => ({ name, suggestionId }));
+      await enrichRecommended(args(), recorder().onEvent);
+      const row = recordSurfaced.mock.calls[i][1][0];
+      expect(row.scientificCitations).toMatchObject({
+        reviewerId: PR, suggestionId: SUG, works: [{ title: paper.title, workId: 'pmid:345' }],
+      });
+      if (i === 0) findCandidateBySuggestion.mockResolvedValueOnce({ ...row, rosterUpdatedAt: 'v1' });
+    }
+    expect(recordSurfaced.mock.calls[1][2].expectedUpdatedAt).toBe('v1');
+  } finally {
+    if (original === undefined) delete process.env.J27_REVIEWER_EVIDENCE;
+    else process.env.J27_REVIEWER_EVIDENCE = original;
+  }
+});
