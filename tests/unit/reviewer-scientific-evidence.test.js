@@ -615,9 +615,15 @@ test('staff pilot isolates ordinary evidence and retires fit when the canonical 
     expect(mixed.members.some(m => m.id === id(6))).toBe(false);
     expect(mixed.members.find(m => m.id === id(7)).eligible).toBe(false);
     expect(mixed.members.find(m => m.id === id(8))).toMatchObject({ eligible: false, stage: 'Needs review' });
+    roster.mockResolvedValueOnce([selected, excluded]);
+    findById.mockImplementation(async key => key === id(8) ? { ...excluded, wmkf_applicantdisposition: 100000001 } : selected);
+    expect((await readPanel(access, target)).members.find(m => m.id === id(8)).eligible).toBe(false);
     findById.mockResolvedValue(selected);
     const decision = { ...target, id: id(3), decision: 'Reserve', inputHash: panel.inputHash, expectedRevision: 0 };
     await changePanel(access, decision);
+    expect((await readPanel(access, target)).members[0].rank).toBe(1);
+    findById.mockResolvedValueOnce({ ...selected, _etag: null });
+    await expect(readPanel(access, target)).rejects.toMatchObject({ httpStatus: 503 });
     expect((await readPanel(access, target)).members[0].rank).toBe(1);
     reviewerProposalRevision.mockResolvedValue('b'.repeat(64));
     await expect(changePanel(access, decision)).rejects.toMatchObject({ httpStatus: 409 });
@@ -654,9 +660,27 @@ test('staff pilot isolates ordinary evidence and retires fit when the canonical 
       identityStatus: 'confirmed', scientificCitations: packet }, { kind: 'ordinary', person }, scope);
     const history = async () => (await loadReviewerEvidence(access, { ...target, includeHistory: 'yes' })).suggestions;
     expect(await history()).toEqual([]);
-    historical.wmkf_selected = true;
+    findCandidateBySuggestionAnchor.mockImplementation(async (request, suggestion) => suggestion === id(8) ? {
+      rosterStatus: 'active', rosterUpdatedAt: 'b', potentialReviewerId: id(4), identityStatus: 'confirmed',
+      scientificCitations: packet,
+    } : null);
     expect(await history()).toEqual([{ source: 'D26 Find (unverified)', workId: 'pmid:123',
       title: publication.title, authors: publication.authors, year: publication.year }]);
+    historical.wmkf_selected = true;
+    expect(await history()).toHaveLength(1);
+    const denied = Object.assign(Error('excluded'), { code: 'reviewer_suggestion_excluded' });
+    findById.mockResolvedValueOnce(selected).mockRejectedValueOnce(denied);
+    await expect(loadReviewerEvidence(access, { ...target, includeHistory: 'yes' })).resolves.toMatchObject({
+      historyIncomplete: false, suggestions: [],
+    });
+    process.env.J27_PEER_REVIEW_PILOT = JSON.stringify({ target: 'sandbox', pairs: [[id(1), id(2)], [id(1), id(7)], [id(1), id(9)]] });
+    const other = { ...target, requestId: id(9), suggestionId: id(6) };
+    getById.mockImplementation(async key => ({ ...row, akoya_requestid: key, cycle: key === id(7) ? 'D26' : 'J27' }));
+    findById.mockImplementation(async key => key === id(8) ? historical : key === id(6)
+      ? { ...selected, _wmkf_request_value: id(9), wmkf_appreviewersuggestionid: id(6) } : selected);
+    await recordReviewerEvidence(access, { ...input, ...other, workId: 'pmid:123',
+      bindingHash: (await readReviewerEvidence(access, other)).bindingHash });
+    expect(await history()).toEqual([expect.objectContaining({ source: 'J27', workId: 'pmid:123', sourceReceipt: expect.any(String) })]);
     process.env.J27_PEER_REVIEW_PILOT = config;
     expect(await history()).toEqual([]);
   }));

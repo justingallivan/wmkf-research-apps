@@ -696,6 +696,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   };
 
   const requestAddressRepair = async (draft) => {
+    if (draftOnly) return;
     if (!requestId || !draft?.suggestionId) return;
     setRepairState((prev) => ({ ...prev, [draft.suggestionId]: { requesting: true, error: null } }));
     try {
