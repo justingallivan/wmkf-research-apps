@@ -7,13 +7,14 @@ import { withFitArchive, verifyFitBundle } from '../../lib/services/workbench/re
 import handler from '../../pages/api/reviewer-finder/scientific-evidence';
 import Shortlist from '../../shared/components/reviewers/ShortlistComparison';
 import { requestJson } from '../../shared/utils/api-request';
+import { invitationHoldForRequest } from '../../lib/services/review-manager/invitation-chairs-hold';
 import { requireAppAccess } from '../../lib/utils/auth';
 import { getById, findByIds } from '../../lib/dataverse/adapters/grant-request';
 import { findById, findByRequest } from '../../lib/dataverse/adapters/reviewer-suggestion';
 import { resolveReviewerBindCapability } from '../../lib/services/test-requests/synthetic-reviewer-capability';
 
 jest.mock('../../lib/services/review-manager/invitation-chairs-hold', () => ({
-  INVITATION_HOLD: { allowed: 'allowed' }, invitationHoldForRequest: async () => 'allowed',
+  INVITATION_HOLD: { allowed: 'allowed' }, invitationHoldForRequest: jest.fn(async () => 'allowed'),
 }));
 jest.mock('@vercel/postgres', () => ({ sql: jest.fn() }));
 jest.mock('../../shared/utils/api-request', () => ({ requestJson: jest.fn() }));
@@ -54,6 +55,7 @@ test('unknown bundles fail closed before target creation', () => {
     await withEvidenceDatabase(async query => {
       await query(fs.readFileSync('lib/db/migrations/135_reviewer_fit_history.sql', 'utf8'), null);
       await query(fs.readFileSync('lib/db/migrations/136_reviewer_panel_history.sql', 'utf8'), null);
+      await query(fs.readFileSync('lib/db/migrations/137_reviewer_panel_invalidations.sql', 'utf8'), null);
       const events = new Map();
       const scenarios = [];
       await withFitArchive(text, async targets => {
@@ -142,7 +144,40 @@ test('unknown bundles fail closed before target creation', () => {
             await edit(id, 'Undecided');
           }
           await edit(id, 'Invite now');
+          // Observe a request hold without changing either member ETag.
+          const preHold = change(id, 'Reserve');
+          invitationHoldForRequest.mockResolvedValue('held');
+          actor = staff;
+          const blocked = await readPanel();
+          expect(blocked.canEdit).toBe(false);
+          expect(blocked.members.find(m => m.id === id).eligible).toBe(false);
+          invitationHoldForRequest.mockResolvedValue('allowed');
+          actor = lead;
+          plan = await readPanel();
+          expect(plan.revision).toBe(preHold.expectedRevision);
+          expect(plan.members.find(m => m.id === id)).toMatchObject({ stale: true, decision: 'Undecided' });
+          const cleared = plan;
+          await call('POST', preHold, 409);
+          await edit(id, 'Invite now');
           for (const m of others) await edit(m.id, 'Reserve');
+          if (others.length) {
+            const inactive = group.find(t => t.suggestionId === others[0].id);
+            const originalBind = resolveReviewerBindCapability.getMockImplementation();
+            resolveReviewerBindCapability.mockImplementation(async args => {
+              if (args.personId === inactive.reviewerId) throw Object.assign(new Error('inactive'), { code: 'reviewer_person_inactive' });
+              return originalBind(args);
+            });
+            const partial = await readPanel();
+            expect(partial.members.find(m => m.id === inactive.suggestionId)).toMatchObject({
+              name: 'Unverified reviewer', stage: 'Needs review', eligible: false, cells: [],
+            });
+            expect(partial.members.find(m => m.id === id).decision).toBe('Invite now');
+            resolveReviewerBindCapability.mockImplementation(originalBind);
+            plan = await readPanel();
+            expect(plan.members.find(m => m.id === inactive.suggestionId).stale).toBe(true);
+            await edit(inactive.suggestionId, 'Reserve');
+            for (let n = 1; n < others.length; n++) await edit(inactive.suggestionId, undefined, -1);
+          }
           if (others.length > 1) {
             await edit(others[1].id, undefined, -1);
             expect(plan.members.find(m => m.id === others[1].id).rank).toBe(1);
@@ -157,14 +192,16 @@ test('unknown bundles fail closed before target creation', () => {
             plan = await readPanel();
           }
           const steps = [];
-          function record(label) {
-            const name = key => plan.members.find(m => m.id === key).name.slice(7);
+          const checks = [];
+          function record(label, state = plan, destination = steps) {
+            const name = key => state.members.find(m => m.id === key).name.slice(7);
             const names = counts => Object.fromEntries(Object.entries(counts).map(([k, ids]) => [k, ids.map(name)]));
-            steps.push({ label, members: plan.members.map(m => ({ name: name(m.id), stage: m.stage,
-              decision: m.decision, rank: m.rank, cells: m.cells })), areas: plan.areas.map(a => ({
+            destination.push({ label, members: state.members.map(m => ({ name: name(m.id), stage: m.stage,
+              decision: m.decision, stale: m.stale, accessIssue: m.accessIssue, rank: m.rank, cells: m.cells })), areas: state.areas.map(a => ({
               question: a.question, planned: names(a.planned), confirmed: names(a.confirmed),
               suggestion: a.suggestion && name(a.suggestion), options: names(a.alternatives) })) });
           }
+          record('Hold cleared', cleared, checks);
           record('Planned');
           const before = change(id, 'Reserve');
           for (const [stage, flags] of [['Awaiting', {}], ['Accepted', { wmkf_accepted: true }],
@@ -180,6 +217,31 @@ test('unknown bundles fail closed before target creation', () => {
               expect([...a.confirmed.direct, ...a.confirmed.supporting].includes(id)).toBe(covered && stage === 'Accepted');
             }
             record(stage);
+            if (stage === 'Accepted') {
+              for (const [accessIssue, issue] of [['Expired', { wmkf_externaltokenexpires: '2025-01-01' }],
+                ['Revoked', { wmkf_externaltokenrevoked: true }]]) {
+                events.set(id, { wmkf_invited: true, wmkf_accepted: true, ...issue, _etag: accessIssue });
+                const interrupted = await readPanel();
+                expect(interrupted.members.find(m => m.id === id)).toMatchObject({ stage, accessIssue });
+                expect(interrupted.areas).toEqual(plan.areas);
+                record(accessIssue, interrupted, checks);
+              }
+              events.set(id, { wmkf_invited: true, wmkf_responsetype: 100000004, _etag: 'held' });
+              const held = await readPanel();
+              expect(held.members.find(m => m.id === id).stage).toBe('Held');
+              events.set(id, { wmkf_selected: false, wmkf_declined: true,
+                wmkf_reviewreceivedat: '2025-10-05', _etag: 'contradiction' });
+              const conflict = await readPanel();
+              expect(conflict.members.find(m => m.id === id)).toMatchObject({ stage: 'Needs review', cells: [] });
+              record('Held', held, checks);
+              record('Needs review', conflict, checks);
+              for (const result of [held, conflict]) {
+                for (const area of result.areas) {
+                  expect([...area.planned.direct, ...area.planned.supporting, ...area.confirmed.direct,
+                    ...area.confirmed.supporting]).not.toContain(id);
+                }
+              }
+            }
           }
           await call('POST', before, 409);
           expect(plan.members.filter(m => m.rank)).toHaveLength(others.length - Number(!!retained));
@@ -206,10 +268,13 @@ test('unknown bundles fail closed before target creation', () => {
             expect(updated.confirmed.direct).toEqual([]);
             record('Manual replacement');
           }
-          scenarios.push({ request: first.request, model: first.model, role, primary: primary.name.slice(7), steps });
+          scenarios.push({ request: first.request, model: first.model, role, primary: primary.name.slice(7), steps, checks });
           cleanup();
         }
         expect(scenarios.filter(s => s.steps[3].areas[s.role - 1].suggestion)).toHaveLength(1);
+        const fallbacks = scenarios.map(s => s.steps[3].areas[s.role - 1]);
+        expect(fallbacks.filter(a => !a.suggestion && a.options.supporting.length)).toHaveLength(8);
+        expect(fallbacks.filter(a => !a.suggestion && !a.options.supporting.length)).toHaveLength(3);
         if (process.env.REVIEWER_PANEL_REPORT === 'yes') {
           fs.writeFileSync('outputs/peer-review-comparison/stage3/results.json', JSON.stringify(scenarios), { mode: 0o600 });
         }

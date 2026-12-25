@@ -1,4 +1,4 @@
-import { panelStage, coverage } from '../../lib/services/workbench/reviewer-panel-policy';
+import { panelStage, panelAccess, coverage } from '../../lib/services/workbench/reviewer-panel-policy';
 import { REVIEW_STATUS_MAP as status, RESPONSE_TYPE_MAP as response } from '../../shared/config/reviewerLifecycle';
 
 const base = {
@@ -14,7 +14,11 @@ test.each([
   [{ accepted: true, declined: true }, 'Declined'],
   [{ accepted: true, reviewstatus: status.withdrew }, 'Closed'],
   [{ withdrawnsufficientat: date }, 'Closed'], [{ reviewstatus: status.released }, 'Released'],
-  [{ accepted: true, externaltokenrevoked: true }, 'Revoked'],
+  [{ accepted: true, externaltokenrevoked: true }, 'Accepted'],
+  [{ accepted: true, externaltokenexpires: date }, 'Accepted'],
+  [{ accepted: true, externaltokenexpires: date, declined: true }, 'Declined'],
+  [{ invited: true, externaltokenrevoked: true }, 'Revoked'],
+  [{ responsetype: response.held }, 'Held'],
   [{ invited: true, externaltokenexpires: date }, 'Expired'],
   [{ reviewreceivedat: date, externaltokenrevoked: true }, 'Completed'],
   [{ reviewreceivedat: date, declined: true }, 'Needs review'],
@@ -55,4 +59,10 @@ test('rank direct reserves first and never convert support or missing evidence i
     member('I', null, 'Invite now'), member('J', 'Strong', 'Not a fit')];
   expect(coverage(areas, rows).areas[0]).toMatchObject({ suggestion: 'E',
     alternatives: { direct: ['E', 'D', 'C'] }, planned: { direct: [], supporting: ['A', 'B'], pending: ['I'] } });
+});
+
+test('link problems remain visible separately from commitment', () => {
+  expect(panelAccess({ wmkf_externaltokenrevoked: true })).toBe('Revoked');
+  expect(panelAccess({ wmkf_externaltokenexpires: date })).toBe('Expired');
+  expect(panelAccess({ wmkf_externaltokenhash: 'present' })).toBe('Needs review');
 });

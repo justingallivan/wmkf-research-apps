@@ -50,7 +50,7 @@ export default function ReviewerPanelPlan({ target, disabled }) {
   const names = ids => ids.map(id => members.find(m => m.id === id).name).join(', ');
   const areas = data?.areas.filter(a => !role || a.role === role) || [];
   const reserves = members.filter(m => m.rank).length;
-  const locked = disabled || !data?.canEdit;
+  const locked = busy || disabled || !data?.canEdit;
   const order = m => m.rank || (m.decision === 'Invite now' ? 0 : Infinity);
   return <section aria-label="Panel plan" className="w-full min-w-0 space-y-3 [overflow-wrap:anywhere]">
     <button type="button" className={button} disabled={busy} onClick={() => load()}>
@@ -84,9 +84,12 @@ export default function ReviewerPanelPlan({ target, disabled }) {
         <article key={m.id} className="border-t py-3">
           <div className="flex flex-wrap items-center gap-2">
             <strong>{m.name}</strong><span>{m.stage} · {m.contact}{m.blocker && ' · ' + m.blocker}</span>
-            {m.stale && <span>Details changed · reconfirm decision</span>}
-            {m.eligible && <select className={button} aria-label={'Plan for ' + m.name} value={m.decision}
+            {m.accessIssue && <span className="text-amber-900">Review link · {m.accessIssue}. Acceptance still counts.</span>}
+            {m.stage === 'Held' && <span>On hold · excluded from coverage</span>}
+            {m.stale && <span>Decision paused · choose again when eligible</span>}
+            {m.eligible && <select className={button} aria-label={'Plan for ' + m.name} value={m.stale ? '' : m.decision}
               disabled={locked} aria-busy={busy} onChange={e => load({ id: m.id, decision: e.target.value })}>
+              {m.stale && <option disabled value="">Choose again</option>}
               {decisions.map(d => <option key={d}>{d}</option>)}
             </select>}
             {m.rank && <><span>Reserve #{m.rank}</span>{[-1, 1].map(move => {

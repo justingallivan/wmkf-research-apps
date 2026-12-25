@@ -6,6 +6,14 @@ import { readPanel, changePanel } from '../../lib/services/workbench/reviewer-pa
 import { findByRequest } from '../../lib/dataverse/adapters/reviewer-suggestion';
 import { invitationHoldForRequest } from '../../lib/services/review-manager/invitation-chairs-hold';
 
+jest.mock('../../lib/services/workbench/reviewer-fit-fixture', () => ({
+  fixtureProposal: { areas: [{ role: 1, label: 'Film' }] },
+  fixtureBinding: require('node:crypto').createHash('sha256')
+    .update(JSON.stringify(Array(4).fill('11111111-1111-4111-8111-111111111111'))).digest('hex'),
+}));
+jest.mock('../../lib/services/workbench/reviewer-scientific-evidence', () => ({
+  evidenceRequest: async ({ actor }) => ({ host: 'sandbox', request: alice, actor, suggestion: alice, reviewer: alice }),
+}));
 jest.mock('@vercel/postgres', () => ({ sql: jest.fn() }));
 jest.mock('../../lib/services/workbench/reviewer-fit', () => ({ panelMember: jest.fn() }));
 jest.mock('../../lib/dataverse/adapters/reviewer-suggestion', () => ({ findByRequest: jest.fn() }));
@@ -22,7 +30,9 @@ const bob = '22222222-2222-4222-8222-222222222222';
 const target = { suggestionId: alice };
 test('two editors contend for one revision, then eligibility and science change independently', async () => {
   await withEvidenceDatabase(async query => {
+    await query(fs.readFileSync('lib/db/migrations/135_reviewer_fit_history.sql', 'utf8'), null);
     await query(fs.readFileSync('lib/db/migrations/136_reviewer_panel_history.sql', 'utf8'), null);
+    await query(fs.readFileSync('lib/db/migrations/137_reviewer_panel_invalidations.sql', 'utf8'), null);
     const roster = [alice, bob].map(id => ({
       wmkf_appreviewersuggestionid: id, _wmkf_potentialreviewer_value: id,
       wmkf_selected: true, wmkf_invited: false, wmkf_accepted: false, wmkf_declined: false,
@@ -52,16 +62,83 @@ test('two editors contend for one revision, then eligibility and science change 
     revision++;
     const updated = await read();
     expect(updated.areas[0].planned.supporting).toEqual([winner]);
+    async function choose(id, decision) {
+      const state = await read();
+      await changePanel({ actor: alice }, { ...target, id, decision,
+        inputHash: state.inputHash, expectedRevision: state.revision });
+    }
+    const other = winner === alice ? bob : alice;
+    const index = winner === alice ? 0 : 1;
+    const member = async id => (await read()).members.find(m => m.id === id);
+    const paused = { stale: true, decision: 'Undecided', eligible: true };
+    for (const hold of ['held', 'unavailable']) {
+      invitationHoldForRequest.mockResolvedValue(hold);
+      expect((await read()).areas[0].planned.supporting).toEqual([]);
+      invitationHoldForRequest.mockResolvedValue('allowed');
+      expect(await member(winner)).toMatchObject(paused);
+      expect((await read()).areas[0].alternatives.supporting).not.toContain(winner);
+      await choose(winner, 'Invite now');
+      expect((await read()).areas[0].planned.supporting).toEqual([winner]);
+    }
+    // A manual screen fails while a different editor changes another reviewer.
+    roster[index].manual = true;
+    expect((await member(winner)).eligible).toBe(false);
+    await choose(other, 'Reserve');
+    roster[index].manual = false;
+    expect(await member(winner)).toMatchObject(paused);
+    await choose(winner, 'Reserve');
+    expect(await member(winner)).toMatchObject({ rank: 2, stale: false });
+    expect((await member(other)).rank).toBe(1);
+    const snapshots = async () => (await query('SELECT revision FROM reviewer_panel_history')).rows.length;
+    const count = await snapshots();
+    const original = addresses[0];
     addresses[0] = addresses[1];
     expect((await read()).members.every(m => !m.eligible)).toBe(true);
+    addresses[0] = original;
+    expect((await read()).members.every(m => m.stale && !m.rank)).toBe(true);
+    expect(await snapshots()).toBe(count);
+    await choose(winner, 'Undecided');
+    expect((await member(winner)).stale).toBe(false);
+
+    for (const flags of [{ wmkf_accepted: true }, { wmkf_invited: true },
+      { wmkf_declined: true, wmkf_reviewreceivedat: '2025-10-01' }]) {
+      const originalRow = roster[1];
+      roster[1] = { ...originalRow, wmkf_selected: false, ...flags };
+      expect(await member(bob)).toMatchObject({ stage: 'Needs review', eligible: false, cells: [] });
+      roster[1] = originalRow;
+    }
+    const before = roster[1];
+    roster[1] = { ...before, wmkf_selected: false };
+    expect(await member(bob)).toBeUndefined();
+    roster[1] = { ...before, _wmkf_potentialreviewer_value: null };
+    expect(await member(bob)).toMatchObject({ stage: 'Needs review', name: 'Unverified reviewer', cells: [] });
+    roster[1] = before;
+    panelMember.mockRejectedValueOnce(Object.assign(new Error('private'), { code: 'reviewer_person_inactive' }));
+    const partial = await read();
+    expect(partial.members.find(m => m.id === alice)).toMatchObject({ name: 'Unverified reviewer', eligible: false, cells: [] });
+    expect(partial.members.find(m => m.id === bob).eligible).toBe(true);
+    panelMember.mockRejectedValueOnce(new Error('service unavailable'));
+    await expect(read()).rejects.toThrow('service unavailable');
+    findByRequest.mockResolvedValueOnce([{ ...roster[0], wmkf_invited: true }, roster[1]]);
+    await expect(read()).rejects.toMatchObject({ httpStatus: 409 });
+    const valid = panelMember.getMockImplementation();
+    panelMember.mockImplementationOnce(async () => null).mockImplementationOnce(async (...args) => ({
+      ...await valid(...args), proposalHash: undefined, cells: [],
+    }));
+    const fallback = await read();
+    expect(fallback.areas[0].label).toBe('Film');
+    expect(fallback.members.find(m => m.id === bob).eligible).toBe(true);
+    expect(fallback.members.find(m => m.id === alice).cells).toEqual([]);
+    const missingRequest = Object.assign(new Error('missing request'), {
+      serviceName: 'dataverse', status: 404, dataverseCode: '0x80040217',
+    });
+    panelMember.mockRejectedValueOnce(missingRequest);
+    await expect(read()).rejects.toBe(missingRequest);
+    const beforeAddressChange = await read();
     addresses[0] = 'new@example.invalid';
-    await expect(changePanel({ actor: alice }, { ...post, id: winner, decision: 'Reserve',
-      expectedRevision: 1, inputHash: updated.inputHash })).rejects.toMatchObject({ httpStatus: 409 });
-    invitationHoldForRequest.mockResolvedValue('held');
-    expect((await read()).areas[0].planned.supporting).toEqual([]);
-    invitationHoldForRequest.mockResolvedValue('allowed');
-    roster[0].manual = true;
-    expect((await read()).members[0].eligible).toBe(false);
+    expect((await read()).revision).toBe(beforeAddressChange.revision);
+    await expect(changePanel({ actor: alice }, { ...post, id: alice, decision: 'Reserve',
+      expectedRevision: beforeAddressChange.revision, inputHash: beforeAddressChange.inputHash })).rejects.toMatchObject({ httpStatus: 409 });
     roster.push(roster[0]);
     await expect(read()).rejects.toMatchObject({ httpStatus: 409 });
   });
