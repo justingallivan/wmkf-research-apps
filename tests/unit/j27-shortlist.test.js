@@ -274,3 +274,22 @@ test('the pilot reopens after verification and rejects reassigned profiles even 
   expect(region.getByLabelText('Plan for Ann')).toBeDisabled();
   expect(review).toBeDisabled();
 });
+
+test('a delivery hold permits only authorized evidence reads, even with no other candidates', async () => {
+  const key = 'j27:invitation:a:ann';
+  localStorage.setItem(key, 'verify');
+  try {
+    requestJson.mockImplementation(async url => url.includes('scientific-evidence')
+      ? { works: [], suggestions: [], fitAvailable: true } : { flaggedPotentialReviewerIds: [] });
+    render(panel([row('Ann', { potentialReviewerId: 'person', showScientificEvidence: true,
+      isSyntheticReviewer: true, addressAction: 'ready' })]));
+    fireEvent.click(screen.getByText('View saved evidence (read only)'));
+    fireEvent.click(screen.getByText('Scientific evidence +'));
+    await screen.findByText(/No confirmed work/);
+    expect(screen.getByText('View specialty fit')).toBeInTheDocument();
+    expect(screen.queryByText('Add work')).toBeNull();
+    expect(screen.queryByText('Review invitation drafts')).toBeNull();
+  } finally {
+    localStorage.removeItem(key);
+  }
+});

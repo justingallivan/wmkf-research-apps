@@ -1,12 +1,12 @@
 import ReviewerFit from './ReviewerFit';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { requestJson } from '../../utils/api-request';
 
 const endpoint = '/api/reviewer-finder/scientific-evidence';
 const field = 'block w-full rounded border border-gray-300 p-1 text-sm';
 const action = 'text-left text-blue-800 underline disabled:opacity-50';
 
-export default function ScientificEvidence({ target, disabled, onChange, snapshot }) {
+export default function ScientificEvidence({ target, disabled, onChange, snapshot, onEditing }) {
   const [open, setOpen] = useState(false);
   const [loaded, setData] = useState(null);
   // In Find the comparison owns the current evidence. Only cycle imports
@@ -19,6 +19,12 @@ export default function ScientificEvidence({ target, disabled, onChange, snapsho
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [fitBusy, setFitBusy] = useState(false);
+  const [fitEditing, setFitEditing] = useState(false);
+  const editing = !!draft || fitEditing || busy || fitBusy;
+  useLayoutEffect(() => {
+    onEditing?.(editing);
+    return () => onEditing?.(false);
+  }, [editing, onEditing]);
   const running = useRef(null);
   useEffect(() => () => running.current?.abort(), []);
 
@@ -90,7 +96,7 @@ export default function ScientificEvidence({ target, disabled, onChange, snapsho
 
   return (
     <section className="my-2 space-y-2 border-y py-2 text-sm">
-      <button className={action} type="button" aria-expanded={open} disabled={busy || fitBusy}
+      <button className={action} type="button" aria-expanded={open} disabled={busy || fitBusy || fitEditing || !!draft}
         onClick={() => open ? setOpen(false) : load()}>Scientific evidence {open ? '−' : '+'}</button>
       {open && <>
         {busy && <p role="status">Updating evidence…</p>}
@@ -106,39 +112,41 @@ export default function ScientificEvidence({ target, disabled, onChange, snapsho
             {w.publication?.reconfirmedFrom && <small>Reconfirmed from {w.publication.reconfirmedFrom.cycle}{w.publication.reconfirmedFrom.edited && ' · edited locally'}</small>}
             {w.publication && <p>{w.publication.authors.join('; ')} ({w.publication.year}) · {w.workId}<br />{w.publication.attribution}</p>}
             {!disabled && !draft && <div className="flex gap-3">
-              <button type="button" className={action} disabled={busy || fitBusy}
+              <button type="button" className={action} disabled={busy || fitBusy || fitEditing}
                 onClick={() => setDraft({ ...w.publication, workId: w.workId, revision: w.revision })}>
                 {w.publication ? 'Correct' : 'Reconfirm'}</button>
-              {w.publication && <button type="button" className={action} disabled={busy || fitBusy}
+              {w.publication && <button type="button" className={action} disabled={busy || fitBusy || fitEditing}
                 onClick={() => load({ workId: w.workId, expectedRevision: w.revision, decision: 'withdrawn' })}>Withdraw attribution</button>}
             </div>}
           </div>)}
           {!data.archiveReplay && !disabled && !draft && <>
             <div className="flex flex-wrap gap-3">
-              <button type="button" className={action} disabled={busy || fitBusy} onClick={() => setDraft({})}>Add work</button>
-              <button type="button" className={action} disabled={busy || fitBusy} onClick={() => load(null, true)}>Check earlier cycles</button>
+              <button type="button" className={action} disabled={busy || fitBusy || fitEditing} onClick={() => setDraft({})}>Add work</button>
+              <button type="button" className={action} disabled={busy || fitBusy || fitEditing} onClick={() => load(null, true)}>Check earlier cycles</button>
             </div>
             {data.historyIncomplete && <p role="alert">Earlier publications could only be checked in part. Try again.</p>}
             {data.checkedHistory && !data.historyIncomplete && !data.suggestions.some(p => p.source === 'D26') &&
               <p>No additional D26 publications available for review.</p>}
-            {data.suggestions.map((p, i) => <p key={i}>{p.source} · {p.title} {!p.workId && <strong>Needs DOI or PMID · No fit credit</strong>} <button type="button" disabled={busy || fitBusy}
+            {data.suggestions.map((p, i) => <p key={i}>{p.source} · {p.title} {!p.workId && <strong>Needs DOI or PMID · No fit credit</strong>} <button type="button" disabled={busy || fitBusy || fitEditing}
               className={action} onClick={() => setDraft(p)}>Review attribution</button></p>)}
           </>}
-          {data.fitAvailable && !draft && <ReviewerFit snapshot={snapshot?.state} onChange={onChange} key={data.works.map(w => w.workId + w.revision).join()} target={target} disabled={disabled || busy} archive={data.archiveReplay} onBusy={setFitBusy} />}
-          {draft && !disabled && <form className="space-y-2" onSubmit={confirm}>
-            {staleDraft && <p role="alert">Evidence changed. Cancel and reopen before confirming this work.</p>}
-            <p>Verify this reviewer authored the work. Only publication details are reusable.</p>
-            {draft.sourceReceipt && <p>Confirm the original citation first. You can correct it after saving.</p>}
-            <label>DOI or PMID with prefix<input required readOnly={!!draft.revision || !!draft.sourceReceipt} className={field} name="id"
-              placeholder="doi:10.1234/example or pmid:1234" defaultValue={draft.workId} /></label>
-            <label>Title<input required className={field} readOnly={!!draft.sourceReceipt} name="title" defaultValue={draft.title} /></label>
-            <label>Year<input required type="number" min="1000" max="9999" className={field} readOnly={!!draft.sourceReceipt} name="year" defaultValue={draft.year} /></label>
-            <label>Authors separated by semicolons<textarea required className={field} readOnly={!!draft.sourceReceipt} name="authors" defaultValue={draft.authors?.join('; ')} /></label>
-            <label>How did you verify authorship?<textarea required className={field} name="basis" defaultValue={draft.attribution} /></label>
-            <label>Abstract (optional)<textarea maxLength={12000} className={field} name="abstract" defaultValue={draft.abstract} /></label>
-            <label className="block"><input type="checkbox" name="permitted" defaultChecked={draft.abstractPermitted} /> Source permits storing this abstract</label>
-            <button className="mr-3 rounded bg-blue-800 px-2 py-1 text-white" disabled={busy || fitBusy || staleDraft}>Confirm work</button>
-            <button type="button" disabled={busy || fitBusy} onClick={() => setDraft(null)}>Cancel</button>
+          {data.fitAvailable && !draft && <ReviewerFit onEditing={setFitEditing} snapshot={snapshot?.state} onChange={onChange} key={data.works.map(w => w.workId + w.revision).join()} target={target} disabled={disabled || busy} archive={data.archiveReplay} onBusy={setFitBusy} />}
+          {draft && <form onSubmit={confirm}>
+            <fieldset className="space-y-2" disabled={disabled}>
+              {staleDraft && <p role="alert">Evidence changed. Cancel and reopen before confirming this work.</p>}
+              <p>Verify this reviewer authored the work. Only publication details are reusable.</p>
+              {draft.sourceReceipt && <p>Confirm the original citation first. You can correct it after saving.</p>}
+              <label>DOI or PMID with prefix<input required readOnly={!!draft.revision || !!draft.sourceReceipt} className={field} name="id"
+                placeholder="doi:10.1234/example or pmid:1234" defaultValue={draft.workId} /></label>
+              <label>Title<input required className={field} readOnly={!!draft.sourceReceipt} name="title" defaultValue={draft.title} /></label>
+              <label>Year<input required type="number" min="1000" max="9999" className={field} readOnly={!!draft.sourceReceipt} name="year" defaultValue={draft.year} /></label>
+              <label>Authors separated by semicolons<textarea required className={field} readOnly={!!draft.sourceReceipt} name="authors" defaultValue={draft.authors?.join('; ')} /></label>
+              <label>How did you verify authorship?<textarea required className={field} name="basis" defaultValue={draft.attribution} /></label>
+              <label>Abstract (optional)<textarea maxLength={12000} className={field} name="abstract" defaultValue={draft.abstract} /></label>
+              <label className="block"><input type="checkbox" name="permitted" defaultChecked={draft.abstractPermitted} /> Source permits storing this abstract</label>
+              <button className="mr-3 rounded bg-blue-800 px-2 py-1 text-white" disabled={busy || fitBusy || staleDraft}>Confirm work</button>
+            </fieldset>
+            <button type="button" disabled={busy || fitBusy || fitEditing} onClick={() => setDraft(null)}>Cancel</button>
           </form>}
         </>}
       </>}

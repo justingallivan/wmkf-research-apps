@@ -16,6 +16,9 @@ import { resolveReviewerBindCapability } from '../../lib/services/test-requests/
 jest.mock('../../lib/services/review-manager/invitation-chairs-hold', () => ({
   INVITATION_HOLD: { allowed: 'allowed' }, invitationHoldForRequest: jest.fn(async () => 'allowed'),
 }));
+jest.mock('../../lib/dataverse/adapters/system-user', () => ({
+  getByIdWithSelect: async () => ({ fullname: 'Test editor' }),
+}));
 jest.mock('@vercel/postgres', () => ({ sql: jest.fn() }));
 jest.mock('../../shared/utils/api-request', () => ({ requestJson: jest.fn() }));
 jest.mock('../../lib/utils/auth', () => ({ requireAppAccess: jest.fn(), getUserRole: async () => 'read_write' }));

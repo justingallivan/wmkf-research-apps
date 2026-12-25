@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { requestJson } from '../../utils/api-request';
 
 const endpoint = '/api/reviewer-finder/scientific-evidence';
@@ -11,7 +11,7 @@ const tone = {
   'No match': 'bg-gray-100 text-gray-800',
 };
 
-export default function ReviewerFit({ target, disabled, archive, onBusy, onChange, snapshot }) {
+export default function ReviewerFit({ target, disabled, archive, onBusy, onEditing, onChange, snapshot }) {
   const [loaded, setState] = useState(null);
   const state = loaded && (snapshot || loaded);
   const [error, setError] = useState('');
@@ -19,6 +19,11 @@ export default function ReviewerFit({ target, disabled, archive, onBusy, onChang
   const [edit, storeEdit] = useState(null);
   const setEdit = value => storeEdit(value && { ...value, inputHash: state.inputHash, expectedRevision: state.revision });
   const staleEdit = edit && (edit.inputHash !== state?.inputHash || edit.expectedRevision !== state?.revision);
+  const editing = !!edit;
+  useLayoutEffect(() => {
+    onEditing?.(editing);
+    return () => onEditing?.(false);
+  }, [editing, onEditing]);
   const running = useRef(null);
   useEffect(() => () => running.current?.abort(), []);
 
@@ -85,7 +90,7 @@ export default function ReviewerFit({ target, disabled, archive, onBusy, onChang
   return <section className="space-y-2 border-t pt-3" aria-label="Specialty fit" aria-busy={busy}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <strong>Specialty fit</strong>
-      <button type="button" className={link} disabled={busy} onClick={() => load()}>
+      <button type="button" className={link} disabled={busy || editing} onClick={() => load()}>
         {state || error ? 'Reload fit' : archive ? 'Review D26 assessment' : disabled ? 'View specialty fit' : 'Assess and edit fit'}
       </button>
     </div>
@@ -150,23 +155,25 @@ export default function ReviewerFit({ target, disabled, archive, onBusy, onChang
             {cell?.override && <button type="button" className={link} disabled={busy}
               onClick={() => setEdit({ action: 'reset', role: area.role })}>Reset to original</button>}
           </div>}
-          {!readOnly && edit?.role === area.role && <form className="space-y-2" onSubmit={saveEdit}>
-            {edit.action !== 'reset' && <label>PD rating
-              <select name="fit" className="ml-2 rounded border p-1" defaultValue={fit || 'Insufficient evidence'}>
-                {state.labels.map(label => <option key={label}>{label}</option>)}
-              </select>
-            </label>}
-            {edit.action !== 'reset' && <fieldset>
-              <legend>Select supporting records unless evidence is insufficient</legend>
-              {state.packet.map(work => <label className="block" key={work.id}>
-                <input type="checkbox" name="citation" value={work.id}
-                  defaultChecked={(cell?.override?.citations || cell?.citations || []).includes(work.id)} /> {work.title || work.id + ' · ' + work.summary}
-              </label>)}
-            </fieldset>}
-            <label className="block">Reason for {edit.action === 'reset' ? 'reset' : 'change'}
-              <textarea name="reason" required maxLength={500} className="block w-full rounded border p-2" />
-            </label>
-            <button className={primary} disabled={locked}>{edit.action === 'reset' ? 'Confirm reset' : 'Save PD rating'}</button>
+          {edit?.role === area.role && <form onSubmit={saveEdit}>
+            <fieldset className="space-y-2" disabled={readOnly}>
+              {edit.action !== 'reset' && <label>PD rating
+                <select name="fit" className="ml-2 rounded border p-1" defaultValue={fit || 'Insufficient evidence'}>
+                  {state.labels.map(label => <option key={label}>{label}</option>)}
+                </select>
+              </label>}
+              {edit.action !== 'reset' && <fieldset>
+                <legend>Select supporting records unless evidence is insufficient</legend>
+                {state.packet.map(work => <label className="block" key={work.id}>
+                  <input type="checkbox" name="citation" value={work.id}
+                    defaultChecked={(cell?.override?.citations || cell?.citations || []).includes(work.id)} /> {work.title || work.id + ' · ' + work.summary}
+                </label>)}
+              </fieldset>}
+              <label className="block">Reason for {edit.action === 'reset' ? 'reset' : 'change'}
+                <textarea name="reason" required maxLength={500} className="block w-full rounded border p-2" />
+              </label>
+              <button className={primary} disabled={locked}>{edit.action === 'reset' ? 'Confirm reset' : 'Save PD rating'}</button>
+            </fieldset>
             <button type="button" className={link + ' ml-3'} disabled={busy} onClick={() => { setEdit(null); setError(''); }}>Cancel</button>
           </form>}
         </article>;

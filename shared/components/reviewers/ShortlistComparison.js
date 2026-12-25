@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import ReviewerPanelPlan from './ReviewerPanelPlan';
+import ReviewerPanelPlan, { ReadOnlyEvidence } from './ReviewerPanelPlan';
 import ScientificEvidence, { FindLinkStatus } from './ScientificEvidence';
 import { Bookmark, Check, Mail, FileCheck, SquareCheck, Clock, MailWarning } from 'lucide-react';
 import { MODE_WORK_REMAINING } from './reviewer-modes';
@@ -88,7 +88,7 @@ const appearance = {
   contact: { label: 'Needs email', Icon: MailWarning, card: 'border-amber-400 bg-amber-50 text-amber-950 [&_.text-gray-600]:text-amber-900', ink: 'text-amber-900' },
 };
 
-export default function ShortlistComparison({ requestId, coverage, groups, receivedCandidates, batch, clear, toggle, editContact, disabled, firstRound, incomplete, deliveryPending, reviewDrafts }) {
+export default function ShortlistComparison({ requestId, coverage, groups, receivedCandidates, batch, clear, toggle, editContact, disabled, firstRound, incomplete, deliveryPending, heldRows = [], reviewDrafts }) {
   const picked = new Set(batch.map(c => c.suggestionId));
   const reserves = groups.saved.filter(c => !picked.has(c.suggestionId));
   // Keep keyboard focus and visual order stable when someone joins or leaves the batch.
@@ -107,6 +107,7 @@ export default function ShortlistComparison({ requestId, coverage, groups, recei
           : 'Check current commitments before choosing additional reviewers.'}
         {batch.length > 0 && ' Leaving Invite clears the batch, but keeps the shortlist.'}
       </p>
+      {deliveryPending && <ReadOnlyEvidence roster={[...roster, ...heldRows]} requestId={requestId} />}
       {anchor && deliveryPending && <p>Resolve pending delivery before reviewing the panel plan.</p>}
       {anchor && !deliveryPending && <ReviewerPanelPlan key={JSON.stringify([requestId, changes, roster.map(c => [
         c.suggestionId, c.potentialReviewerId, c.invited, c.accepted, c.declined, c.responseType, c.reviewReceivedAt,

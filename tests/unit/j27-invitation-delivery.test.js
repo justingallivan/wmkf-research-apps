@@ -68,3 +68,37 @@ test('permission loss, hold, navigation during verification and unavailable cros
   await expect(reserve()).rejects.toThrow(/duplicate/);
   expect(localStorage.length).toBe(0);
 });
+
+const panelCheck = {
+  requestId: 'request', suggestionId: 'A', reviewerId: 'reviewer', view: 'panel',
+  action: 'drafts', expectedRevision: 7, inputHash: 'original',
+  recipients: people.map(({ suggestionId, email, name }) => ({ suggestionId, email, name })),
+};
+const planReserve = () => reserveInvitations('request', people, drafts, () => true, panelCheck);
+const valid = { revision: 7, draftIds: ['A', 'B', 'C', 'D'] };
+
+test.each([
+  ['changed decision', { ok: false, status: 409 }],
+  ['different revision', { ok: true, data: { ...valid, revision: 8 } }],
+  ['different recipients', { ok: true, data: { ...valid, draftIds: ['A', 'B', 'C', 'E'] } }],
+  ['partial result', { ok: true, data: { ...valid, draftIds: ['A'] } }],
+])('a panel %s stops delivery before a claim and never retries automatically', async (_, result) => {
+  requestEnvelope.mockClear().mockResolvedValueOnce(snapshot()).mockResolvedValueOnce(result);
+  await expect(planReserve()).rejects.toThrow(/Panel changed/);
+  expect(requestEnvelope).toHaveBeenCalledTimes(2);
+  expect(requestEnvelope.mock.calls[1][1].body).toEqual(panelCheck);
+  expect(localStorage.length).toBe(0);
+});
+
+test('fresh panel revisions permit a claim without storing private plan data', async () => {
+  requestEnvelope.mockResolvedValueOnce(snapshot()).mockResolvedValueOnce({ ok: true, data: valid });
+  await planReserve();
+  expect(deliveryState('request', 'A')).toBe('verify');
+  expect(JSON.stringify(localStorage)).not.toMatch(/original|Person|@/);
+});
+
+test('a manual invitation needs only its regular roster check', async () => {
+  requestEnvelope.mockClear();
+  await reserve();
+  expect(requestEnvelope).toHaveBeenCalledTimes(1);
+});

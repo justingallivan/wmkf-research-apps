@@ -50,3 +50,56 @@ test('draft review is explicit, single flight and cancels when a separate batch 
   await screen.findByText(/Batch changed/);
   expect(reviewDrafts).not.toHaveBeenCalled();
 });
+
+const maya = { name: 'Maya', suggestionId: 'a', potentialReviewerId: 'p', email: '  Maya@Example.invalid ',
+  showScientificEvidence: true, isSyntheticReviewer: true };
+const props = { target: { requestId: 'request', suggestionId: 'a', reviewerId: 'p' },
+  saved: [maya], roster: [maya], reviewDrafts: jest.fn() };
+const current = { revision: 4, inputHash: 'hash', areas: [], dependencies: [], canEdit: true, confirmed: true,
+  members: [{ id: 'a', reviewerId: 'p', name: 'Maya', eligible: true, decision: 'Invite now', stage: 'Saved' }] };
+
+test('evidence input survives refresh and prevents accidental panel edits until cancelled', async () => {
+  requestJson.mockReset().mockResolvedValueOnce(current).mockResolvedValueOnce({ works: [], suggestions: [] });
+  const { rerender } = render(<Panel {...props} />);
+  fireEvent.click(await screen.findByText('Evidence and profile'));
+  fireEvent.click(screen.getByText('Scientific evidence +'));
+  fireEvent.click(await screen.findByText('Add work'));
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Work in progress' } });
+  expect(screen.getByLabelText('Plan for Maya')).toBeDisabled();
+  expect(screen.getByText('Reload panel')).toBeDisabled();
+  expect(screen.getByText('Evidence and profile')).toBeDisabled();
+  rerender(<Panel {...props} disabled />);
+  expect(screen.getByLabelText('Title')).toBeDisabled();
+  expect(screen.getByText('Cancel')).toBeEnabled();
+  rerender(<Panel {...props} />);
+  expect(screen.getByLabelText('Title')).toHaveValue('Work in progress');
+  fireEvent.click(screen.getByText('Cancel'));
+  expect(screen.getByLabelText('Plan for Maya')).toBeEnabled();
+});
+
+test('failed plan still allows authorized evidence reads without edit controls', async () => {
+  requestJson.mockReset().mockRejectedValueOnce(Error('offline')).mockResolvedValueOnce({ works: [], suggestions: [] });
+  render(<Panel {...props}/>);
+  fireEvent.click(await screen.findByText('View saved evidence (read only)'));
+  fireEvent.click(screen.getByText('Scientific evidence +'));
+  await screen.findByText(/No confirmed work/);
+  expect(screen.queryByText('Add work')).toBeNull();
+});
+
+test.each([[3, ['a']], [4, ['other']], [4, null]])('refuse a mismatched draft response %s %j', async (revision, draftIds) => {
+  requestJson.mockReset().mockResolvedValueOnce(current).mockResolvedValueOnce({ revision, draftIds });
+  const review = jest.fn();
+  render(<Panel {...props} reviewDrafts={review}/>);
+  fireEvent.click(await screen.findByText('Review invitation drafts'));
+  await screen.findByText(/Batch changed/);
+  expect(review).not.toHaveBeenCalled();
+});
+
+test('preserve the displayed mixed-case address and explain an intervening delivery claim', async () => {
+  requestJson.mockReset().mockResolvedValueOnce(current).mockResolvedValueOnce({ revision: 4, draftIds: ['a'] });
+  const review = jest.fn(() => false);
+  render(<Panel {...props} reviewDrafts={review}/>);
+  fireEvent.click(await screen.findByText('Review invitation drafts'));
+  await screen.findByText(/Delivery is pending/);
+  expect(review.mock.calls[0][1].recipients[0].email).toBe(maya.email);
+});

@@ -246,7 +246,7 @@ function InvitationMessage({ draft, disabled, onChange }) {
   );
 }
 
-export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, recovery, onReturnToVerify, previewStale = false, onClose, onSent }) {
+export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, panelCheck, recovery, onReturnToVerify, previewStale = false, onClose, onSent }) {
   const [step, setStep] = useState('preview'); // preview | sending | sent | error
   const [rawDrafts, setRawDrafts] = useState([]); // from render-emails, timing tokens still literal
   const [edits, setEdits] = useState({}); // suggestionId -> { subject?, body? } user overrides
@@ -867,7 +867,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
     try {
       if (reviewEveryDraft) {
         const current = () => mountedRef.current && !stalePreview.current;
-        await reserveInvitations(requestId, candidates, sendable, current);
+        await reserveInvitations(requestId, candidates, sendable, current, panelCheck);
         claimed = true;
         if (!current()) {
           events.failed = sendable.map(d => ({ suggestionId: d.suggestionId, candidateName: d.candidateName, error: 'Preview closed before sending.' }));

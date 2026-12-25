@@ -18,10 +18,23 @@ function Counts({ label, counts, names }) {
 
 const fitOrder = ['Strong', 'Supporting', 'Insufficient evidence', 'No match', 'Pending'];
 const colors = ['bg-emerald-100 text-emerald-950', 'bg-sky-100 text-sky-950', 'bg-amber-50 text-amber-950', 'bg-slate-100', 'text-slate-500'];
-const stageOf = m => m.eligible && !m.stale ? m.decision : m.stage;
+const stageOf = m => m.stale ? 'Paused' : m.eligible ? m.decision
+  : m.stage === 'Saved' ? (m.blocker || m.contact) : m.stage;
 const matches = (c, m) => m.stage !== 'Needs review' && m.reviewerId && c.suggestionId === m.id
   && c.potentialReviewerId === m.reviewerId && c.name === m.name;
 const fit = (m, role) => m.cells?.find(c => c.role === role);
+
+export function ReadOnlyEvidence({ roster, requestId }) {
+  const rows = roster.filter(c => c.isSyntheticReviewer && c.showScientificEvidence && c.potentialReviewerId && c.suggestionId);
+  if (!requestId || !rows.length) return null;
+  return <details className="w-full rounded border p-3">
+    <summary className="cursor-pointer">View saved evidence (read only)</summary>
+    {rows.map(c => <div key={[requestId, c.suggestionId, c.potentialReviewerId].join(':')}>
+      <strong>{c.name}</strong>
+      <ScientificEvidence disabled target={{ requestId, suggestionId: c.suggestionId, reviewerId: c.potentialReviewerId }} />
+    </div>)}
+  </details>;
+}
 
 export default function ReviewerPanelPlan({ target, disabled, roster = [], saved = [], reviewDrafts }) {
   const [data, setData] = useState(null);
@@ -31,6 +44,8 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
   const running = useRef(null);
   const [sort, setSort] = useState(0);
   const [drawer, setDrawer] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const [refresh, setRefresh] = useState(0);
   const handoff = useRef();
   const auto = reviewDrafts !== undefined;
   useLayoutEffect(() => {
@@ -40,7 +55,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
   const members = data?.members || [];
   const now = members.filter(m => stageOf(m) === 'Invite now');
   const batch = now.map(m => saved.find(c => matches(c, m) && c.email)).filter(Boolean);
-  async function load(change) {
+  async function load(change, fromEditor = false) {
     if (running.current || (change && disabled)) return;
     const controller = new AbortController();
     running.current = controller;
@@ -49,19 +64,26 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
     setError('');
     const query = { ...target, view: 'panel' };
     try {
-      const result = change && await requestJson(endpoint, { method: 'POST', signal, body: {
-        ...query, ...change, expectedRevision: data.revision, inputHash: data.inputHash,
-      } });
+      const body = change && { ...query, ...change, expectedRevision: data.revision, inputHash: data.inputHash };
+      const result = change && await requestJson(endpoint, { method: 'POST', signal, body });
       if (signal.aborted) return;
       if (change?.action === 'drafts') {
         if (result.revision !== data.revision || result.draftIds?.length !== batch.length
-          || !batch.every(c => result.draftIds.includes(c.suggestionId)) || !handoff.current?.(batch)) {
+          || !Array.isArray(result.draftIds) || !batch.every(c => result.draftIds.includes(c.suggestionId)) || !handoff.current) {
           setError('Batch changed. Refresh Invite and check recipients.');
+        } else if (!handoff.current(batch, body)) {
+          setError('Delivery is pending. Verify delivery before preparing drafts.');
         }
         return;
       }
       const next = await requestJson(endpoint + '?' + new URLSearchParams(query), { signal });
-      if (!signal.aborted) setData(next);
+      if (!signal.aborted) {
+        // Child editors reload themselves after their own save. Only external
+        // changes to this reviewer should replace an open evidence view.
+        if (drawer && !fromEditor && next.members.find(m => m.id === drawer)?.evidenceKey
+          !== members.find(m => m.id === drawer)?.evidenceKey) setRefresh(n => n + 1);
+        setData(next);
+      }
     } catch (err) {
       if (signal.aborted) return;
       setData(null);
@@ -88,7 +110,8 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
   }).join(', ');
   const areas = data?.areas.filter(a => !data.areas.some(x => x.role === role) || a.role === role) || [];
   const reserves = members.filter(m => m.rank).length;
-  const locked = busy || disabled || !data?.canEdit;
+  const locked = editing || busy || disabled || !data?.canEdit;
+  const stages = new Set(['Invite now', 'Awaiting', 'Accepted', 'Completed', 'Reserve', 'Undecided', ...members.map(stageOf)]);
   const order = m => m.rank || (m.decision === 'Invite now' ? 0 : Infinity);
   const draftReady = reviewDrafts && batch.length === now.length;
   const ordered = [...members].sort((a, b) => {
@@ -97,19 +120,21 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
   });
   return <section aria-label="Panel plan" className="w-full min-w-0 space-y-3 [overflow-wrap:anywhere]">
     <h3 className="text-xl font-semibold text-slate-950">Panel and reserves</h3>
-    <button type="button" className={button} disabled={busy} onClick={() => load()}>
+    <button type="button" className={button} disabled={busy || editing} onClick={() => load()}>
       {data || error ? 'Reload panel' : 'Plan panel and reserves'}</button>
     <span role="status" className="ml-2">{busy ? 'Checking panel…' : error || (data && 'Plan revision ' + data.revision)}</span>
+    {editing && <p role="status">Finish or cancel the evidence edit before changing the panel.</p>}
+    {error && !data && <ReadOnlyEvidence roster={roster} requestId={target.requestId} />}
     {data && <>
       <div className="flex flex-wrap gap-4 rounded-lg bg-slate-900 p-4 text-white">
-        {['Invite now', 'Awaiting', 'Accepted', 'Completed', 'Reserve', 'Undecided'].map(stage => {
+        {[...stages].map(stage => {
           const rows = members.filter(m => stageOf(m) === stage);
           return <details key={stage}><summary className="cursor-pointer">{stage} · {rows.length}</summary>
             {rows.map(m => <p key={m.id}>{m.rank && '#' + m.rank + ' '}{m.name}</p>)}</details>;
         })}
       </div>
       <p>Decisions are shared. They never send mail. Reload after responses. Strong counts as direct. Supporting adds breadth and never counts as direct.</p>
-      {data.editedBy && <p>Last edited by {data.editedByMe ? 'you' : data.editedBy} · {new Date(data.recordedAt).toLocaleString()}</p>}
+      {data.editedBy && <p>Last edited by {data.editedByMe ? 'you' : data.editorName || 'another staff member'} · {new Date(data.recordedAt).toLocaleString()}</p>}
       {!data.confirmed && <p>Confirm specialties in Scientific evidence to see fit.</p>}
       {members.some(m => m.stage === 'Needs review') && <p role="alert">Incomplete coverage. Check flagged reviewers before relying on totals.</p>}
       {data.dependencies.length > 0 && <p className="text-amber-900">Sole direct coverage across multiple essential areas · {names(data.dependencies)}</p>}
@@ -152,14 +177,14 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
                 {m.stale && <p>Decision paused · choose again when eligible</p>}
                 {auto && m.eligible && !c && <p role="alert">Reviewer changed. Refresh Invite.</p>}
                 {c?.potentialReviewerId && m.stage !== 'Needs review' && <button type="button" className="text-blue-800 underline"
-                  aria-expanded={drawer === m.id} onClick={() => setDrawer(drawer === m.id ? null : m.id)}>Evidence and profile</button>}
+                  disabled={editing || busy} aria-expanded={drawer === m.id} onClick={() => setDrawer(drawer === m.id ? null : m.id)}>Evidence and profile</button>}
                 {drawer === m.id && c && m.stage !== 'Needs review' && <div className="mt-2 rounded border bg-slate-50 p-3">
                   <p>{c.academicRank || 'Rank unknown'} · {c.primaryDepartment || 'Department unknown'}</p>
                   <p>{c.email}</p>
                   <p>{typeof c.keywords === 'string' && c.keywords}</p>
                   {c.applicantRecommended && <FindLinkStatus requestId={target.requestId} suggestionId={m.id} reviewerId={m.reviewerId}/>}
-                  <ScientificEvidence key={data.inputHash} target={{ requestId: target.requestId, suggestionId: m.id, reviewerId: c.potentialReviewerId }}
-                    disabled={locked} onChange={() => load()} />
+                  <ScientificEvidence key={refresh} onEditing={setEditing} target={{ requestId: target.requestId, suggestionId: m.id, reviewerId: c.potentialReviewerId }}
+                    disabled={busy || disabled || !data.canEdit} onChange={() => load(null, true)} />
                 </div>}
               </th>
               <td className="block p-3 lg:table-cell lg:min-w-48">

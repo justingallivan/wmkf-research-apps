@@ -626,9 +626,10 @@ function ReviewerInvitePanelForRequest({
     setReleaseModal({ suggestionIds: selectedPending.map((c) => c.suggestionId) });
   };
 
-  const openInvite = (rows, allowResend) => {
+  const openInvite = (rows, allowResend, panelCheck) => {
     if (shortlist && (invitationHeld || !rows.length || (!allowResend && duplicateAddress))) return;
     setModal({
+      panelCheck,
       recovery: shortlist && recovery?.requestId === requestId ? recovery : null,
       candidates: rows.map((c) => ({
         suggestionId: c.suggestionId,
@@ -705,10 +706,11 @@ function ReviewerInvitePanelForRequest({
       {shortlist && (candidates.length > 0 || receivedCandidates.length > 0) && (
         <ShortlistComparison
           deliveryPending={heldRows.length > 0}
+          heldRows={heldRows}
           reviewDrafts={!invitationHeld && !selectedRows.length && !modal && !duplicateAddress
-            ? rows => {
+            ? (rows, panelCheck) => {
               if (rows.some(c => deliveryState(requestId, c.suggestionId))) return false;
-              openInvite(rows, false);
+              openInvite(rows, false, panelCheck);
               return true;
             } : null}
           requestId={requestId}
@@ -1098,6 +1100,7 @@ function ReviewerInvitePanelForRequest({
           vipUnknown={modal.vipUnknown}
           reviewEveryDraft={shortlist}
           recovery={modal.recovery}
+          panelCheck={modal.panelCheck}
           onReturnToVerify={snapshot => {
             setRecovery(snapshot);
             setModal(null);

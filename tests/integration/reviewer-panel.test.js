@@ -14,6 +14,9 @@ jest.mock('../../lib/services/workbench/reviewer-fit-fixture', () => ({
 jest.mock('../../lib/services/workbench/reviewer-scientific-evidence', () => ({
   evidenceRequest: async ({ actor }) => ({ host: 'sandbox', request: alice, actor, suggestion: alice, reviewer: alice }),
 }));
+jest.mock('../../lib/dataverse/adapters/system-user', () => ({
+  getByIdWithSelect: async () => ({ fullname: 'Test editor' }),
+}));
 jest.mock('@vercel/postgres', () => ({ sql: jest.fn() }));
 jest.mock('../../lib/services/workbench/reviewer-fit', () => ({ panelMember: jest.fn() }));
 jest.mock('../../lib/dataverse/adapters/reviewer-suggestion', () => ({ findByRequest: jest.fn() }));
@@ -72,7 +75,23 @@ test('two editors contend for one revision, then eligibility and science change 
     const index = winner === alice ? 0 : 1;
     const member = async id => (await read()).members.find(m => m.id === id);
     const paused = { stale: true, decision: 'Undecided', eligible: true };
+    const previous = await read();
     roster[index]._etag = 'notes changed';
+    const refreshed = await read();
+    expect(refreshed.inputHash).toBe(previous.inputHash);
+    expect(refreshed.members.find(m => m.id === winner).evidenceKey)
+      .not.toBe(previous.members.find(m => m.id === winner).evidenceKey);
+    expect((await readPanel({ actor: other }, target)).editorName).toBe('Test editor');
+    const email = addresses[index];
+    addresses[index] = '  ' + email.toUpperCase() + '  ';
+    const mixed = await read();
+    const recipients = [{ suggestionId: winner, potentialReviewerId: winner, name: winner, email: addresses[index] }];
+    const check = { ...target, action: 'drafts', recipients, expectedRevision: mixed.revision, inputHash: mixed.inputHash };
+    expect((await changePanel({ actor: alice }, check)).draftIds).toEqual([winner]);
+    await expect(changePanel({ actor: alice }, { ...check, recipients: [{ ...recipients[0], email }] }))
+      .rejects.toMatchObject({ httpStatus: 409 });
+    addresses[index] = email;
+    await expect(changePanel({ actor: alice }, check)).rejects.toMatchObject({ httpStatus: 409 });
     expect(await member(winner)).toMatchObject({ decision: 'Invite now', stale: false });
     for (const hold of ['held', 'unavailable']) {
       invitationHoldForRequest.mockResolvedValue(hold);
