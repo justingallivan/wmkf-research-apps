@@ -59,6 +59,8 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
     onPin({ key: rosterKey, requestId: target.requestId, id: editor.id, reviewerId: editor.reviewerId, name: editor.name });
     return () => onPin(null);
   }, [editor, onPin, rosterKey, target.requestId]);
+  const provisional = data?.provisional === true;
+  const labelFor = decision => provisional && decision === 'Invite now' ? 'First round' : decision;
   const now = members.filter(m => stageOf(m) === 'Invite now');
   const batch = now.map(m => saved.find(c => matches(c, m) && c.email)).filter(Boolean);
   async function load(change, fromEditor = false) {
@@ -93,7 +95,9 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
     } catch (err) {
       if (signal.aborted) return;
       setData(null);
-      setError(err.status === 409 ? 'The plan or reviewer details changed. Reload and compare before editing.'
+      setError(change?.action === 'drafts' && err.status === 403
+        ? 'Drafts are locked. Refresh Invite and check the Chairs decision, Phase II status and your access.'
+        : err.status === 409 ? 'The plan or reviewer details changed. Reload and compare before editing.'
         : 'Cannot verify the panel. Reload to check the latest saved decisions.');
     } finally {
       if (running.current === controller) running.current = null;
@@ -112,14 +116,14 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
   }, [auto]);
   const names = ids => ids.map(id => {
     const m = members.find(row => row.id === id);
-    return m.name + ' (' + stageOf(m) + ')';
+    return m.name + ' (' + labelFor(stageOf(m)) + ')';
   }).join(', ');
   const areas = data?.areas.filter(a => !data.areas.some(x => x.role === role) || a.role === role) || [];
   const reserves = members.filter(m => m.rank).length;
   const locked = suspended || editing || busy || disabled || !data?.canEdit;
   const stages = new Set(['Invite now', 'Awaiting', 'Accepted', 'Completed', 'Reserve', 'Undecided', ...members.map(stageOf)]);
   const order = m => m.rank || (m.decision === 'Invite now' ? 0 : Infinity);
-  const draftReady = reviewDrafts && batch.length === now.length;
+  const draftReady = !provisional && reviewDrafts && batch.length === now.length;
   const ordered = [...members].sort((a, b) => {
     const score = m => fitOrder.indexOf(fit(m, sort)?.effective || 'Pending');
     return (sort && score(a) - score(b)) || order(a) - order(b) || a.name.localeCompare(b.name);
@@ -134,10 +138,14 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
     {suspended && <p role="alert">The roster changed. Finish or cancel this edit to refresh the panel.</p>}
     {data && <>
       {!suspended && <>
+      {provisional && <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
+        <strong>Provisional panel</strong>
+        <p>Choose a first round and rank reserves now. Drafts and invitations stay locked until the Chairs invite the proposal and it reaches Phase II Pending. Your choices carry forward. Nothing sends automatically.</p>
+      </div>}
       <div className="flex flex-wrap gap-4 rounded-lg bg-slate-900 p-4 text-white">
         {[...stages].map(stage => {
           const rows = members.filter(m => stageOf(m) === stage);
-          return <details key={stage}><summary className="cursor-pointer">{stage} · {rows.length}</summary>
+          return <details key={stage}><summary className="cursor-pointer">{labelFor(stage)} · {rows.length}</summary>
             {rows.map(m => <p key={m.id}>{m.rank && '#' + m.rank + ' '}{m.name}</p>)}</details>;
         })}
       </div>
@@ -163,7 +171,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
             }).join(', ') || 'None'}</p>)}
         </article>)}
       </div>
-      <p>Planned includes Invite now and Awaiting, plus confirmed reviewers. Confirmed includes Accepted and Completed.</p>
+      <p>Planned includes {labelFor('Invite now')} and Awaiting, plus confirmed reviewers. Confirmed includes Accepted and Completed.</p>
       </>}
       <div className="overflow-x-auto">
         <table className="block w-full text-left lg:table" aria-label="Compare reviewer fit">
@@ -200,7 +208,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
                 {m.eligible && <select className={button} aria-label={'Plan for ' + m.name} value={m.stale ? '' : m.decision}
                   disabled={locked || (auto && !c)} aria-busy={busy} onChange={e => load({ id: m.id, decision: e.target.value })}>
                   {m.stale && <option disabled value="">Choose again</option>}
-                  {decisions.map(d => <option key={d}>{d}</option>)}
+                  {decisions.map(d => <option key={d} value={d}>{labelFor(d)}</option>)}
                 </select>}
                 {m.rank && <div className="mt-2 flex flex-wrap items-center gap-1"><span className="w-full text-xs font-medium">Reserve #{m.rank}</span>{[-1, 1].map(move => {
                   const label = move < 0 ? 'Move up' : 'Move down';
@@ -224,7 +232,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
           })}</tbody>
         </table>
       </div>
-      {!suspended && <div className="rounded-lg border border-blue-200 bg-blue-50 p-4">
+      {!suspended && !provisional && <div className="rounded-lg border border-blue-200 bg-blue-50 p-4">
         <strong>Invite now · {now.length}</strong>
         {batch.map(c => <p key={c.suggestionId}>{c.name} · {c.email}</p>)}
         {now.length > 0 && !draftReady && <p>Check contacts, holds and any separate batch before preparing drafts. Refresh Invite if details changed.</p>}

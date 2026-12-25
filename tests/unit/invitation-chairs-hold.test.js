@@ -11,7 +11,7 @@ jest.mock('../../lib/dataverse/adapters/operations-grant-cycle.js', () => ({
   linkedCycleCode: (row) => row?.wmkf_GrantCycle?.wmkf_cyclecode ?? null,
 }));
 
-import { invitationHoldForRequest, invitationHoldForRow, INVITATION_HOLD } from '../../lib/services/review-manager/invitation-chairs-hold';
+import { panelInvitationState, invitationHoldForRequest, invitationHoldForRow, INVITATION_HOLD } from '../../lib/services/review-manager/invitation-chairs-hold';
 import { PHASE_I_CHAIRS, PHASE_II_PENDING } from '../../lib/services/workbench/j27-read-model';
 
 const RESEARCH = '94cab30b-958f-ee11-8179-000d3a341e8f';
@@ -76,5 +76,45 @@ describe('invitationHoldForRequest', () => {
   });
   test('Invited and Phase II Pending is allowed', async () => {
     expect(await invitationHoldForRequest('r1', deps(row()))).toBe('allowed');
+  });
+});
+
+describe('J27 provisional panel planning has no delivery authority', () => {
+  const pending = over => row({ statecode: 0, wmkf_phaseiistatus: null, wmkf_phaseistatus: null,
+    akoya_requeststatus: 'Phase I Pending', ...over });
+  test.each([null, 100000000, 100000004, 707510005, PHASE_I_CHAIRS.invited])('phase I %s allows planning only', async status => {
+    const d = deps(pending({ wmkf_phaseistatus: status }));
+    expect(await panelInvitationState('r1', d)).toBe('provisional');
+    expect(await invitationHoldForRequest('r1', d)).toBe('held');
+  });
+  test.each([
+    ['Proposal Invited', PHASE_I_CHAIRS.invited], [PHASE_II_PENDING, 707510005],
+  ])('intermediate %s preserves the plan without releasing invitations', async (status, phase) => {
+    const d = deps(pending({ akoya_requeststatus: status, wmkf_phaseistatus: phase }));
+    expect(await panelInvitationState('r1', d)).toBe('provisional');
+    expect(await invitationHoldForRequest('r1', d)).toBe('held');
+  });
+  test.each([{ wmkf_phaseistatus: PHASE_I_CHAIRS.notInvited }, { wmkf_phaseistatus: 100000005 },
+    { wmkf_phaseistatus: 707510006 }, { wmkf_phaseiistatus: 682090001 }, { akoya_requeststatus: 'Withdrawn' }])(
+    'terminal %j is never provisional', async fields => {
+      expect(await panelInvitationState('r1', deps(pending(fields)))).toBe('held');
+    });
+  test.each([{ statecode: 1 }, { wmkf_phaseistatus: undefined }, { wmkf_phaseistatus: 999 },
+    { wmkf_GrantCycle: null }, { _wmkf_grantprogram_value: null }, { wmkf_phaseiistatus: undefined }])(
+    'incomplete or unknown %j fails closed', async fields => {
+      expect(await panelInvitationState('r1', deps(pending(fields)))).toBe('unavailable');
+    });
+  test('normalizes request IDs and preserves non-Research behavior', async () => {
+    expect(await panelInvitationState('r1', deps(pending({ akoya_requestid: 'R1' })))).toBe('provisional');
+    expect(await panelInvitationState('r1', deps(pending({ akoya_requestid: 'other' })))).toBe('unavailable');
+    expect(await panelInvitationState('r1', deps(pending({ _wmkf_grantprogram_value: SOCAL })))).toBe('allowed');
+    const off = { ...deps(pending({})), releaseAdmitted: () => false };
+    expect(await panelInvitationState('r1', off)).toBe('unavailable');
+    expect(off.getRequestById).not.toHaveBeenCalled();
+  });
+  test('both approval fields are required and a failed catalog read blocks planning', async () => {
+    expect(await panelInvitationState('r1', deps(pending({}), new Error('down')))).toBe('unavailable');
+    expect(await panelInvitationState('r1', deps(pending({ wmkf_phaseistatus: PHASE_I_CHAIRS.invited,
+      akoya_requeststatus: PHASE_II_PENDING })))).toBe('allowed');
   });
 });

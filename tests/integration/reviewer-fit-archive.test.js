@@ -7,14 +7,14 @@ import { withFitArchive, verifyFitBundle } from '../../lib/services/workbench/re
 import handler from '../../pages/api/reviewer-finder/scientific-evidence';
 import Shortlist from '../../shared/components/reviewers/ShortlistComparison';
 import { requestJson } from '../../shared/utils/api-request';
-import { invitationHoldForRequest } from '../../lib/services/review-manager/invitation-chairs-hold';
+import { panelInvitationState } from '../../lib/services/review-manager/invitation-chairs-hold';
 import { requireAppAccess } from '../../lib/utils/auth';
 import { getById, findByIds } from '../../lib/dataverse/adapters/grant-request';
 import { findById, findByRequest } from '../../lib/dataverse/adapters/reviewer-suggestion';
 import { resolveReviewerBindCapability } from '../../lib/services/test-requests/synthetic-reviewer-capability';
 
 jest.mock('../../lib/services/review-manager/invitation-chairs-hold', () => ({
-  INVITATION_HOLD: { allowed: 'allowed', held: 'held', unavailable: 'unavailable' }, invitationHoldForRequest: jest.fn(async () => 'allowed'),
+  INVITATION_HOLD: { allowed: 'allowed', held: 'held', unavailable: 'unavailable' }, panelInvitationState: jest.fn(async () => 'allowed'),
 }));
 jest.mock('../../lib/dataverse/adapters/system-user', () => ({
   getByIdWithSelect: async () => ({ fullname: 'Test editor' }),
@@ -169,12 +169,12 @@ test('unknown bundles fail closed before target creation', () => {
           actor = lead;
           // Observe a request hold without changing either member ETag.
           const preHold = change(id, 'Reserve');
-          invitationHoldForRequest.mockResolvedValue('held');
+          panelInvitationState.mockResolvedValue('held');
           actor = staff;
           const blocked = await readPanel();
           expect(blocked.canEdit).toBe(false);
           expect(blocked.members.find(m => m.id === id).eligible).toBe(false);
-          invitationHoldForRequest.mockResolvedValue('allowed');
+          panelInvitationState.mockResolvedValue('allowed');
           actor = lead;
           plan = await readPanel();
           expect(plan.revision).toBe(preHold.expectedRevision);

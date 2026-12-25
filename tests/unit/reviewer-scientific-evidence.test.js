@@ -456,7 +456,7 @@ test('Invite derives links without writes and retains confirmed papers through d
   }), 20000);
 
 jest.mock('../../lib/services/review-manager/invitation-chairs-hold', () => ({
-  INVITATION_HOLD: { allowed: 'allowed' }, invitationHoldForRequest: async () => 'allowed',
+  INVITATION_HOLD: { allowed: 'allowed' }, panelInvitationState: async () => 'allowed',
 }));
 jest.mock('../../lib/services/reviewer-first-manual-invitation-coi', () => ({
   isFirstManualInvitation: () => false,
