@@ -91,10 +91,42 @@ describe('readPhaseRollout', () => {
     expect(d.log).toHaveBeenCalled();
   });
 
+  test.each([
+    ['local', 'https://orgd9e66399.crm.dynamics.com', 8000],
+    ['preview', 'https://orgd9e66399.crm.dynamics.com', 8000],
+    ['production', 'https://orgd9e66399.crm.dynamics.com', 1500],
+    ['local', 'https://wmkf.crm.dynamics.com', 1500],
+    ['local', 'https://unknown.invalid', 1500],
+  ])('%s settings host %s uses a bounded %i ms read', async (deployment, url, timeoutMs) => {
+    const env = jest.replaceProperty(process, 'env', { ...process.env,
+      DYNAMICS_URL: 'https://wmkf.crm.dynamics.com', DYNAMICS_SANDBOX_URL: url });
+    jest.useFakeTimers();
+    try {
+      const getSettingStrict = jest.fn()
+        .mockImplementationOnce(() => new Promise(resolve => setTimeout(() => resolve({
+          found: true, value: '{"mode":"on"}',
+        }), 4700)))
+        .mockImplementationOnce(() => new Promise(() => {}));
+      const d = deps({ classifyDeployment: () => deployment, getSettingStrict });
+      const slow = readPhaseRollout(d);
+      expect(getSettingStrict).toHaveBeenCalledWith(PHASE_ROLLOUT_KEY, { timeoutMs });
+      await jest.advanceTimersByTimeAsync(4800);
+      expect((await slow).mode).toBe(timeoutMs === 8000 ? 'on' : 'off');
+      const stalled = loadPhaseAdmission(d);
+      await jest.advanceTimersByTimeAsync(timeoutMs + 250);
+      const admits = await stalled;
+      expect(admits(A, 'J27')).toBe(false);
+      expect(admits.diagnose(A, 'J27')).toBe('cannot-tell');
+    } finally {
+      env.restore();
+      jest.useRealTimers();
+    }
+  });
+
   test('a read that never answers is off once the deadline passes', async () => {
     jest.useFakeTimers();
     try {
-      const pending = readPhaseRollout(deps({ getSettingStrict: () => new Promise(() => {}), classifyDeployment: () => 'preview' }));
+      const pending = readPhaseRollout(deps({ getSettingStrict: () => new Promise(() => {}), classifyDeployment: () => 'production' }));
       jest.advanceTimersByTime(PHASE_ROLLOUT_READ_DEADLINE_MS + 300);
       expect((await pending).mode).toBe('off');
     } finally {
