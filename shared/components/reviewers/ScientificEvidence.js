@@ -28,7 +28,7 @@ export default function ScientificEvidence({ target, disabled, onChange }) {
       if (change) {
         await requestJson(endpoint, { method: 'POST', signal,
           body: { ...target, ...change, bindingHash: data.bindingHash } });
-        onChange?.();
+        if (!signal.aborted) onChange?.();
       }
       const query = new URLSearchParams(target);
       if (history) query.set('includeHistory', 'yes');
@@ -83,6 +83,8 @@ export default function ScientificEvidence({ target, disabled, onChange }) {
         {busy && <p role="status">Updating evidence…</p>}
         {error && <p role="alert">{error} <button className={action} type="button" onClick={() => load()}>Reload</button></p>}
         {data && <>
+          {data.selected && !data.archiveReplay && <p>{data.link === 'linked' ? 'Find evidence linked to this reviewer.'
+            : 'No verified Find packet. Check authorship before assigning fit.'}</p>}
           {!data.archiveReplay && !data.works.length && <p>No confirmed work for this request.</p>}
           {data.works.map(w => <div key={w.workId}>
             <strong>{w.publication?.title || w.workId}</strong>
@@ -127,4 +129,26 @@ export default function ScientificEvidence({ target, disabled, onChange }) {
       </>}
     </section>
   );
+}
+
+
+// Independent of the transient invitation batch. A retry only re-reads
+// authoritative bindings and reconciles the corresponding evidence packet.
+export function FindLinkStatus({ requestId, suggestionId, reviewerId }) {
+  const [status, setStatus] = useState('pending');
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const query = new URLSearchParams({ requestId, suggestionId, reviewerId, view: 'link' });
+    requestJson(endpoint + '?' + query, { signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted) setStatus(result.link === 'linked' ? 'linked' : 'unresolved');
+    }).catch(() => { if (!controller.signal.aborted) setStatus('failed'); });
+    return () => controller.abort();
+  }, [requestId, suggestionId, reviewerId, retry]);
+  return <div role="status" className="text-xs text-slate-700">
+    {status === 'linked' ? 'Find evidence linked' : status === 'pending' ? 'Checking Find evidence…'
+      : status === 'failed' ? 'Saved · Evidence check pending' : 'Saved · No verified Find packet'}
+    {['failed', 'unresolved'].includes(status) && <button type="button" className={action + ' ml-2'}
+      onClick={() => { setStatus('pending'); setRetry(n => n + 1); }}>Retry evidence check</button>}
+  </div>;
 }

@@ -133,6 +133,7 @@
     "134_reviewer_scientific_evidence.sql",
     "135_reviewer_fit_history.sql",
     "136_reviewer_panel_history.sql",
-    "137_reviewer_panel_invalidations.sql"
+    "137_reviewer_panel_invalidations.sql",
+    "138_reviewer_find_science.sql"
   ]
 }

@@ -27,6 +27,7 @@ export async function withEvidenceDatabase(run) {
   });
   try {
     await query(require('fs').readFileSync('lib/db/migrations/134_reviewer_scientific_evidence.sql', 'utf8'));
+    await query(require('fs').readFileSync('lib/db/migrations/138_reviewer_find_science.sql', 'utf8'), null);
     sql.mockImplementation((parts, ...args) => query(parts.reduce((q, part, i) => q + '$' + i + part), args));
     await run(query);
   } finally {

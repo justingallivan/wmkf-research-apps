@@ -15,7 +15,7 @@ export default async function handler(req, res) {
     const input = read ? req.query : req.body || {};
     const result = await withDalContext('reviewer-scientific-evidence', () => {
       if (input?.view === 'panel') return read ? readPanel(access, input) : changePanel(access, input);
-      if (input?.view === 'fit') return read ? readFit(access, input) : changeFit(access, input);
+      if (input?.view === 'fit' || input?.view === 'find-fit') return read ? readFit(access, input) : changeFit(access, input);
       return read ? loadReviewerEvidence(access, input) : recordReviewerEvidence(access, input);
     });
     return res.status(200).json(result);

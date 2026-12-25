@@ -27,14 +27,14 @@ export default function ReviewerFit({ target, disabled, archive, onBusy, onChang
     setBusy(true);
     onBusy?.(true);
     setError('');
-    const query = { ...target, view: 'fit' };
+    const query = { ...target, view: target.view === 'find' ? 'find-fit' : 'fit' };
     try {
       if (change) {
         await requestJson(endpoint, { method: 'POST', signal, body: {
           ...query, ...change, expectedRevision: state.revision, inputHash: state.inputHash,
         } });
       }
-      if (change) onChange?.();
+      if (change && !signal.aborted) onChange?.();
       const next = await requestJson(endpoint + '?' + new URLSearchParams(query), { signal });
       if (!signal.aborted) {
         setState(next);
@@ -76,7 +76,7 @@ export default function ReviewerFit({ target, disabled, archive, onBusy, onChang
     <div className="flex flex-wrap items-center justify-between gap-2">
       <strong>Specialty fit</strong>
       <button type="button" className={link} disabled={busy} onClick={() => load()}>
-        {state || error ? 'Reload fit' : archive ? 'Review D26 assessment' : 'Review frozen example'}
+        {state || error ? 'Reload fit' : archive ? 'Review D26 assessment' : disabled ? 'View specialty fit' : 'Assess and edit fit'}
       </button>
     </div>
     {busy && <p role="status">Checking saved evidence…</p>}
@@ -84,6 +84,7 @@ export default function ReviewerFit({ target, disabled, archive, onBusy, onChang
     {state && <>
       <p className="rounded bg-slate-100 p-2">{
         archive ? `Historical replay · ${state.receipt.providerReportedModel} · No new model call`
+          : state.receipt?.kind === 'manual' ? 'Staff assessment · Confirm authorship before rating. No model ran.'
           : 'Offline rehearsal · Fictional proposal, authored summaries and hand-rated examples. No model ran.'
       }</p>
       <h5 className="font-semibold">{state.proposal.title}</h5>
@@ -97,7 +98,7 @@ export default function ReviewerFit({ target, disabled, archive, onBusy, onChang
         <p>Response · {state.receipt.responseHash}</p>
       </details>}
       {state.stale && <p role="alert">Scientific inputs changed. Previous ratings are archived. Reassess before using them.</p>}
-      {!state.packet && <p role="alert">The confirmed papers do not match this frozen example. No rating is available.</p>}
+      {!state.packet && <p role="alert">No eligible evidence packet. Check the publications and author attribution.</p>}
       {state.proposal.areas.map(area => {
         const cell = state.cells.find(c => c.role === area.role);
         const fit = cell?.effective ?? cell?.override?.fit ?? cell?.fit;
@@ -105,7 +106,7 @@ export default function ReviewerFit({ target, disabled, archive, onBusy, onChang
           <div className="flex flex-wrap items-center justify-between gap-1">
             <strong>{area.label}</strong>
             {fit && <span className={'rounded px-2 py-1 font-medium ' + tone[fit]}>
-              {fit}{fit === 'Strong' && ' · Direct'}{cell.override && ' · PD edit'}
+              {fit}{fit === 'Strong' && ' · Direct'}{cell.override ? ' · PD edit' : cell.manual && ' · PD rating'}
             </span>}
           </div>
           <p className="text-gray-600">{area.priority} · {area.question}</p>
@@ -129,25 +130,26 @@ export default function ReviewerFit({ target, disabled, archive, onBusy, onChang
             })}
           </> : state.confirmed && state.packet && <p>Not assessed</p>}
           {!readOnly && state.confirmed && state.packet && !edit && <div className="flex flex-wrap gap-3">
-            <button type="button" className={link} disabled={busy} onClick={() => load({ action: 'assess', roles: [area.role] })}>
+            {state.automatic?.includes(area.role) ? <button type="button" className={link} disabled={busy} onClick={() => load({ action: 'assess', roles: [area.role] })}>
               {cell ? 'Reassess' : 'Assess'} {area.label}
-            </button>
+            </button> : !cell && <button type="button" className={link} disabled={busy}
+              onClick={() => setEdit({ action: 'rate', role: area.role })}>Rate {area.label}</button>}
             {cell && <button type="button" className={link} disabled={busy}
               onClick={() => setEdit({ action: 'override', role: area.role })}>Edit fit</button>}
             {cell?.override && <button type="button" className={link} disabled={busy}
               onClick={() => setEdit({ action: 'reset', role: area.role })}>Reset to original</button>}
           </div>}
           {!readOnly && edit?.role === area.role && <form className="space-y-2" onSubmit={saveEdit}>
-            {edit.action === 'override' && <label>PD rating
-              <select name="fit" className="ml-2 rounded border p-1" defaultValue={fit}>
+            {edit.action !== 'reset' && <label>PD rating
+              <select name="fit" className="ml-2 rounded border p-1" defaultValue={fit || 'Insufficient evidence'}>
                 {state.labels.map(label => <option key={label}>{label}</option>)}
               </select>
             </label>}
-            {edit.action === 'override' && <fieldset>
+            {edit.action !== 'reset' && <fieldset>
               <legend>Select supporting records unless evidence is insufficient</legend>
               {state.packet.map(work => <label className="block" key={work.id}>
                 <input type="checkbox" name="citation" value={work.id}
-                  defaultChecked={(cell.override?.citations || cell.citations).includes(work.id)} /> {work.title || work.id + ' · ' + work.summary}
+                  defaultChecked={(cell?.override?.citations || cell?.citations || []).includes(work.id)} /> {work.title || work.id + ' · ' + work.summary}
               </label>)}
             </fieldset>}
             <label className="block">Reason for {edit.action === 'reset' ? 'reset' : 'change'}
@@ -158,10 +160,10 @@ export default function ReviewerFit({ target, disabled, archive, onBusy, onChang
           </form>}
         </article>;
       })}
-      {!readOnly && !edit && (!state.confirmed
+      {!readOnly && !edit && state.proposal.areas.length > 0 && (!state.confirmed
         ? <button type="button" className={primary} disabled={locked} onClick={() => load({ action: 'confirm' })}>Confirm specialties</button>
-        : state.packet && <button type="button" className={primary} disabled={locked}
-          onClick={() => load({ action: 'assess', roles: state.proposal.areas.map(a => a.role) })}>Assess all specialties</button>)}
+        : state.packet && state.automatic?.length > 0 && <button type="button" className={primary} disabled={locked}
+          onClick={() => load({ action: 'assess', roles: state.automatic })}>{state.automatic.length === state.proposal.areas.length ? 'Assess all specialties' : 'Assess unchanged specialties'}</button>)}
       {!!state.history?.length && <details>
         <summary>Assessment history ({state.history.length})</summary>
         {state.history.map(item => <div className="border-t py-2" key={item.revision}>

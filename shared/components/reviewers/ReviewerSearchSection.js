@@ -48,6 +48,7 @@
  */
 
 import { useContext, useRef } from 'react';
+import FindScience from './FindScience';
 import { CandidateEvaluationContext } from './CandidateEvaluationContext';
 import { Card } from '../Layout';
 import { CandidateCard } from './search/CandidateCard';
@@ -201,7 +202,10 @@ export default function ReviewerSearchSection({
   const applicantSection = useRef(null);
   const evaluation = useContext(CandidateEvaluationContext);
   return (
-    <>
+    <FindScience key={JSON.stringify([requestId, proposalKey])} requestId={requestId} recommended={evaluation ? recommended : []}
+      savedPool={evaluation ? savedPool : []} unavailable={[...rosterExcluded, ...rosterIneligible, ...rosterBlocked]}
+      terminal={terminalApplicantKeys} promotion={factoryPromotion} promote={promoteFactoryReviewer}
+      canManage={canManage && canSaveFindContact} disabled={busy || ingestLoading || applicantRowsReadFailed}>
       <Card hover={false}>
         {evaluation && (
           <button type="button" className="mb-2 text-sm text-blue-800 underline"
@@ -359,6 +363,6 @@ export default function ReviewerSearchSection({
           {manualAddSlot}
         </details>
       )}
-    </>
+    </FindScience>
   );
 }

@@ -430,3 +430,18 @@ describe('applicant-listed details (display only)', () => {
     expect(applicantListedFromSuggestionRow(null)).toBeNull();
   });
 });
+
+test.each(['J27', 'D26'])('Find evidence display follows the linked cycle for %s Factory recommendations', async cycle => {
+  const original = process.env;
+  process.env = { ...original, J27_REVIEWER_EVIDENCE: 'on' };
+  try {
+    getById.mockResolvedValue(baseRequest({ _wmkf_potentialreviewer1_value: P1, wmkf_GrantCycle: { wmkf_cyclecode: cycle } }));
+    loadApplicantKnownReviewerContext.mockResolvedValueOnce({
+      applicantKnownReviewer: { status: 'known', potentialReviewerId: P1 }, factoryTestReviewer: true,
+    });
+    const result = await ingestApplicantReviewers(args);
+    expect(result.recommended[0].showScientificEvidence).toBe(cycle === 'J27' ? true : undefined);
+  } finally {
+    process.env = original;
+  }
+});

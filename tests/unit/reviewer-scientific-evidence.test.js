@@ -137,7 +137,8 @@ test.each([{ expectedRevision: -1 }, { decision: 'Strong' }, { workId: 'url:unkn
 });
 
 test('Find candidates are uncredited and never follow a reassigned roster key', async () => {
-  const works = captureFindCitations(id(4), id(3), [{ ...publication, doi: '10.1234/ABC', email: 'secret' }], []);
+  const works = captureFindCitations(id(4), id(3), [{ ...publication, doi: '10.1234/ABC', email: 'secret' }], [], null,
+    { run: id(5), request: id(2), person: capability.person });
   const roster = { rosterStatus: 'saved', potentialReviewerId: id(4), scientificCitations: works };
   findCandidateBySuggestionAnchor.mockResolvedValue(roster);
   const data = await loadReviewerEvidence(access, target);
@@ -161,7 +162,8 @@ test.each(['confirmed', 'stale', 'withdrawn', 'foreign run', 'no access', 'other
       publication: { ...publication, abstract: 'private', fit: 'Strong' } };
     sql.mockResolvedValueOnce({ rows: condition === 'already withdrawn here'
       ? [{ ...work, decision: 'withdrawn', publication: null }] : [] })
-      .mockResolvedValueOnce({ rows: [prior] }).mockResolvedValueOnce({ rows: [work] });
+      .mockResolvedValueOnce({ rows: [prior] })
+      .mockImplementationOnce(parts => ({ rows: parts.join('').includes('reviewer_find_citations') ? [] : [work] }));
     phaseRouteAdmitted.mockResolvedValue(condition !== 'disabled rollout');
     getById.mockImplementation(async request => ({ akoya_requestid: request,
       cycle: request === id(2) ? 'J27' : condition === 'other cycle' ? 'D25' : 'D26' }));
@@ -378,3 +380,113 @@ test('migration 135 freezes only confirmed work and preserves original ratings a
     findById.mockResolvedValue({ ...saved, wmkf_appreviewersuggestionid: id(7) });
     await expect(readFit(access, { ...target, suggestionId: id(7) })).rejects.toMatchObject({ httpStatus: 403 });
   }), 30000);
+
+const prospective = { ...saved, wmkf_selected: false, wmkf_invited: false, wmkf_declined: false,
+  wmkf_accepted: false, wmkf_reviewstatus: null, wmkf_emailsentat: null, wmkf_reviewreceivedat: null,
+  wmkf_completedat: null, wmkf_responsetype: null, wmkf_applicantdisposition: 100000000 };
+const findTarget = { ...target, view: 'find' };
+
+test('Find keeps sparse discovery retries within one identity, run and suggestion', async () => {
+  const binding = { run: id(5), request: id(2), person: capability.person };
+  const original = captureFindCitations(id(4), id(3), [{ ...publication, pmid: '123' }], [], null, binding);
+  const changed = { ...binding, person: { ...binding.person, wmkf_orcid: 'changed' } };
+  expect(captureFindCitations(id(4), id(3), [], [], original, changed).works).toEqual([]);
+  expect(captureFindCitations(id(4), id(3), [], [], original, binding)).toEqual(original);
+  findCandidateBySuggestionAnchor.mockResolvedValue({ rosterStatus: 'saved', potentialReviewerId: id(4), scientificCitations: original });
+  resolveReviewerBindCapability.mockResolvedValue({ ...capability, person: changed.person });
+  expect((await loadReviewerEvidence(access, target)).suggestions).toEqual([]);
+});
+
+test('before save reject missing proof, wrong reviewer, terminal or conflicted roster and stale write', async () => {
+  findById.mockResolvedValue(prospective);
+  const scientificCitations = captureFindCitations(id(4), id(3), [], [], null,
+    { run: id(5), request: id(2), person: capability.person });
+  const roster = { rosterStatus: 'active', rosterUpdatedAt: 'a', potentialReviewerId: id(4),
+    scientificCitations, identityStatus: 'confirmed' };
+  for (const bad of [{ rosterStatus: 'blocked' }, { rosterStatus: 'excluded' }, { potentialReviewerId: id(7) },
+    { identityStatus: 'probable' }, { hasCoauthorCOI: true }, { scientificCitations: null }]) {
+    findCandidateBySuggestionAnchor.mockResolvedValue({ ...roster, ...bad });
+    await expect(loadReviewerEvidence(access, findTarget)).rejects.toMatchObject({ httpStatus: 409 });
+  }
+  findCandidateBySuggestionAnchor.mockResolvedValue(roster);
+  const { bindingHash } = await loadReviewerEvidence(access, findTarget);
+  await expect(loadReviewerEvidence(access, target)).rejects.toMatchObject({ httpStatus: 403 });
+  findCandidateBySuggestionAnchor.mockResolvedValue({ ...roster, rosterUpdatedAt: 'b' });
+  await expect(recordReviewerEvidence(access, { ...input, view: 'find', bindingHash })).rejects.toMatchObject({ httpStatus: 409 });
+  findById.mockResolvedValue({ ...prospective, wmkf_declined: true });
+  await expect(loadReviewerEvidence(access, findTarget)).rejects.toMatchObject({ httpStatus: 403 });
+});
+
+test('Find to Invite survives eviction and lost replies without transferring a changed identity or double linking', async () =>
+  withEvidenceDatabase(async query => {
+    const { preserveFindCitations } = require('../../lib/services/workbench/reviewer-scientific-evidence');
+    const scientificCitations = captureFindCitations(id(4), id(3),
+      Array.from({ length: 12 }, (_, i) => ({ ...publication, pmid: String(i + 1) })), [], null,
+      { run: id(5), request: id(2), person: capability.person });
+    const candidate = { suggestionId: id(3), potentialReviewerId: id(4), scientificCitations, identityStatus: 'confirmed' };
+    findById.mockResolvedValue(prospective);
+    await preserveFindCitations(id(2), candidate, capability);
+    await preserveFindCitations(id(2), candidate, capability);
+    const before = await loadReviewerEvidence(access, findTarget);
+    expect(before.suggestions).toHaveLength(12);
+    expect(before.link).toBe('captured');
+    await recordReviewerEvidence(access, { ...input, view: 'find', bindingHash: before.bindingHash });
+    findById.mockResolvedValue({ ...saved, _etag: 'selected' });
+    findCandidateBySuggestionAnchor.mockResolvedValue(null);
+    const execute = sql.getMockImplementation();
+    sql.mockImplementation((parts, ...args) => {
+      if (parts.join('').includes('UPDATE reviewer_find_citations')) throw Error('offline');
+      return execute(parts, ...args);
+    });
+    await expect(loadReviewerEvidence(access, target)).rejects.toThrow('offline');
+    sql.mockImplementation(execute);
+    for (let i = 0; i < 2; i++) {
+      const linked = await loadReviewerEvidence(access, target);
+      expect(linked.link).toBe('linked');
+      expect(linked.works[0].status).toBe('confirmed');
+      expect(linked.suggestions).toHaveLength(12);
+    }
+    expect((await query('SELECT * FROM reviewer_find_citations WHERE linked_at IS NOT NULL')).rows).toHaveLength(1);
+    resolveReviewerBindCapability.mockResolvedValue({ ...capability, person: { ...capability.person, wmkf_orcid: 'other' } });
+    const stale = await loadReviewerEvidence(access, target);
+    expect(stale.suggestions).toEqual([]);
+    expect(stale.works[0].status).toBe('stale');
+    expect(stale.link).toBe('unresolved');
+  }), 20000);
+
+test('manual definitions preserve priority-only edits and retire changed or deleted cells without recycling roles', async () =>
+  withEvidenceDatabase(async query => {
+    await query(require('fs').readFileSync('lib/db/migrations/135_reviewer_fit_history.sql', 'utf8'), null);
+    getById.mockResolvedValue({ akoya_requestid: id(2), cycle: 'J27', akoya_title: 'Manual proposal' });
+    const other = { ...target, suggestionId: id(7), view: 'find-fit' };
+    findById.mockResolvedValue({ ...prospective, wmkf_appreviewersuggestionid: id(7) });
+    const { bindingHash } = await loadReviewerEvidence(access, { ...other, view: 'find' });
+    await recordReviewerEvidence(access, { ...input, ...other, view: 'find', bindingHash });
+    const read = () => readFit(access, other);
+    let state = await read();
+    const post = fields => changeFit(access, { ...other, inputHash: state.inputHash, expectedRevision: state.revision, ...fields });
+    const area = { label: 'Transport', question: 'Is the analysis valid?', priority: 'Essential' };
+    const save = areas => post({ action: 'specialties', areas });
+    await expect(save([area, area])).rejects.toMatchObject({ httpStatus: 400 });
+    await expect(save([{ ...area, role: 17 }])).rejects.toMatchObject({ httpStatus: 400 });
+    const race = await Promise.allSettled([save([area]), save([area])]);
+    expect(race.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    state = await read();
+    const rating = { action: 'rate', role: 1, fit: 'Strong', reason: 'Direct methods', citations: ['doi:10.1234/abc'] };
+    await expect(post({ ...rating, citations: ['invented'] })).rejects.toMatchObject({ httpStatus: 400 });
+    await post(rating);
+    findById.mockResolvedValue({ ...saved, wmkf_appreviewersuggestionid: id(7) });
+    state = await read();
+    expect(state.cells[0].effective).toEqual('Strong');
+    await save([{ ...area, role: 1, priority: 'Important' }]);
+    state = await read();
+    expect(state.cells[0].effective).toEqual('Strong');
+    await save([{ ...area, role: 1, question: 'Different scope?' }]);
+    state = await read();
+    expect(state.cells).toEqual([]);
+    expect(state.history[0].currentEvidence).toBe(false);
+    await save([{ ...area, label: 'Optics' }]);
+    state = await read();
+    expect(state.proposal.areas[0].role).toBe(2);
+    expect(state.automatic).toEqual([]);
+  }), 20000);

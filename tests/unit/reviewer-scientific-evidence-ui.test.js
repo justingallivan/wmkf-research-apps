@@ -58,7 +58,7 @@ test('fit has separate read-only, failure and unassessed states', async () => {
     .mockRejectedValueOnce({ status: 409 });
   render(<ScientificEvidence target={target} />);
   fireEvent.click(screen.getByText(/Scientific evidence/));
-  fireEvent.click(await screen.findByText('Review frozen example'));
+  fireEvent.click(await screen.findByText('Assess and edit fit'));
   expect(await screen.findByText('Not assessed')).toBeVisible();
   expect(screen.queryByText('Assess all specialties')).toBeNull();
   fireEvent.click(screen.getByText('Reload fit'));
@@ -76,7 +76,7 @@ test('a PD change needs evidence and shows the original assessment alongside the
     .mockResolvedValueOnce({ revision: 2 }).mockResolvedValueOnce({ ...view, cells: [{ ...cell, override }] });
   render(<ScientificEvidence target={target} />);
   fireEvent.click(screen.getByText(/Scientific evidence/));
-  fireEvent.click(await screen.findByText('Review frozen example'));
+  fireEvent.click(await screen.findByText('Assess and edit fit'));
   fireEvent.click(await screen.findByText('Edit fit'));
   fireEvent.change(screen.getByLabelText(/PD rating/), { target: { value: 'Supporting' } });
   fireEvent.change(screen.getByLabelText(/Reason for change/), { target: { value: 'Related work' } });
@@ -105,7 +105,7 @@ test('fit writes lock evidence controls and reload the reset history', async () 
     ] });
   render(<ScientificEvidence target={target} />);
   fireEvent.click(screen.getByText(/Scientific evidence/));
-  fireEvent.click(await screen.findByText('Review frozen example'));
+  fireEvent.click(await screen.findByText('Assess and edit fit'));
   fireEvent.click(await screen.findByText('Reset to original'));
   fireEvent.change(screen.getByLabelText('Reason for reset'), { target: { value: 'Rechecked' } });
   fireEvent.click(screen.getByText('Confirm reset'));

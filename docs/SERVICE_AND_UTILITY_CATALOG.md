@@ -272,9 +272,10 @@ If you're touching a service or utility, read its header before this catalog. If
 
 ### Reviewer Finder pipeline
 
-- **`workbench/reviewer-scientific-evidence.js`** — J27 rehearsal only. Rechecks a synthetic reviewer and selected suggestion before reading or recording private work attribution revisions. See [evidence storage](atlas/postgres-reviewer-scientific-evidence.md). The scientific-evidence route serves Invite.
+- **`workbench/reviewer-scientific-evidence.js`** — J27 rehearsal only. Rechecks a synthetic reviewer and saved or eligible pre-save suggestion before reading or recording private work attribution revisions. See [evidence storage](atlas/postgres-reviewer-scientific-evidence.md). The scientific-evidence route serves Find and Invite and reconciles captured bibliography on verified selection.
+- **`workbench/reviewer-specialties.js`** — Reads and appends [J27 specialty definitions](atlas/postgres-reviewer-scientific-evidence.md#find-before-save) by proposal revision. Preserves stable role IDs and detects scope edits.
 - **`workbench/reviewer-panel.js`** and **`workbench/reviewer-panel-policy.js`** — Recheck the synthetic roster and effective fits, append shared [panel revisions](atlas/postgres-reviewer-scientific-evidence.md#panel-planning) and separate planned and confirmed coverage. Persist observed eligibility losses independently of PD edits. Accepted reviewers retain credit when a link expires. No delivery writes.
-- **`workbench/reviewer-fit.js`**, **`workbench/reviewer-fit-fixture.js`** and **`workbench/reviewer-fit-archive.js`** — Replay the synthetic film example or isolated multi-reviewer D26 archive on verified saved bindings. Validate role and citation sets. Preserve PD overrides and resets in [fit history](atlas/postgres-reviewer-scientific-evidence.md#frozen-specialty-assessment). No provider calls.
+- **`workbench/reviewer-fit.js`**, **`workbench/reviewer-fit-fixture.js`** and **`workbench/reviewer-fit-archive.js`** — Replay the synthetic film example or isolated multi-reviewer D26 archive on verified bindings. Other admitted J27 cases use staff-defined ratings. Validate role and citation sets. Preserve PD overrides and resets in [fit history](atlas/postgres-reviewer-scientific-evidence.md#frozen-specialty-assessment). No provider calls.
 
 - **`reviewer-finder/load-proposal-service.js`** — Default proposal ingestion
   prefers exactly one active `Reviewer Materials/Proposal_{Request#}.pdf`, then

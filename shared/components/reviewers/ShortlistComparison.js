@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import ReviewerPanelPlan from './ReviewerPanelPlan';
-import ScientificEvidence from './ScientificEvidence';
+import ScientificEvidence, { FindLinkStatus } from './ScientificEvidence';
 import { Bookmark, Check, Mail, FileCheck, SquareCheck, Clock, MailWarning } from 'lucide-react';
 import { MODE_WORK_REMAINING } from './reviewer-modes';
 
@@ -141,6 +141,9 @@ export default function ShortlistComparison({ requestId, coverage, groups, recei
                   <h4 className="mt-2 text-base font-semibold text-gray-900">{c.name}</h4>
                   <p className="text-sm text-gray-600">{c.affiliation}</p>
                   <ReviewerTracker candidate={c} state={state} />
+                  {requestId && c.applicantRecommended && c.showScientificEvidence && c.isSyntheticReviewer && c.potentialReviewerId &&
+                    <FindLinkStatus key={['link', requestId, c.suggestionId, c.potentialReviewerId].join(':')}
+                      requestId={requestId} suggestionId={c.suggestionId} reviewerId={c.potentialReviewerId} />}
                   {requestId && c.showScientificEvidence && c.isSyntheticReviewer && c.potentialReviewerId && (
                     <ScientificEvidence onChange={() => setChanges(n => n + 1)} key={[requestId, c.suggestionId, c.potentialReviewerId].join(':')}
                       target={{ requestId, suggestionId: c.suggestionId, reviewerId: c.potentialReviewerId }}
