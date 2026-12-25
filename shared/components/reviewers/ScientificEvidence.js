@@ -6,7 +6,7 @@ const endpoint = '/api/reviewer-finder/scientific-evidence';
 const field = 'block w-full rounded border border-gray-300 p-1 text-sm';
 const action = 'text-left text-blue-800 underline disabled:opacity-50';
 
-export default function ScientificEvidence({ target, disabled }) {
+export default function ScientificEvidence({ target, disabled, onChange }) {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState(null);
   const [draft, setDraft] = useState(null);
@@ -28,6 +28,7 @@ export default function ScientificEvidence({ target, disabled }) {
       if (change) {
         await requestJson(endpoint, { method: 'POST', signal,
           body: { ...target, ...change, bindingHash: data.bindingHash } });
+        onChange?.();
       }
       const query = new URLSearchParams(target);
       if (history) query.set('includeHistory', 'yes');
@@ -107,7 +108,7 @@ export default function ScientificEvidence({ target, disabled }) {
             {data.suggestions.map((p, i) => <p key={i}>{p.source} · {p.title} <button type="button" disabled={busy || fitBusy}
               className={action} onClick={() => setDraft(p)}>Review attribution</button></p>)}
           </>}
-          {data.fitAvailable && !draft && <ReviewerFit key={data.works.map(w => w.workId + w.revision).join()} target={target} disabled={disabled || busy} archive={data.archiveReplay} onBusy={setFitBusy} />}
+          {data.fitAvailable && !draft && <ReviewerFit onChange={onChange} key={data.works.map(w => w.workId + w.revision).join()} target={target} disabled={disabled || busy} archive={data.archiveReplay} onBusy={setFitBusy} />}
           {draft && !disabled && <form className="space-y-2" onSubmit={confirm}>
             <p>Verify this reviewer authored the work. Only publication details are reusable.</p>
             {draft.sourceReceipt && <p>Confirm the original citation first. You can correct it after saving.</p>}

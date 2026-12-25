@@ -11,7 +11,7 @@ const tone = {
   'No match': 'bg-gray-100 text-gray-800',
 };
 
-export default function ReviewerFit({ target, disabled, archive, onBusy }) {
+export default function ReviewerFit({ target, disabled, archive, onBusy, onChange }) {
   const [state, setState] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -34,6 +34,7 @@ export default function ReviewerFit({ target, disabled, archive, onBusy }) {
           ...query, ...change, expectedRevision: state.revision, inputHash: state.inputHash,
         } });
       }
+      if (change) onChange?.();
       const next = await requestJson(endpoint + '?' + new URLSearchParams(query), { signal });
       if (!signal.aborted) {
         setState(next);

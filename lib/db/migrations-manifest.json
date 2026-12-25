@@ -131,6 +131,7 @@
     "132_board_scored_editions.sql",
     "133_feedback_requests.sql",
     "134_reviewer_scientific_evidence.sql",
-    "135_reviewer_fit_history.sql"
+    "135_reviewer_fit_history.sql",
+    "136_reviewer_panel_history.sql"
   ]
 }

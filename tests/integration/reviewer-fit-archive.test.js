@@ -9,15 +9,18 @@ import Shortlist from '../../shared/components/reviewers/ShortlistComparison';
 import { requestJson } from '../../shared/utils/api-request';
 import { requireAppAccess } from '../../lib/utils/auth';
 import { getById, findByIds } from '../../lib/dataverse/adapters/grant-request';
-import { findById } from '../../lib/dataverse/adapters/reviewer-suggestion';
+import { findById, findByRequest } from '../../lib/dataverse/adapters/reviewer-suggestion';
 import { resolveReviewerBindCapability } from '../../lib/services/test-requests/synthetic-reviewer-capability';
 
+jest.mock('../../lib/services/review-manager/invitation-chairs-hold', () => ({
+  INVITATION_HOLD: { allowed: 'allowed' }, invitationHoldForRequest: async () => 'allowed',
+}));
 jest.mock('@vercel/postgres', () => ({ sql: jest.fn() }));
 jest.mock('../../shared/utils/api-request', () => ({ requestJson: jest.fn() }));
 jest.mock('../../lib/utils/auth', () => ({ requireAppAccess: jest.fn(), getUserRole: async () => 'read_write' }));
 jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ getById: jest.fn(), findByIds: jest.fn() }));
 jest.mock('../../lib/dataverse/adapters/reviewer-suggestion', () => ({
-  findById: jest.fn(), APPLICANT_DISPOSITION_MAP: { recommended: 100000000 },
+  findByRequest: jest.fn(), findById: jest.fn(), APPLICANT_DISPOSITION_MAP: { recommended: 100000000 },
 }));
 jest.mock('../../lib/services/test-requests/synthetic-reviewer-capability', () => ({ resolveReviewerBindCapability: jest.fn() }));
 jest.mock('../../lib/services/reviewer-roster-store', () => ({ findCandidateBySuggestionAnchor: async () => null }));
@@ -50,6 +53,9 @@ test('unknown bundles fail closed before target creation', () => {
   try {
     await withEvidenceDatabase(async query => {
       await query(fs.readFileSync('lib/db/migrations/135_reviewer_fit_history.sql', 'utf8'), null);
+      await query(fs.readFileSync('lib/db/migrations/136_reviewer_panel_history.sql', 'utf8'), null);
+      const events = new Map();
+      const scenarios = [];
       await withFitArchive(text, async targets => {
         expect(targets).toHaveLength(40);
         const groupIds = [...new Set(targets.map(t => t.requestId))];
@@ -63,13 +69,21 @@ test('unknown bundles fail closed before target creation', () => {
         findByIds.mockImplementation(async ids => ({ records: ids.map(id => ({ akoya_requestid: id, _wmkf_programdirector_value: lead })) }));
         resolveReviewerBindCapability.mockImplementation(async ({ requestId, personId }) => {
           const t = targets.find(x => x.requestId === requestId && x.reviewerId === personId);
-          return { kind: 'synthetic', person: { wmkf_name: t.reviewerName, statecode: 0, _etag: 'p' + version },
+          return { kind: 'synthetic', person: { wmkf_emailaddress: personId + '@example.invalid',
+            wmkf_emailsource: 'orcid', wmkf_name: t.reviewerName, statecode: 0, _etag: 'p' + version },
             requestState: { kind: 'synthetic', runId: t.run } };
         });
+        findByRequest.mockImplementation(async request => Promise.all(
+          targets.filter(t => t.requestId === request).map(t => findById(t.suggestionId))));
         findById.mockImplementation(async id => {
           const t = targets.find(x => x.suggestionId === id);
           return { wmkf_appreviewersuggestionid: id, _wmkf_request_value: t.requestId, _wmkf_potentialreviewer_value: t.reviewerId,
-            wmkf_selected: true, wmkf_applicantdisposition: null, wmkf_invited: version > 1, _etag: 'v' + version };
+            wmkf_selected: true, wmkf_applicantdisposition: null, wmkf_invited: version > 1, _etag: 'v' + version,
+            wmkf_accepted: false, wmkf_declined: false, wmkf_externaltokenrevoked: false,
+            wmkf_reviewstatus: null, wmkf_responsetype: null, wmkf_emailsentat: null,
+            wmkf_responsereceivedat: null, wmkf_materialssentat: null, wmkf_reviewreceivedat: null,
+            wmkf_completedat: null, wmkf_endedat: null, wmkf_withdrawnsufficientat: null,
+            wmkf_externaltokenexpires: null, ...events.get(id) };
         });
         requestJson.mockImplementation(async (url, options) => call(options?.method || 'GET',
           options?.body || Object.fromEntries(new URL(url, 'http://localhost').searchParams)));
@@ -100,8 +114,106 @@ test('unknown bundles fail closed before target creation', () => {
             output.push({ request: t.request, slot: t.slot, reviewer: source.name, model: t.model,
               packet: state.packet, receipt: state.receipt, areas: state.proposal.areas, cells: state.cells });
           }
+          const first = group[0];
+          const panel = { requestId, suggestionId: first.suggestionId, reviewerId: first.reviewerId, view: 'panel' };
+          const readPanel = () => call('GET', panel);
+          let plan = await readPanel();
+          const change = (id, decision, move) => ({ ...panel, id, decision, move,
+            expectedRevision: plan.revision, inputHash: plan.inputHash });
+          async function edit(...args) {
+            await call('POST', change(...args));
+            plan = await readPanel();
+          }
+          const people = group.map(t => plan.members.find(m => m.id === t.suggestionId));
+          expect(people.every(m => m.eligible && m.decision === 'Undecided')).toBe(true);
+          const strong = people.find(m => m.cells.some(c => c.effective === 'Strong'));
+          const primary = strong || people.find(m => m.cells.some(c => c.effective === 'Supporting')) || people[0];
+          const role = (primary.cells.find(c => c.effective === (strong ? 'Strong' : 'Supporting')) || primary.cells[0]).role;
+          const others = people.filter(m => m !== primary);
+          const id = primary.id;
+          if (!scenarios.length) {
+            actor = staff;
+            expect((await readPanel()).canEdit).toBe(false);
+            await call('POST', change(id, 'Reserve'), 403);
+            actor = lead;
+            const stale = change(id, 'Not a fit');
+            await edit(id, 'Not a fit');
+            await call('POST', stale, 409);
+            await edit(id, 'Undecided');
+          }
+          await edit(id, 'Invite now');
+          for (const m of others) await edit(m.id, 'Reserve');
+          if (others.length > 1) {
+            await edit(others[1].id, undefined, -1);
+            expect(plan.members.find(m => m.id === others[1].id).rank).toBe(1);
+            await edit(others[1].id, undefined, 1);
+          }
+          // Keep a second commitment where the pool still permits a reserve.
+          const retained = others.length > 1 && others.at(-1);
+          if (retained) {
+            await edit(retained.id, 'Invite now');
+            events.set(retained.id, { wmkf_invited: true, wmkf_accepted: true, wmkf_responsetype: 100000000,
+              wmkf_reviewstatus: 100000000, _etag: 'retained' });
+            plan = await readPanel();
+          }
+          const steps = [];
+          function record(label) {
+            const name = key => plan.members.find(m => m.id === key).name.slice(7);
+            const names = counts => Object.fromEntries(Object.entries(counts).map(([k, ids]) => [k, ids.map(name)]));
+            steps.push({ label, members: plan.members.map(m => ({ name: name(m.id), stage: m.stage,
+              decision: m.decision, rank: m.rank, cells: m.cells })), areas: plan.areas.map(a => ({
+              question: a.question, planned: names(a.planned), confirmed: names(a.confirmed),
+              suggestion: a.suggestion && name(a.suggestion), options: names(a.alternatives) })) });
+          }
+          record('Planned');
+          const before = change(id, 'Reserve');
+          for (const [stage, flags] of [['Awaiting', {}], ['Accepted', { wmkf_accepted: true }],
+            ['Declined', { wmkf_selected: false, wmkf_declined: true,
+              wmkf_responsetype: 100000001, wmkf_responsereceivedat: '2025-10-06T12:00:00Z',
+              wmkf_endedat: '2025-10-06T12:00:00Z', wmkf_externaltokenrevoked: true }]]) {
+            events.set(id, { wmkf_invited: true, ...flags, _etag: stage });
+            plan = await readPanel();
+            expect(plan.members.find(m => m.id === id).stage).toBe(stage);
+            for (const a of plan.areas) {
+              const covered = ['Strong', 'Supporting'].includes(primary.cells.find(c => c.role === a.role).effective);
+              expect([...a.planned.direct, ...a.planned.supporting].includes(id)).toBe(covered && stage !== 'Declined');
+              expect([...a.confirmed.direct, ...a.confirmed.supporting].includes(id)).toBe(covered && stage === 'Accepted');
+            }
+            record(stage);
+          }
+          await call('POST', before, 409);
+          expect(plan.members.filter(m => m.rank)).toHaveLength(others.length - Number(!!retained));
+          if (others.length) {
+            const remaining = group.find(t => t.suggestionId === others[0].id);
+            expect((await call('GET', { ...panel, suggestionId: remaining.suggestionId,
+              reviewerId: remaining.reviewerId })).inputHash).toBe(plan.inputHash);
+          }
+          if (retained) expect(plan.members.find(m => m.id === retained.id).stage).toBe('Accepted');
+          expect(plan.members.find(m => m.id === id).cells).toEqual([]);
+          await call('GET', { ...panel, view: 'fit', suggestionId: id,
+            reviewerId: group.find(t => t.suggestionId === id).reviewerId }, 403);
+          const focus = plan.areas.find(a => a.role === role);
+          const replacement = focus.suggestion || focus.alternatives.supporting[0];
+          fireEvent.click(screen.getByText('Plan panel and reserves'));
+          await screen.findByText('Plan revision ' + plan.revision);
+          if (replacement) {
+            const next = plan.members.find(m => m.id === replacement);
+            fireEvent.change(screen.getByLabelText('Plan for ' + next.name), { target: { value: 'Invite now' } });
+            await screen.findByText('Plan revision ' + (plan.revision + 1));
+            plan = await readPanel();
+            const updated = plan.areas.find(a => a.role === role);
+            expect(updated.planned.direct.length).toBe(focus.suggestion ? 1 : 0);
+            expect(updated.confirmed.direct).toEqual([]);
+            record('Manual replacement');
+          }
+          scenarios.push({ request: first.request, model: first.model, role, primary: primary.name.slice(7), steps });
           cleanup();
         }
+        expect(scenarios.filter(s => s.steps[3].areas[s.role - 1].suggestion)).toHaveLength(1);
+        if (process.env.REVIEWER_PANEL_REPORT === 'yes') {
+          fs.writeFileSync('outputs/peer-review-comparison/stage3/results.json', JSON.stringify(scenarios), { mode: 0o600 });
+        }
+        events.clear();
         const t = targets[0];
         const target = { requestId: t.requestId, suggestionId: t.suggestionId, reviewerId: t.reviewerId, view: 'fit' };
         const read = () => call('GET', target);
@@ -112,11 +224,25 @@ test('unknown bundles fail closed before target creation', () => {
         expect((await read()).canEdit).toBe(false);
         await call('POST', post, 403);
         actor = lead;
+        const panelTarget = { ...target, view: 'panel' };
+        const beforeOverride = await call('GET', panelTarget);
+        const decision = { ...panelTarget, id: t.suggestionId, decision: 'Invite now',
+          expectedRevision: beforeOverride.revision, inputHash: beforeOverride.inputHash };
+        await call('POST', decision);
         await call('POST', post);
+        const afterOverride = await call('GET', panelTarget);
+        expect(afterOverride.areas[0].planned.supporting).toContain(t.suggestionId);
+        expect(afterOverride.members.find(m => m.id === t.suggestionId).cells[0].override).toBe(true);
         const edited = await read();
         version++;
         expect((await read()).cells[0].override.reason).toBe('Rehearsal');
         await call('POST', { ...post, inputHash: edited.inputHash, expectedRevision: edited.revision }, 409);
+        const latest = await read();
+        await call('POST', { ...post, action: 'reset', expectedRevision: latest.revision, inputHash: latest.inputHash });
+        const reset = await call('GET', panelTarget);
+        expect(reset.members.find(m => m.id === t.suggestionId).cells[0]).toMatchObject({
+          effective: first.cells[0].fit, override: false,
+        });
         expect((await query("SELECT * FROM reviewer_fit_history WHERE action='assess'")).rows).toHaveLength(40);
         if (process.env.REVIEWER_FIT_REPORT === 'yes') {
           fs.writeFileSync(file.replace('cases.json', 'results.json'), JSON.stringify(output), { mode: 0o600 });
