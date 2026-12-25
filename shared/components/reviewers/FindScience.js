@@ -112,11 +112,17 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const writing = useRef(null);
-  const candidates = recommended.filter(c => c.suggestionId && c.potentialReviewerId
+  // A saved selection is still editable. Later engagement supersedes both
+  // the saved copy and any older applicant recommendation for that suggestion.
+  const engaged = new Set(pilot ? [...recommended, ...savedPool].filter(row => {
+    const { stage } = reviewerEngagementProjection(row);
+    return (stage && stage !== 'selected') || row.responseType != null;
+  }).map(row => row.suggestionId) : []);
+  const candidates = recommended.filter(c => !engaged.has(c.suggestionId) && c.suggestionId && c.potentialReviewerId
     && (pilot ? !c.factoryTestReviewer : c.showScientificEvidence && c.factoryTestReviewer));
   // A saved synthetic reviewer may no longer be present in the applicant list.
   for (const row of savedPool) {
-    if (row.showScientificEvidence && (row.isSyntheticReviewer || row.pilotReviewer) && row.suggestionId && row.potentialReviewerId
+    if (!engaged.has(row.suggestionId) && row.showScientificEvidence && (row.isSyntheticReviewer || row.pilotReviewer) && row.suggestionId && row.potentialReviewerId
       && !candidates.some(c => c.suggestionId === row.suggestionId)) {
       candidates.push({ ...row, savedOnly: true, applicantKnownReviewer: row });
     }
@@ -130,13 +136,20 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    for (const target of JSON.parse(targets)) {
-      checkFindReviewer(target, signal).catch(err => ({ target, failed: true, status: err.status, code: err.payload?.code })).then(result => {
-        if (signal.aborted || !result) return;
+    const queue = JSON.parse(targets);
+    async function worker() {
+      while (!signal.aborted && queue.length) {
+        const target = queue.shift();
+        const result = await checkFindReviewer(target, signal)
+          .catch(err => ({ target, failed: true, status: err.status, code: err.payload?.code }));
+        if (signal.aborted) return;
+        if (!result) continue;
         setRows(old => [...old.filter(r => r.scope === scope && r.target.suggestionId !== target.suggestionId),
           { ...result, scope, stamp }]);
-      });
+      }
     }
+    const workers = Math.min(3, queue.length);
+    for (let i = 0; i < workers; i++) void worker();
     return () => { controller.abort(); writing.current?.abort(); };
   }, [stamp, targets, scope]);
 
@@ -224,7 +237,7 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
           {promotion?.suggestionId === id && promotion.warning && <p role="status">{promotion.warning}</p>}
           {promotion?.suggestionId === id && promotion.error && !saved && <p role="alert">{promotion.error}</p>}
           <details><summary className="cursor-pointer text-blue-800">Identity, conflicts and contact</summary>
-            <p>Factory test identity · {known?.email || 'No email'} · Verify contact separately in Invite.</p>
+            <p>{c.factoryTestReviewer || c.isSyntheticReviewer ? 'Factory test identity' : 'Reviewer'} · {known?.email || 'No email'} · Verify contact separately in Invite.</p>
             <p>{blocked && !saved ? 'Check eligibility in the applicant list.' : 'Review conflict checks in the search results before outreach.'}</p>
           </details>
         </article>;

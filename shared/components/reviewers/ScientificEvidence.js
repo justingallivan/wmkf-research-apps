@@ -118,7 +118,7 @@ export default function ScientificEvidence({ target, disabled, onChange, snapsho
             {w.publication && <p>{w.publication.authors.join('; ')} ({w.publication.year}) · {w.workId}<br />{w.publication.attribution}</p>}
             {!disabled && !draft && <div className="flex gap-3">
               <button type="button" className={action} disabled={busy || fitBusy || fitEditing}
-                onClick={() => setDraft({ ...w.publication, workId: w.workId, revision: w.revision })}>
+                onClick={() => setDraft({ ...w.reconfirm, ...w.publication, workId: w.workId, revision: w.revision })}>
                 {w.publication ? 'Correct' : 'Reconfirm'}</button>
               {w.publication && <button type="button" className={action} disabled={busy || fitBusy || fitEditing}
                 onClick={() => load({ workId: w.workId, expectedRevision: w.revision, decision: 'withdrawn' })}>Withdraw attribution</button>}
@@ -127,11 +127,11 @@ export default function ScientificEvidence({ target, disabled, onChange, snapsho
           {!data.archiveReplay && !disabled && !draft && <>
             <div className="flex flex-wrap gap-3">
               <button type="button" className={action} disabled={busy || fitBusy || fitEditing} onClick={() => setDraft({})}>Add work</button>
-              <button type="button" className={action} disabled={busy || fitBusy || fitEditing} onClick={() => load(null, true)}>Check earlier cycles</button>
+              <button type="button" className={action} disabled={busy || fitBusy || fitEditing} onClick={() => load(null, true)}>Check other requests</button>
             </div>
             {data.historyIncomplete && <p role="alert">Earlier publications could only be checked in part. Try again.</p>}
-            {data.checkedHistory && !data.historyIncomplete && !data.suggestions.some(p => p.source === 'D26') &&
-              <p>No additional D26 publications available for review.</p>}
+            {data.checkedHistory && !data.historyIncomplete && !data.suggestions.some(p => p.source !== 'Find') &&
+              <p>No additional publications available for review.</p>}
             {data.suggestions.map((p, i) => <p key={i}>{p.source} · {p.title} {!p.workId && <strong>Needs DOI or PMID · No fit credit</strong>} <button type="button" disabled={busy || fitBusy || fitEditing}
               className={action} onClick={() => setDraft(p)}>Review attribution</button></p>)}
           </>}

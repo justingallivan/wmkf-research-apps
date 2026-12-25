@@ -217,3 +217,30 @@ test('Reload fit after a conflict retries with the current hash and revision', a
   await waitFor(() => expect(screen.getAllByText('Assessment 3')).toHaveLength(2));
   expect(writes).toEqual([['hash1', 1], ['hash2', 2]]);
 });
+
+test('eight comparisons share three workers and retire the old queue on unmount', async () => {
+  const pending = [];
+  requestJson.mockImplementation(() => new Promise(resolve => pending.push(resolve)));
+  const recommended = Array.from({ length: 8 }, (_, i) => candidate('Name' + i));
+  const { unmount } = render(<FindScience {...props} recommended={recommended}/>);
+  expect(pending).toHaveLength(3);
+  await act(async () => pending.shift()(evidence));
+  await act(async () => pending.pop()(state));
+  expect(pending).toHaveLength(3);
+  unmount();
+  await act(async () => pending.forEach(done => done(evidence)));
+  expect(requestJson.mock.calls.filter(([url]) => query(url).view === 'find')).toHaveLength(4);
+});
+
+test('pilot omits declined and invited duplicates but keeps ordinary selections', async () => {
+  requestJson.mockImplementation(async url => query(url).view === 'find' ? { ...evidence, selected: true } : state);
+  const savedPool = ['Maya','Nora','Sam'].map((name, i) => ({ ...candidate(name), factoryTestReviewer: false,
+    pilotReviewer: true, selected: true, declined: i === 0, invited: i === 1 }));
+  render(<FindScience {...props} pilot savedPool={savedPool} recommended={[{ ...savedPool[0], declined: false }]}/>);
+  await screen.findByText('Saved to Invite');
+  expect(screen.queryByText(/Factory test identity/)).toBeNull();
+  expect(screen.queryByText('Maya')).toBeNull();
+  expect(screen.queryByText('Nora')).toBeNull();
+  expect(screen.getByText('Sam')).toBeVisible();
+  expect(requestJson.mock.calls.every(([url]) => query(url).suggestionId === 'Sam')).toBe(true);
+});

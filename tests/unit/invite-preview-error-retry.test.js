@@ -259,3 +259,20 @@ test('standard Invite distinguishes failed wording loads and avoids retrying an 
   await screen.findByText(/Reopen Invite to try again/);
   expect(screen.queryByRole('button', { name: /↻ Retry/ })).toBeNull();
 });
+
+test.each(['email_research_only', 'address_conflict_pending', null])('draft-only isolates alternate actions for %s', async skipped => {
+  const { loadEmailTemplateState } = require('../../shared/components/reviewers/email-template-store');
+  loadEmailTemplateState.mockResolvedValue({ templates: { invitation: { subject: 'Hello', body: '{{externalLink}}' } } });
+  renderEmailsBehavior = () => response({ drafts: [{ suggestionId: 's-1', candidateName: 'Jane Roe',
+    candidateEmail: 'jane@example.edu', subject: 'Test', body: 'Body', skipped, manualLink: 'https://example.invalid/private',
+    emailConfidence: { action: 'quick_check' } }] });
+  render(<InviteEmailModal draftOnly candidates={CANDIDATES} requestId="test" onClose={() => {}}/>);
+  await screen.findAllByText(/Jane Roe/);
+  expect(screen.queryByRole('button', { name: /send|copy link|mark.*sent|verified address|save abstract|default wording/i })).toBeNull();
+  expect(screen.queryByDisplayValue(/example.invalid\/private/)).toBeNull();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  const posts = global.fetch.mock.calls.filter(([, opts]) => opts?.method === 'POST');
+  expect(posts).toEqual(renderEmailsCalls());
+  expect(posts.length).toBeGreaterThan(0);
+});

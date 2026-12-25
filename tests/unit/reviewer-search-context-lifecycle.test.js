@@ -236,3 +236,14 @@ test('real roster refresh invalidates an older exclusion rollback in the same re
   expect(result.current.displayCandidates).not.toEqual(expect.arrayContaining([expect.objectContaining({ candidateKey: a.candidateKey })]));
   expect(result.current.selected.has(a.candidateKey)).toBe(false);
 });
+
+test('standard Find keeps the manual editor mounted across proposal changes', () => {
+  const view = key => <ReviewerSearchSection requestId={REQ_A} blobUrl="blob-a" proposalKey={key}
+    manualAddSlot={<input aria-label="Referral"/>}/>;
+  const { rerender } = render(view(null));
+  const field = screen.getByLabelText('Referral');
+  fireEvent.change(field, { target: { value: 'Maya' } });
+  rerender(view('loaded'));
+  expect(screen.getByLabelText('Referral')).toBe(field);
+  expect(field.value).toBe('Maya');
+});

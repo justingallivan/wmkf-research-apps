@@ -202,7 +202,7 @@ export default function ReviewerSearchSection({
   const applicantSection = useRef(null);
   const evaluation = useContext(CandidateEvaluationContext);
   return (
-    <FindScience pilot={pilot} alternateFile={alternateFile} key={JSON.stringify([requestId, proposalKey])} requestId={requestId} recommended={evaluation ? recommended : []}
+    <FindScience pilot={pilot} alternateFile={alternateFile} key={evaluation ? JSON.stringify([requestId, proposalKey]) : requestId} requestId={requestId} recommended={evaluation ? recommended : []}
       savedPool={evaluation ? savedPool : []} unavailable={[...rosterExcluded, ...rosterIneligible, ...rosterBlocked]}
       terminal={terminalApplicantKeys} promotion={factoryPromotion} promote={promoteFactoryReviewer}
       canManage={canManage && canSaveFindContact} disabled={busy || ingestLoading || applicantRowsReadFailed}>

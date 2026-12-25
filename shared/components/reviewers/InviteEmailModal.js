@@ -583,6 +583,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   };
 
   const copyManualLink = async (draft) => {
+    if (draftOnly) return;
     if (!draft?.suggestionId || !draft?.manualLink) return;
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is unavailable in this browser.');
@@ -602,6 +603,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   };
 
   const markManualInviteSent = async (draft) => {
+    if (draftOnly) return;
     if (!draft?.suggestionId || !draft?.manualLink) return;
     const ok = window.confirm(
       `Only continue after you have sent the invitation to ${draft.candidateName || 'this reviewer'} yourself. `
@@ -642,6 +644,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   // the exact suggestion/person and permits only the current stored address or
   // current conflict alternative before atomically writing staff_verified + bundle.
   const verifyDraftAddress = async (draft) => {
+    if (draftOnly) return;
     if (!draft?.suggestionId || !draft?.candidateEmail) return;
     const evidence = verifyEvidence[draft.suggestionId] || {};
     const selectedEmail = evidence.email
@@ -720,6 +723,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   };
 
   const handleSaveAbstract = async () => {
+    if (draftOnly) return;
     if (!flaggedAbstract || !abstractDraft.trim()) return;
     // Overwriting the canonical abstract of record is durable and cannot be
     // undone; confirm it (mirrors the send path's confirm). Warn that it also
@@ -1028,8 +1032,8 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
           {draftOnly && templateLoaded && (!template.subject?.trim() || !template.body?.trim()) && (
             <p role="status" className="mb-3 text-sm text-amber-800">Sample wording fills missing fields for this preview only. Your defaults are unchanged.</p>
           )}
-          {templateNotice && <p role="status" className="mb-3 text-sm text-amber-800">{templateNotice} Retry loading in Your default wording; the current email will stay unchanged.</p>}
-          <div className="mb-4"><LegacyWordingDefault type="invitation" scopeKey={requestId || ''} disabled={step === 'sending'} onBusyChange={setDefaultWordingBusy} /></div>
+          {!draftOnly && templateNotice && <p role="status" className="mb-3 text-sm text-amber-800">{templateNotice} Retry loading in Your default wording; the current email will stay unchanged.</p>}
+          {!draftOnly && <div className="mb-4"><LegacyWordingDefault type="invitation" scopeKey={requestId || ''} disabled={step === 'sending'} onBusyChange={setDefaultWordingBusy} /></div>}
           {error && (
             <div className="p-3 bg-amber-50 text-amber-700 rounded-lg text-sm mb-3 flex items-start justify-between gap-3">
               <span>{error}</span>
@@ -1114,7 +1118,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                 ) : null}
               </div>
 
-              {flaggedAbstract && !abstractEditorOpen && (
+              {!draftOnly && flaggedAbstract && !abstractEditorOpen && (
                 <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3">
                   <p className="text-sm font-medium text-amber-900">Abstract has hard line breaks</p>
                   <p className="mt-1 text-xs text-amber-800">
@@ -1136,7 +1140,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                 </div>
               )}
 
-              {abstractEditorOpen && (
+              {!draftOnly && abstractEditorOpen && (
                 <div className="mb-4 rounded-lg border border-gray-200 bg-gray-50 p-3">
                   <p className="text-sm font-medium text-gray-900">Edit abstract</p>
                   <p className="mt-1 text-xs text-gray-500">
@@ -1242,7 +1246,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                       ) : d.skipped ? (
                         <div className="mt-1 text-xs text-amber-800">
                           <p>{d.skipped === 'no_email' ? 'Skipped — no email address.' : `Skipped — ${skipReasonLabel(d.skipped)}.`}</p>
-                          {d.skipped === 'email_research_only' && (
+                          {!draftOnly && d.skipped === 'email_research_only' && (
                             <div className="mt-2 rounded border border-amber-200 bg-white/70 p-2">
                                 <>
                                   <p>
@@ -1372,7 +1376,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                               )}
                             </div>
                           )}
-                          {d.skipped === 'address_conflict_pending' && (
+                          {!draftOnly && d.skipped === 'address_conflict_pending' && (
                             <div className="mt-2 rounded border border-red-200 bg-white/70 p-2 text-red-800">
                               <p>
                                 Resolve the stored-versus-found address before sending. Inspect the papers or
@@ -1530,7 +1534,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                       </ul>
                     </div>
                   )}
-                  {quickCheckSendable.length > 0 && (
+                  {!draftOnly && quickCheckSendable.length > 0 && (
                     <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
                       <p role="status" className={`text-sm font-semibold ${remainingChecks ? 'text-amber-900' : 'text-gray-900'}`}>
                         {checkHint || 'All addresses checked'}

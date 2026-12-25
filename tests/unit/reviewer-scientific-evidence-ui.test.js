@@ -16,7 +16,7 @@ test('previous papers require a fresh confirmation and a successful reload', asy
     ] });
   render(<ScientificEvidence target={target} />);
   fireEvent.click(screen.getByText(/Scientific evidence/));
-  fireEvent.click(await screen.findByText('Check earlier cycles'));
+  fireEvent.click(await screen.findByText('Check other requests'));
   fireEvent.click(await screen.findByText('Review attribution'));
   expect(screen.getByLabelText('Title')).toHaveValue('Study');
   expect(requestJson).toHaveBeenCalledTimes(2);
@@ -45,10 +45,10 @@ test('an incomplete scan leaves a retry and does not claim the archive is empty'
   requestJson.mockResolvedValueOnce(empty).mockResolvedValueOnce({ ...empty, historyIncomplete: true });
   render(<ScientificEvidence target={target} />);
   fireEvent.click(screen.getByText(/Scientific evidence/));
-  fireEvent.click(await screen.findByText('Check earlier cycles'));
+  fireEvent.click(await screen.findByText('Check other requests'));
   expect(await screen.findByRole('alert')).toHaveTextContent(/checked in part/);
-  expect(screen.queryByText(/No additional D26/)).toBeNull();
-  expect(screen.getByText('Check earlier cycles')).toBeEnabled();
+  expect(screen.queryByText(/No additional publications/)).toBeNull();
+  expect(screen.getByText('Check other requests')).toBeEnabled();
 });
 
 test('fit has separate read-only, failure and unassessed states', async () => {
@@ -109,11 +109,22 @@ test('fit writes lock evidence controls and reload the reset history', async () 
   fireEvent.click(await screen.findByText('Reset to original'));
   fireEvent.change(screen.getByLabelText('Reason for reset'), { target: { value: 'Rechecked' } });
   fireEvent.click(screen.getByText('Confirm reset'));
-  for (const text of ['Add work', 'Check earlier cycles', /Scientific evidence/]) expect(screen.getByText(text)).toBeDisabled();
+  for (const text of ['Add work', 'Check other requests', /Scientific evidence/]) expect(screen.getByText(text)).toBeDisabled();
   expect(requestJson.mock.calls[2][1].signal.aborted).toBe(false);
   resolve({ revision: 3 });
   fireEvent.click(await screen.findByText('Assessment history (1)'));
   expect(screen.getByText(/Specialty 1 · Rechecked/)).toBeVisible();
   expect(screen.getByText('Strong · Direct')).toBeVisible();
   expect(screen.getByText('Add work')).toBeEnabled();
+});
+
+test('reconfirmation offers citation fields and requires a new attribution basis', async () => {
+  requestJson.mockResolvedValueOnce({ ...empty, works: [{ workId: paper.workId, revision: 1,
+    status: 'stale', publication: null, reconfirm: { title: paper.title, year: paper.year, authors: paper.authors } }] });
+  render(<ScientificEvidence target={target}/>);
+  fireEvent.click(screen.getByText(/Scientific evidence/));
+  fireEvent.click(await screen.findByText('Reconfirm'));
+  expect(screen.getByLabelText('Title')).toHaveValue('Study');
+  expect(screen.getByLabelText(/How did you verify/)).toHaveValue('');
+  expect(requestJson).toHaveBeenCalledTimes(1);
 });

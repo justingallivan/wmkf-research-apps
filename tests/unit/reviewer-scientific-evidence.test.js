@@ -582,7 +582,11 @@ test('staff pilot isolates ordinary evidence and retires fit when the canonical 
     findById.mockResolvedValue(selected);
     require('../../lib/dataverse/adapters/reviewer-suggestion').findByRequest.mockResolvedValue([selected]);
     const read = () => readFit(access, target);
+    loadPhaseAdmission.mockClear();
+    reviewerProposalRevision.mockClear();
     let state = await read();
+    expect(loadPhaseAdmission).toHaveBeenCalledTimes(1);
+    expect(reviewerProposalRevision).toHaveBeenCalledTimes(1);
     const submit = (action, fields) => changeFit(access, { ...target, action, ...fields,
       expectedRevision: state.revision, inputHash: state.inputHash });
     expect(state.automatic).toEqual([]);
@@ -595,6 +599,23 @@ test('staff pilot isolates ordinary evidence and retires fit when the canonical 
     const { readPanel, changePanel } = require('../../lib/services/workbench/reviewer-panel');
     const panel = await readPanel(access, target);
     expect(panel.members[0].cells[0].effective).toBe('Strong');
+    const roster = require('../../lib/dataverse/adapters/reviewer-suggestion').findByRequest;
+    const removed = { ...selected, wmkf_selected: false, wmkf_appreviewersuggestionid: id(6), _wmkf_potentialreviewer_value: id(6) };
+    const invited = { ...removed, wmkf_invited: true, wmkf_appreviewersuggestionid: id(7) };
+    const excluded = { ...selected, wmkf_appreviewersuggestionid: id(8), _wmkf_potentialreviewer_value: id(8) };
+    resolveReviewerBindCapability.mockImplementation(async ({ personId }) => ({ kind: 'ordinary',
+      person: personId === id(4) ? person : { ...person, wmkf_potentialreviewersid: personId, wmkf_emailaddress: null } }));
+    roster.mockResolvedValueOnce([selected, removed, invited, excluded]);
+    findById.mockImplementation(async key => {
+      if (key === id(8)) throw Object.assign(Error('excluded'), { code: 'reviewer_suggestion_excluded' });
+      return key === id(7) ? invited : selected;
+    });
+    const mixed = await readPanel(access, target);
+    expect(mixed.members.find(m => m.id === id(3)).eligible).toBe(true);
+    expect(mixed.members.some(m => m.id === id(6))).toBe(false);
+    expect(mixed.members.find(m => m.id === id(7)).eligible).toBe(false);
+    expect(mixed.members.find(m => m.id === id(8))).toMatchObject({ eligible: false, stage: 'Needs review' });
+    findById.mockResolvedValue(selected);
     const decision = { ...target, id: id(3), decision: 'Reserve', inputHash: panel.inputHash, expectedRevision: 0 };
     await changePanel(access, decision);
     expect((await readPanel(access, target)).members[0].rank).toBe(1);
@@ -609,6 +630,35 @@ test('staff pilot isolates ordinary evidence and retires fit when the canonical 
     reviewerProposalRevision.mockResolvedValue('a'.repeat(64));
     expect((await read()).cells[0].effective).toBe('Strong');
     expect((await readReviewerEvidence(access, target)).works[0].publication.title).toBe(publication.title);
+
+    person.wmkf_orcid = '0000-0001-1234-1234';
+    person._wmkf_contact_value = id(9);
+    const stale = (await readReviewerEvidence(access, target)).works[0];
+    expect(stale).toMatchObject({ status: 'stale', publication: null });
+    expect(stale.reconfirm).toEqual({ title: publication.title, year: publication.year, authors: publication.authors });
+    person.wmkf_name = 'Other';
+    expect((await readReviewerEvidence(access, target)).works[0].reconfirm).toBeUndefined();
+    person.wmkf_name = 'Maya';
+
+    // Capture under an enrolled historical request, then select, reauthorize and review in J27.
+    const { staffCitationScope, preserveFindCitations } = require('../../lib/services/workbench/reviewer-scientific-evidence');
+    process.env.J27_PEER_REVIEW_PILOT = JSON.stringify({ target: 'sandbox', pairs: [[id(1), id(2)], [id(1), id(7)]] });
+    getById.mockImplementation(async key => key === id(7) ? { ...row, akoya_requestid: key, cycle: 'D26' } : row);
+    phaseRouteAdmitted.mockResolvedValue(true);
+    const historical = { ...prospective, wmkf_appreviewersuggestionid: id(8), _wmkf_request_value: id(7) };
+    findById.mockImplementation(async key => key === id(8) ? historical : selected);
+    const scope = await staffCitationScope(id(1), 7, id(7));
+    const packet = captureFindCitations(id(4), id(8), [{ ...publication, pmid: '123' }], [], null,
+      { ...scope, request: id(7), person });
+    await preserveFindCitations(id(7), { potentialReviewerId: id(4), suggestionId: id(8),
+      identityStatus: 'confirmed', scientificCitations: packet }, { kind: 'ordinary', person }, scope);
+    const history = async () => (await loadReviewerEvidence(access, { ...target, includeHistory: 'yes' })).suggestions;
+    expect(await history()).toEqual([]);
+    historical.wmkf_selected = true;
+    expect(await history()).toEqual([{ source: 'D26 Find (unverified)', workId: 'pmid:123',
+      title: publication.title, authors: publication.authors, year: publication.year }]);
+    process.env.J27_PEER_REVIEW_PILOT = config;
+    expect(await history()).toEqual([]);
   }));
 
 test('Find rebinds citations only for a verified ORCID fill on the same person', () => {
