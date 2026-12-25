@@ -368,10 +368,16 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
       }
       try {
         const loaded = await loadEmailTemplateState();
-        const tpl = loaded.templates;
-        if (!cancelled) setTemplateNotice(!['configured', 'absent'].includes(loaded.ownStatus) ? "Your saved wording could not be loaded. Showing shared wording where available." : !loaded.sharedAvailable ? "Shared wording could not be loaded. Enter wording or retry in Your default wording." : null);
-        if (!cancelled && tpl?.invitation) setTemplate(tpl.invitation);
-      } catch { /* falls back to the default invitation template */ }
+        if (cancelled) return;
+        const invitation = loaded.templates?.invitation;
+        const notice = !['configured', 'absent'].includes(loaded.ownStatus)
+          ? 'Your saved wording could not be loaded.'
+          : !loaded.sharedAvailable ? 'Shared wording could not be loaded.' : '';
+        setTemplateNotice(notice || null);
+        setTemplate(invitation || EMPTY_TEMPLATES.invitation);
+      } catch {
+        if (!cancelled) setTemplateNotice('Invitation wording could not be loaded.');
+      }
       finally {
         // Mark the load settled (success or failure) so renderPreviews can fire.
         // Until this flips, the first render is suppressed — otherwise it POSTs the
@@ -412,7 +418,12 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
     // the tail, `suggestionIds`/`template`/settings may have moved on for a newer
     // call, but this run must use what was current when IT was queued.
     const snapshotIds = suggestionIds;
-    const snapshotTemplate = template;
+    // Sample wording exists only in the preview-only request. Never store it
+    // in the editable defaults or hand it to the delivery renderer.
+    const snapshotTemplate = draftOnly ? {
+      subject: template.subject?.trim() || 'Review invitation for {{proposalTitle}}',
+      body: template.body?.trim() || '{{greeting}}\n\nWould you review "{{proposalTitle}}"? Please respond by {{respondBy}}.\n\n{{externalLink}}\n\n{{signature}}',
+    } : template;
     const snapshotSignature = settings.signature || '';
     setRendering(true);
     const run = renderTailRef.current.then(async () => {
@@ -446,7 +457,10 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
         if (!envelope.ok) {
           // Carry the composed message through the shared catch; the flag
           // distinguishes a server reply from a network/transport failure.
-          const failure = new Error(renderPreviewFailureMessage({ status: envelope.status, serverMessage: data.error }));
+          const missingWording = envelope.status === 400 && (!snapshotTemplate.subject?.trim() || !snapshotTemplate.body?.trim());
+          const failure = new Error(missingWording
+            ? 'Invitation wording is incomplete. Add a subject and message in Your default wording, then reopen Invite.'
+            : renderPreviewFailureMessage({ status: envelope.status, serverMessage: data.error }));
           failure.isPreviewFailure = true;
           throw failure;
         }
@@ -1009,6 +1023,9 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
           )}
           {step === 'preview' && !verificationNeeded.length && !missingSender && invalidPreview && !rendering && !previewFailed && templateLoaded && (
             <p role="alert" className="mb-3 text-sm text-amber-900">Check the current recipients and permissions. Close this preview and review the batch again before sending.</p>
+          )}
+          {draftOnly && templateLoaded && (!template.subject?.trim() || !template.body?.trim()) && (
+            <p role="status" className="mb-3 text-sm text-amber-800">Sample wording fills missing fields for this preview only. Your defaults are unchanged.</p>
           )}
           {templateNotice && <p role="status" className="mb-3 text-sm text-amber-800">{templateNotice} Retry loading in Your default wording; the current email will stay unchanged.</p>}
           <div className="mb-4"><LegacyWordingDefault type="invitation" scopeKey={requestId || ''} disabled={step === 'sending'} onBusyChange={setDefaultWordingBusy} /></div>

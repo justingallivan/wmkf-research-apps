@@ -82,7 +82,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
         }
         return;
       }
-      const next = await requestJson(endpoint + '?' + new URLSearchParams(query), { signal });
+      const next = result?.panel ?? await requestJson(endpoint + '?' + new URLSearchParams(query), { signal });
       if (!signal.aborted) {
         // Child editors reload themselves after their own save. Only external
         // changes to this reviewer should replace an open evidence view.
@@ -232,7 +232,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
           disabled={locked || !now.length || !draftReady}
           onClick={() => load({ action: 'drafts', recipients: batch.map(({ suggestionId, potentialReviewerId, name, email }) =>
             ({ suggestionId, potentialReviewerId, name, email })) })}>Review invitation drafts</button>
-        <p>Only these recipients will appear. You can edit each draft before sending.</p>
+        <p>Only these recipients will appear in the drafts.</p>
       </div>}
     </>}
   </section>;

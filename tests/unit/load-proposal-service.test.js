@@ -569,3 +569,18 @@ test('pilot uses only the current version, fails closed on missing metadata and 
   expect(put).not.toHaveBeenCalled();
   expect(downloadFileByPath).not.toHaveBeenCalled();
 });
+
+test('strict version skips speculative archives but fails closed on an unreadable linked library', async () => {
+  const { reviewerProposalRevision } = require('../../lib/services/reviewer-finder/load-proposal-service');
+  getRequestSharePointBuckets.mockResolvedValue([
+    { source: 'dynamics', library: 'akoya_request', folder: 'F' },
+    { source: 'archive', library: 'RequestArchive1', folder: 'F' },
+    { source: 'dynamics', library: 'Linked', folder: 'F' },
+  ]);
+  listFiles.mockImplementation(async library => {
+    if (library === 'Linked') throw Error('unavailable');
+    return [file('Proposal_1002836.pdf', { id: 'file' })];
+  });
+  await expect(reviewerProposalRevision(REQ)).rejects.toMatchObject({ httpStatus: 503 });
+  expect(listFiles.mock.calls.map(([library]) => library)).toEqual(['akoya_request', 'Linked']);
+});

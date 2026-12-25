@@ -70,8 +70,10 @@ test('two editors contend for one revision, then eligibility and science change 
     expect(updated.areas[0].planned.supporting).toEqual([winner]);
     async function choose(id, decision) {
       const state = await read();
-      await changePanel({ actor: alice }, { ...target, id, decision,
+      const saved = await changePanel({ actor: alice }, { ...target, id, decision,
         inputHash: state.inputHash, expectedRevision: state.revision });
+      expect(saved.panel).toEqual(await read());
+      expect(saved.panel.members[0]).not.toHaveProperty('token');
     }
     const other = winner === alice ? bob : alice;
     const index = winner === alice ? 0 : 1;
@@ -188,6 +190,16 @@ test('two editors contend for one revision, then eligibility and science change 
     expect((await read()).revision).toBe(beforeAddressChange.revision);
     await expect(changePanel({ actor: alice }, { ...post, id: alice, decision: 'Reserve',
       expectedRevision: beforeAddressChange.revision, inputHash: beforeAddressChange.inputHash })).rejects.toMatchObject({ httpStatus: 409 });
+    // No intermediate read observed either removal. Prior decisions cannot
+    // return just because the same person and address were restored.
+    await choose(winner, 'Invite now');
+    roster[index] = { ...roster[index], wmkf_externaltokenrevoked: true, wmkf_sources: 'staff_manual',
+      wmkf_externaltokenhash: null, wmkf_externaltokenissued: null, _etag: 'restore-1' };
+    expect(await member(winner)).toMatchObject(paused);
+    await choose(winner, 'Invite now');
+    expect(await member(winner)).toMatchObject({ decision: 'Invite now', stale: false });
+    roster[index]._etag = 'restore-2';
+    expect(await member(winner)).toMatchObject(paused);
     roster.push(roster[0]);
     await expect(read()).rejects.toMatchObject({ httpStatus: 409 });
   });

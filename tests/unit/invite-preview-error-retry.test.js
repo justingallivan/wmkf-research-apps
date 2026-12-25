@@ -219,3 +219,34 @@ test('a hung render times out within the open session, and Retry re-enables and 
     jest.useRealTimers();
   }
 });
+
+test.each([
+  ['', '', 'Review invitation for {{proposalTitle}}', '{{externalLink}}'],
+  ['My subject', '  ', 'My subject', '{{externalLink}}'],
+  ['', 'My message {{externalLink}}', 'Review invitation for {{proposalTitle}}', 'My message'],
+])('pilot fills only missing invitation fields (%s / %s) without editing defaults', async (subject, body, expectedSubject, expectedBody) => {
+  const { loadEmailTemplateState } = require('../../shared/components/reviewers/email-template-store');
+  loadEmailTemplateState.mockResolvedValue({ templates: { invitation: { subject, body } }, ownStatus: 'absent', sharedAvailable: true });
+  try {
+    render(<InviteEmailModal draftOnly candidates={CANDIDATES} onClose={() => {}} />);
+    await waitFor(() => expect(renderEmailsCalls().length).toBeGreaterThan(0));
+    expect(screen.getByText(/Sample wording fills missing fields/)).toBeTruthy();
+    const request = JSON.parse(renderEmailsCalls()[0][1].body);
+    expect(request.previewOnly).toBe(true);
+    expect(request.template.subject).toBe(expectedSubject);
+    expect(request.template.body).toContain(expectedBody);
+    expect(screen.queryByRole('button', { name: /send/i })).toBeNull();
+  } finally {
+    loadEmailTemplateState.mockResolvedValue({ templates: { invitation: { subject: 'Invitation', body: 'Hello {{externalLink}}' } }, ownStatus: 'absent', sharedAvailable: true });
+  }
+});
+
+test('standard Invite never renders sample wording for delivery', async () => {
+  const { loadEmailTemplateState } = require('../../shared/components/reviewers/email-template-store');
+  loadEmailTemplateState.mockResolvedValue({ templates: { invitation: { subject: '', body: '' } }, ownStatus: 'absent', sharedAvailable: true });
+  renderEmailsBehavior = () => response({ error: 'template with subject and body is required' }, { ok: false, status: 400 });
+  openModal();
+  await screen.findByText(/Invitation wording is incomplete/);
+  expect(JSON.parse(renderEmailsCalls()[0][1].body).template).toEqual({ subject: '', body: '' });
+  expect(screen.queryByText(/Sample wording/)).toBeNull();
+});

@@ -66,3 +66,18 @@ test('link problems remain visible separately from commitment', () => {
   expect(panelAccess({ wmkf_externaltokenexpires: date })).toBe('Expired');
   expect(panelAccess({ wmkf_externaltokenhash: 'present' })).toBe('Needs review');
 });
+
+test('a restored manual candidate can be planned only with affirmative evidence of no prior link or contact', () => {
+  const restored = Object.fromEntries(Object.entries({ ...base, selected: true, sources: 'staff_manual',
+    externaltokenrevoked: true, externaltokenhash: null, externaltokenissued: null }).map(([k, v]) => ['wmkf_' + k, v]));
+  expect(panelStage(restored)).toBe('Saved');
+  expect(panelAccess(restored)).toBe('Revoked');
+  for (const patch of [{ invited: true }, { emailsentat: date }, { externaltokenhash: 'hash' },
+    { externaltokenhash: undefined }, { externaltokenissued: date }, { externaltokenexpires: date },
+    { sources: 'applicant' }, { selected: false }, { materialssentat: date }, { responsereceivedat: date }]) {
+    const row = { ...restored };
+    for (const [k, v] of Object.entries(patch)) row['wmkf_' + k] = v;
+    expect(panelStage(row)).not.toBe('Saved');
+    expect(panelAccess(row)).toBe('Revoked');
+  }
+});
