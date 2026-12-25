@@ -505,6 +505,23 @@ describe('findById action chokepoint', () => {
 });
 
 describe('selectIfUnengaged compare-and-set', () => {
+  test('an exact pilot retry skips the PATCH and changed bindings are rejected', async () => {
+    const expectedPair = { requestId: 'request', personId: 'person' };
+    const current = {
+      ...NEVER_INVITED, wmkf_appreviewersuggestionid: SUGGESTION_ID,
+      wmkf_applicantdisposition: APPLICANT_DISPOSITION_MAP.recommended,
+      wmkf_selected: true, wmkf_invited: false, wmkf_accepted: false, wmkf_declined: false,
+      _wmkf_request_value: 'request', _wmkf_potentialreviewer_value: 'person', _etag: 'v2',
+    };
+    DynamicsService.getRecord.mockResolvedValueOnce(current);
+    await expect(selectIfUnengaged(SUGGESTION_ID, { expectedPair })).rejects.toMatchObject({ code: 'reviewer_engagement_changed' });
+    DynamicsService.getRecord.mockResolvedValue({ ...current, wmkf_selected: false });
+    for (const change of [{ personId: 'other' }, { requestId: 'other' }]) {
+      await expect(selectIfUnengaged(SUGGESTION_ID, { expectedPair: { ...expectedPair, ...change } }))
+        .rejects.toMatchObject({ code: 'reviewer_engagement_changed' });
+    }
+    expect(DynamicsService.updateRecord).not.toHaveBeenCalled();
+  });
   test('selects from a fresh unengaged read with that row ETag', async () => {
     DynamicsService.getRecord.mockResolvedValue({
       ...NEVER_INVITED, wmkf_appreviewersuggestionid: SUGGESTION_ID,

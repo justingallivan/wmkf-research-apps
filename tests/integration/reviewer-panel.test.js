@@ -33,6 +33,7 @@ test('two editors contend for one revision, then eligibility and science change 
     await query(fs.readFileSync('lib/db/migrations/135_reviewer_fit_history.sql', 'utf8'), null);
     await query(fs.readFileSync('lib/db/migrations/136_reviewer_panel_history.sql', 'utf8'), null);
     await query(fs.readFileSync('lib/db/migrations/137_reviewer_panel_invalidations.sql', 'utf8'), null);
+    await query(fs.readFileSync('lib/db/migrations/139_reviewer_panel_observer.sql', 'utf8'), null);
     const roster = [alice, bob].map(id => ({
       wmkf_appreviewersuggestionid: id, _wmkf_potentialreviewer_value: id,
       wmkf_selected: true, wmkf_invited: false, wmkf_accepted: false, wmkf_declined: false,
@@ -48,7 +49,7 @@ test('two editors contend for one revision, then eligibility and science change 
       const i = id === alice ? 0 : 1;
       return { host: 'sandbox', run: alice, request: alice, actor, suggestion: id, reviewer: id,
         reviewerName: id, proposalHash: 'a'.repeat(64), proposal: { areas: [{ role: 1 }] }, confirmed: true,
-        saved: roster[i], revision, cells: [{ role: 1, effective: revision === 1 ? 'Strong' : 'Supporting' }],
+        saved: roster[i], hash: roster[i]._etag, identity: id, revision, cells: [{ role: 1, effective: revision === 1 ? 'Strong' : 'Supporting' }],
         person: { wmkf_emailaddress: addresses[i], wmkf_emailsource: 'orcid' } };
     });
     const read = () => readPanel({ actor: alice }, target);
@@ -71,9 +72,12 @@ test('two editors contend for one revision, then eligibility and science change 
     const index = winner === alice ? 0 : 1;
     const member = async id => (await read()).members.find(m => m.id === id);
     const paused = { stale: true, decision: 'Undecided', eligible: true };
+    roster[index]._etag = 'notes changed';
+    expect(await member(winner)).toMatchObject({ decision: 'Invite now', stale: false });
     for (const hold of ['held', 'unavailable']) {
       invitationHoldForRequest.mockResolvedValue(hold);
       expect((await read()).areas[0].planned.supporting).toEqual([]);
+      expect((await query('SELECT observed_by FROM reviewer_panel_invalidations')).rows[0].observed_by).toBe(alice);
       invitationHoldForRequest.mockResolvedValue('allowed');
       expect(await member(winner)).toMatchObject(paused);
       expect((await read()).areas[0].alternatives.supporting).not.toContain(winner);

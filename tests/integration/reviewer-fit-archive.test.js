@@ -56,6 +56,7 @@ test('unknown bundles fail closed before target creation', () => {
       await query(fs.readFileSync('lib/db/migrations/135_reviewer_fit_history.sql', 'utf8'), null);
       await query(fs.readFileSync('lib/db/migrations/136_reviewer_panel_history.sql', 'utf8'), null);
       await query(fs.readFileSync('lib/db/migrations/137_reviewer_panel_invalidations.sql', 'utf8'), null);
+      await query(fs.readFileSync('lib/db/migrations/139_reviewer_panel_observer.sql', 'utf8'), null);
       const events = new Map();
       const scenarios = [];
       await withFitArchive(text, async targets => {

@@ -6,10 +6,16 @@ const endpoint = '/api/reviewer-finder/scientific-evidence';
 const field = 'block w-full rounded border border-gray-300 p-1 text-sm';
 const action = 'text-left text-blue-800 underline disabled:opacity-50';
 
-export default function ScientificEvidence({ target, disabled, onChange }) {
+export default function ScientificEvidence({ target, disabled, onChange, snapshot }) {
   const [open, setOpen] = useState(false);
-  const [data, setData] = useState(null);
-  const [draft, setDraft] = useState(null);
+  const [loaded, setData] = useState(null);
+  // In Find the comparison owns the current evidence. Only cycle imports
+  // need an additional read, and those expire on a binding change.
+  const data = snapshot && !(loaded?.checkedHistory && loaded.evidenceVersion === snapshot.evidence.evidenceVersion)
+    ? snapshot.evidence : loaded;
+  const [draft, storeDraft] = useState(null);
+  const setDraft = value => storeDraft(value && { ...value, openedAtVersion: data.evidenceVersion });
+  const staleDraft = draft && draft.openedAtVersion !== data?.evidenceVersion;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [fitBusy, setFitBusy] = useState(false);
@@ -29,6 +35,11 @@ export default function ScientificEvidence({ target, disabled, onChange }) {
         await requestJson(endpoint, { method: 'POST', signal,
           body: { ...target, ...change, bindingHash: data.bindingHash } });
         if (!signal.aborted) onChange?.();
+      }
+      if (snapshot && !history) {
+        setDraft(null);
+        setData(null);
+        return;
       }
       const query = new URLSearchParams(target);
       if (history) query.set('includeHistory', 'yes');
@@ -54,6 +65,7 @@ export default function ScientificEvidence({ target, disabled, onChange }) {
 
   function confirm(e) {
     e.preventDefault();
+    if (staleDraft) return;
     const form = new FormData(e.currentTarget);
     const workId = form.get('id').trim().toLowerCase();
     if (!/^(?:doi:10\.\d{4,9}\/\S+|pmid:[1-9]\d{0,11})$/.test(workId)) {
@@ -83,8 +95,9 @@ export default function ScientificEvidence({ target, disabled, onChange }) {
         {busy && <p role="status">Updating evidence…</p>}
         {error && <p role="alert">{error} <button className={action} type="button" onClick={() => load()}>Reload</button></p>}
         {data && <>
-          {data.selected && !data.archiveReplay && <p>{data.link === 'linked' ? 'Find evidence linked to this reviewer.'
-            : 'No verified Find packet. Check authorship before assigning fit.'}</p>}
+          {data.link === 'pending' && <p role="alert">Find history unavailable. Confirmed works are shown. Reopen to retry.</p>}
+          {data.selected && data.link !== 'pending' && !data.archiveReplay && <p>{data.link === 'linked' ? 'Find evidence linked to this reviewer.'
+            : 'No discovery packet. Staff-confirmed publications are tracked separately.'}</p>}
           {!data.archiveReplay && !data.works.length && <p>No confirmed work for this request.</p>}
           {data.works.map(w => <div key={w.workId}>
             <strong>{w.publication?.title || w.workId}</strong>
@@ -107,11 +120,12 @@ export default function ScientificEvidence({ target, disabled, onChange }) {
             {data.historyIncomplete && <p role="alert">Earlier publications could only be checked in part. Try again.</p>}
             {data.checkedHistory && !data.historyIncomplete && !data.suggestions.some(p => p.source === 'D26') &&
               <p>No additional D26 publications available for review.</p>}
-            {data.suggestions.map((p, i) => <p key={i}>{p.source} · {p.title} <button type="button" disabled={busy || fitBusy}
+            {data.suggestions.map((p, i) => <p key={i}>{p.source} · {p.title} {!p.workId && <strong>Needs DOI or PMID · No fit credit</strong>} <button type="button" disabled={busy || fitBusy}
               className={action} onClick={() => setDraft(p)}>Review attribution</button></p>)}
           </>}
-          {data.fitAvailable && !draft && <ReviewerFit onChange={onChange} key={data.works.map(w => w.workId + w.revision).join()} target={target} disabled={disabled || busy} archive={data.archiveReplay} onBusy={setFitBusy} />}
+          {data.fitAvailable && !draft && <ReviewerFit snapshot={snapshot?.state} onChange={onChange} key={data.works.map(w => w.workId + w.revision).join()} target={target} disabled={disabled || busy} archive={data.archiveReplay} onBusy={setFitBusy} />}
           {draft && !disabled && <form className="space-y-2" onSubmit={confirm}>
+            {staleDraft && <p role="alert">Evidence changed. Cancel and reopen before confirming this work.</p>}
             <p>Verify this reviewer authored the work. Only publication details are reusable.</p>
             {draft.sourceReceipt && <p>Confirm the original citation first. You can correct it after saving.</p>}
             <label>DOI or PMID with prefix<input required readOnly={!!draft.revision || !!draft.sourceReceipt} className={field} name="id"
@@ -122,7 +136,7 @@ export default function ScientificEvidence({ target, disabled, onChange }) {
             <label>How did you verify authorship?<textarea required className={field} name="basis" defaultValue={draft.attribution} /></label>
             <label>Abstract (optional)<textarea maxLength={12000} className={field} name="abstract" defaultValue={draft.abstract} /></label>
             <label className="block"><input type="checkbox" name="permitted" defaultChecked={draft.abstractPermitted} /> Source permits storing this abstract</label>
-            <button className="mr-3 rounded bg-blue-800 px-2 py-1 text-white" disabled={busy || fitBusy}>Confirm work</button>
+            <button className="mr-3 rounded bg-blue-800 px-2 py-1 text-white" disabled={busy || fitBusy || staleDraft}>Confirm work</button>
             <button type="button" disabled={busy || fitBusy} onClick={() => setDraft(null)}>Cancel</button>
           </form>}
         </>}
@@ -147,7 +161,7 @@ export function FindLinkStatus({ requestId, suggestionId, reviewerId }) {
   }, [requestId, suggestionId, reviewerId, retry]);
   return <div role="status" className="text-xs text-slate-700">
     {status === 'linked' ? 'Find evidence linked' : status === 'pending' ? 'Checking Find evidence…'
-      : status === 'failed' ? 'Saved · Evidence check pending' : 'Saved · No verified Find packet'}
+      : status === 'failed' ? 'Saved · Evidence check pending' : 'Saved · No discovery packet. Check confirmed works below.'}
     {['failed', 'unresolved'].includes(status) && <button type="button" className={action + ' ml-2'}
       onClick={() => { setStatus('pending'); setRetry(n => n + 1); }}>Retry evidence check</button>}
   </div>;

@@ -44,7 +44,7 @@ export default async function handler(req, res) {
         requestId: requestGuid,
         suggestionId: suggestionGuid,
         contact: req.body?.contact,
-        actingUserSystemId,
+        actingUserSystemId, profileId: access.profileId,
       });
       return res.status(200).json(body);
     } catch (err) {

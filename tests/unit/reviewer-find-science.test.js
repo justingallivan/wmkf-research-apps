@@ -4,7 +4,7 @@ import { requestJson } from '../../shared/utils/api-request';
 import { FindLinkStatus } from '../../shared/components/reviewers/ScientificEvidence';
 import FindScience, { checkFindReviewer } from '../../shared/components/reviewers/FindScience';
 
-jest.mock('../../shared/utils/api-request', () => ({ requestJson: jest.fn() }));
+jest.mock('../../shared/utils/api-request', () => ({ requestJson: jest.fn(), requestEnvelope: jest.fn() }));
 const candidate = name => ({ name, suggestionId: name, potentialReviewerId: name + '-id', showScientificEvidence: true,
   factoryTestReviewer: true, applicantKnownReviewer: { status: 'known', name, email: 'test@example.invalid' } });
 const evidence = { evidenceVersion: 'v1', works: [], selected: false, link: 'captured' };
@@ -63,16 +63,20 @@ test('reject mixed specialty or publication versions', async () => {
   await expect(checkFindReviewer({}, new AbortController().signal)).rejects.toThrow('Evidence changed');
 });
 
-test('only missing confirmed fixture roles trigger a bounded assessment, and saved candidates stay on demand', async () => {
+test('opening Find never posts a rating and refreshing preserves drafts and the evidence drawer', async () => {
   const eligible = { ...state, packet: [{}], receipt: { kind: 'fixture' }, automatic: [1, 2] };
-  requestJson.mockResolvedValueOnce(evidence).mockResolvedValueOnce(eligible)
-    .mockResolvedValueOnce({ revision: 2 }).mockResolvedValueOnce(state);
-  const target = { requestId: 'A', reviewerId: 'Maya-id', suggestionId: 'Maya' };
-  await checkFindReviewer(target, new AbortController().signal, true);
-  expect(requestJson.mock.calls[2][1].body).toMatchObject({ action: 'assess', roles: [2], ...target });
-  requestJson.mockResolvedValueOnce({ ...evidence, selected: true }).mockResolvedValueOnce(eligible);
-  await checkFindReviewer(target, new AbortController().signal, true);
-  expect(requestJson).toHaveBeenCalledTimes(6);
+  requestJson.mockImplementation(async url => query(url).view === 'find' ? { ...evidence, suggestions: [] } : eligible);
+  render(<FindScience {...props}/>);
+  fireEvent.click(await screen.findByText('Edit specialties'));
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'My draft' } });
+  fireEvent.click(screen.getByText('Scientific evidence +'));
+  fireEvent.click(await screen.findByText('Add work'));
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'My paper' } });
+  fireEvent.click(screen.getByText('Reload specialties and evidence'));
+  await waitFor(() => expect(screen.queryByText('Refreshing assessment…')).toBeNull());
+  expect(screen.getByLabelText('Name')).toHaveValue('My draft');
+  expect(screen.getByLabelText('Title')).toHaveValue('My paper');
+  expect(requestJson.mock.calls.every(([, options]) => !options.method)).toBe(true);
 });
 
 test('specialty editor preserves role ids and sends no candidate contact details', async () => {
@@ -93,7 +97,7 @@ test('Invite can retry a failed evidence check without repeating the save', asyn
   render(<FindLinkStatus requestId="A" reviewerId="B" suggestionId="C" />);
   await screen.findByText(/Evidence check pending/);
   fireEvent.click(screen.getByText('Retry evidence check'));
-  await screen.findByText(/No verified Find packet/);
+  await screen.findByText(/No discovery packet/);
   fireEvent.click(screen.getByText('Retry evidence check'));
   await screen.findByText('Find evidence linked');
   expect(requestJson).toHaveBeenCalledTimes(3);
@@ -101,4 +105,57 @@ test('Invite can retry a failed evidence check without repeating the save', asyn
     expect(query(url)).toEqual({ view: 'link', requestId: 'A', reviewerId: 'B', suggestionId: 'C' });
     expect(options.method).toBeUndefined();
   }
+});
+
+test('after a lost promotion response, recheck the exact selection and never auto-submit a second save', async () => {
+  const { renderHook } = require('@testing-library/react');
+  const usePromotion = require('../../shared/components/reviewers/search/useReviewerPromotion').default;
+  const { requestEnvelope } = require('../../shared/utils/api-request');
+  requestEnvelope.mockReset().mockRejectedValueOnce(new Error('response lost'))
+    .mockResolvedValueOnce({ ok: true, data: { selected: true } })
+    .mockResolvedValueOnce({ ok: false, data: { error: 'permission denied' } })
+    .mockResolvedValueOnce({ ok: false });
+  const onSaved = jest.fn();
+  const options = {
+    requestId: 'A', canManage: true, recommended: [candidate('First'), candidate('Second')],
+    phase: 'idle', genRef: { current: 1 }, savingRef: { current: null },
+    setPhase: jest.fn(), setRosterSavedKeys: jest.fn(), setSavingCount: jest.fn(), reloadRoster: jest.fn(), onSaved,
+  };
+  const { result } = renderHook(() => usePromotion(options));
+  await act(async () => {
+    await Promise.all([result.current.promoteFactoryReviewer('First'), result.current.promoteFactoryReviewer('First')]);
+  });
+  expect(result.current.factoryPromotion).toMatchObject({ saved: true, suggestionId: 'First' });
+  expect(query(requestEnvelope.mock.calls[1][0])).toEqual({
+    requestId: 'A', suggestionId: 'First', reviewerId: 'First-id', view: 'selection',
+  });
+  await act(async () => result.current.promoteFactoryReviewer('Second'));
+  expect(result.current.factoryPromotion).toMatchObject({ error: 'permission denied', suggestionId: 'Second' });
+  expect(onSaved).toHaveBeenCalledTimes(1);
+  expect(requestEnvelope.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(2);
+});
+
+test('refresh retires obsolete fit in the summary and open drawer together', async () => {
+  const eligible = { ...state, packet: [], automatic: [], receipt: { kind: 'manual' },
+    cells: [{ ...state.cells[0], fit: 'Strong', citations: [] }] };
+  requestJson.mockImplementation(async url => query(url).view === 'find'
+    ? { ...evidence, suggestions: [], fitAvailable: true } : eligible);
+  render(<FindScience {...props}/>);
+  fireEvent.click(await screen.findByText('Scientific evidence +'));
+  fireEvent.click(screen.getByText('Assess and edit fit'));
+  expect(await screen.findAllByText('Direct measurement')).toHaveLength(2);
+  requestJson.mockImplementation(async url => query(url).view === 'find'
+    ? { ...evidence, suggestions: [], fitAvailable: true }
+    : { ...eligible, inputHash: 'changed', specialtyRevision: 2, cells: [] });
+  fireEvent.click(screen.getByText('Reload specialties and evidence'));
+  await waitFor(() => expect(screen.queryAllByText('Direct measurement')).toHaveLength(0));
+  expect(screen.getByText('Reload fit')).toBeVisible();
+  expect(screen.getAllByText('Not assessed')).toHaveLength(2);
+});
+
+test('Find explains stale attribution without allowing a stale assessment', async () => {
+  requestJson.mockRejectedValueOnce({ status: 409, payload: { code: 'roster_review_required' } });
+  render(<FindScience {...props}/>);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Verify identity and eligibility');
+  expect(screen.queryByText('Assess and edit fit')).toBeNull();
 });

@@ -95,23 +95,12 @@ export function FindCardFit({ candidate }) {
 }
 
 // Resolve separately from the save operation. A failed read never repeats a save.
-export async function checkFindReviewer(target, signal, allowFrozen = false) {
+export async function checkFindReviewer(target, signal) {
   const read = view => requestJson(endpoint + '?' + new URLSearchParams({ ...target, view }), { signal });
   const evidence = await read('find');
   if (signal.aborted) return null;
-  let state = await read('find-fit');
+  const state = await read('find-fit');
   if (evidence.evidenceVersion !== state.evidenceVersion) throw new Error('Evidence changed');
-  // No metered operation. The server validates the pinned packet again.
-  if (allowFrozen && !signal.aborted && state.confirmed && state.canEdit && state.receipt?.kind === 'fixture'
-    && state.packet && !state.stale && !evidence.selected) {
-    const roles = state.automatic.filter(role => !state.cells.some(c => c.role === role));
-    if (roles.length) {
-      await requestJson(endpoint, { method: 'POST', signal, body: { ...target, view: 'find-fit', action: 'assess',
-        roles, expectedRevision: state.revision, inputHash: state.inputHash } });
-      state = await read('find-fit');
-      if (evidence.evidenceVersion !== state.evidenceVersion) throw new Error('Evidence changed');
-    }
-  }
   return { target, state, evidence };
 }
 
@@ -133,29 +122,36 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
   }
   const excluded = new Set(unavailable.map(item => item.candidateKey));
   const targets = JSON.stringify(candidates.filter(c => !excluded.has(reviewerSuggestionCandidateKey(c.suggestionId))).map(c => ({ requestId, suggestionId: c.suggestionId, reviewerId: c.potentialReviewerId })));
-  const revision = JSON.stringify([promotion?.suggestionId, promotion?.saved, promotion?.error, savedPool.map(c => c.suggestionId), [...(terminal || [])], candidates.map(c => [c.rosterUpdatedAt, c.selected, c.invited, c.accepted, c.declined])]);
-  const stamp = JSON.stringify([targets, revision, epoch, disabled, canManage]);
+  const revision = JSON.stringify([promotion?.pending ? null : promotion?.suggestionId, promotion?.saved, promotion?.error, savedPool.map(c => c.suggestionId), [...(terminal || [])], candidates.map(c => [c.rosterUpdatedAt, c.selected, c.invited, c.accepted, c.declined])]);
+  const scope = JSON.stringify([requestId, canManage]);
+  const stamp = JSON.stringify([scope, targets, revision, epoch]);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     for (const target of JSON.parse(targets)) {
-      checkFindReviewer(target, signal, canManage && !disabled).catch(() => ({ target, failed: true })).then(result => {
-        if (!signal.aborted && result) setRows(old => [...old.filter(r => r.stamp === stamp
-          && r.target.suggestionId !== target.suggestionId), { ...result, stamp }]);
+      checkFindReviewer(target, signal).catch(err => ({ target, failed: true, code: err.payload?.code })).then(result => {
+        if (signal.aborted || !result) return;
+        setRows(old => [...old.filter(r => r.scope === scope && r.target.suggestionId !== target.suggestionId),
+          { ...result, scope, stamp }]);
       });
     }
     return () => { controller.abort(); writing.current?.abort(); };
-  }, [stamp, targets, canManage, disabled]);
+  }, [stamp, targets, scope]);
 
-  const resolved = rows.filter(r => r.stamp === stamp);
-  const mixed = new Set(resolved.filter(r => r.state).map(r => JSON.stringify([
+  // Keep editor components mounted while the same identities refresh. Never
+  // let a previous request, reviewer or permission scope supply a draft.
+  const resolved = rows.filter(r => r.scope === scope && candidates.some(c =>
+    c.suggestionId === r.target.suggestionId && c.potentialReviewerId === r.target.reviewerId
+      && !excluded.has(reviewerSuggestionCandidateKey(c.suggestionId))));
+  const refreshing = resolved.some(r => r.stamp !== stamp);
+  const mixed = !refreshing && new Set(resolved.filter(r => r.state).map(r => JSON.stringify([
     r.state.specialtyRevision, r.state.confirmed, r.state.proposal,
   ]))).size > 1;
   const current = mixed ? [] : resolved;
   const first = candidates.map(c => current.find(r => r.target.suggestionId === c.suggestionId)).find(r => r?.state);
   const reload = () => refresh(n => n + 1);
   async function save(change) {
-    if (writing.current || disabled || !canManage || !first?.state.canEdit) return false;
+    if (writing.current || refreshing || disabled || !canManage || !first?.state.canEdit) return false;
     const controller = new AbortController();
     writing.current = controller;
     setBusy(true);
@@ -174,7 +170,7 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
     return false;
   }
   if (!candidates.length) return children;
-  return <Context.Provider value={{ rows: current, role }}>
+  return <Context.Provider value={{ rows: refreshing ? [] : current, role }}>
     <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-800 shadow-sm [overflow-wrap:anywhere]" aria-label="Find reviewer expertise">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-semibold">Compare reviewers</h2>
@@ -182,10 +178,11 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
       </div>
       <p>Test request · Frozen evidence and staff ratings. Saving adds a reviewer to Invite without sending mail.</p>
       <p className="text-xs text-slate-600">Strong gives direct coverage. Supporting adds related expertise. No match and Insufficient evidence give no credit.</p>
+      {refreshing && <p role="status">Refreshing assessment…</p>}
       {mixed && <p role="alert">Specialties changed during comparison. Reload to compare one version.</p>}
       {error && <p role="alert">{error}</p>}
       {first && <SpecialtyEditor key={first.state.specialtyRevision} state={{ ...first.state, canEdit: canManage && first.state.canEdit }}
-        busy={busy || disabled} save={save}/>}
+        busy={busy || disabled || refreshing} save={save}/>}
       {first?.state.confirmed && <label className="block">Compare one specialty
         <select className={field} value={role} onChange={e => setRole(Number(e.target.value))}>
           <option value={0}>All specialties</option>
@@ -200,20 +197,26 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
         const blocked = terminal?.has(key) || unavailable.some(item => item.candidateKey === key);
         const handled = reviewerEngagementProjection(c).handled;
         const saved = row?.evidence?.selected || savedPool.some(m => m.suggestionId === id) || promotion?.saved && promotion.suggestionId === id;
-        return <article key={id} className="space-y-3 rounded-xl bg-slate-50 p-4">
+        return <article key={JSON.stringify([id, c.potentialReviewerId])} className="space-y-3 rounded-xl bg-slate-50 p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div><h3 className="text-base font-semibold">{known?.name || c.name}</h3><p>{known?.affiliation} · {c.savedOnly ? 'Saved reviewer' : 'Applicant suggestion'}</p></div>
             {saved ? <strong className="text-emerald-800">Saved to Invite</strong> : !handled && !blocked && canManage &&
-              <button type="button" className={primary} disabled={disabled || busy || !known?.email || known.status !== 'known'}
+              <button type="button" className={primary} disabled={disabled || busy || refreshing || !row || row?.state?.canEdit === false || !known?.email || known.status !== 'known'}
                 onClick={() => promote(id)}>Save to shortlist</button>}
           </div>
-          {excluded.has(key) ? <p>Unavailable for assessment</p> : mixed ? null : !row ? <p role="status">Checking evidence…</p> : row.failed ? <p role="alert">Evidence unresolved. Reload to check the saved reviewer.</p> : <>
-            <FitSummary state={row.state} role={role}/>
+          {excluded.has(key) ? <p>Unavailable for assessment</p> : mixed ? null : !row ? <p role="status">Checking evidence…</p> : row.failed ? <p role="alert">{row.code === 'roster_review_required'
+            ? 'Verify identity and eligibility before saving. If eligible, review publications in Invite. Prior roster evidence cannot be reused.'
+            : row.code === 'proposal_history_conflict' ? 'Multiple proposal histories need review. No ratings were combined.'
+              : 'Evidence unresolved. Reload to check the saved reviewer.'}</p> : <>
+            {!refreshing && <FitSummary state={row.state} role={role}/>}
             <p>Publications · {row.evidence.works.filter(w => w.status === 'confirmed').length} confirmed · {row.evidence.link === 'linked'
               ? 'Find evidence linked' : row.evidence.link === 'captured' ? 'Find evidence retained' : 'No verified Find link'}</p>
-            <ScientificEvidence target={{ ...row.target, view: 'find' }} disabled={disabled || busy || !canManage || !row.state.canEdit}
-              onChange={reload}/>
+            <fieldset className="min-w-0" hidden={refreshing} disabled={disabled || busy || refreshing}>
+              <ScientificEvidence snapshot={row} target={{ ...row.target, view: 'find' }} disabled={!canManage || !row.state.canEdit}
+                onChange={reload}/>
+            </fieldset>
           </>}
+          {promotion?.suggestionId === id && promotion.warning && <p role="status">{promotion.warning}</p>}
           {promotion?.suggestionId === id && promotion.error && !saved && <p role="alert">{promotion.error}</p>}
           <details><summary className="cursor-pointer text-blue-800">Identity, conflicts and contact</summary>
             <p>Factory test identity · {known?.email || 'No email'} · Verify contact separately in Invite.</p>

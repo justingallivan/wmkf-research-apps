@@ -1089,3 +1089,21 @@ test('a request with no linked cycle promotes without a cycle fill', async () =>
   await promoteApplicantReviewer(args());
   expect(selectIfUnengaged).toHaveBeenCalledWith(SUG, { actingUserSystemId: 'u-1', grantCycleCode: null });
 });
+
+jest.mock('../../lib/services/reviewer-request-authorization', () => ({ authorizeReviewerRequestMutation: jest.fn() }));
+
+test('a J27 pilot Factory save checks the authenticated lead before any selection', async () => {
+  const { authorizeReviewerRequestMutation } = require('../../lib/services/reviewer-request-authorization');
+  const env = process.env;
+  process.env = { ...env, J27_REVIEWER_EVIDENCE: 'on' };
+  try {
+    resolveReviewerBindCapability.mockResolvedValue(factoryBinding());
+    authorizeReviewerRequestMutation.mockRejectedValueOnce(new ServiceHttpError('Denied', { httpStatus: 403 }));
+    await expect(promoteApplicantReviewer(args({ profileId: 17 }))).rejects.toMatchObject({ httpStatus: 403 });
+    expect(authorizeReviewerRequestMutation).toHaveBeenCalledWith({ callerSystemId: 'u-1', profileId: 17, requestIds: [REQ] });
+    expect(selectIfUnengaged).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  } finally {
+    process.env = env;
+  }
+});

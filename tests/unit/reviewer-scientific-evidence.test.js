@@ -24,7 +24,7 @@ jest.mock('../../lib/dataverse/adapters/operations-grant-cycle', () => ({
   linkedCycleExpand: () => 'cycle', linkedCycleCode: row => row.cycle,
 }));
 jest.mock('../../lib/dataverse/adapters/reviewer-suggestion', () => ({
-  findById: jest.fn(), APPLICANT_DISPOSITION_MAP: { recommended: 100000000 },
+  findByRequest: jest.fn(), findById: jest.fn(), APPLICANT_DISPOSITION_MAP: { recommended: 100000000 },
 }));
 jest.mock('../../lib/services/reviewer-roster-store', () => ({ findCandidateBySuggestionAnchor: jest.fn() }));
 jest.mock('../../lib/services/workbench/phase-admission', () => ({
@@ -417,36 +417,37 @@ test('before save reject missing proof, wrong reviewer, terminal or conflicted r
   await expect(loadReviewerEvidence(access, findTarget)).rejects.toMatchObject({ httpStatus: 403 });
 });
 
-test('Find to Invite survives eviction and lost replies without transferring a changed identity or double linking', async () =>
+test('Invite derives links without writes and retains confirmed papers through discovery outages and cache loss', async () =>
   withEvidenceDatabase(async query => {
     const { preserveFindCitations } = require('../../lib/services/workbench/reviewer-scientific-evidence');
     const scientificCitations = captureFindCitations(id(4), id(3),
-      Array.from({ length: 12 }, (_, i) => ({ ...publication, pmid: String(i + 1) })), [], null,
+      [...Array.from({ length: 12 }, (_, i) => ({ ...publication, pmid: String(i + 1) })), {title: 'No identifier'}], [], null,
       { run: id(5), request: id(2), person: capability.person });
     const candidate = { suggestionId: id(3), potentialReviewerId: id(4), scientificCitations, identityStatus: 'confirmed' };
     findById.mockResolvedValue(prospective);
     await preserveFindCitations(id(2), candidate, capability);
     await preserveFindCitations(id(2), candidate, capability);
     const before = await loadReviewerEvidence(access, findTarget);
-    expect(before.suggestions).toHaveLength(12);
+    expect(before.suggestions).toHaveLength(13);
     expect(before.link).toBe('captured');
     await recordReviewerEvidence(access, { ...input, view: 'find', bindingHash: before.bindingHash });
     findById.mockResolvedValue({ ...saved, _etag: 'selected' });
     findCandidateBySuggestionAnchor.mockResolvedValue(null);
     const execute = sql.getMockImplementation();
     sql.mockImplementation((parts, ...args) => {
-      if (parts.join('').includes('UPDATE reviewer_find_citations')) throw Error('offline');
+      if (parts.join('').includes('FROM reviewer_find_citations')) throw Error('offline');
       return execute(parts, ...args);
     });
-    await expect(loadReviewerEvidence(access, target)).rejects.toThrow('offline');
+    await expect(loadReviewerEvidence(access, target)).resolves.toMatchObject({ link: 'pending', works: [{ status: 'confirmed' }] });
     sql.mockImplementation(execute);
     for (let i = 0; i < 2; i++) {
       const linked = await loadReviewerEvidence(access, target);
       expect(linked.link).toBe('linked');
       expect(linked.works[0].status).toBe('confirmed');
-      expect(linked.suggestions).toHaveLength(12);
+      expect(linked.suggestions).toHaveLength(13);
+      expect(linked.suggestions[12]).toMatchObject({title: 'No identifier', workId: ''});
     }
-    expect((await query('SELECT * FROM reviewer_find_citations WHERE linked_at IS NOT NULL')).rows).toHaveLength(1);
+    expect((await query('SELECT * FROM reviewer_find_citations WHERE linked_at IS NOT NULL')).rows).toHaveLength(0);
     resolveReviewerBindCapability.mockResolvedValue({ ...capability, person: { ...capability.person, wmkf_orcid: 'other' } });
     const stale = await loadReviewerEvidence(access, target);
     expect(stale.suggestions).toEqual([]);
@@ -454,9 +455,23 @@ test('Find to Invite survives eviction and lost replies without transferring a c
     expect(stale.link).toBe('unresolved');
   }), 20000);
 
+jest.mock('../../lib/services/review-manager/invitation-chairs-hold', () => ({
+  INVITATION_HOLD: { allowed: 'allowed' }, invitationHoldForRequest: async () => 'allowed',
+}));
+jest.mock('../../lib/services/reviewer-first-manual-invitation-coi', () => ({
+  isFirstManualInvitation: () => false,
+}));
+
 test('manual definitions preserve priority-only edits and retire changed or deleted cells without recycling roles', async () =>
   withEvidenceDatabase(async query => {
     await query(require('fs').readFileSync('lib/db/migrations/135_reviewer_fit_history.sql', 'utf8'), null);
+    await query(require('fs').readFileSync('lib/db/migrations/136_reviewer_panel_history.sql', 'utf8'), null);
+    await query(require('fs').readFileSync('lib/db/migrations/137_reviewer_panel_invalidations.sql', 'utf8'), null);
+    await query(require('fs').readFileSync('lib/db/migrations/139_reviewer_panel_observer.sql', 'utf8'), null);
+    const { readPanel, changePanel } = require('../../lib/services/workbench/reviewer-panel');
+    const { findByRequest } = require('../../lib/dataverse/adapters/reviewer-suggestion');
+    resolveReviewerBindCapability.mockResolvedValue({ ...capability, person: { ...capability.person,
+      wmkf_name: 'Maya Chen', wmkf_emailaddress: 'maya@example.invalid', wmkf_emailsource: 'orcid' } });
     getById.mockResolvedValue({ akoya_requestid: id(2), cycle: 'J27', akoya_title: 'Manual proposal' });
     const other = { ...target, suggestionId: id(7), view: 'find-fit' };
     findById.mockResolvedValue({ ...prospective, wmkf_appreviewersuggestionid: id(7) });
@@ -475,9 +490,22 @@ test('manual definitions preserve priority-only edits and retire changed or dele
     const rating = { action: 'rate', role: 1, fit: 'Strong', reason: 'Direct methods', citations: ['doi:10.1234/abc'] };
     await expect(post({ ...rating, citations: ['invented'] })).rejects.toMatchObject({ httpStatus: 400 });
     await post(rating);
-    findById.mockResolvedValue({ ...saved, wmkf_appreviewersuggestionid: id(7) });
+    const selected = { ...prospective, wmkf_selected: true, wmkf_appreviewersuggestionid: id(7),
+      wmkf_externaltokenrevoked: false, wmkf_externaltokenexpires: null, wmkf_endedat: null,
+      wmkf_responsereceivedat: null, wmkf_materialssentat: null, wmkf_withdrawnsufficientat: null };
+    findById.mockResolvedValue(selected);
+    findByRequest.mockResolvedValue([selected]);
+    const panel = await readPanel(access, other);
+    await changePanel(access, { ...other, id: id(7), expectedRevision: 0, inputHash: panel.inputHash, decision: 'Reserve' });
+    findById.mockResolvedValue({ ...selected, _etag: 'notes changed' });
     state = await read();
     expect(state.cells[0].effective).toEqual('Strong');
+    getById.mockResolvedValue({ akoya_requestid: id(2), cycle: 'J27', akoya_title: 'Corrected title ' });
+    state = await read();
+    expect(state.cells[0].effective).toBe('Strong');
+    expect(state.history).toHaveLength(1);
+    expect((await readPanel(access, other)).members[0]).toMatchObject({ decision: 'Reserve', rank: 1, stale: false });
+    expect(state.proposal.title).toBe('Corrected title ');
     await save([{ ...area, role: 1, priority: 'Important' }]);
     state = await read();
     expect(state.cells[0].effective).toEqual('Strong');
@@ -489,4 +517,8 @@ test('manual definitions preserve priority-only edits and retire changed or dele
     state = await read();
     expect(state.proposal.areas[0].role).toBe(2);
     expect(state.automatic).toEqual([]);
+    await query(`INSERT INTO reviewer_panel_history
+      SELECT target_host, synthetic_run_id, request_id, repeat('b', 64), revision, decisions, actor_id, recorded_at
+      FROM reviewer_panel_history`);
+    await expect(read()).rejects.toMatchObject({ httpStatus: 409, code: 'proposal_history_conflict' });
   }), 20000);

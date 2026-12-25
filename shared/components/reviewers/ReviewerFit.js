@@ -11,11 +11,14 @@ const tone = {
   'No match': 'bg-gray-100 text-gray-800',
 };
 
-export default function ReviewerFit({ target, disabled, archive, onBusy, onChange }) {
-  const [state, setState] = useState(null);
+export default function ReviewerFit({ target, disabled, archive, onBusy, onChange, snapshot }) {
+  const [loaded, setState] = useState(null);
+  const state = loaded && (snapshot || loaded);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [edit, setEdit] = useState(null);
+  const [edit, storeEdit] = useState(null);
+  const setEdit = value => storeEdit(value && { ...value, inputHash: state.inputHash, expectedRevision: state.revision });
+  const staleEdit = edit && (edit.inputHash !== state?.inputHash || edit.expectedRevision !== state?.revision);
   const running = useRef(null);
   useEffect(() => () => running.current?.abort(), []);
 
@@ -35,6 +38,11 @@ export default function ReviewerFit({ target, disabled, archive, onBusy, onChang
         } });
       }
       if (change && !signal.aborted) onChange?.();
+      if (snapshot) {
+        setState(snapshot);
+        setEdit(null);
+        return;
+      }
       const next = await requestJson(endpoint + '?' + new URLSearchParams(query), { signal });
       if (!signal.aborted) {
         setState(next);
@@ -59,6 +67,7 @@ export default function ReviewerFit({ target, disabled, archive, onBusy, onChang
 
   function saveEdit(event) {
     event.preventDefault();
+    if (staleEdit) return;
     const form = new FormData(event.currentTarget);
     const reason = form.get('reason').trim();
     const fit = form.get('fit');
@@ -71,7 +80,7 @@ export default function ReviewerFit({ target, disabled, archive, onBusy, onChang
   }
 
   const readOnly = disabled || !state?.canEdit;
-  const locked = busy || readOnly;
+  const locked = busy || readOnly || !!staleEdit;
   return <section className="space-y-2 border-t pt-3" aria-label="Specialty fit" aria-busy={busy}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <strong>Specialty fit</strong>
@@ -97,6 +106,7 @@ export default function ReviewerFit({ target, disabled, archive, onBusy, onChang
         <p>Prompt · {state.receipt.promptHash}</p>
         <p>Response · {state.receipt.responseHash}</p>
       </details>}
+      {staleEdit && <p role="alert">Assessment changed. <button type="button" className={link} onClick={() => setEdit(null)}>Discard stale edit</button></p>}
       {state.stale && <p role="alert">Scientific inputs changed. Previous ratings are archived. Reassess before using them.</p>}
       {!state.packet && <p role="alert">No eligible evidence packet. Check the publications and author attribution.</p>}
       {state.proposal.areas.map(area => {
