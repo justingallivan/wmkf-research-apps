@@ -5,6 +5,8 @@ import { ServiceHttpError } from '../../../lib/services/service-http-error';
 import { changeFit, readFit } from '../../../lib/services/workbench/reviewer-fit';
 import { loadReviewerEvidence, recordReviewerEvidence } from '../../../lib/services/workbench/reviewer-scientific-evidence';
 
+export const config = { maxDuration: 120 };
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   if (!['GET', 'POST'].includes(req.method)) return res.status(405).json({ error: 'Method not allowed' });

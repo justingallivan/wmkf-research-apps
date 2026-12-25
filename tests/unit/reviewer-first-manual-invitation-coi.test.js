@@ -165,3 +165,17 @@ describe('screenFirstManualInvitationInstitutionCOI', () => {
       .rejects.toMatchObject({ httpStatus: 503, code: 'manual_institution_coi_unavailable' });
   });
 });
+
+test('planning screens the bound pair and fails closed on a missing field or different person', async () => {
+  const { screenPanelInstitution } = require('../../lib/services/reviewer-first-manual-invitation-coi');
+  const member = { request: REQUEST_ID, reviewer: PERSON_ID, saved: suggestion(),
+    person: { wmkf_potentialreviewersid: PERSON_ID, wmkf_maininstitution: 'Applicant University' } };
+  recomputeReviewerInstitutionCOI.mockResolvedValue({ decision: { dropDecision: 'dropped' } });
+  await expect(screenPanelInstitution(member)).rejects.toMatchObject({ code: 'manual_institution_coi' });
+  expect(personAdapter.getById).not.toHaveBeenCalled();
+  expect(suggestionAdapter.findById).not.toHaveBeenCalled();
+  for (const patch of [{ wmkf_maininstitution: undefined }, { wmkf_potentialreviewersid: REQUEST_ID }]) {
+    await expect(screenPanelInstitution({ ...member, person: { ...member.person, ...patch } }))
+      .rejects.toMatchObject({ code: 'manual_institution_coi_unavailable' });
+  }
+});

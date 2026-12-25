@@ -459,7 +459,8 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
           // distinguishes a server reply from a network/transport failure.
           const missingWording = envelope.status === 400 && (!snapshotTemplate.subject?.trim() || !snapshotTemplate.body?.trim());
           const failure = new Error(missingWording
-            ? 'Invitation wording is incomplete. Add a subject and message in Your default wording, then reopen Invite.'
+            ? templateNotice ? 'Invitation wording could not be loaded. Reopen Invite to try again.'
+              : 'Invitation wording is incomplete. Add a subject and message in Your default wording, then reopen Invite.'
             : renderPreviewFailureMessage({ status: envelope.status, serverMessage: data.error }));
           failure.isPreviewFailure = true;
           throw failure;
@@ -492,7 +493,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
       }
     });
     return run;
-  }, [suggestionIds, settings.signature, template, templateLoaded, draftOnly]);
+  }, [suggestionIds, settings.signature, template, templateLoaded, draftOnly, templateNotice]);
 
   // Render previews on open and again if the loaded template differs from the
   // default (renderPreviews identity changes when `template` updates).
@@ -1032,7 +1033,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
           {error && (
             <div className="p-3 bg-amber-50 text-amber-700 rounded-lg text-sm mb-3 flex items-start justify-between gap-3">
               <span>{error}</span>
-              {previewFailed && (
+              {previewFailed && (draftOnly || (template.subject?.trim() && template.body?.trim())) && (
                 <Button variant="outline" size="sm"
                   type="button"
                   onClick={renderPreviews}

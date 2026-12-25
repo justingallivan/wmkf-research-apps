@@ -1,10 +1,10 @@
 /** @jest-environment node */
 import fs from 'node:fs';
 import { withEvidenceDatabase } from '../fixtures/reviewer-evidence-database';
-import { panelMember } from '../../lib/services/workbench/reviewer-fit';
+import { panelMember, currentProposalRevision } from '../../lib/services/workbench/reviewer-fit';
 import { readPanel, changePanel } from '../../lib/services/workbench/reviewer-panel';
 import { findByRequest } from '../../lib/dataverse/adapters/reviewer-suggestion';
-import { screenFirstManualInvitationInstitutionCOI as screen } from '../../lib/services/reviewer-first-manual-invitation-coi';
+import { screenPanelInstitution, screenFirstManualInvitationInstitutionCOI as screen } from '../../lib/services/reviewer-first-manual-invitation-coi';
 import { invitationHoldForRequest } from '../../lib/services/review-manager/invitation-chairs-hold';
 
 jest.mock('../../lib/services/workbench/reviewer-fit-fixture', () => ({
@@ -13,20 +13,21 @@ jest.mock('../../lib/services/workbench/reviewer-fit-fixture', () => ({
     .update(JSON.stringify(Array(4).fill('11111111-1111-4111-8111-111111111111'))).digest('hex'),
 }));
 jest.mock('../../lib/services/workbench/reviewer-scientific-evidence', () => ({
-  evidenceRequest: async ({ actor }) => ({ host: 'sandbox', request: alice, actor, suggestion: alice, reviewer: alice }),
+  panelAdmission: async ({ actor, staff }, { suggestionId }) => ({ staff, host: 'sandbox', request: alice, actor, suggestion: suggestionId, reviewer: suggestionId }),
 }));
 jest.mock('../../lib/dataverse/adapters/system-user', () => ({
   getByIdWithSelect: async () => ({ fullname: 'Test editor' }),
 }));
 jest.mock('@vercel/postgres', () => ({ sql: jest.fn() }));
-jest.mock('../../lib/services/workbench/reviewer-fit', () => ({ panelMember: jest.fn() }));
+jest.mock('../../lib/services/workbench/reviewer-fit', () => ({ panelMember: jest.fn(), currentProposalRevision: jest.fn() }));
 jest.mock('../../lib/dataverse/adapters/reviewer-suggestion', () => ({ findByRequest: jest.fn() }));
 jest.mock('../../lib/services/reviewer-request-authorization', () => ({ authorizeReviewerRequestMutation: async () => {} }));
 jest.mock('../../lib/services/review-manager/invitation-chairs-hold', () => ({
   INVITATION_HOLD: { allowed: 'allowed', held: 'held', unavailable: 'unavailable' }, invitationHoldForRequest: jest.fn(),
 }));
 jest.mock('../../lib/services/reviewer-first-manual-invitation-coi', () => ({
-  isFirstManualInvitation: row => row.manual,
+  isFirstManualInvitation: row => row.manual || jest.requireActual('../../lib/services/reviewer-first-manual-invitation-coi').isFirstManualInvitation(row),
+  screenPanelInstitution: jest.fn(async () => ({ applicable: true, screened: true })),
   screenFirstManualInvitationInstitutionCOI: jest.fn(async () => ({ applicable: true, screened: true })),
 }));
 
@@ -103,6 +104,18 @@ test('two editors contend for one revision, then eligibility and science change 
       recipients: [{ ...recipients[0], email }] };
     const invalidations = async () => (await query('SELECT * FROM reviewer_panel_invalidations')).rows.length;
     const originalCount = await invalidations();
+    const staff = { actor: alice, staff: true };
+    const doc = 'a'.repeat(64);
+    currentProposalRevision.mockResolvedValue(doc);
+    const staffSave = { ...post, id: winner, decision: 'Reserve', expectedRevision: active.revision, inputHash: active.inputHash };
+    currentProposalRevision.mockResolvedValueOnce(doc).mockResolvedValueOnce('b'.repeat(64));
+    await expect(changePanel(staff, staffSave)).rejects.toMatchObject({ httpStatus: 409 });
+    currentProposalRevision.mockResolvedValueOnce(doc).mockResolvedValueOnce(doc).mockResolvedValueOnce('b'.repeat(64));
+    await expect(changePanel(staff, staffSave)).rejects.toMatchObject({ httpStatus: 409 });
+    currentProposalRevision.mockRejectedValueOnce(Object.assign(Error(), { httpStatus: 503 }));
+    await expect(changePanel(staff, staffSave)).rejects.toMatchObject({ httpStatus: 503 });
+    expect((await read()).revision).toBe(active.revision);
+    expect(await invalidations()).toBe(originalCount);
     for (const issue of ['unavailable', 'unexpected']) {
       invitationHoldForRequest.mockResolvedValue(issue);
       await expect(read()).rejects.toMatchObject({ httpStatus: 503 });
@@ -111,6 +124,11 @@ test('two editors contend for one revision, then eligibility and science change 
       expect((await read()).inputHash).toBe(active.inputHash);
     }
     roster[index].manual = true;
+    screen.mockClear();
+    screenPanelInstitution.mockClear();
+    expect((await changePanel(staff, guard)).draftIds).toEqual([winner]);
+    expect(screen).toHaveBeenCalledWith({ suggestionId: winner, expectedRequestId: alice, expectedPersonId: winner });
+    expect(screenPanelInstitution).not.toHaveBeenCalled();
     for (const code of ['manual_institution_coi_unavailable', 'unexpected']) {
       screen.mockRejectedValueOnce(Object.assign(Error(), { code }));
       await expect(changePanel({ actor: alice }, guard)).rejects.toMatchObject({ httpStatus: 503 });
@@ -200,6 +218,21 @@ test('two editors contend for one revision, then eligibility and science change 
     expect(await member(winner)).toMatchObject({ decision: 'Invite now', stale: false });
     roster[index]._etag = 'restore-2';
     expect(await member(winner)).toMatchObject(paused);
+    screenPanelInstitution.mockRejectedValueOnce(Object.assign(Error(), { code: 'manual_institution_coi' }));
+    expect((await readPanel(staff, target)).members.find(m => m.id === winner))
+      .toMatchObject({ eligible: false, blocker: 'Check institution conflict' });
+    roster[index].wmkf_selected = false;
+    expect((await readPanel(staff, { suggestionId: other })).members.map(m => m.id)).toEqual([other]);
+    roster[index].wmkf_selected = true;
+    await choose(winner, 'Reserve');
+    if ((await member(other)).decision !== 'Reserve') await choose(other, 'Reserve');
+    const plan = await readPanel(staff, target);
+    currentProposalRevision.mockClear();
+    const moved = await changePanel(staff, { ...target, expectedRevision: plan.revision, inputHash: plan.inputHash,
+      id: plan.members.find(m => m.rank === 2).id, move: -1 });
+    expect(currentProposalRevision).toHaveBeenCalledTimes(3);
+    expect(moved.panel).toEqual(await readPanel(staff, target));
+    expect(moved.panel.members.find(m => m.rank === 1).id).toBe(plan.members.find(m => m.rank === 2).id);
     roster.push(roster[0]);
     await expect(read()).rejects.toMatchObject({ httpStatus: 409 });
   });

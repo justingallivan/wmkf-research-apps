@@ -71,10 +71,11 @@ test('a restored manual candidate can be planned only with affirmative evidence 
   const restored = Object.fromEntries(Object.entries({ ...base, selected: true, sources: 'staff_manual',
     externaltokenrevoked: true, externaltokenhash: null, externaltokenissued: null }).map(([k, v]) => ['wmkf_' + k, v]));
   expect(panelStage(restored)).toBe('Saved');
+  expect(panelStage({ ...restored, wmkf_sources: 'other, staff_manual ' })).toBe('Saved');
   expect(panelAccess(restored)).toBe('Revoked');
   for (const patch of [{ invited: true }, { emailsentat: date }, { externaltokenhash: 'hash' },
     { externaltokenhash: undefined }, { externaltokenissued: date }, { externaltokenexpires: date },
-    { sources: 'applicant' }, { selected: false }, { materialssentat: date }, { responsereceivedat: date }]) {
+    { sources: 'applicant' }, { sources: ['staff_manual'] }, { selected: false }, { materialssentat: date }, { responsereceivedat: date }]) {
     const row = { ...restored };
     for (const [k, v] of Object.entries(patch)) row['wmkf_' + k] = v;
     expect(panelStage(row)).not.toBe('Saved');

@@ -250,3 +250,12 @@ test('standard Invite never renders sample wording for delivery', async () => {
   expect(JSON.parse(renderEmailsCalls()[0][1].body).template).toEqual({ subject: '', body: '' });
   expect(screen.queryByText(/Sample wording/)).toBeNull();
 });
+
+test('standard Invite distinguishes failed wording loads and avoids retrying an empty render', async () => {
+  const { loadEmailTemplateState } = require('../../shared/components/reviewers/email-template-store');
+  loadEmailTemplateState.mockRejectedValueOnce(Error('offline'));
+  renderEmailsBehavior = () => response({}, { ok: false, status: 400 });
+  openModal();
+  await screen.findByText(/Reopen Invite to try again/);
+  expect(screen.queryByRole('button', { name: /↻ Retry/ })).toBeNull();
+});
