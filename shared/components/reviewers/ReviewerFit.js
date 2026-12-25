@@ -11,7 +11,7 @@ const tone = {
   'No match': 'bg-gray-100 text-gray-800',
 };
 
-export default function ReviewerFit({ target, disabled }) {
+export default function ReviewerFit({ target, disabled, archive, onBusy }) {
   const [state, setState] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -25,6 +25,7 @@ export default function ReviewerFit({ target, disabled }) {
     const { signal } = controller;
     running.current = controller;
     setBusy(true);
+    onBusy?.(true);
     setError('');
     const query = { ...target, view: 'fit' };
     try {
@@ -50,6 +51,7 @@ export default function ReviewerFit({ target, disabled }) {
       if (!signal.aborted) {
         running.current = null;
         setBusy(false);
+        onBusy?.(false);
       }
     }
   }
@@ -62,57 +64,70 @@ export default function ReviewerFit({ target, disabled }) {
     const citations = form.getAll('citation');
     if (!reason) return setError('Give a reason for the change.');
     if (fit && fit !== 'Insufficient evidence' && !citations.length) {
-      return setError('Select at least one confirmed paper for this rating.');
+      return setError('Select at least one evidence record for this rating.');
     }
     load({ ...edit, reason, fit, citations });
   }
 
   const readOnly = disabled || !state?.canEdit;
   const locked = busy || readOnly;
-  const reviewing = !!state?.priorCells?.length;
   return <section className="space-y-2 border-t pt-3" aria-label="Specialty fit" aria-busy={busy}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <strong>Specialty fit</strong>
       <button type="button" className={link} disabled={busy} onClick={() => load()}>
-        {state || error ? 'Reload fit' : 'Review frozen example'}
+        {state || error ? 'Reload fit' : archive ? 'Review D26 assessment' : 'Review frozen example'}
       </button>
     </div>
     {busy && <p role="status">Checking saved evidence…</p>}
     {error && <p role="alert">{error}</p>}
     {state && <>
-      <p className="rounded bg-slate-100 p-2">Offline rehearsal · Fictional proposal and hand-rated examples. No model ran.</p>
+      <p className="rounded bg-slate-100 p-2">{
+        archive ? `Historical replay · ${state.receipt.providerReportedModel} · No new model call`
+          : 'Offline rehearsal · Fictional proposal, authored summaries and hand-rated examples. No model ran.'
+      }</p>
       <h5 className="font-semibold">{state.proposal.title}</h5>
       <p>{state.proposal.excerpt}</p>
-      {state.stale && <p role="alert"> {reviewing ? 'Reviewer record changed. Review the previous ratings below before reusing PD edits.'
-        : 'Inputs changed. Previous ratings and PD edits are archived. Reassess before using them.'}</p>}
+      {archive && <details className="break-all">
+        <summary>Archived model receipt</summary>
+        <p>Requested · {state.receipt.requestedModel}</p>
+        <p>Reported · {state.receipt.providerReportedModel}</p>
+        <p>Input · {state.receipt.inputHash}</p>
+        <p>Prompt · {state.receipt.promptHash}</p>
+        <p>Response · {state.receipt.responseHash}</p>
+      </details>}
+      {state.stale && <p role="alert">Scientific inputs changed. Previous ratings are archived. Reassess before using them.</p>}
       {!state.packet && <p role="alert">The confirmed papers do not match this frozen example. No rating is available.</p>}
       {state.proposal.areas.map(area => {
-        const cell = (reviewing ? state.priorCells : state.cells).find(c => c.role === area.role);
-        const fit = cell?.override?.fit || cell?.fit;
+        const cell = state.cells.find(c => c.role === area.role);
+        const fit = cell?.effective ?? cell?.override?.fit ?? cell?.fit;
         return <article key={area.role} className="space-y-1 rounded border p-2">
           <div className="flex flex-wrap items-center justify-between gap-1">
             <strong>{area.label}</strong>
             {fit && <span className={'rounded px-2 py-1 font-medium ' + tone[fit]}>
-              {reviewing && 'Previous · '}{fit}{fit === 'Strong' && ' · Direct'}{cell.override && ' · PD edit'}
+              {fit}{fit === 'Strong' && ' · Direct'}{cell.override && ' · PD edit'}
             </span>}
           </div>
           <p className="text-gray-600">{area.priority} · {area.question}</p>
           {cell ? <>
             {cell.override && <>
               <p>PD rationale · {cell.override.reason}</p>
-              {cell.override.citations.map(id => <p key={id}>PD evidence · {state.packet.find(w => w.id === id).title}</p>)}
+              {cell.override.citations.map(id => <p key={id}>PD evidence · {state.packet.find(w => w.id === id).title || id}</p>)}
             </>}
             <p>{cell.override && <strong>Original · {cell.fit} · </strong>}{cell.reason}</p>
-            {cell.citations.map(id => {
+            {[...new Set([...cell.citations, ...(cell.override?.citations || []),
+              ...(archive ? cell.reason.match(/\bE[0-9]+\b/g) || [] : [])])].map(id => {
               const work = state.packet.find(p => p.id === id);
               return <details key={id}>
-                <summary className="cursor-pointer text-blue-800">{work.title} ({work.year})</summary>
-                <p>{work.authors.join(', ')} · {id} · revision {work.revision}</p>
+                <summary className="cursor-pointer text-blue-800">{archive ? work.id + ' · ' + work.summary.slice(0, 72) : work.title + ' (' + work.year + ')'}</summary>
+                <p>{cell.citations.includes(id) ? 'Original citation'
+                  : cell.override?.citations.includes(id) ? 'PD citation' : 'Mentioned in explanation'}</p>
                 <p>{work.summary}</p>
+                {archive ? <p className="break-words">{work.source} · {work.date} · {work.sourceId}</p>
+                  : <p>{work.authors.join(', ')} · {id} · revision {work.revision}</p>}
               </details>;
             })}
           </> : state.confirmed && state.packet && <p>Not assessed</p>}
-          {!readOnly && !reviewing && state.confirmed && state.packet && !edit && <div className="flex flex-wrap gap-3">
+          {!readOnly && state.confirmed && state.packet && !edit && <div className="flex flex-wrap gap-3">
             <button type="button" className={link} disabled={busy} onClick={() => load({ action: 'assess', roles: [area.role] })}>
               {cell ? 'Reassess' : 'Assess'} {area.label}
             </button>
@@ -128,10 +143,10 @@ export default function ReviewerFit({ target, disabled }) {
               </select>
             </label>}
             {edit.action === 'override' && <fieldset>
-              <legend>Select supporting papers unless evidence is insufficient</legend>
+              <legend>Select supporting records unless evidence is insufficient</legend>
               {state.packet.map(work => <label className="block" key={work.id}>
                 <input type="checkbox" name="citation" value={work.id}
-                  defaultChecked={(cell.override?.citations || cell.citations).includes(work.id)} /> {work.title}
+                  defaultChecked={(cell.override?.citations || cell.citations).includes(work.id)} /> {work.title || work.id + ' · ' + work.summary}
               </label>)}
             </fieldset>}
             <label className="block">Reason for {edit.action === 'reset' ? 'reset' : 'change'}
@@ -145,7 +160,17 @@ export default function ReviewerFit({ target, disabled }) {
       {!readOnly && !edit && (!state.confirmed
         ? <button type="button" className={primary} disabled={locked} onClick={() => load({ action: 'confirm' })}>Confirm specialties</button>
         : state.packet && <button type="button" className={primary} disabled={locked}
-          onClick={() => load({ action: 'assess', reviewPrior: reviewing, roles: state.proposal.areas.map(a => a.role) })}>{reviewing ? 'Reassess all and retain reviewed PD edits' : 'Assess all specialties'}</button>)}
+          onClick={() => load({ action: 'assess', roles: state.proposal.areas.map(a => a.role) })}>Assess all specialties</button>)}
+      {!!state.history?.length && <details>
+        <summary>Assessment history ({state.history.length})</summary>
+        {state.history.map(item => <div className="border-t py-2" key={item.revision}>
+          <strong>Revision {item.revision} · {item.action}</strong>
+          <p>{new Date(item.recordedAt).toLocaleString()} · Staff {item.actor}</p>
+          {!item.currentEvidence && <p>Archived evidence · excluded from current ratings</p>}
+          {item.edit && <p>Specialty {item.edit.role} · {item.edit.reason}</p>}
+          {item.cells.map(c => <p key={c.role}>{c.role}. {c.original} → {c.effective} · {c.reason} {c.citations.join(', ')}</p>)}
+        </div>)}
+      </details>}
       {state.recordedAt && <p className="text-xs text-gray-600">Revision {state.revision} · {new Date(state.recordedAt).toLocaleString()} · {state.receipt.version}</p>}
     </>}
   </section>;

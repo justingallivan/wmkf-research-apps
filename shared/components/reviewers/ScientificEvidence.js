@@ -12,11 +12,12 @@ export default function ScientificEvidence({ target, disabled }) {
   const [draft, setDraft] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [fitBusy, setFitBusy] = useState(false);
   const running = useRef(null);
   useEffect(() => () => running.current?.abort(), []);
 
   async function load(change, history = false) {
-    if (running.current || (change && disabled)) return;
+    if (fitBusy || running.current || (change && disabled)) return;
     const controller = new AbortController();
     running.current = controller;
     setOpen(true);
@@ -75,38 +76,38 @@ export default function ScientificEvidence({ target, disabled }) {
 
   return (
     <section className="my-2 space-y-2 border-y py-2 text-sm">
-      <button className={action} type="button" aria-expanded={open} disabled={busy}
+      <button className={action} type="button" aria-expanded={open} disabled={busy || fitBusy}
         onClick={() => open ? setOpen(false) : load()}>Scientific evidence {open ? '−' : '+'}</button>
       {open && <>
         {busy && <p role="status">Updating evidence…</p>}
         {error && <p role="alert">{error} <button className={action} type="button" onClick={() => load()}>Reload</button></p>}
         {data && <>
-          {!data.works.length && <p>No confirmed work for this request.</p>}
+          {!data.archiveReplay && !data.works.length && <p>No confirmed work for this request.</p>}
           {data.works.map(w => <div key={w.workId}>
             <strong>{w.publication?.title || w.workId}</strong>
             <p>{w.status} · revision {w.revision}</p>
             {w.publication?.reconfirmedFrom && <small>Reconfirmed from {w.publication.reconfirmedFrom.cycle}{w.publication.reconfirmedFrom.edited && ' · edited locally'}</small>}
             {w.publication && <p>{w.publication.authors.join('; ')} ({w.publication.year}) · {w.workId}<br />{w.publication.attribution}</p>}
             {!disabled && !draft && <div className="flex gap-3">
-              <button type="button" className={action} disabled={busy}
+              <button type="button" className={action} disabled={busy || fitBusy}
                 onClick={() => setDraft({ ...w.publication, workId: w.workId, revision: w.revision })}>
                 {w.publication ? 'Correct' : 'Reconfirm'}</button>
-              {w.publication && <button type="button" className={action} disabled={busy}
+              {w.publication && <button type="button" className={action} disabled={busy || fitBusy}
                 onClick={() => load({ workId: w.workId, expectedRevision: w.revision, decision: 'withdrawn' })}>Withdraw attribution</button>}
             </div>}
           </div>)}
-          {!disabled && !draft && <>
+          {!data.archiveReplay && !disabled && !draft && <>
             <div className="flex flex-wrap gap-3">
-              <button type="button" className={action} disabled={busy} onClick={() => setDraft({})}>Add work</button>
-              <button type="button" className={action} disabled={busy} onClick={() => load(null, true)}>Check earlier cycles</button>
+              <button type="button" className={action} disabled={busy || fitBusy} onClick={() => setDraft({})}>Add work</button>
+              <button type="button" className={action} disabled={busy || fitBusy} onClick={() => load(null, true)}>Check earlier cycles</button>
             </div>
             {data.historyIncomplete && <p role="alert">Earlier publications could only be checked in part. Try again.</p>}
             {data.checkedHistory && !data.historyIncomplete && !data.suggestions.some(p => p.source === 'D26') &&
               <p>No additional D26 publications available for review.</p>}
-            {data.suggestions.map((p, i) => <p key={i}>{p.source} · {p.title} <button type="button" disabled={busy}
+            {data.suggestions.map((p, i) => <p key={i}>{p.source} · {p.title} <button type="button" disabled={busy || fitBusy}
               className={action} onClick={() => setDraft(p)}>Review attribution</button></p>)}
           </>}
-          {data.fitAvailable && !draft && !busy && <ReviewerFit target={target} disabled={disabled} />}
+          {data.fitAvailable && !draft && <ReviewerFit key={data.works.map(w => w.workId + w.revision).join()} target={target} disabled={disabled || busy} archive={data.archiveReplay} onBusy={setFitBusy} />}
           {draft && !disabled && <form className="space-y-2" onSubmit={confirm}>
             <p>Verify this reviewer authored the work. Only publication details are reusable.</p>
             {draft.sourceReceipt && <p>Confirm the original citation first. You can correct it after saving.</p>}
@@ -118,8 +119,8 @@ export default function ScientificEvidence({ target, disabled }) {
             <label>How did you verify authorship?<textarea required className={field} name="basis" defaultValue={draft.attribution} /></label>
             <label>Abstract (optional)<textarea maxLength={12000} className={field} name="abstract" defaultValue={draft.abstract} /></label>
             <label className="block"><input type="checkbox" name="permitted" defaultChecked={draft.abstractPermitted} /> Source permits storing this abstract</label>
-            <button className="mr-3 rounded bg-blue-800 px-2 py-1 text-white" disabled={busy}>Confirm work</button>
-            <button type="button" disabled={busy} onClick={() => setDraft(null)}>Cancel</button>
+            <button className="mr-3 rounded bg-blue-800 px-2 py-1 text-white" disabled={busy || fitBusy}>Confirm work</button>
+            <button type="button" disabled={busy || fitBusy} onClick={() => setDraft(null)}>Cancel</button>
           </form>}
         </>}
       </>}

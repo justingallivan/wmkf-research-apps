@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { withEvidenceDatabase } from '../fixtures/reviewer-evidence-database';
 import { changeFit, readFit } from '../../lib/services/workbench/reviewer-fit';
 import { sql } from '@vercel/postgres';
 import { hasTrustedDalContext } from '../../lib/dataverse/core/context';
@@ -208,40 +209,6 @@ test('history failures are distinguishable from no publications', async () => {
   expect(result).toMatchObject({ historyIncomplete: true, suggestions: [] });
 });
 
-async function withEvidenceDatabase(run) {
-  // PGlite dynamically imports WASM support outside Jest's VM.
-  const { Worker, MessageChannel } = require('node:worker_threads');
-  const db = new Worker(`
-    const { parentPort } = require('node:worker_threads');
-    const { PGlite } = require('@electric-sql/pglite');
-    const db = new PGlite();
-    parentPort.on('message', async ({ query, args, port }) => {
-      try {
-        const { rows } = args === null ? (await db.exec(query)).at(-1) : await db.query(query, args);
-        port.postMessage({ rows });
-      } catch (e) {
-        port.postMessage({ error: e.message });
-      }
-    });
-  `, { eval: true });
-  const query = (text, args = []) => new Promise((resolve, reject) => {
-    const { port1, port2 } = new MessageChannel();
-    port1.once('message', result => {
-      port1.close();
-      if (result.error) reject(new Error(result.error));
-      else resolve(result);
-    });
-    db.postMessage({ query: text, args, port: port2 }, [port2]);
-  });
-  try {
-    await query(require('fs').readFileSync('lib/db/migrations/134_reviewer_scientific_evidence.sql', 'utf8'));
-    sql.mockImplementation((parts, ...args) => query(parts.reduce((q, part, i) => q + '$' + i + part), args));
-    await run(query);
-  } finally {
-    await db.terminate();
-  }
-}
-
 test('migration 134 enforces competing revisions, identity and cross-cycle receipt history', () => withEvidenceDatabase(async query => {
     const { bindingHash } = await readReviewerEvidence(access, target);
     const submit = () => recordReviewerEvidence(access, { ...input, bindingHash });
@@ -326,8 +293,25 @@ test('migration 135 freezes only confirmed work and preserves original ratings a
     });
     expect(view.packet).toHaveLength(2);
     await expect(submit('assess', { roles: [1] })).rejects.toMatchObject({ httpStatus: 409 });
+    const { ServiceHttpError } = require('../../lib/services/service-http-error');
+    const denied = new ServiceHttpError('not lead', { httpStatus: 403 });
+    authorizeReviewerRequestMutation.mockRejectedValueOnce(denied).mockRejectedValueOnce(denied);
+    expect((await read()).canEdit).toBe(false);
+    await expect(submit('confirm')).rejects.toMatchObject({ httpStatus: 403 });
     await submit('confirm');
     await expect(submit('confirm')).rejects.toMatchObject({ httpStatus: 409 });
+    const { fixtureAnswers } = require('../../lib/services/workbench/reviewer-fit-fixture');
+    const original = fixtureAnswers[0];
+    try {
+      fixtureAnswers[0] = { ...original, citations: ['invented'] };
+      await expect(submit('assess', { roles: [1] })).rejects.toMatchObject({ httpStatus: 409 });
+      view = await read();
+      await expect(submit('assess', { roles: [1] })).rejects.toMatchObject({ httpStatus: 422 });
+      expect((await read()).revision).toBe(0);
+    } finally {
+      fixtureAnswers[0] = original;
+    }
+    view = await read();
     for (const roles of [[], [1, 1], ['1'], [5]]) {
       await expect(submit('assess', { roles })).rejects.toMatchObject({ httpStatus: 400 });
     }
@@ -350,23 +334,46 @@ test('migration 135 freezes only confirmed work and preserves original ratings a
     view = await read();
     expect(view.cells).toHaveLength(4);
     expect(view.cells[0]).toMatchObject({ fit: 'Strong', override: { fit: 'Supporting', reason: 'Adjacent' } });
+    // Exercise the older, pre-answer-digest snapshot shape on an isolated DB.
+    const old = (await query('SELECT * FROM reviewer_fit_history WHERE revision=3')).rows[0];
+    const oldReceipt = require('../../lib/services/workbench/reviewer-fit-fixture').fixtureReceipt;
+    const hash = require('node:crypto').createHash('sha256').update(JSON.stringify([
+      old.target_host, old.proposal_hash, old.snapshot.identity,
+      Object.fromEntries(view.packet.slice().reverse().map(w => [w.id, w.revision])),
+      view.packet, oldReceipt,
+    ])).digest('hex');
+    await query("UPDATE reviewer_fit_history SET snapshot=(snapshot - 'identity') || jsonb_build_object('scienceHash', $1::text) WHERE revision=3", [hash]);
+    findById.mockResolvedValue({ ...saved, _etag: 'v2', wmkf_invited: true });
+    resolveReviewerBindCapability.mockResolvedValue({
+      ...capability, person: { ...capability.person, wmkf_name: ' TEST · Evidence Retest', _etag: 'p2' },
+    });
+    await expect(submit('reset', { role: 1, reason: 'Old editor' })).rejects.toMatchObject({ httpStatus: 409 });
+    view = await read();
+    expect(view.stale).toBe(false);
+    expect(view.cells).toHaveLength(4);
+    expect(view.cells[0]).toMatchObject({ effective: 'Supporting', fit: 'Strong', override: { reason: 'Adjacent' } });
     await submit('reset', { role: 1, reason: 'Verified' });
     view = await read();
     expect(view.cells[0].override).toBeUndefined();
+    expect(view.history[0].edit.reason).toBe('Verified');
+    expect(view.history[1].cells[0].effective).toBe('Supporting');
     const log = await query('SELECT actor_id, snapshot, action FROM reviewer_fit_history ORDER BY recorded_at');
     expect(log.rows.map(r => r.action)).toEqual(['confirm', 'assess', 'override', 'assess', 'reset']);
     expect(log.rows.every(r => r.actor_id === id(1))).toBe(true);
     expect(JSON.stringify(log.rows)).not.toContain('private@example.org');
-    findById.mockResolvedValue({ ...saved, _etag: 'v2' });
-    view = await read();
-    expect(view.stale && view.priorCells.length).toBe(4);
-    expect(view.cells).toEqual([]);
-    await expect(submit('assess', { roles: [1] })).rejects.toMatchObject({ httpStatus: 409 });
-    await submit('assess', { roles: [1, 2, 3, 4], reviewPrior: true });
-    view = await read();
     const fresh = await readReviewerEvidence(access, target);
-    await recordReviewerEvidence(access, { ...target, workId: works[0][0], bindingHash: fresh.bindingHash, decision: 'withdrawn', expectedRevision: 1 });
+    // Commit a withdrawal after the final service read but before the SQL insert.
+    const execute = sql.getMockImplementation();
+    sql.mockImplementation(async (parts, ...args) => {
+      if (parts.join('').includes('INSERT INTO reviewer_fit_history')) {
+        sql.mockImplementation(execute);
+        await recordReviewerEvidence(access, { ...target, workId: works[0][0], bindingHash: fresh.bindingHash,
+          decision: 'withdrawn', expectedRevision: 1 });
+      }
+      return execute(parts, ...args);
+    });
     await expect(submit('assess', { roles: [1] })).rejects.toMatchObject({ httpStatus: 409 });
+    expect((await read()).history[0]).toMatchObject({ action: 'reset', currentEvidence: false });
     expect(await read()).toMatchObject({ stale: true, cells: [], packet: null });
     findById.mockResolvedValue({ ...saved, wmkf_appreviewersuggestionid: id(7) });
     await expect(readFit(access, { ...target, suggestionId: id(7) })).rejects.toMatchObject({ httpStatus: 403 });

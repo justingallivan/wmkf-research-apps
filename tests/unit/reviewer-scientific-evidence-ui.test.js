@@ -91,3 +91,29 @@ test('a PD change needs evidence and shows the original assessment alongside the
     ...target, ...override, role: 1, view: 'fit', action: 'override', inputHash: 'frozen', expectedRevision: 1,
   });
 });
+
+test('fit writes lock evidence controls and reload the reset history', async () => {
+  const cell = { role: 1, fit: 'Strong', citations: [], reason: 'Original answer' };
+  const view = { confirmed: true, canEdit: true, packet: [], cells: [cell], labels: ['Strong', 'Insufficient evidence'],
+    proposal: { title: 'Test', areas: [{ role: 1, label: 'Film' }] }, inputHash: 'x', revision: 2 };
+  const previous = { ...cell, override: { fit: 'Insufficient evidence', reason: 'Review', citations: [] } };
+  let resolve;
+  const pending = new Promise(done => { resolve = done; });
+  requestJson.mockResolvedValueOnce({ ...empty, fitAvailable: true }).mockResolvedValueOnce({ ...view, cells: [previous] })
+    .mockReturnValueOnce(pending).mockResolvedValueOnce({ ...view, revision: 3, history: [
+      { revision: 3, action: 'reset', currentEvidence: true, edit: { role: 1, reason: 'Rechecked' }, cells: [] },
+    ] });
+  render(<ScientificEvidence target={target} />);
+  fireEvent.click(screen.getByText(/Scientific evidence/));
+  fireEvent.click(await screen.findByText('Review frozen example'));
+  fireEvent.click(await screen.findByText('Reset to original'));
+  fireEvent.change(screen.getByLabelText('Reason for reset'), { target: { value: 'Rechecked' } });
+  fireEvent.click(screen.getByText('Confirm reset'));
+  for (const text of ['Add work', 'Check earlier cycles', /Scientific evidence/]) expect(screen.getByText(text)).toBeDisabled();
+  expect(requestJson.mock.calls[2][1].signal.aborted).toBe(false);
+  resolve({ revision: 3 });
+  fireEvent.click(await screen.findByText('Assessment history (1)'));
+  expect(screen.getByText(/Specialty 1 · Rechecked/)).toBeVisible();
+  expect(screen.getByText('Strong · Direct')).toBeVisible();
+  expect(screen.getByText('Add work')).toBeEnabled();
+});
