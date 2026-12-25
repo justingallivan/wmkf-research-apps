@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { changeFit, readFit } from '../../lib/services/workbench/reviewer-fit';
 import { sql } from '@vercel/postgres';
 import { hasTrustedDalContext } from '../../lib/dataverse/core/context';
 import { getById } from '../../lib/dataverse/adapters/grant-request';
@@ -9,6 +10,12 @@ import { resolveReviewerBindCapability } from '../../lib/services/test-requests/
 import { authorizeReviewerRequestMutation } from '../../lib/services/reviewer-request-authorization';
 import { captureFindCitations, loadReviewerEvidence, readReviewerEvidence, recordReviewerEvidence } from '../../lib/services/workbench/reviewer-scientific-evidence';
 
+jest.mock('../../lib/services/workbench/reviewer-fit-fixture', () => ({
+  ...jest.requireActual('../../lib/services/workbench/reviewer-fit-fixture'),
+  fixtureBinding: require('node:crypto').createHash('sha256').update(JSON.stringify(
+    [5, 2, 3, 4].map(n => '11111111-1111-4111-8111-11111111111' + n),
+  )).digest('hex'),
+}));
 jest.mock('@vercel/postgres', () => ({ sql: jest.fn() }));
 jest.mock('../../lib/dataverse/core/context', () => ({ hasTrustedDalContext: jest.fn() }));
 jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ getById: jest.fn() }));
@@ -201,7 +208,7 @@ test('history failures are distinguishable from no publications', async () => {
   expect(result).toMatchObject({ historyIncomplete: true, suggestions: [] });
 });
 
-test('migration 134 enforces competing revisions, identity and cross-cycle receipt history', async () => {
+async function withEvidenceDatabase(run) {
   // PGlite dynamically imports WASM support outside Jest's VM.
   const { Worker, MessageChannel } = require('node:worker_threads');
   const db = new Worker(`
@@ -210,7 +217,7 @@ test('migration 134 enforces competing revisions, identity and cross-cycle recei
     const db = new PGlite();
     parentPort.on('message', async ({ query, args, port }) => {
       try {
-        const { rows } = await db.query(query, args);
+        const { rows } = args === null ? (await db.exec(query)).at(-1) : await db.query(query, args);
         port.postMessage({ rows });
       } catch (e) {
         port.postMessage({ error: e.message });
@@ -229,6 +236,13 @@ test('migration 134 enforces competing revisions, identity and cross-cycle recei
   try {
     await query(require('fs').readFileSync('lib/db/migrations/134_reviewer_scientific_evidence.sql', 'utf8'));
     sql.mockImplementation((parts, ...args) => query(parts.reduce((q, part, i) => q + '$' + i + part), args));
+    await run(query);
+  } finally {
+    await db.terminate();
+  }
+}
+
+test('migration 134 enforces competing revisions, identity and cross-cycle receipt history', () => withEvidenceDatabase(async query => {
     const { bindingHash } = await readReviewerEvidence(access, target);
     const submit = () => recordReviewerEvidence(access, { ...input, bindingHash });
     const results = await Promise.allSettled([submit(), submit()]);
@@ -287,7 +301,73 @@ test('migration 134 enforces competing revisions, identity and cross-cycle recei
     });
     const corrected = (await history()).works.find(w => w.workId === seed.workId);
     expect(corrected.publication.reconfirmedFrom).toEqual({ cycle: 'D26', receipt: sourceReceipt, edited: true });
-  } finally {
-    await db.terminate();
-  }
-}, 30000);
+}), 30000);
+
+test('migration 135 freezes only confirmed work and preserves original ratings across PD edits', () =>
+  withEvidenceDatabase(async query => {
+    await query(require('fs').readFileSync('lib/db/migrations/135_reviewer_fit_history.sql', 'utf8'), null);
+    resolveReviewerBindCapability.mockResolvedValue({
+      ...capability, person: { ...capability.person, wmkf_name: ' TEST · Evidence Retest' },
+    });
+    const { bindingHash } = await readReviewerEvidence(access, target);
+    const works = [
+      ['doi:10.0000/stage1-fictional', 'Synthetic study of heat transport', 2024],
+      ['doi:10.0000/new-find', 'Synthetic spectroscopy', 2025],
+    ];
+    for (const [workId, title, year] of works) {
+      await recordReviewerEvidence(access, { ...input, bindingHash, workId,
+        publication: { ...publication, title, year, authors: ['Evidence Retest'] } });
+    }
+    const read = () => readFit(access, target);
+    let view = await read();
+    const submit = (action, fields = {}) => changeFit(access, {
+      ...target, inputHash: view.inputHash, expectedRevision: view.revision,
+      action, actor: id(9), cells: [{ fit: 'Forged' }], ...fields,
+    });
+    expect(view.packet).toHaveLength(2);
+    await expect(submit('assess', { roles: [1] })).rejects.toMatchObject({ httpStatus: 409 });
+    await submit('confirm');
+    await expect(submit('confirm')).rejects.toMatchObject({ httpStatus: 409 });
+    for (const roles of [[], [1, 1], ['1'], [5]]) {
+      await expect(submit('assess', { roles })).rejects.toMatchObject({ httpStatus: 400 });
+    }
+    authorizeReviewerRequestMutation.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('revoked'));
+    await expect(submit('assess', { roles: [1] })).rejects.toThrow('revoked');
+    const race = await Promise.allSettled([submit('assess', { roles: [1, 2, 3, 4] }), submit('assess', { roles: [1, 2, 3, 4] })]);
+    expect(race.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    expect(race.find(r => r.status === 'rejected').reason.httpStatus).toBe(409);
+    view = await read();
+    expect(view.cells.map(c => c.fit)).toEqual(['Strong', 'Supporting', 'Insufficient evidence', 'No match']);
+    expect(view.receipt.providerReportedModel).toBeNull();
+    await expect(submit('override', { role: 1, fit: 'Supporting', reason: ' ' })).rejects.toMatchObject({ httpStatus: 400 });
+    for (const citations of [[], ['invented']]) {
+      await expect(submit('override', { role: 3, fit: 'Strong', reason: 'New evidence', citations }))
+        .rejects.toMatchObject({ httpStatus: 400 });
+    }
+    await submit('override', { role: 1, fit: 'Supporting', reason: 'Adjacent', citations: [works[0][0]] });
+    view = await read();
+    await submit('assess', { roles: [1] });
+    view = await read();
+    expect(view.cells).toHaveLength(4);
+    expect(view.cells[0]).toMatchObject({ fit: 'Strong', override: { fit: 'Supporting', reason: 'Adjacent' } });
+    await submit('reset', { role: 1, reason: 'Verified' });
+    view = await read();
+    expect(view.cells[0].override).toBeUndefined();
+    const log = await query('SELECT actor_id, snapshot, action FROM reviewer_fit_history ORDER BY recorded_at');
+    expect(log.rows.map(r => r.action)).toEqual(['confirm', 'assess', 'override', 'assess', 'reset']);
+    expect(log.rows.every(r => r.actor_id === id(1))).toBe(true);
+    expect(JSON.stringify(log.rows)).not.toContain('private@example.org');
+    findById.mockResolvedValue({ ...saved, _etag: 'v2' });
+    view = await read();
+    expect(view.stale && view.priorCells.length).toBe(4);
+    expect(view.cells).toEqual([]);
+    await expect(submit('assess', { roles: [1] })).rejects.toMatchObject({ httpStatus: 409 });
+    await submit('assess', { roles: [1, 2, 3, 4], reviewPrior: true });
+    view = await read();
+    const fresh = await readReviewerEvidence(access, target);
+    await recordReviewerEvidence(access, { ...target, workId: works[0][0], bindingHash: fresh.bindingHash, decision: 'withdrawn', expectedRevision: 1 });
+    await expect(submit('assess', { roles: [1] })).rejects.toMatchObject({ httpStatus: 409 });
+    expect(await read()).toMatchObject({ stale: true, cells: [], packet: null });
+    findById.mockResolvedValue({ ...saved, wmkf_appreviewersuggestionid: id(7) });
+    await expect(readFit(access, { ...target, suggestionId: id(7) })).rejects.toMatchObject({ httpStatus: 403 });
+  }), 30000);

@@ -272,7 +272,8 @@ If you're touching a service or utility, read its header before this catalog. If
 
 ### Reviewer Finder pipeline
 
-- **`workbench/reviewer-scientific-evidence.js`** — J27 rehearsal only. Rechecks a synthetic reviewer and selected suggestion before reading or recording private work attribution revisions. See [evidence storage](atlas/postgres-reviewer-scientific-evidence.md). The scientific-evidence route serves Invite. No scoring caller.
+- **`workbench/reviewer-scientific-evidence.js`** — J27 rehearsal only. Rechecks a synthetic reviewer and selected suggestion before reading or recording private work attribution revisions. See [evidence storage](atlas/postgres-reviewer-scientific-evidence.md). The scientific-evidence route serves Invite.
+- **`workbench/reviewer-fit.js`** and **`workbench/reviewer-fit-fixture.js`** — Read confirmed publications and replay a frozen specialty assessment on one synthetic saved binding. Validate role and citation sets. Preserve PD overrides and resets in [fit history](atlas/postgres-reviewer-scientific-evidence.md#frozen-specialty-assessment). No provider calls.
 
 - **`reviewer-finder/load-proposal-service.js`** — Default proposal ingestion
   prefers exactly one active `Reviewer Materials/Proposal_{Request#}.pdf`, then

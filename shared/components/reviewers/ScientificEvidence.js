@@ -1,3 +1,4 @@
+import ReviewerFit from './ReviewerFit';
 import { useEffect, useRef, useState } from 'react';
 import { requestJson } from '../../utils/api-request';
 
@@ -105,6 +106,7 @@ export default function ScientificEvidence({ target, disabled }) {
             {data.suggestions.map((p, i) => <p key={i}>{p.source} · {p.title} <button type="button" disabled={busy}
               className={action} onClick={() => setDraft(p)}>Review attribution</button></p>)}
           </>}
+          {data.fitAvailable && !draft && !busy && <ReviewerFit target={target} disabled={disabled} />}
           {draft && !disabled && <form className="space-y-2" onSubmit={confirm}>
             <p>Verify this reviewer authored the work. Only publication details are reusable.</p>
             {draft.sourceReceipt && <p>Confirm the original citation first. You can correct it after saving.</p>}

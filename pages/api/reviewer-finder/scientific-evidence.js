@@ -1,6 +1,7 @@
 import { requireAppAccess } from '../../../lib/utils/auth';
 import { withDalContext } from '../../../lib/dataverse/core/context';
 import { ServiceHttpError } from '../../../lib/services/service-http-error';
+import { changeFit, readFit } from '../../../lib/services/workbench/reviewer-fit';
 import { loadReviewerEvidence, recordReviewerEvidence } from '../../../lib/services/workbench/reviewer-scientific-evidence';
 
 export default async function handler(req, res) {
@@ -9,9 +10,12 @@ export default async function handler(req, res) {
   const access = await requireAppAccess(req, res, 'reviewer-finder', 'reviewers');
   if (!access) return;
   try {
-    const result = await withDalContext('reviewer-scientific-evidence', () => req.method === 'GET'
-      ? loadReviewerEvidence(access, req.query)
-      : recordReviewerEvidence(access, req.body || {}));
+    const read = req.method === 'GET';
+    const input = read ? req.query : req.body || {};
+    const result = await withDalContext('reviewer-scientific-evidence', () => {
+      if (input?.view === 'fit') return read ? readFit(access, input) : changeFit(access, input);
+      return read ? loadReviewerEvidence(access, input) : recordReviewerEvidence(access, input);
+    });
     return res.status(200).json(result);
   } catch (err) {
     const status = err instanceof ServiceHttpError ? err.httpStatus : 503;

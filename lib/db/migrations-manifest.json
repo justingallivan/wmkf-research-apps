@@ -130,6 +130,7 @@
     "131_board_directory_cycles_and_email.sql",
     "132_board_scored_editions.sql",
     "133_feedback_requests.sql",
-    "134_reviewer_scientific_evidence.sql"
+    "134_reviewer_scientific_evidence.sql",
+    "135_reviewer_fit_history.sql"
   ]
 }
