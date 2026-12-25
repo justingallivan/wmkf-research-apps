@@ -705,6 +705,12 @@ function ReviewerInvitePanelForRequest({
       {shortlist && (candidates.length > 0 || receivedCandidates.length > 0) && (
         <ShortlistComparison
           deliveryPending={heldRows.length > 0}
+          reviewDrafts={!invitationHeld && !selectedRows.length && !modal && !duplicateAddress
+            ? rows => {
+              if (rows.some(c => deliveryState(requestId, c.suggestionId))) return false;
+              openInvite(rows, false);
+              return true;
+            } : null}
           requestId={requestId}
           groups={groups}
           coverage={<FollowUpSummary rows={followUpRoster(reviewers, groups.pending)} />}

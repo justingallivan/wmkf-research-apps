@@ -145,6 +145,25 @@ test('unknown bundles fail closed before target creation', () => {
             await edit(id, 'Undecided');
           }
           await edit(id, 'Invite now');
+          const person = group.find(t => t.suggestionId === id);
+          const recipient = { suggestionId: id, potentialReviewerId: person.reviewerId,
+            name: person.reviewerName, email: person.reviewerId + '@example.invalid' };
+          const drafts = { ...panel, action: 'drafts', expectedRevision: plan.revision,
+            inputHash: plan.inputHash, recipients: [recipient] };
+          expect(await call('POST', drafts)).toEqual({ revision: plan.revision, draftIds: [id] });
+          if (!scenarios.length) {
+            process.env.J27_REVIEWER_EVIDENCE = 'off';
+            await call('GET', panel, 403);
+            await call('POST', drafts, 403);
+            await call('POST', change(id, 'Reserve'), 403);
+            process.env.J27_REVIEWER_EVIDENCE = 'on';
+            expect((await readPanel()).inputHash).toBe(drafts.inputHash);
+          }
+          await call('POST', { ...drafts, recipients: [{ ...recipient, email: 'stale@example.invalid' }] }, 409);
+          await call('POST', { ...drafts, recipients: [recipient, recipient] }, 409);
+          actor = staff;
+          await call('POST', drafts, 403);
+          actor = lead;
           // Observe a request hold without changing either member ETag.
           const preHold = change(id, 'Reserve');
           invitationHoldForRequest.mockResolvedValue('held');
@@ -159,10 +178,17 @@ test('unknown bundles fail closed before target creation', () => {
           expect(plan.members.find(m => m.id === id)).toMatchObject({ stale: true, decision: 'Undecided' });
           const cleared = plan;
           await call('POST', preHold, 409);
+          await call('POST', drafts, 409);
           await edit(id, 'Invite now');
           for (const m of others) await edit(m.id, 'Reserve');
           if (others.length) {
             const inactive = group.find(t => t.suggestionId === others[0].id);
+            const reserve = { suggestionId: inactive.suggestionId, potentialReviewerId: inactive.reviewerId,
+              name: inactive.reviewerName, email: inactive.reviewerId + '@example.invalid' };
+            const current = { ...drafts, inputHash: plan.inputHash, expectedRevision: plan.revision };
+            await call('POST', { ...current, recipients: [reserve] }, 409);
+            await call('POST', { ...current, recipients: [recipient, reserve] }, 409);
+            expect(await call('POST', current)).toEqual({ revision: plan.revision, draftIds: [id] });
             const originalBind = resolveReviewerBindCapability.getMockImplementation();
             resolveReviewerBindCapability.mockImplementation(async args => {
               if (args.personId === inactive.reviewerId) throw Object.assign(new Error('inactive'), { code: 'reviewer_person_inactive' });

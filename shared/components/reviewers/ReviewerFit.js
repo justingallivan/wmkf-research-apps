@@ -39,6 +39,7 @@ export default function ReviewerFit({ target, disabled, archive, onBusy, onChang
       }
       if (change && !signal.aborted) onChange?.();
       if (snapshot) {
+        if (!change && (state || error)) onChange?.();
         setState(snapshot);
         setEdit(null);
         return;

@@ -159,3 +159,61 @@ test('Find explains stale attribution without allowing a stale assessment', asyn
   expect(await screen.findByRole('alert')).toHaveTextContent('Verify identity and eligibility');
   expect(screen.queryByText('Assess and edit fit')).toBeNull();
 });
+
+test('inner reloads refresh both Find snapshots after an evidence conflict and a fit change', async () => {
+  let version = 1;
+  requestJson.mockImplementation(async (url, options) => {
+    if (options.method === 'POST') {
+      if (version === 1) throw Object.assign(Error('changed'), { status: 409 });
+      version++;
+      return {};
+    }
+    const evidenceVersion = 'v' + version;
+    if (query(url).view === 'find') return { ...evidence, evidenceVersion, bindingHash: evidenceVersion, fitAvailable: true, suggestions: [],
+      works: [{ workId: 'pmid:1', revision: version, publication: { title: 'Paper ' + version, authors: ['Maya'] } }] };
+    return { ...state, evidenceVersion, cells: [{ ...state.cells[0], citations: [], reason: 'Reason ' + version }] };
+  });
+  render(<FindScience {...props}/>);
+  fireEvent.click(await screen.findByText('Scientific evidence +'));
+  fireEvent.click(screen.getByText('Withdraw attribution'));
+  await screen.findByText(/The record changed/);
+  version++;
+  fireEvent.click(screen.getByText('Reload'));
+  await screen.findByText('Paper 2');
+  fireEvent.click(screen.getByText('Assess and edit fit'));
+  version++;
+  fireEvent.click(screen.getByText('Reload fit'));
+  await screen.findByText('Paper 3');
+  expect(screen.getAllByText('Reason 3').length).toBeGreaterThan(0);
+  expect(requestJson.mock.calls.filter(([url]) => query(url).view === 'find-fit')).toHaveLength(3);
+  fireEvent.click(screen.getByText('Withdraw attribution'));
+  await screen.findByText('Paper 4');
+  expect(requestJson.mock.calls.filter(([, options]) => options.method === 'POST')
+    .map(([, options]) => options.body.bindingHash)).toEqual(['v1', 'v3']);
+});
+
+test('Reload fit after a conflict retries with the current hash and revision', async () => {
+  let revision = 1;
+  const writes = [];
+  requestJson.mockImplementation(async (url, options) => {
+    if (options.method === 'POST') {
+      writes.push([options.body.inputHash, options.body.expectedRevision]);
+      revision++;
+      if (revision === 2) throw Object.assign(Error('changed'), { status: 409 });
+      return {};
+    }
+    return query(url).view === 'find' ? { ...evidence, fitAvailable: true, suggestions: [] }
+      : { ...state, revision, inputHash: 'hash' + revision, automatic: [1], packet: [],
+        cells: [{ ...state.cells[0], reason: 'Assessment ' + revision, citations: [] }] };
+  });
+  render(<FindScience {...props}/>);
+  fireEvent.click(await screen.findByText('Scientific evidence +'));
+  fireEvent.click(screen.getByText('Assess and edit fit'));
+  fireEvent.click(screen.getByText('Reassess Heat'));
+  await screen.findByText(/evidence or assessment changed/);
+  fireEvent.click(screen.getByText('Reload fit'));
+  await waitFor(() => expect(screen.getAllByText('Assessment 2')).toHaveLength(2));
+  fireEvent.click(screen.getByText('Reassess Heat'));
+  await waitFor(() => expect(screen.getAllByText('Assessment 3')).toHaveLength(2));
+  expect(writes).toEqual([['hash1', 1], ['hash2', 2]]);
+});

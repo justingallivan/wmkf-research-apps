@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import ScientificEvidence, { FindLinkStatus } from './ScientificEvidence';
 import { requestJson } from '../../utils/api-request';
 
 const endpoint = '/api/reviewer-finder/scientific-evidence';
@@ -15,13 +16,30 @@ function Counts({ label, counts, names }) {
   </details>;
 }
 
-export default function ReviewerPanelPlan({ target, disabled }) {
+const fitOrder = ['Strong', 'Supporting', 'Insufficient evidence', 'No match', 'Pending'];
+const colors = ['bg-emerald-100 text-emerald-950', 'bg-sky-100 text-sky-950', 'bg-amber-50 text-amber-950', 'bg-slate-100', 'text-slate-500'];
+const stageOf = m => m.eligible && !m.stale ? m.decision : m.stage;
+const matches = (c, m) => m.stage !== 'Needs review' && m.reviewerId && c.suggestionId === m.id
+  && c.potentialReviewerId === m.reviewerId && c.name === m.name;
+const fit = (m, role) => m.cells?.find(c => c.role === role);
+
+export default function ReviewerPanelPlan({ target, disabled, roster = [], saved = [], reviewDrafts }) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [role, setRole] = useState(0);
   const running = useRef(null);
-  useEffect(() => () => running.current?.abort(), []);
+  const [sort, setSort] = useState(0);
+  const [drawer, setDrawer] = useState(null);
+  const handoff = useRef();
+  const auto = reviewDrafts !== undefined;
+  useLayoutEffect(() => {
+    handoff.current = disabled ? null : reviewDrafts;
+    return () => { handoff.current = null; };
+  }, [disabled, reviewDrafts]);
+  const members = data?.members || [];
+  const now = members.filter(m => stageOf(m) === 'Invite now');
+  const batch = now.map(m => saved.find(c => matches(c, m) && c.email)).filter(Boolean);
   async function load(change) {
     if (running.current || (change && disabled)) return;
     const controller = new AbortController();
@@ -31,9 +49,17 @@ export default function ReviewerPanelPlan({ target, disabled }) {
     setError('');
     const query = { ...target, view: 'panel' };
     try {
-      if (change) await requestJson(endpoint, { method: 'POST', signal, body: {
+      const result = change && await requestJson(endpoint, { method: 'POST', signal, body: {
         ...query, ...change, expectedRevision: data.revision, inputHash: data.inputHash,
       } });
+      if (signal.aborted) return;
+      if (change?.action === 'drafts') {
+        if (result.revision !== data.revision || result.draftIds?.length !== batch.length
+          || !batch.every(c => result.draftIds.includes(c.suggestionId)) || !handoff.current?.(batch)) {
+          setError('Batch changed. Refresh Invite and check recipients.');
+        }
+        return;
+      }
       const next = await requestJson(endpoint + '?' + new URLSearchParams(query), { signal });
       if (!signal.aborted) setData(next);
     } catch (err) {
@@ -42,27 +68,52 @@ export default function ReviewerPanelPlan({ target, disabled }) {
       setError(err.status === 409 ? 'The plan or reviewer details changed. Reload and compare before editing.'
         : 'Cannot verify the panel. Reload to check the latest saved decisions.');
     } finally {
-      running.current = null;
+      if (running.current === controller) running.current = null;
       if (!signal.aborted) setBusy(false);
     }
   }
-  const members = data?.members || [];
-  const names = ids => ids.map(id => members.find(m => m.id === id).name).join(', ');
-  const areas = data?.areas.filter(a => !role || a.role === role) || [];
+  useEffect(() => {
+    // The parent keys the panel by request and roster. Start only after mount.
+    const timer = auto ? setTimeout(() => load(), 0) : null;
+    return () => {
+      clearTimeout(timer);
+      running.current?.abort();
+      running.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto]);
+  const names = ids => ids.map(id => {
+    const m = members.find(row => row.id === id);
+    return m.name + ' (' + stageOf(m) + ')';
+  }).join(', ');
+  const areas = data?.areas.filter(a => !data.areas.some(x => x.role === role) || a.role === role) || [];
   const reserves = members.filter(m => m.rank).length;
   const locked = busy || disabled || !data?.canEdit;
   const order = m => m.rank || (m.decision === 'Invite now' ? 0 : Infinity);
+  const draftReady = reviewDrafts && batch.length === now.length;
+  const ordered = [...members].sort((a, b) => {
+    const score = m => fitOrder.indexOf(fit(m, sort)?.effective || 'Pending');
+    return (sort && score(a) - score(b)) || order(a) - order(b) || a.name.localeCompare(b.name);
+  });
   return <section aria-label="Panel plan" className="w-full min-w-0 space-y-3 [overflow-wrap:anywhere]">
+    <h3 className="text-xl font-semibold text-slate-950">Panel and reserves</h3>
     <button type="button" className={button} disabled={busy} onClick={() => load()}>
       {data || error ? 'Reload panel' : 'Plan panel and reserves'}</button>
     <span role="status" className="ml-2">{busy ? 'Checking panel…' : error || (data && 'Plan revision ' + data.revision)}</span>
     {data && <>
-      <p>Planning only. Nothing here sends mail or selects an invitation batch. Reload after responses or evidence changes.</p>
-      {data.editedBy && <p>Last edited by {data.editedBy} · {new Date(data.recordedAt).toLocaleString()}</p>}
+      <div className="flex flex-wrap gap-4 rounded-lg bg-slate-900 p-4 text-white">
+        {['Invite now', 'Awaiting', 'Accepted', 'Completed', 'Reserve', 'Undecided'].map(stage => {
+          const rows = members.filter(m => stageOf(m) === stage);
+          return <details key={stage}><summary className="cursor-pointer">{stage} · {rows.length}</summary>
+            {rows.map(m => <p key={m.id}>{m.rank && '#' + m.rank + ' '}{m.name}</p>)}</details>;
+        })}
+      </div>
+      <p>Decisions are shared. They never send mail. Reload after responses. Strong counts as direct. Supporting adds breadth and never counts as direct.</p>
+      {data.editedBy && <p>Last edited by {data.editedByMe ? 'you' : data.editedBy} · {new Date(data.recordedAt).toLocaleString()}</p>}
       {!data.confirmed && <p>Confirm specialties in Scientific evidence to see fit.</p>}
       {members.some(m => m.stage === 'Needs review') && <p role="alert">Incomplete coverage. Check flagged reviewers before relying on totals.</p>}
       {data.dependencies.length > 0 && <p className="text-amber-900">Sole direct coverage across multiple essential areas · {names(data.dependencies)}</p>}
-      <label>Compare by specialty <select className={button + ' max-w-full'} value={role} onChange={e => setRole(Number(e.target.value))}>
+      <label>Compare by specialty <select className={button + ' max-w-full'} value={role} onChange={e => { setRole(Number(e.target.value)); setSort(Number(e.target.value)); }}>
         <option value={0}>All specialties</option>
         {data.areas.map(a => <option key={a.role} value={a.role}>{a.label}</option>)}
       </select></label>
@@ -80,33 +131,75 @@ export default function ReviewerPanelPlan({ target, disabled }) {
         </article>)}
       </div>
       <p>Planned includes Invite now and Awaiting, plus confirmed reviewers. Confirmed includes Accepted and Completed.</p>
-      {[...members].sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name)).map(m =>
-        <article key={m.id} className="border-t py-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <strong>{m.name}</strong><span>{m.stage} · {m.contact}{m.blocker && ' · ' + m.blocker}</span>
-            {m.accessIssue && <span className="text-amber-900">Review link · {m.accessIssue}. Acceptance still counts.</span>}
-            {m.stage === 'Held' && <span>On hold · excluded from coverage</span>}
-            {m.stale && <span>Decision paused · choose again when eligible</span>}
-            {m.eligible && <select className={button} aria-label={'Plan for ' + m.name} value={m.stale ? '' : m.decision}
-              disabled={locked} aria-busy={busy} onChange={e => load({ id: m.id, decision: e.target.value })}>
-              {m.stale && <option disabled value="">Choose again</option>}
-              {decisions.map(d => <option key={d}>{d}</option>)}
-            </select>}
-            {m.rank && <><span>Reserve #{m.rank}</span>{[-1, 1].map(move => {
-              const label = move < 0 ? 'Move up' : 'Move down';
-              return <button type="button" key={move} className={button} aria-label={label + ' ' + m.name}
-                disabled={locked || m.rank + move < 1 || m.rank + move > reserves}
-                onClick={() => load({ id: m.id, move })}>{label}</button>;
-            })}</>}
-          </div>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
-            {areas.map(a => {
-              const c = m.cells.find(cell => cell.role === a.role);
-              return <details key={a.role}><summary className="cursor-pointer">{a.label} · <strong>{c?.effective || 'Pending'}</strong>
-                {c?.override && ' · PD override'}</summary>{c?.reason || 'No current assessment.'}</details>;
-            })}
-          </div>
-        </article>)}
+      <div className="overflow-x-auto">
+        <table className="block w-full text-left lg:table" aria-label="Compare reviewer fit">
+          <thead className="hidden bg-slate-100 lg:table-header-group"><tr>
+            <th className="p-3"><button type="button" onClick={() => setSort(0)}>Reviewer · plan order</button></th>
+            <th className="p-3">Decision</th>
+            {areas.map(a => <th className="min-w-36 p-3" key={a.role} aria-sort={sort === a.role ? 'descending' : 'none'}>
+              <button type="button" className="text-left text-blue-900 underline" onClick={() => setSort(a.role)}>
+                {a.label}{sort === a.role ? ' ↓' : ' ↕'}</button><small className="block">{a.priority}</small></th>)}
+          </tr></thead>
+          <tbody className="block lg:table-row-group">{ordered.map(m => {
+            const c = roster.find(r => matches(r, m) && r.isSyntheticReviewer && r.showScientificEvidence);
+            return <tr key={m.id} className="block border-t align-top lg:table-row">
+              <th scope="row" className="block p-3 font-normal lg:table-cell lg:min-w-52">
+                <strong className="text-slate-950">{m.name}</strong>
+                <p>{c?.affiliation}</p>
+                <p>{m.stage} · {m.contact}{m.blocker && ' · ' + m.blocker}</p>
+                {m.accessIssue && <p className="text-amber-900">Review link · {m.accessIssue}. Acceptance still counts.</p>}
+                {m.stage === 'Held' && <p>On hold · excluded from coverage</p>}
+                {m.stale && <p>Decision paused · choose again when eligible</p>}
+                {auto && m.eligible && !c && <p role="alert">Reviewer changed. Refresh Invite.</p>}
+                {c?.potentialReviewerId && m.stage !== 'Needs review' && <button type="button" className="text-blue-800 underline"
+                  aria-expanded={drawer === m.id} onClick={() => setDrawer(drawer === m.id ? null : m.id)}>Evidence and profile</button>}
+                {drawer === m.id && c && m.stage !== 'Needs review' && <div className="mt-2 rounded border bg-slate-50 p-3">
+                  <p>{c.academicRank || 'Rank unknown'} · {c.primaryDepartment || 'Department unknown'}</p>
+                  <p>{c.email}</p>
+                  <p>{typeof c.keywords === 'string' && c.keywords}</p>
+                  {c.applicantRecommended && <FindLinkStatus requestId={target.requestId} suggestionId={m.id} reviewerId={m.reviewerId}/>}
+                  <ScientificEvidence key={data.inputHash} target={{ requestId: target.requestId, suggestionId: m.id, reviewerId: c.potentialReviewerId }}
+                    disabled={locked} onChange={() => load()} />
+                </div>}
+              </th>
+              <td className="block p-3 lg:table-cell lg:min-w-48">
+                {m.eligible && <select className={button} aria-label={'Plan for ' + m.name} value={m.stale ? '' : m.decision}
+                  disabled={locked || (auto && !c)} aria-busy={busy} onChange={e => load({ id: m.id, decision: e.target.value })}>
+                  {m.stale && <option disabled value="">Choose again</option>}
+                  {decisions.map(d => <option key={d}>{d}</option>)}
+                </select>}
+                {m.rank && <div className="mt-2 flex flex-wrap items-center gap-1"><span className="w-full text-xs font-medium">Reserve #{m.rank}</span>{[-1, 1].map(move => {
+                  const label = move < 0 ? 'Move up' : 'Move down';
+                  return <button type="button" key={move} className="rounded border px-2 py-1 text-xs text-blue-900 disabled:opacity-40" aria-label={label + ' ' + m.name}
+                    disabled={locked || (auto && !c) || m.rank + move < 1 || m.rank + move > reserves}
+                    onClick={() => load({ id: m.id, move })}>{label}</button>;
+                })}</div>}
+              </td>
+              {areas.map(a => {
+                const cell = fit(m, a.role);
+                const value = cell?.effective || 'Pending';
+                return <td className="block p-3 lg:table-cell lg:min-w-44" key={a.role}>
+                  <details><summary className={'cursor-pointer rounded px-2 py-1 ' + colors[fitOrder.indexOf(value)]}>
+                    <span className="lg:hidden">{a.label} · </span>{value}
+                    {cell?.override ? ' · PD override' : cell?.manual ? ' · PD rating' : ''}</summary>
+                    <p className="mt-2">{cell?.reason || 'No current assessment.'}</p>
+                  </details>
+                </td>;
+              })}
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>
+      <div className="rounded-lg border border-blue-200 bg-blue-50 p-4">
+        <strong>Invite now · {now.length}</strong>
+        {batch.map(c => <p key={c.suggestionId}>{c.name} · {c.email}</p>)}
+        {now.length > 0 && !draftReady && <p>Check contacts, holds and any separate batch before preparing drafts. Refresh Invite if details changed.</p>}
+        <button type="button" className="mt-2 rounded bg-blue-800 px-4 py-2 text-white disabled:opacity-50"
+          disabled={locked || !now.length || !draftReady}
+          onClick={() => load({ action: 'drafts', recipients: batch.map(({ suggestionId, potentialReviewerId, name, email }) =>
+            ({ suggestionId, potentialReviewerId, name, email })) })}>Review invitation drafts</button>
+        <p>Only these recipients will appear. You can edit each draft before sending.</p>
+      </div>
     </>}
   </section>;
 }

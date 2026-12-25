@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { requestJson } from '../../shared/utils/api-request';
 import ReviewerInvitePanel from '../../shared/components/reviewers/ReviewerInvitePanel';
 
 jest.mock('../../shared/components/reviewers/InviteEmailModal', () => function Preview({ candidates, reviewEveryDraft, onReturnToVerify }) {
@@ -245,4 +246,31 @@ test('return from draft preview focuses the affected reviewer after the refresh'
   fireEvent.click(screen.getByRole('button', { name: 'Return to Verify' }));
   rerender(panel([rows[0], row('Ann', { addressAction: 'quick_check' })]));
   expect(screen.getByRole('button', { name: 'Verify contact' })).toHaveFocus();
+});
+
+test('the pilot reopens after verification and rejects reassigned profiles even with the same name', async () => {
+  const rows = [row('Ann', { potentialReviewerId: 'person', showScientificEvidence: true,
+    isSyntheticReviewer: true, addressAction: 'ready', affiliation: 'Prior institution' })];
+  let reviewerId = 'person';
+  requestJson.mockImplementation(async (url, options) => {
+    if (!url.includes('scientific-evidence')) return { flaggedPotentialReviewerIds: [] };
+    if (options.method === 'POST') return { revision: 1, draftIds: ['Ann'] };
+    return { revision: 1, inputHash: 'version', canEdit: true, confirmed: true, areas: [], dependencies: [],
+      members: [{ name: 'Ann', id: 'Ann', reviewerId, eligible: true, decision: 'Invite now', stage: 'Saved' }] };
+  });
+  render(panel(rows));
+  const review = await screen.findByText('Review invitation drafts');
+  fireEvent.click(review);
+  fireEvent.click(await screen.findByRole('button', { name: 'Return to Verify' }));
+  expect(review).toBeEnabled();
+  fireEvent.click(review);
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Ann@example.org');
+  fireEvent.click(screen.getByRole('button', { name: 'Return to Verify' }));
+  reviewerId = 'another';
+  fireEvent.click(screen.getByText('Reload panel'));
+  await screen.findByText('Reviewer changed. Refresh Invite.');
+  const region = within(screen.getByRole('region', { name: 'Panel plan' }));
+  expect(region.queryByText('Prior institution')).toBeNull();
+  expect(region.getByLabelText('Plan for Ann')).toBeDisabled();
+  expect(review).toBeDisabled();
 });

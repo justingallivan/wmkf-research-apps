@@ -37,6 +37,7 @@ export default function ScientificEvidence({ target, disabled, onChange, snapsho
         if (!signal.aborted) onChange?.();
       }
       if (snapshot && !history) {
+        if (!change && error) onChange?.();
         setDraft(null);
         setData(null);
         return;
