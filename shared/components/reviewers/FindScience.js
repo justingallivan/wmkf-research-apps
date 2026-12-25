@@ -105,21 +105,23 @@ export async function checkFindReviewer(target, signal) {
 }
 
 export default function FindScience({ requestId, recommended, savedPool, unavailable, terminal, promotion,
-  promote, disabled, canManage, children }) {
+  promote, disabled, canManage, children, pilot = false, alternateFile = false }) {
   const [rows, setRows] = useState([]);
   const [role, setRole] = useState(0);
   const [epoch, refresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const writing = useRef(null);
-  const candidates = recommended.filter(c => c.showScientificEvidence && c.factoryTestReviewer && c.suggestionId && c.potentialReviewerId);
+  const candidates = recommended.filter(c => c.suggestionId && c.potentialReviewerId
+    && (pilot ? !c.factoryTestReviewer : c.showScientificEvidence && c.factoryTestReviewer));
   // A saved synthetic reviewer may no longer be present in the applicant list.
   for (const row of savedPool) {
-    if (row.showScientificEvidence && row.isSyntheticReviewer && row.suggestionId && row.potentialReviewerId
+    if (row.showScientificEvidence && (row.isSyntheticReviewer || row.pilotReviewer) && row.suggestionId && row.potentialReviewerId
       && !candidates.some(c => c.suggestionId === row.suggestionId)) {
       candidates.push({ ...row, savedOnly: true, applicantKnownReviewer: row });
     }
   }
+  if (pilot && alternateFile) candidates.length = 0;
   const excluded = new Set(unavailable.map(item => item.candidateKey));
   const targets = JSON.stringify(candidates.filter(c => !excluded.has(reviewerSuggestionCandidateKey(c.suggestionId))).map(c => ({ requestId, suggestionId: c.suggestionId, reviewerId: c.potentialReviewerId })));
   const revision = JSON.stringify([promotion?.pending ? null : promotion?.suggestionId, promotion?.saved, promotion?.error, savedPool.map(c => c.suggestionId), [...(terminal || [])], candidates.map(c => [c.rosterUpdatedAt, c.selected, c.invited, c.accepted, c.declined])]);
@@ -145,7 +147,7 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
       && !excluded.has(reviewerSuggestionCandidateKey(c.suggestionId))));
   const refreshing = resolved.some(r => r.stamp !== stamp);
   const mixed = !refreshing && new Set(resolved.filter(r => r.state).map(r => JSON.stringify([
-    r.state.specialtyRevision, r.state.confirmed, r.state.proposal,
+    r.state.documentRevision, r.state.specialtyRevision, r.state.confirmed, r.state.proposal,
   ]))).size > 1;
   const current = mixed ? [] : resolved;
   const first = candidates.map(c => current.find(r => r.target.suggestionId === c.suggestionId)).find(r => r?.state);
@@ -169,6 +171,7 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
     }
     return false;
   }
+  if (pilot && alternateFile) return <><p role="status">Return to the current proposal to compare scientific fit.</p>{children}</>;
   if (!candidates.length) return children;
   return <Context.Provider value={{ rows: refreshing ? [] : current, role }}>
     <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-800 shadow-sm [overflow-wrap:anywhere]" aria-label="Find reviewer expertise">
@@ -176,7 +179,8 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
         <h2 className="text-xl font-semibold">Compare reviewers</h2>
         <button type="button" className={link} disabled={busy} onClick={() => { setError(''); reload(); }}>Reload specialties and evidence</button>
       </div>
-      <p>Test request · Frozen evidence and staff ratings. Saving adds a reviewer to Invite without sending mail.</p>
+      <p>{pilot ? 'Current proposal · Staff ratings. Use the candidate cards to save reviewers to Invite.'
+        : 'Test request · Frozen evidence and staff ratings. Saving adds a reviewer to Invite without sending mail.'}</p>
       <p className="text-xs text-slate-600">Strong gives direct coverage. Supporting adds related expertise. No match and Insufficient evidence give no credit.</p>
       {refreshing && <p role="status">Refreshing assessment…</p>}
       {mixed && <p role="alert">Specialties changed during comparison. Reload to compare one version.</p>}
@@ -200,7 +204,7 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
         return <article key={JSON.stringify([id, c.potentialReviewerId])} className="space-y-3 rounded-xl bg-slate-50 p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div><h3 className="text-base font-semibold">{known?.name || c.name}</h3><p>{known?.affiliation} · {c.savedOnly ? 'Saved reviewer' : 'Applicant suggestion'}</p></div>
-            {saved ? <strong className="text-emerald-800">Saved to Invite</strong> : !handled && !blocked && canManage &&
+            {saved ? <strong className="text-emerald-800">Saved to Invite</strong> : !pilot && !handled && !blocked && canManage &&
               <button type="button" className={primary} disabled={disabled || busy || refreshing || !row || row?.state?.canEdit === false || !known?.email || known.status !== 'known'}
                 onClick={() => promote(id)}>Save to shortlist</button>}
           </div>

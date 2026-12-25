@@ -25,7 +25,7 @@ const matches = (c, m) => m.stage !== 'Needs review' && m.reviewerId && c.sugges
 const fit = (m, role) => m.cells?.find(c => c.role === role);
 
 export function ReadOnlyEvidence({ roster, requestId }) {
-  const rows = roster.filter(c => c.isSyntheticReviewer && c.showScientificEvidence && c.potentialReviewerId && c.suggestionId);
+  const rows = roster.filter(c => (c.isSyntheticReviewer || c.pilotReviewer) && c.showScientificEvidence && c.potentialReviewerId && c.suggestionId);
   if (!requestId || !rows.length) return null;
   return <details className="w-full rounded border p-3">
     <summary className="cursor-pointer">View saved evidence (read only)</summary>
@@ -175,7 +175,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
                 {a.label}{sort === a.role ? ' ↓' : ' ↕'}</button><small className="block">{a.priority}</small></th>)}
           </tr></thead>
           <tbody className="block lg:table-row-group">{ordered.filter(m => !suspended || m.id === drawer).map(m => {
-            const c = roster.find(r => matches(r, m) && r.isSyntheticReviewer && r.showScientificEvidence);
+            const c = roster.find(r => matches(r, m) && (r.isSyntheticReviewer || r.pilotReviewer) && r.showScientificEvidence);
             return <tr key={m.id} className="block border-t align-top lg:table-row">
               <th scope="row" className="block p-3 font-normal lg:table-cell lg:min-w-52">
                 <strong className="text-slate-950">{m.name}</strong>

@@ -246,7 +246,7 @@ function InvitationMessage({ draft, disabled, onChange }) {
   );
 }
 
-export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, panelCheck, recovery, onReturnToVerify, previewStale = false, onClose, onSent }) {
+export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, draftOnly = false, panelCheck, recovery, onReturnToVerify, previewStale = false, onClose, onSent }) {
   const [step, setStep] = useState('preview'); // preview | sending | sent | error
   const [rawDrafts, setRawDrafts] = useState([]); // from render-emails, timing tokens still literal
   const [edits, setEdits] = useState({}); // suggestionId -> { subject?, body? } user overrides
@@ -433,6 +433,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
           method: 'POST',
           body: {
             suggestionIds: snapshotIds,
+            ...(draftOnly ? { previewOnly: true } : {}),
             templateType: 'invitation',
             template: snapshotTemplate,
             settings: { signature: snapshotSignature },
@@ -477,7 +478,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
       }
     });
     return run;
-  }, [suggestionIds, settings.signature, template, templateLoaded]);
+  }, [suggestionIds, settings.signature, template, templateLoaded, draftOnly]);
 
   // Render previews on open and again if the loaded template differs from the
   // default (renderPreviews identity changes when `template` updates).
@@ -839,6 +840,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
       && (d.skipped || c.email?.trim().toLowerCase() === d.candidateEmail?.trim().toLowerCase()))));
 
   const handleSend = async () => {
+    if (draftOnly) return;
     if (reviewEveryDraft && (sending.current || invalidPreview || dateBlocked || stalePreview.current || step !== 'preview')) return;
     if (defaultWordingBusy) return;
     if (sendable.length === 0) { setError('No recipients with an email to send to.'); return; }
@@ -1616,7 +1618,8 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
           {step === 'preview' && (
             <>
               <Button disabled={defaultWordingBusy} variant="outline" size="sm" type="button" onClick={() => { if (!defaultWordingBusy && step !== 'sending') onClose(); }} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800">Cancel</Button>
-              <Button variant="primary" size="sm"
+              {draftOnly ? <p role="status" className="text-sm font-medium">Draft review only. Close and use standard Invite to prepare a new message for delivery.</p>
+                : <Button variant="primary" size="sm"
                 type="button"
                 onClick={handleSend}
                 disabled={invalidPreview || dateBlocked || defaultWordingBusy || legacyReleaseBlocked || sendable.length === 0 || remainingChecks > 0}
@@ -1626,7 +1629,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                 {quickCheckSendable.length > 0
                   ? `Confirm & send ${sendable.length} invitation${sendable.length === 1 ? '' : 's'}`
                   : `Send ${sendable.length > 0 ? sendable.length : ''} invitation${sendable.length === 1 ? '' : 's'}`}
-              </Button>
+              </Button>}
             </>
           )}
           {(step === 'sent' || step === 'error') && (

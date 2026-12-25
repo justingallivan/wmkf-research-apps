@@ -250,7 +250,7 @@ const PENDING_OUTCOME_FAILURES = Object.freeze({
 });
 
 function ReviewerInvitePanelForRequest({
-  focusReserves = false, shortlist = false, reviewers = [], commitmentsUnavailable = false, receivedCandidates = [],
+  focusReserves = false, shortlist = false, draftOnly = false, reviewers = [], commitmentsUnavailable = false, receivedCandidates = [],
   requestId, candidates = [], removedCandidates = [], loading = false, onRefresh, settings = {}, canManage = true, repairSuggestionId = null, invitationHold }) {
   // J27 Chairs hold (owner, 2026-12-05): the server answers per request; only
   // 'allowed' sends. Undefined (a caller that does not pass it) keeps the old
@@ -763,7 +763,7 @@ function ReviewerInvitePanelForRequest({
                   className="mt-1"
                   checked={selected.has(selectionKey(c))}
                   disabled={
-                    (shortlist && (!canManage || loading || (!groups.saved.includes(c) && !isAwaitingAnswer(c)))) ||
+                    (shortlist && (!canManage || loading || (!groups.saved.includes(c) && (draftOnly || !isAwaitingAnswer(c))))) ||
                     (c.invited && c.invitationRevoked) ||
                     c.accepted ||
                     c.declined ||
@@ -779,7 +779,7 @@ function ReviewerInvitePanelForRequest({
                         ? 'Add an email (✏️ Edit contact) before this candidate can be invited'
                         : undefined
                   }
-                  aria-label={shortlist && isAwaitingAnswer(c) ? `Select ${c.name} for release` : `Select ${c.name}`}
+                  aria-label={shortlist && !draftOnly && isAwaitingAnswer(c) ? `Select ${c.name} for release` : `Select ${c.name}`}
                 />
                 <div className="flex-1 min-w-0">
                   <div className={shortlist ? 'flex flex-wrap items-center justify-between gap-2' : 'flex items-center justify-between gap-2'}>
@@ -840,7 +840,7 @@ function ReviewerInvitePanelForRequest({
                         : shortlist && c.accepted && groups.other.includes(c)
                           ? <span className="text-xs text-gray-600">Check Track for status</span>
                           : <StatusChip c={c} />}
-                      {canManage && isAwaitingAnswer(c) && (
+                      {!draftOnly && canManage && isAwaitingAnswer(c) && (
                         <button
                           type="button"
                           onClick={() => setNudgeTarget(c)}
@@ -858,7 +858,7 @@ function ReviewerInvitePanelForRequest({
                           disabled={removingId === c.suggestionId}
                           onRemoveFromProposal={() => removeCandidate(c)}
                           onDeletePermanently={() => setRemoveEntirelyTarget(c)}
-                          onRecordOutcome={() => setOutcomeTargetId(c.suggestionId)}
+                          onRecordOutcome={draftOnly ? undefined : () => setOutcomeTargetId(c.suggestionId)}
                         />
                       )}
                     </span>
@@ -1007,7 +1007,7 @@ function ReviewerInvitePanelForRequest({
                 pending invitees. Promoted from an underlined text link to a
                 peer button of Send invitation (owner report 2026-08-20: the
                 link form was still too easy to miss). */}
-            {(!shortlist || groups.pending.length > 0) && <button
+            {!draftOnly && (!shortlist || groups.pending.length > 0) && <button
               type="button"
               onClick={handleWithdraw}
               disabled={selectedPending.length === 0 || mixedSelection || (shortlist && (!canManage || loading))}
@@ -1099,6 +1099,7 @@ function ReviewerInvitePanelForRequest({
           allowResend={modal.allowResend}
           vipUnknown={modal.vipUnknown}
           reviewEveryDraft={shortlist}
+          draftOnly={draftOnly}
           recovery={modal.recovery}
           panelCheck={modal.panelCheck}
           onReturnToVerify={snapshot => {
@@ -1123,7 +1124,7 @@ function ReviewerInvitePanelForRequest({
         />
       )}
 
-      {releaseModal && (
+      {!draftOnly && releaseModal && (
         <ReleaseEmailModal
           requestId={requestId}
           suggestionIds={releaseModal.suggestionIds}
@@ -1133,7 +1134,7 @@ function ReviewerInvitePanelForRequest({
         />
       )}
 
-      {nudgeTarget && candidates.some(c => c.suggestionId === nudgeTarget.suggestionId && isAwaitingAnswer(c)) && (
+      {!draftOnly && nudgeTarget && candidates.some(c => c.suggestionId === nudgeTarget.suggestionId && isAwaitingAnswer(c)) && (
         <RespondReminderModal
           requestId={requestId}
           candidate={nudgeTarget}

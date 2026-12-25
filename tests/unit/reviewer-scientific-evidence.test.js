@@ -539,3 +539,100 @@ test('retry only an indeterminate phase read, never a refusal or the write', asy
   await expect(readReviewerEvidence(access, target)).resolves.toBeDefined();
   expect(loadPhaseAdmission).toHaveBeenCalledTimes(2);
 });
+
+jest.mock('../../lib/services/reviewer-finder/load-proposal-service', () => ({ reviewerProposalRevision: jest.fn() }));
+
+test('staff pilot isolates ordinary evidence and retires fit when the canonical document changes', () =>
+  withEvidenceDatabase(async query => {
+    for (const name of ['135_reviewer_fit_history', '136_reviewer_panel_history',
+      '137_reviewer_panel_invalidations', '139_reviewer_panel_observer']) {
+      await query(require('fs').readFileSync('lib/db/migrations/' + name + '.sql', 'utf8'), null);
+    }
+    const { reviewerProposalRevision } = require('../../lib/services/reviewer-finder/load-proposal-service');
+    const { pilotHost, pilotLayout } = require('../../lib/services/workbench/peer-review-pilot');
+    const config = JSON.stringify({ target: 'sandbox', pairs: [[id(1), id(2)], [id(6), id(7)]] });
+    Object.assign(process.env, { J27_PEER_REVIEW_PILOT: config, TEST_REQUEST_ISOLATION: 'on',
+      SYNTHETIC_REVIEWER_ISOLATION: 'on', DATAVERSE_DAL_ENFORCEMENT: 'on', DATAVERSE_TARGET_INTERLOCK: 'on' });
+    delete process.env.J27_REVIEWER_EVIDENCE;
+    const row = { akoya_requestid: id(2), akoya_title: 'Proposal', cycle: 'J27',
+      wmkf_istestrequest: false, wmkf_testcreationrunid: null };
+    expect(pilotHost(id(6), id(2))).toBeNull();
+    expect(pilotLayout(id(1), row, 'J27', true)).toBe(true);
+    expect(pilotLayout(id(1), row, 'D26', true)).toBe(false);
+    expect(pilotLayout(id(1), row, 'J27', false)).toBe(false);
+    getById.mockResolvedValue(row);
+    await expect(readReviewerEvidence(access, target)).rejects.toMatchObject({ httpStatus: 403 });
+    const person = { ...capability.person, wmkf_name: 'Maya', wmkf_emailaddress: 'maya@example.invalid', wmkf_emailsource: 'orcid' };
+    resolveReviewerBindCapability.mockResolvedValue({ kind: 'ordinary', person });
+    getById.mockResolvedValueOnce({ ...row, wmkf_istestrequest: true, wmkf_testcreationrunid: id(5) });
+    await expect(readReviewerEvidence(access, target)).rejects.toMatchObject({ httpStatus: 403 });
+    reviewerProposalRevision.mockResolvedValue('a'.repeat(64));
+    findById.mockResolvedValue(prospective);
+    await expect(loadReviewerEvidence(access, findTarget)).rejects.toMatchObject({ httpStatus: 409 });
+    const scientificCitations = captureFindCitations(id(4), id(3), [{ ...publication, pmid: '87' }], [], null,
+      { staff: pilotHost(id(1), id(2)), run: id(2), request: id(2), person });
+    findCandidateBySuggestionAnchor.mockResolvedValue({ rosterStatus: 'active', rosterUpdatedAt: 'a',
+      potentialReviewerId: id(4), identityStatus: 'confirmed', scientificCitations });
+    const { bindingHash, suggestions } = await loadReviewerEvidence(access, findTarget);
+    expect(suggestions[0].source).toBe('Find');
+    await recordReviewerEvidence(access, { ...input, view: 'find', bindingHash });
+    const selected = { ...prospective, wmkf_selected: true, wmkf_externaltokenrevoked: false,
+      wmkf_externaltokenexpires: null, wmkf_endedat: null, wmkf_responsereceivedat: null,
+      wmkf_materialssentat: null, wmkf_withdrawnsufficientat: null };
+    findById.mockResolvedValue(selected);
+    require('../../lib/dataverse/adapters/reviewer-suggestion').findByRequest.mockResolvedValue([selected]);
+    const read = () => readFit(access, target);
+    let state = await read();
+    const submit = (action, fields) => changeFit(access, { ...target, action, ...fields,
+      expectedRevision: state.revision, inputHash: state.inputHash });
+    expect(state.automatic).toEqual([]);
+    await submit('specialties', { areas: [{ label: 'Methods', priority: 'Essential', question: 'Assess methods' }] });
+    state = await read();
+    const rating = { role: 1, fit: 'Strong', citations: ['doi:10.1234/abc'], reason: 'Direct evidence' };
+    await submit('rate', rating);
+    state = await read();
+    expect(state.cells[0].effective).toBe('Strong');
+    const { readPanel, changePanel } = require('../../lib/services/workbench/reviewer-panel');
+    const panel = await readPanel(access, target);
+    expect(panel.members[0].cells[0].effective).toBe('Strong');
+    const decision = { ...target, id: id(3), decision: 'Reserve', inputHash: panel.inputHash, expectedRevision: 0 };
+    await changePanel(access, decision);
+    expect((await readPanel(access, target)).members[0].rank).toBe(1);
+    reviewerProposalRevision.mockResolvedValue('b'.repeat(64));
+    await expect(changePanel(access, decision)).rejects.toMatchObject({ httpStatus: 409 });
+    expect((await readPanel(access, target)).members[0]).toMatchObject({ decision: 'Undecided', cells: [] });
+    await expect(submit('override', rating)).rejects.toMatchObject({ httpStatus: 409 });
+    expect(await read()).toMatchObject({ cells: [], confirmed: false, proposal: { areas: [] } });
+    delete process.env.J27_PEER_REVIEW_PILOT;
+    await expect(read()).rejects.toMatchObject({ httpStatus: 403 });
+    process.env.J27_PEER_REVIEW_PILOT = config;
+    reviewerProposalRevision.mockResolvedValue('a'.repeat(64));
+    expect((await read()).cells[0].effective).toBe('Strong');
+    expect((await readReviewerEvidence(access, target)).works[0].publication.title).toBe(publication.title);
+  }));
+
+test('Find rebinds citations only for a verified ORCID fill on the same person', () => {
+  const { citationIdentityMatches } = require('../../lib/services/workbench/reviewer-scientific-evidence');
+  const before = { kind: 'ordinary', person: { ...capability.person, wmkf_name: 'Maya' } };
+  const after = { kind: 'ordinary', person: { ...before.person, wmkf_orcid: 'verified' } };
+  expect(citationIdentityMatches(before, after, 'verified')).toBe(true);
+  expect(citationIdentityMatches(before, after, 'other')).toBe(false);
+  expect(citationIdentityMatches(before, { ...after, person: { ...after.person, _wmkf_contact_value: id(6) } }, 'verified')).toBe(false);
+});
+
+test('production admission requires an exact environment and actor pair with active interlocks', () => {
+  const { pilotHost } = require('../../lib/services/workbench/peer-review-pilot');
+  Object.assign(process.env, { NODE_ENV: 'production', VERCEL_ENV: 'production', DYNAMICS_URL: 'https://wmkf.crm.dynamics.com',
+    TEST_REQUEST_ISOLATION: 'on', SYNTHETIC_REVIEWER_ISOLATION: 'on',
+    DATAVERSE_DAL_ENFORCEMENT: 'on', DATAVERSE_TARGET_INTERLOCK: 'on',
+    J27_PEER_REVIEW_PILOT: JSON.stringify({ target: 'production', pairs: [[id(1), id(2)]] }) });
+  expect(pilotHost(id(1), id(2))).toBe('staff@wmkf.crm.dynamics.com');
+  for (const [key, value] of Object.entries({ NODE_ENV: 'test', VERCEL_ENV: 'preview',
+    J27_PEER_REVIEW_PILOT: '{', DATAVERSE_DAL_ENFORCEMENT: 'off', DATAVERSE_TARGET_INTERLOCK: 'off',
+    TEST_REQUEST_ISOLATION: 'off', SYNTHETIC_REVIEWER_ISOLATION: 'off', DYNAMICS_URL: 'https://orgd9e66399.crm.dynamics.com' })) {
+    const old = process.env[key];
+    process.env[key] = value;
+    expect(pilotHost(id(1), id(2))).toBeNull();
+    process.env[key] = old;
+  }
+});

@@ -131,3 +131,12 @@ test('batch selection and shortlisting stay independent of viewing evidence', as
   await user.click(screen.getByText('Save to shortlist'));
   expect(onAddToInvite).toHaveBeenCalledWith(ready);
 });
+
+test('ordinary J27 layout needs a matching admitted request and an explicit server bit', () => {
+  const admitted = { ...request, isTestRequest: false, peerReviewPilot: true };
+  expect(evaluationLayoutForRequest('a', admitted)).toBe(true);
+  for (const change of [{ peerReviewPilot: 'true' }, { peerReviewPilot: false }, { cycleCode: 'D26' },
+    { phaseLayout: false }, { requestId: 'changed' }]) {
+    expect(evaluationLayoutForRequest('a', { ...admitted, ...change })).toBe(false);
+  }
+});

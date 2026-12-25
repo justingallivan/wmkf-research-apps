@@ -320,7 +320,12 @@ export default function ReviewersTab({
   // post-invite-send path (see loadCandidates). refreshAll is handed around as a
   // bare callback (onSaved/onRefresh/onClick), so anything that isn't that exact
   // shape — click events included — is ignored rather than trusted.
-  const rehearsal = evaluationLayoutForRequest(requestId, context);
+  const [standardFor, setStandardFor] = useState(null);
+  const enrolled = context?.peerReviewPilot === true && evaluationLayoutForRequest(requestId, context);
+  const pilot = enrolled && standardFor !== requestId;
+  const rehearsal = enrolled ? pilot : evaluationLayoutForRequest(requestId, context);
+  const pilotRows = rows => pilot ? rows.map(row => row.isSyntheticReviewer ? row
+    : { ...row, pilotReviewer: true, showScientificEvidence: true }) : rows;
   const refreshAll = useCallback((confirmedInvites) => {
     if (requestId !== currentRequestIdRef.current) return;
     if (rehearsal) {
@@ -557,6 +562,13 @@ export default function ReviewersTab({
 
   return (
     <div className="space-y-4">
+      {enrolled && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-blue-50 p-3 text-sm">
+        <span>{pilot ? 'Peer Review pilot · Manual ratings. Invite is draft only. Switch to standard to send. Track remains live.'
+          : 'Standard Peer Review · Invitations can be sent here.'}</span>
+        <button type="button" className="font-semibold underline" onClick={() => {
+          if (window.confirm('Switch views? Unsaved edits and open drafts will close.')) setStandardFor(pilot ? requestId : null);
+        }}>{pilot ? 'Switch to standard' : 'Return to pilot'}</button>
+      </div>}
       <div className={rehearsal ? 'flex flex-wrap items-center justify-between gap-2' : phaseLayout ? 'space-y-3' : 'border-b border-gray-200 flex flex-wrap items-center justify-between'}>
         <nav className={`flex flex-wrap gap-x-2 ${phaseLayout ? 'border-b border-gray-200' : ''}`}
           aria-label={phaseLayout ? 'Reviewer panel views' : 'Reviewer tools'}>
@@ -678,25 +690,28 @@ export default function ReviewersTab({
       ) : current === 'find' ? (
         <ReviewerFindPanel
           requestId={requestId}
-          context={context}
+          key={pilot ? 'pilot' : 'standard'}
+          context={enrolled && !pilot ? { ...context, peerReviewPilot: false } : context}
           canManage={canEdit}
           proposalFileKey={proposalFileKey}
           proposalBindingReady={router.isReady !== false}
           onProposalFileKeyChange={persistProposalFileKey}
-          savedPool={findSavedPool}
+          savedPool={pilotRows(findSavedPool)}
           onSaved={refreshAll}
           onNavigate={selectSub}
           repairCandidateKey={repairCandidateKey}
         />
       ) : current === 'candidates' ? (
         <ReviewerInvitePanel
+          key={pilot ? 'pilot' : 'standard'}
+          draftOnly={pilot}
           shortlist={rehearsal}
           focusReserves={rehearsal && router.query.focusReviewer === 'reserves'}
           reviewers={reviewers}
           commitmentsUnavailable={Boolean(error || loading)}
-          receivedCandidates={candidates.filter(c => c.reviewReceivedAt)}
+          receivedCandidates={pilotRows(candidates.filter(c => c.reviewReceivedAt))}
           requestId={requestId}
-          candidates={inviteCandidates}
+          candidates={pilotRows(inviteCandidates)}
           removedCandidates={removedCandidates}
           invitationHold={invitationHold}
           loading={candidatesLoading}

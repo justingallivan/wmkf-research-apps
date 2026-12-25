@@ -97,7 +97,7 @@ export default function ShortlistComparison({ requestId, coverage, groups, recei
   const [changes, setChanges] = useState(0);
   const roster = [...rows, ...(groups.other || [])];
   const anchor = requestId && roster.find(c =>
-    c.showScientificEvidence && c.isSyntheticReviewer && c.potentialReviewerId);
+    c.showScientificEvidence && (c.isSyntheticReviewer || c.pilotReviewer) && c.potentialReviewerId);
   // Keep the editor's DOM only while its exact authorized person remains present.
   // Roster changes take effect as soon as the editor finishes. Never cache the form.
   const [pinned, setPinned] = useState(null);
@@ -106,7 +106,7 @@ export default function ShortlistComparison({ requestId, coverage, groups, recei
     c.suggestionId, c.potentialReviewerId, c.invited, c.accepted, c.declined, c.responseType, c.reviewReceivedAt,
     c.invitationRevoked, c.addressAction, c.email, c.name])]);
   const keep = pinned && pinned.requestId === requestId && allRows.find(c =>
-    c.showScientificEvidence && c.isSyntheticReviewer && c.suggestionId === pinned.id
+    c.showScientificEvidence && (c.isSyntheticReviewer || c.pilotReviewer) && c.suggestionId === pinned.id
     && c.potentialReviewerId === pinned.reviewerId && c.name === pinned.name);
   const activeKey = keep ? pinned.key : rosterKey;
   const panelAnchor = keep || anchor;
@@ -155,10 +155,10 @@ export default function ShortlistComparison({ requestId, coverage, groups, recei
                   <h4 className="mt-2 text-base font-semibold text-gray-900">{c.name}</h4>
                   <p className="text-sm text-gray-600">{c.affiliation}</p>
                   <ReviewerTracker candidate={c} state={state} />
-                  {reviewDrafts === undefined && requestId && c.applicantRecommended && c.showScientificEvidence && c.isSyntheticReviewer && c.potentialReviewerId &&
+                  {reviewDrafts === undefined && requestId && c.applicantRecommended && c.showScientificEvidence && (c.isSyntheticReviewer || c.pilotReviewer) && c.potentialReviewerId &&
                     <FindLinkStatus key={['link', requestId, c.suggestionId, c.potentialReviewerId].join(':')}
                       requestId={requestId} suggestionId={c.suggestionId} reviewerId={c.potentialReviewerId} />}
-                  {reviewDrafts === undefined && requestId && c.showScientificEvidence && c.isSyntheticReviewer && c.potentialReviewerId && (
+                  {reviewDrafts === undefined && requestId && c.showScientificEvidence && (c.isSyntheticReviewer || c.pilotReviewer) && c.potentialReviewerId && (
                     <ScientificEvidence onChange={() => setChanges(n => n + 1)} key={[requestId, c.suggestionId, c.potentialReviewerId].join(':')}
                       target={{ requestId, suggestionId: c.suggestionId, reviewerId: c.potentialReviewerId }}
                       disabled={disabled} />
