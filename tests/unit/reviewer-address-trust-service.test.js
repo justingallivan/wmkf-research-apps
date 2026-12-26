@@ -1635,7 +1635,38 @@ describe('pilot address and identity attestation', () => {
   const { authorizeReviewerRequestMutation } = require('../../lib/services/reviewer-request-authorization');
   const actor = { actorProfileId: 7, actorSystemUserId: PERSON_ID };
   const input = { requestId: REQUEST_ID, email: 'reviewer@example.edu', ...actor };
-  beforeEach(() => hasPilotEnrollment.mockReturnValueOnce(true));
+  beforeEach(() => hasPilotEnrollment.mockReturnValue(true));
+  afterEach(() => hasPilotEnrollment.mockReturnValue(false));
+
+  test('denied retries cannot replay an existing decision or change the roster', async () => {
+    const denied = new Error('denied');
+    authorizeReviewerRequestMutation.mockRejectedValueOnce(denied);
+    await expect(retryAddressCheck({ ...input, candidateKey: 'suggestion:row' })).rejects.toBe(denied);
+    expect(findCandidatesByKeys).not.toHaveBeenCalled();
+    expect(clearAddressTrustBlocks).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  test('authorized staff can record the exact roster verification', async () => {
+    const candidateKey = 'suggestion:row';
+    const candidate = { candidateKey, rosterStatus: 'active', email: input.email };
+    findCandidatesByKeys.mockResolvedValueOnce([candidate]);
+    attestAddress.mockResolvedValueOnce({ candidate, receiptId: 'verified' });
+    const verifiedContact = { affiliation: 'Test Institute' };
+    const result = await verifyPersonAndAddress({ ...input, candidateKey, verifiedContact });
+    expect(result.success).toBe(true);
+    expect(authorizeReviewerRequestMutation).toHaveBeenCalledTimes(1);
+    expect(attestAddress).toHaveBeenCalledWith(REQUEST_ID, candidateKey, expect.objectContaining({ ...actor, verifiedContact }));
+  });
+
+  test('requests outside the pilot retain existing verification and retry access', async () => {
+    hasPilotEnrollment.mockReturnValue(false);
+    const target = { requestId: REQUEST_ID, candidateKey: 'suggestion:row' };
+    await verifyPersonAndAddress(target);
+    await retryAddressCheck(target);
+    expect(findCandidatesByKeys).toHaveBeenCalledTimes(2);
+    expect(authorizeReviewerRequestMutation).not.toHaveBeenCalled();
+  });
 
   test.each([
     { candidateKey: 'suggestion:row', verifiedContact: {} },

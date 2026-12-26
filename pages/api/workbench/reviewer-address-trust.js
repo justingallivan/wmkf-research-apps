@@ -97,11 +97,12 @@ export default async function handler(req, res) {
       }
       return res.status(result.success === false ? 409 : 200).json(result);
     } catch (error) {
-      if (error instanceof ServiceHttpError && [403, 404, 502, 503].includes(error.httpStatus)) {
+      if ((action === 'verify_person_and_address' || action === 'retry_check')
+        && error instanceof ServiceHttpError && [403, 404, 502, 503].includes(error.httpStatus)) {
         return res.status(error.httpStatus).json({
           success: false, decision: 'blocked', code: 'address_verification_blocked', remediation: [],
           message: error.httpStatus === 403
-            ? 'A linked staff account for the lead Program Director or a superuser is required to verify this reviewer.'
+            ? 'A linked staff account for the lead Program Director or a superuser is required to verify or recheck this reviewer.'
             : 'Request access could not be verified. Reload and try again.',
         });
       }
