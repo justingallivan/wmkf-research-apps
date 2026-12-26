@@ -202,7 +202,8 @@ export default function ReviewerSearchSection({
   const applicantSection = useRef(null);
   const evaluation = useContext(CandidateEvaluationContext);
   return (
-    <FindScience pilot={pilot} alternateFile={alternateFile} key={evaluation ? JSON.stringify([requestId, proposalKey]) : requestId} requestId={requestId} recommended={evaluation ? recommended : []}
+    <FindScience retryChecks={blobUrl && proposalKey ? enrichRecommended : null} displayCandidates={pilot ? displayCandidates : []} onConfirmIdentity={openIdentityConfirmation}
+      pilot={pilot} alternateFile={alternateFile} key={evaluation ? JSON.stringify([requestId, proposalKey]) : requestId} requestId={requestId} recommended={evaluation ? recommended : []}
       savedPool={evaluation ? savedPool : []} unavailable={[...rosterExcluded, ...rosterIneligible, ...rosterBlocked]}
       terminal={terminalApplicantKeys} promotion={factoryPromotion} promote={promoteFactoryReviewer}
       canManage={canManage && canSaveFindContact} disabled={busy || ingestLoading || applicantRowsReadFailed}>
@@ -328,7 +329,7 @@ export default function ReviewerSearchSection({
 
       <HandledReviewers shortlist={evaluation} handledReviewers={handledReviewers} onNavigate={onNavigate} />
 
-      <ApplicantReviewerStatus
+      <ApplicantReviewerStatus pilot={pilot}
         handledReviewers={evaluation ? handledReviewers : []}
         proposalLoading={evaluation && proposalLoading}
         headingRef={evaluation ? applicantSection : null}

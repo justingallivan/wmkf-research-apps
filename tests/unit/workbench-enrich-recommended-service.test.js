@@ -1738,5 +1738,45 @@ test('synthetic Find persists the citation after pruning and an empty verified r
 
 jest.mock('../../lib/services/workbench/reviewer-scientific-evidence', () => ({
   ...jest.requireActual('../../lib/services/workbench/reviewer-scientific-evidence'),
+  staffCitationScope: jest.fn(),
   preserveFindCitations: jest.fn().mockResolvedValue(null),
 }));
+
+test('J27 retries incomplete checks on preserved probable recommendations without replacing the receipt', async () => {
+  const { staffCitationScope, preserveFindCitations } = require('../../lib/services/workbench/reviewer-scientific-evidence');
+  const { DiscoveryService } = require('../../lib/services/discovery-service');
+  const { deriveProposalAuthorNames } = require('../../lib/utils/proposal-authors');
+  const receipt = { confirmationId: 'confirm-1', source: 'staff_confirmed' };
+  const existing = { suggestionId: SUG, potentialReviewerId: PR, name: 'Dr. Rec One',
+    email: 'staff-confirmed@example.edu', identityStatus: 'probable', rosterStatus: 'active',
+    pdIdentityConfirmed: true, pdIdentityConfirmationId: 'confirm-1', staffIdentityConfirmation: receipt,
+    scientificCitations: { works: [] }, coauthorCheckStatus: 'incomplete', hasCoauthorCOI: false };
+  findCandidateBySuggestion.mockResolvedValue(existing);
+  getPersonById.mockResolvedValue({ wmkf_name: existing.name, wmkf_primaryaffiliation: 'Rec University' });
+  const prior = process.env.J27_PEER_REVIEW_PILOT;
+  try {
+    process.env.J27_PEER_REVIEW_PILOT = 'test';
+    staffCitationScope.mockResolvedValueOnce({ cycle: 'J27', staff: 'sandbox' });
+    const { events, onEvent } = recorder();
+    await enrichRecommended(args({ analysisResult: undefined }), onEvent);
+    expect(events.at(-1).event).toBe('complete');
+    expect(ClaudeReviewerService.analyzeProposal).not.toHaveBeenCalled();
+    expect(DiscoveryService.checkCoauthorshipsForCandidates).not.toHaveBeenCalled();
+    preserveFindCitations.mockClear();
+    staffCitationScope.mockResolvedValueOnce({ cycle: 'J27', staff: 'sandbox' });
+    deriveProposalAuthorNames.mockReturnValueOnce(['Dr. PI']);
+    DiscoveryService.checkCoauthorshipsForCandidates.mockImplementationOnce(async ([c]) =>
+      [{ ...c, coauthorCheckStatus: 'complete', hasCoauthorCOI: true }]);
+    await enrichRecommended(args(), recorder().onEvent);
+    expect(preserveFindCitations).toHaveBeenCalledTimes(1);
+    expect(verifyClaudeSuggestions).not.toHaveBeenCalled();
+    expect(enrichCandidates).not.toHaveBeenCalled();
+    expect(recordSurfaced).toHaveBeenCalledWith(REQ, [expect.objectContaining({
+      coauthorCheckStatus: 'complete', hasCoauthorCOI: true, staffIdentityConfirmation: receipt,
+      email: existing.email, scientificCitations: existing.scientificCitations,
+    })], expect.anything());
+  } finally {
+    if (prior === undefined) delete process.env.J27_PEER_REVIEW_PILOT;
+    else process.env.J27_PEER_REVIEW_PILOT = prior;
+  }
+});

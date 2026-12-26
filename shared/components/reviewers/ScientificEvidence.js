@@ -108,8 +108,8 @@ export default function ScientificEvidence({ target, disabled, onChange, snapsho
         {error && <p role="alert">{error} {!draft && <button className={action} type="button" onClick={() => load()}>Reload</button>}</p>}
         {data && <>
           {data.link === 'pending' && <p role="alert">Find history unavailable. Confirmed works are shown. Reopen to retry.</p>}
-          {data.selected && data.link !== 'pending' && !data.archiveReplay && <p>{data.link === 'linked' ? 'Find evidence linked to this reviewer.'
-            : 'No discovery packet. Staff-confirmed publications are tracked separately.'}</p>}
+          {data.selected && data.link !== 'pending' && !data.archiveReplay && <p>{data.link === 'linked' ? 'Unverified Find leads linked to this reviewer.'
+            : 'No archived Find leads. Staff-confirmed publications are tracked separately.'}</p>}
           {!data.archiveReplay && !data.works.length && <p>No confirmed work for this request.</p>}
           {data.works.map(w => <div key={w.workId}>
             <strong>{w.publication?.title || w.workId}</strong>
@@ -132,7 +132,7 @@ export default function ScientificEvidence({ target, disabled, onChange, snapsho
             {data.historyIncomplete && <p role="alert">Earlier publications could only be checked in part. Try again.</p>}
             {data.checkedHistory && !data.historyIncomplete && !data.suggestions.some(p => p.source !== 'Find') &&
               <p>No additional publications available for review.</p>}
-            {data.suggestions.map((p, i) => <p key={i}>{p.source} · {p.title} {!p.workId && <strong>Needs DOI or PMID · No fit credit</strong>} <button type="button" disabled={busy || fitBusy || fitEditing}
+            {data.suggestions.map((p, i) => <p key={i}>{p.source === 'Find' ? 'Find · Unverified' : p.source} · {p.title} {!p.workId && <strong>Needs DOI or PMID · No fit credit</strong>} <button type="button" disabled={busy || fitBusy || fitEditing}
               className={action} onClick={() => setDraft(p)}>Review attribution</button></p>)}
           </>}
           {data.fitAvailable && !draft && <ReviewerFit onEditing={setFitEditing} snapshot={snapshot?.state} onChange={onChange} key={data.works.map(w => w.workId + w.revision).join()} target={target} disabled={disabled || busy} archive={data.archiveReplay} onBusy={setFitBusy} />}
@@ -174,8 +174,8 @@ export function FindLinkStatus({ requestId, suggestionId, reviewerId }) {
     return () => controller.abort();
   }, [requestId, suggestionId, reviewerId, retry]);
   return <div role="status" className="text-xs text-slate-700">
-    {status === 'linked' ? 'Find evidence linked' : status === 'pending' ? 'Checking Find evidence…'
-      : status === 'failed' ? 'Saved · Evidence check pending' : 'Saved · No discovery packet. Check confirmed works below.'}
+    {status === 'linked' ? 'Unverified Find leads linked' : status === 'pending' ? 'Checking Find evidence…'
+      : status === 'failed' ? 'Saved · Evidence check pending' : 'Saved · No archived Find leads. Check confirmed works below.'}
     {['failed', 'unresolved'].includes(status) && <button type="button" className={action + ' ml-2'}
       onClick={() => { setStatus('pending'); setRetry(n => n + 1); }}>Retry evidence check</button>}
   </div>;
