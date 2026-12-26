@@ -603,6 +603,12 @@ test('staff pilot isolates ordinary evidence and retires fit when the canonical 
       await expect(readFit(access, { ...findTarget, view: 'find-fit' })).rejects.toMatchObject({ httpStatus: 409 });
     }
     findCandidateBySuggestionAnchor.mockResolvedValue({ ...candidate, ...confirmation });
+    // Even a matching prior receipt must not unlock reads after ownership changes.
+    const revoked = Object.assign(new Error('no longer lead'), { httpStatus: 403 });
+    authorizeReviewerRequestMutation.mockRejectedValueOnce(revoked);
+    await expect(loadReviewerEvidence(access, { ...findTarget, mutationAuthorized: true })).rejects.toBe(revoked);
+    authorizeReviewerRequestMutation.mockRejectedValueOnce(revoked);
+    await expect(readFit(access, { ...findTarget, view: 'find-fit' })).rejects.toBe(revoked);
     const { bindingHash, suggestions } = await loadReviewerEvidence(access, findTarget);
     expect(suggestions[0].source).toBe('Find');
     await recordReviewerEvidence(access, { ...input, view: 'find', bindingHash });

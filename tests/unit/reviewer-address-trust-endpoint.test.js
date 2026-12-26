@@ -64,3 +64,20 @@ test('forwards the bounded structural reason to the server-owned retry recheck',
     actorSystemUserId: 'system-7',
   });
 });
+
+test.each([403, 404, 502, 503])('verification uses session identity and returns a safe %i', async httpStatus => {
+  const { verifyPersonAndAddress } = require('../../lib/services/reviewer-address-trust-service');
+  const { ServiceHttpError } = require('../../lib/services/service-http-error');
+  verifyPersonAndAddress.mockRejectedValueOnce(new ServiceHttpError('private detail', { httpStatus }));
+  const res = response();
+  await handler({ method: 'POST', body: {
+    requestId: REQUEST_ID, candidateKey: 'candidate:reviewer', action: 'verify_person_and_address',
+    verifiedContact: {}, actorProfileId: 88, actorSystemUserId: REQUEST_ID,
+  } }, res);
+  expect(verifyPersonAndAddress).toHaveBeenCalledWith(expect.objectContaining({
+    actorProfileId: 7, actorSystemUserId: 'system-7', requestId: REQUEST_ID,
+  }));
+  expect(res.statusCode).toBe(httpStatus);
+  expect(res.body).toMatchObject({ success: false, decision: 'blocked', remediation: [] });
+  expect(res.body.message).not.toContain('private detail');
+});

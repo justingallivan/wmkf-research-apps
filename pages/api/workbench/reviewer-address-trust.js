@@ -7,6 +7,7 @@
  * request/candidate roster row.
  */
 
+import { ServiceHttpError } from '../../../lib/services/service-http-error';
 import { requireAppAccess } from '../../../lib/utils/auth';
 import { isGuid } from '../../../lib/utils/guid';
 import { withDalContext } from '../../../lib/dataverse/core/context';
@@ -96,6 +97,14 @@ export default async function handler(req, res) {
       }
       return res.status(result.success === false ? 409 : 200).json(result);
     } catch (error) {
+      if (error instanceof ServiceHttpError && [403, 404, 502, 503].includes(error.httpStatus)) {
+        return res.status(error.httpStatus).json({
+          success: false, decision: 'blocked', code: 'address_verification_blocked', remediation: [],
+          message: error.httpStatus === 403
+            ? 'A linked staff account for the lead Program Director or a superuser is required to verify this reviewer.'
+            : 'Request access could not be verified. Reload and try again.',
+        });
+      }
       const status = /required|unsupported|valid HTTP|exceeds/i.test(error?.message || '') ? 400 : 500;
       if (status === 500) console.error('reviewer-address-trust action failed:', error);
       return res.status(status).json(withRemediation({
