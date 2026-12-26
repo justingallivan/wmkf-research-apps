@@ -76,6 +76,18 @@ describe('render-emails — co-PI list renders as a grammatical serial list', ()
     fetchCoPIs.mockResolvedValue(coPINames);
   }
 
+  test('pilot preview has no send fingerprint and standard invitations still do', async () => {
+    wire([]);
+    for (const previewOnly of [true, false]) {
+      const res = createMockRes();
+      await handler(createMockReq({ method: 'POST', body: { previewOnly, suggestionIds: [SUGGESTION_ID],
+        templateType: 'invitation', template: { subject: 'Subject', body: '{{proposalDetails}}' } } }), res);
+      const draft = res.json.mock.calls[0][0].drafts[0];
+      expect(draft.draftFingerprint).toEqual(previewOnly ? null : expect.stringMatching(/^[a-f0-9]{64}$/));
+    }
+    expect(mintAndStore).not.toHaveBeenCalled();
+  });
+
   async function renderBody(coPINames) {
     wire(coPINames);
     const req = createMockReq({

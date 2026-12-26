@@ -30,7 +30,7 @@ export function listenForDelivery(notify) {
 const address = value => value?.trim().toLowerCase();
 const stale = 'Invitation details changed or could not be verified. Refresh and review the recipients again.';
 
-export async function reserveInvitations(requestId, candidates, drafts, current) {
+export async function reserveInvitations(requestId, candidates, drafts, current, panelCheck) {
   if (!navigator.locks?.request) throw new Error('This browser cannot protect against duplicate sends. Sending is disabled.');
   const ids = drafts.map(d => d.suggestionId);
   if (!ids.length || ids.some(id => !id) || new Set(ids).size !== ids.length
@@ -53,6 +53,23 @@ export async function reserveInvitations(requestId, candidates, drafts, current)
       || (row.potentialReviewerId || null) !== (saved.potentialReviewerId || null)
       || row.canRemove !== true || row.invited || row.emailSentAt || row.accepted || row.declined
       || row.responseType || row.reviewReceivedAt) throw new Error(stale);
+  }
+
+  if (panelCheck) {
+    // Only plan-originated drafts have a revision. Recheck after the roster read,
+    // before any delivery claim. Never forward this private context to mail.
+    const message = 'Panel changed or could not be verified. Nothing was sent. Reload the panel and review the drafts again.';
+    if (!current() || panelCheck.requestId !== requestId || panelCheck.action !== 'drafts'
+      || panelCheck.view !== 'panel' || panelCheck.recipients.length !== ids.length) throw new Error(message);
+    let check;
+    try {
+      check = await requestEnvelope('/api/reviewer-finder/scientific-evidence', {
+        method: 'POST', body: panelCheck, signal: AbortSignal.timeout?.(60000),
+      });
+    } catch { throw new Error(message); }
+    const verified = check.data?.draftIds;
+    if (!check.ok || check.data?.revision !== panelCheck.expectedRevision || !Array.isArray(verified)
+      || verified.length !== ids.length || !ids.every(id => verified.includes(id))) throw new Error(message);
   }
 
   // Serialize only the check and claim. A crash after this point leaves the

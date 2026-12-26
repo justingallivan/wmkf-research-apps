@@ -327,3 +327,27 @@ describe('Executor A7 boundary on OpenAI', () => {
     expect(result.meta.droppedOutputPaths).toContain('$.injected');
   });
 });
+
+test.each([undefined, 'claude-sonnet-5', 'claude-other'])('Executor keeps explicit receipt separate from effective label (%p)', async (reported) => {
+  const requested = 'claude-sonnet-5';
+  mockClaudeComplete.mockResolvedValueOnce({
+    ...normalized({ model: reported || requested }),
+    providerReportedModel: reported,
+  });
+  const { meta } = await run(prompt(requested));
+  expect(meta).toMatchObject({
+    requestedModel: requested,
+    providerReportedModel: reported ?? null,
+    modelUsed: reported || requested,
+  });
+});
+
+test('a parse failure retains the reported model even if it differs from the request', async () => {
+  mockClaudeComplete.mockResolvedValueOnce({
+    ...normalized({ text: '', stopReason: 'max_tokens', model: 'claude-other' }),
+    providerReportedModel: 'claude-other',
+  });
+  await expect(run(prompt('claude-sonnet-5'))).rejects.toMatchObject({
+    requestedModel: 'claude-sonnet-5', providerReportedModel: 'claude-other',
+  });
+});

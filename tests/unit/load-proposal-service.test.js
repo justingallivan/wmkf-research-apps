@@ -27,12 +27,14 @@ jest.mock('../../lib/dataverse/adapters/grant-request.js', () => ({
   SELECT_PROFILES: { IDENTITY: ['akoya_requestid', 'akoya_requestnum'] },
 }));
 const listFiles = jest.fn();
+const mockMetadata = jest.fn();
 const mockSiteVisitFilter = jest.fn();
 const mockCreateSiteVisitFilter = jest.fn();
 const downloadFileByPath = jest.fn();
 jest.mock('../../lib/services/graph-service', () => ({
   GraphService: {
     listFiles: (...a) => listFiles(...a),
+    getFileMetadataByPath: (...a) => mockMetadata(...a),
     downloadFileByPath: (...a) => downloadFileByPath(...a),
   },
 }));
@@ -541,4 +543,51 @@ test('untyped failures (e.g. Blob upload) propagate for the shell 500 mapping', 
   listFiles.mockResolvedValue([file('Proposal_1002836.pdf')]);
   put.mockRejectedValue(new Error('blob quota'));
   await expect(loadProposal({ requestId: REQ })).rejects.toThrow('blob quota');
+});
+
+test('pilot uses only the current version, fails closed on missing metadata and never writes Blob', async () => {
+  const { reviewerProposalRevision } = require('../../lib/services/reviewer-finder/load-proposal-service');
+  const current = file('Proposal_1002836.pdf', { id: 'file' });
+  listFiles.mockResolvedValue([current]);
+  const metadata = { ...current, id: 'file', driveId: 'drive', eTag: '1' };
+  mockMetadata.mockResolvedValue(metadata);
+  const original = await reviewerProposalRevision(REQ);
+  expect(original).toMatch(/^[0-9a-f]{64}$/);
+  mockMetadata.mockResolvedValueOnce({ ...metadata, id: 'replacement' });
+  await expect(reviewerProposalRevision(REQ)).rejects.toMatchObject({ httpStatus: 409 });
+  listFiles.mockResolvedValueOnce([{ ...current, id: 'replacement' }]);
+  mockMetadata.mockResolvedValueOnce({ ...metadata, id: 'replacement' });
+  expect(await reviewerProposalRevision(REQ)).not.toBe(original);
+  mockMetadata.mockResolvedValueOnce({ ...metadata, eTag: '2' });
+  expect(await reviewerProposalRevision(REQ)).not.toBe(original);
+  listFiles.mockResolvedValue([{ ...current, lastModified: '2026-02-09' }]);
+  await expect(reviewerProposalRevision(REQ)).rejects.toMatchObject({ httpStatus: 409 });
+  mockMetadata.mockResolvedValue({ ...metadata, lastModified: '2026-02-09' });
+  expect(await reviewerProposalRevision(REQ)).not.toBe(original);
+  listFiles.mockResolvedValue([{ ...current, lastModified: null }]);
+  await expect(reviewerProposalRevision(REQ)).rejects.toMatchObject({ httpStatus: 503 });
+  expect(put).not.toHaveBeenCalled();
+  expect(downloadFileByPath).not.toHaveBeenCalled();
+});
+
+test('strict version skips speculative archives but fails closed on an unreadable linked library', async () => {
+  const { reviewerProposalRevision } = require('../../lib/services/reviewer-finder/load-proposal-service');
+  getRequestSharePointBuckets.mockResolvedValue([
+    { source: 'dynamics', library: 'akoya_request', folder: 'F' },
+    { source: 'archive', library: 'RequestArchive1', folder: 'F' },
+    { source: 'dynamics', library: 'Linked', folder: 'F' },
+  ]);
+  listFiles.mockImplementation(async library => {
+    if (library === 'Linked') throw Error('unavailable');
+    return [file('Proposal_1002836.pdf', { id: 'file' })];
+  });
+  await expect(reviewerProposalRevision(REQ)).rejects.toMatchObject({ httpStatus: 503 });
+  expect(listFiles.mock.calls.map(([library]) => library)).toEqual(['akoya_request', 'Linked']);
+});
+
+test('strict version reports an outage when all linked libraries fail', async () => {
+  const { reviewerProposalRevision } = require('../../lib/services/reviewer-finder/load-proposal-service');
+  getRequestSharePointBuckets.mockResolvedValue([{ source: 'dynamics', library: 'Linked', folder: 'F' }]);
+  listFiles.mockRejectedValueOnce(Error('offline'));
+  await expect(reviewerProposalRevision(REQ)).rejects.toMatchObject({ httpStatus: 503 });
 });

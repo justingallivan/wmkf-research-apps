@@ -4,7 +4,8 @@ import { createContext } from 'react';
 export const CandidateEvaluationContext = createContext(false);
 
 export function evaluationLayoutForRequest(requestId, context) {
-  return (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test')
-    && Boolean(requestId) && context?.requestId === requestId && context.isTestRequest === true
+  return Boolean(requestId) && context?.requestId === requestId
+    && (context.peerReviewPilot === true || (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test')
+      && context.isTestRequest === true)
     && context.cycleCode === 'J27' && context.phaseLayout === true;
 }

@@ -2,6 +2,7 @@
  * Ownership: view module: renders a candidate card; controller owns state and operation hooks own commands.
  */
 import { useContext, useState, useEffect, useRef, useId } from 'react';
+import { FindCardFit } from '../FindScience';
 import { CandidateEvaluationContext } from '../CandidateEvaluationContext';
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
 import { heldFindContactEmails } from '../../../../lib/utils/reviewer-address-trust';
@@ -693,6 +694,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                   )}
                 </div>
               )}
+              <FindCardFit candidate={c} />
               {actions}
             </>
           )}

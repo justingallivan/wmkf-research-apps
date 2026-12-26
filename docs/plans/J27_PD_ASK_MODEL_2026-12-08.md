@@ -325,7 +325,7 @@ The lead PD's pass keeps D83 (16): "N of M recommended" and Previous / Next with
 |---|---|
 | The field is off on this deployment, or the site is read-only | `blockedHere`, said once above the list. |
 | The rollout is off, or in pilot mode and excludes the request (`phase-admission.js:104-106`) | `blockedHere`. Not a task for anyone. |
-| The admission read failed or timed out (1500 ms deadline, `phase-admission.js:43,88`) | `cannot-tell`, retryable. Today all three causes read as "not provisioned" [VERIFIED via `j27-read-model-inputs.js:188-191`]. |
+| The admission read failed or timed out (1.75 s total, or 8.25 s for a recognized sandbox settings host outside Production, `phase-admission.js`) | `cannot-tell`, retryable. Today all three causes read as "not provisioned" [VERIFIED via `j27-read-model-inputs.js:188-191`]. |
 | Integrity screening is off on this site | `screen-needed` is `blockedHere`. |
 | One batch read failed | Only the obligations that depend on it are `cannot-tell`. The rest stand. |
 

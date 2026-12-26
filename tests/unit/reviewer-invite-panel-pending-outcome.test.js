@@ -211,3 +211,13 @@ describe('dialog', () => {
     expect(sentBodies()).toHaveLength(1);
   });
 });
+
+test('draft-only Invite cannot send reminders or release pending recipients, standard Invite can', async () => {
+  const view = renderPanel({ shortlist: true, draftOnly: true, canManage: true });
+  expect(await screen.findByRole('checkbox', { name: /Select Dr. Pending/ })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: /Release invitee|Send reminder/ })).toBeNull();
+  view.unmount();
+  renderPanel({ canManage: true });
+  expect(await screen.findByRole('button', { name: /Send reminder/ })).toBeEnabled();
+  expect(screen.getByRole('button', { name: /Release invitee/ })).toBeDisabled();
+});

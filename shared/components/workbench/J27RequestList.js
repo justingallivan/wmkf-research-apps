@@ -491,9 +491,9 @@ export default function J27RequestList({
   );
 
   // Local rehearsal only. No live cohort until the server pilot is agreed.
-  const rehearse = (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test')
-    && layoutV2 && tab === 'peer-review' && hasSnapshot && !error;
-  const showSlotsFor = (row) => rehearse && row.cycleCode === 'J27' && isTestRequestRow(row)
+  const rehearse = layoutV2 && tab === 'peer-review' && hasSnapshot && !error;
+  const showSlotsFor = (row) => rehearse && row.cycleCode === 'J27' && (row.peerReviewPilot === true
+    || (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test') && isTestRequestRow(row))
     && row.j27?.phase === 'peer-review' && ['partial', 'full'].includes(row.j27.basis);
 
   const rowList = (list) => (

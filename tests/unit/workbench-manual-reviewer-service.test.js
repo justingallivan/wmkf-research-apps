@@ -342,3 +342,17 @@ test('reuse_contact fills email from the contact and links it (fill-only enrichm
   );
   expect(setContactLink).toHaveBeenCalledWith(PR, CONTACT, { actingUserSystemId: 'u-1' });
 });
+
+test.each([
+  ['Ada@EXAMPLE.edu', null, false],
+  ['ada@example.edu', '0000-0002-1825-0097', false],
+  ['other@example.edu', null, true],
+])('reused person with %s and ORCID %s preserves provenance only for the same mailbox', async (email, orcid, manual) => {
+  getReviewerById.mockResolvedValue({ wmkf_potentialreviewersid: PR,
+    wmkf_emailaddress: ' ada@example.edu ', wmkf_emailsource: 'staff_verified' });
+  const result = await addManualReviewer(args({ resolution: { mode: 'reuse_reviewer', reviewerId: PR }, email, orcid }));
+  expect(result.success).toBe(true);
+  if (!manual && !orcid) expect(upsertByPotentialReviewer).not.toHaveBeenCalled();
+  else expect(upsertByPotentialReviewer).toHaveBeenCalledWith(PR,
+    expect.objectContaining({ emailSource: manual ? 'manual' : undefined, orcid: orcid || undefined }), expect.anything());
+});

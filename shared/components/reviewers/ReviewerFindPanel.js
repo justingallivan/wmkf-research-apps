@@ -736,6 +736,12 @@ export default function ReviewerFindPanel({
           selection) is a single quiet line; the file picker appears only when
           the load fails, since that is the only way to proceed when the
           standard file is missing or ambiguous. */}
+      {context?.peerReviewPilot && (doc.requestedFileKey || proposalFileKey) && (
+        <button type="button" className="text-sm underline" disabled={doc.loading} onClick={() => {
+          onProposalFileKeyChange?.(null);
+          loadProposal(null);
+        }}>Use current proposal</button>
+      )}
       {doc.error ? (
         <Card hover={false}>
           <p className="font-medium text-gray-900 mb-2">Proposal document</p>
@@ -798,6 +804,8 @@ export default function ReviewerFindPanel({
           ReviewerSearchSection positions manualAddSlot according to the active layout. */}
       <CandidateEvaluationContext.Provider value={evaluation}>
         <ReviewerSearchSection
+          pilot={evaluation && context?.peerReviewPilot === true}
+          alternateFile={!!(doc.requestedFileKey || proposalFileKey)}
           proposalLoading={doc.loading}
           canSaveFindContact={canManage}
           requestId={requestId}

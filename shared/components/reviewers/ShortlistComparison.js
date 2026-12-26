@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import ReviewerPanelPlan, { ReadOnlyEvidence } from './ReviewerPanelPlan';
+import ScientificEvidence, { FindLinkStatus } from './ScientificEvidence';
 import { Bookmark, Check, Mail, FileCheck, SquareCheck, Clock, MailWarning } from 'lucide-react';
 import { MODE_WORK_REMAINING } from './reviewer-modes';
 
@@ -85,12 +88,28 @@ const appearance = {
   contact: { label: 'Needs email', Icon: MailWarning, card: 'border-amber-400 bg-amber-50 text-amber-950 [&_.text-gray-600]:text-amber-900', ink: 'text-amber-900' },
 };
 
-export default function ShortlistComparison({ coverage, groups, receivedCandidates, batch, clear, toggle, editContact, disabled, firstRound, incomplete }) {
+export default function ShortlistComparison({ requestId, coverage, groups, receivedCandidates, batch, clear, toggle, editContact, disabled, firstRound, incomplete, deliveryPending, heldRows = [], reviewDrafts }) {
   const picked = new Set(batch.map(c => c.suggestionId));
   const reserves = groups.saved.filter(c => !picked.has(c.suggestionId));
   // Keep keyboard focus and visual order stable when someone joins or leaves the batch.
   const reports = receivedCandidates.filter(c => Number.isFinite(Date.parse(c.reviewReceivedAt)));
   const rows = [...groups.active, ...groups.saved, ...groups.pending, ...reports, ...groups.contact];
+  const [changes, setChanges] = useState(0);
+  const roster = [...rows, ...(groups.other || [])];
+  const anchor = requestId && roster.find(c =>
+    c.showScientificEvidence && (c.isSyntheticReviewer || c.pilotReviewer) && c.potentialReviewerId);
+  // Keep the editor's DOM only while its exact authorized person remains present.
+  // Roster changes take effect as soon as the editor finishes. Never cache the form.
+  const [pinned, setPinned] = useState(null);
+  const allRows = [...roster, ...heldRows];
+  const rosterKey = JSON.stringify([requestId, changes, roster.map(c => [
+    c.suggestionId, c.potentialReviewerId, c.invited, c.accepted, c.declined, c.responseType, c.reviewReceivedAt,
+    c.invitationRevoked, c.addressAction, c.email, c.name])]);
+  const keep = pinned && pinned.requestId === requestId && allRows.find(c =>
+    c.showScientificEvidence && (c.isSyntheticReviewer || c.pilotReviewer) && c.suggestionId === pinned.id
+    && c.potentialReviewerId === pinned.reviewerId && c.name === pinned.name);
+  const activeKey = keep ? pinned.key : rosterKey;
+  const panelAnchor = keep || anchor;
   return (
     <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 text-sm text-gray-700">
       <p>{firstRound
@@ -100,6 +119,12 @@ export default function ShortlistComparison({ coverage, groups, receivedCandidat
           : 'Check current commitments before choosing additional reviewers.'}
         {batch.length > 0 && ' Leaving Invite clears the batch, but keeps the shortlist.'}
       </p>
+      {deliveryPending && !keep && <ReadOnlyEvidence roster={allRows} requestId={requestId} />}
+      {deliveryPending && <p>Resolve pending delivery before reviewing the panel plan.</p>}
+      {panelAnchor && (!deliveryPending || keep) && <ReviewerPanelPlan
+        key={activeKey} rosterKey={activeKey} onPin={setPinned} suspended={!!keep && (deliveryPending || activeKey !== rosterKey)}
+        roster={allRows} saved={groups.saved} reviewDrafts={reviewDrafts} disabled={disabled || incomplete || deliveryPending}
+        target={{ requestId, suggestionId: panelAnchor.suggestionId, reviewerId: panelAnchor.potentialReviewerId }} />}
       {incomplete && <p className="text-amber-800">Commitments may be incomplete. Check Track before preparing replacements.</p>}
       {batch.length > 0 && <div className="w-full border-y border-gray-200 py-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -109,8 +134,9 @@ export default function ShortlistComparison({ coverage, groups, receivedCandidat
         <ul className="mt-1 [overflow-wrap:anywhere]">
           {batch.map(c => <li key={c.suggestionId}>{c.name} · {c.email}</li>)}
         </ul>
-        {reserves.length > 0 && <p className="mt-2 text-xs [overflow-wrap:anywhere]">In reserve · {reserves.map(c => c.name).join(', ')}</p>}
+        {reserves.length > 0 && <p className="mt-2 text-xs [overflow-wrap:anywhere]">{anchor ? 'Outside this batch' : 'In reserve'} · {reserves.map(c => c.name).join(', ')}</p>}
       </div>}
+      {anchor && reviewDrafts !== undefined && <h3 className="mt-4 w-full font-semibold">Contact checks, manual batches and follow-up</h3>}
       {rows.length > 0 && (
         <details className="min-w-0 open:w-full">
           <summary className="cursor-pointer font-medium text-blue-800">Compare expertise and sources</summary>
@@ -124,11 +150,19 @@ export default function ShortlistComparison({ coverage, groups, receivedCandidat
               return (
                 <div key={c.suggestionId} className={`flex min-w-0 flex-col rounded-lg border p-4 [overflow-wrap:anywhere] ${card}`}>
                   <p className={`flex items-center gap-2 text-sm font-semibold ${ink}`}>
-                    <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />{state === 'contact' && c.email?.trim() ? 'Needs verification' : label}
+                    <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />{state === 'contact' && c.email?.trim() ? 'Needs verification' : anchor && state === 'reserve' ? 'Saved' : label}
                   </p>
                   <h4 className="mt-2 text-base font-semibold text-gray-900">{c.name}</h4>
                   <p className="text-sm text-gray-600">{c.affiliation}</p>
                   <ReviewerTracker candidate={c} state={state} />
+                  {reviewDrafts === undefined && requestId && c.applicantRecommended && c.showScientificEvidence && (c.isSyntheticReviewer || c.pilotReviewer) && c.potentialReviewerId &&
+                    <FindLinkStatus key={['link', requestId, c.suggestionId, c.potentialReviewerId].join(':')}
+                      requestId={requestId} suggestionId={c.suggestionId} reviewerId={c.potentialReviewerId} />}
+                  {reviewDrafts === undefined && requestId && c.showScientificEvidence && (c.isSyntheticReviewer || c.pilotReviewer) && c.potentialReviewerId && (
+                    <ScientificEvidence onChange={() => setChanges(n => n + 1)} key={[requestId, c.suggestionId, c.potentialReviewerId].join(':')}
+                      target={{ requestId, suggestionId: c.suggestionId, reviewerId: c.potentialReviewerId }}
+                      disabled={disabled} />
+                  )}
                   <p>{typeof c.keywords === 'string' && c.keywords.trim()
                     ? 'Researcher keywords · ' + c.keywords : 'No saved expertise keywords'}</p>
                   {c.reasoning && <p className="mt-2 text-sm">Selection note · {c.reasoning}</p>}
@@ -151,7 +185,7 @@ export default function ShortlistComparison({ coverage, groups, receivedCandidat
                         className={selected ? 'py-1.5 text-blue-800 underline disabled:opacity-50'
                           : 'rounded-md border border-gray-400 px-3 py-1.5 font-medium text-gray-900 hover:bg-gray-50 disabled:opacity-50'}
                         disabled={disabled} onClick={() => toggle(c)}>
-                        {selected ? 'Return to reserve' : 'Include in batch'}
+                        {selected ? anchor ? 'Remove from batch' : 'Return to reserve' : 'Include in batch'}
                       </button>
                     )}
                   </div>

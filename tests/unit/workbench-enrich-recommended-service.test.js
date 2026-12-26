@@ -1705,3 +1705,38 @@ test('does not schedule shadow work when no enrichment result carries an input',
   expect(keepAlive).not.toHaveBeenCalled();
   expect(runEnrichmentShadowComparisons).not.toHaveBeenCalled();
 });
+
+test('synthetic Find persists the citation after pruning and an empty verified retry', async () => {
+  const { resolveReviewerBindCapability } = require('../../lib/services/test-requests/synthetic-reviewer-capability');
+  const { pruneCandidateForRoster } = require('../../shared/utils/reviewer-roster-projection');
+  const { withDalContext } = require('../../lib/dataverse/core/context');
+  const original = process.env;
+  process.env = { ...original, J27_REVIEWER_EVIDENCE: 'on', VERCEL_ENV: 'development',
+    DYNAMICS_URL: 'https://orgd9e66399.crm.dynamics.com' };
+  try {
+    const person = { wmkf_potentialreviewersid: PR, wmkf_name: 'Test Reviewer', statecode: 0 };
+    const synthetic = { kind: 'synthetic', person, requestState: { kind: 'synthetic', runId: REQ } };
+    const paper = { title: 'Test paper', year: 2025, authors: ['Test Reviewer'], pmid: '345' };
+    verifyClaudeSuggestions.mockImplementationOnce(async rows => ({
+      verified: rows.map(r => ({ ...r, verified: true, publications: [paper] })), unverified: [],
+    }));
+    for (let i = 0; i < 2; i++) {
+      resolveReviewerBindCapability.mockResolvedValueOnce(synthetic).mockResolvedValueOnce(synthetic);
+      pruneCandidateForRoster.mockImplementationOnce(({ name, suggestionId }) => ({ name, suggestionId }));
+      await withDalContext('test-archive', () => enrichRecommended(args(), recorder().onEvent));
+      const row = recordSurfaced.mock.calls[i][1][0];
+      expect(row.scientificCitations).toMatchObject({
+        reviewerId: PR, suggestionId: SUG, works: [{ title: paper.title, workId: 'pmid:345' }],
+      });
+      if (i === 0) findCandidateBySuggestion.mockResolvedValueOnce({ ...row, rosterUpdatedAt: 'v1' });
+    }
+    expect(recordSurfaced.mock.calls[1][2].expectedUpdatedAt).toBe('v1');
+  } finally {
+    process.env = original;
+  }
+});
+
+jest.mock('../../lib/services/workbench/reviewer-scientific-evidence', () => ({
+  ...jest.requireActual('../../lib/services/workbench/reviewer-scientific-evidence'),
+  preserveFindCitations: jest.fn().mockResolvedValue(null),
+}));

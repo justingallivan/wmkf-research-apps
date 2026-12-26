@@ -198,7 +198,9 @@ fallback only when settings are absent or unavailable or no valid revision exist
 | `writeResults` | object \| null | When not blocked: `{ allOk, results: [{ output, ok, field?, jsonPath?, reason?, error? }] }`. `null` when blocked. |
 | `usage` | object \| absent | Normalized snake-case provider usage (`input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`). OpenAI cache fields are zero. The key is omitted from the blocked return. |
 | `usageComplete` | bool \| absent | `true` only when the provider response carried both raw input and output token totals as finite, non-negative numbers. Normalized zero values must never be used to infer completeness. Omitted from the blocked return. |
-| `meta` | object \| absent | `{ promptName, promptVersion, promptId, modelUsed, provider, systemChars, bodyChars, aiPayloadBoundaries, rawOutputRetention, semanticAttempt, retryOfRunId }`. The key is omitted from the blocked return. Useful for observability/UI display and caller-level retry linkage. |
+| `meta` | object \| absent | `{ promptName, promptVersion, promptId, modelUsed, requestedModel, providerReportedModel, provider, systemChars, bodyChars, aiPayloadBoundaries, rawOutputRetention, semanticAttempt, retryOfRunId }`. The key is omitted from the blocked return. Useful for observability/UI display and caller-level retry linkage. |
+
+`requestedModel` is the resolved requested ID. `modelUsed` retains its existing effective label, including fallbacks when the provider omits an ID. Only `providerReportedModel` carries the explicit response ID from Claude. It is null for missing IDs and transports without this metadata. Compare it with the requested ID before relying on a model-specific result. The legacy run row alone cannot establish this distinction.
 
 ### Errors
 
@@ -226,7 +228,7 @@ and additionally sets `truncatedBeforeText=true`: on Opus 5 / Sonnet 5 / Fable,
 default thinking spends tokens inside `max_tokens`, so an under-sized row budget
 can be consumed before any answer text exists.
 
-Every error thrown from inside the audited execution pipeline is annotated with `usage`, `modelUsed`, `provider`,
+Every error thrown from inside the audited execution pipeline is annotated with `usage`, `modelUsed`, `requestedModel`, `providerReportedModel`, `provider`,
 `usageComplete`, and `paidCall`. `paidCall=true` means a provider response was
 received; `false` means failure happened before dispatch; `null` means dispatch
 started but an abort or transport outcome left no usable response. The usage

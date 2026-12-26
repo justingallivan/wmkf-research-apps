@@ -246,7 +246,7 @@ function InvitationMessage({ draft, disabled, onChange }) {
   );
 }
 
-export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, recovery, onReturnToVerify, previewStale = false, onClose, onSent }) {
+export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, draftOnly = false, panelCheck, recovery, onReturnToVerify, previewStale = false, onClose, onSent }) {
   const [step, setStep] = useState('preview'); // preview | sending | sent | error
   const [rawDrafts, setRawDrafts] = useState([]); // from render-emails, timing tokens still literal
   const [edits, setEdits] = useState({}); // suggestionId -> { subject?, body? } user overrides
@@ -368,10 +368,16 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
       }
       try {
         const loaded = await loadEmailTemplateState();
-        const tpl = loaded.templates;
-        if (!cancelled) setTemplateNotice(!['configured', 'absent'].includes(loaded.ownStatus) ? "Your saved wording could not be loaded. Showing shared wording where available." : !loaded.sharedAvailable ? "Shared wording could not be loaded. Enter wording or retry in Your default wording." : null);
-        if (!cancelled && tpl?.invitation) setTemplate(tpl.invitation);
-      } catch { /* falls back to the default invitation template */ }
+        if (cancelled) return;
+        const invitation = loaded.templates?.invitation;
+        const notice = !['configured', 'absent'].includes(loaded.ownStatus)
+          ? 'Your saved wording could not be loaded.'
+          : !loaded.sharedAvailable ? 'Shared wording could not be loaded.' : '';
+        setTemplateNotice(notice || null);
+        setTemplate(invitation || EMPTY_TEMPLATES.invitation);
+      } catch {
+        if (!cancelled) setTemplateNotice('Invitation wording could not be loaded.');
+      }
       finally {
         // Mark the load settled (success or failure) so renderPreviews can fire.
         // Until this flips, the first render is suppressed — otherwise it POSTs the
@@ -412,7 +418,12 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
     // the tail, `suggestionIds`/`template`/settings may have moved on for a newer
     // call, but this run must use what was current when IT was queued.
     const snapshotIds = suggestionIds;
-    const snapshotTemplate = template;
+    // Sample wording exists only in the preview-only request. Never store it
+    // in the editable defaults or hand it to the delivery renderer.
+    const snapshotTemplate = draftOnly ? {
+      subject: template.subject?.trim() || 'Review invitation for {{proposalTitle}}',
+      body: template.body?.trim() || '{{greeting}}\n\nWould you review "{{proposalTitle}}"? Please respond by {{respondBy}}.\n\n{{externalLink}}\n\n{{signature}}',
+    } : template;
     const snapshotSignature = settings.signature || '';
     setRendering(true);
     const run = renderTailRef.current.then(async () => {
@@ -433,6 +444,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
           method: 'POST',
           body: {
             suggestionIds: snapshotIds,
+            ...(draftOnly ? { previewOnly: true } : {}),
             templateType: 'invitation',
             template: snapshotTemplate,
             settings: { signature: snapshotSignature },
@@ -445,7 +457,11 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
         if (!envelope.ok) {
           // Carry the composed message through the shared catch; the flag
           // distinguishes a server reply from a network/transport failure.
-          const failure = new Error(renderPreviewFailureMessage({ status: envelope.status, serverMessage: data.error }));
+          const missingWording = envelope.status === 400 && (!snapshotTemplate.subject?.trim() || !snapshotTemplate.body?.trim());
+          const failure = new Error(missingWording
+            ? templateNotice ? 'Invitation wording could not be loaded. Reopen Invite to try again.'
+              : 'Invitation wording is incomplete. Add a subject and message in Your default wording, then reopen Invite.'
+            : renderPreviewFailureMessage({ status: envelope.status, serverMessage: data.error }));
           failure.isPreviewFailure = true;
           throw failure;
         }
@@ -477,7 +493,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
       }
     });
     return run;
-  }, [suggestionIds, settings.signature, template, templateLoaded]);
+  }, [suggestionIds, settings.signature, template, templateLoaded, draftOnly, templateNotice]);
 
   // Render previews on open and again if the loaded template differs from the
   // default (renderPreviews identity changes when `template` updates).
@@ -567,6 +583,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   };
 
   const copyManualLink = async (draft) => {
+    if (draftOnly) return;
     if (!draft?.suggestionId || !draft?.manualLink) return;
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is unavailable in this browser.');
@@ -586,6 +603,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   };
 
   const markManualInviteSent = async (draft) => {
+    if (draftOnly) return;
     if (!draft?.suggestionId || !draft?.manualLink) return;
     const ok = window.confirm(
       `Only continue after you have sent the invitation to ${draft.candidateName || 'this reviewer'} yourself. `
@@ -626,6 +644,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   // the exact suggestion/person and permits only the current stored address or
   // current conflict alternative before atomically writing staff_verified + bundle.
   const verifyDraftAddress = async (draft) => {
+    if (draftOnly) return;
     if (!draft?.suggestionId || !draft?.candidateEmail) return;
     const evidence = verifyEvidence[draft.suggestionId] || {};
     const selectedEmail = evidence.email
@@ -677,6 +696,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   };
 
   const requestAddressRepair = async (draft) => {
+    if (draftOnly) return;
     if (!requestId || !draft?.suggestionId) return;
     setRepairState((prev) => ({ ...prev, [draft.suggestionId]: { requesting: true, error: null } }));
     try {
@@ -704,6 +724,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   };
 
   const handleSaveAbstract = async () => {
+    if (draftOnly) return;
     if (!flaggedAbstract || !abstractDraft.trim()) return;
     // Overwriting the canonical abstract of record is durable and cannot be
     // undone; confirm it (mirrors the send path's confirm). Warn that it also
@@ -839,6 +860,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
       && (d.skipped || c.email?.trim().toLowerCase() === d.candidateEmail?.trim().toLowerCase()))));
 
   const handleSend = async () => {
+    if (draftOnly) return;
     if (reviewEveryDraft && (sending.current || invalidPreview || dateBlocked || stalePreview.current || step !== 'preview')) return;
     if (defaultWordingBusy) return;
     if (sendable.length === 0) { setError('No recipients with an email to send to.'); return; }
@@ -867,7 +889,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
     try {
       if (reviewEveryDraft) {
         const current = () => mountedRef.current && !stalePreview.current;
-        await reserveInvitations(requestId, candidates, sendable, current);
+        await reserveInvitations(requestId, candidates, sendable, current, panelCheck);
         claimed = true;
         if (!current()) {
           events.failed = sendable.map(d => ({ suggestionId: d.suggestionId, candidateName: d.candidateName, error: 'Preview closed before sending.' }));
@@ -1008,12 +1030,15 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
           {step === 'preview' && !verificationNeeded.length && !missingSender && invalidPreview && !rendering && !previewFailed && templateLoaded && (
             <p role="alert" className="mb-3 text-sm text-amber-900">Check the current recipients and permissions. Close this preview and review the batch again before sending.</p>
           )}
-          {templateNotice && <p role="status" className="mb-3 text-sm text-amber-800">{templateNotice} Retry loading in Your default wording; the current email will stay unchanged.</p>}
-          <div className="mb-4"><LegacyWordingDefault type="invitation" scopeKey={requestId || ''} disabled={step === 'sending'} onBusyChange={setDefaultWordingBusy} /></div>
+          {draftOnly && templateLoaded && (!template.subject?.trim() || !template.body?.trim()) && (
+            <p role="status" className="mb-3 text-sm text-amber-800">Sample wording fills missing fields for this preview only. Your defaults are unchanged.</p>
+          )}
+          {!draftOnly && templateNotice && <p role="status" className="mb-3 text-sm text-amber-800">{templateNotice} Retry loading in Your default wording; the current email will stay unchanged.</p>}
+          {!draftOnly && <div className="mb-4"><LegacyWordingDefault type="invitation" scopeKey={requestId || ''} disabled={step === 'sending'} onBusyChange={setDefaultWordingBusy} /></div>}
           {error && (
             <div className="p-3 bg-amber-50 text-amber-700 rounded-lg text-sm mb-3 flex items-start justify-between gap-3">
               <span>{error}</span>
-              {previewFailed && (
+              {previewFailed && (draftOnly || (template.subject?.trim() && template.body?.trim())) && (
                 <Button variant="outline" size="sm"
                   type="button"
                   onClick={renderPreviews}
@@ -1094,7 +1119,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                 ) : null}
               </div>
 
-              {flaggedAbstract && !abstractEditorOpen && (
+              {!draftOnly && flaggedAbstract && !abstractEditorOpen && (
                 <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3">
                   <p className="text-sm font-medium text-amber-900">Abstract has hard line breaks</p>
                   <p className="mt-1 text-xs text-amber-800">
@@ -1116,7 +1141,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                 </div>
               )}
 
-              {abstractEditorOpen && (
+              {!draftOnly && abstractEditorOpen && (
                 <div className="mb-4 rounded-lg border border-gray-200 bg-gray-50 p-3">
                   <p className="text-sm font-medium text-gray-900">Edit abstract</p>
                   <p className="mt-1 text-xs text-gray-500">
@@ -1222,7 +1247,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                       ) : d.skipped ? (
                         <div className="mt-1 text-xs text-amber-800">
                           <p>{d.skipped === 'no_email' ? 'Skipped — no email address.' : `Skipped — ${skipReasonLabel(d.skipped)}.`}</p>
-                          {d.skipped === 'email_research_only' && (
+                          {!draftOnly && d.skipped === 'email_research_only' && (
                             <div className="mt-2 rounded border border-amber-200 bg-white/70 p-2">
                                 <>
                                   <p>
@@ -1352,7 +1377,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                               )}
                             </div>
                           )}
-                          {d.skipped === 'address_conflict_pending' && (
+                          {!draftOnly && d.skipped === 'address_conflict_pending' && (
                             <div className="mt-2 rounded border border-red-200 bg-white/70 p-2 text-red-800">
                               <p>
                                 Resolve the stored-versus-found address before sending. Inspect the papers or
@@ -1510,7 +1535,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                       </ul>
                     </div>
                   )}
-                  {quickCheckSendable.length > 0 && (
+                  {!draftOnly && quickCheckSendable.length > 0 && (
                     <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
                       <p role="status" className={`text-sm font-semibold ${remainingChecks ? 'text-amber-900' : 'text-gray-900'}`}>
                         {checkHint || 'All addresses checked'}
@@ -1616,7 +1641,8 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
           {step === 'preview' && (
             <>
               <Button disabled={defaultWordingBusy} variant="outline" size="sm" type="button" onClick={() => { if (!defaultWordingBusy && step !== 'sending') onClose(); }} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800">Cancel</Button>
-              <Button variant="primary" size="sm"
+              {draftOnly ? <p role="status" className="text-sm font-medium">Draft review only. Close and use standard Invite to prepare a new message for delivery.</p>
+                : <Button variant="primary" size="sm"
                 type="button"
                 onClick={handleSend}
                 disabled={invalidPreview || dateBlocked || defaultWordingBusy || legacyReleaseBlocked || sendable.length === 0 || remainingChecks > 0}
@@ -1626,7 +1652,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                 {quickCheckSendable.length > 0
                   ? `Confirm & send ${sendable.length} invitation${sendable.length === 1 ? '' : 's'}`
                   : `Send ${sendable.length > 0 ? sendable.length : ''} invitation${sendable.length === 1 ? '' : 's'}`}
-              </Button>
+              </Button>}
             </>
           )}
           {(step === 'sent' || step === 'error') && (

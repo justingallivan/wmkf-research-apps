@@ -84,9 +84,23 @@ export default function useReviewerPromotion({
           warning: 'Added to Invite; reload this request to refresh the reviewer list.' });
       }
     } catch (error) {
-      if (isCurrent()) {
-        setFactoryOutcome({ ...outcome, error: error.message });
+      if (!isCurrent()) return;
+      if (row.showScientificEvidence && row.potentialReviewerId) {
+        // A lost response is ambiguous. Never replay the POST automatically.
+        const query = new URLSearchParams({ requestId, suggestionId, reviewerId: row.potentialReviewerId, view: 'selection' });
+        const check = await requestEnvelope('/api/reviewer-finder/scientific-evidence?' + query).catch(() => null);
+        if (!isCurrent()) return;
+        if (check?.ok && check.data?.selected === true) {
+          setFactoryOutcome({ ...outcome, saved: true });
+          setRosterSavedKeys(prev => [...new Set([...prev, candKey({ suggestionId })])]);
+          try { await reloadRoster(myGen); } catch { /* selection verified */ }
+          try { if (isCurrent()) await onSaved?.(); } catch {
+            if (isCurrent()) setFactoryOutcome({ ...outcome, saved: true, warning: 'Saved. Reload Invite to refresh.' });
+          }
+          return;
+        }
       }
+      setFactoryOutcome({ ...outcome, error: error.message });
     } finally {
       if (savingRef.current === myGen) savingRef.current = null;
       if (isCurrent()) { setSavingCount(0); setPhase(phase); }
