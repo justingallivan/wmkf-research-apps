@@ -233,8 +233,8 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
               : row.status === 503 ? 'Reviewer checks are temporarily unavailable. Reload specialties and evidence to try again.'
                 : 'Evidence unresolved. Reload to check the saved reviewer.'}</p> : row.evidence.previewReason ? (
             !refreshing && <div className="space-y-2">
-              <strong>Probable match · Unverified publications</strong>
-              <p>These papers may belong to a namesake. They do not count toward panel coverage.</p>
+              <strong>Probable match{row.evidence.suggestions.length > 0 && ' · Unverified publications'}</strong>
+              {row.evidence.suggestions.length > 0 && <p>These papers may belong to a namesake. They do not count toward panel coverage.</p>}
               {row.evidence.previewReason === 'identity' ? <>
                 <p>Check the person against an independent source before attributing any papers.</p>
                 {!contact && <p>Use Update applicant suggestions to load contact details.</p>}
@@ -242,12 +242,12 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
                   <button type="button" className={link} disabled={busy || disabled}
                     onClick={() => onConfirmIdentity(contact)}>Review identity and contact</button>}
               </> : <>
-                <p>Coauthor checks are incomplete. Run Find first to load proposal authors. If PubMed is unavailable, attribution stays on hold here.</p>
+                <p>Coauthor checks are incomplete. If proposal authors or PubMed coverage are unavailable, you can review publications in Invite after saving an eligible reviewer.</p>
                 {retryChecks && canManage && !blocked && !handled && <button type="button" className={link}
                   disabled={busy || disabled} onClick={() => retryChecks()}>Update applicant suggestions and retry checks</button>}
               </>}
               {row.evidence.historyIncomplete && <p role="alert">Some publications could not be loaded. Reload to retry.</p>}
-              {!row.evidence.suggestions.length && <p>No publications available for review.</p>}
+              {!row.evidence.historyIncomplete && !row.evidence.suggestions.length && <p>No publications available for review.</p>}
               <ol className="space-y-2">
                 {row.evidence.suggestions.map((p, i) => <li key={i}>
                   <p>{p.title}</p>
@@ -259,7 +259,7 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
             {!refreshing && <FitSummary state={row.state} role={role}/>}
             <p>Publications · {row.evidence.works.filter(w => w.status === 'confirmed').length} confirmed · {row.evidence.link === 'linked'
               ? 'Find history linked' : row.evidence.link === 'captured' ? 'Find history saved'
-                : row.evidence.link === 'pending' ? 'Find history unavailable' : 'No matching Find history'}</p>
+                : row.evidence.link === 'pending' ? 'Find history unavailable' : 'Find history not linked'}</p>
             <fieldset className="min-w-0" hidden={refreshing} disabled={disabled || busy || refreshing}>
               <ScientificEvidence snapshot={row} target={{ ...row.target, view: 'find' }} disabled={!canManage || !row.state.canEdit}
                 onChange={reload}/>

@@ -95,7 +95,7 @@ test.each([
   ['captured', 'Find history saved'],
   ['linked', 'Find history linked'],
   ['pending', 'Find history unavailable'],
-  ['unresolved', 'No matching Find history'],
+  ['unresolved', 'Find history not linked'],
 ])('Find distinguishes %s history from individual authorship decisions', async (link, label) => {
   requestJson.mockResolvedValueOnce({ ...evidence, selected: link !== 'captured', link,
     works: [{ workId: 'pmid:123', status: 'confirmed', revision: 1,
@@ -116,7 +116,7 @@ test('Invite can retry a failed evidence check without repeating the save', asyn
   render(<FindLinkStatus requestId="A" reviewerId="B" suggestionId="C" />);
   await screen.findByText(/Evidence check pending/);
   fireEvent.click(screen.getByText('Retry evidence check'));
-  await screen.findByText(/No matching Find history/);
+  await screen.findByText(/Find history not linked/);
   fireEvent.click(screen.getByText('Retry evidence check'));
   await screen.findByText('Find history linked');
   expect(requestJson).toHaveBeenCalledTimes(3);
@@ -287,13 +287,18 @@ test('probable leads are read only until a fresh server decision unlocks fit', a
 test('missing contacts and incomplete coauthor checks offer recovery without fit', async () => {
   const maya = { ...candidate('Maya'), factoryTestReviewer: false };
   const retry = jest.fn();
-  requestJson.mockResolvedValueOnce({ previewReason: 'identity', suggestions: [] })
+  requestJson.mockResolvedValueOnce({ previewReason: 'identity', suggestions: [], historyIncomplete: true })
     .mockResolvedValueOnce({ previewReason: 'coauthors', suggestions: [] });
   const view = displayCandidates => <FindScience {...props} pilot recommended={[maya]}
     displayCandidates={displayCandidates} retryChecks={retry}/>;
   const { rerender } = render(view([]));
   await screen.findByText(/load contact details/);
+  expect(screen.getByText(/could not be loaded/)).toBeVisible();
+  expect(screen.queryByText(/No publications available|namesake|Unverified publications/)).toBeNull();
   rerender(view([{ ...maya, pdIdentityConfirmationId: 'confirmed' }]));
+  await screen.findByText(/review publications in Invite after saving/);
+  expect(screen.getByText(/No publications available/)).toBeVisible();
+  expect(screen.queryByText(/namesake|Unverified publications/)).toBeNull();
   fireEvent.click(await screen.findByText('Update applicant suggestions and retry checks'));
   expect(retry).toHaveBeenCalledTimes(1);
   expect(requestJson).toHaveBeenCalledTimes(2);

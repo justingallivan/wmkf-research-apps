@@ -109,7 +109,7 @@ export default function ScientificEvidence({ target, disabled, onChange, snapsho
         {data && <>
           {data.link === 'pending' && <p role="alert">Find history unavailable. Confirmed works are shown. Reopen to retry.</p>}
           {data.selected && data.link === 'unresolved' && !data.archiveReplay &&
-            <p>No matching Find history. Staff-confirmed publications are tracked separately.</p>}
+            <p>Find history not linked. Staff-confirmed publications are tracked separately.</p>}
           {!data.archiveReplay && !data.works.length && <p>No confirmed work for this request.</p>}
           {data.works.map(w => <div key={w.workId}>
             <strong>{w.publication?.title || w.workId}</strong>
@@ -175,7 +175,7 @@ export function FindLinkStatus({ requestId, suggestionId, reviewerId }) {
   }, [requestId, suggestionId, reviewerId, retry]);
   return <div role="status" className="text-xs text-slate-700">
     {status === 'linked' ? 'Find history linked' : status === 'pending' ? 'Checking Find evidence…'
-      : status === 'failed' ? 'Saved · Evidence check pending' : 'Saved · No matching Find history. Check confirmed works below.'}
+      : status === 'failed' ? 'Saved · Evidence check pending' : 'Saved · Find history not linked. Check confirmed works below.'}
     {['failed', 'unresolved'].includes(status) && <button type="button" className={action + ' ml-2'}
       onClick={() => { setStatus('pending'); setRetry(n => n + 1); }}>Retry evidence check</button>}
   </div>;

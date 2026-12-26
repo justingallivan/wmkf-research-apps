@@ -1147,6 +1147,7 @@ describe('PATCH', () => {
     await handler({ method: 'PATCH', body: { requestId: REQ, action: 'confirm_identity',
       candidate: { name: 'Ann Lee', email: 'ann@example.invalid' } } }, r);
     expect(r.statusCode).toBe(403);
+    if (systemId) expect(r.body.error).toContain('confirm this reviewer');
     expect(authorizeReviewerRequestMutation).toHaveBeenCalledTimes(systemId ? 1 : 0);
     expect(store.confirmIdentity).not.toHaveBeenCalled();
   });
