@@ -258,7 +258,8 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
           ) : <>
             {!refreshing && <FitSummary state={row.state} role={role}/>}
             <p>Publications · {row.evidence.works.filter(w => w.status === 'confirmed').length} confirmed · {row.evidence.link === 'linked'
-              ? 'Unverified Find leads linked' : row.evidence.link === 'captured' ? 'Unverified Find leads retained' : 'No linked Find leads'}</p>
+              ? 'Find history linked' : row.evidence.link === 'captured' ? 'Find history saved'
+                : row.evidence.link === 'pending' ? 'Find history unavailable' : 'No matching Find history'}</p>
             <fieldset className="min-w-0" hidden={refreshing} disabled={disabled || busy || refreshing}>
               <ScientificEvidence snapshot={row} target={{ ...row.target, view: 'find' }} disabled={!canManage || !row.state.canEdit}
                 onChange={reload}/>

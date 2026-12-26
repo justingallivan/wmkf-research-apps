@@ -108,8 +108,8 @@ export default function ScientificEvidence({ target, disabled, onChange, snapsho
         {error && <p role="alert">{error} {!draft && <button className={action} type="button" onClick={() => load()}>Reload</button>}</p>}
         {data && <>
           {data.link === 'pending' && <p role="alert">Find history unavailable. Confirmed works are shown. Reopen to retry.</p>}
-          {data.selected && data.link !== 'pending' && !data.archiveReplay && <p>{data.link === 'linked' ? 'Unverified Find leads linked to this reviewer.'
-            : 'No archived Find leads. Staff-confirmed publications are tracked separately.'}</p>}
+          {data.selected && data.link === 'unresolved' && !data.archiveReplay &&
+            <p>No matching Find history. Staff-confirmed publications are tracked separately.</p>}
           {!data.archiveReplay && !data.works.length && <p>No confirmed work for this request.</p>}
           {data.works.map(w => <div key={w.workId}>
             <strong>{w.publication?.title || w.workId}</strong>
@@ -174,8 +174,8 @@ export function FindLinkStatus({ requestId, suggestionId, reviewerId }) {
     return () => controller.abort();
   }, [requestId, suggestionId, reviewerId, retry]);
   return <div role="status" className="text-xs text-slate-700">
-    {status === 'linked' ? 'Unverified Find leads linked' : status === 'pending' ? 'Checking Find evidence…'
-      : status === 'failed' ? 'Saved · Evidence check pending' : 'Saved · No archived Find leads. Check confirmed works below.'}
+    {status === 'linked' ? 'Find history linked' : status === 'pending' ? 'Checking Find evidence…'
+      : status === 'failed' ? 'Saved · Evidence check pending' : 'Saved · No matching Find history. Check confirmed works below.'}
     {['failed', 'unresolved'].includes(status) && <button type="button" className={action + ' ml-2'}
       onClick={() => { setStatus('pending'); setRetry(n => n + 1); }}>Retry evidence check</button>}
   </div>;

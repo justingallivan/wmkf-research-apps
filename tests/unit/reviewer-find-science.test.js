@@ -91,15 +91,34 @@ test('specialty editor preserves role ids and sends no candidate contact details
   expect(JSON.stringify(payload)).not.toContain('@');
 });
 
+test.each([
+  ['captured', 'Find history saved'],
+  ['linked', 'Find history linked'],
+  ['pending', 'Find history unavailable'],
+  ['unresolved', 'No matching Find history'],
+])('Find distinguishes %s history from individual authorship decisions', async (link, label) => {
+  requestJson.mockResolvedValueOnce({ ...evidence, selected: link !== 'captured', link,
+    works: [{ workId: 'pmid:123', status: 'confirmed', revision: 1,
+      publication: { title: 'Reviewed paper', authors: ['M Chen'], year: 2025 } }],
+    suggestions: [{ source: 'Find', title: 'Another paper', workId: 'pmid:456' }],
+  }).mockResolvedValueOnce(state);
+  render(<FindScience {...props}/>);
+  fireEvent.click(await screen.findByText('Scientific evidence +'));
+  expect(screen.getByText('Publications · 1 confirmed · ' + label)).toBeVisible();
+  expect(screen.getByText('confirmed · revision 1')).toBeVisible();
+  expect(screen.getByText(/Find · Unverified · Another paper/)).toBeVisible();
+  expect(screen.queryByText(/Unverified Find leads/)).toBeNull();
+});
+
 test('Invite can retry a failed evidence check without repeating the save', async () => {
   requestJson.mockRejectedValueOnce(new Error('outage')).mockResolvedValueOnce({ link: 'none' })
     .mockResolvedValueOnce({ link: 'linked' });
   render(<FindLinkStatus requestId="A" reviewerId="B" suggestionId="C" />);
   await screen.findByText(/Evidence check pending/);
   fireEvent.click(screen.getByText('Retry evidence check'));
-  await screen.findByText(/No archived Find leads/);
+  await screen.findByText(/No matching Find history/);
   fireEvent.click(screen.getByText('Retry evidence check'));
-  await screen.findByText('Unverified Find leads linked');
+  await screen.findByText('Find history linked');
   expect(requestJson).toHaveBeenCalledTimes(3);
   for (const [url, options] of requestJson.mock.calls) {
     expect(query(url)).toEqual({ view: 'link', requestId: 'A', reviewerId: 'B', suggestionId: 'C' });
