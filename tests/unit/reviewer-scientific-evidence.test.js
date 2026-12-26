@@ -314,9 +314,10 @@ test('migration 135 freezes only confirmed work and preserves original ratings a
       fixtureAnswers[0] = original;
     }
     view = await read();
-    for (const roles of [[], [1, 1], ['1'], [5]]) {
+    for (const roles of ['1', '12', 1, null, { 0: 1, length: 1 }, [], [1, 1], ['1'], [5]]) {
       await expect(submit('assess', { roles })).rejects.toMatchObject({ httpStatus: 400 });
     }
+    expect((await read()).revision).toBe(0);
     authorizeReviewerRequestMutation.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('revoked'));
     await expect(submit('assess', { roles: [1] })).rejects.toThrow('revoked');
     const race = await Promise.allSettled([submit('assess', { roles: [1, 2, 3, 4] }), submit('assess', { roles: [1, 2, 3, 4] })]);
