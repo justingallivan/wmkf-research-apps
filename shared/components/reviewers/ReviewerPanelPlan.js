@@ -5,6 +5,7 @@ import { requestJson } from '../../utils/api-request';
 const endpoint = '/api/reviewer-finder/scientific-evidence';
 const button = 'rounded border border-blue-300 bg-white px-3 py-2 text-blue-900 disabled:opacity-50';
 const decisions = ['Undecided', 'Invite now', 'Reserve', 'Not a fit'];
+const labelFor = decision => decision === 'Invite now' ? 'Invite' : decision;
 
 function Counts({ label, counts, names }) {
   const { direct, supporting, pending } = counts;
@@ -60,7 +61,6 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
     return () => onPin(null);
   }, [editor, onPin, rosterKey, target.requestId]);
   const provisional = data?.provisional === true;
-  const labelFor = decision => provisional && decision === 'Invite now' ? 'First round' : decision;
   const now = members.filter(m => stageOf(m) === 'Invite now');
   const batch = now.map(m => saved.find(c => matches(c, m) && c.email)).filter(Boolean);
   async function load(change, fromEditor = false) {
@@ -140,7 +140,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
       {!suspended && <>
       {provisional && <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
         <strong>Provisional panel</strong>
-        <p>Choose a first round and rank reserves now. Drafts and invitations stay locked until the Chairs invite the proposal and it reaches Phase II Pending. Your choices carry forward. Nothing sends automatically.</p>
+        <p>Choose Invite to plan whom to contact and rank your reserves. Drafts and invitations stay locked until the Chairs invite the proposal and it reaches Phase II Pending. Your choices carry forward. Nothing sends automatically.</p>
       </div>}
       <div className="flex flex-wrap gap-4 rounded-lg bg-slate-900 p-4 text-white">
         {[...stages].map(stage => {
@@ -233,7 +233,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
         </table>
       </div>
       {!suspended && !provisional && <div className="rounded-lg border border-blue-200 bg-blue-50 p-4">
-        <strong>Invite now · {now.length}</strong>
+        <strong>{labelFor('Invite now')} · {now.length}</strong>
         {batch.map(c => <p key={c.suggestionId}>{c.name} · {c.email}</p>)}
         {now.length > 0 && !draftReady && <p>Check contacts, holds and any separate batch before preparing drafts. Refresh Invite if details changed.</p>}
         <button type="button" className="mt-2 rounded bg-blue-800 px-4 py-2 text-white disabled:opacity-50"

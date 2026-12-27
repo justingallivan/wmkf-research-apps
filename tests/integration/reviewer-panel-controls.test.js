@@ -169,7 +169,7 @@ test.each([503, 409, 403])('fit save failure %i preserves the reason unless acce
   else expect(screen.getByLabelText('Reason for change')).toHaveValue('Missing data');
 });
 
-test('provisional decisions are labeled First round and never offer drafts, even with a stale handoff', async () => {
+test('Invite keeps its label through approval and drafts stay locked on a stale handoff', async () => {
   const target = { requestId: 'r', suggestionId: 'a', reviewerId: 'p' };
   const maya = { suggestionId: 'a', potentialReviewerId: 'p', name: 'Maya', email: 'maya@example.invalid' };
   const panel = { revision: 2, provisional: true, inputHash: 'pending', areas: [], dependencies: [], canEdit: true, confirmed: true,
@@ -180,15 +180,18 @@ test('provisional decisions are labeled First round and never offer drafts, even
   render(<Panel target={target} saved={[maya]} roster={[maya]} reviewDrafts={reviewDrafts}/>);
   expect(await screen.findByText('Provisional panel')).toBeVisible();
   expect(screen.getByText('Reserve #1')).toBeVisible();
-  const option = screen.getByRole('option', { name: 'First round' });
+  const option = screen.getByRole('option', { name: 'Invite' });
   fireEvent.change(screen.getByLabelText('Plan for Maya'), { target: { value: option.value } });
-  await screen.findByText('First round · 1');
-  expect(screen.queryByText(/Invite now|Review invitation drafts/)).toBeNull();
+  await screen.findByText('Invite · 1', { selector: 'summary' });
+  expect(screen.queryByText(/First round|Invite now|Review invitation drafts/)).toBeNull();
   expect(requestJson.mock.calls[1][1].body).toMatchObject({ decision: 'Invite now', expectedRevision: 2, inputHash: 'pending' });
   requestJson.mockResolvedValueOnce({ ...panel, provisional: false, revision: 3,
     members: [{ ...panel.members[0], rank: undefined, decision: 'Invite now' }] });
   fireEvent.click(screen.getByText('Reload panel'));
-  await screen.findByText('Invite now · 1', { selector: 'summary' });
+  await screen.findByText('Invite · 1', { selector: 'strong' });
+  expect(screen.getByText('Invite · 1', { selector: 'summary' })).toBeInTheDocument();
+  expect(screen.getByLabelText('Plan for Maya')).toHaveDisplayValue('Invite');
+  expect(screen.queryByText(/First round|Invite now/)).toBeNull();
   requestJson.mockRejectedValueOnce({ status: 403 });
   fireEvent.click(screen.getByText('Review invitation drafts'));
   expect(await screen.findByText(/Drafts are locked/)).toBeVisible();
