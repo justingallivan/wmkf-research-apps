@@ -390,6 +390,7 @@ export default function useReviewerSearchController({
     setExclusionSelection,
     previousSearchKeys,
     previousSearchRefs,
+    retryRosterLoad,
     reloadRoster,
     setCandidates,
     setRecCandidates,

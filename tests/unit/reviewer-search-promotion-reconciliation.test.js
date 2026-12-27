@@ -1147,3 +1147,24 @@ test('mixed saved and expired rows reconcile independently before the refreshed 
   expect(screen.getByRole('button', { name: /verify address/i })).toBeInTheDocument();
   expect(screen.getByText(/Contact verification was refreshed for 1 reviewer/i)).toBeInTheDocument();
 });
+
+test('Reconsider reloads the active applicant instead of reusing the excluded card', async () => {
+  const row = { ...candidate('Excluded Reviewer', 'restored@example.edu'),
+    candidateKey: `suggestion:${REQ}`, suggestionId: REQ };
+  let restored = false;
+  global.fetch = jest.fn((url, options = {}) => {
+    if (options.method === 'PATCH') {
+      restored = true;
+      return Promise.resolve(response({ success: true }));
+    }
+    if (String(url).includes('/api/workbench/reviewer-roster?')) {
+      return Promise.resolve(response({ success: true, active: restored ? [{ ...row, name: 'Refreshed Reviewer' }] : [],
+        excluded: restored ? [] : [row], ineligible: [], blocked: [], handled: [], savedKeys: [], allNames: [row.name] }));
+    }
+    throw new Error('unexpected request');
+  });
+  render(<ReviewerSearchSection requestId={REQ} blobUrl="blob" proposalKey="proposal" />);
+  fireEvent.click(await screen.findByText(/Excluded \(1\)/i));
+  fireEvent.click(screen.getByRole('button', { name: /Reconsider/i }));
+  expect(await screen.findByText('Refreshed Reviewer')).toBeVisible();
+});

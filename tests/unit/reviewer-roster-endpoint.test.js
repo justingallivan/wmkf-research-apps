@@ -1022,6 +1022,16 @@ describe('PATCH', () => {
     expect(r.statusCode).toBe(400);
   });
 
+  it('promote keeps the stored applicant evidence out of the PATCH response', async () => {
+    const row = { candidateKey: `suggestion:${REQ}`, suggestionId: REQ, rosterStatus: 'excluded',
+      scientificCitations: { identity: 'private' }, staffIdentityConfirmation: { email: 'private@example.invalid' } };
+    store.findCandidatesByKeys.mockResolvedValueOnce([row]);
+    store.promote.mockResolvedValueOnce(row);
+    const r = res();
+    await handler({ method: 'PATCH', body: { requestId: REQ, action: 'promote', candidateKey: row.candidateKey } }, r);
+    expect(r.body).toEqual({ success: true });
+  });
+
   it('promote → returns the restored blob', async () => {
     store.findCandidatesByKeys.mockResolvedValueOnce([{
       name: 'Bob Roe',
