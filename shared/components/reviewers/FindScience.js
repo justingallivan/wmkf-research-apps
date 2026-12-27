@@ -99,13 +99,14 @@ export async function checkFindReviewer(target, signal) {
   const read = view => requestJson(endpoint + '?' + new URLSearchParams({ ...target, view }), { signal });
   const evidence = await read('find');
   if (signal.aborted) return null;
+  if (evidence.previewReason) return { target, evidence };
   const state = await read('find-fit');
   if (evidence.evidenceVersion !== state.evidenceVersion) throw new Error('Evidence changed');
   return { target, state, evidence };
 }
 
 export default function FindScience({ requestId, recommended, savedPool, unavailable, terminal, promotion,
-  promote, disabled, canManage, children, pilot = false, alternateFile = false }) {
+  promote, disabled, canManage, children, displayCandidates = [], retryChecks, onConfirmIdentity, pilot = false, alternateFile = false }) {
   const [rows, setRows] = useState([]);
   const [role, setRole] = useState(0);
   const [epoch, refresh] = useState(0);
@@ -130,7 +131,8 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
   if (pilot && alternateFile) candidates.length = 0;
   const excluded = new Set(unavailable.map(item => item.candidateKey));
   const targets = JSON.stringify(candidates.filter(c => !excluded.has(reviewerSuggestionCandidateKey(c.suggestionId))).map(c => ({ requestId, suggestionId: c.suggestionId, reviewerId: c.potentialReviewerId })));
-  const revision = JSON.stringify([promotion?.pending ? null : promotion?.suggestionId, promotion?.saved, promotion?.error, savedPool.map(c => c.suggestionId), [...(terminal || [])], candidates.map(c => [c.rosterUpdatedAt, c.selected, c.invited, c.accepted, c.declined])]);
+  const revision = JSON.stringify([displayCandidates.filter(c => c.suggestionId && candidates.some(row => row.suggestionId === c.suggestionId))
+    .map(c => [c.suggestionId, c.pdIdentityConfirmationId, c.identityStatus, c.coauthorCheckStatus]), promotion?.pending ? null : promotion?.suggestionId, promotion?.saved, promotion?.error, savedPool.map(c => c.suggestionId), [...(terminal || [])], candidates.map(c => [c.rosterUpdatedAt, c.selected, c.invited, c.accepted, c.declined])]);
   const scope = JSON.stringify([requestId, canManage]);
   const stamp = JSON.stringify([scope, targets, revision, epoch]);
   useEffect(() => {
@@ -150,8 +152,10 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
     }
     const workers = Math.min(3, queue.length);
     for (let i = 0; i < workers; i++) void worker();
-    return () => { controller.abort(); writing.current?.abort(); };
+    return () => controller.abort();
   }, [stamp, targets, scope]);
+
+  useEffect(() => () => writing.current?.abort(), [scope, targets]);
 
   // Keep editor components mounted while the same identities refresh. Never
   // let a previous request, reviewer or permission scope supply a draft.
@@ -209,6 +213,8 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
       {candidates.map(c => {
         const id = c.suggestionId;
         const row = current.find(r => r.target.suggestionId === id);
+        const contact = displayCandidates.find(item => item.suggestionId?.toLowerCase() === id.toLowerCase()
+          && item.potentialReviewerId?.toLowerCase() === c.potentialReviewerId.toLowerCase());
         const known = c.applicantKnownReviewer;
         const key = reviewerSuggestionCandidateKey(id);
         const blocked = terminal?.has(key) || unavailable.some(item => item.candidateKey === key);
@@ -222,13 +228,39 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
                 onClick={() => promote(id)}>Save to shortlist</button>}
           </div>
           {excluded.has(key) ? <p>Unavailable for assessment</p> : mixed ? null : !row ? <p role="status">Checking evidence…</p> : row.failed ? <p role="alert">{row.code === 'roster_review_required'
-            ? 'Verify identity and eligibility before saving. If eligible, review publications in Invite. Prior roster evidence cannot be reused.'
+            ? 'Verify identity and eligibility. For a missing or changed publication record, verify the person separately. If eligible, save and review publications in Invite.'
             : row.code === 'proposal_history_conflict' ? 'Multiple proposal histories need review. No ratings were combined.'
               : row.status === 503 ? 'Reviewer checks are temporarily unavailable. Reload specialties and evidence to try again.'
-                : 'Evidence unresolved. Reload to check the saved reviewer.'}</p> : <>
+                : 'Evidence unresolved. Reload to check the saved reviewer.'}</p> : row.evidence.previewReason ? (
+            !refreshing && <div className="space-y-2">
+              <strong>Probable match{row.evidence.suggestions.length > 0 && ' · Unverified publications'}</strong>
+              {row.evidence.suggestions.length > 0 && <p>These papers may belong to a namesake. They do not count toward panel coverage.</p>}
+              {row.evidence.previewReason === 'identity' ? <>
+                <p>Check the person against an independent source before attributing any papers.</p>
+                {!contact && <p>Use Update applicant suggestions to load contact details.</p>}
+                {contact && onConfirmIdentity && canManage && !blocked && !handled &&
+                  <button type="button" className={link} disabled={busy || disabled}
+                    onClick={() => onConfirmIdentity(contact)}>Review identity and contact</button>}
+              </> : <>
+                <p>Coauthor checks are incomplete. These papers cannot be attributed in Find yet.
+                  {!retryChecks && ' Run Find to load proposal details before retrying.'} You can review publications in Invite after saving an eligible reviewer.</p>
+                {retryChecks && canManage && !blocked && !handled && <button type="button" className={link}
+                  disabled={busy || disabled} onClick={() => retryChecks()}>Update applicant suggestions and retry checks</button>}
+              </>}
+              {row.evidence.historyIncomplete && <p role="alert">Some publications could not be loaded. Reload to retry.</p>}
+              {!row.evidence.historyIncomplete && !row.evidence.suggestions.length && <p>No publications available for review.</p>}
+              <ol className="space-y-2">
+                {row.evidence.suggestions.map((p, i) => <li key={i}>
+                  <p>{p.title}</p>
+                  <small>{[p.authors.join(', '), p.year, p.workId].filter(Boolean).join(' · ')}</small>
+                </li>)}
+              </ol>
+            </div>
+          ) : <>
             {!refreshing && <FitSummary state={row.state} role={role}/>}
             <p>Publications · {row.evidence.works.filter(w => w.status === 'confirmed').length} confirmed · {row.evidence.link === 'linked'
-              ? 'Find evidence linked' : row.evidence.link === 'captured' ? 'Find evidence retained' : 'No verified Find link'}</p>
+              ? 'Find history linked' : row.evidence.link === 'captured' ? 'Find history saved'
+                : row.evidence.link === 'pending' ? 'Find history unavailable' : 'Find history not linked'}</p>
             <fieldset className="min-w-0" hidden={refreshing} disabled={disabled || busy || refreshing}>
               <ScientificEvidence snapshot={row} target={{ ...row.target, view: 'find' }} disabled={!canManage || !row.state.canEdit}
                 onChange={reload}/>

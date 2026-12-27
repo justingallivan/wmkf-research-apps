@@ -1626,3 +1626,79 @@ test('Verify upgrades a current manual address with evidence and refuses stale v
   expect(emailConfidence(update.mock.calls[0][1]).action).toBe('ready');
   expect(emailConfidence({ ...update.mock.calls[0][1], email: 'changed@example.edu' }).action).toBe('quick_check');
 });
+
+jest.mock('../../lib/services/workbench/peer-review-pilot', () => ({ hasPilotEnrollment: jest.fn(() => false) }));
+jest.mock('../../lib/services/reviewer-request-authorization', () => ({ authorizeReviewerRequestMutation: jest.fn() }));
+
+describe('pilot address and identity attestation', () => {
+  const { hasPilotEnrollment } = require('../../lib/services/workbench/peer-review-pilot');
+  const { authorizeReviewerRequestMutation } = require('../../lib/services/reviewer-request-authorization');
+  const actor = { actorProfileId: 7, actorSystemUserId: PERSON_ID };
+  const input = { requestId: REQUEST_ID, email: 'reviewer@example.edu', ...actor };
+  beforeEach(() => hasPilotEnrollment.mockReturnValue(true));
+  afterEach(() => hasPilotEnrollment.mockReturnValue(false));
+
+  test('denied retries cannot replay an existing decision or change the roster', async () => {
+    const denied = new Error('denied');
+    authorizeReviewerRequestMutation.mockRejectedValueOnce(denied);
+    await expect(retryAddressCheck({ ...input, candidateKey: 'suggestion:row' })).rejects.toBe(denied);
+    expect(findCandidatesByKeys).not.toHaveBeenCalled();
+    expect(clearAddressTrustBlocks).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  test('authorized staff can record the exact roster verification', async () => {
+    const candidateKey = 'suggestion:row';
+    const candidate = { candidateKey, rosterStatus: 'active', email: input.email };
+    findCandidatesByKeys.mockResolvedValueOnce([candidate]);
+    attestAddress.mockResolvedValueOnce({ candidate, receiptId: 'verified' });
+    const verifiedContact = { affiliation: 'Test Institute' };
+    const result = await verifyPersonAndAddress({ ...input, candidateKey, verifiedContact });
+    expect(result.success).toBe(true);
+    expect(authorizeReviewerRequestMutation).toHaveBeenCalledTimes(1);
+    expect(attestAddress).toHaveBeenCalledWith(REQUEST_ID, candidateKey, expect.objectContaining({ ...actor, verifiedContact }));
+  });
+
+  test('requests outside the pilot retain existing verification and retry access', async () => {
+    hasPilotEnrollment.mockReturnValue(false);
+    const target = { requestId: REQUEST_ID, candidateKey: 'suggestion:row' };
+    await verifyPersonAndAddress(target);
+    await retryAddressCheck(target);
+    expect(findCandidatesByKeys).toHaveBeenCalledTimes(2);
+    expect(authorizeReviewerRequestMutation).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    { candidateKey: 'suggestion:row', verifiedContact: {} },
+    { candidateKey: 'suggestion:row', suggestionId: SUGGESTION_ID },
+    { suggestionId: SUGGESTION_ID },
+  ])('denial prevents both roster and Dataverse access for %j', async target => {
+    const denied = Object.assign(new Error('denied'), { httpStatus: 403 });
+    authorizeReviewerRequestMutation.mockRejectedValueOnce(denied);
+    await expect(verifyPersonAndAddress({ ...input, ...target })).rejects.toBe(denied);
+    expect(authorizeReviewerRequestMutation).toHaveBeenCalledWith({
+      profileId: 7, callerSystemId: PERSON_ID, requestIds: [REQUEST_ID],
+    });
+    expect(findById).not.toHaveBeenCalled();
+    expect(findCandidatesByKeys).not.toHaveBeenCalled();
+    expect(attestAddress).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  test.each([{ actorProfileId: null }, { actorSystemUserId: null }, { actorSystemUserId: 'bad' }])(
+    'a missing staff binding blocks verification %j', async missing => {
+      await expect(verifyPersonAndAddress({ ...input, ...missing, candidateKey: 'suggestion:row' }))
+        .rejects.toMatchObject({ httpStatus: 403 });
+      expect(authorizeReviewerRequestMutation).not.toHaveBeenCalled();
+      expect(attestAddress).not.toHaveBeenCalled();
+    });
+
+  test('authorized staff can verify the saved suggestion', async () => {
+    authorizeReviewerRequestMutation.mockResolvedValueOnce({ isSuperuser: true });
+    const result = await verifyPersonAndAddress({ ...input, suggestionId: SUGGESTION_ID,
+      evidenceType: 'publication_corresponding_author', evidenceUrl: 'https://example.edu/paper' });
+    expect(result.success).toBe(true);
+    expect(authorizeReviewerRequestMutation).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+});

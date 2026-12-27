@@ -7,7 +7,7 @@ import { reviewerSuggestionCandidateKey } from '../../../../lib/utils/reviewer-c
 import { reviewerEngagementProjection } from '../../../utils/reviewer-engagement';
 
 export default function ApplicantReviewerStatus({
-  handledReviewers = [],
+  pilot = false, handledReviewers = [],
   proposalLoading = false,
   canManage,
   terminalApplicantKeys,
@@ -159,10 +159,10 @@ export default function ApplicantReviewerStatus({
             <div className="space-y-2">
               <p className="text-sm text-gray-600">
                 {recVerifiedCount === 0 && recIdentityReviewCount === 0
-                  ? 'No applicant-referred reviewers could be verified.'
+                  ? (pilot ? 'No applicant-referred reviewers to display.' : 'No applicant-referred reviewers could be verified.')
                   : <>
                       {recVerifiedCount > 0
-                        ? `${recVerifiedCount} applicant-referred reviewer${recVerifiedCount === 1 ? '' : 's'} verified — see the Applicant-referred section above`
+                        ? `${recVerifiedCount} applicant-referred reviewer${recVerifiedCount === 1 ? '' : 's'} ${pilot ? 'listed above — check identity before relying on publications' : 'verified — see the Applicant-referred section above'}`
                         : 'No reviewers added to the Applicant-referred section'}
                       {recIdentityReviewCount > 0 && <>; {recIdentityReviewCount} could not be confirmed — see the Identity review section</>}.
                     </>}

@@ -1107,3 +1107,27 @@ test('a J27 pilot Factory save checks the authenticated lead before any selectio
     process.env = env;
   }
 });
+
+test('pilot request ownership applies to staff outside the enrolled pair before any promotion write', async () => {
+  const pilot = require('../../lib/services/workbench/peer-review-pilot');
+  const { authorizeReviewerRequestMutation } = require('../../lib/services/reviewer-request-authorization');
+  const env = process.env;
+  process.env = { ...env, VERCEL_ENV: 'preview', DYNAMICS_URL: 'https://orgd9e66399.crm.dynamics.com',
+    TEST_REQUEST_ISOLATION: 'on', SYNTHETIC_REVIEWER_ISOLATION: 'on', DATAVERSE_TARGET_INTERLOCK: 'on',
+    DATAVERSE_DAL_ENFORCEMENT: 'on', J27_PEER_REVIEW_PILOT: JSON.stringify({ target: 'sandbox', pairs: [[SUG, REQ]] }) };
+  const other = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
+  try {
+    expect(pilot.pilotHost(other, REQ)).toBeNull();
+    await expect(promoteApplicantReviewer(args({ profileId: 17, actingUserSystemId: null })))
+      .rejects.toMatchObject({ httpStatus: 403 });
+    authorizeReviewerRequestMutation.mockRejectedValueOnce(new ServiceHttpError('Denied', { httpStatus: 403 }));
+    await expect(promoteApplicantReviewer(args({ profileId: 17, actingUserSystemId: other })))
+      .rejects.toMatchObject({ httpStatus: 403 });
+    expect(pilot.hasPilotEnrollment(REQ)).toBe(true);
+    expect(authorizeReviewerRequestMutation).toHaveBeenCalledWith({ callerSystemId: other, profileId: 17, requestIds: [REQ] });
+    expect(selectIfUnengaged).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  } finally {
+    process.env = env;
+  }
+});

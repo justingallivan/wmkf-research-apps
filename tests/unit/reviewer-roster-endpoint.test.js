@@ -5,6 +5,10 @@
  * dispatch, and payload contracts. The store is mocked; `pruneCandidateForRoster`
  * runs for real (pure) so we also confirm the route prunes server-side.
  */
+jest.mock('../../lib/services/workbench/peer-review-pilot', () => ({
+  ...jest.requireActual('../../lib/services/workbench/peer-review-pilot'),
+  hasPilotEnrollment: jest.fn(() => false),
+}));
 jest.mock('../../lib/services/contact-enrichment/staff-contact-scope', () => ({
   staffContactRequestEnabled: jest.fn(async () => true),
 }));
@@ -1018,6 +1022,16 @@ describe('PATCH', () => {
     expect(r.statusCode).toBe(400);
   });
 
+  it('promote keeps the stored applicant evidence out of the PATCH response', async () => {
+    const row = { candidateKey: `suggestion:${REQ}`, suggestionId: REQ, rosterStatus: 'excluded',
+      scientificCitations: { identity: 'private' }, staffIdentityConfirmation: { email: 'private@example.invalid' } };
+    store.findCandidatesByKeys.mockResolvedValueOnce([row]);
+    store.promote.mockResolvedValueOnce(row);
+    const r = res();
+    await handler({ method: 'PATCH', body: { requestId: REQ, action: 'promote', candidateKey: row.candidateKey } }, r);
+    expect(r.body).toEqual({ success: true });
+  });
+
   it('promote → returns the restored blob', async () => {
     store.findCandidatesByKeys.mockResolvedValueOnce([{
       name: 'Bob Roe',
@@ -1133,6 +1147,19 @@ describe('PATCH', () => {
     expect(r.statusCode).toBe(409);
     expect(store.findCandidateBySuggestionAnchor).not.toHaveBeenCalled();
     expect(store.markSaved).not.toHaveBeenCalled();
+  });
+
+  it.each([null, REQ])('pilot confirmation rejects missing or unauthorized staff actors (%s)', async systemId => {
+    require('../../lib/services/workbench/peer-review-pilot').hasPilotEnrollment.mockReturnValueOnce(true);
+    requireAppAccess.mockResolvedValueOnce({ profileId: 5, session: { user: { dynamicsSystemuserId: systemId } } });
+    if (systemId) authorizeReviewerRequestMutation.mockRejectedValueOnce(new ServiceHttpError('Internal', { httpStatus: 403 }));
+    const r = res();
+    await handler({ method: 'PATCH', body: { requestId: REQ, action: 'confirm_identity',
+      candidate: { name: 'Ann Lee', email: 'ann@example.invalid' } } }, r);
+    expect(r.statusCode).toBe(403);
+    if (systemId) expect(r.body.error).toContain('confirm this reviewer');
+    expect(authorizeReviewerRequestMutation).toHaveBeenCalledTimes(systemId ? 1 : 0);
+    expect(store.confirmIdentity).not.toHaveBeenCalled();
   });
 
   it('confirm_identity records an actor-bound server confirmation', async () => {

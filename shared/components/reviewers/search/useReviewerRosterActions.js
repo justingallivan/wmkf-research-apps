@@ -19,6 +19,7 @@ export default function useReviewerRosterActions({
   setExclusionSelection,
   previousSearchKeys,
   previousSearchRefs,
+  retryRosterLoad,
   reloadRoster,
   setCandidates,
   setRecCandidates,
@@ -185,7 +186,8 @@ export default function useReviewerRosterActions({
     if (!key || !requestId) return;
     const myGen = genRef.current;
     setRosterExcluded((prev) => prev.filter((c) => candKey(c) !== key));
-    setRosterActive((prev) => dedupeByName([cand, ...prev]));
+    // An excluded applicant card lacks current address and identity checks.
+    if (!cand.suggestionId) setRosterActive((prev) => dedupeByName([cand, ...prev]));
     try {
       const { ok, status, data } = await requestEnvelope('/api/workbench/reviewer-roster', {
         method: 'PATCH',
@@ -232,6 +234,7 @@ export default function useReviewerRosterActions({
         return;
       }
       if (!ok || !data.success) throw new Error(data.error || 'promote failed');
+      if (cand.suggestionId) await retryRosterLoad();
     } catch {
       if (genRef.current === myGen) {
         setRosterActive((prev) => prev.filter((c) => candKey(c) !== key));
@@ -239,7 +242,7 @@ export default function useReviewerRosterActions({
         setRosterNote("Couldn't return that reviewer to the active list — please try again.");
       }
     }
-  }, [requestId, genRef, reloadRoster, setRosterExcluded, setRosterActive, setRosterNote, setSelected, setRosterLoaded, setRosterLoadFailed, setRosterHandled]);
+  }, [requestId, genRef, reloadRoster, retryRosterLoad, setRosterExcluded, setRosterActive, setRosterNote, setSelected, setRosterLoaded, setRosterLoadFailed, setRosterHandled]);
 
   const removePreviousResults = useCallback(async () => {
     if (!requestId || busy || removingPrevious || previousSearchRefs.length === 0) return;

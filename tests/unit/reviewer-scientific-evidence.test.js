@@ -572,8 +572,43 @@ test('staff pilot isolates ordinary evidence and retires fit when the canonical 
     await expect(loadReviewerEvidence(access, findTarget)).rejects.toMatchObject({ httpStatus: 409 });
     const scientificCitations = captureFindCitations(id(4), id(3), [{ ...publication, pmid: '87' }], [], null,
       { staff: pilotHost(id(1), id(2)), run: id(2), request: id(2), person });
-    findCandidateBySuggestionAnchor.mockResolvedValue({ rosterStatus: 'active', rosterUpdatedAt: 'a',
-      potentialReviewerId: id(4), identityStatus: 'confirmed', scientificCitations });
+    const candidate = { ...target, name: 'Maya', email: 'maya@example.invalid', potentialReviewerId: id(4),
+      rosterStatus: 'active', rosterUpdatedAt: 'a', identityStatus: 'probable', scientificCitations,
+      hasInstitutionCOI: false, hasCoauthorCOI: false, coauthorCheckStatus: 'complete' };
+    const confirmation = { pdIdentityConfirmed: true, pdIdentityConfirmationId: id(9), staffIdentityConfirmation: {
+      ...require('../../lib/utils/reviewer-manual-confirmation').canonicalManualConfirmation(candidate),
+      confirmationId: id(9), actorSystemUserId: id(1), actorProfileId: 7, source: 'staff_confirmed' } };
+    const { staffCitationScope, preserveFindCitations } = require('../../lib/services/workbench/reviewer-scientific-evidence');
+    const captureScope = { staff: pilotHost(id(1), id(2)), actor: id(1), profileId: 7 };
+    await preserveFindCitations(id(2), candidate, { kind: 'ordinary', person }, captureScope);
+    expect((await query('SELECT * FROM reviewer_find_citations')).rows).toHaveLength(1);
+    findCandidateBySuggestionAnchor.mockResolvedValue(candidate);
+    const preview = await loadReviewerEvidence(access, { ...findTarget, ...confirmation, includeHistory: 'yes' });
+    expect(preview).toEqual({ previewReason: 'identity', historyIncomplete: false,
+      suggestions: [{ title: publication.title, authors: publication.authors, year: 2025, workId: 'pmid:87', source: 'Find' }] });
+    await expect(recordReviewerEvidence(access, { ...input, ...confirmation, view: 'find' })).rejects.toMatchObject({ httpStatus: 409 });
+    await expect(readFit(access, { ...findTarget, view: 'find-fit' })).rejects.toMatchObject({ httpStatus: 409 });
+    for (const bad of [{ hasCoauthorCOI: true }, { hasInstitutionCOI: true }, { institutionMismatch: true },
+      { identityStatus: 'unresolved' }, { eligibilityStatus: 'deceased' }, { scientificCitations: { ...scientificCitations, identity: 'changed' } }]) {
+      findCandidateBySuggestionAnchor.mockResolvedValue({ ...candidate, ...confirmation, ...bad });
+      await expect(loadReviewerEvidence(access, findTarget)).rejects.toMatchObject({ code: 'roster_review_required' });
+    }
+    for (const bad of [{ email: 'other@example.invalid' }, { pdIdentityConfirmationId: id(6) },
+      { staffIdentityConfirmation: { ...confirmation.staffIdentityConfirmation, actorSystemUserId: null } },
+      { staffIdentityConfirmation: { ...confirmation.staffIdentityConfirmation, actorProfileId: 8 } },
+      { staffIdentityConfirmation: { ...confirmation.staffIdentityConfirmation, actorSystemUserId: id(6) } },
+      { coauthorCheckStatus: 'incomplete' }, { coauthorCheckStatus: null }]) {
+      findCandidateBySuggestionAnchor.mockResolvedValue({ ...candidate, ...confirmation, ...bad });
+      expect((await loadReviewerEvidence(access, findTarget)).previewReason).toBe(bad.coauthorCheckStatus !== undefined ? 'coauthors' : 'identity');
+      await expect(readFit(access, { ...findTarget, view: 'find-fit' })).rejects.toMatchObject({ httpStatus: 409 });
+    }
+    findCandidateBySuggestionAnchor.mockResolvedValue({ ...candidate, ...confirmation });
+    // Even a matching prior receipt must not unlock reads after ownership changes.
+    const revoked = Object.assign(new Error('no longer lead'), { httpStatus: 403 });
+    authorizeReviewerRequestMutation.mockRejectedValueOnce(revoked);
+    await expect(loadReviewerEvidence(access, { ...findTarget, mutationAuthorized: true })).rejects.toBe(revoked);
+    authorizeReviewerRequestMutation.mockRejectedValueOnce(revoked);
+    await expect(readFit(access, { ...findTarget, view: 'find-fit' })).rejects.toBe(revoked);
     const { bindingHash, suggestions } = await loadReviewerEvidence(access, findTarget);
     expect(suggestions[0].source).toBe('Find');
     await recordReviewerEvidence(access, { ...input, view: 'find', bindingHash });
@@ -648,7 +683,6 @@ test('staff pilot isolates ordinary evidence and retires fit when the canonical 
     person.wmkf_name = 'Maya';
 
     // Capture under an enrolled historical request, then select, reauthorize and review in J27.
-    const { staffCitationScope, preserveFindCitations } = require('../../lib/services/workbench/reviewer-scientific-evidence');
     process.env.J27_PEER_REVIEW_PILOT = JSON.stringify({ target: 'sandbox', pairs: [[id(1), id(2)], [id(1), id(7)]] });
     getById.mockImplementation(async key => key === id(7) ? { ...row, akoya_requestid: key, cycle: 'D26' } : row);
     phaseRouteAdmitted.mockResolvedValue(true);
@@ -657,6 +691,9 @@ test('staff pilot isolates ordinary evidence and retires fit when the canonical 
     const scope = await staffCitationScope(id(1), 7, id(7));
     const packet = captureFindCitations(id(4), id(8), [{ ...publication, pmid: '123' }], [], null,
       { ...scope, request: id(7), person });
+    await preserveFindCitations(id(7), { potentialReviewerId: id(4), suggestionId: id(8),
+      identityStatus: 'probable', scientificCitations: packet }, { kind: 'ordinary', person }, scope);
+    expect((await query('SELECT * FROM reviewer_find_citations WHERE request_id = $1', [id(7)])).rows).toHaveLength(0);
     await preserveFindCitations(id(7), { potentialReviewerId: id(4), suggestionId: id(8),
       identityStatus: 'confirmed', scientificCitations: packet }, { kind: 'ordinary', person }, scope);
     const history = async () => (await loadReviewerEvidence(access, { ...target, includeHistory: 'yes' })).suggestions;
