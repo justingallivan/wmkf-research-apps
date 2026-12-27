@@ -289,8 +289,8 @@ test('missing contacts and incomplete coauthor checks offer recovery without fit
   const retry = jest.fn();
   requestJson.mockResolvedValueOnce({ previewReason: 'identity', suggestions: [], historyIncomplete: true })
     .mockResolvedValueOnce({ previewReason: 'coauthors', suggestions: [] });
-  const view = displayCandidates => <FindScience {...props} pilot recommended={[maya]}
-    displayCandidates={displayCandidates} retryChecks={retry}/>;
+  const view = (displayCandidates, retryChecks = null) => <FindScience {...props} pilot recommended={[maya]}
+    displayCandidates={displayCandidates} retryChecks={retryChecks}/>;
   const { rerender } = render(view([]));
   await screen.findByText(/load contact details/);
   expect(screen.getByText(/could not be loaded/)).toBeVisible();
@@ -299,6 +299,9 @@ test('missing contacts and incomplete coauthor checks offer recovery without fit
   await screen.findByText(/review publications in Invite after saving/);
   expect(screen.getByText(/No publications available/)).toBeVisible();
   expect(screen.queryByText(/namesake|Unverified publications/)).toBeNull();
+  expect(screen.getByText(/Run Find to load proposal details/)).toBeVisible();
+  expect(screen.queryByText('Update applicant suggestions and retry checks')).toBeNull();
+  rerender(view([{ ...maya, pdIdentityConfirmationId: 'confirmed' }], retry));
   fireEvent.click(await screen.findByText('Update applicant suggestions and retry checks'));
   expect(retry).toHaveBeenCalledTimes(1);
   expect(requestJson).toHaveBeenCalledTimes(2);

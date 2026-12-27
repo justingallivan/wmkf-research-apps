@@ -133,6 +133,7 @@ export default function ReviewerSearchSection({
     retryRosterLoad,
     runSearch,
     enrichRecommended,
+    canRetryCoauthors,
     previousSearchKeys,
     previousSearchRefs,
     displayCandidates,
@@ -202,7 +203,7 @@ export default function ReviewerSearchSection({
   const applicantSection = useRef(null);
   const evaluation = useContext(CandidateEvaluationContext);
   return (
-    <FindScience retryChecks={blobUrl && proposalKey ? enrichRecommended : null} displayCandidates={pilot ? displayCandidates : []} onConfirmIdentity={openIdentityConfirmation}
+    <FindScience retryChecks={canRetryCoauthors && blobUrl && proposalKey ? enrichRecommended : null} displayCandidates={pilot ? displayCandidates : []} onConfirmIdentity={openIdentityConfirmation}
       pilot={pilot} alternateFile={alternateFile} key={evaluation ? JSON.stringify([requestId, proposalKey]) : requestId} requestId={requestId} recommended={evaluation ? recommended : []}
       savedPool={evaluation ? savedPool : []} unavailable={[...rosterExcluded, ...rosterIneligible, ...rosterBlocked]}
       terminal={terminalApplicantKeys} promotion={factoryPromotion} promote={promoteFactoryReviewer}

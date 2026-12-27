@@ -1742,7 +1742,7 @@ jest.mock('../../lib/services/workbench/reviewer-scientific-evidence', () => ({
   preserveFindCitations: jest.fn().mockResolvedValue(null),
 }));
 
-test('J27 retries incomplete checks on preserved probable recommendations without replacing the receipt', async () => {
+test.each(['saved', 'stale', 'write failed'])('J27 preserved coauthor retry respects the roster and conflict write (%s)', async outcome => {
   const { staffCitationScope, preserveFindCitations } = require('../../lib/services/workbench/reviewer-scientific-evidence');
   const { DiscoveryService } = require('../../lib/services/discovery-service');
   const { deriveProposalAuthorNames } = require('../../lib/utils/proposal-authors');
@@ -1762,12 +1762,19 @@ test('J27 retries incomplete checks on preserved probable recommendations withou
     expect(events.at(-1).event).toBe('complete');
     expect(ClaudeReviewerService.analyzeProposal).not.toHaveBeenCalled();
     expect(DiscoveryService.checkCoauthorshipsForCandidates).not.toHaveBeenCalled();
+    expect(setMatchReason).not.toHaveBeenCalled();
+    if (outcome === 'stale') recordSurfaced.mockResolvedValueOnce(0);
+    if (outcome === 'write failed') setMatchReason.mockRejectedValueOnce(new Error('unavailable'));
     preserveFindCitations.mockClear();
     staffCitationScope.mockResolvedValueOnce({ cycle: 'J27', staff: 'sandbox' });
     deriveProposalAuthorNames.mockReturnValueOnce(['Dr. PI']);
     DiscoveryService.checkCoauthorshipsForCandidates.mockImplementationOnce(async ([c]) =>
       [{ ...c, coauthorCheckStatus: 'complete', hasCoauthorCOI: true }]);
-    await enrichRecommended(args(), recorder().onEvent);
+    const retry = recorder();
+    await enrichRecommended(args(), retry.onEvent);
+    if (outcome === 'stale') expect(setMatchReason).not.toHaveBeenCalled();
+    else expect(setMatchReason).toHaveBeenCalledWith(SUG, expect.stringContaining('Coauthor COI'), { actingUserSystemId: 'u-1' });
+    expect(retry.events.at(-1).event).toBe(outcome === 'write failed' ? 'error' : 'complete');
     expect(preserveFindCitations).toHaveBeenCalledTimes(1);
     expect(verifyClaudeSuggestions).not.toHaveBeenCalled();
     expect(enrichCandidates).not.toHaveBeenCalled();

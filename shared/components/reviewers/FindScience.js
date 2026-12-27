@@ -242,7 +242,8 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
                   <button type="button" className={link} disabled={busy || disabled}
                     onClick={() => onConfirmIdentity(contact)}>Review identity and contact</button>}
               </> : <>
-                <p>Coauthor checks are incomplete. If proposal authors or PubMed coverage are unavailable, you can review publications in Invite after saving an eligible reviewer.</p>
+                <p>Coauthor checks are incomplete. These papers cannot be attributed in Find yet.
+                  {!retryChecks && ' Run Find to load proposal details before retrying.'} You can review publications in Invite after saving an eligible reviewer.</p>
                 {retryChecks && canManage && !blocked && !handled && <button type="button" className={link}
                   disabled={busy || disabled} onClick={() => retryChecks()}>Update applicant suggestions and retry checks</button>}
               </>}

@@ -492,6 +492,7 @@ export default function useReviewerSearchController({
     savingCount,
     progress,
     finishStaffDiscovery,
+    canRetryCoauthors: Boolean(analysis?.proposalInfo?.proposalAuthors || analysis?.proposalInfo?.authorInstitution),
     panelExpertise: analysis?.panelExpertise,
     sourceLabel: analysis?.sourceLabel,
     identityComparison,

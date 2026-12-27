@@ -441,6 +441,18 @@ describe('recordCoiDropped', () => {
 });
 
 describe('setExcluded', () => {
+  test('applicant exclusion changes only status and time on the bound server row', async () => {
+    sql.mockResolvedValueOnce({ rows: [{ candidate_key: 'suggestion:sug-1' }] });
+    await expect(store.setExcluded(REQ, { name: 'Bob Roe', suggestionId: 'sug-1' }))
+      .resolves.toEqual({ outcome: 'excluded' });
+    const query = queryTextOf(0);
+    expect(query).toMatch(/UPDATE reviewer_find_roster/);
+    expect(query).toMatch(/candidate->>'suggestionId'/);
+    expect(query).toMatch(/status IN \('active', 'excluded'\)/);
+    expect(query).not.toMatch(/INSERT|candidate\s*=/);
+    expect(allInterpolations()).toContain('sug-1');
+  });
+
   test('upserts missing rows and atomically excludes existing rows except saved/ineligible', async () => {
     sql.mockResolvedValueOnce({ rows: [{ candidate_key: 'candidate:bob' }] });
     await expect(store.setExcluded(REQ, { name: 'Bob Roe' })).resolves.toEqual({ outcome: 'excluded' });
