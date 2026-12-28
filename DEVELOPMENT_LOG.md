@@ -10,6 +10,17 @@ The chronological archive after the `Legacy chronological session log` divider c
 
 ---
 
+## December 2026 — Limited J27 Peer Review pilot reaches Production (Session 741)
+
+**Milestone** — The pilot opened for Justin on three Production requests.
+**Sessions** — 741, Justin and Codex.
+**Ship state**
+- [VERIFIED via Git and session Production walkthrough] #794 shipped provisional planning with the Chairs invitation hold. #795 added applicant evidence and identity safeguards.
+- Access was limited to Justin on #1003534, #1003568 and #1003576. No invitations were sent during verification.
+- The subsequent simplified Find, Invite and Track changes remained in Preview testing.
+**Why it matters** — Staff can plan a panel before Chairs approval while invitations remain blocked.
+**Pointers** — `cfd8246a7`, `42e56fc56`, [later verification trial](docs/audits/j27-verification-2026-12-28.md).
+
 ## December 2026 — Workbench Claude discussions include bibliographies and recover missing pages (Session 738)
 
 **Milestone** — The J27 Research pilot now delivers the combined narrative and bibliography with Workbench investigator details and applicant statements.
