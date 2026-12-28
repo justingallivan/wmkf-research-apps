@@ -46,6 +46,8 @@ describe('composeAnalyzePrompt search contract', () => {
       analysisPurpose: 'proposal_info',
     });
 
+    expect(out).not.toContain('EXPERTISE_NEEDED:');
+    expect(out).not.toContain('CONTRIBUTION:');
     expect(out).toContain(`BODY:\n${WRAPPED}`);
   });
 
@@ -69,6 +71,8 @@ describe('composeAnalyzePrompt search contract', () => {
     const editableIndex = out.indexOf('EDITABLE BODY START');
     const integrityIndex = out.indexOf(ANALYZE_INTEGRITY_BLOCK);
 
+    expect(out).toContain('EXPERTISE_NEEDED:');
+    expect(out).toContain('CONTRIBUTION:');
     expect(metadataIndex).toBeGreaterThan(-1);
     expect(exclusionsIndex).toBeGreaterThan(metadataIndex);
     expect(exclusionsIndex).toBeLessThan(editableIndex);

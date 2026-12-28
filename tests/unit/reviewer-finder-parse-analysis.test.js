@@ -8,7 +8,7 @@
  * regex shape.
  */
 
-import { parseAnalysisResponse } from '../../shared/config/prompts/reviewer-finder';
+import { parseAnalysisResponse, sanitizeReviewerSuggestions } from '../../shared/config/prompts/reviewer-finder';
 
 const PROPOSAL_METADATA = `## PART 1: PROPOSAL METADATA
 
@@ -266,5 +266,73 @@ ${PART_3}`;
     expect(reviewer.reasoning).toBe('Known expert.');
     expect(reviewer.source).toBe('Known expert');
     expect(reviewer.potentialConcerns).toBeUndefined();
+  });
+});
+
+describe('Find panel context', () => {
+  test('keeps the proposal questions and each reviewer contribution separate from full reasoning', () => {
+    const result = parseAnalysisResponse(`KEYWORDS: ice, radar
+EXPERTISE_NEEDED: Ice flow | Essential | Can the model predict strain? | Central inference | internal layers
+**EXPERTISE_NEEDED:** Radar | Important | Is timing reliable? | Affects accuracy | radar
+EXPERTISE_NEEDED: Ice dating | Complementary | Is the age plausible? | Useful check | dated cores
+REVIEWER:
+NAME: Dr. Lee
+REASONING: Interprets radar
+and surface measurements.
+**CONTRIBUTION:** Can assess instrument timing.
+SOURCE: References
+REVIEWER:
+NAME: Dr. Gray
+REASONING: Models ice.
+SOURCE: Expert`, 'Measurements of internal\nlayers and dated cores.');
+    expect(result.proposalInfo.expertiseNeeded).toEqual([
+      { label: 'Ice flow', priority: 'Essential', question: 'Can the model predict strain?', reason: 'Central inference', anchor: 'internal layers' },
+      expect.objectContaining({ label: 'Radar', priority: 'Important', anchor: null }),
+      expect.objectContaining({ label: 'Ice dating', priority: 'Complementary' }),
+    ]);
+    expect(result.reviewerSuggestions[0]).toMatchObject({
+      reasoning: 'Interprets radar\nand surface measurements.',
+      contribution: 'Can assess instrument timing.',
+      source: 'References',
+    });
+    expect(result.reviewerSuggestions[1]).not.toHaveProperty('contribution');
+  });
+
+  test('excludes withdrawn placeholders but retains earlier results and full contribution text', () => {
+    const parsed = parseAnalysisResponse(`REVIEWER:
+NAME: Dr. Invalid
+INSTITUTION: Not verified
+REASONING: Not confident of a qualified identification.
+CONTRIBUTION: Not applicable.
+SOURCE: References
+REVIEWER:
+NAME: Dr. Unverified
+INSTITUTION: Not verified
+CONTRIBUTION: Not verified
+SOURCE: References
+REVIEWER:
+NAME: Dr. Lee
+REASONING: Studies strain.
+SOURCE: References
+REVIEWER:
+NAME: Dr. Gray
+REASONING: Models flow.
+CONTRIBUTION: Can assess when the flow law is not applicable.
+SOURCE: References`);
+    const { sanitizedResult } = sanitizeReviewerSuggestions(parsed);
+    expect(sanitizedResult.reviewerSuggestions.map(row => row.name)).toEqual(['Dr. Lee', 'Dr. Gray']);
+  });
+
+  test('malformed or misplaced additions cannot consume other fields or erase a reviewer', () => {
+    const result = parseAnalysisResponse(`EXPERTISE_NEEDED: Radar | Optional | Q | R | A
+EXPERTISE_NEEDED: Ice | Essential | Q | R
+REVIEWER:
+NAME: Lee
+REASONING: Has field experience.
+CONTRIBUTION:
+SOURCE: References
+EXPERTISE_NEEDED: Ice | Essential | Q | R | A`);
+    expect(result.proposalInfo).not.toHaveProperty('expertiseNeeded');
+    expect(result.reviewerSuggestions).toEqual([{ name: 'Lee', reasoning: 'Has field experience.', source: 'References' }]);
   });
 });
