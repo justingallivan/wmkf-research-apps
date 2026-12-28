@@ -126,7 +126,6 @@ describe('ClaudeReviewerService.analyzeProposal payload boundary', () => {
           'SECONDARY_AREAS: Chemistry',
           'KEY_METHODOLOGIES: Microscopy',
           'KEYWORDS: cells, imaging',
-          'EXPERTISE_NEEDED: Imaging | Essential | Are cells visible? | Central claim | UNSENT_TAIL',
           'ABSTRACT: Example abstract',
           '',
           'REVIEWER:',
@@ -135,7 +134,6 @@ describe('ClaudeReviewerService.analyzeProposal payload boundary', () => {
           'EXPERTISE: systems biology, imaging',
           'SENIORITY: Senior',
           'REASONING: Relevant expertise for this proposal.',
-          'CONTRIBUTION: Can assess imaging quality.',
           'SOURCE: Known expert',
           '',
           'PUBMED_QUERIES:',
@@ -165,8 +163,6 @@ describe('ClaudeReviewerService.analyzeProposal payload boundary', () => {
 
     expect(sentPrompt).toContain('[...truncated at 100000 chars by AI payload boundary: reviewer-finder.analyze.proposalText...]');
     expect(sentPrompt).not.toContain('UNSENT_TAIL');
-    expect(result.proposalInfo.expertiseNeeded[0]).toMatchObject({ label: 'Imaging', anchor: null });
-    expect(result.reviewerSuggestions[0].contribution).toBe('Can assess imaging quality.');
     expect(result.success).toBe(true);
   });
 
@@ -397,7 +393,7 @@ describe('ClaudeReviewerService.analyzeProposal payload boundary', () => {
       });
 
     const result = await ClaudeReviewerService.analyzeProposal('A useful proposal body'.repeat(20), 'sk-ant-test', {
-      reviewerCount: 6,
+      reviewerCount: 6, pilot: true,
       requestContext: REQUEST_CONTEXT,
       onProgress: event => progressEvents.push(event),
     });
@@ -413,8 +409,9 @@ describe('ClaudeReviewerService.analyzeProposal payload boundary', () => {
     ]);
     expect(ClaudeReviewerService._callLLM).toHaveBeenCalledTimes(2);
     const topUpPrompt = ClaudeReviewerService._callLLM.mock.calls[1][0].prompt;
-    expect(topUpPrompt).toContain('CONTRIBUTION:');
-    expect(topUpPrompt).not.toContain('EXPERTISE_NEEDED:');
+    expect(ClaudeReviewerService._callLLM.mock.calls[0][0].prompt).toContain('EXPERTISE_NEEDED:');
+    expect(topUpPrompt).toContain('Begin each REASONING');
+    expect(topUpPrompt).not.toMatch(/CONTRIBUTION:|EXPERTISE_NEEDED:/);
     expect(topUpPrompt).toContain('Suggest exactly 3 additional reviewers');
     expect(topUpPrompt).toContain('Do NOT repeat anyone already listed: Dr. One Reviewer, Dr. Two Reviewer, Dr. Three Reviewer.');
     expect(topUpPrompt).toContain('EXCLUSIONS - HARD CONSTRAINTS');

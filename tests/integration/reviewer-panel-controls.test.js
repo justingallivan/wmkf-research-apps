@@ -2,7 +2,7 @@
 import { render, fireEvent, screen } from '@testing-library/react';
 import Shortlist from '../../shared/components/reviewers/ShortlistComparison';
 import ReviewerFit from '../../shared/components/reviewers/ReviewerFit';
-import Panel from '../../shared/components/reviewers/ReviewerPanelPlan';
+import Panel, { PanelNote } from '../../shared/components/reviewers/ReviewerPanelPlan';
 import { requestJson } from '../../shared/utils/api-request';
 
 jest.mock('../../shared/utils/api-request', () => ({ requestJson: jest.fn() }));
@@ -196,4 +196,19 @@ test('Invite keeps its label through approval and drafts stay locked on a stale 
   fireEvent.click(screen.getByText('Review invitation drafts'));
   expect(await screen.findByText(/Drafts are locked/)).toBeVisible();
   expect(reviewDrafts).not.toHaveBeenCalled();
+});
+
+test('Invite shows the opening, expands the full note and leaves staff cautions visible', () => {
+  const note = 'Evaluates radar timing. Published a comparison of two instruments (ref. 6).';
+  const { rerender } = render(<PanelNote candidate={{ reasoning: note + ' [Coauthor COI: check overlap]' }} />);
+  expect(screen.getByText('[Coauthor COI: check overlap]')).toBeVisible();
+  expect(screen.getByText(note)).not.toBeVisible();
+  fireEvent.click(screen.getByText('Evaluates radar timing.'));
+  expect(screen.getByText(note)).toBeVisible();
+  rerender(<PanelNote candidate={{ reasoning: 'Strong topical match' }} />);
+  expect(screen.getByText('Strong topical match')).toBeVisible();
+  rerender(<PanelNote candidate={{ reasoning: 'Manually added by staff.' }} />);
+  expect(screen.getByText('Not assessed')).toBeVisible();
+  rerender(<PanelNote candidate={{ reasoning: 'Recommended by applicant.', keywords: 'Ice dynamics' }} />);
+  expect(screen.getByText('Ice dynamics')).toBeVisible();
 });

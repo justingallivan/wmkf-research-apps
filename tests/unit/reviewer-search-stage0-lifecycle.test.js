@@ -487,3 +487,23 @@ test('stale refresh stops issuing roster writes after the first row', async () =
   });
   expect(rosterWrites).toBe(1);
 });
+
+test('pilot review warnings stay at search level and clear for alternate files', async () => {
+  const warning = 'I am unsure of the name given for this entry. Please check it.';
+  readSseStream.mockImplementationOnce(async (_response, handler) => {
+    handler({ event: 'result', data: {
+      proposalInfo: { title: 'A' }, pilotDocumentRevision: 'first', searchWarnings: [warning],
+    } });
+  }).mockImplementationOnce(async (_response, handler) => {
+    handler({ event: 'result', data: { ranked: [], unverified: [] } });
+  });
+  global.fetch = jest.fn((url) => Promise.resolve(String(url).includes('reviewer-roster?') ? rosterResponse([]) : response({})));
+  const props = { pilot: true, requestId: REQ_A, blobUrl: 'blob-a', proposalKey: 'proposal-a' };
+  const { rerender } = render(<ReviewerSearchSection {...props} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Run reviewer search' }));
+  expect(await screen.findByText(warning)).toBeVisible();
+  const analyze = global.fetch.mock.calls.find(([url]) => url === '/api/reviewer-finder/analyze');
+  expect(JSON.parse(analyze[1].body).pilot).toBe(true);
+  await act(async () => { rerender(<ReviewerSearchSection {...props} alternateFile blobUrl="other" />); });
+  expect(screen.queryByText(warning)).toBeNull();
+});

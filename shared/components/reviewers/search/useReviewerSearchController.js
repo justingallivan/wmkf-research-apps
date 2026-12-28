@@ -20,7 +20,7 @@ import useReviewerSearchProjection from './useReviewerSearchProjection';
 
 export default function useReviewerSearchController({
   requestId,
-  blobUrl,
+  blobUrl, pilot = false,
   proposalKey = null,
   excludedNames = [],
   exclusionsUnavailable = false,
@@ -223,7 +223,7 @@ export default function useReviewerSearchController({
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requestId, blobUrl, reloadRoster]);
+  }, [requestId, blobUrl, pilot, reloadRoster]);
 
   // When the applicant exclude list finishes loading (it can arrive after the
   // proposal), prefill the box — unless the user has already edited it.
@@ -256,6 +256,7 @@ export default function useReviewerSearchController({
   }, []);
 
   const { runSearch } = useReviewerDiscovery({
+    pilot,
     blobUrl,
     requestId,
     excludeText,
@@ -494,6 +495,7 @@ export default function useReviewerSearchController({
     progress,
     finishStaffDiscovery,
     canRetryCoauthors: Boolean(analysis?.proposalInfo?.proposalAuthors || analysis?.proposalInfo?.authorInstitution),
+    pilotAnalysis: pilot && analysis?.pilotDocumentRevision ? analysis : null,
     panelExpertise: analysis?.panelExpertise,
     sourceLabel: analysis?.sourceLabel,
     identityComparison,

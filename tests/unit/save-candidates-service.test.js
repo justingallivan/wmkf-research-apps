@@ -13,6 +13,7 @@
  */
 
 jest.mock('../../lib/dataverse/adapters/potential-reviewer', () => ({
+  queryReviewers: jest.fn(),
   upsertByEmail: jest.fn(async () => ({ id: 'PID-1' })),
   getById: jest.fn(async () => ({ wmkf_primaryaffiliation: 'MIT', _etag: 'W/"person"' })),
   update: jest.fn(async () => undefined),
@@ -40,9 +41,14 @@ jest.mock('../../lib/dataverse/adapters/researcher', () => ({
 jest.mock('../../lib/dataverse/adapters/reviewer-suggestion', () => ({
   __esModule: true,
   upsert: jest.fn(async () => ({ id: 'S1' })),
+  APPLICANT_DISPOSITION_MAP: { recommended: 1 }, RESPONSE_TYPE_BY_VALUE: {},
+  findByRequest: jest.fn(),
+  findRemovedByRequest: jest.fn(async () => []),
+  aggregateReviewHistory: jest.fn(async () => ({})),
   findAllByPotentialReviewer: jest.fn(async () => []),
 }));
 jest.mock('../../lib/dataverse/adapters/grant-request', () => ({
+  getById: jest.fn(),
   queryAllRequests: jest.fn(async () => ({ records: [], capped: false })),
 }));
 jest.mock('../../lib/services/reviewer-roster-store', () => ({
@@ -2898,4 +2904,49 @@ test('email-less candidate with a confident ORCID match to a same-institution re
   expect(researcherAdapter.upsertByPotentialReviewer).not.toHaveBeenCalled();
   expect(reviewerSuggestionAdapter.upsert).not.toHaveBeenCalled();
   warn.mockRestore();
+});
+
+test('Find selection note survives verification, roster projection, save and Invite reload', async () => {
+  const { parseAnalysisResponse } = require('../../shared/config/prompts/reviewer-finder');
+  const { verifyClaudeSuggestions } = require('../../lib/services/discovery/verification');
+  const { ReviewerIdentityRuntime } = require('../../lib/services/reviewer-identity-runtime');
+  const { pruneCandidateForRoster } = require('../../shared/utils/reviewer-roster-projection');
+  const { getMyCandidates } = require('../../lib/services/reviewer-finder/my-candidates-service');
+  const note = 'Evaluates radar timing. Published a comparison of two instruments (ref. 6).';
+  const parsed = parseAnalysisResponse(`REVIEWER:
+NAME: Maya Chen
+INSTITUTION: Institute of Radar
+REASONING: ${note}
+SOURCE: References`, { pilot: true });
+  const identity = jest.spyOn(ReviewerIdentityRuntime, 'evaluateSuggestions').mockResolvedValueOnce([{
+    status: 'confirmed', resolverStatus: 'confirmed', identity: { status: 'confirmed', anchors: [] },
+    selectedRecord: { lastKnownInstitution: 'Institute of Radar' }, anchors: [], sources: {},
+  }]);
+  const { verified } = await verifyClaudeSuggestions(parsed.reviewerSuggestions, () => {}, { searchPubmed: false });
+  identity.mockRestore();
+  const candidate = pruneCandidateForRoster(verified[0]);
+  expect(candidate.reasoning).toBe(note);
+  verifyAutomatedIdentityAttestation.mockResolvedValueOnce({
+    valid: true, source: 'automated_resolver', identityDecisionBound: true,
+    contactAuthorityBound: true, rosterCandidateKey: candidate.candidateKey,
+  });
+  reviewerRosterStore.findCandidatesByKeys.mockResolvedValueOnce([candidate]);
+  reviewerRosterStore.findAddressTrustReceipt.mockResolvedValueOnce({
+    receiptId: 'receipt', personConfirmed: true, email: 'maya@example.edu',
+    evidenceType: 'institution_page', evidenceUrl: 'https://example.edu/person',
+    attestedAt: '2026-07-31T12:00:00.000Z',
+  });
+  const result = await saveCandidates({ ...BASE, candidates: [{ ...candidate, email: 'maya@example.edu',
+    emailSource: 'pubmed', emailPersistAllowed: true, automatedIdentityAttestation: 'bound' }] });
+  expect(result.savedCount).toBe(1);
+  const { matchReason } = reviewerSuggestionAdapter.upsert.mock.calls[0][0];
+  expect(matchReason).toBe(note);
+  grantRequestAdapter.getById.mockResolvedValueOnce({ akoya_requestid: BASE.requestId, akoya_title: 'Radar' });
+  reviewerSuggestionAdapter.findByRequest.mockResolvedValueOnce([{
+    wmkf_appreviewersuggestionid: 'S1', _wmkf_request_value: BASE.requestId, _wmkf_potentialreviewer_value: 'PID-1',
+    wmkf_matchreason: matchReason, wmkf_selected: true,
+  }]);
+  potentialReviewerAdapter.queryReviewers.mockResolvedValueOnce({ records: [{ wmkf_potentialreviewersid: 'PID-1', wmkf_name: 'Maya Chen' }] });
+  const reloaded = await getMyCandidates({ requestId: BASE.requestId });
+  expect(reloaded.proposals[0].candidates[0].reasoning).toBe(note);
 });

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { splitReferredByReason } from '../../../lib/utils/reviewer-provenance';
 import ScientificEvidence, { FindLinkStatus } from './ScientificEvidence';
 import { requestJson } from '../../utils/api-request';
 
@@ -6,6 +7,23 @@ const endpoint = '/api/reviewer-finder/scientific-evidence';
 const button = 'rounded border border-blue-300 bg-white px-3 py-2 text-blue-900 disabled:opacity-50';
 const decisions = ['Undecided', 'Invite now', 'Reserve', 'Not a fit'];
 const labelFor = decision => decision === 'Invite now' ? 'Invite' : decision;
+
+export function PanelNote({ candidate }) {
+  const { referredBy, rest } = splitReferredByReason(candidate.reasoning);
+  const marker = rest.search(/\[(?:Identity confirmed by PD;|Possible coauthor overlap:|Coauthor COI:)/);
+  const text = marker < 0 ? rest : rest.slice(0, marker).trim();
+  const note = ['Manually added by staff.', 'Recommended by applicant.'].includes(text) ? '' : text;
+  const expertise = Array.isArray(candidate.keywords) ? candidate.keywords.join(', ') : candidate.keywords?.trim();
+  const lead = note.match(/^.{15,159}?[.!?](?=\s|$)/)?.[0];
+  const preview = lead || (note.length > 160 ? note.slice(0, 157) + '…' : note);
+  return <div className="mt-1 text-sm">
+    {referredBy && <p>Referred by {referredBy}</p>}
+    {marker >= 0 && <p className="text-amber-900">{rest.slice(marker)}</p>}
+    {preview && preview !== note
+      ? <details><summary className="cursor-pointer">{preview}</summary><p>{note}</p></details>
+      : <p>{preview || expertise || 'Not assessed'}</p>}
+  </div>;
+}
 
 function Counts({ label, counts, names }) {
   const { direct, supporting, pending } = counts;
@@ -188,6 +206,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
               <th scope="row" className="block p-3 font-normal lg:table-cell lg:min-w-52">
                 <strong className="text-slate-950">{m.name}</strong>
                 <p>{c?.affiliation}</p>
+                {c?.pilotReviewer && m.stage !== 'Needs review' && <PanelNote candidate={c} />}
                 <p>{m.stage} · {m.contact}{m.blocker && ' · ' + m.blocker}</p>
                 {m.accessIssue && <p className="text-amber-900">Review link · {m.accessIssue}. Acceptance still counts.</p>}
                 {m.stage === 'Held' && <p>On hold · excluded from coverage</p>}

@@ -46,8 +46,6 @@ describe('composeAnalyzePrompt search contract', () => {
       analysisPurpose: 'proposal_info',
     });
 
-    expect(out).not.toContain('EXPERTISE_NEEDED:');
-    expect(out).not.toContain('CONTRIBUTION:');
     expect(out).toContain(`BODY:\n${WRAPPED}`);
   });
 
@@ -71,8 +69,6 @@ describe('composeAnalyzePrompt search contract', () => {
     const editableIndex = out.indexOf('EDITABLE BODY START');
     const integrityIndex = out.indexOf(ANALYZE_INTEGRITY_BLOCK);
 
-    expect(out).toContain('EXPERTISE_NEEDED:');
-    expect(out).toContain('CONTRIBUTION:');
     expect(metadataIndex).toBeGreaterThan(-1);
     expect(exclusionsIndex).toBeGreaterThan(metadataIndex);
     expect(exclusionsIndex).toBeLessThan(editableIndex);
@@ -196,4 +192,16 @@ describe('composeScorePrompt — A7 boundary for both summary and candidates', (
     expect(out).not.toContain('{{proposal_summary}}');
     expect(out).not.toContain('{{candidates_list}}');
   });
+});
+
+test('only pilot search adds specialties and an opening sentence, including repair', () => {
+  const args = { body: '{{proposal_text}}', proposalText: WRAPPED, nonces: [NONCE], requestContext: REQUEST_CONTEXT };
+  expect(composeAnalyzePrompt(args)).not.toContain('EXPERTISE_NEEDED');
+  expect(composeAnalyzePrompt({ ...args, pilot: true, analysisPurpose: 'proposal_info' })).not.toContain('EXPERTISE_NEEDED');
+  const pilot = composeAnalyzePrompt({ ...args, pilot: true, repairInstructions: 'Repair the response' });
+  expect(pilot).toContain('EXPERTISE_NEEDED: short specialty label | priority | specific question');
+  expect(pilot).toContain('Begin each REASONING');
+  expect(pilot).not.toContain('CONTRIBUTION:');
+  expect(pilot).toContain(ANALYZE_INTEGRITY_BLOCK);
+  expect(pilot.endsWith('Repair the response')).toBe(true);
 });

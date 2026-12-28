@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import ReviewerPanelPlan, { ReadOnlyEvidence } from './ReviewerPanelPlan';
+import ReviewerPanelPlan, { PanelNote, ReadOnlyEvidence } from './ReviewerPanelPlan';
 import ScientificEvidence, { FindLinkStatus } from './ScientificEvidence';
 import { Bookmark, Check, Mail, FileCheck, SquareCheck, Clock, MailWarning } from 'lucide-react';
 import { MODE_WORK_REMAINING } from './reviewer-modes';
@@ -163,9 +163,11 @@ export default function ShortlistComparison({ requestId, coverage, groups, recei
                       target={{ requestId, suggestionId: c.suggestionId, reviewerId: c.potentialReviewerId }}
                       disabled={disabled} />
                   )}
-                  <p>{typeof c.keywords === 'string' && c.keywords.trim()
-                    ? 'Researcher keywords · ' + c.keywords : 'No saved expertise keywords'}</p>
-                  {c.reasoning && <p className="mt-2 text-sm">Selection note · {c.reasoning}</p>}
+                  {c.pilotReviewer ? <PanelNote candidate={c} /> : <>
+                    <p>{typeof c.keywords === 'string' && c.keywords.trim()
+                      ? 'Researcher keywords · ' + c.keywords : 'No saved expertise keywords'}</p>
+                    {c.reasoning && <p className="mt-2 text-sm">Selection note · {c.reasoning}</p>}
+                  </>}
                   <p className="mt-1 text-xs text-gray-600">Source · {source(c)}</p>
                   <div className="mt-auto pt-3">
                     {state === 'received' ? (

@@ -19,7 +19,7 @@ import { readRosterSaveReceipt } from './rosterSaveReceipt';
 import { requestEnvelope } from '../../../utils/api-request';
 
 export default function useReviewerDiscovery({
-  blobUrl,
+  blobUrl, pilot = false,
   requestId,
   excludeText,
   rosterNames,
@@ -85,6 +85,7 @@ export default function useReviewerDiscovery({
         body: JSON.stringify({
           blobUrl,
           analysisMode: mode,
+          ...(pilot && { pilot: true }),
           ...(['expertise', 'staff'].includes(mode) ? { excludeText, referredSeedsText, referredBy, searchSources } : {}),
           requestId: requestId || null,
           excludedNames: effectiveExcluded,
@@ -406,7 +407,7 @@ export default function useReviewerDiscovery({
     } finally {
       if (runningRef.current === myGen) runningRef.current = null;
     }
-  }, [blobUrl, requestId, excludeText, rosterNames, savedPoolNames, rosterLoaded, removingPrevious, searchSources, noSourcesSelected, reviewerCount, additionalNotes, referredSeedsText, referredBy, runningRef, genRef, pushProgress, setPhase, setError, setErrorMeta, setProgress, setCandidates, setUnverified, setIdentityComparison, setSelected, setPromotionNotice, setEnrichNote, setAnalysis, setExcludedRemoved, setExportError, setBlockedReferredSeeds, setRosterIneligible, setRosterNote, setRosterLoaded, setRosterLoadFailed, reloadRoster]);
+  }, [blobUrl, pilot, requestId, excludeText, rosterNames, savedPoolNames, rosterLoaded, removingPrevious, searchSources, noSourcesSelected, reviewerCount, additionalNotes, referredSeedsText, referredBy, runningRef, genRef, pushProgress, setPhase, setError, setErrorMeta, setProgress, setCandidates, setUnverified, setIdentityComparison, setSelected, setPromotionNotice, setEnrichNote, setAnalysis, setExcludedRemoved, setExportError, setBlockedReferredSeeds, setRosterIneligible, setRosterNote, setRosterLoaded, setRosterLoadFailed, reloadRoster]);
 
   return { runSearch };
 }

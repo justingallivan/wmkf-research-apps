@@ -96,6 +96,7 @@ export default function ReviewerSearchSection({
     savingCount,
     progress,
     finishStaffDiscovery,
+    pilotAnalysis,
     panelExpertise,
     sourceLabel,
     identityComparison,
@@ -179,6 +180,7 @@ export default function ReviewerSearchSection({
     setSortMode,
     setExcludedOpen,
   } = useReviewerSearchController({
+    pilot: pilot && !alternateFile,
     requestId,
     blobUrl,
     proposalKey,
@@ -215,6 +217,10 @@ export default function ReviewerSearchSection({
             Applicant suggestions{!ingestLoading && !ingestError && !applicantRowsReadFailed && recCount > 0 ? ` (${recCount})` : ''}
           </button>
         )}
+        {pilotAnalysis?.searchWarnings?.length > 0 && <div role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          <strong>Check these Find notes before saving reviewers</strong>
+          {pilotAnalysis.searchWarnings.map((note, index) => <p key={index} className="whitespace-pre-wrap">{note}</p>)}
+        </div>}
         <SearchControls
           proposalLoading={evaluation && proposalLoading}
           busy={busy}

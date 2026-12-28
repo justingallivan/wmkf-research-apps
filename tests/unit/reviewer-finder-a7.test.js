@@ -11,7 +11,6 @@ import {
   createAnalysisPrompt,
   createDiscoveredReasoningPrompt,
   ANALYZE_INTEGRITY_BLOCK,
-  PANEL_CONTEXT_BLOCK,
 } from '../../shared/config/prompts/reviewer-finder';
 import { wrapUntrustedContent, DATA_CLASSES } from '../../lib/utils/ai-payload-boundary';
 
@@ -29,11 +28,11 @@ describe('Reviewer Finder A7 hardening', () => {
     expect(prompt).toContain(`[[WMKF-UNTRUSTED-CONTENT nonce=${wrapped.nonce}`);
     expect(prompt).toContain(`[[/WMKF-UNTRUSTED-CONTENT nonce=${wrapped.nonce}]]`);
     // The wrapped proposal block is last — only TRUSTED trailing instructions
-    // follow it (the analyze cue, panel fields and integrity guardrail), and no
+    // follow it (the analyze cue + the code-owned integrity guardrail), and no
     // further untrusted content appears after the close sentinel.
     const afterClose = prompt.split(`[[/WMKF-UNTRUSTED-CONTENT nonce=${wrapped.nonce}]]`)[1];
     expect(afterClose.trim()).toBe(
-      ('Now analyze the proposal and provide both parts:' + PANEL_CONTEXT_BLOCK + ANALYZE_INTEGRITY_BLOCK).trim(),
+      ('Now analyze the proposal and provide both parts:' + ANALYZE_INTEGRITY_BLOCK).trim(),
     );
     expect(afterClose).not.toContain('[[WMKF-UNTRUSTED-CONTENT');
     // Staff note is a trusted instruction — it appears before the wrapped

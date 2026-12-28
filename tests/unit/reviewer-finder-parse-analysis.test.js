@@ -269,70 +269,38 @@ ${PART_3}`;
   });
 });
 
-describe('Find panel context', () => {
-  test('keeps the proposal questions and each reviewer contribution separate from full reasoning', () => {
-    const result = parseAnalysisResponse(`KEYWORDS: ice, radar
-EXPERTISE_NEEDED: Ice flow | Essential | Can the model predict strain? | Central inference | internal layers
-**EXPERTISE_NEEDED:** Radar | Important | Is timing reliable? | Affects accuracy | radar
-EXPERTISE_NEEDED: Ice dating | Complementary | Is the age plausible? | Useful check | dated cores
+test('pilot parses valid areas independently and keeps full notes and ambiguous corrections', () => {
+  const raw = `EXPERTISE_NEEDED: Radar | Essential | Can radar resolve the layers?
+EXPERTISE_NEEDED: radar | Important | Duplicate
+EXPERTISE_NEEDED: Ice | Optional | Bad
+EXPERTISE_NEEDED: Ice | Important | Extra | field
 REVIEWER:
 NAME: Dr. Lee
-REASONING: Interprets radar
-and surface measurements.
-**CONTRIBUTION:** Can assess instrument timing.
+REASONING: Evaluates the ice model. I am not confident about the name or affiliation here.
 SOURCE: References
-REVIEWER:
-NAME: Dr. Gray
-REASONING: Models ice.
-SOURCE: Expert`, 'Measurements of internal\nlayers and dated cores.');
-    expect(result.proposalInfo.expertiseNeeded).toEqual([
-      { label: 'Ice flow', priority: 'Essential', question: 'Can the model predict strain?', reason: 'Central inference', anchor: 'internal layers' },
-      expect.objectContaining({ label: 'Radar', priority: 'Important', anchor: null }),
-      expect.objectContaining({ label: 'Ice dating', priority: 'Complementary' }),
-    ]);
-    expect(result.reviewerSuggestions[0]).toMatchObject({
-      reasoning: 'Interprets radar\nand surface measurements.',
-      contribution: 'Can assess instrument timing.',
-      source: 'References',
-    });
-    expect(result.reviewerSuggestions[1]).not.toHaveProperty('contribution');
-  });
+I'm unsure of the name given for this entry. Please drop any entry you cannot verify.`;
+  expect(parseAnalysisResponse(raw).proposalInfo.expertiseNeeded).toBeUndefined();
+  const { sanitizedResult: result } = sanitizeReviewerSuggestions(parseAnalysisResponse(raw, { pilot: true }));
+  expect(result.proposalInfo.expertiseNeeded).toEqual([{ label: 'Radar', priority: 'Essential', question: 'Can radar resolve the layers?' }]);
+  expect(result.searchWarnings).toContain("I'm unsure of the name given for this entry. Please drop any entry you cannot verify.");
+  expect(result.reviewerSuggestions).toEqual([{ name: 'Dr. Lee', source: 'References',
+    reasoning: 'Evaluates the ice model. I am not confident about the name or affiliation here.' }]);
+});
 
-  test('excludes withdrawn placeholders but retains earlier results and full contribution text', () => {
-    const parsed = parseAnalysisResponse(`REVIEWER:
-NAME: Dr. Invalid
-INSTITUTION: Not verified
-REASONING: Not confident of a qualified identification.
-CONTRIBUTION: Not applicable.
+test.each([
+  'Correction: the last entry above is invalid and should be disregarded.',
+  'Correction: this entry should be disregarded.',
+  'Correction: the entry above is not usable, so please disregard it.',
+  "I should correct the entry above: I can't confirm this person exists, so I'm removing it.",
+])('withdraws only the immediately preceding block without a separate field — %s', correction => {
+  const parsed = parseAnalysisResponse(`REVIEWER:
+NAME: Ada Lee
+REASONING: Evaluates the data.
 SOURCE: References
+${correction}
 REVIEWER:
-NAME: Dr. Unverified
-INSTITUTION: Not verified
-CONTRIBUTION: Not verified
-SOURCE: References
-REVIEWER:
-NAME: Dr. Lee
-REASONING: Studies strain.
-SOURCE: References
-REVIEWER:
-NAME: Dr. Gray
-REASONING: Models flow.
-CONTRIBUTION: Can assess when the flow law is not applicable.
-SOURCE: References`);
-    const { sanitizedResult } = sanitizeReviewerSuggestions(parsed);
-    expect(sanitizedResult.reviewerSuggestions.map(row => row.name)).toEqual(['Dr. Lee', 'Dr. Gray']);
-  });
-
-  test('malformed or misplaced additions cannot consume other fields or erase a reviewer', () => {
-    const result = parseAnalysisResponse(`EXPERTISE_NEEDED: Radar | Optional | Q | R | A
-EXPERTISE_NEEDED: Ice | Essential | Q | R
-REVIEWER:
-NAME: Lee
-REASONING: Has field experience.
-CONTRIBUTION:
-SOURCE: References
-EXPERTISE_NEEDED: Ice | Essential | Q | R | A`);
-    expect(result.proposalInfo).not.toHaveProperty('expertiseNeeded');
-    expect(result.reviewerSuggestions).toEqual([{ name: 'Lee', reasoning: 'Has field experience.', source: 'References' }]);
-  });
+NAME: Anna Lee
+REASONING: Evaluates the method.
+SOURCE: References`, { pilot: true });
+  expect(sanitizeReviewerSuggestions(parsed).sanitizedResult.reviewerSuggestions.map(r => r.name)).toEqual(['Anna Lee']);
 });
