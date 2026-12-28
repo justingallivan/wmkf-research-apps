@@ -228,3 +228,42 @@ describe('saved institution note comparing a value with itself', () => {
     expect(screen.getByTestId('institution-stage2-presentation')).toBeInTheDocument();
   });
 });
+
+describe('Find email holds', () => {
+  const { holdFindContact } = require('../../lib/services/contact-enrichment/staff-contact-pilot');
+  const { pruneCandidateForRoster } = require('../../shared/utils/reviewer-roster-projection');
+  test.each([
+    ['institution_page', 'Verify email lead'],
+    ['claude_search', 'Verify email lead'],
+    ['serp_search', 'Verify email lead'],
+    ['search_contested', 'Resolve email conflict'],
+  ])('%s explains the hold before and after roster projection', (emailSource, label) => {
+    const row = { ...READY, isClaudeSuggestion: true, emailSource,
+      contactEnrichment: { email: READY.email, emailSource, tierResults: {} } };
+    holdFindContact(row, row);
+    for (const candidate of [row, pruneCandidateForRoster(row)]) {
+      expect(getCandidateCardStatus(candidate).label).toBe(label);
+      expect(isCandidateSelectable(candidate)).toBe(false);
+      expect(getCandidateCardStatus({ ...candidate, ...UNRESOLVED, pdIdentityConfirmed: false }).key)
+        .toBe(getCandidateCardStatus(UNRESOLVED).key);
+    }
+  });
+});
+
+test('a restored institutional lead shows its evidence without offering direct use', () => {
+  const { render } = require('@testing-library/react');
+  const { CandidateCard } = require('../../shared/components/reviewers/ReviewerSearchSection');
+  const candidate = {
+    ...READY, email: null, emailSource: null, isClaudeSuggestion: true,
+    findProfileReview: { reason: 'search_ownership', disposition: 'staff_review' },
+    contactEnrichment: { contactLeads: [{
+      type: 'email', value: READY.email, source: 'institution_page', confidence: 'medium',
+      rejectedReason: 'ownership_unconfirmed', sourceUrl: 'https://example.edu/profile',
+    }] },
+  };
+  const { container } = render(<CandidateCard candidate={candidate} checked={false} canManage onUseLead={jest.fn()} onToggle={() => {}} />);
+  expect(container).toHaveTextContent('Verify email lead');
+  expect(container).toHaveTextContent(READY.email);
+  expect(container.querySelector('a[href="https://example.edu/profile"]')).toBeTruthy();
+  expect(container).not.toHaveTextContent(/No email address found|Use this email/);
+});

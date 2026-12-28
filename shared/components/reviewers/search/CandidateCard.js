@@ -10,6 +10,7 @@ import ContactLeads from '../ContactLeads';
 import FindMailboxReview from '../FindMailboxReview';
 import { Button } from '../../Layout';
 import {
+  emailHoldMessage,
   getCandidateCardStatus,
   getCandidateEmailReadiness,
   getCandidatePromotionDecision,
@@ -779,7 +780,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                       </td>
                     )}
                     <td className={`break-all py-1.5 pr-2 ${emailDiffers && foundEmail ? 'bg-amber-50 font-medium text-amber-800' : ''}`}>
-                      {foundEmail ? <span>{foundEmail}</span> : <span className="text-gray-500">None found</span>}
+                      {foundEmail ? <span>{foundEmail}</span> : <span className="text-gray-500">{emailHoldMessage(c)?.text || 'None found'}</span>}
                       {foundEmail && emailSource && sameValue(foundEmail, email) && !(recordEmail && sameValue(recordEmail, email)) && (
                         <span className="font-normal text-gray-500"> · {emailSourceDisplayLabel(emailSource)}{enr.emailYear ? `, ${enr.emailYear}` : ''}</span>
                       )}

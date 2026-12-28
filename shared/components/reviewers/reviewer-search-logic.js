@@ -17,7 +17,7 @@ import {
   withReviewerCandidateKey as _withReviewerCandidateKey,
 } from '../../../lib/utils/reviewer-candidate-key';
 import { emailConfidence } from '../../../lib/utils/reviewer-invite';
-import { STAFF_ADDRESS_CHOICE_REASON } from '../../../lib/utils/reviewer-address-trust';
+import { findEmailHold, STAFF_ADDRESS_CHOICE_REASON } from '../../../lib/utils/reviewer-address-trust';
 import { projectReviewerContact } from '../../../lib/utils/reviewer-vetted-email';
 import { normalizeOrcid } from '../../../lib/utils/orcid-normalize';
 import {
@@ -30,6 +30,17 @@ import {
   isInstitutionStage2PresentationEnabled,
 } from '../../utils/institution-stage2-presentation';
 import { APPLICANT_ENRICHMENT_CACHE_VERSION } from '../../utils/reviewer-roster-projection';
+
+const EMAIL_HOLDS = {
+  email_lead: { label: 'Verify email lead', text: 'Check who owns the address in Possible contact leads.' },
+  email_contested: { label: 'Resolve email conflict', text: 'Conflicting evidence about who owns the address. Email withheld.' },
+  email_identity_conflict: { label: 'Check identity', text: 'Email withheld because the institution and research expertise conflict.' },
+  email_withheld: { label: 'Check email', text: 'Email withheld. Check the original source.' },
+};
+
+export function emailHoldMessage(candidate) {
+  return EMAIL_HOLDS[findEmailHold(candidate?.contactEnrichment, candidate?.findProfileReview)];
+}
 
 export { APPLICANT_ENRICHMENT_CACHE_VERSION };
 export {
@@ -506,11 +517,12 @@ export function getCandidateCardStatus(candidate) {
   }
 
   if (decision?.decision === 'missing_email' || emailAction === 'missing') {
+    const hold = emailHoldMessage(c);
     return {
       key: 'check_email',
-      label: 'Check email',
+      label: hold?.label || 'Check email',
       tone: 'amber',
-      match: { tone: 'warn', text: 'No email address found' },
+      match: { tone: 'warn', text: hold?.text || 'No email address found' },
       primary: 'confirm_identity',
     };
   }
@@ -621,7 +633,7 @@ export function getCandidateEmailReadiness(candidate) {
     return {
       level: 'missing',
       action: 'missing',
-      reason: 'No email address found during contact enrichment',
+      reason: emailHoldMessage(candidate)?.text || 'No email address found during contact enrichment',
     };
   }
   if (candidate?.conflictRecordUnavailable === true || enrichment.conflictRecordUnavailable === true) {
