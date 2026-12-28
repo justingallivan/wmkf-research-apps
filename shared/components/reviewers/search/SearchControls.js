@@ -16,7 +16,7 @@ const SEARCH_SOURCES = [
 ];
 
 export default function SearchControls({
-  proposalLoading = false,
+  pilot = false, proposalLoading = false,
   busy,
   showPromptEditor,
   onTogglePromptEditor,
@@ -187,8 +187,10 @@ export default function SearchControls({
       </div>
     </>
   );
-  return (
-    <>
+  const expertiseSearch = phase === 'idle' && !rosterLoadFailed && <button type="button"
+            disabled={noSourcesSelected || !rosterLoaded || removingPrevious} onClick={() => runSearch('expertise')}
+            className="mr-3 px-3 py-2 border rounded-lg text-sm">Find reviewers by proposal expertise</button>;
+  const editor = <>
       <div className="flex items-center justify-between mb-2">
         <p className="font-medium text-gray-900">{evaluation ? 'AI reviewer search' : 'Search for reviewers'}</p>
         <div className="flex items-center gap-3">
@@ -210,6 +212,10 @@ export default function SearchControls({
         </div>
       )}
 
+  </>;
+  return (
+    <>
+      {!pilot && editor}
       {!blobUrl && !proposalLoading && (
         <p className="text-sm text-gray-600">Load a proposal document above to search for new reviewers. Candidates already found for this request appear below.</p>
       )}
@@ -226,9 +232,9 @@ export default function SearchControls({
               {phase === 'idle' && searchButton}
               <details open={exclusionsUnavailable || undefined}>
                 <summary className="cursor-pointer text-sm font-medium text-blue-800">
-                  Search settings, referrals and exclusions
+                  {pilot ? 'Search settings' : 'Search settings, referrals and exclusions'}
                 </summary>
-                <div className="mt-3 space-y-3">{settings}</div>
+                <div className="mt-3 space-y-3">{settings}{pilot && <>{expertiseSearch}{editor}</>}</div>
               </details>
               {noSourcesSelected && <p className="text-sm text-amber-800">Choose a search source in settings.</p>}
               {excludeText && !exclusionsUnavailable && <p className="text-xs text-gray-600">Exclusions applied. Review them in search settings.</p>}
@@ -272,9 +278,7 @@ export default function SearchControls({
                 className="my-2 mr-2 px-3 py-2 border rounded-lg">Complete discovery with {row.name}</button>
             ))}
           </div>}
-          {phase === 'idle' && !rosterLoadFailed && <button type="button"
-            disabled={noSourcesSelected || !rosterLoaded || removingPrevious} onClick={() => runSearch('expertise')}
-            className="mr-3 px-3 py-2 border rounded-lg text-sm">Find reviewers by proposal expertise</button>}
+          {!pilot && expertiseSearch}
           {canSwitch && <button type="button" disabled={noSourcesSelected || !rosterLoaded || removingPrevious}
             onClick={() => runSearch(switchToPrimary ? 'standard' : 'fallback')} className="mr-3 px-3 py-2 border rounded-lg text-sm">
             Retry with {alternate || 'the configured alternate model'}

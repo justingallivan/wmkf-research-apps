@@ -206,12 +206,12 @@ export default function ReviewerSearchSection({
   const evaluation = useContext(CandidateEvaluationContext);
   return (
     <FindScience retryChecks={canRetryCoauthors && blobUrl && proposalKey ? enrichRecommended : null} displayCandidates={pilot ? displayCandidates : []} onConfirmIdentity={openIdentityConfirmation}
-      pilot={pilot} alternateFile={alternateFile} key={evaluation ? JSON.stringify([requestId, proposalKey]) : requestId} requestId={requestId} recommended={evaluation ? recommended : []}
+      analysis={pilotAnalysis} pilot={pilot} alternateFile={alternateFile} key={evaluation ? JSON.stringify([requestId, proposalKey]) : requestId} requestId={requestId} recommended={evaluation ? recommended : []}
       savedPool={evaluation ? savedPool : []} unavailable={[...rosterExcluded, ...rosterIneligible, ...rosterBlocked]}
       terminal={terminalApplicantKeys} promotion={factoryPromotion} promote={promoteFactoryReviewer}
       canManage={canManage && canSaveFindContact} disabled={busy || ingestLoading || applicantRowsReadFailed}>
       <Card hover={false}>
-        {evaluation && (
+        {evaluation && !pilot && (
           <button type="button" className="mb-2 text-sm text-blue-800 underline"
             onClick={() => applicantSection.current?.focus()}>
             Applicant suggestions{!ingestLoading && !ingestError && !applicantRowsReadFailed && recCount > 0 ? ` (${recCount})` : ''}
@@ -221,7 +221,7 @@ export default function ReviewerSearchSection({
           <strong>Check these Find notes before saving reviewers</strong>
           {pilotAnalysis.searchWarnings.map((note, index) => <p key={index} className="whitespace-pre-wrap">{note}</p>)}
         </div>}
-        <SearchControls
+        <SearchControls pilot={pilot}
           proposalLoading={evaluation && proposalLoading}
           busy={busy}
           showPromptEditor={showPromptEditor}

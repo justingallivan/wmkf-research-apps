@@ -1,7 +1,9 @@
 /**
  * Ownership: view module: renders search results; controller owns state and operation hooks own commands.
  */
-import { useContext } from 'react';
+import { useContext, useState } from 'react';
+import { FindComparisonContext } from '../FindScience';
+import { provenanceLabelForCandidate } from '../../../../lib/utils/reviewer-provenance';
 import { CandidateEvaluationContext } from '../CandidateEvaluationContext';
 import { IdentityComparisonPanel } from './IdentityComparisonPanel';
 import { CandidateCard } from './CandidateCard';
@@ -9,6 +11,7 @@ import { candKey, isApplicantOriginCandidate } from './candidateKeys';
 import {
   canConfirmCandidateForPromotion,
   getCandidatePromotionDecision,
+  getCandidateCardStatus,
   isCandidateSelectable,
 } from '../reviewer-search-logic';
 import { activeInstitutionStage2Presentation } from '../../../utils/institution-stage2-presentation';
@@ -92,9 +95,67 @@ export default function SearchResults({
     ? applicantListedBySuggestion.get(candidate.suggestionId) || null
     : null);
 
+  const comparison = useContext(FindComparisonContext);
+  const extra = !!comparison?.candidates.length;
+  const selectable = displayCandidates.some(isCandidateSelectable);
+  function renderCard(c) {
+    const selectableNow = isCandidateSelectable(c);
+    const promotionDecision = getCandidatePromotionDecision(c);
+    const canConfirmForPromotion = canConfirmCandidateForPromotion(c);
+    if (selectableNow) {
+      return <CandidateCard
+        key={candKey(c)}
+        candidate={c}
+        onSaveFindContact={canManage ? saveFindContact : undefined}
+        onReviewFindContact={reviewFindContact}
+        applicantListed={applicantListedFor(c)}
+        previousResult={previousSearchKeys.has(candKey(c))}
+        checked={selected.has(candKey(c))}
+        onToggle={() => toggle(candKey(c))}
+        onAddToInvite={canManage ? () => saveSelected(new Set([candKey(c)])) : undefined}
+        addingToInvite={phase === 'saving'}
+        onExclude={excludeCandidate}
+        onUseLead={useLead}
+        onEdit={setEditingContact}
+        onRetryInstitution={isApplicantOriginCandidate(c) ? enrichRecommended : undefined}
+        canManage={canManage}
+        repairAttention={repairCandidateKey === candKey(c)}
+        repairRequest={repairRequestsByCandidateKey[candKey(c)] || null}
+        repairRequestsUnavailable={repairRequestsUnavailable}
+        onRetryRepairStatus={retryRosterLoad}
+      />;
+    }
+    return <CandidateCard
+      key={candKey(c)}
+      candidate={c}
+      onSaveFindContact={canManage ? saveFindContact : undefined}
+      onReviewFindContact={reviewFindContact}
+      applicantListed={applicantListedFor(c)}
+      previousResult={previousSearchKeys.has(candKey(c))}
+      readOnly
+      onExclude={excludeCandidate}
+      onEdit={(
+        promotionDecision?.decision === 'ready'
+        || promotionDecision?.reason === 'contact_claim_mismatch'
+        || c.applicantContactMismatch === true
+        || activeInstitutionStage2Presentation(c)?.kind === 'current_conflict'
+      ) ? setEditingContact : undefined}
+      onRequestRepair={requestAddressRepair}
+      onReviewAddressConflict={reviewAddressConflict}
+      onRetryAddressCheck={retryAddressCheck}
+      onRetryInstitution={isApplicantOriginCandidate(c) ? enrichRecommended : undefined}
+      onConfirmIdentity={canConfirmForPromotion ? openIdentityConfirmation : undefined}
+      canManage={canManage}
+      repairAttention={repairCandidateKey === candKey(c)}
+      repairRequest={repairRequestsByCandidateKey[candKey(c)] || null}
+      repairRequestsUnavailable={repairRequestsUnavailable}
+      onRetryRepairStatus={retryRosterLoad}
+    />;
+  }
+
   return (
     <>
-      {(rosterNote || displayCandidates.length > 0 || rosterExcluded.length > 0 || rosterIneligible.length > 0 || rosterBlocked.length > 0 || phase === 'results' || phase === 'done') && (
+      {(extra || rosterNote || displayCandidates.length > 0 || rosterExcluded.length > 0 || rosterIneligible.length > 0 || rosterBlocked.length > 0 || phase === 'results' || phase === 'done') && (
         <div className="space-y-3 mt-3">
           {enrichNote && <div className="p-3 bg-amber-50 text-amber-700 rounded-lg text-sm">{enrichNote}</div>}
           {incompleteCoiCandidates.length > 0 && (
@@ -155,15 +216,16 @@ export default function SearchResults({
               </ul>
             </div>
           )}
-          {displayCandidates.length === 0 && rosterExcluded.length === 0 && rosterIneligible.length === 0 && rosterBlocked.length === 0 && unverifiedToShow.length === 0 ? (
+          {!extra && displayCandidates.length === 0 && rosterExcluded.length === 0 && rosterIneligible.length === 0 && rosterBlocked.length === 0 && unverifiedToShow.length === 0 ? (
             <p className="text-sm text-gray-600">{rosterNote ? 'No candidates are available to display.' : 'No candidates were found for this proposal.'}</p>
           ) : (
             <>
-              {displayCandidates.length > 0 && (
+              {(extra || displayCandidates.length > 0) && (
                 <>
-                  <div className="flex items-center justify-between">
+                  {displayCandidates.length > 0 && (!comparison || selectable || displayCandidates.length > 1) && <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm text-gray-600">
-                      {displayCandidates.length} candidate{displayCandidates.length === 1 ? '' : 's'} for this request
+                      {displayCandidates.length} {comparison ? 'unsaved' : 'candidate' + (displayCandidates.length === 1 ? '' : 's') + ' for this request'}
                       {selectedCount > 0 && <> · {selectedCount} selected</>}
                     </p>
                     <div className="flex items-center gap-3">
@@ -187,18 +249,21 @@ export default function SearchResults({
                           A–Z
                         </button>
                       </span>
-                      <button type="button" onClick={toggleAll} className="text-xs text-blue-600 underline">
-                        {allSelected ? 'Clear all' : 'Select all'}
-                      </button>
+                      {(!comparison || selectable) && <button type="button" onClick={toggleAll} className="text-xs text-blue-600 underline">
+                        {allSelected ? 'Clear all' : comparison ? 'Select all eligible' : 'Select all'}
+                      </button>}
                     </div>
                   </div>
-                  {evaluation && (
+                  </>}
+                  {evaluation && !comparison && (
                     <p className="mb-3 text-sm text-gray-700">
                       Save reviewers to this request’s shortlist. Choose recipients and review drafts in Invite. No email is sent here.
                     </p>
                   )}
                   <div data-testid="reviewer-candidate-list" className="space-y-4">
-                    {readinessSections.map((section) => (
+                    {comparison ? <FindTable comparison={comparison} candidates={readinessSections.flatMap(group => group.items)}
+                      renderCard={renderCard} selected={selected} toggle={toggle} saveSelected={saveSelected}
+                      busy={busy} canManage={canManage} errors={promotionNotice?.rowErrors}/> : readinessSections.map((section) => (
                       <div key={section.key}>
                         <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                           {evaluation && section.key === 'ready_to_invite' ? 'Available to shortlist' : section.title} ({section.items.length})
@@ -209,65 +274,14 @@ export default function SearchResults({
                           </p>
                         )}
                         <div className="space-y-2">
-                          {section.items.map((c) => {
-                            const selectableNow = isCandidateSelectable(c);
-                            const promotionDecision = getCandidatePromotionDecision(c);
-                            const canConfirmForPromotion = canConfirmCandidateForPromotion(c);
-                            if (selectableNow) {
-                              return <CandidateCard
-                                key={candKey(c)}
-                                candidate={c}
-                                onSaveFindContact={canManage ? saveFindContact : undefined}
-                                onReviewFindContact={reviewFindContact}
-                                applicantListed={applicantListedFor(c)}
-                                previousResult={previousSearchKeys.has(candKey(c))}
-                                checked={selected.has(candKey(c))}
-                                onToggle={() => toggle(candKey(c))}
-                                onAddToInvite={canManage ? () => saveSelected(new Set([candKey(c)])) : undefined}
-                                addingToInvite={phase === 'saving'}
-                                onExclude={excludeCandidate}
-                                onUseLead={useLead}
-                                onEdit={setEditingContact}
-                                onRetryInstitution={isApplicantOriginCandidate(c) ? enrichRecommended : undefined}
-                                canManage={canManage}
-                                repairAttention={repairCandidateKey === candKey(c)}
-                                repairRequest={repairRequestsByCandidateKey[candKey(c)] || null}
-                                repairRequestsUnavailable={repairRequestsUnavailable}
-                                onRetryRepairStatus={retryRosterLoad}
-                              />;
-                            }
-                            return <CandidateCard
-                              key={candKey(c)}
-                              candidate={c}
-                              onSaveFindContact={canManage ? saveFindContact : undefined}
-                              onReviewFindContact={reviewFindContact}
-                              applicantListed={applicantListedFor(c)}
-                              previousResult={previousSearchKeys.has(candKey(c))}
-                              readOnly
-                              onExclude={excludeCandidate}
-                              onEdit={(
-                                promotionDecision?.decision === 'ready'
-                                || promotionDecision?.reason === 'contact_claim_mismatch'
-                                || c.applicantContactMismatch === true
-                                || activeInstitutionStage2Presentation(c)?.kind === 'current_conflict'
-                              ) ? setEditingContact : undefined}
-                              onRequestRepair={requestAddressRepair}
-                              onReviewAddressConflict={reviewAddressConflict}
-                              onRetryAddressCheck={retryAddressCheck}
-                              onRetryInstitution={isApplicantOriginCandidate(c) ? enrichRecommended : undefined}
-                              onConfirmIdentity={canConfirmForPromotion ? openIdentityConfirmation : undefined}
-                              canManage={canManage}
-                              repairAttention={repairCandidateKey === candKey(c)}
-                              repairRequest={repairRequestsByCandidateKey[candKey(c)] || null}
-                              repairRequestsUnavailable={repairRequestsUnavailable}
-                              onRetryRepairStatus={retryRosterLoad}
-                            />;
-                          })}
+                          {section.items.map(renderCard)}
                         </div>
                       </div>
                     ))}
                   </div>
-                  <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 bg-white/95 p-3 shadow-sm backdrop-blur">
+                  {displayCandidates.length > 0 && (!comparison || selectedCount > 0 || phase === 'results' || phase === 'done') &&
+                  <div className={(!comparison || selectedCount ? 'sticky bottom-0 z-10 ' : '') + 'flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 bg-white/95 p-3 shadow-sm backdrop-blur'}>
+                    {(!comparison || selectedCount > 0) && <>
                     <button
                       type="button"
                       onClick={() => saveSelected()}
@@ -295,6 +309,7 @@ export default function SearchResults({
                     >
                       {exporting ? 'Exporting…' : `Export ${selectedCount > 0 ? selectedCount : ''} to Excel`}
                     </button>
+                    </>}
                     <button
                       type="button"
                       onClick={rosterLoadFailed ? retryRosterLoad : runSearch}
@@ -303,7 +318,7 @@ export default function SearchResults({
                     >
                       {rosterLoadFailed ? 'Retry reviewer state' : 'Run another search'}
                     </button>
-                  </div>
+                  </div>}
                   {exportError && (
                     <p className="text-sm text-amber-700">Export failed: {exportError}</p>
                   )}
@@ -439,4 +454,101 @@ export default function SearchResults({
       )}
     </>
   );
+}
+
+
+function FindTable({ comparison, candidates, ...actions }) {
+  const [filter, setFilter] = useState('All');
+  const { areas, savedPool } = comparison;
+  const links = new Map(comparison.candidates.map(c => [c.suggestionId, c]));
+  const entries = candidates.map(candidate => {
+    const linked = links.get(candidate.suggestionId);
+    if (!linked || linked.potentialReviewerId !== candidate.potentialReviewerId) return { candidate };
+    links.delete(candidate.suggestionId);
+    return { candidate, linked };
+  });
+  for (const linked of links.values()) entries.push({ linked });
+  const rows = entries.map(({ candidate, linked }) => {
+    const snapshot = linked && comparison.rows.find(r => r.target.suggestionId === linked.suggestionId
+      && r.target.reviewerId === linked.potentialReviewerId);
+    const saved = !!linked && (snapshot?.evidence?.selected || savedPool.some(c =>
+      c.suggestionId === linked.suggestionId && c.potentialReviewerId === linked.potentialReviewerId));
+    const applicant = (linked && !linked.savedOnly) || isApplicantOriginCandidate(candidate) || linked?.applicantRecommended;
+    const ready = !saved && candidate && isCandidateSelectable(candidate);
+    return { candidate, linked, snapshot, saved, applicant, ready };
+  });
+  const filters = { All: rows, Applicant: rows.filter(r => r.applicant), Search: rows.filter(r => r.candidate && !r.applicant),
+    Saved: rows.filter(r => r.saved), 'Needs review': rows.filter(r => !r.saved && !r.ready) };
+  return <>
+    <div className="flex flex-wrap gap-1" aria-label="Reviewer filters" role="group">
+      {Object.entries(filters).map(([label, items]) => <button type="button" key={label} aria-pressed={filter === label}
+        onClick={() => setFilter(label)} className="rounded px-3 py-2 text-sm text-slate-700 aria-pressed:bg-slate-900 aria-pressed:text-white">
+        {label} {items.length}</button>)}
+    </div>
+    <div className="overflow-x-auto">
+      <table aria-label="Compare reviewers" className="block w-full text-left text-sm md:table">
+        <thead className="hidden bg-slate-50 md:table-header-group"><tr>
+          <th className="p-3">Reviewer &amp; evidence</th>
+          {areas.map(a => <th key={a.label} className="min-w-28 p-3" title={a.question}>{a.label}</th>)}
+          <th className="p-3">Shortlist</th>
+        </tr></thead>
+        <tbody className="block md:table-row-group">
+          {filters[filter].map(row => <FindRow key={JSON.stringify([row.candidate && candKey(row.candidate),
+            row.linked?.suggestionId, row.linked?.potentialReviewerId])} {...actions} {...row} comparison={comparison}/>)}
+        </tbody>
+      </table>
+      {!filters[filter].length && <p className="p-3">No reviewers in this group.</p>}
+    </div>
+  </>;
+}
+
+function FindRow({ candidate, linked, applicant, ready, saved, snapshot, comparison, renderCard,
+  selected, toggle, saveSelected, canManage, busy, errors }) {
+  const [open, setOpen] = useState(false);
+  const person = candidate || linked.applicantKnownReviewer || linked;
+  const name = (person.name || linked?.name || 'Reviewer').trim();
+  const key = candidate && candKey(candidate);
+  const status = candidate && getCandidateCardStatus(candidate);
+  const source = applicant ? 'Applicant suggestion' : candidate
+    ? (typeof candidate.source === 'string' && candidate.source) || provenanceLabelForCandidate(candidate) || 'Find'
+    : 'Saved reviewer';
+  const { areas, confirmed, renderScience } = comparison;
+  return <>
+    <tr className="block border-t align-top md:table-row">
+      <th scope="row" className="block min-w-48 p-3 font-normal md:table-cell">
+        <div className="flex items-start gap-2">
+          {ready && canManage ? <input className="mt-1 w-4 shrink-0" type="checkbox" aria-label={'Select ' + name}
+            checked={selected.has(key)} disabled={busy} onChange={() => toggle(key)}/> : <span className="w-4 shrink-0" aria-hidden="true"/>}
+          <div>
+            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="text-left font-semibold text-blue-800 hover:underline">
+              <span aria-hidden="true">{open ? '▾ ' : '▸ '}</span>{name}</button>
+            <p>{person.affiliation || person.suggestedInstitution || linked?.affiliation}</p>
+            <small className="text-slate-600">{source}</small>
+            {snapshot?.failed && <p className="text-amber-900">Evidence unavailable</p>}
+          </div>
+        </div>
+      </th>
+      {areas.map(area => {
+        const cell = confirmed && snapshot?.state?.confirmed && snapshot.state.cells.find(c => c.role === area.role);
+        const value = cell?.effective || 'Pending';
+        return <td key={area.label} className="block px-3 py-1 md:table-cell md:py-3">
+          <span className="md:hidden">{area.label} · </span>
+          <span className={value === 'Strong' ? 'font-medium text-emerald-800' : value === 'Supporting' ? 'text-blue-800' : 'text-slate-600'}>{value}</span>
+        </td>;
+      })}
+      <td className="block p-3 md:table-cell">
+        {saved ? <strong className="text-emerald-800">Saved</strong> : ready && canManage ?
+          <button type="button" disabled={busy} onClick={() => saveSelected(new Set([key]))}
+            className="rounded border border-blue-300 px-3 py-1.5 text-blue-900 disabled:opacity-50">Save</button>
+          : <button type="button" onClick={() => setOpen(true)} className="text-left text-amber-900 underline">
+            {status?.label || 'Check eligibility'}</button>}
+        {status && status.key !== 'ready' && (ready || saved) && <p className="text-amber-900">{status.label}</p>}
+        {key && errors?.[key] && <p role="alert" className="text-red-800">{errors[key]}</p>}
+      </td>
+    </tr>
+    {open && <tr className="block md:table-row"><td className="block space-y-2 p-3 md:table-cell" colSpan={areas.length + 2}>
+      {candidate && renderCard(candidate)}
+      {linked && renderScience(linked)}
+    </td></tr>}
+  </>;
 }

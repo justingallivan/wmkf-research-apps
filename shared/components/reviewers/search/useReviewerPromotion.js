@@ -222,6 +222,8 @@ export default function useReviewerPromotion({
     const isCurrent = () => genRef.current === myGen;
     setSavingCount(chosen.length);
     setPhase('saving');
+    const rowErrors = {};
+    const notifySave = notice => setPromotionNotice(Object.keys(rowErrors).length ? { ...notice, rowErrors } : notice);
     setError(null); setErrorMeta(null); setProgress([]); setPromotionNotice(null);
     try {
       // Candidates were already enriched at results time (stage 4 of runSearch),
@@ -269,6 +271,11 @@ export default function useReviewerPromotion({
           receivedResponse = true;
           const saveResults = Array.isArray(sData.results) ? sData.results : [];
           const correlatedSaveResults = correlateSaveResultsToRosterCandidates(saveResults, toSave);
+          for (const result of correlatedSaveResults) {
+            if (result.rosterCandidateKey && result.outcome !== 'saved') {
+              rowErrors[result.rosterCandidateKey] = result.error || 'Could not save. Check this reviewer.';
+            }
+          }
           const recordRepairCodes = new Set([
             'person_inactive',
             'email_conflict',
@@ -444,6 +451,7 @@ export default function useReviewerPromotion({
               rosterWarnings.push('An applicant-referred reviewer was added, but the Find roster could not be finalized.');
             }
           } else {
+            rowErrors[candKey(result.candidate)] = result.error || 'Could not save. Check this reviewer.';
             failures.push({ name: result.candidate.name || 'Applicant-referred reviewer', error: result.error });
             if (result.code === 'address_verification_required') {
               addressVerificationKeys.push(candKey(result.candidate));
@@ -596,28 +604,28 @@ export default function useReviewerPromotion({
         if (refreshedVerificationCandidates.length > 0 && isCurrent()) {
           const warning = Array.from(new Set(rosterWarnings)).join(' ');
           setRosterNote(warning);
-          setPromotionNotice({ tone: 'warning', message: warning });
+          notifySave({ tone: 'warning', message: warning });
           setPhase('results');
           return;
         }
         if ((addressVerificationKeys.length > 0 || addressRepairKeys.length > 0) && isCurrent()) {
           const warning = Array.from(new Set(rosterWarnings)).join(' ');
           setRosterNote(warning);
-          setPromotionNotice({ tone: 'warning', message: warning });
+          notifySave({ tone: 'warning', message: warning });
           setPhase('results');
           return;
         }
         if (identityReviewResults.length > 0 && isCurrent()) {
           const warning = Array.from(new Set(rosterWarnings)).join(' ');
           setRosterNote(warning);
-          setPromotionNotice({ tone: 'warning', message: warning });
+          notifySave({ tone: 'warning', message: warning });
           setPhase('results');
           return;
         }
         if (serverRepairResults.length > 0 && isCurrent()) {
           const warning = Array.from(new Set(rosterWarnings)).join(' ');
           setRosterNote(warning);
-          setPromotionNotice({ tone: 'warning', message: warning });
+          notifySave({ tone: 'warning', message: warning });
           setPhase('results');
           return;
         }
@@ -634,7 +642,7 @@ export default function useReviewerPromotion({
       }
       if (isCurrent()) {
         const message = messageParts.join(' ');
-        setPromotionNotice({ tone: evaluation && failures.length ? 'warning' : 'success', message });
+        notifySave({ tone: evaluation && failures.length ? 'warning' : 'success', message });
         setPhase('done');
       }
       if (promotedCandidates.length > 0) {
@@ -664,7 +672,7 @@ export default function useReviewerPromotion({
     } catch (e) {
       if (isCurrent()) {
         setError(e.message);
-        setPromotionNotice({ tone: 'error', message: e.message });
+        notifySave({ tone: 'error', message: e.message });
         setPhase('error');
       }
     } finally {

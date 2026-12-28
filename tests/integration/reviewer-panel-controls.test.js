@@ -212,3 +212,20 @@ test('Invite shows the opening, expands the full note and leaves staff cautions 
   rerender(<PanelNote candidate={{ reasoning: 'Recommended by applicant.', keywords: 'Ice dynamics' }} />);
   expect(screen.getByText('Ice dynamics')).toBeVisible();
 });
+
+test('pilot comparison has three columns and only shows rationale and draft controls for exact links', async () => {
+  const saved = { ...maya, pilotReviewer: true, isSyntheticReviewer: false, reasoning: 'Evaluates timing. Published a study.' };
+  requestJson.mockReset().mockResolvedValue(current);
+  const { rerender } = render(<Panel {...props} pilot roster={[saved]} saved={[saved]} />);
+  await screen.findByLabelText('Plan for Maya');
+  expect(screen.getAllByRole('columnheader').map(c => c.textContent)).toEqual([
+    'Reviewer · plan order', 'What they bring to the panel', 'Decision',
+  ]);
+  expect(screen.getByText('Evaluates timing.')).toBeVisible();
+  expect(screen.getByText('1 planned')).toBeVisible();
+  expect(screen.getByText('Review invitation drafts')).toBeEnabled();
+  rerender(<Panel {...props} pilot roster={[{ ...saved, potentialReviewerId: 'other' }]} saved={[]} />);
+  expect(screen.queryByText('Evaluates timing.')).toBeNull();
+  expect(screen.getByText('Review invitation drafts')).toBeDisabled();
+  expect(screen.getByLabelText('Plan for Maya')).toBeDisabled();
+});

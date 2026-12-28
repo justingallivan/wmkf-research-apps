@@ -31,7 +31,7 @@
  *     onSent) so the parent refetch can paint those rows invited.
  */
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, Star } from 'lucide-react';
 import { Card } from '../Layout';
@@ -575,6 +575,7 @@ function ReviewerInvitePanelForRequest({
   }, [loading, recovery, requestId, candidates]);
   const needsContact = c => shortlist && isShortlisted(c) && needsVerification(c);
   const openContact = c => needsContact(c) ? setVerifying(c) : setEditing(c);
+  const pilot = shortlist && draftOnly && candidates.some(c => c.pilotReviewer);
   const sections = shortlist ? [
     [focusReserves ? 'Available replacements' : 'Saved shortlist', groups.saved],
     ['Verify', groups.contact],
@@ -656,6 +657,7 @@ function ReviewerInvitePanelForRequest({
   const afterSent = (confirmedInvites) => { setRecovery(null); setSelected(new Set()); if (onRefresh) onRefresh(confirmedInvites); };
   const refreshAfterNudge = useCallback(() => { if (onRefresh) onRefresh(); }, [onRefresh]);
 
+  const Actions = pilot ? 'details' : Fragment;
   return (
     <Card hover={false} padding={shortlist ? 'p-4' : 'p-6'}>
       <div className={shortlist ? 'flex flex-wrap items-center justify-between gap-2 mb-1' : 'flex items-center justify-between mb-3'}>
@@ -704,7 +706,7 @@ function ReviewerInvitePanelForRequest({
       )}
 
       {shortlist && (candidates.length > 0 || receivedCandidates.length > 0) && (
-        <ShortlistComparison
+        <ShortlistComparison pilot={pilot}
           deliveryPending={heldRows.length > 0}
           heldRows={heldRows}
           reviewDrafts={!invitationHeld && !selectedRows.length && !modal && !duplicateAddress
@@ -740,6 +742,10 @@ function ReviewerInvitePanelForRequest({
           </p>
           )}
 
+          <Actions {...(pilot ? { className: 'my-3 text-sm',
+            open: recovery || heldRows.length || focusReserves || repairSuggestionId ? true : undefined } : {})}>
+            {pilot && <summary className="cursor-pointer font-medium text-blue-800">Contacts, manual selection and follow-up
+              {!!groups.contact.length && ' · ' + groups.contact.length + ' to verify'}</summary>}
           {sections.map(([title, rows]) => rows.length > 0 && (
           <ul key={title} aria-label={title || undefined} className={shortlist ? 'divide-y divide-gray-100 [overflow-wrap:anywhere]' : 'divide-y divide-gray-100'}>
             {title && rows !== groups?.saved && <li className="mt-4 pb-2 text-sm font-semibold text-gray-900">{title}</li>}
@@ -970,6 +976,7 @@ function ReviewerInvitePanelForRequest({
             })}
           </ul>
           ))}
+          </Actions>
 
           {(invitationHold === 'held' || invitationHold === 'unavailable') && (
             <p id="invitation-hold-note" className="text-xs text-amber-700 mt-3">
@@ -991,7 +998,7 @@ function ReviewerInvitePanelForRequest({
               release. Uncheck one kind to continue — invitations and releases are sent separately.
             </p>
           )}
-          <div className={shortlist ? `${selectedNotInvited.length || selectedPending.length ? 'sticky bottom-0 z-10' : ''} mt-3 flex flex-wrap items-center gap-3 border-t bg-white py-2` : 'flex items-center gap-3 mt-3'}>
+          {(!pilot || selectedRows.length > 0) && <div className={shortlist ? `${selectedNotInvited.length || selectedPending.length ? 'sticky bottom-0 z-10' : ''} mt-3 flex flex-wrap items-center gap-3 border-t bg-white py-2` : 'flex items-center gap-3 mt-3'}>
             <button
               type="button"
               onClick={() => openInvite(selectedNotInvited, false)}
@@ -1025,7 +1032,7 @@ function ReviewerInvitePanelForRequest({
                 : 'Release invitee'}
             </button>}
             {!shortlist && <span className="text-xs text-gray-400">{invitable.length} invitable · {acceptedCount} accepted</span>}
-          </div>
+          </div>}
         </>
       )}
 

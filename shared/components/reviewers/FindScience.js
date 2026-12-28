@@ -10,12 +10,14 @@ const primary = 'rounded-md bg-blue-800 px-4 py-2 font-medium text-white disable
 const field = 'w-full min-w-0 rounded-md border border-slate-300 bg-white p-2';
 const tones = { Strong: 'bg-emerald-100 text-emerald-900', Supporting: 'bg-blue-100 text-blue-900',
   'No match': 'bg-slate-100 text-slate-700', 'Insufficient evidence': 'bg-amber-100 text-amber-900' };
+export const FindComparisonContext = createContext(null);
 const Context = createContext(null);
 const empty = () => ({ label: '', question: '', priority: 'Essential' });
 
-function SpecialtyEditor({ state, save, busy }) {
+function SpecialtyEditor({ state, save, busy, suggested, pilot }) {
   const [draft, setDraft] = useState(null);
-  const { areas, title, excerpt } = state.proposal;
+  const { title, excerpt } = state.proposal;
+  const areas = suggested || state.proposal.areas;
   function update(index, values) {
     setDraft(draft.map((a, i) => i === index ? { ...a, ...values } : a));
   }
@@ -24,25 +26,26 @@ function SpecialtyEditor({ state, save, busy }) {
       <h3 className="text-lg font-semibold text-slate-900">Expertise needed</h3>
       <span className="text-sm">{state.confirmed ? 'Confirmed' : 'Awaiting PD confirmation'}</span>
     </div>
-    <p className="font-medium">{title}</p>
-    {excerpt ? <blockquote className="border-l-4 border-blue-300 pl-3 text-slate-600">Proposal excerpt · {excerpt}</blockquote>
+    {!pilot && <p className="font-medium">{title}</p>}
+    {suggested ? <p>Suggested by Find · Review before confirming.</p> : excerpt ? <blockquote className="border-l-4 border-blue-300 pl-3 text-slate-600">Proposal excerpt · {excerpt}</blockquote>
       : <p>Use the proposal to enter the questions a reviewer should be able to answer.</p>}
+    {!save && <p>Save a linked reviewer to enable confirmation. You can edit this draft now.</p>}
     {!draft ? <>
       <div className="grid gap-2 md:grid-cols-2">{areas.map(a =>
-        <div className="rounded-lg border p-3" key={a.role}>
+        <div className="rounded-lg border p-3" key={a.role ?? a.label}>
           <strong>{a.label}</strong> · {a.priority}<p>{a.question}</p>
           {a.source && <p className="mt-2 text-sm text-slate-600"><q>{a.source.quote}</q> · {a.source.rationale}</p>}
           {a.version > 0 && <small>PD definition</small>}
         </div>)}</div>
       {state.canEdit && <div className="flex flex-wrap gap-3">
-        {!state.confirmed && areas.length > 0 && <button type="button" className={primary} disabled={busy}
-          onClick={() => save({ action: 'confirm' })}>Confirm specialties</button>}
+        {!state.confirmed && areas.length > 0 && <button type="button" className={primary} disabled={busy || !save}
+          onClick={() => save(suggested ? { action: 'specialties', areas } : { action: 'confirm' })}>Confirm specialties</button>}
         <button type="button" className={link} disabled={busy}
           onClick={() => setDraft(areas.length ? areas : [empty()])}>{areas.length ? 'Edit specialties' : 'Add specialty'}</button>
       </div>}
     </> : <form className="space-y-3" onSubmit={async e => {
       e.preventDefault();
-      if (await save({ action: 'specialties', areas: draft })) setDraft(null);
+      if (save && !busy && await save({ action: 'specialties', areas: draft })) setDraft(null);
     }}>
       <p>Changing the name or question clears current ratings for that specialty. Priority changes keep them.</p>
       {draft.map((a, i) => <fieldset key={a.role || 'new-' + i} className="grid min-w-0 gap-2 rounded-lg border p-3 sm:grid-cols-2">
@@ -57,7 +60,7 @@ function SpecialtyEditor({ state, save, busy }) {
       </fieldset>)}
       <div className="flex flex-wrap gap-3">
         <button type="button" className={link} disabled={busy || draft.length >= 40} onClick={() => setDraft([...draft, empty()])}>Add specialty</button>
-        <button className={primary} disabled={busy}>Save and confirm</button>
+        <button className={primary} disabled={busy || !save}>Save and confirm</button>
         <button type="button" className={link} disabled={busy} onClick={() => setDraft(null)}>Cancel</button>
       </div>
     </form>}
@@ -105,8 +108,9 @@ export async function checkFindReviewer(target, signal) {
   return { target, state, evidence };
 }
 
-export default function FindScience({ requestId, recommended, savedPool, unavailable, terminal, promotion,
+export default function FindScience({ analysis, requestId, recommended, savedPool, unavailable, terminal, promotion,
   promote, disabled, canManage, children, displayCandidates = [], retryChecks, onConfirmIdentity, pilot = false, alternateFile = false }) {
+  const [allAreas, setAllAreas] = useState(false);
   const [rows, setRows] = useState([]);
   const [role, setRole] = useState(0);
   const [epoch, refresh] = useState(0);
@@ -189,28 +193,8 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
     return false;
   }
   if (pilot && alternateFile) return <><p role="status">Return to the current proposal to compare scientific fit.</p>{children}</>;
-  if (!candidates.length) return children;
-  return <Context.Provider value={{ rows: refreshing ? [] : current, role }}>
-    <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-800 shadow-sm [overflow-wrap:anywhere]" aria-label="Find reviewer expertise">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-semibold">Compare reviewers</h2>
-        <button type="button" className={link} disabled={busy} onClick={() => { setError(''); reload(); }}>Reload specialties and evidence</button>
-      </div>
-      <p>{pilot ? 'Current proposal · Staff ratings. Use the candidate cards to save reviewers to Invite.'
-        : 'Test request · Frozen evidence and staff ratings. Saving adds a reviewer to Invite without sending mail.'}</p>
-      <p className="text-xs text-slate-600">Strong gives direct coverage. Supporting adds related expertise. No match and Insufficient evidence give no credit.</p>
-      {refreshing && <p role="status">Refreshing assessment…</p>}
-      {mixed && <p role="alert">Specialties changed during comparison. Reload to compare one version.</p>}
-      {error && <p role="alert">{error}</p>}
-      {first && <SpecialtyEditor key={first.state.specialtyRevision} state={{ ...first.state, canEdit: canManage && first.state.canEdit }}
-        busy={busy || disabled || refreshing} save={save}/>}
-      {first?.state.confirmed && <label className="block">Compare one specialty
-        <select className={field} value={role} onChange={e => setRole(Number(e.target.value))}>
-          <option value={0}>All specialties</option>
-          {first.state.proposal.areas.map(a => <option key={a.role} value={a.role}>{a.label}</option>)}
-        </select>
-      </label>}
-      {candidates.map(c => {
+  const compact = pilot && !!children;
+  function renderScience(c) {
         const id = c.suggestionId;
         const row = current.find(r => r.target.suggestionId === id);
         const contact = displayCandidates.find(item => item.suggestionId?.toLowerCase() === id.toLowerCase()
@@ -221,12 +205,12 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
         const handled = reviewerEngagementProjection(c).handled;
         const saved = row?.evidence?.selected || savedPool.some(m => m.suggestionId === id) || promotion?.saved && promotion.suggestionId === id;
         return <article key={JSON.stringify([id, c.potentialReviewerId])} className="space-y-3 rounded-xl bg-slate-50 p-4">
-          <div className="flex flex-wrap items-start justify-between gap-2">
+          {!compact && <div className="flex flex-wrap items-start justify-between gap-2">
             <div><h3 className="text-base font-semibold">{known?.name || c.name}</h3><p>{known?.affiliation} · {c.savedOnly ? 'Saved reviewer' : 'Applicant suggestion'}</p></div>
             {saved ? <strong className="text-emerald-800">Saved to Invite</strong> : !pilot && !handled && !blocked && canManage &&
               <button type="button" className={primary} disabled={disabled || busy || refreshing || !row || row?.state?.canEdit === false || !known?.email || known.status !== 'known'}
                 onClick={() => promote(id)}>Save to shortlist</button>}
-          </div>
+          </div>}
           {excluded.has(key) ? <p>Unavailable for assessment</p> : mixed ? null : !row ? <p role="status">Checking evidence…</p> : row.failed ? <p role="alert">{row.code === 'roster_review_required'
             ? 'Verify identity and eligibility. For a missing or changed publication record, verify the person separately. If eligible, save and review publications in Invite.'
             : row.code === 'proposal_history_conflict' ? 'Multiple proposal histories need review. No ratings were combined.'
@@ -273,7 +257,63 @@ export default function FindScience({ requestId, recommended, savedPool, unavail
             <p>{blocked && !saved ? 'Check eligibility in the applicant list.' : 'Review conflict checks in the search results before outreach.'}</p>
           </details>
         </article>;
-      })}
+  }
+
+  if (compact) {
+    const state = first?.state;
+    const mismatch = analysis && state && analysis.pilotDocumentRevision !== state.documentRevision;
+    const suggested = !mixed && !mismatch && !state?.confirmed && !state?.proposal.areas.length
+      && analysis?.proposalInfo?.expertiseNeeded?.length ? analysis.proposalInfo.expertiseNeeded : null;
+    const areas = suggested || state?.proposal.areas || [];
+    const essential = areas.filter(a => a.priority === 'Essential');
+    const visible = allAreas || !essential.length ? areas : essential;
+    return <FindComparisonContext.Provider value={{ candidates, savedPool, renderScience,
+      rows: refreshing ? [] : current, areas: visible, confirmed: state?.confirmed && !refreshing }}>
+      <section className="space-y-2 text-sm" aria-label="Find reviewer expertise">
+        {!!areas.length && <div className="flex flex-wrap items-center gap-2">
+          <strong>Expertise needed</strong>
+          {visible.map(a => <span className="rounded bg-slate-100 px-2 py-1" title={a.question} key={a.label}>{a.label}</span>)}
+          {!!essential.length && essential.length < areas.length &&
+            <button className={link} type="button" onClick={() => setAllAreas(!allAreas)}>{allAreas ? 'Essential only' : 'Show all specialties'}</button>}
+        </div>}
+        {mixed && <p role="alert">Specialties changed during comparison. Reload to compare one version.</p>}
+        {mismatch && <p role="alert">The proposal changed. Run Find again for new suggestions.</p>}
+        {error && <p role="alert">{error}</p>}
+        {(suggested || state) && <details>
+          <summary className="cursor-pointer font-medium text-blue-800">Review specialties{suggested && ' · unsaved draft'}</summary>
+          <SpecialtyEditor key={JSON.stringify([suggested ? analysis.pilotDocumentRevision : state.documentRevision, state?.specialtyRevision || 0, !!suggested])}
+            pilot suggested={suggested} state={{ ...state, proposal: state?.proposal || { areas: [] },
+              canEdit: canManage && (!state || state.canEdit) }}
+            busy={busy || disabled || refreshing} save={state?.canEdit && canManage ? save : null}/>
+        </details>}
+        {(mixed || error || current.some(r => r.failed)) &&
+          <button type="button" className={link} disabled={busy || refreshing} onClick={() => { setError(''); reload(); }}>Reload specialties and evidence</button>}
+      </section>
+      {children}
+    </FindComparisonContext.Provider>;
+  }
+  if (!candidates.length) return children;
+  return <Context.Provider value={{ rows: refreshing ? [] : current, role }}>
+    <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-800 shadow-sm [overflow-wrap:anywhere]" aria-label="Find reviewer expertise">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xl font-semibold">Compare reviewers</h2>
+        <button type="button" className={link} disabled={busy} onClick={() => { setError(''); reload(); }}>Reload specialties and evidence</button>
+      </div>
+      <p>{pilot ? 'Current proposal · Staff ratings. Use the candidate cards to save reviewers to Invite.'
+        : 'Test request · Frozen evidence and staff ratings. Saving adds a reviewer to Invite without sending mail.'}</p>
+      <p className="text-xs text-slate-600">Strong gives direct coverage. Supporting adds related expertise. No match and Insufficient evidence give no credit.</p>
+      {refreshing && <p role="status">Refreshing assessment…</p>}
+      {mixed && <p role="alert">Specialties changed during comparison. Reload to compare one version.</p>}
+      {error && <p role="alert">{error}</p>}
+      {first && <SpecialtyEditor key={first.state.specialtyRevision} state={{ ...first.state, canEdit: canManage && first.state.canEdit }}
+        busy={busy || disabled || refreshing} save={save}/>}
+      {first?.state.confirmed && <label className="block">Compare one specialty
+        <select className={field} value={role} onChange={e => setRole(Number(e.target.value))}>
+          <option value={0}>All specialties</option>
+          {first.state.proposal.areas.map(a => <option key={a.role} value={a.role}>{a.label}</option>)}
+        </select>
+      </label>}
+      {candidates.map(renderScience)}
     </section>
     {children}
   </Context.Provider>;

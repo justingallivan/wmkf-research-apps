@@ -507,3 +507,32 @@ test('pilot review warnings stay at search level and clear for alternate files',
   await act(async () => { rerender(<ReviewerSearchSection {...props} alternateFile blobUrl="other" />); });
   expect(screen.queryByText(warning)).toBeNull();
 });
+
+test('pilot keeps a failed save beside its exact reviewer and only retries that row', async () => {
+  const saved = [];
+  let active = [CANDIDATE_A, CANDIDATE_B];
+  global.fetch = jest.fn(async (url, options = {}) => {
+    if (url.includes('/api/workbench/reviewer-roster?')) return rosterResponse(active);
+    if (url !== '/api/reviewer-finder/save-candidates') throw Error('Unexpected request ' + url);
+    const { candidates } = JSON.parse(options.body);
+    saved.push(candidates.map(c => c.name));
+    const results = candidates.map((c, index) => ({
+      index, candidateKey: reviewerSaveKey(c), name: c.name,
+      ...(saved.length === 1 && c.name === CANDIDATE_B.name
+        ? { outcome: 'failed', error: 'Check this address' } : { outcome: 'saved' }),
+    }));
+    active = saved.length === 1 ? [CANDIDATE_B] : [];
+    return response({ success: true, savedCount: 1, results, errors: results.filter(r => r.outcome === 'failed'),
+      savedKeys: results.filter(r => r.outcome === 'saved').map(r => r.candidateKey) });
+  });
+  render(<CandidateEvaluationContext.Provider value={true}>
+    <ReviewerSearchSection pilot requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a"/>
+  </CandidateEvaluationContext.Provider>);
+  fireEvent.click(await screen.findByText('Select all eligible'));
+  fireEvent.click(await screen.findByText('Save 2 to shortlist'));
+  const row = (await screen.findByText('Check this address')).closest('tr');
+  expect(row).toHaveTextContent(CANDIDATE_B.name);
+  expect(row).not.toHaveTextContent(CANDIDATE_A.name);
+  fireEvent.click(screen.getByText('Save', { selector: 'button' }));
+  await waitFor(() => expect(saved).toEqual([[CANDIDATE_A.name, CANDIDATE_B.name], [CANDIDATE_B.name]]));
+});

@@ -1,6 +1,8 @@
 /**
  * Ownership: view module: renders applicant status; controller owns state/lifecycle and operation hooks own commands.
  */
+import { useContext } from 'react';
+import { FindComparisonContext } from '../FindScience';
 import { Card } from '../../Layout';
 import { Spinner } from './SearchPrimitives';
 import { reviewerSuggestionCandidateKey } from '../../../../lib/utils/reviewer-candidate-key';
@@ -37,7 +39,14 @@ export default function ApplicantReviewerStatus({
 }) {
   // Only collapse exact suggestion matches. Keep unanchored names and errors visible.
   const listed = new Set(handledReviewers.map(r => r.suggestionId).filter(Boolean));
-  const remaining = recommended.filter(row => !listed.has(row.suggestionId));
+  const comparison = useContext(FindComparisonContext);
+  const remaining = recommended.filter(row => !listed.has(row.suggestionId)
+    && !(row.applicantKnownReviewer?.status === 'known' && comparison?.candidates.includes(row)));
+  if (comparison && recPhase === 'done' && !remaining.length && !ingestLoading && !ingestError && !recError
+    && !recommendedFailed.length && !applicantRowsReadFailed && !knownLookupFailed.length && !staffRemoved.length && recCount > 0) {
+    return <button type="button" onClick={() => enrichRecommended()} disabled={busy || !blobUrl || !proposalKey}
+      className="text-sm text-blue-800 underline disabled:opacity-50">Update applicant suggestions</button>;
+  }
   return (
     <Card hover={false}>
       <div className="flex items-center justify-between mb-2">
