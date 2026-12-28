@@ -319,6 +319,13 @@ const view = options => <FindScience {...props} pilot recommended={[]} analysis=
   <div>Results</div>
 </FindScience>;
 
+test('read-only specialties do not offer editing or linking instructions', () => {
+  render(view({ canManage: false }));
+  fireEvent.click(screen.getByText(/Review specialties/));
+  expect(screen.getByText('Suggested by Find')).toBeVisible();
+  expect(screen.queryByText(/Save a linked reviewer|Edit specialties|Confirm specialties/)).toBeNull();
+});
+
 test('a draft remains editable before linking and requires explicit confirmation against the current file', async () => {
   requestJson.mockImplementation(async (url, options) => options.method === 'POST' ? {} :
     query(url).view === 'find' ? evidence : draftState);
@@ -328,6 +335,7 @@ test('a draft remains editable before linking and requires explicit confirmation
   fireEvent.click(screen.getByText('Show all specialties'));
   expect(screen.getByText('Timing', { selector: 'span' })).toBeVisible();
   fireEvent.click(screen.getByText(/Review specialties/));
+  expect(screen.getByText(/Save a linked reviewer/)).toBeVisible();
   fireEvent.click(screen.getByText('Edit specialties'));
   fireEvent.change(screen.getAllByLabelText('Name')[0], { target: { value: 'Flow velocity' } });
   expect(screen.getByText('Save and confirm')).toBeDisabled();

@@ -362,9 +362,14 @@ export function parseAnalysisResponse(response, { pilot = false } = {}) {
       const tail = block.slice(sourceMatch.index + sourceMatch[0].length)
         .split(/\r?\n/).filter(line => !/^\s*(?:---+|```)?\s*$/.test(line)).join('\n').trim();
       if (tail) {
-        warnings.push(tail);
-        if (/^(?:Correction:|I should correct)\s*(?:the (?:last )?entry above|this entry)/i.test(tail)
-          && /\b(?:disregard(?:ed)?|removing it|invalid|withdrawn)\b/i.test(tail.split('\n')[0])) {
+        // Identify the position of a local caveat without assigning a general
+        // postscript (which can discuss several people) to the last reviewer.
+        const firstLine = tail.split('\n')[0].replace(/^[-*]\s+/, '').replace(/\*\*|__/g, '').trim();
+        const local = /\b(?:this entry|the (?:last )?entry above)\b/i.test(firstLine);
+        warnings.push(local && reviewer.name ? `After the entry for ${reviewer.name}: ${tail}` : tail);
+        if (/^(?:Correction:|Retraction:|I should correct)\s*(?:(?:please\s+)?disregard\s+)?(?:the (?:last )?entry above|this entry)\b/i.test(firstLine)
+          && !/\b(?:not|never)\s+(?:be\s+)?(?:disregard(?:ed)?|invalid|withdrawn)\b/i.test(firstLine)
+          && /\b(?:disregard(?:ed)?|removing it|invalid|withdrawn)\b/i.test(firstLine)) {
           reviewer.withdrawn = true;
         }
       }

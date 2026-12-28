@@ -502,6 +502,7 @@ test('pilot review warnings stay at search level and clear for alternate files',
   const { rerender } = render(<ReviewerSearchSection {...props} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Run reviewer search' }));
   expect(await screen.findByText(warning)).toBeVisible();
+  expect(screen.getByText(/These notes clear when you leave Find/)).toBeVisible();
   const analyze = global.fetch.mock.calls.find(([url]) => url === '/api/reviewer-finder/analyze');
   expect(JSON.parse(analyze[1].body).pilot).toBe(true);
   await act(async () => { rerender(<ReviewerSearchSection {...props} alternateFile blobUrl="other" />); });

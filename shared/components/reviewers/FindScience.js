@@ -27,9 +27,9 @@ function SpecialtyEditor({ state, save, busy, suggested, pilot }) {
       <span className="text-sm">{state.confirmed ? 'Confirmed' : 'Awaiting PD confirmation'}</span>
     </div>
     {!pilot && <p className="font-medium">{title}</p>}
-    {suggested ? <p>Suggested by Find · Review before confirming.</p> : excerpt ? <blockquote className="border-l-4 border-blue-300 pl-3 text-slate-600">Proposal excerpt · {excerpt}</blockquote>
-      : <p>Use the proposal to enter the questions a reviewer should be able to answer.</p>}
-    {!save && <p>Save a linked reviewer to enable confirmation. You can edit this draft now.</p>}
+    {suggested ? <p>Suggested by Find{state.canEdit && ' · Review before confirming.'}</p> : excerpt ? <blockquote className="border-l-4 border-blue-300 pl-3 text-slate-600">Proposal excerpt · {excerpt}</blockquote>
+      : state.canEdit && <p>Use the proposal to enter the questions a reviewer should be able to answer.</p>}
+    {state.canEdit && !save && <p>Save a linked reviewer to enable confirmation. You can edit this draft now.</p>}
     {!draft ? <>
       <div className="grid gap-2 md:grid-cols-2">{areas.map(a =>
         <div className="rounded-lg border p-3" key={a.role ?? a.label}>

@@ -219,6 +219,7 @@ export default function ReviewerSearchSection({
         )}
         {pilotAnalysis?.searchWarnings?.length > 0 && <div role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
           <strong>Check these Find notes before saving reviewers</strong>
+          <p>These notes clear when you leave Find or start another search.</p>
           {pilotAnalysis.searchWarnings.map((note, index) => <p key={index} className="whitespace-pre-wrap">{note}</p>)}
         </div>}
         <SearchControls pilot={pilot}
