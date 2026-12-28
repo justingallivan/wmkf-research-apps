@@ -19,11 +19,7 @@ import { nextRateLimiter } from '../../../shared/api/middleware/rateLimiter';
 import { BASE_CONFIG } from '../../../shared/config/baseConfig';
 import { fetchPublicBlob } from '../../../lib/utils/public-blob-fetch';
 import { ClaudeReviewerService } from '../../../lib/services/claude-reviewer-service';
-import { actorRefFromSession } from '../../../lib/utils/actor-ref';
-import { getById } from '../../../lib/dataverse/adapters/grant-request';
-import { pilotHost, pilotLayout } from '../../../lib/services/workbench/peer-review-pilot';
-import { resolvePhaseAdmission } from '../../../lib/services/workbench/phase-admission';
-import { reviewerProposalRevision } from '../../../lib/services/reviewer-finder/load-proposal-service';
+import { pilotRevision } from '../../../lib/services/reviewer-finder/analyze-pilot-service';
 import { loadModelOverrides } from '../../../lib/services/model-override-loader';
 import { DEFAULT_REVIEWER_COUNT } from '../../../shared/config/reviewerFinderPreferences';
 import { getReviewerTimeBudgetSeconds } from '../../../lib/services/reviewer-time-budget';
@@ -49,23 +45,6 @@ export const config = {
   // runtime-configurable. See docs/REVIEWER_TIMEOUT_BUDGET_PLAN.md.
   maxDuration: 800,
 };
-
-// A browser can opt out. Only the enrolled staff session, ordinary J27
-// request and server-selected proposal can opt in.
-async function pilotRevision(access, requestId, cycleCode, blobUrl) {
-  const actor = actorRefFromSession(access.session);
-  if (!access.profileId || access.session?.user?.profileId !== access.profileId
-    || access.session.authBypassed || cycleCode !== 'J27' || !pilotHost(actor, requestId)) return null;
-  try {
-    const row = await getById(requestId, { select: 'akoya_requestid,wmkf_istestrequest,wmkf_testcreationrunid' });
-    if (row?.akoya_requestid?.toLowerCase() !== requestId.toLowerCase()
-      || !pilotLayout(actor, row, cycleCode, await resolvePhaseAdmission({ requestId, cycleCode }))) return null;
-    return await reviewerProposalRevision(requestId, { blobUrl });
-  } catch {
-    // Standard analysis remains available when the pilot cannot be verified.
-    return null;
-  }
-}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
