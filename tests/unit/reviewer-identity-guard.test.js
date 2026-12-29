@@ -270,6 +270,22 @@ describe('ORCIDService.findContact — name-scored selection', () => {
     expect(out.matchedInstitution).toMatch(/Massachusetts Institute/);
   });
 
+  // December 2026: "Daniel Johnston" (a different person) was returned for
+  // "Daniel St Johnston" and shown as confirmed, because only the first and last
+  // words of the name were compared.
+  test.each([
+    ['Daniel St Johnston', { givenNames: 'Daniel', familyName: 'Johnston' }, false],
+    ['Daniel Johnston', { givenNames: 'Daniel', familyName: 'St Johnston' }, false],
+    ['Marcos de la Peña', { givenNames: 'Marcos', familyName: 'Peña' }, false],
+    ['Daniel St Johnston', { givenNames: 'Daniel', familyName: 'St Johnston' }, true],
+    ['Daniel St. Johnston', { givenNames: 'Daniel', familyName: 'St Johnston' }, true],
+    ['Ludwig van Beethoven', { givenNames: 'Ludwig van', familyName: 'Beethoven' }, true],
+    ['Daniel S Johnston', { givenNames: 'Daniel', familyName: 'Johnston' }, true],
+    ['Daniel St Johnston', { givenNames: 'Daniel', familyName: 'Johnston', otherNames: ['Daniel St Johnston'] }, true],
+  ])('_nameMatchesTarget %s against %j is %s', (target, record, expected) => {
+    expect(ORCIDService._nameMatchesTarget(record, target)).toBe(expected);
+  });
+
   test('_nameMatchesTarget matches via creditName / otherNames', () => {
     expect(ORCIDService._nameMatchesTarget(
       { givenNames: 'Elizabeth', familyName: 'Smith', creditName: '', otherNames: ['Beth Smith'] }, 'Beth Smith')).toBe(true);
