@@ -1,7 +1,7 @@
 /**
  * API: /api/workbench/promote-applicant-reviewer
  *
- * POST { requestId, suggestionId, contact? }
+ * POST { requestId, suggestionId, contact?, expectedAddress? }
  *
  * Explicitly promotes one applicant-recommended reviewer into the request's
  * candidate pool (flips wmkf_selected=true), persists PD hand-corrections,
@@ -44,6 +44,7 @@ export default async function handler(req, res) {
         requestId: requestGuid,
         suggestionId: suggestionGuid,
         contact: req.body?.contact,
+        expectedAddress: req.body?.expectedAddress,
         actingUserSystemId, profileId: access.profileId,
       });
       return res.status(200).json(body);

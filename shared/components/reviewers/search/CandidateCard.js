@@ -146,7 +146,10 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
       : '');
     return Boolean(norm(left)) && norm(left) === norm(right);
   };
-  const institutionPresentation = activePresentation
+  // "No profile matched": the applicant identified this reviewer and the search
+  // matched nobody usable. Nothing the search found is shown on this card.
+  const noProfile = status.key === 'applicant_no_profile';
+  const institutionPresentation = noProfile ? null : activePresentation
     && activePresentation.kind !== 'current_conflict'
     && sameInstitutionText(activePresentation.evidenceInstitution, activePresentation.recordedInstitution)
     ? null
@@ -283,7 +286,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
   // Advise-only saving: any card the caller lets the PD save keeps its Add to
   // Invite action, as a secondary when the status names another first step.
   pushSecondary('add_to_invite', ACTIONS.add_to_invite);
-  if (needsIdentityConfirmation && !needsCombinedReview) pushSecondary('confirm_identity', ACTIONS.confirm_identity);
+  if (needsIdentityConfirmation && !needsCombinedReview && !noProfile) pushSecondary('confirm_identity', ACTIONS.confirm_identity);
   if (needsCombinedReview) pushSecondary('review_and_confirm', ACTIONS.review_and_confirm);
   // A partly matching AkoyaGO record is resolved through the identity dialog.
   if (dataverseEvidence?.status === 'review_required' && !needsCombinedReview && !identityUnverified) {
@@ -503,7 +506,9 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
         {pubs.length === 0
           ? (
             <p className="text-gray-500">
-              {identityUnverified
+              {noProfile
+                ? 'No publication profile was matched, so no papers are shown.'
+                : identityUnverified
                 ? "Papers aren't shown until this person's identity is confirmed."
                 : (hasPubCount ? 'None found.' : 'Publication count unavailable.')}
             </p>
@@ -723,7 +728,13 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
               </summary>
             )}
             <div className={evaluation ? 'mt-2 space-y-3 overflow-x-auto text-sm text-gray-700' : 'mt-2 space-y-3 text-[13px] text-gray-700'}>
-              {identityUnverified && (
+              {noProfile && (
+                <p className="text-gray-500" data-testid="applicant-no-profile-note">
+                  These are the details the applicant listed. No publication profile was matched for this
+                  reviewer, and coauthor conflicts were not checked.
+                </p>
+              )}
+              {identityUnverified && !noProfile && (
                 <p className="text-gray-500">
                   Found for the name “{c.name}”. None of this is confirmed to be the person the proposal named;
                   use it to decide, not as a record of who they are.
@@ -811,14 +822,14 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                   An AkoyaGO person record partly matches this reviewer and needs review before it can be linked.
                 </p>
               )}
-              {dataverseEvidence?.status === 'known' && (
+              {dataverseEvidence?.status === 'known' && !noProfile && (
                 <p>
                   {identityUnverified
                     ? `The ${dataverseEvidence.matchKey || 'key'} found for this name is already on an AkoyaGO person record. That does not confirm this is the person the proposal named.`
                     : `An AkoyaGO person record matches this reviewer's ${dataverseEvidence.matchKey || 'details'} exactly.`}
                 </p>
               )}
-              {identityUnverified && dataverseInstitutions.length > 0 && (
+              {identityUnverified && !noProfile && dataverseInstitutions.length > 0 && (
                 <p>
                   Institutions on that AkoyaGO record:{' '}
                   {dataverseInstitutions.map((entry, index) => (
@@ -830,7 +841,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                 </p>
               )}
 
-              {(!evaluation || identityUnverified) && scientificEvidence}
+              {(!evaluation || identityUnverified) && !noProfile && scientificEvidence}
 
               {evaluation && !identityUnverified && emailEvidence && (evidencePublications.length > 0 || emailEvidence.sourceUrl)
                 && <p className="font-medium text-gray-900">Address evidence</p>}

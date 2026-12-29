@@ -590,6 +590,80 @@ test('an unidentified applicant-suggested reviewer can be ticked and is sent to 
   expect(promoteBodies[0]).toMatchObject({ suggestionId });
 });
 
+// The two observed J27 cards: the applicant named the reviewer, the search
+// matched a namesake, and the stored row carries the namesake comparison.
+describe('applicant-suggested reviewer with no publication profile matched', () => {
+  const suggestionId = '88888888-8888-8888-8888-888888888888';
+  const personId = '99999999-9999-9999-9999-999999999999';
+  const reviewer = {
+    name: 'Applicant Listed Reviewer',
+    candidateKey: `suggestion:${suggestionId}`,
+    suggestionId,
+    isApplicantRecommended: true,
+    enrichedProposalKey: 'proposal',
+    needsIdentification: true,
+    identityStatus: 'unresolved',
+    identityOutcome: 'institution_contradicted',
+    reasoning: 'Could not confirm this is the right person because the namesake institutions differ.',
+    institutionPresentation: { version: 'institution-stage2-presentation/v1', kind: 'unresolved', visible: true, heading: 'Institution comparison unresolved', detail: 'Namesake Hospital and Other Hospital could not be compared.' },
+    // A stale copy a cached card might carry; only the server's fresh value counts.
+    applicantAddressBinding: { potentialReviewerId: personId, email: 'listed@chem.example.edu' },
+    applicantKnownReviewer: { status: 'known', potentialReviewerId: personId, email: 'listed@chem.example.edu', emailSource: null, affiliation: 'Example University' },
+    provenance: { kind: 'applicant_suggested', sources: ['applicant'], seedRole: 'applicant_suggested', groundingWorkIds: [] },
+  };
+  const priorFlag = process.env.NEXT_PUBLIC_INSTITUTION_STAGE2_PRESENTATION;
+  beforeEach(() => { process.env.NEXT_PUBLIC_INSTITUTION_STAGE2_PRESENTATION = 'on'; });
+  afterEach(() => {
+    if (priorFlag === undefined) delete process.env.NEXT_PUBLIC_INSTITUTION_STAGE2_PRESENTATION;
+    else process.env.NEXT_PUBLIC_INSTITUTION_STAGE2_PRESENTATION = priorFlag;
+  });
+  const mount = (recommended) => {
+    const promoteBodies = [];
+    global.fetch = jest.fn((url, options = {}) => {
+      const target = String(url);
+      if (target.includes('/api/workbench/reviewer-roster?')) {
+        return Promise.resolve(response({
+          success: true, active: [reviewer], excluded: [], ineligible: [], blocked: [], handled: [],
+          savedKeys: [], allNames: [reviewer.name],
+        }));
+      }
+      if (target === '/api/workbench/promote-applicant-reviewer') {
+        promoteBodies.push(JSON.parse(options.body));
+        return Promise.resolve(response({ success: true, suggestionId, savedFields: [] }));
+      }
+      if (target.includes('/api/workbench/reviewer-roster')) return Promise.resolve(response({ success: true }));
+      throw new Error(`unexpected fetch ${target}`);
+    });
+    render(<ReviewerSearchSection requestId={REQ} blobUrl="blob" proposalKey="proposal" recommended={recommended} />);
+    return promoteBodies;
+  };
+
+  test('shows the applicant\'s details with no identity prompt and sends the displayed address when added', async () => {
+    const promoteBodies = mount([{ suggestionId, applicantAddressBinding: { potentialReviewerId: personId, email: 'listed@chem.example.edu' } }]);
+
+    expect(await screen.findByText('No profile matched')).toBeInTheDocument();
+    expect(screen.getByText('Listed by the applicant: listed@chem.example.edu (not otherwise checked)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /confirm identity/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/couldn't confirm which researcher/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Namesake Hospital/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/namesake institutions differ/)).not.toBeInTheDocument();
+    expect(screen.getByText(/coauthor conflicts were not checked/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText(`Select ${reviewer.name}`));
+    fireEvent.click(screen.getByRole('button', { name: /add 1 selected to invite/i }));
+    await waitFor(() => expect(promoteBodies).toHaveLength(1));
+    expect(promoteBodies[0]).toEqual({ requestId: REQ, suggestionId, expectedAddress: 'listed@chem.example.edu' });
+  });
+
+  test('keeps the identity prompt when the server no longer vouches for the address', async () => {
+    mount([{ suggestionId }]);
+    expect(await screen.findByRole('button', { name: /confirm identity/i })).toBeInTheDocument();
+    expect(screen.queryByText('No profile matched')).not.toBeInTheDocument();
+    // The namesake note is present here, so its absence above is the new card's doing.
+    expect(screen.getByText(/Namesake Hospital/)).toBeInTheDocument();
+  });
+});
+
 test('plain website edits are durably acknowledged by the request roster before the modal closes', async () => {
   const reviewer = {
     ...candidate('Peter Reiners', 'reiners@arizona.edu'),

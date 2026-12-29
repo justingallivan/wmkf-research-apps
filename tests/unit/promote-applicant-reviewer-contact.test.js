@@ -342,6 +342,36 @@ describe('promote-applicant-reviewer — B1 enriched-email backfill', () => {
     expect(suggestionAdapter.selectIfUnengaged).not.toHaveBeenCalled();
   });
 
+  // The card showed an address; adding must use that address or refuse.
+  describe('expected address from the card', () => {
+    const unresolved = { ...SAFE_ROSTER_CANDIDATE, needsIdentification: true, identityStatus: 'unresolved' };
+    const promoteExpecting = async (expectedAddress) => {
+      const req = { method: 'POST', body: { requestId: REQUEST_ID, suggestionId: SUGGESTION_ID, expectedAddress } };
+      const res = mockRes();
+      await handler(req, res);
+      return res;
+    };
+
+    test('adds when the stored address is the one the card showed', async () => {
+      findCandidateBySuggestion.mockResolvedValue(unresolved);
+      mockPersonEmail = 'listed@example.org';
+      const res = await promoteExpecting(' Listed@Example.org ');
+      expect(res.statusCode).toBe(200);
+      expect(suggestionAdapter.selectIfUnengaged).toHaveBeenCalled();
+    });
+
+    test('refuses before any write when the stored address has changed', async () => {
+      findCandidateBySuggestion.mockResolvedValue(unresolved);
+      mockPersonEmail = 'changed@example.org';
+      const res = await promoteExpecting('listed@example.org');
+      expect(res.statusCode).toBe(409);
+      expect(res.body).toMatchObject({ code: 'reviewer_address_changed' });
+      expect(potentialReviewerAdapter.update).not.toHaveBeenCalled();
+      expect(suggestionAdapter.selectIfUnengaged).not.toHaveBeenCalled();
+      expect(mockPersonEmail).toBe('changed@example.org');
+    });
+  });
+
   test('a roster card with no address at all is still withheld', async () => {
     findCandidateBySuggestion.mockResolvedValue({ ...SAFE_ROSTER_CANDIDATE, email: undefined, emailSource: undefined });
     const res = await promote();

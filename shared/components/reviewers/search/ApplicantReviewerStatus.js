@@ -33,6 +33,7 @@ export default function ApplicantReviewerStatus({
   recProgress,
   recVerifiedCount,
   recIdentityReviewCount,
+  recNoProfileCount,
   enrichRecommended,
   proposalKey,
   recError,
@@ -167,12 +168,13 @@ export default function ApplicantReviewerStatus({
           {recPhase === 'done' && (
             <div className="space-y-2">
               <p className="text-sm text-gray-600">
-                {recVerifiedCount === 0 && recIdentityReviewCount === 0
+                {recVerifiedCount === 0 && recIdentityReviewCount === 0 && !recNoProfileCount
                   ? (pilot ? 'No applicant-referred reviewers to display.' : 'No applicant-referred reviewers could be verified.')
                   : <>
                       {recVerifiedCount > 0
                         ? `${recVerifiedCount} applicant-referred reviewer${recVerifiedCount === 1 ? '' : 's'} ${pilot ? 'listed above — check identity before relying on publications' : 'verified — see the Applicant-referred section above'}`
                         : 'No reviewers added to the Applicant-referred section'}
+                      {recNoProfileCount > 0 && <>; {recNoProfileCount} listed with no publication profile matched</>}
                       {recIdentityReviewCount > 0 && <>; {recIdentityReviewCount} could not be confirmed — see the Identity review section</>}.
                     </>}
               </p>

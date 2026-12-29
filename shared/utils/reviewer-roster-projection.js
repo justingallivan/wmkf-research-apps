@@ -22,6 +22,8 @@ import { INSTITUTION_STAGE2_PRESENTATION_VERSION } from './institution-stage2-pr
 // v5: prior-request labels come from the linked Grant Cycle (`cycleLabel`), not
 // the request meeting date; version-4 rows carry `meetingDate` and must refresh.
 export const APPLICANT_ENRICHMENT_CACHE_VERSION = 5;
+// Display-only description of why an applicant row is unresolved.
+const IDENTITY_OUTCOMES = new Set(['not_evaluated', 'no_match', 'institution_contradicted', 'comparison_error']);
 
 function pruneInstitutionPresentation(value) {
   if (!value || value.version !== INSTITUTION_STAGE2_PRESENTATION_VERSION) return null;
@@ -418,6 +420,7 @@ export function pruneCandidateForRoster(c) {
     // surfaced-active loses its marker and becomes silently selectable again on reload
     // (the gate would only hold for the live run). Persist all three the group test reads.
     identityStatus: c.identityStatus || e.identity?.status || null,
+    identityOutcome: IDENTITY_OUTCOMES.has(c.identityOutcome) ? c.identityOutcome : null,
     eligibilityStatus: c.eligibilityStatus || e.eligibilityStatus || 'unknown',
     eligibilityReason: c.eligibilityReason || e.eligibilityReason || null,
     eligibilityEvidence: pruneEligibilityEvidence(c.eligibilityEvidence || e.eligibilityEvidence),

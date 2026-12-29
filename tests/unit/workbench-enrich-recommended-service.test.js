@@ -1056,6 +1056,7 @@ test('a stored affiliation does not exempt an applicant reviewer from the identi
     hIndex: null,
   });
   expect(candidate.reasoning).toMatch(/identity resolver did not establish a probable match/i);
+  expect(candidate.identityOutcome).toMatch(/^(no_match|not_evaluated)$/);
   expect(upsertByPotentialReviewer).not.toHaveBeenCalled();
   expect(writeIdentityDecision).not.toHaveBeenCalled();
   expect(clearIdentityFields).not.toHaveBeenCalled();
@@ -1100,6 +1101,7 @@ test('an institution contradiction overrides a probable identity verdict and lea
   expect(candidate).toMatchObject({
     needsIdentification: true,
     identityStatus: 'unresolved',
+    identityOutcome: 'institution_contradicted',
     verificationStatus: 'unresolved',
     institutionMismatch: true,
     suggestedInstitution: 'Expected University',
@@ -1625,6 +1627,7 @@ test('a co-affiliation checker error keeps the contradiction gated and emits a r
   });
   expect(events.at(-1).data.recommended[0]).toMatchObject({
     identityStatus: 'unresolved',
+    identityOutcome: 'comparison_error',
     needsIdentification: true,
     institutionMismatch: true,
   });

@@ -146,6 +146,7 @@ export default function ReviewerSearchSection({
     recCount,
     recVerifiedCount,
     recIdentityReviewCount,
+    recNoProfileCount,
     allSelected,
     selectedCount,
     toggle,
@@ -362,6 +363,7 @@ export default function ReviewerSearchSection({
         recProgress={recProgress}
         recVerifiedCount={recVerifiedCount}
         recIdentityReviewCount={recIdentityReviewCount}
+        recNoProfileCount={recNoProfileCount}
         enrichRecommended={enrichRecommended}
         proposalKey={proposalKey}
         recError={recError}

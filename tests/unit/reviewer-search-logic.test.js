@@ -12,6 +12,9 @@ import {
   applicantTerminalSuggestionKeys,
   hasValidApplicantEnrichmentCache,
   isCandidateSavable,
+  getCandidateCardStatus,
+  getCandidateReasonPresentation,
+  isApplicantNoProfile,
   isCandidateSelectable,
   candidateWasSaved,
   correlateSaveResultsToRosterCandidates,
@@ -1649,5 +1652,80 @@ describe('isCandidateSavable (advise-only saving)', () => {
 
   test('nothing is savable without a candidate', () => {
     expect(isCandidateSavable(null)).toBe(false);
+  });
+});
+
+describe('applicant-suggested reviewer with no publication profile matched', () => {
+  // Shape of the two observed J27 cards: unresolved search, and the applicant's
+  // listed address is the one on the exact linked record on this page load.
+  const P = '99999999-9999-9999-9999-999999999999';
+  const card = {
+    name: 'Dr Listed',
+    isApplicantRecommended: true,
+    suggestionId: 's-9',
+    needsIdentification: true,
+    identityStatus: 'unresolved',
+    identityOutcome: 'institution_contradicted',
+    reasoning: 'Could not confirm this is the right person because the institutions differ.',
+    institutionPresentation: { version: 1, heading: 'Institution comparison unresolved', detail: 'A and B' },
+    applicantKnownReviewer: { status: 'known', potentialReviewerId: P, email: 'listed@chem.university.edu', emailSource: null },
+    applicantAddressBinding: { potentialReviewerId: P.toUpperCase(), email: 'listed@chem.university.edu' },
+  };
+
+  test('shows a no-profile state with Add to Invite and no identity prompt', () => {
+    expect(isApplicantNoProfile(card)).toBe(true);
+    expect(getCandidateCardStatus(card)).toEqual({
+      key: 'applicant_no_profile',
+      label: 'No profile matched',
+      tone: 'gray',
+      match: { tone: 'neutral', text: 'Listed by the applicant: listed@chem.university.edu (not otherwise checked)' },
+      primary: 'add_to_invite',
+    });
+    expect(getCandidateReasonPresentation(card)).toBeNull();
+  });
+
+  test('is savable one at a time but is not "ready", and the address is not upgraded', () => {
+    expect(isCandidateSavable(card)).toBe(true);
+    expect(isCandidateSelectable(card)).toBe(false);
+    expect(getCandidateEmailReadiness(card).action).toBe('quick_check');
+    expect(getCandidatePromotionDecision(card).decision).toBe('needs_identity_confirmation');
+  });
+
+  test('reports the real status of an address that already has a ready source', () => {
+    const ready = { ...card, applicantKnownReviewer: { ...card.applicantKnownReviewer, emailSource: 'scholarly_multi' } };
+    expect(getCandidateCardStatus(ready).match.text).toBe('Listed by the applicant: listed@chem.university.edu');
+  });
+
+  test('a search that matched nobody qualifies too', () => {
+    expect(isApplicantNoProfile({ ...card, identityOutcome: 'no_match' })).toBe(true);
+  });
+
+  test.each([
+    ['an interrupted institution comparison', { identityOutcome: 'comparison_error' }],
+    ['a search that never produced a verdict', { identityOutcome: 'not_evaluated' }],
+    ['an older cached row with no recorded reason', { identityOutcome: undefined }],
+    ['no fresh binding from the server', { applicantAddressBinding: undefined }],
+    ['a binding for a different address', { applicantAddressBinding: { potentialReviewerId: P, email: 'other@university.edu' } }],
+    ['a binding for a different record', { applicantAddressBinding: { potentialReviewerId: 'aaaaaaaa-0000-0000-0000-000000000000', email: 'listed@chem.university.edu' } }],
+    ['an ambiguous AkoyaGO record', { serverIdentityReviewReason: 'ambiguous_or_name_mismatch' }],
+    ['a record that needs repair', { serverRepairReason: 'email_conflict' }],
+    ['a pending address conflict', { addressConflictPending: true }],
+    ['a conflict on the linked record', { applicantKnownReviewer: { ...card.applicantKnownReviewer, addressConflictPending: true } }],
+    ['a staff verification demand', { addressVerificationRequired: true }],
+    ['a found address that contradicts the record', { applicantContactMismatch: true }],
+    ['a hand-entered address', { manualContactFields: ['email'], email: 'typed@university.edu' }],
+    ['an unavailable record', { applicantKnownReviewer: { ...card.applicantKnownReviewer, status: 'unavailable' } }],
+    ['a card that is not applicant-suggested', { isApplicantRecommended: false }],
+    ['a resolved identity', { needsIdentification: false, identityStatus: 'probable' }],
+  ])('does not apply with %s', (_label, patch) => {
+    const changed = { ...card, ...patch };
+    expect(isApplicantNoProfile(changed)).toBe(false);
+    expect(getCandidateCardStatus(changed).key).not.toBe('applicant_no_profile');
+  });
+
+  test('a deceased reviewer and a same-institution conflict still take precedence', () => {
+    expect(getCandidateCardStatus({ ...card, eligibilityStatus: 'deceased' }).key).toBe('not_eligible');
+    expect(getCandidateCardStatus({ ...card, hasInstitutionCOI: true }).key).toBe('conflict');
+    expect(isCandidateSavable({ ...card, hasInstitutionCOI: true })).toBe(false);
   });
 });

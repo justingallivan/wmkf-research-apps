@@ -344,6 +344,7 @@ export default function useReviewerSearchController({
     applicantDisplayCandidates,
     recVerifiedCount,
     recIdentityReviewCount,
+    recNoProfileCount,
   } = useReviewerSearchProjection({
     proposalKey,
     recommended,
@@ -549,6 +550,7 @@ export default function useReviewerSearchController({
     recCount,
     recVerifiedCount,
     recIdentityReviewCount,
+    recNoProfileCount,
     allSelected,
     selectedCount,
     toggle,
