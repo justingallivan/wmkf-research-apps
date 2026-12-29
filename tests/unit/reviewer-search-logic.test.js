@@ -12,6 +12,7 @@ import {
   applicantTerminalSuggestionKeys,
   hasValidApplicantEnrichmentCache,
   isCandidateSavable,
+  getCandidateCardStatus,
   isCandidateSelectable,
   candidateWasSaved,
   correlateSaveResultsToRosterCandidates,
@@ -1635,12 +1636,40 @@ describe('isCandidateSavable (advise-only saving)', () => {
     ['a deceased reviewer', { eligibilityStatus: 'deceased' }],
     ['a pending address conflict', { addressConflictPending: true }],
     ['an unrecorded address conflict', { conflictRecordUnavailable: true }],
-    ['an applicant-suggested reviewer', { isApplicantRecommended: true }],
   ])('%s still cannot be saved', (_label, overrides) => {
     expect(isCandidateSavable({ ...unverified, ...overrides })).toBe(false);
   });
 
+  test('an applicant-suggested reviewer who is not ready can be saved', () => {
+    expect(isCandidateSavable({ ...unverified, isApplicantRecommended: true, suggestionId: 's-1' })).toBe(true);
+  });
+
   test('nothing is savable without a candidate', () => {
     expect(isCandidateSavable(null)).toBe(false);
+  });
+});
+
+describe('applicant-listed address agreement', () => {
+  const card = {
+    name: 'Dr Listed',
+    isApplicantRecommended: true,
+    identityStatus: 'probable',
+    email: 'listed@university.edu',
+    emailSource: 'manual',
+    emailPersistAllowed: true,
+  };
+
+  test('an unchecked address is flagged when the applicant listed nothing', () => {
+    expect(getCandidateCardStatus(card).key).toBe('check_email');
+  });
+
+  test('an unchecked address the applicant also listed is ready, with no warning', () => {
+    const status = getCandidateCardStatus(card, { applicantListedEmail: ' Listed@University.edu ' });
+    expect(status).toMatchObject({ key: 'ready', primary: 'add_to_invite' });
+    expect(status.match.text).toBe('Matches the address the applicant listed: listed@university.edu');
+  });
+
+  test('a different applicant-listed address leaves the warning in place', () => {
+    expect(getCandidateCardStatus(card, { applicantListedEmail: 'other@university.edu' }).key).toBe('check_email');
   });
 });

@@ -531,7 +531,8 @@ test('applicant promotion address-verification failure exposes the address remed
   fireEvent.click(screen.getByRole('button', { name: /add 1 selected to invite/i }));
 
   expect(await screen.findByRole('button', { name: /verify address/i })).toBeInTheDocument();
-  expect(screen.queryByLabelText(`Select ${reviewer.name}`)).not.toBeInTheDocument();
+  // Advise-only saving: the card keeps its tick box, but the refused save clears the tick.
+  expect(screen.getByLabelText(`Select ${reviewer.name}`)).not.toBeChecked();
   expect(screen.getByText(/Address verification is required/i)).toBeInTheDocument();
 });
 

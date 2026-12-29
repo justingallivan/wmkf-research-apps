@@ -301,7 +301,10 @@ describe('promote-applicant-reviewer — B1 enriched-email backfill', () => {
     expect(researcherAdapter.updateById).not.toHaveBeenCalledWith(PERSON_ID, { emailSource: 'claude_search' }, expect.anything());
   });
 
-  test('does NOT backfill when emailPersistAllowed is not true', async () => {
+  // Advise-only (owner decision 2026-12-29): an address the system would not
+  // vouch for is still used, labelled with its real (search) source so Invite
+  // warns about it. It is never marked staff-verified.
+  test('an unvouched search address is backfilled as a search address, not as verified', async () => {
     findCandidateBySuggestion.mockResolvedValue({
       ...SAFE_ROSTER_CANDIDATE,
       email: 'reviewer@example.org',
@@ -309,13 +312,23 @@ describe('promote-applicant-reviewer — B1 enriched-email backfill', () => {
       emailPersistAllowed: false,
     });
     const res = await promote();
+    expect(res.statusCode).toBe(200);
+    expect(suggestionAdapter.selectIfUnengaged).toHaveBeenCalled();
+    expect(mockPersonEmail).toBe('reviewer@example.org');
+    expect(mockPersonEmailSource).toBe('serp_search');
+  });
+
+  test('a roster card with no address at all is still withheld', async () => {
+    findCandidateBySuggestion.mockResolvedValue({ ...SAFE_ROSTER_CANDIDATE, email: undefined, emailSource: undefined });
+    const res = await promote();
     expect(res.statusCode).toBe(422);
     expect(res.body).toMatchObject({ code: 'missing_verified_email' });
-    expect(potentialReviewerAdapter.update).not.toHaveBeenCalled();
     expect(suggestionAdapter.selectIfUnengaged).not.toHaveBeenCalled();
   });
 
-  test('rejects identity-unresolved promotion before lifecycle or contact writes', async () => {
+  // Advise-only (owner decision 2026-12-29): an unresolved identity and an
+  // unchecked address no longer withhold an applicant-named reviewer.
+  test('promotes an identity-unresolved reviewer with an unchecked address, without marking it verified', async () => {
     findCandidateBySuggestion.mockResolvedValue({
       ...SAFE_ROSTER_CANDIDATE,
       email: 'reviewer@example.org',
@@ -324,10 +337,12 @@ describe('promote-applicant-reviewer — B1 enriched-email backfill', () => {
       needsIdentification: true,
     });
     const res = await promote();
-    expect(res.statusCode).toBe(422);
-    expect(res.body).toMatchObject({ code: 'identity_confirmation_required' });
-    expect(suggestionAdapter.selectIfUnengaged).not.toHaveBeenCalled();
-    expect(potentialReviewerAdapter.update).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(200);
+    expect(suggestionAdapter.selectIfUnengaged).toHaveBeenCalled();
+    for (const [, fields] of potentialReviewerAdapter.update.mock.calls) {
+      expect(fields.emailSource).not.toBe('staff_verified');
+      expect(fields.addressTrustStateJson).toBeUndefined();
+    }
   });
 
   test('same research-only email still binds the exact staff attestation', async () => {

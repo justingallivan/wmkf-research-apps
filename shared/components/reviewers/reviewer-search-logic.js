@@ -91,9 +91,9 @@ export function isCandidateSelectable(c) {
  * Advise-only saving: a PD may tick and save a Find card that is not "ready".
  * Readiness (`isCandidateSelectable`) still drives the card's status and the
  * optional confirm actions; this decides only whether the card can be saved.
- * Still not savable: deceased, same-institution conflict, a pending address
- * conflict or record repair, and applicant-suggested cards, which keep their
- * own promotion path.
+ * Still not savable: deceased, same-institution conflict, and a pending
+ * address conflict or record repair. Applicant-suggested cards are included;
+ * they are promoted through their own route, which is advise-only as well.
  */
 export function isCandidateSavable(c) {
   if (isCandidateSelectable(c)) return true;
@@ -103,8 +103,6 @@ export function isCandidateSavable(c) {
     && !c.hasInstitutionCOI
     && c.addressConflictPending !== true
     && c.conflictRecordUnavailable !== true
-    && c.isApplicantRecommended !== true
-    && provenanceKindOf(c) !== PROVENANCE_KINDS.APPLICANT_SUGGESTED
     && getCandidatePromotionDecision(c)?.decision !== 'needs_record_repair';
 }
 
@@ -363,7 +361,7 @@ function coauthorSentence(candidate, prefix) {
  *   primary: null|'add_to_invite'|'confirm_identity'|'review_and_confirm'|'review_email_choice'|'verify_address'|'retry_record_check'|'retry_conflict_check'|'retry_institution',
  * }}
  */
-export function getCandidateCardStatus(candidate) {
+export function getCandidateCardStatus(candidate, { applicantListedEmail = null } = {}) {
   const c = candidate || {};
   const decision = getCandidatePromotionDecision(c);
   const readiness = getCandidateEmailReadiness(c);
@@ -566,6 +564,20 @@ export function getCandidateCardStatus(candidate) {
     };
   }
   if (emailAction === 'research_only' || emailAction === 'quick_check') {
+    // The card's address comes from the AkoyaGO record or the search, never from
+    // the applicant's form. When the applicant independently listed the same
+    // address, the two agree and nothing is left to check (owner decision
+    // 2026-12-29).
+    const listed = typeof applicantListedEmail === 'string' ? applicantListedEmail.trim().toLowerCase() : '';
+    if (listed && email && listed === String(email).trim().toLowerCase()) {
+      return {
+        key: 'ready',
+        label: 'Ready',
+        tone: 'green',
+        match: { tone: 'ok', text: `Matches the address the applicant listed: ${email}` },
+        primary: 'add_to_invite',
+      };
+    }
     return {
       key: 'check_email',
       label: 'Check email',

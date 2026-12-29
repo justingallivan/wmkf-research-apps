@@ -136,7 +136,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
   }, [repairAttention]);
 
   const c = candidate;
-  const status = getCandidateCardStatus(c);
+  const status = getCandidateCardStatus(c, { applicantListedEmail: applicantListed?.email });
   const activePresentation = activeInstitutionStage2Presentation(c);
   // Saved rows enriched before the identical-text short-circuit still carry a
   // note comparing one institution with itself; it says nothing, so hide it.
