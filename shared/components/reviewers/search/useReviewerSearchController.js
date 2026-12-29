@@ -372,7 +372,11 @@ export default function useReviewerSearchController({
   // the buttons follow that intersection: a checked card that left the list
   // (handled or removed elsewhere) must not keep a bulk action enabled.
   const selectedCount = savableCandidates.filter((c) => selected.has(candKey(c))).length;
-  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(selectableCandidates.map(candKey)));
+  // Select all covers ready cards only and adds to the selection, so a card the
+  // PD ticked by hand (advise-only saving) is never dropped by it.
+  const toggleAll = () => setSelected((prev) => (allSelected
+    ? new Set()
+    : new Set([...prev, ...selectableCandidates.map(candKey)])));
 
   const {
     excludeCandidate,

@@ -637,7 +637,7 @@ test('server-owned identity and exact-address receipts recover a roster row whos
   expect(JSON.parse(trustWrite).resolution).toMatchObject({ decision: 'use_found' });
 });
 
-test('server-owned identity receipt alone cannot authorize contact after an automated token mismatch', async () => {
+test('an identity receipt without a contact receipt saves the address as unchecked, not with the browser\'s label', async () => {
   verifyAutomatedIdentityAttestation.mockResolvedValueOnce({
     valid: false,
     reason: 'claim_mismatch',
@@ -659,7 +659,7 @@ test('server-owned identity receipt alone cannot authorize contact after an auto
     },
   }]);
 
-  const error = await saveCandidates({
+  const out = await saveCandidates({
     ...BASE,
     candidates: [{
       name: 'Dr No Address Receipt',
@@ -676,18 +676,15 @@ test('server-owned identity receipt alone cannot authorize contact after an auto
         orcidId: '0000-0002-1825-0097',
       },
     }],
-  }).catch((caught) => caught);
+  });
 
-  expect(error).toBeInstanceOf(SaveCandidatesError);
-  expect(error.httpStatus).toBe(422);
-  expect(error.body.errors).toEqual([
-    expect.objectContaining({
-      code: 'identity_attestation_required',
-      reason: 'contact_attestation_required',
-    }),
-  ]);
-  expect(potentialReviewerAdapter.upsertByEmail).not.toHaveBeenCalled();
-  expect(reviewerSuggestionAdapter.upsert).not.toHaveBeenCalled();
+  // The browser claimed a send-ready source (scholarly_multi) that no receipt
+  // backs. The reviewer is saved, but the address must not arrive send-ready.
+  expect(out).toMatchObject({ success: true, savedCount: 1 });
+  const person = potentialReviewerAdapter.upsertByEmail.mock.calls[0][0];
+  expect(person.email).toBe('new@example.edu');
+  expect(person.emailSource).toBeFalsy();
+  expect(person.whyChosen).toContain('Saved without address confirmation');
 });
 
 test('a roster row whose conflict write failed cannot be promoted through ordinary saving', async () => {
@@ -2966,7 +2963,10 @@ describe('advise-only saving of Find cards', () => {
 
   test('an unresolved card with an unproven address is saved, without resolver profile fields', async () => {
     noReceipt();
-    reviewerRosterStore.findCandidatesByKeys.mockResolvedValue([rosterCard()]);
+    reviewerRosterStore.findCandidatesByKeys.mockResolvedValue([rosterCard({
+      email: 'advisory@example.edu',
+      contactEnrichment: { email: 'advisory@example.edu', emailSource: 'claude_search' },
+    })]);
     const out = await saveCandidatesImpl({
       ...BASE,
       candidates: [{
@@ -2989,6 +2989,48 @@ describe('advise-only saving of Find cards', () => {
     expect(personWrite()).toMatchObject({ email: 'advisory@example.edu', emailSource: 'claude_search' });
     expect(personWrite().whyChosen).toContain('Saved without identity or address confirmation');
     expect(researcherWrite()).toMatchObject({ orcid: null, googleScholarId: null, hIndex: null });
+  });
+
+  test.each([
+    ['the browser alone claims a send-ready source', {}, 'orcid'],
+    ['the server card itself records a send-ready source', { email: 'advisory@example.edu', emailSource: 'orcid' }, 'orcid'],
+    ['the server card records the source for a different address', { email: 'other@example.edu', emailSource: 'claude_search' }, 'claude_search'],
+  ])('an unconfirmed address is saved unchecked when %s', async (_label, cardContact, claimedSource) => {
+    noReceipt();
+    reviewerRosterStore.findCandidatesByKeys.mockResolvedValue([rosterCard(cardContact)]);
+    const out = await saveCandidatesImpl({
+      ...BASE,
+      candidates: [{
+        name: 'Dr Advisory',
+        candidateKey: 'candidate:advisory',
+        needsIdentification: true,
+        email: 'advisory@example.edu',
+        emailSource: claimedSource,
+        emailPersistAllowed: true,
+      }],
+    });
+    expect(out).toMatchObject({ success: true, savedCount: 1 });
+    expect(personWrite().email).toBe('advisory@example.edu');
+    expect(personWrite().emailSource).toBeFalsy();
+  });
+
+  test('a name with non-ASCII letters must match its roster card exactly', async () => {
+    noReceipt();
+    reviewerRosterStore.findCandidatesByKeys.mockResolvedValue([rosterCard({ name: 'Zoë Müller' })]);
+    const out = await saveCandidatesImpl({
+      ...BASE,
+      candidates: [{ name: 'Zoë Müller', candidateKey: 'candidate:advisory', needsIdentification: true }],
+    });
+    expect(out).toMatchObject({ success: true, savedCount: 1 });
+
+    // Dropping the accented letters would make these two names look the same.
+    reviewerRosterStore.findCandidatesByKeys.mockResolvedValue([rosterCard({ name: 'Zoé Mäller' })]);
+    const error = await saveCandidatesImpl({
+      ...BASE,
+      candidates: [{ name: 'Zoë Müller', candidateKey: 'candidate:advisory', needsIdentification: true }],
+    }).catch((caught) => caught);
+    expect(error).toBeInstanceOf(SaveCandidatesError);
+    expect(error.body.errors[0].code).toBe('identity_attestation_required');
   });
 
   test('a card with no address is saved with no address', async () => {

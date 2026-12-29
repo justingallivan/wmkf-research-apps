@@ -256,7 +256,7 @@ export default function SearchResults({
                         </button>
                       </span>
                       {(!comparison || selectable) && <button type="button" onClick={toggleAll} className="text-xs text-blue-600 underline">
-                        {allSelected ? 'Clear all' : comparison ? 'Select all eligible' : 'Select all'}
+                        {allSelected ? 'Clear all' : comparison ? 'Select all eligible' : 'Select all ready'}
                       </button>}
                     </div>
                   </div>
