@@ -128,12 +128,14 @@ Out of scope, deliberately:
 ### 5.1 Why a row is unresolved (built)
 
 Enrichment's unresolved branch records a display-only `identityOutcome` on the
-row: `not_evaluated` (no resolver verdict), `no_match` (a verdict below
-probable), `institution_contradicted` (a probable match rejected by the
-institution gate), or `comparison_error` (the comparison could not finish)
+row: `comparison_error` (the institution comparison could not finish; this
+outranks the others), `not_evaluated` (no resolver verdict), `no_match` (a
+verdict below probable), `institution_contradicted` (a probable match rejected
+by a comparison decided this run), or `institution_flagged` (a concern carried
+from verification with no decided comparison this run)
 [VERIFIED via `lib/services/workbench/enrich-recommended-service.js`, the
 `identityOutcome` field in the unresolved DTO]. It is carried by
-`shared/utils/reviewer-roster-projection.js` through an allowlist of those four
+`shared/utils/reviewer-roster-projection.js` through an allowlist of those five
 values. It describes one search run; it grants nothing, and the row keeps
 `identityStatus: 'unresolved'` and `needsIdentification: true`, so the cache
 predicate and every unconfirmed-save safeguard are unchanged. Rows cached
@@ -180,9 +182,19 @@ For such a card:
 Adding sends `expectedAddress` (the bound address). Promotion refuses with 409
 `reviewer_address_changed` if the address it would use differs, checked once
 before any mutation and again on the re-read record immediately before
-selection [VERIFIED via `promote-applicant-reviewer-service.js`,
-`assertExpectedAddress`, and
-`tests/unit/promote-applicant-reviewer-contact.test.js`].
+selection, on the planned address, the preflight read, the read that carries
+the ETag for the address write, the post-write record and the read that
+immediately precedes selection [VERIFIED via
+`promote-applicant-reviewer-service.js`, `assertExpectedAddress` and
+`plannedStoredEmail`; `tests/unit/promote-applicant-reviewer-contact.test.js`
+changes the stored address on each of the first eight record reads, with and
+without a saved verification, and fails against the pre-fix service].
+
+Sections and counts follow the card's effective status, so a deceased or
+same-institution reviewer is never listed in the no-profile section. In the
+pilot comparison row, the evidence panel's "Verify identity and eligibility"
+message is replaced by a no-profile sentence for these cards
+(`shared/components/reviewers/FindScience.js`).
 
 Not done from the fourth review: `expectedPair` is still passed to
 `selectIfUnengaged` only for pilot promotions.

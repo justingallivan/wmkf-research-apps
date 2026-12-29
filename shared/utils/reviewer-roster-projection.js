@@ -23,7 +23,7 @@ import { INSTITUTION_STAGE2_PRESENTATION_VERSION } from './institution-stage2-pr
 // the request meeting date; version-4 rows carry `meetingDate` and must refresh.
 export const APPLICANT_ENRICHMENT_CACHE_VERSION = 5;
 // Display-only description of why an applicant row is unresolved.
-const IDENTITY_OUTCOMES = new Set(['not_evaluated', 'no_match', 'institution_contradicted', 'comparison_error']);
+const IDENTITY_OUTCOMES = new Set(['not_evaluated', 'no_match', 'institution_contradicted', 'institution_flagged', 'comparison_error']);
 
 function pruneInstitutionPresentation(value) {
   if (!value || value.version !== INSTITUTION_STAGE2_PRESENTATION_VERSION) return null;

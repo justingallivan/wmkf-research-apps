@@ -617,14 +617,15 @@ describe('applicant-suggested reviewer with no publication profile matched', () 
     if (priorFlag === undefined) delete process.env.NEXT_PUBLIC_INSTITUTION_STAGE2_PRESENTATION;
     else process.env.NEXT_PUBLIC_INSTITUTION_STAGE2_PRESENTATION = priorFlag;
   });
-  const mount = (recommended) => {
+  const mount = (recommended, patch = {}) => {
     const promoteBodies = [];
+    const shown = { ...reviewer, ...patch };
     global.fetch = jest.fn((url, options = {}) => {
       const target = String(url);
       if (target.includes('/api/workbench/reviewer-roster?')) {
         return Promise.resolve(response({
-          success: true, active: [reviewer], excluded: [], ineligible: [], blocked: [], handled: [],
-          savedKeys: [], allNames: [reviewer.name],
+          success: true, active: [shown], excluded: [], ineligible: [], blocked: [], handled: [],
+          savedKeys: [], allNames: [shown.name],
         }));
       }
       if (target === '/api/workbench/promote-applicant-reviewer') {
@@ -653,6 +654,16 @@ describe('applicant-suggested reviewer with no publication profile matched', () 
     fireEvent.click(screen.getByRole('button', { name: /add 1 selected to invite/i }));
     await waitFor(() => expect(promoteBodies).toHaveLength(1));
     expect(promoteBodies[0]).toEqual({ requestId: REQ, suggestionId, expectedAddress: 'listed@chem.example.edu' });
+  });
+
+  test.each([
+    ['a deceased reviewer', { eligibilityStatus: 'deceased' }],
+    ['a same-institution conflict', { hasInstitutionCOI: true }],
+  ])('%s is not listed among reviewers that can be added', async (_label, patch) => {
+    mount([{ suggestionId, applicantAddressBinding: { potentialReviewerId: personId, email: 'listed@chem.example.edu' } }], patch);
+    expect(await screen.findByText(reviewer.name)).toBeInTheDocument();
+    expect(screen.queryByText('Applicant-suggested, no publication profile matched')).not.toBeInTheDocument();
+    expect(screen.queryByText('No profile matched')).not.toBeInTheDocument();
   });
 
   test('keeps the identity prompt when the server no longer vouches for the address', async () => {

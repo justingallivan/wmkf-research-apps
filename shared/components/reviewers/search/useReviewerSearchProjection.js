@@ -4,7 +4,11 @@
 import { useMemo } from 'react';
 import { reviewerEngagementProjection } from '../../../utils/reviewer-engagement';
 import { partitionRediscoveredCandidates } from '../../../utils/reviewer-rediscovery';
-import { isApplicantNoProfile, isCandidateSavable, isCandidateSelectable } from '../reviewer-search-logic';
+import { getCandidateCardStatus, isCandidateSavable, isCandidateSelectable } from '../reviewer-search-logic';
+
+// Sections and counts follow the card's EFFECTIVE status, so a deceased or
+// same-institution reviewer is never listed as one that can be added.
+const showsNoProfileCard = (c) => getCandidateCardStatus(c).key === 'applicant_no_profile';
 import { provenanceGroupOf, withReviewerProvenance } from '../../../../lib/utils/reviewer-provenance';
 import { candKey, dedupeByName, isApplicantOriginCandidate } from './candidateKeys';
 
@@ -170,12 +174,12 @@ export default function useReviewerSearchProjection({
     {
       key: 'applicant_no_profile',
       title: 'Applicant-suggested, no publication profile matched',
-      items: sortForDisplay(displayCandidates.filter((c) => !isCandidateSelectable(c) && isApplicantNoProfile(c))),
+      items: sortForDisplay(displayCandidates.filter((c) => !isCandidateSelectable(c) && showsNoProfileCard(c))),
     },
     {
       key: 'needs_review',
       title: 'Needs review',
-      items: sortForDisplay(displayCandidates.filter((c) => !isCandidateSelectable(c) && !isApplicantNoProfile(c))),
+      items: sortForDisplay(displayCandidates.filter((c) => !isCandidateSelectable(c) && !showsNoProfileCard(c))),
     },
   ].filter((section) => section.items.length > 0);
 
@@ -192,9 +196,9 @@ export default function useReviewerSearchProjection({
   const recIdentityReviewCount = applicantDisplayCandidates.filter((c) => (
     provenanceGroupOf(withReviewerProvenance(c)) === 'needs_identity_review'
       && c?.pdIdentityConfirmed !== true
-      && !isApplicantNoProfile(c)
+      && !showsNoProfileCard(c)
   )).length;
-  const recNoProfileCount = applicantDisplayCandidates.filter((c) => isApplicantNoProfile(c)).length;
+  const recNoProfileCount = applicantDisplayCandidates.filter((c) => showsNoProfileCard(c)).length;
 
   return {
     displayRosterActive,

@@ -1684,6 +1684,43 @@ test('time-budget abort: resolves with the timeout error variant', async () => {
   expect(events[0].data.message).toMatch(/time budget/);
 });
 
+test('an interrupted institution comparison is recorded as such even when no identity was matched', async () => {
+  areInstitutionsConsistent.mockRejectedValue(new Error('OpenAlex unavailable'));
+  verifyClaudeSuggestions.mockImplementation(async (suggestions) => ({
+    verified: suggestions.map((s) => ({
+      ...s, verified: true, institutionMismatch: true,
+      suggestedInstitution: 'Broad Institute', affiliation: 'Massachusetts Institute of Technology', publications: [],
+    })),
+    unverified: [],
+  }));
+  enrichCandidates.mockImplementation(async (candidates) => ({
+    enriched: candidates.map((c) => ({ ...c, contactEnrichment: { identity: { status: 'unresolved' } } })),
+  }));
+  const { events, onEvent } = recorder();
+  await enrichRecommended(args(), onEvent);
+  expect(events.at(-1).data.recommended[0]).toMatchObject({
+    identityStatus: 'unresolved', identityOutcome: 'comparison_error',
+  });
+});
+
+test('an institution concern carried from verification with no decided comparison is not recorded as a contradiction', async () => {
+  // No institutions to compare this run: the flag is carried, nothing is decided.
+  verifyClaudeSuggestions.mockImplementation(async (suggestions) => ({
+    verified: suggestions.map((s) => ({
+      ...s, verified: true, institutionMismatch: true, suggestedInstitution: null, affiliation: null, publications: [],
+    })),
+    unverified: [],
+  }));
+  enrichCandidates.mockImplementation(async (candidates) => ({
+    enriched: candidates.map((c) => ({ ...c, affiliation: null, contactEnrichment: { identity: { status: 'probable' } } })),
+  }));
+  const { events, onEvent } = recorder();
+  await enrichRecommended(args(), onEvent);
+  expect(events.at(-1).data.recommended[0]).toMatchObject({
+    identityStatus: 'unresolved', identityOutcome: 'institution_flagged',
+  });
+});
+
 test('hands shadow comparison inputs to the runtime only after the complete event', async () => {
   // eslint-disable-next-line global-require
   const { attachIdentityShadowInput } = jest.requireActual('../../lib/services/reviewer-identity-runtime');

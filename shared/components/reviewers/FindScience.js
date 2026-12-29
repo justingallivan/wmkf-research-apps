@@ -194,7 +194,7 @@ export default function FindScience({ analysis, requestId, recommended, savedPoo
   }
   if (pilot && alternateFile) return <><p role="status">Return to the current proposal to compare scientific fit.</p>{children}</>;
   const compact = pilot && !!children;
-  function renderScience(c) {
+  function renderScience(c, { noProfile = false } = {}) {
         const id = c.suggestionId;
         const row = current.find(r => r.target.suggestionId === id);
         const contact = displayCandidates.find(item => item.suggestionId?.toLowerCase() === id.toLowerCase()
@@ -211,7 +211,9 @@ export default function FindScience({ analysis, requestId, recommended, savedPoo
               <button type="button" className={primary} disabled={disabled || busy || refreshing || !row || row?.state?.canEdit === false || !known?.email || known.status !== 'known'}
                 onClick={() => promote(id)}>Save to shortlist</button>}
           </div>}
-          {excluded.has(key) ? <p>Unavailable for assessment</p> : mixed ? null : !row ? <p role="status">Checking evidence…</p> : row.failed ? <p role="alert">{row.code === 'roster_review_required'
+          {excluded.has(key) ? <p>Unavailable for assessment</p> : mixed ? null : !row ? <p role="status">Checking evidence…</p> : row.failed ? <p role={noProfile && row.code === 'roster_review_required' ? 'status' : 'alert'}>{row.code === 'roster_review_required' && noProfile
+            ? 'No publication profile was matched for this reviewer, so no publication evidence is shown.'
+            : row.code === 'roster_review_required'
             ? 'Verify identity and eligibility. For a missing or changed publication record, verify the person separately. If eligible, save and review publications in Invite.'
             : row.code === 'proposal_history_conflict' ? 'Multiple proposal histories need review. No ratings were combined.'
               : row.status === 503 ? 'Reviewer checks are temporarily unavailable. Reload specialties and evidence to try again.'

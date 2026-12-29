@@ -372,6 +372,44 @@ describe('promote-applicant-reviewer — B1 enriched-email backfill', () => {
     });
   });
 
+  // Another request corrects the address at some point during the add. Whichever
+  // record read first sees the correction, the add must stop before selecting the
+  // reviewer and must leave the correction in place.
+  describe.each([
+    ['with no saved verification', false],
+    ['with a saved verification of the displayed address', true],
+  ])('a concurrent address correction, %s', (_label, withReceipt) => {
+    test.each([1, 2, 3, 4, 5, 6, 7, 8])('seen first on record read %i', async (changeOnRead) => {
+      findCandidateBySuggestion.mockResolvedValue({ ...SAFE_ROSTER_CANDIDATE, needsIdentification: true, identityStatus: 'unresolved' });
+      if (withReceipt) mockAddressReceipt('listed@example.org');
+      mockPersonEmail = 'listed@example.org';
+      const realGetById = potentialReviewerAdapter.getById.getMockImplementation();
+      let reads = 0;
+      let changedBeforeSelection = null;
+      potentialReviewerAdapter.getById.mockImplementation(async (...args) => {
+        reads += 1;
+        if (reads === changeOnRead) {
+          changedBeforeSelection = suggestionAdapter.selectIfUnengaged.mock.calls.length === 0;
+          mockPersonEmail = 'corrected@example.org';
+        }
+        return realGetById(...args);
+      });
+      const req = { method: 'POST', body: { requestId: REQUEST_ID, suggestionId: SUGGESTION_ID, expectedAddress: 'listed@example.org' } };
+      const res = mockRes();
+      await handler(req, res);
+      potentialReviewerAdapter.getById.mockImplementation(realGetById);
+
+      if (changedBeforeSelection) {
+        expect(res.statusCode).toBe(409);
+        expect(suggestionAdapter.selectIfUnengaged).not.toHaveBeenCalled();
+        expect(mockPersonEmail).toBe('corrected@example.org');
+      } else {
+        // The record was never read that many times before selection.
+        expect(res.statusCode).toBe(200);
+      }
+    });
+  });
+
   test('a roster card with no address at all is still withheld', async () => {
     findCandidateBySuggestion.mockResolvedValue({ ...SAFE_ROSTER_CANDIDATE, email: undefined, emailSource: undefined });
     const res = await promote();

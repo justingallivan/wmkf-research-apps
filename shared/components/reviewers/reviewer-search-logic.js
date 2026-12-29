@@ -106,10 +106,15 @@ export function isCandidateSelectable(c) {
  * details and says no profile was matched. This never makes the address
  * "ready" and never applies while the AkoyaGO record itself is in question.
  */
+// Completed outcomes: the search ran and left no usable profile. A comparison
+// that could not finish, a concern carried over without a decided comparison
+// (`institution_flagged`), or a search with no verdict keeps the existing card.
+const NO_PROFILE_OUTCOMES = new Set(['no_match', 'institution_contradicted']);
+
 export function isApplicantNoProfile(c) {
   if (!isApplicantCard(c)) return false;
   if (c.needsIdentification !== true || c.identityStatus !== 'unresolved') return false;
-  if (c.identityOutcome !== 'no_match' && c.identityOutcome !== 'institution_contradicted') return false;
+  if (!NO_PROFILE_OUTCOMES.has(c.identityOutcome)) return false;
   if (c.pdIdentityConfirmed === true) return false;
   const e = c.contactEnrichment || {};
   if (c.serverIdentityReviewReason || c.serverRepairReason || e.dataverseContactEvidence?.reason) return false;

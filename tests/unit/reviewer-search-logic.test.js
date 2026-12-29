@@ -1703,6 +1703,7 @@ describe('applicant-suggested reviewer with no publication profile matched', () 
   test.each([
     ['an interrupted institution comparison', { identityOutcome: 'comparison_error' }],
     ['a search that never produced a verdict', { identityOutcome: 'not_evaluated' }],
+    ['an institution concern carried over without a decided comparison', { identityOutcome: 'institution_flagged' }],
     ['an older cached row with no recorded reason', { identityOutcome: undefined }],
     ['no fresh binding from the server', { applicantAddressBinding: undefined }],
     ['a binding for a different address', { applicantAddressBinding: { potentialReviewerId: P, email: 'other@university.edu' } }],

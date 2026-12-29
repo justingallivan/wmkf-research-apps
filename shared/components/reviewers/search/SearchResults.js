@@ -559,7 +559,7 @@ function FindRow({ candidate, linked, applicant, ready, saved, snapshot, compari
     </tr>
     {open && <tr className="block md:table-row"><td className="block space-y-2 p-3 md:table-cell" colSpan={areas.length + 2}>
       {candidate && renderCard(candidate)}
-      {linked && renderScience(linked)}
+      {linked && renderScience(linked, { noProfile: status?.key === 'applicant_no_profile' })}
     </td></tr>}
   </>;
 }
