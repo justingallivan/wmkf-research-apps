@@ -1,9 +1,9 @@
 ---
-title: Use applicant-suggested reviewers as the applicant listed them, and search only on request
+title: Show applicant-suggested reviewers as listed by the applicant, with Add to Invite as the main action
 domain: reviewer-finder
 kind: plan
 status: proposed
-summary: "PROPOSED, not built, not approved to build. Let a PD add an applicant-suggested reviewer to Invite from the applicant's own details with no search; run the publication search only when asked; show one plain address status in Find and Invite; fix the pilot table and leftover blocking wording. Replaces the reverted no-profile card."
+summary: "PROPOSED, not built, not approved to build. Revision 2 after Neon and Codex plan reviews: one address sentence (Listed by the applicant) in Find and Invite, Add to Invite as the main action on applicant cards including cached unresolved ones, pilot table and wording clean-up. Adding without a search and search-on-request are deferred as a separate owner decision."
 owner: product-engineering
 related:
   - lib/services/workbench/promote-applicant-reviewer-service.js
@@ -16,11 +16,11 @@ related:
   - shared/components/reviewers/ReviewerInvitePanel.js
 ---
 
-# Use applicant-suggested reviewers as listed; search only on request
+# Show applicant-suggested reviewers as listed by the applicant
 
-Status: PROPOSED on 2026-12-29. Nothing here is built. The owner agreed to a
-plan being written; the build, and step 2 in particular, still need his
-approval. Labels follow `CLAUDE.md` rule 1 and `.claude/rules/claim-evidence.md`.
+Status: PROPOSED on 2026-12-29, revision 2, after plan reviews by Antigravity
+Neon and Codex (both: build the display change first, defer the rest). Nothing
+here is built and the build needs the owner's approval. Labels follow `CLAUDE.md` rule 1 and `.claude/rules/claim-evidence.md`.
 
 ## 1. Goal
 
@@ -54,114 +54,100 @@ is fixable.
 
 ## 3. Design
 
-### 3.1 One address status: "Listed by the applicant"
+The match between the applicant's listed address and the stored address
+changes presentation only. It never grants a send-ready source or an identity
+confirmation, and nothing new is stored.
 
-A pure helper decides this from data the server already reads: the suggestion
-row's applicant-listed address, available only while the suggestion is at an
-early stage (`applicantListedFromSuggestionRow`, stages none, selected,
-invited) [VERIFIED via `lib/services/workbench/applicant-reviewers-service.js:66-90`],
-equals the linked person's stored address after trimming and lower-casing, and
-the stored source is blank. Later stages overwrite that suggestion field
-[ASSUMED from the helper's stage limit and its comment; writers not traced], so
-the label is shown only at those stages. Nothing is stored.
+### 3.1 One sentence, produced in one place
 
-When true, every screen shows the same words in place of "No recorded source":
+`emailConfidence` (`lib/utils/reviewer-invite.js:164`) already describes every
+address. It takes an optional `applicantListedEmail`. When the stored source is
+blank and the stored address equals it (trimmed, lower-cased), the action stays
+`quick_check` and the reason becomes:
 
 > Listed by the applicant. Not independently checked.
 
-- Find: the card's main action is "Add to Invite". No "Check email" chip, no
-  "Verify address" as the main action. Verify stays available as a secondary
-  action.
-- Invite list and invitation window: the same sentence replaces "Saved, address
-  not checked" and "Not checked (No recorded source for this address)".
-- A stronger warning only for a personal mailbox (the existing personal-domain
-  list in `InviteEmailModal.js`) or a pending address conflict, which keeps
-  today's refusal.
-- The address source on the shared person record is not changed.
+The value comes from `applicantListedFromSuggestionRow`, applicant
+recommendations only, early stages only [VERIFIED via
+`lib/services/workbench/applicant-reviewers-service.js:66-90`]. The suggestion's
+address field is rewritten only if a reviewer supplies contact edits when
+accepting or declining [REPORTED by Codex and Neon,
+`lib/dataverse/adapters/reviewer-suggestion.js:2271-2306`].
 
-OPEN QUESTION 1 (owner): do these reviewers count as "ready" (listed under
-"Ready to add to Invite" and included in "Select all ready"), or do they sit in
-their own group that must be ticked one at a time?
+Screens:
 
-This applies to all three card states, including cards already cached:
+- Find card and pre-search list: already carry the listed address, stored
+  address and source. The list stops printing the internal code `quick_check`
+  (`ApplicantReviewerStatus.js:142`).
+- Invite list: `my-candidates-service.js:263-267` returns only an action
+  [REPORTED by both reviewers]; it also returns the reason, and
+  `ReviewerInvitePanel.js:848` shows it in place of its fixed text.
+- Invitation window: already receives the full confidence; show the sentence
+  once, not wrapped in "Not checked (…)" (`InviteEmailModal.js:99-109`).
+- A stronger warning only for a personal mailbox or a pending address conflict.
 
-| State of the card | Today | Proposed |
-|---|---|---|
-| Never searched | no card; a list row | list row with "Add to Invite" |
-| Searched, probable or confirmed | "Check email" when the source is blank | "Listed by the applicant…", Add to Invite; papers and conflict flags as today |
-| Searched, unresolved (the two J27 examples) | "Confirm identity", namesake notes | "Listed by the applicant…", Add to Invite; namesake notes collapsed under "What the search found"; "Confirm identity" becomes a secondary action |
+### 3.2 Add to Invite as the main action on applicant cards
 
-The third row needs no new stored field and no re-search: it depends only on
-the address comparison above. It does not apply when the address conflicts or
-was typed by hand.
+For a savable applicant card whose address is listed-by-applicant as above,
+with no address conflict and no hand-typed address:
 
-### 3.2 Add without a search
+- `getCandidateCardStatus` chooses "Add to Invite" as the main action, for
+  probable, confirmed and unresolved cards alike. This is what changes the two
+  J27 cards, with no re-search.
+- On an unresolved card the identity decision is unchanged, so namesake papers,
+  metrics and profile links stay hidden and nothing of the namesake's is
+  written. "Confirm identity" remains as a secondary action, and the search's
+  notes sit collapsed under "What the search found".
+- These cards go in the existing "Ready to add to Invite" group; no new
+  section. They stop counting toward "could not be confirmed".
 
-Promotion builds the minimal roster row on the server for any applicant
-suggestion with no roster row, from the freshly read suggestion and person
-(name, address, institution, applicant-recommended), the way it already does
-for Factory test reviewers. The `identity_verification_required` refusal for a
-missing row goes away. Every other refusal stays: address conflict, applicant
-exclusion, inactive or duplicate record, no address, already engaged. Every
-promotion passes the request-and-person pair to the selection write (already
-done on this branch).
+OPEN QUESTION (owner): should "Select all ready" include them?
 
-The pre-search list (`ApplicantReviewerStatus.js`) gets an "Add to Invite"
-button per reviewer, using the existing promote route.
+### 3.3 Clean-up
 
-### 3.3 Search only on request
+- Pilot table: `ready` drives both the Save control and the "Needs review"
+  filter (`SearchResults.js:483-487,526,546`). Use `isCandidateSavable` for the
+  tick box and Save; keep a separate review classification for the filter.
+- Remove wording that says something must be resolved "before they can be
+  added to Invite" (`SearchResults.js`, `CandidateCard.js`,
+  `reviewer-search-logic.js`).
 
-The automatic search on opening Find is removed. A button, "Look up
-publications and conflicts", runs today's search for the applicant suggestions
-on that proposal. Existing cached results still display.
+## 4. Deferred: a separate owner decision later
 
-What a PD no longer gets unless they press it [VERIFIED via
-`lib/services/workbench/enrich-recommended-service.js`]:
+Adding with no search, and running the search only on request. Both reviewers
+advised against bundling them:
 
-- papers and a publication profile;
-- coauthor conflict flags;
-- the same-institution flag on the card, which today is computed during the
-  search (`:865`) and refuses the add when set. With no search there is no
-  flag and no refusal. The owner's position (2026-12-29): applicants listing
-  someone at the PI's institution is "not a huge risk in practice";
-- the deceased check (`:966-983`), which comes from the search.
+- once a reviewer is added they count as handled, and the search skips handled
+  reviewers, so a PD who adds first could never look them up [REPORTED by
+  Codex, `shared/utils/reviewer-engagement.js:22-32`,
+  `enrich-recommended-service.js:563-577`];
+- the pilot view requests evidence for every applicant suggestion and gets an
+  error for unsearched ones; there is no button to start a search from idle;
+  the pre-search Add button is Factory-only [REPORTED by both];
+- without the search a PD loses papers, coauthor conflict flags, the
+  same-institution flag and the deceased check.
 
-OPEN QUESTION 2 (owner): accept that these four appear only on request?
-
-### 3.4 Clean-up
-
-- Pilot table: a row gets its tick box and Save button only when
-  `isCandidateSelectable` is true [VERIFIED via
-  `shared/components/reviewers/search/SearchResults.js:483,526,546`]; under
-  advise-only it should use `isCandidateSavable`.
-- Remove wording that says a problem must be resolved "before they can be added
-  to Invite" (`SearchResults.js`, `CandidateCard.js`).
-- `ApplicantReviewerStatus.js:142` prints the internal code `quick_check`;
-  replace with the sentence above or the existing plain labels.
-
-## 4. Not in scope
-
-Same-institution screening at promotion; changing how the search accepts a
-match; address-source values on the shared record; concurrency guards beyond
-the existing ETag writes and the request-and-person pair.
+Also not in scope: same-institution screening at promotion; how the search
+accepts a match; address-source values on the shared record; new concurrency
+guards.
 
 ## 5. Build order
 
-1. Status helper and wording in Find and Invite (3.1), with tests on the three
-   card states, including a cached unresolved card.
-2. Add without a search (3.2).
-3. Search on request (3.3), only if the owner accepts open question 2.
-4. Clean-up (3.4).
-5. Owner check in a browser on a Preview with J27 data; docs reconciled.
+1. Sentence in `emailConfidence`; Add to Invite as the main action; grouping
+   and counts; pilot table controls; wording (3.1 Find parts, 3.2, 3.3). Tests
+   on probable, unresolved-cached and conflict cards.
+2. The same sentence in the Invite list and invitation window.
+3. Owner check in a browser on a Preview with the two J27 cards; docs
+   reconciled.
 
 Each step: scoped tests and gates, one review, a local commit. Nothing reaches
 `main` without the owner's explicit go.
 
 ## 6. Risks
 
-- An applicant typo or an out-of-date address: the invitation bounces or goes
+- An applicant typo or out-of-date address: the invitation bounces or goes
   unanswered. Fixable by the PD.
-- A reviewer who has died or shares the PI's institution is added because no
-  search ran. The PD sees the applicant's listed institution on the row.
-- Two descriptions of one reviewer if a screen is missed. The single helper and
-  a test per screen are the control.
+- A PD adds an unresolved applicant reviewer without reading the collapsed
+  search notes. Accepted under advise-only; the applicant identified them.
+- Two descriptions of one reviewer if a screen is missed. One function and a
+  test per screen are the control.
