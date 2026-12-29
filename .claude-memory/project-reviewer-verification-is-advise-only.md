@@ -28,10 +28,12 @@ applicant-suggested reviewers as well as Find-discovered ones. For an applicant-
 reviewer, the AkoyaGO record is not independent evidence: intake creates it from the
 address the applicant typed [REPORTED by Connor 2026-11-20], so "the record matches the
 applicant's address" proves nothing. Only the search finding the same address counts as
-agreement. Built on the branch 2026-12-29 after the owner asked why a misspelt
-"Chen"/Cheng and a Utah reviewer were not resolved automatically (my reading of that
-question, not yet an explicit approval of the rule): an applicant-listed address that is
-not a personal mailbox makes the card ready with no identity prompt, and what a failed
-name search found about other people is hidden.
+agreement. Two card-only "ready" rules built that day were reverted after a Codex
+adversarial review: a readiness rule that exists only on the Find card disagrees with the
+invitation window and hides namesake notes without replacing the conflict check. The
+agreed direction (owner, 2026-12-29) is the upstream fix in
+`docs/plans/APPLICANT_REVIEWER_EVIDENCE_PLAN_2026-12-29.md`: an applicant-listed address
+reads as unchecked with the label "Listed by the applicant", recorded per suggestion, not
+on the shared reviewer record.
 Related: [[feedback-prioritize-contact-recall-over-identity-precision]],
 [[project-pds-not-yet-onboarded]].

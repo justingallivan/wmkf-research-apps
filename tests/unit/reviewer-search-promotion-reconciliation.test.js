@@ -590,46 +590,6 @@ test('an unidentified applicant-suggested reviewer can be ticked and is sent to 
   expect(promoteBodies[0]).toMatchObject({ suggestionId });
 });
 
-test('an applicant-suggested reviewer with a listed institutional address shows as ready despite a failed name search', async () => {
-  const suggestionId = '88888888-8888-8888-8888-888888888888';
-  const reviewer = {
-    name: 'Applicant Vouched Reviewer',
-    candidateKey: `suggestion:${suggestionId}`,
-    suggestionId,
-    isApplicantRecommended: true,
-    enrichedProposalKey: 'proposal',
-    needsIdentification: true,
-    identityStatus: 'unresolved',
-    applicantKnownReviewer: {
-      status: 'known',
-      potentialReviewerId: '99999999-9999-9999-9999-999999999999',
-      email: 'vouched@chem.example.edu',
-      emailSource: null,
-      affiliation: 'Example University',
-    },
-    institutionStage2Assessment: null,
-    provenance: { kind: 'applicant_suggested', sources: ['applicant'], seedRole: 'applicant_suggested', groundingWorkIds: [] },
-  };
-  global.fetch = jest.fn((url) => {
-    const target = String(url);
-    if (target.includes('/api/workbench/reviewer-roster?')) {
-      return Promise.resolve(response({
-        success: true, active: [reviewer], excluded: [], ineligible: [], blocked: [], handled: [],
-        savedKeys: [], allNames: [reviewer.name],
-      }));
-    }
-    throw new Error(`unexpected fetch ${target}`);
-  });
-
-  render(<ReviewerSearchSection requestId={REQ} blobUrl="blob" proposalKey="proposal"
-    recommended={[{ suggestionId, applicantListed: { email: 'vouched@chem.example.edu', institution: 'Example University' } }]} />);
-
-  expect(await screen.findByLabelText(`Select ${reviewer.name}`)).toBeInTheDocument();
-  expect(screen.getByText('Address the applicant listed: vouched@chem.example.edu')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: /confirm identity/i })).not.toBeInTheDocument();
-  expect(screen.queryByText(/couldn't confirm which researcher/i)).not.toBeInTheDocument();
-});
-
 test('plain website edits are durably acknowledged by the request roster before the modal closes', async () => {
   const reviewer = {
     ...candidate('Peter Reiners', 'reiners@arizona.edu'),

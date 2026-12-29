@@ -12,9 +12,6 @@ import {
   applicantTerminalSuggestionKeys,
   hasValidApplicantEnrichmentCache,
   isCandidateSavable,
-  getCandidateReasonPresentation,
-  isApplicantAddressVouched,
-  getCandidateCardStatus,
   isCandidateSelectable,
   candidateWasSaved,
   correlateSaveResultsToRosterCandidates,
@@ -1652,110 +1649,5 @@ describe('isCandidateSavable (advise-only saving)', () => {
 
   test('nothing is savable without a candidate', () => {
     expect(isCandidateSavable(null)).toBe(false);
-  });
-});
-
-describe('applicant-suggested card whose stored address the search confirms', () => {
-  // Real shape: intake created the record from the applicant's address, so the
-  // record has an address and no source; the search found the same address.
-  const card = {
-    name: 'Dr Listed',
-    isApplicantRecommended: true,
-    suggestionId: 's-1',
-    identityStatus: 'probable',
-    email: 'listed@university.edu',
-    emailSource: null,
-    applicantKnownReviewer: {
-      status: 'known',
-      potentialReviewerId: 'p-1',
-      email: 'listed@university.edu',
-      emailSource: null,
-    },
-    contactEnrichment: {
-      identity: { status: 'probable' },
-      email: 'listed@university.edu',
-      emailSource: 'scholarly_multi',
-      emailPersistAllowed: true,
-    },
-  };
-  const withEnrichment = (patch) => ({ ...card, contactEnrichment: { ...card.contactEnrichment, ...patch } });
-
-  test('is ready with no warning', () => {
-    expect(getCandidateEmailReadiness(card).action).toBe('ready');
-    const status = getCandidateCardStatus(card);
-    expect(status).toMatchObject({ key: 'ready', primary: 'add_to_invite' });
-    expect(status.match.tone).toBe('ok');
-  });
-
-  test('stays flagged when the search found nothing', () => {
-    expect(getCandidateCardStatus(withEnrichment({ email: null, emailSource: null })).key).toBe('check_email');
-  });
-
-  test('stays flagged when the search found the address only by web search', () => {
-    expect(getCandidateCardStatus(withEnrichment({ emailSource: 'serp_search' })).key).toBe('check_email');
-  });
-
-  test('stays flagged when staff verification was demanded for this card', () => {
-    expect(getCandidateEmailReadiness({ ...card, addressVerificationRequired: true }).action).not.toBe('ready');
-  });
-
-  test('a stored source that is itself unchecked is not overridden', () => {
-    const manual = { ...card, applicantKnownReviewer: { ...card.applicantKnownReviewer, emailSource: 'manual' } };
-    expect(getCandidateEmailReadiness(manual).action).toBe('quick_check');
-  });
-});
-
-describe('applicant-vouched reviewer whose name search failed', () => {
-  // Real shape (Morse, Cheng): the applicant listed an institutional address,
-  // intake put it on the record, and the name search found only namesakes.
-  const card = {
-    name: 'Dr Vouched',
-    isApplicantRecommended: true,
-    suggestionId: 's-9',
-    needsIdentification: true,
-    identityStatus: 'unresolved',
-    reasoning: 'Could not confirm the identity of this reviewer.',
-    applicantListed: { email: 'Vouched@chem.university.edu', institution: 'University' },
-    applicantKnownReviewer: {
-      status: 'known',
-      potentialReviewerId: 'p-9',
-      email: 'vouched@chem.university.edu',
-      emailSource: null,
-    },
-  };
-
-  test('is ready, selectable and carries no identity prompt', () => {
-    expect(isApplicantAddressVouched(card)).toBe(true);
-    expect(getCandidatePromotionDecision(card).decision).toBe('ready');
-    const status = getCandidateCardStatus(card);
-    expect(status).toMatchObject({ key: 'ready', primary: 'add_to_invite' });
-    expect(status.match.text).toBe('Address the applicant listed: vouched@chem.university.edu');
-    expect(isCandidateSelectable(card)).toBe(true);
-    expect(getCandidateReasonPresentation(card)).toBeNull();
-  });
-
-  test.each([
-    ['a personal mailbox', { applicantListed: { email: 'vouched@gmail.com' }, applicantKnownReviewer: { ...card.applicantKnownReviewer, email: 'vouched@gmail.com' } }],
-    ['no listed address', { applicantListed: { institution: 'University' } }],
-    ['a record address that differs from the listed one', { applicantKnownReviewer: { ...card.applicantKnownReviewer, email: 'other@university.edu' } }],
-    ['a pending address conflict', { addressConflictPending: true }],
-    ['a staff verification demand', { addressVerificationRequired: true }],
-    ['a found address that contradicts the record', { applicantContactMismatch: true }],
-    ['an unavailable record', { applicantKnownReviewer: { ...card.applicantKnownReviewer, status: 'unavailable' } }],
-    ['a card that is not applicant-suggested', { isApplicantRecommended: false }],
-  ])('is not vouched with %s', (_label, patch) => {
-    const changed = { ...card, ...patch };
-    expect(isApplicantAddressVouched(changed)).toBe(false);
-    expect(getCandidateCardStatus(changed).key).not.toBe('ready');
-  });
-
-  test('an ambiguous AkoyaGO record still asks for a choice', () => {
-    const ambiguous = { ...card, serverIdentityReviewReason: 'ambiguous_or_name_mismatch' };
-    expect(getCandidatePromotionDecision(ambiguous).decision).toBe('needs_identity_confirmation');
-  });
-
-  test('a deceased or same-institution reviewer is still not ready', () => {
-    expect(getCandidateCardStatus({ ...card, eligibilityStatus: 'deceased' }).key).toBe('not_eligible');
-    expect(isCandidateSelectable({ ...card, hasInstitutionCOI: true })).toBe(false);
   });
 });

@@ -10,7 +10,6 @@ import ContactLeads from '../ContactLeads';
 import FindMailboxReview from '../FindMailboxReview';
 import { Button } from '../../Layout';
 import {
-  isApplicantAddressVouched,
   emailHoldMessage,
   getCandidateCardStatus,
   getCandidateEmailReadiness,
@@ -147,10 +146,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
       : '');
     return Boolean(norm(left)) && norm(left) === norm(right);
   };
-  // For an applicant-vouched reviewer the institution note compares what a
-  // failed name search found about other people; it is not about this person.
-  const applicantVouched = isApplicantAddressVouched(c);
-  const institutionPresentation = applicantVouched ? null : activePresentation
+  const institutionPresentation = activePresentation
     && activePresentation.kind !== 'current_conflict'
     && sameInstitutionText(activePresentation.evidenceInstitution, activePresentation.recordedInstitution)
     ? null
@@ -424,7 +420,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
       tone: 'amber',
       text: "Confirming isn't available for this reviewer yet. If the evidence isn't theirs, choose Not a fit; otherwise repair the linked AkoyaGO record and retry.",
     };
-  } else if (!needsIdentityConfirmation && !applicantVouched && !institutionPresentation && c.institutionMismatch && c.suggestedInstitution) {
+  } else if (!needsIdentityConfirmation && !institutionPresentation && c.institutionMismatch && c.suggestedInstitution) {
     const found = typeof c.affiliation === 'string' ? c.affiliation.split(',')[0].trim() : '';
     blocking = {
       tone: 'amber',
