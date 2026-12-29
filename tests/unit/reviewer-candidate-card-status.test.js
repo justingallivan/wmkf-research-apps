@@ -171,6 +171,32 @@ describe('Applicant listed column', () => {
     expect(screen.getByTestId('candidate-status-chip')).toHaveTextContent('Ready');
   });
 
+  test('shows the applicant\'s details and the AkoyaGO record once when they are the same', () => {
+    render(
+      <CandidateCard
+        candidate={APPLICANT}
+        applicantListed={{ institution: ' harvard university ', email: 'OKAFOR@harvard.edu' }}
+        checked={false}
+        onToggle={() => {}}
+      />,
+    );
+    expect(screen.getByRole('columnheader', { name: 'Applicant listed (same on the AkoyaGO record)' })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'AkoyaGO record' })).not.toBeInTheDocument();
+  });
+
+  test('keeps both columns when the institution text differs, even with the same email', () => {
+    render(
+      <CandidateCard
+        candidate={APPLICANT}
+        applicantListed={{ institution: 'Harvard Medical School', email: 'okafor@harvard.edu' }}
+        checked={false}
+        onToggle={() => {}}
+      />,
+    );
+    expect(screen.getByRole('columnheader', { name: 'Applicant listed' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'AkoyaGO record' })).toBeInTheDocument();
+  });
+
   test('a matching email is not highlighted and does not open the disclosure', () => {
     render(
       <CandidateCard

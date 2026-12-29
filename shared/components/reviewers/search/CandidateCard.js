@@ -349,6 +349,12 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
   const listedInstitution = typeof applicantListed?.institution === 'string' ? applicantListed.institution : null;
   const listedEmail = typeof applicantListed?.email === 'string' ? applicantListed.email : null;
   const showApplicantColumn = Boolean(listedInstitution || listedEmail);
+  // Intake creates the AkoyaGO record from what the applicant listed, so the two
+  // are usually identical. When they are, show them once.
+  const recordSameAsListed = showApplicantColumn && showRecordColumn
+    && Boolean(listedEmail && recordEmail) && sameValue(listedEmail, recordEmail)
+    && recordInstitutionEntries.length <= 1 && sameValue(listedInstitution, recordInstitution);
+  const recordColumnShown = showRecordColumn && !recordSameAsListed;
   // Only exact email differences are highlighted. Institution names are free
   // text in different formats ("Department of X, University Y, City"), so a
   // raw string difference is not evidence of a mismatch.
@@ -734,16 +740,16 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                 <thead>
                   <tr className="text-gray-500">
                     <th scope="col" className="w-28 py-1.5 pr-2 font-medium"><span className="sr-only">Detail</span></th>
-                    {showApplicantColumn && <th scope="col" className="py-1.5 pr-2 font-medium">Applicant listed</th>}
-                    {showRecordColumn && <th scope="col" className="py-1.5 pr-2 font-medium">AkoyaGO record</th>}
+                    {showApplicantColumn && <th scope="col" className="py-1.5 pr-2 font-medium">{recordSameAsListed ? 'Applicant listed (same on the AkoyaGO record)' : 'Applicant listed'}</th>}
+                    {recordColumnShown && <th scope="col" className="py-1.5 pr-2 font-medium">AkoyaGO record</th>}
                     <th scope="col" className="py-1.5 pr-2 font-medium">{identityUnverified ? 'Found for this name' : 'Found by search'}</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr className="border-t border-gray-200 align-top">
                     <th scope="row" className="py-1.5 pr-2 font-medium text-gray-500">Institution</th>
-                    {showApplicantColumn && <td className="py-1.5 pr-2">{listedInstitution}</td>}
-                    {showRecordColumn && (
+                    {showApplicantColumn && <td className="py-1.5 pr-2">{listedInstitution || (recordSameAsListed ? recordInstitution : null)}</td>}
+                    {recordColumnShown && (
                       <td className="py-1.5 pr-2">
                         {recordInstitutionEntries.length > 0
                           ? recordInstitutionEntries.map((entry, index) => (
@@ -770,9 +776,12 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                     {showApplicantColumn && (
                       <td className={`break-all py-1.5 pr-2 ${emailDiffers && listedEmail ? 'bg-amber-50 font-medium text-amber-800' : ''}`} data-testid="applicant-listed-email">
                         {listedEmail}
+                        {recordSameAsListed && emailSource && sameValue(recordEmail, email) && (
+                          <span className="font-normal text-gray-500"> · {emailSourceDisplayLabel(emailSource)}</span>
+                        )}
                       </td>
                     )}
-                    {showRecordColumn && (
+                    {recordColumnShown && (
                       <td className={`break-all py-1.5 pr-2 ${emailDiffers && recordEmail ? 'bg-amber-50 font-medium text-amber-800' : ''}`}>
                         {recordEmail ? <span>{recordEmail}</span> : <span className="text-gray-500">None on record</span>}
                         {recordEmail && emailSource && sameValue(recordEmail, email) && (
@@ -791,7 +800,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                     <tr className="border-t border-gray-200 align-top">
                       <th scope="row" className="py-1.5 pr-2 font-medium text-gray-500">Field</th>
                       {showApplicantColumn && <td className="py-1.5 pr-2" />}
-                      {showRecordColumn && <td className="py-1.5 pr-2 text-gray-500">Not recorded</td>}
+                      {recordColumnShown && <td className="py-1.5 pr-2 text-gray-500">Not recorded</td>}
                       <td className="py-1.5 pr-2">{expertiseTerms.join(', ')}</td>
                     </tr>
                   )}
