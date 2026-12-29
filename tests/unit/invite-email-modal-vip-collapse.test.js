@@ -298,35 +298,36 @@ test('missing sender blocks the batch and recheck preserves a subject edit', asy
   expect(global.fetch.mock.calls.some(([url]) => url === '/api/review-manager/send-emails')).toBe(false);
 });
 
-test('legacy send hint and visible status count only outstanding address checks', async () => {
-  mockRender(CANDIDATES.map(c => draft(c.suggestionId, c.name, {
-    emailConfidence: { action: 'quick_check', reason: 'Manual entry' },
+// Advise-only sending (2026-12-29): an unchecked address is flagged, never held.
+test('unchecked addresses are flagged with their source but do not hold the send', async () => {
+  mockRender(CANDIDATES.map((c, index) => draft(c.suggestionId, c.name, {
+    emailConfidence: index === 0
+      ? { action: 'research_only', reason: 'Search lead lacks address-specific first-party evidence' }
+      : { action: 'quick_check', reason: 'Manual entry' },
   })));
   render(<InviteEmailModal requestId="req-1" candidates={CANDIDATES} onClose={() => {}} onSent={() => {}} />);
-  const send = await screen.findByRole('button', { name: 'Confirm & send 3 invitations' });
-  const checks = CANDIDATES.map(c => screen.getByRole('checkbox', { name: new RegExp(c.email) }));
-  function expectPending(hint) {
-    expect(send.disabled).toBe(true);
-    expect(send.title).toBe(hint);
-    expect(screen.getByText(hint)).toBeTruthy();
-  }
-  expectPending('3 addresses need a quick check before sending');
-  fireEvent.click(checks[0]);
-  expectPending('2 addresses need a quick check before sending');
-  fireEvent.click(checks[1]);
-  expectPending('1 address needs a quick check before sending');
-  fireEvent.click(checks[2]);
+  const send = await screen.findByRole('button', { name: 'Send 3 invitations' });
   expect(send.disabled).toBe(false);
-  expect(send.hasAttribute('title')).toBe(false);
-  expect(screen.getByText('All addresses checked')).toBeTruthy();
-  fireEvent.click(checks[0]);
-  expectPending('1 address needs a quick check before sending');
+  expect(screen.queryByRole('checkbox', { name: new RegExp(CANDIDATES[0].email) })).toBeNull();
+  expect(screen.getByText('3 addresses have not been checked. They will still be sent.')).toBeTruthy();
+  expect(screen.getAllByText(/Found by web search, not checked/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/Not checked \(Manual entry\)/).length).toBeGreaterThan(0);
 });
 
-test('J27 stops on a stale address without offering a batch acknowledgement', async () => {
+test('J27 review does not send staff back to Verify for an unchecked address', async () => {
+  mockRender(CANDIDATES.map(c => draft(c.suggestionId, c.name, {
+    emailConfidence: { action: c.vip ? 'quick_check' : 'ready', reason: 'Manual entry' },
+  })));
+  render(<InviteEmailModal requestId="req-1" candidates={CANDIDATES} reviewEveryDraft onReturnToVerify={() => {}} onClose={() => {}} onSent={() => {}} />);
+  await screen.findByRole('button', { name: 'Send 3 invitations' });
+  expect(screen.queryByText('Return to Verify')).toBeNull();
+  expect(screen.getAllByText(/Not checked \(Manual entry\)/).length).toBeGreaterThan(0);
+});
+
+test('J27 stops on an address conflict without offering a batch acknowledgement', async () => {
   const back = jest.fn();
   mockRender(CANDIDATES.map(c => draft(c.suggestionId, c.name, {
-    emailConfidence: { action: c.vip ? 'quick_check' : 'ready' },
+    emailConfidence: { action: c.vip ? 'blocked' : 'ready' },
   })));
   render(<InviteEmailModal requestId="req-1" candidates={CANDIDATES} reviewEveryDraft onReturnToVerify={back} onClose={() => {}} onSent={() => {}} />);
   const verify = await screen.findByText('Return to Verify');
@@ -339,7 +340,7 @@ test('J27 stops on a stale address without offering a batch acknowledgement', as
 
 test('J27 returns to the exception and restores only matching personalized drafts after a new render', async () => {
   const rows = CANDIDATES.map(c => draft(c.suggestionId, c.name, {
-    emailConfidence: { action: c.vip ? 'quick_check' : 'ready' },
+    emailConfidence: { action: c.vip ? 'blocked' : 'ready' },
   }));
   mockRender(rows);
   const back = jest.fn();
@@ -401,4 +402,27 @@ test('changed reply dates block sending until personalized subject and message a
   expect(send).toBeDisabled();
   fireEvent.change(days, { target: { value: '10' } });
   expect(send).toBeEnabled();
+});
+
+describe('addressAdvisory', () => {
+  const { addressAdvisory } = require('../../shared/components/reviewers/InviteEmailModal');
+  const base = { candidateEmail: 'chen@university.edu' };
+
+  test('a checked address has no advisory', () => {
+    expect(addressAdvisory({ ...base, emailConfidence: { action: 'ready' } })).toBeNull();
+  });
+
+  test('a skipped row has no advisory, whatever its confidence', () => {
+    expect(addressAdvisory({ ...base, skipped: 'no_email', emailConfidence: { action: 'quick_check' } })).toBeNull();
+  });
+
+  test('a search-found personal address is flagged as both', () => {
+    expect(addressAdvisory({ candidateEmail: 'Chen.Piano@Gmail.com', emailConfidence: { action: 'research_only' } }))
+      .toBe("Found by web search, not checked. Personal address, not an institution's.");
+  });
+
+  test('an unchecked institutional address names its reason only', () => {
+    expect(addressAdvisory({ ...base, emailConfidence: { action: 'quick_check', reason: 'Manual entry' } }))
+      .toBe('Not checked (Manual entry).');
+  });
 });

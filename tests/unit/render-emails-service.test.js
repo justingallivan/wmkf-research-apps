@@ -117,7 +117,9 @@ test('per-recipient skip: no-email recipient yields skipped:"no_email" row insid
   for (const d of out.drafts) expect(d.emailConfidence).toBeDefined();
 });
 
-test('invitation render refuses a research-only search address', async () => {
+// Advise-only sending (2026-12-29): a search-found address gets a normal draft
+// and carries its confidence so the invitation window can warn about it.
+test('invitation render drafts a research-only search address and flags it', async () => {
   findById.mockResolvedValueOnce(suggestion());
   getReviewerByIdWithSelect.mockResolvedValueOnce(person({ wmkf_emailsource: 'serp_search' }));
   const out = await renderEmails({
@@ -127,13 +129,10 @@ test('invitation render refuses a research-only search address', async () => {
     templateType: 'invitation',
     actingUserSystemId: null,
   });
-  expect(out.stats).toEqual({ total: 1, ready: 0, skipped: 1 });
-  expect(out.drafts[0]).toMatchObject({
-    skipped: 'email_research_only',
-    emailConfidence: { action: 'research_only' },
-    manualLink: null,
-  });
-  expect(mintAndStore).not.toHaveBeenCalled();
+  expect(out.stats).toEqual({ total: 1, ready: 1, skipped: 0 });
+  expect(out.drafts[0].skipped).toBeFalsy();
+  expect(out.drafts[0]).toMatchObject({ emailConfidence: { action: 'research_only' } });
+  expect(out.drafts[0].subject).toBe('Review request');
 });
 
 test('post-engagement render does not re-gate a research-only source', async () => {
@@ -347,7 +346,7 @@ describe('externalLinkExpected render-time stamp (S404 Plan v4)', () => {
     expect(out.drafts[0].externalLinkExpected).toBe(false);
   });
 
-  test('every skip shape (no_email, address_conflict_pending, email_research_only) also carries the stamp', async () => {
+  test('every skip shape (no_email, address_conflict_pending) also carries the stamp, and a search-found address is not skipped', async () => {
     // no_email
     findById.mockResolvedValueOnce(suggestion());
     getReviewerByIdWithSelect.mockResolvedValueOnce(person({ wmkf_emailaddress: null }));
@@ -387,7 +386,7 @@ describe('externalLinkExpected render-time stamp (S404 Plan v4)', () => {
     });
     expect(blocked.drafts[0]).toMatchObject({ skipped: 'address_conflict_pending', externalLinkExpected: true });
 
-    // email_research_only (invitation only)
+    // A search-found address is drafted normally (advise-only sending).
     findById.mockResolvedValueOnce(suggestion());
     getReviewerByIdWithSelect.mockResolvedValueOnce(person({ wmkf_emailsource: 'serp_search' }));
     const researchOnly = await renderEmails({
@@ -397,7 +396,8 @@ describe('externalLinkExpected render-time stamp (S404 Plan v4)', () => {
       templateType: 'invitation',
       actingUserSystemId: null,
     });
-    expect(researchOnly.drafts[0]).toMatchObject({ skipped: 'email_research_only', externalLinkExpected: true });
+    expect(researchOnly.drafts[0].skipped).toBeFalsy();
+    expect(researchOnly.drafts[0]).toMatchObject({ externalLinkExpected: true });
   });
 });
 
@@ -423,7 +423,7 @@ describe('draftFingerprint (Stage 6D)', () => {
     expect(row.draftFingerprint).toBe(expected);
   });
 
-  test('skipped rows (no_email, address_conflict_pending, email_research_only) carry draftFingerprint: null', async () => {
+  test('skipped rows (no_email, address_conflict_pending) carry draftFingerprint: null; a search-found address gets one', async () => {
     findById.mockResolvedValueOnce(suggestion());
     getReviewerByIdWithSelect.mockResolvedValueOnce(person({ wmkf_emailaddress: null }));
     const noEmail = await renderEmails({ suggestionIds: [SUG1], template: TEMPLATE, settings: {}, actingUserSystemId: null });
@@ -460,7 +460,8 @@ describe('draftFingerprint (Stage 6D)', () => {
       templateType: 'invitation',
       actingUserSystemId: null,
     });
-    expect(researchOnly.drafts[0]).toMatchObject({ skipped: 'email_research_only', draftFingerprint: null });
+    expect(researchOnly.drafts[0].skipped).toBeFalsy();
+    expect(researchOnly.drafts[0].draftFingerprint).toBeTruthy();
   });
 
   test('a co-PI added between two renders changes the fingerprint', async () => {
