@@ -179,6 +179,6 @@ it('selects the existing applicant-recommended row', async () => {
   });
   expect(selectIfUnengaged).toHaveBeenCalledWith(
     SUGGESTION_ID,
-    { actingUserSystemId: 'u-1', grantCycleCode: 'J27' },
+    { actingUserSystemId: 'u-1', grantCycleCode: 'J27', expectedPair: { requestId: REQUEST_ID, personId: 'potential-reviewer-1' } },
   );
 });

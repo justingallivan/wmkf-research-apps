@@ -391,6 +391,7 @@ describe('promote-applicant-reviewer — B1 enriched-email backfill', () => {
     test.each([1, 2, 3, 4, 5, 6, 7, 8])('seen first on record read %i', async (changeOnRead) => {
       findCandidateBySuggestion.mockResolvedValue({ ...SAFE_ROSTER_CANDIDATE, needsIdentification: true, identityStatus: 'unresolved' });
       if (withReceipt) mockAddressReceipt('listed@example.org');
+      else findAddressTrustReceipt.mockResolvedValue(null);
       mockPersonEmail = 'listed@example.org';
       const realGetById = potentialReviewerAdapter.getById.getMockImplementation();
       let reads = 0;
@@ -410,11 +411,15 @@ describe('promote-applicant-reviewer — B1 enriched-email backfill', () => {
 
       if (changedBeforeSelection) {
         expect(res.statusCode).toBe(409);
+        // Earlier guards may be the first to notice; each is a refusal to reload from.
+        expect(['reviewer_address_changed', 'email_conflict', 'contact_claim_mismatch']).toContain(res.body.code);
         expect(suggestionAdapter.selectIfUnengaged).not.toHaveBeenCalled();
         expect(mockPersonEmail).toBe('corrected@example.org');
       } else {
         // The record was never read that many times before selection.
         expect(res.statusCode).toBe(200);
+        expect(suggestionAdapter.selectIfUnengaged.mock.calls[0][1].expectedPair).toEqual({ requestId: REQUEST_ID, personId: PERSON_ID });
+        if (!withReceipt) expect(potentialReviewerAdapter.update).not.toHaveBeenCalled();
       }
     });
   });

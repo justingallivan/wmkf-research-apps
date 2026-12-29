@@ -196,8 +196,14 @@ pilot comparison row, the evidence panel's "Verify identity and eligibility"
 message is replaced by a no-profile sentence for these cards
 (`shared/components/reviewers/FindScience.js`).
 
-Not done from the fourth review: `expectedPair` is still passed to
-`selectIfUnengaged` only for pilot promotions.
+Every promotion now passes `expectedPair` to `selectIfUnengaged`, so the
+selection refuses if the suggestion has been re-pointed to another request or
+person.
+
+Known residual window: the last person read and the selection write are
+separate Dataverse operations on two tables, so an address corrected in the
+moment between them is not detected. Closing it needs a single transactional
+operation and is not planned here.
 
 ### 5.4 Same-institution screening against the listed institution
 

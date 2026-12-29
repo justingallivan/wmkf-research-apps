@@ -1703,7 +1703,7 @@ test('an interrupted institution comparison is recorded as such even when no ide
   });
 });
 
-test('an institution concern carried from verification with no decided comparison is not recorded as a contradiction', async () => {
+test.each(['probable', 'unresolved'])('an institution concern carried with no decided comparison is recorded as flagged (resolver verdict %s)', async (verdict) => {
   // No institutions to compare this run: the flag is carried, nothing is decided.
   verifyClaudeSuggestions.mockImplementation(async (suggestions) => ({
     verified: suggestions.map((s) => ({
@@ -1712,7 +1712,7 @@ test('an institution concern carried from verification with no decided compariso
     unverified: [],
   }));
   enrichCandidates.mockImplementation(async (candidates) => ({
-    enriched: candidates.map((c) => ({ ...c, affiliation: null, contactEnrichment: { identity: { status: 'probable' } } })),
+    enriched: candidates.map((c) => ({ ...c, affiliation: null, contactEnrichment: { identity: { status: verdict } } })),
   }));
   const { events, onEvent } = recorder();
   await enrichRecommended(args(), onEvent);
