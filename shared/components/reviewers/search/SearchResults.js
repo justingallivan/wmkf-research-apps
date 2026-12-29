@@ -12,6 +12,7 @@ import {
   canConfirmCandidateForPromotion,
   getCandidatePromotionDecision,
   getCandidateCardStatus,
+  isCandidateSavable,
   isCandidateSelectable,
 } from '../reviewer-search-logic';
 import { activeInstitutionStage2Presentation } from '../../../utils/institution-stage2-presentation';
@@ -100,6 +101,7 @@ export default function SearchResults({
   const selectable = displayCandidates.some(isCandidateSelectable);
   function renderCard(c) {
     const selectableNow = isCandidateSelectable(c);
+    const savableNow = isCandidateSavable(c);
     const promotionDecision = getCandidatePromotionDecision(c);
     const canConfirmForPromotion = canConfirmCandidateForPromotion(c);
     if (selectableNow) {
@@ -132,7 +134,11 @@ export default function SearchResults({
       onReviewFindContact={reviewFindContact}
       applicantListed={applicantListedFor(c)}
       previousResult={previousSearchKeys.has(candKey(c))}
-      readOnly
+      readOnly={!savableNow}
+      checked={savableNow ? selected.has(candKey(c)) : undefined}
+      onToggle={savableNow ? () => toggle(candKey(c)) : undefined}
+      onAddToInvite={savableNow && canManage ? () => saveSelected(new Set([candKey(c)])) : undefined}
+      addingToInvite={phase === 'saving'}
       onExclude={excludeCandidate}
       onEdit={(
         promotionDecision?.decision === 'ready'

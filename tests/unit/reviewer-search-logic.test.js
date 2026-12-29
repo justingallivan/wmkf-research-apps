@@ -11,6 +11,7 @@ import {
   filterExcluded,
   applicantTerminalSuggestionKeys,
   hasValidApplicantEnrichmentCache,
+  isCandidateSavable,
   isCandidateSelectable,
   candidateWasSaved,
   correlateSaveResultsToRosterCandidates,
@@ -1618,5 +1619,28 @@ describe('mergeReferredProvenance — unit safety', () => {
     const keep = { name: 'X', sources: ['pubmed'], email: 'x@a.edu' };
     const incoming = { name: 'X', sources: ['arxiv'], email: 'x@b.edu' };
     expect(mergeReferredProvenance(keep, incoming)).toBe(keep);
+  });
+});
+
+describe('isCandidateSavable (advise-only saving)', () => {
+  const unverified = { name: 'Dr Unverified', needsIdentification: true, identityStatus: 'unresolved' };
+
+  test('an unverified card with no address is not ready but can be saved', () => {
+    expect(isCandidateSelectable(unverified)).toBe(false);
+    expect(isCandidateSavable(unverified)).toBe(true);
+  });
+
+  test.each([
+    ['a same-institution conflict', { hasInstitutionCOI: true }],
+    ['a deceased reviewer', { eligibilityStatus: 'deceased' }],
+    ['a pending address conflict', { addressConflictPending: true }],
+    ['an unrecorded address conflict', { conflictRecordUnavailable: true }],
+    ['an applicant-suggested reviewer', { isApplicantRecommended: true }],
+  ])('%s still cannot be saved', (_label, overrides) => {
+    expect(isCandidateSavable({ ...unverified, ...overrides })).toBe(false);
+  });
+
+  test('nothing is savable without a candidate', () => {
+    expect(isCandidateSavable(null)).toBe(false);
   });
 });

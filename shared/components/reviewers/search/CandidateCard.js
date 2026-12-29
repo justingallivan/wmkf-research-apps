@@ -280,9 +280,9 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
   const pushSecondary = (key, action) => {
     if (action && key !== primaryKey && !secondary.some((item) => item.key === key)) secondary.push({ key, ...action });
   };
-  // The save path annotates, but does not reject, a coauthor conflict, so a
-  // selectable row keeps its Add to Invite action, just not as the primary.
-  if (status.key === 'conflict') pushSecondary('add_to_invite', ACTIONS.add_to_invite);
+  // Advise-only saving: any card the caller lets the PD save keeps its Add to
+  // Invite action, as a secondary when the status names another first step.
+  pushSecondary('add_to_invite', ACTIONS.add_to_invite);
   if (needsIdentityConfirmation && !needsCombinedReview) pushSecondary('confirm_identity', ACTIONS.confirm_identity);
   if (needsCombinedReview) pushSecondary('review_and_confirm', ACTIONS.review_and_confirm);
   // A partly matching AkoyaGO record is resolved through the identity dialog.

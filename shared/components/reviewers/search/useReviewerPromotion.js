@@ -7,7 +7,7 @@ import { reviewerEngagementProjection } from '../../../utils/reviewer-engagement
 import { readSseStream } from '../sse';
 import {
   correlateSaveResultsToRosterCandidates,
-  isCandidateSelectable,
+  isCandidateSavable,
   mergeEnrichment,
   pruneCandidateForRoster,
 } from '../reviewer-search-logic';
@@ -216,7 +216,7 @@ export default function useReviewerPromotion({
     // a stale `selected` entry survives a reclassification (defense-in-depth; the
     // server 422s these anyway).
     const keysToSave = candidateKeys instanceof Set ? candidateKeys : selected;
-    const chosen = displayCandidates.filter((c) => keysToSave.has(candKey(c)) && isCandidateSelectable(c));
+    const chosen = displayCandidates.filter((c) => keysToSave.has(candKey(c)) && isCandidateSavable(c));
     if (chosen.length === 0) return;
     savingRef.current = myGen;
     const isCurrent = () => genRef.current === myGen;

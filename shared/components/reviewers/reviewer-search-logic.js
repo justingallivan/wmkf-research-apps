@@ -87,6 +87,27 @@ export function isCandidateSelectable(c) {
     && !c?.hasInstitutionCOI;
 }
 
+/**
+ * Advise-only saving: a PD may tick and save a Find card that is not "ready".
+ * Readiness (`isCandidateSelectable`) still drives the card's status and the
+ * optional confirm actions; this decides only whether the card can be saved.
+ * Still not savable: deceased, same-institution conflict, a pending address
+ * conflict or record repair, and applicant-suggested cards, which keep their
+ * own promotion path.
+ */
+export function isCandidateSavable(c) {
+  if (isCandidateSelectable(c)) return true;
+  const eligibilityStatus = c?.eligibilityStatus || c?.contactEnrichment?.eligibilityStatus || 'unknown';
+  return !!c
+    && eligibilityStatus !== 'deceased'
+    && !c.hasInstitutionCOI
+    && c.addressConflictPending !== true
+    && c.conflictRecordUnavailable !== true
+    && c.isApplicantRecommended !== true
+    && provenanceKindOf(c) !== PROVENANCE_KINDS.APPLICANT_SUGGESTED
+    && getCandidatePromotionDecision(c)?.decision !== 'needs_record_repair';
+}
+
 export function canConfirmCandidateForPromotion(candidate) {
   const promotionDecision = getCandidatePromotionDecision(candidate);
   const eligibilityStatus = candidate?.eligibilityStatus

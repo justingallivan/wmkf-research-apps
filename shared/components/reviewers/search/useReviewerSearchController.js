@@ -336,6 +336,7 @@ export default function useReviewerSearchController({
     incompleteCoiNames,
     incompleteCoiLabel,
     selectableCandidates,
+    savableCandidates,
     knownNameKeys,
     unverifiedToShow,
     readinessSections,
@@ -370,7 +371,7 @@ export default function useReviewerSearchController({
   // Add and Export act on the visible selectable cards only, so the count and
   // the buttons follow that intersection: a checked card that left the list
   // (handled or removed elsewhere) must not keep a bulk action enabled.
-  const selectedCount = selectableCandidates.filter((c) => selected.has(candKey(c))).length;
+  const selectedCount = savableCandidates.filter((c) => selected.has(candKey(c))).length;
   const toggleAll = () => setSelected(allSelected ? new Set() : new Set(selectableCandidates.map(candKey)));
 
   const {

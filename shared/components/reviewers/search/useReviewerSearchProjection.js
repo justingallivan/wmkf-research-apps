@@ -4,7 +4,7 @@
 import { useMemo } from 'react';
 import { reviewerEngagementProjection } from '../../../utils/reviewer-engagement';
 import { partitionRediscoveredCandidates } from '../../../utils/reviewer-rediscovery';
-import { isCandidateSelectable } from '../reviewer-search-logic';
+import { isCandidateSavable, isCandidateSelectable } from '../reviewer-search-logic';
 import { provenanceGroupOf, withReviewerProvenance } from '../../../../lib/utils/reviewer-provenance';
 import { candKey, dedupeByName, isApplicantOriginCandidate } from './candidateKeys';
 
@@ -118,6 +118,8 @@ export default function useReviewerSearchProjection({
   // server confirmation id. Save-candidates re-verifies it; the marker has no
   // server authority. Institution COI is never waived.
   const selectableCandidates = displayCandidates.filter(isCandidateSelectable);
+  // Advise-only saving: cards a PD may tick, ready or not.
+  const savableCandidates = displayCandidates.filter(isCandidateSavable);
 
   // A Claude suggestion the server couldn't verify can ALSO surface — and verify —
   // from a database search, in this run or a prior one (it then lives in
@@ -190,6 +192,7 @@ export default function useReviewerSearchProjection({
     incompleteCoiNames,
     incompleteCoiLabel,
     selectableCandidates,
+    savableCandidates,
     knownNameKeys,
     unverifiedToShow,
     readinessSections,

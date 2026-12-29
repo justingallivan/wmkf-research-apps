@@ -314,7 +314,8 @@ test('same-person different-address conflict exposes identity confirmation on th
   fireEvent.click(screen.getByRole('button', { name: /add 1 selected to invite/i }));
 
   expect(await screen.findByRole('button', { name: /confirm identity/i })).toBeInTheDocument();
-  expect(screen.queryByLabelText(`Select ${peter.name}`)).not.toBeInTheDocument();
+  // Advise-only saving: an unverified card stays tickable beside its remedy.
+  expect(screen.queryByLabelText(`Select ${peter.name}`)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /confirm identity/i }));
   expect(screen.getByDisplayValue(peter.email)).toBeInTheDocument();
   expect(screen.getByDisplayValue(peter.website)).toBeInTheDocument();
@@ -599,7 +600,8 @@ test('plain website edits are durably acknowledged by the request roster before 
     updates: { website },
   });
   expect(screen.getByRole('button', { name: /confirm identity/i })).toBeInTheDocument();
-  expect(screen.queryByLabelText(`Select ${reviewer.name}`)).not.toBeInTheDocument();
+  // Advise-only saving: an unverified card stays tickable beside its remedy.
+  expect(screen.queryByLabelText(`Select ${reviewer.name}`)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /confirm identity/i }));
   expect(screen.getByDisplayValue(website)).toBeInTheDocument();
   expect(screen.getByDisplayValue(localEmailEdit)).toBeInTheDocument();
@@ -1029,7 +1031,8 @@ test.each([1, 0])('expired verification with roster recorded=%i is acknowledged 
 
   if (recordedCount === 1) {
     expect(await screen.findByText(/Contact verification was refreshed for 1 reviewer/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText(`Select ${expired.name}`)).not.toBeInTheDocument();
+    // Advise-only saving: an unverified card stays tickable beside its remedy.
+    expect(screen.queryByLabelText(`Select ${expired.name}`)).toBeInTheDocument();
     expect(screen.getByText("fresh@example.edu hasn't been confirmed yet")).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /verify address/i })).toBeInTheDocument();
   } else {
@@ -1143,7 +1146,8 @@ test('mixed saved and expired rows reconcile independently before the refreshed 
   expect(await screen.findByText(/Saved 1 of 2/i)).toBeInTheDocument();
   expect(screen.queryByText(saved.name)).not.toBeInTheDocument();
   expect(screen.getByText(expired.name)).toBeInTheDocument();
-  expect(screen.queryByLabelText(`Select ${expired.name}`)).not.toBeInTheDocument();
+  // Advise-only saving: an unverified card stays tickable beside its remedy.
+  expect(screen.queryByLabelText(`Select ${expired.name}`)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /verify address/i })).toBeInTheDocument();
   expect(screen.getByText(/Contact verification was refreshed for 1 reviewer/i)).toBeInTheDocument();
 });

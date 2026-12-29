@@ -8,11 +8,11 @@
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ReviewerSearchSection from '../../shared/components/reviewers/ReviewerSearchSection';
-import { isCandidateSelectable } from '../../shared/components/reviewers/reviewer-search-logic';
+import { isCandidateSavable } from '../../shared/components/reviewers/reviewer-search-logic';
 
 jest.mock('../../shared/components/reviewers/reviewer-search-logic', () => {
   const actual = jest.requireActual('../../shared/components/reviewers/reviewer-search-logic');
-  return { ...actual, isCandidateSelectable: jest.fn(actual.isCandidateSelectable) };
+  return { ...actual, isCandidateSavable: jest.fn(actual.isCandidateSavable) };
 });
 
 
@@ -87,7 +87,7 @@ let originalAnchorClick;
 
 beforeEach(() => {
   jest.clearAllMocks();
-  isCandidateSelectable.mockImplementation(jest.requireActual('../../shared/components/reviewers/reviewer-search-logic').isCandidateSelectable);
+  isCandidateSavable.mockImplementation(jest.requireActual('../../shared/components/reviewers/reviewer-search-logic').isCandidateSavable);
   originalCreateObjectURL = URL.createObjectURL;
   originalRevokeObjectURL = URL.revokeObjectURL;
   originalAnchorClick = HTMLAnchorElement.prototype.click;
@@ -143,8 +143,11 @@ test('exports only selected selectable rows and preserves top-level/enrichment f
     },
     publications: [{ title: 'One' }, { title: 'Two' }],
   });
+  // Advise-only saving lets a PD tick an unverified card; a pending address
+  // conflict is one of the states that still cannot be ticked.
   const unsafe = candidate('Dr Unsafe Row', {
     addressVerificationRequired: true,
+    addressConflictPending: true,
   });
   const unselected = candidate('Dr Unselected Row');
   const excluded = candidate('Dr Excluded Row');
@@ -247,7 +250,7 @@ test('surfaces export failure independently while preserving the selected candid
 });
 
 
-test('export rechecks a selected row after it becomes unselectable', async () => {
+test('export rechecks a selected row after it can no longer be saved', async () => {
   const row = candidate('Previously selectable');
   global.fetch.mockImplementation((url) => {
     if (String(url).startsWith('/api/workbench/reviewer-roster?')) return Promise.resolve(roster([row]));
@@ -261,8 +264,8 @@ test('export rechecks a selected row after it becomes unselectable', async () =>
   const { rerender } = render(<ReviewerSearchSection {...props} />);
   fireEvent.click(await screen.findByLabelText(`Select ${row.name}`));
   expect(screen.getByRole('button', { name: 'Export 1 to Excel' })).toBeEnabled();
-  const realSelectable = jest.requireActual('../../shared/components/reviewers/reviewer-search-logic').isCandidateSelectable;
-  isCandidateSelectable.mockImplementation((candidate) => candidate.name !== row.name && realSelectable(candidate));
+  const realSavable = jest.requireActual('../../shared/components/reviewers/reviewer-search-logic').isCandidateSavable;
+  isCandidateSavable.mockImplementation((candidate) => candidate.name !== row.name && realSavable(candidate));
   rerender(<ReviewerSearchSection {...props} />);
   // The selected Set survives same-context reclassification, but the count and
   // the button follow the visible selectable cards, so the stale selection
