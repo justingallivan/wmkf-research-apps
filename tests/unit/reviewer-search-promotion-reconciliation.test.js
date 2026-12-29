@@ -536,6 +536,60 @@ test('applicant promotion address-verification failure exposes the address remed
   expect(screen.getByText(/Address verification is required/i)).toBeInTheDocument();
 });
 
+// Advise-only (owner decision 2026-12-29): an applicant-suggested reviewer the
+// system could not identify, with an unchecked address, can still be added.
+test('an unidentified applicant-suggested reviewer can be ticked and is sent to the promote route', async () => {
+  const suggestionId = '66666666-6666-6666-6666-666666666666';
+  const reviewer = {
+    name: 'Applicant Unidentified Reviewer',
+    candidateKey: `suggestion:${suggestionId}`,
+    suggestionId,
+    isApplicantRecommended: true,
+    enrichedProposalKey: 'proposal',
+    needsIdentification: true,
+    identityStatus: 'unresolved',
+    email: 'unidentified@example.edu',
+    emailSource: null,
+    applicantKnownReviewer: {
+      status: 'known',
+      potentialReviewerId: '77777777-7777-7777-7777-777777777777',
+      email: 'unidentified@example.edu',
+      emailSource: null,
+    },
+    provenance: {
+      kind: 'applicant_suggested',
+      sources: ['applicant'],
+      seedRole: 'applicant_suggested',
+      groundingWorkIds: [],
+    },
+  };
+  const promoteBodies = [];
+  global.fetch = jest.fn((url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/api/workbench/reviewer-roster?')) {
+      return Promise.resolve(response({
+        success: true, active: [reviewer], excluded: [], ineligible: [], blocked: [], handled: [],
+        savedKeys: [], allNames: [reviewer.name],
+      }));
+    }
+    if (target === '/api/workbench/promote-applicant-reviewer') {
+      promoteBodies.push(JSON.parse(options.body));
+      return Promise.resolve(response({ success: true, suggestionId, savedFields: [] }));
+    }
+    if (target.includes('/api/workbench/reviewer-roster')) {
+      return Promise.resolve(response({ success: true }));
+    }
+    throw new Error(`unexpected fetch ${target}`);
+  });
+
+  render(<ReviewerSearchSection requestId={REQ} blobUrl="blob" proposalKey="proposal" />);
+  fireEvent.click(await screen.findByLabelText(`Select ${reviewer.name}`));
+  fireEvent.click(screen.getByRole('button', { name: /add 1 selected to invite/i }));
+
+  await waitFor(() => expect(promoteBodies).toHaveLength(1));
+  expect(promoteBodies[0]).toMatchObject({ suggestionId });
+});
+
 test('plain website edits are durably acknowledged by the request roster before the modal closes', async () => {
   const reviewer = {
     ...candidate('Peter Reiners', 'reiners@arizona.edu'),

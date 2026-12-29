@@ -361,7 +361,7 @@ function coauthorSentence(candidate, prefix) {
  *   primary: null|'add_to_invite'|'confirm_identity'|'review_and_confirm'|'review_email_choice'|'verify_address'|'retry_record_check'|'retry_conflict_check'|'retry_institution',
  * }}
  */
-export function getCandidateCardStatus(candidate, { applicantListedEmail = null } = {}) {
+export function getCandidateCardStatus(candidate) {
   const c = candidate || {};
   const decision = getCandidatePromotionDecision(c);
   const readiness = getCandidateEmailReadiness(c);
@@ -564,20 +564,6 @@ export function getCandidateCardStatus(candidate, { applicantListedEmail = null 
     };
   }
   if (emailAction === 'research_only' || emailAction === 'quick_check') {
-    // The card's address comes from the AkoyaGO record or the search, never from
-    // the applicant's form. When the applicant independently listed the same
-    // address, the two agree and nothing is left to check (owner decision
-    // 2026-12-29).
-    const listed = typeof applicantListedEmail === 'string' ? applicantListedEmail.trim().toLowerCase() : '';
-    if (listed && email && listed === String(email).trim().toLowerCase()) {
-      return {
-        key: 'ready',
-        label: 'Ready',
-        tone: 'green',
-        match: { tone: 'ok', text: `Matches the address the applicant listed: ${email}` },
-        primary: 'add_to_invite',
-      };
-    }
     return {
       key: 'check_email',
       label: 'Check email',
@@ -659,7 +645,28 @@ export function getCandidateEmailReadiness(candidate) {
   const manualEmail = Array.isArray(candidate?.manualContactFields)
     && candidate.manualContactFields.includes('email');
   if (!manualEmail && known?.status === 'known' && known.email) {
-    return known.emailReadiness;
+    // Intake creates the AkoyaGO record from the address the applicant typed, so
+    // that record starts with no source and reads as unchecked. When the search
+    // independently found the same address from a source Invite treats as
+    // ready, the two agree and nothing is left to check (owner decision
+    // 2026-12-29). A stored demand for staff verification still wins.
+    const stored = known.emailReadiness;
+    const found = typeof enrichment.email === 'string' ? enrichment.email.trim().toLowerCase() : '';
+    if (
+      (stored.action === 'quick_check' || stored.action === 'research_only')
+      && !known.emailSource
+      && found === known.email
+      && candidate?.addressVerificationRequired !== true
+      && enrichment.addressVerificationRequired !== true
+      && emailConfidence({ email: found, emailSource: enrichment.emailSource || null }).action === 'ready'
+    ) {
+      return {
+        level: 'high',
+        action: 'ready',
+        reason: 'The search found the address on record independently',
+      };
+    }
+    return stored;
   }
   const email = candidate?.email || enrichment.email || null;
   if (!email) {

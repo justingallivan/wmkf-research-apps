@@ -81,6 +81,8 @@ const { findCandidateBySuggestion, finalizeCandidatePromotion, findAddressTrustR
 const REQUEST_ID = '11111111-1111-1111-1111-111111111111';
 const SUGGESTION_ID = '33333333-3333-3333-3333-333333333333';
 const PERSON_ID = '22222222-2222-2222-2222-222222222222';
+const { emailConfidence } = jest.requireActual('../../lib/utils/reviewer-invite');
+
 const SAFE_ROSTER_CANDIDATE = {
   candidateKey: 'candidate:applicant',
   suggestionId: SUGGESTION_ID,
@@ -343,6 +345,45 @@ describe('promote-applicant-reviewer — B1 enriched-email backfill', () => {
       expect(fields.emailSource).not.toBe('staff_verified');
       expect(fields.addressTrustStateJson).toBeUndefined();
     }
+  });
+
+  // An unconfirmed identity must never deliver an address that Invite treats
+  // as send-ready, whichever rule marked the identity unconfirmed.
+  test.each([
+    ['needsIdentification', { needsIdentification: true }],
+    ['an unresolved identity status', { identityStatus: 'unresolved' }],
+    ['an unresolved verification status', { verificationStatus: 'unresolved' }],
+    ['an ambiguous verification status', { verificationStatus: 'ambiguous' }],
+    ['an institution mismatch', { institutionMismatch: true }],
+    ['an unresolved contact status', { contactStatus: 'unresolved' }],
+  ])('an ORCID-sourced address on a card with %s is stored without a send-ready source', async (_label, patch) => {
+    findCandidateBySuggestion.mockResolvedValue({
+      ...SAFE_ROSTER_CANDIDATE,
+      email: 'reviewer@example.org',
+      emailSource: 'orcid',
+      emailPersistAllowed: true,
+      ...patch,
+    });
+    const res = await promote();
+    expect(res.statusCode).toBe(200);
+    expect(mockPersonEmail).toBe('reviewer@example.org');
+    expect(mockPersonEmailSource).not.toBe('orcid');
+    expect(emailConfidence({ email: mockPersonEmail, emailSource: mockPersonEmailSource }).action).not.toBe('ready');
+    for (const [, fields] of potentialReviewerAdapter.update.mock.calls) {
+      expect(fields.addressTrustStateJson).toBeUndefined();
+    }
+  });
+
+  test('a confirmed identity keeps its ORCID-sourced address send-ready', async () => {
+    findCandidateBySuggestion.mockResolvedValue({
+      ...SAFE_ROSTER_CANDIDATE,
+      email: 'reviewer@example.org',
+      emailSource: 'orcid',
+      emailPersistAllowed: true,
+    });
+    const res = await promote();
+    expect(res.statusCode).toBe(200);
+    expect(mockPersonEmailSource).toBe('orcid');
   });
 
   test('same research-only email still binds the exact staff attestation', async () => {

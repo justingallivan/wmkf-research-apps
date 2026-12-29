@@ -1649,27 +1649,52 @@ describe('isCandidateSavable (advise-only saving)', () => {
   });
 });
 
-describe('applicant-listed address agreement', () => {
+describe('applicant-suggested card whose stored address the search confirms', () => {
+  // Real shape: intake created the record from the applicant's address, so the
+  // record has an address and no source; the search found the same address.
   const card = {
     name: 'Dr Listed',
     isApplicantRecommended: true,
+    suggestionId: 's-1',
     identityStatus: 'probable',
     email: 'listed@university.edu',
-    emailSource: 'manual',
-    emailPersistAllowed: true,
+    emailSource: null,
+    applicantKnownReviewer: {
+      status: 'known',
+      potentialReviewerId: 'p-1',
+      email: 'listed@university.edu',
+      emailSource: null,
+    },
+    contactEnrichment: {
+      identity: { status: 'probable' },
+      email: 'listed@university.edu',
+      emailSource: 'scholarly_multi',
+      emailPersistAllowed: true,
+    },
   };
+  const withEnrichment = (patch) => ({ ...card, contactEnrichment: { ...card.contactEnrichment, ...patch } });
 
-  test('an unchecked address is flagged when the applicant listed nothing', () => {
-    expect(getCandidateCardStatus(card).key).toBe('check_email');
-  });
-
-  test('an unchecked address the applicant also listed is ready, with no warning', () => {
-    const status = getCandidateCardStatus(card, { applicantListedEmail: ' Listed@University.edu ' });
+  test('is ready with no warning', () => {
+    expect(getCandidateEmailReadiness(card).action).toBe('ready');
+    const status = getCandidateCardStatus(card);
     expect(status).toMatchObject({ key: 'ready', primary: 'add_to_invite' });
-    expect(status.match.text).toBe('Matches the address the applicant listed: listed@university.edu');
+    expect(status.match.tone).toBe('ok');
   });
 
-  test('a different applicant-listed address leaves the warning in place', () => {
-    expect(getCandidateCardStatus(card, { applicantListedEmail: 'other@university.edu' }).key).toBe('check_email');
+  test('stays flagged when the search found nothing', () => {
+    expect(getCandidateCardStatus(withEnrichment({ email: null, emailSource: null })).key).toBe('check_email');
+  });
+
+  test('stays flagged when the search found the address only by web search', () => {
+    expect(getCandidateCardStatus(withEnrichment({ emailSource: 'serp_search' })).key).toBe('check_email');
+  });
+
+  test('stays flagged when staff verification was demanded for this card', () => {
+    expect(getCandidateEmailReadiness({ ...card, addressVerificationRequired: true }).action).not.toBe('ready');
+  });
+
+  test('a stored source that is itself unchecked is not overridden', () => {
+    const manual = { ...card, applicantKnownReviewer: { ...card.applicantKnownReviewer, emailSource: 'manual' } };
+    expect(getCandidateEmailReadiness(manual).action).toBe('quick_check');
   });
 });

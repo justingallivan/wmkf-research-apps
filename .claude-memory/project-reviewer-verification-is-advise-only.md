@@ -23,7 +23,12 @@ link for reviewers. Show the source and a warning instead. Still refused, by the
 choice: an address conflict (two addresses for one person), same-institution conflict,
 deceased, applicant exclusion. Unconfirmed saves must not write resolver profile fields
 (ORCID, Scholar, metrics, affiliation, website) or a send-ready address source. As of
-2026-12-29 the change is on branch `codex/j27-reviewer-maintenance` only, and
-applicant-suggested reviewers still require confirmation (agreed second step).
+2026-12-29 the change is on branch `codex/j27-reviewer-maintenance` only, and it covers
+applicant-suggested reviewers as well as Find-discovered ones. For an applicant-suggested
+reviewer, the AkoyaGO record is not independent evidence: intake creates it from the
+address the applicant typed [REPORTED by Connor 2026-11-20], so "the record matches the
+applicant's address" proves nothing. Only the search finding the same address counts as
+agreement. Whether the applicant's own address should count as ready is an open owner
+question (asked 2026-12-29).
 Related: [[feedback-prioritize-contact-recall-over-identity-precision]],
 [[project-pds-not-yet-onboarded]].
