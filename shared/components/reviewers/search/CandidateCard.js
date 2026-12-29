@@ -243,7 +243,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
       }
       : null,
     confirm_identity: openIdentityRemedy
-      ? { label: 'Confirm identity', aria: `Confirm identity for ${c.name}`, run: openIdentityRemedy, title: 'Confirm the exact person and contact details before adding this reviewer to Invite' }
+      ? { label: 'Confirm identity', aria: `Confirm identity for ${c.name}`, run: openIdentityRemedy, title: 'Confirm the exact person and contact details' }
       : null,
     review_and_confirm: openAddressRemedy
       ? { label: 'Review and confirm', aria: `Review and confirm for ${c.name}`, run: openAddressRemedy, title: 'Confirm the person and choose which email address to use' }
@@ -289,7 +289,8 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
   if (dataverseEvidence?.status === 'review_required' && !needsCombinedReview && !identityUnverified) {
     pushSecondary('confirm_identity', ACTIONS.confirm_identity);
   }
-  if (status.key === 'check_email' || (!needsIdentityConfirmation && c.addressConflictPending === true)) {
+  if (status.key === 'check_email' || (status.key === 'listed_by_applicant' && !needsIdentityConfirmation)
+    || (!needsIdentityConfirmation && c.addressConflictPending === true)) {
     pushSecondary(c.addressConflictPending ? 'review_email_choice' : 'verify_address', c.addressConflictPending ? ACTIONS.review_email_choice : ACTIONS.verify_address);
   }
   if (retryRecordCheck) pushSecondary(needsRecordRepair ? 'retry_record_check' : 'retry_conflict_check', needsRecordRepair ? ACTIONS.retry_record_check : ACTIONS.retry_conflict_check);
@@ -363,7 +364,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
   // mount, and a late open would shift the page under the director.
   const recordFoundEmailDiffers = Boolean(showRecordColumn && recordEmail && foundEmail
     && recordEmail.trim().toLowerCase() !== foundEmail.trim().toLowerCase());
-  const compareDefaultOpen = (evaluation && (identityUnverified || c.addressConflictPending || emailDiffers || coauthorships.length > 0))
+  const compareDefaultOpen = (evaluation && ((identityUnverified && status.key !== 'listed_by_applicant') || c.addressConflictPending || emailDiffers || coauthorships.length > 0))
     || status.key === 'check_identity'
     || recordFoundEmailDiffers
     || (!evaluation && hasFitWarning)

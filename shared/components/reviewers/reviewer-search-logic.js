@@ -16,7 +16,7 @@ import {
   reviewerSuggestionCandidateKey,
   withReviewerCandidateKey as _withReviewerCandidateKey,
 } from '../../../lib/utils/reviewer-candidate-key';
-import { emailConfidence } from '../../../lib/utils/reviewer-invite';
+import { APPLICANT_LISTED_REASON, emailConfidence, isApplicantListedAddress } from '../../../lib/utils/reviewer-invite';
 import { findEmailHold, STAFF_ADDRESS_CHOICE_REASON } from '../../../lib/utils/reviewer-address-trust';
 import { projectReviewerContact } from '../../../lib/utils/reviewer-vetted-email';
 import { normalizeOrcid } from '../../../lib/utils/orcid-normalize';
@@ -455,6 +455,22 @@ export function getCandidateCardStatus(candidate) {
     };
   }
 
+  // The applicant named this reviewer and supplied this address. The card says
+  // so and offers Add to Invite first. Nothing about the identity or the
+  // address's standing changes: an unconfirmed search result stays hidden and
+  // Confirm identity and Verify address remain available as optional steps.
+  const listedByApplicant = readiness?.listedByApplicant === true
+    && c.addressConflictPending !== true
+    && isCandidateSavable(c)
+    ? {
+      key: 'listed_by_applicant',
+      label: 'Applicant-suggested',
+      tone: 'gray',
+      match: { tone: 'neutral', text: `${email} — listed by the applicant, not independently checked` },
+      primary: 'add_to_invite',
+    }
+    : null;
+
   if (decision?.decision === 'needs_identity_confirmation') {
     if (c.addressConflictPending === true) {
       return {
@@ -465,6 +481,8 @@ export function getCandidateCardStatus(candidate) {
         primary: 'review_and_confirm',
       };
     }
+    // A problem with the AkoyaGO record itself keeps its own card.
+    if (listedByApplicant && !IDENTITY_REASON_MATCH[decision.reason]) return listedByApplicant;
     if (presentation?.kind === 'provider_failure') {
       return {
         key: 'check_unavailable',
@@ -536,7 +554,7 @@ export function getCandidateCardStatus(candidate) {
             // The server withholds papers for an unconfirmed identity, so an
             // empty list does not mean none were found.
             : "We couldn't confirm which researcher this is")
-          : 'Confirm this is the right person before adding them',
+          : 'This person has not been confirmed as the one named',
       },
       primary: 'confirm_identity',
     };
@@ -570,6 +588,7 @@ export function getCandidateCardStatus(candidate) {
       primary: null,
     };
   }
+  if (listedByApplicant && emailAction === 'quick_check') return listedByApplicant;
   if (emailAction === 'research_only' || emailAction === 'quick_check') {
     return {
       key: 'check_email',
@@ -651,8 +670,17 @@ export function getCandidateEmailReadiness(candidate) {
   const known = pruneApplicantKnownReviewer(candidate?.applicantKnownReviewer);
   const manualEmail = Array.isArray(candidate?.manualContactFields)
     && candidate.manualContactFields.includes('email');
+  // The address the applicant listed for this reviewer on this proposal, for an
+  // applicant-suggested card only. It changes the wording, never the action.
+  const applicantListedEmail = !manualEmail && isApplicantCard(candidate)
+    ? candidate?.applicantListed?.email || null
+    : null;
   if (!manualEmail && known?.status === 'known' && known.email) {
-    return known.emailReadiness;
+    const stored = known.emailReadiness;
+    return stored?.action === 'quick_check'
+      && isApplicantListedAddress({ email: known.email, source: known.emailSource, applicantListedEmail })
+      ? { ...stored, reason: APPLICANT_LISTED_REASON, listedByApplicant: true }
+      : stored;
   }
   const email = candidate?.email || enrichment.email || null;
   if (!email) {
@@ -714,7 +742,7 @@ export function getCandidateEmailReadiness(candidate) {
       || enrichment.identityStatus
       || enrichment.identity?.status
       || null,
-  });
+  }, { applicantListedEmail });
   if (confidence.level === 'low' && enrichment.contactStatusReason) {
     return { ...confidence, reason: enrichment.contactStatusReason };
   }

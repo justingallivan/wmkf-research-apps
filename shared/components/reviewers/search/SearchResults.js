@@ -276,7 +276,7 @@ export default function SearchResults({
                         </p>
                         {section.key === 'needs_review' && (
                           <p className="text-xs text-gray-600 mb-1.5">
-                            These reviewers need an identity, address, eligibility, or record issue resolved before they can be added to Invite. Use the primary action shown on each card.
+                            These reviewers have an identity, address, eligibility, or record question. Each card shows what it is and the suggested next step.
                           </p>
                         )}
                         <div className="space-y-2">
@@ -480,8 +480,12 @@ function FindTable({ comparison, candidates, ...actions }) {
     const saved = !!linked && (snapshot?.evidence?.selected || savedPool.some(c =>
       c.suggestionId === linked.suggestionId && c.potentialReviewerId === linked.potentialReviewerId));
     const applicant = (linked && !linked.savedOnly) || isApplicantOriginCandidate(candidate) || linked?.applicantRecommended;
-    const ready = !saved && candidate && isCandidateSelectable(candidate);
-    return { candidate, linked, snapshot, saved, applicant, ready };
+    // `ready` classifies the row for the Needs review filter; `savable` decides
+    // whether it gets a tick box and Save (advise-only: more rows than ready).
+    const ready = !saved && candidate
+      && (isCandidateSelectable(candidate) || getCandidateCardStatus(candidate).key === 'listed_by_applicant');
+    const savable = !saved && candidate && isCandidateSavable(candidate);
+    return { candidate, linked, snapshot, saved, applicant, ready, savable };
   });
   const filters = { All: rows, Applicant: rows.filter(r => r.applicant), Search: rows.filter(r => r.candidate && !r.applicant),
     Saved: rows.filter(r => r.saved), 'Needs review': rows.filter(r => !r.saved && !r.ready) };
@@ -508,7 +512,7 @@ function FindTable({ comparison, candidates, ...actions }) {
   </>;
 }
 
-function FindRow({ candidate, linked, applicant, ready, saved, snapshot, comparison, renderCard,
+function FindRow({ candidate, linked, applicant, ready, savable, saved, snapshot, comparison, renderCard,
   selected, toggle, saveSelected, canManage, busy, errors }) {
   const [open, setOpen] = useState(false);
   const person = candidate || linked.applicantKnownReviewer || linked;
@@ -523,7 +527,7 @@ function FindRow({ candidate, linked, applicant, ready, saved, snapshot, compari
     <tr className="block border-t align-top md:table-row">
       <th scope="row" className="block min-w-48 p-3 font-normal md:table-cell">
         <div className="flex items-start gap-2">
-          {ready && canManage ? <input className="mt-1 w-4 shrink-0" type="checkbox" aria-label={'Select ' + name}
+          {savable && canManage ? <input className="mt-1 w-4 shrink-0" type="checkbox" aria-label={'Select ' + name}
             checked={selected.has(key)} disabled={busy} onChange={() => toggle(key)}/> : <span className="w-4 shrink-0" aria-hidden="true"/>}
           <div>
             <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="text-left font-semibold text-blue-800 hover:underline">
@@ -543,12 +547,12 @@ function FindRow({ candidate, linked, applicant, ready, saved, snapshot, compari
         </td>;
       })}
       <td className="block p-3 md:table-cell">
-        {saved ? <strong className="text-emerald-800">Saved</strong> : ready && canManage ?
+        {saved ? <strong className="text-emerald-800">Saved</strong> : savable && canManage ?
           <button type="button" disabled={busy} onClick={() => saveSelected(new Set([key]))}
             className="rounded border border-blue-300 px-3 py-1.5 text-blue-900 disabled:opacity-50">Save</button>
           : <button type="button" onClick={() => setOpen(true)} className="text-left text-amber-900 underline">
             {status?.label || 'Check eligibility'}</button>}
-        {status && status.key !== 'ready' && (ready || saved) && <p className="text-amber-900">{status.label}</p>}
+        {status && status.key !== 'ready' && (savable || saved) && <p className="text-amber-900">{status.label}</p>}
         {key && errors?.[key] && <p role="alert" className="text-red-800">{errors[key]}</p>}
       </td>
     </tr>

@@ -537,3 +537,23 @@ test('pilot keeps a failed save beside its exact reviewer and only retries that 
   fireEvent.click(screen.getByText('Save', { selector: 'button' }));
   await waitFor(() => expect(saved).toEqual([[CANDIDATE_A.name, CANDIDATE_B.name], [CANDIDATE_B.name]]));
 });
+
+test('pilot table lets a reviewer with an unchecked address be saved and still lists it under Needs review', async () => {
+  const unchecked = { ...CANDIDATE_A, emailSource: 'serp_search', addressTrustReceipt: null };
+  const saved = [];
+  global.fetch = jest.fn(async (url, options = {}) => {
+    if (url.includes('/api/workbench/reviewer-roster?')) return rosterResponse(saved.length ? [] : [unchecked]);
+    if (url !== '/api/reviewer-finder/save-candidates') throw Error('Unexpected request ' + url);
+    const { candidates } = JSON.parse(options.body);
+    saved.push(candidates.map(c => c.name));
+    const results = candidates.map((c, index) => ({ index, candidateKey: reviewerSaveKey(c), name: c.name, outcome: 'saved' }));
+    return response({ success: true, savedCount: 1, results, errors: [], savedKeys: results.map(r => r.candidateKey) });
+  });
+  render(<CandidateEvaluationContext.Provider value={true}>
+    <ReviewerSearchSection pilot requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a"/>
+  </CandidateEvaluationContext.Provider>);
+  expect(await screen.findByRole('button', { name: 'Needs review 1' })).toBeInTheDocument();
+  expect(screen.getByLabelText('Select ' + unchecked.name)).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Save', { selector: 'button' }));
+  await waitFor(() => expect(saved).toEqual([[unchecked.name]]));
+});

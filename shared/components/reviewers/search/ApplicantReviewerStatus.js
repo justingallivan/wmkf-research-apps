@@ -1,12 +1,25 @@
 /**
  * Ownership: view module: renders applicant status; controller owns state/lifecycle and operation hooks own commands.
  */
+import { isApplicantListedAddress } from '../../../../lib/utils/reviewer-invite';
 import { useContext } from 'react';
 import { FindComparisonContext } from '../FindScience';
 import { Card } from '../../Layout';
 import { Spinner } from './SearchPrimitives';
 import { reviewerSuggestionCandidateKey } from '../../../../lib/utils/reviewer-candidate-key';
 import { reviewerEngagementProjection } from '../../../utils/reviewer-engagement';
+
+// Plain words for the stored address's standing; never the internal code.
+const ADDRESS_NOTES = { ready: 'checked', quick_check: 'not checked', research_only: 'search lead, not checked', blocked: 'address conflict' };
+function addressNote(row, known) {
+  if (!known?.email) return '';
+  if (known.emailReadiness?.action === 'quick_check'
+    && isApplicantListedAddress({ email: known.email, source: known.emailSource, applicantListedEmail: row?.applicantListed?.email })) {
+    return ' · listed by the applicant, not independently checked';
+  }
+  const note = ADDRESS_NOTES[known.emailReadiness?.action];
+  return note ? ` · ${note}` : '';
+}
 
 export default function ApplicantReviewerStatus({
   pilot = false, handledReviewers = [],
@@ -138,7 +151,7 @@ export default function ApplicantReviewerStatus({
                         {known.orcid && <div>ORCID {known.orcid}</div>}
                         <div>
                           {known.email || 'No stored email'}
-                          {known.emailReadiness?.action ? ` · ${known.emailReadiness.action}` : ''}
+                          {addressNote(row, known)}
                         </div>
                       </>
                     ) : (

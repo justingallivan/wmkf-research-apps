@@ -590,6 +590,78 @@ test('an unidentified applicant-suggested reviewer can be ticked and is sent to 
   expect(promoteBodies[0]).toMatchObject({ suggestionId });
 });
 
+// The two J27 cards: the applicant named the reviewer and gave an address; a
+// cached search matched a namesake at another institution.
+describe('applicant-suggested reviewer listed by the applicant', () => {
+  const suggestionId = '88888888-8888-8888-8888-888888888888';
+  const personId = '99999999-9999-9999-9999-999999999999';
+  const reviewer = {
+    name: 'Applicant Listed Reviewer',
+    candidateKey: `suggestion:${suggestionId}`,
+    suggestionId,
+    isApplicantRecommended: true,
+    enrichedProposalKey: 'proposal',
+    needsIdentification: true,
+    identityStatus: 'unresolved',
+    institutionMismatch: true,
+    suggestedInstitution: 'Listed University',
+    affiliation: 'Namesake Hospital, Elsewhere',
+    hIndex: 77,
+    publications: [{ title: 'A namesake paper', year: 2024 }],
+    applicantKnownReviewer: {
+      status: 'known', potentialReviewerId: personId, email: 'listed@chem.example.edu', emailSource: null,
+      affiliation: 'Listed University',
+      emailReadiness: { level: 'low', action: 'quick_check', reason: 'No recorded source for this address' },
+    },
+    provenance: { kind: 'applicant_suggested', sources: ['applicant'], seedRole: 'applicant_suggested', groundingWorkIds: [] },
+  };
+  const mount = (applicantListed) => {
+    const promoteBodies = [];
+    global.fetch = jest.fn((url, options = {}) => {
+      const target = String(url);
+      if (target.includes('/api/workbench/reviewer-roster?')) {
+        return Promise.resolve(response({
+          success: true, active: [reviewer], excluded: [], ineligible: [], blocked: [], handled: [],
+          savedKeys: [], allNames: [reviewer.name],
+        }));
+      }
+      if (target === '/api/workbench/promote-applicant-reviewer') {
+        promoteBodies.push(JSON.parse(options.body));
+        return Promise.resolve(response({ success: true, suggestionId, savedFields: [] }));
+      }
+      if (target.includes('/api/workbench/reviewer-roster')) return Promise.resolve(response({ success: true }));
+      throw new Error(`unexpected fetch ${target}`);
+    });
+    render(<ReviewerSearchSection requestId={REQ} blobUrl="blob" proposalKey="proposal"
+      recommended={[{ suggestionId, applicantListed }]} />);
+    return promoteBodies;
+  };
+
+  test('offers Add to Invite first, keeps Confirm identity optional and is not in Select all', async () => {
+    const promoteBodies = mount({ email: 'Listed@chem.example.edu', institution: 'Listed University' });
+
+    expect(await screen.findByText('Applicant-suggested')).toBeInTheDocument();
+    expect(screen.getByText('listed@chem.example.edu — listed by the applicant, not independently checked')).toBeInTheDocument();
+    expect(screen.getByText(/Ready to add to Invite \(1\)/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Needs review \(/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Confirm identity for ${reviewer.name}` })).toBeInTheDocument();
+    // The namesake's details stay off the face of the card.
+    expect(screen.queryByText(/h-index/i)).not.toBeInTheDocument();
+    // "Select all ready" does not sweep this card in; it is ticked by hand.
+    fireEvent.click(screen.getByRole('button', { name: /select all ready/i }));
+    expect(screen.getByLabelText(`Select ${reviewer.name}`)).not.toBeChecked();
+
+    fireEvent.click(screen.getByRole('button', { name: `Add ${reviewer.name} to Invite` }));
+    await waitFor(() => expect(promoteBodies).toEqual([{ requestId: REQ, suggestionId }]));
+  });
+
+  test('keeps the identity card when the applicant listed a different address', async () => {
+    mount({ email: 'someone-else@example.edu', institution: 'Listed University' });
+    expect(await screen.findByText(/Needs review \(1\)/i)).toBeInTheDocument();
+    expect(screen.queryByText('Applicant-suggested')).not.toBeInTheDocument();
+  });
+});
+
 test('plain website edits are durably acknowledged by the request roster before the modal closes', async () => {
   const reviewer = {
     ...candidate('Peter Reiners', 'reiners@arizona.edu'),
