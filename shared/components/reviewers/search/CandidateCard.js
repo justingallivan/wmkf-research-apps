@@ -364,6 +364,15 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
     foundEmail,
   ].filter(Boolean).map((value) => value.trim().toLowerCase());
   const emailDiffers = new Set(shownEmails).size > 1;
+  // The applicant named this reviewer and the search could not confirm a match.
+  // The card then leads with the applicant's details and says so in one line.
+  const listedUnverified = status.key === 'listed_by_applicant' && identityUnverified;
+  // For an unconfirmed identity the server withholds the institutions the search
+  // found, so an "unresolved" comparison between them names places the card does
+  // not otherwise show and that may be namesakes'. Leave it out. When the
+  // applicant identified the reviewer, no search-derived institution note helps.
+  const hideInstitutionNote = listedUnverified
+    || (identityUnverified && institutionPresentation?.kind === 'unresolved');
   const hasFitWarning = Boolean(c.expertiseMismatch || c.aiFlaggedNotRelevant || c.lowPublicationCount
     || (typeof c.verificationConfidence === 'number' && c.verificationConfidence < 0.65));
   // Auto-open ignores the applicant's values: they arrive after the cards
@@ -488,7 +497,9 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
           against the PROPOSAL; affiliation, address and the AkoyaGO
           match all descend from the same retrieval. Keep the list in
           full and easy to scan; do not truncate it to reduce clutter. */}
-      <div>
+      {/* Nothing to show and nothing the PD must do: the applicant named this
+          reviewer, and unconfirmed papers are withheld. */}
+      <div hidden={listedUnverified && pubs.length === 0}>
         <p ref={papersRef} tabIndex={evaluation ? -1 : undefined} className="scroll-mt-24 font-medium text-gray-900">
           {identityUnverified ? 'Recent papers found for this name' : 'Recent papers'}
           {evaluation && !identityUnverified && !hasPubCount && <span className="font-normal text-gray-600">
@@ -730,7 +741,13 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
               </summary>
             )}
             <div className={evaluation ? 'mt-2 space-y-3 overflow-x-auto text-sm text-gray-700' : 'mt-2 space-y-3 text-[13px] text-gray-700'}>
-              {identityUnverified && (
+              {listedUnverified && (
+                <p className="text-gray-500" data-testid="listed-unverified-note">
+                  Automated lookup couldn’t confirm a matching researcher
+                  {headerInstitution ? ` at ${headerInstitution}` : ''}. These are the applicant’s details.
+                </p>
+              )}
+              {identityUnverified && !listedUnverified && (
                 <p className="text-gray-500">
                   Found for the name “{c.name}”. None of this is confirmed to be the person the proposal named;
                   use it to decide, not as a record of who they are.
@@ -807,7 +824,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                 </tbody>
               </table>
 
-              {institutionPresentation?.heading && institutionPresentation?.detail && status.match.text !== institutionPresentation.detail && (
+              {!hideInstitutionNote && institutionPresentation?.heading && institutionPresentation?.detail && status.match.text !== institutionPresentation.detail && (
                 <p data-testid="institution-stage2-presentation">
                   <span className="font-medium">{institutionPresentation.heading}:</span> {institutionPresentation.detail}
                 </p>

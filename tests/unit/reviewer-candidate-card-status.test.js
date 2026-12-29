@@ -293,3 +293,63 @@ test('a restored institutional lead shows its evidence without offering direct u
   expect(container.querySelector('a[href="https://example.edu/profile"]')).toBeTruthy();
   expect(container).not.toHaveTextContent(/No email address found|Use this email/);
 });
+
+describe('applicant-listed reviewer the search matched nobody to', () => {
+  // eslint-disable-next-line global-require
+  const { render, screen, cleanup } = require('@testing-library/react');
+  // eslint-disable-next-line global-require
+  const { CandidateCard } = require('../../shared/components/reviewers/ReviewerSearchSection');
+  afterEach(cleanup);
+  const priorFlag = process.env.NEXT_PUBLIC_INSTITUTION_STAGE2_PRESENTATION;
+  beforeEach(() => { process.env.NEXT_PUBLIC_INSTITUTION_STAGE2_PRESENTATION = 'on'; });
+  afterEach(() => {
+    if (priorFlag === undefined) delete process.env.NEXT_PUBLIC_INSTITUTION_STAGE2_PRESENTATION;
+    else process.env.NEXT_PUBLIC_INSTITUTION_STAGE2_PRESENTATION = priorFlag;
+  });
+  const card = {
+    name: 'Listed Reviewer',
+    isApplicantRecommended: true,
+    suggestionId: 's-1',
+    needsIdentification: true,
+    identityStatus: 'unresolved',
+    institutionPresentation: {
+      version: 'institution-stage2-presentation/v1', kind: 'unresolved', visible: true,
+      heading: 'Institution comparison unresolved',
+      detail: 'The available evidence could not establish whether Namesake Hospital One and Namesake Hospital Two are compatible.',
+    },
+    applicantListed: { email: 'listed@university.edu', institution: 'Listed University' },
+    applicantKnownReviewer: {
+      status: 'known', email: 'listed@university.edu', emailSource: null, affiliation: 'Listed University',
+      emailReadiness: { level: 'low', action: 'quick_check', reason: 'No recorded source for this address' },
+    },
+  };
+  const open = (candidate) => {
+    render(<CandidateCard candidate={candidate} applicantListed={candidate.applicantListed} checked={false} onToggle={() => {}} />);
+  };
+
+  // The server blanks the found institution, address and papers on an
+  // unresolved applicant card but still sends its institution comparison.
+  test('says so in one line and leaves out the comparison between namesakes and the empty papers block', () => {
+    open(card);
+    expect(screen.getByTestId('listed-unverified-note')).toHaveTextContent(
+      'Automated lookup couldn’t confirm a matching researcher at Listed University. These are the applicant’s details.',
+    );
+    expect(screen.queryByText(/Namesake Hospital One/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/None of this is confirmed/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Papers aren't shown until/).closest('div')).not.toBeVisible();
+  });
+
+  test('a searched reviewer with an unconfirmed identity also loses the namesake comparison but keeps its own wording', () => {
+    const { isApplicantRecommended: _a, applicantListed: _l, applicantKnownReviewer: _k, suggestionId: _s, ...searched } = card;
+    open({ ...searched, email: 'found@elsewhere.edu', emailSource: 'serp_search' });
+    expect(screen.queryByTestId('listed-unverified-note')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Namesake Hospital One/)).not.toBeInTheDocument();
+    expect(screen.getByText(/None of this is confirmed/)).toBeInTheDocument();
+    expect(screen.getByText(/Papers aren't shown until/).closest('div')).not.toHaveAttribute('hidden');
+  });
+
+  test('a confirmed reviewer still shows the institution note', () => {
+    open({ ...card, needsIdentification: false, identityStatus: 'probable', affiliation: 'Listed University' });
+    expect(screen.getByText(/Namesake Hospital One/)).toBeInTheDocument();
+  });
+});
