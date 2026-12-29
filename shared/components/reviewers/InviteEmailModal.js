@@ -1,4 +1,5 @@
 import EditorFocus, { FocusTextarea, WritingField } from '../EditorFocus';
+import { PERSONAL_MAIL_DOMAINS } from './reviewer-search-logic';
 import { reserveInvitations, settleInvitations } from './invitation-delivery';
 import { Button } from '../Layout';
 import EmailAddressSummary from '../EmailAddressSummary';
@@ -90,10 +91,6 @@ function skipReasonLabel(reason) {
 // Advise-only sending (owner decision 2026-12-29): an unchecked address is no
 // longer held back. The window says where the address came from and flags a
 // personal mailbox, and staff decide.
-const PERSONAL_MAIL_DOMAINS = new Set([
-  'gmail.com', 'googlemail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'live.com', 'msn.com',
-  'icloud.com', 'me.com', 'aol.com', 'proton.me', 'protonmail.com', 'qq.com', '163.com', '126.com',
-]);
 
 export function addressAdvisory(draft) {
   const action = draft?.emailConfidence?.action;

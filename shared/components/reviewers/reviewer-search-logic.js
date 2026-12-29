@@ -96,6 +96,37 @@ export function isCandidateSelectable(c) {
  * they are promoted through their own route, which is advise-only as well but
  * still refuses a reviewer with no address at all, so those stay unselectable.
  */
+// Personal mailboxes: an address here says nothing about where someone works.
+export const PERSONAL_MAIL_DOMAINS = new Set([
+  'gmail.com', 'googlemail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'live.com', 'msn.com',
+  'icloud.com', 'me.com', 'aol.com', 'proton.me', 'protonmail.com', 'qq.com', '163.com', '126.com',
+]);
+
+/**
+ * The applicant named this reviewer and gave a non-personal address for them,
+ * and that address is the one on the linked AkoyaGO record. The applicant knows
+ * who they mean, so a failed name search (misspelt name, namesakes elsewhere)
+ * does not put the reviewer in doubt (owner decision 2026-12-29). Never true
+ * while an address conflict, a staff verification demand or a differing found
+ * address is outstanding.
+ */
+export function isApplicantAddressVouched(c) {
+  if (!isApplicantCard(c)) return false;
+  const lower = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
+  const listed = lower(c.applicantListed?.email);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(listed)) return false;
+  if (PERSONAL_MAIL_DOMAINS.has(listed.split('@')[1])) return false;
+  const known = c.applicantKnownReviewer;
+  if (known?.status !== 'known' || lower(known.email) !== listed) return false;
+  if (Array.isArray(c.manualContactFields) && c.manualContactFields.includes('email')) return false;
+  const e = c.contactEnrichment || {};
+  const flagged = (field) => c[field] === true || e[field] === true;
+  return !flagged('addressConflictPending')
+    && !flagged('conflictRecordUnavailable')
+    && !flagged('addressVerificationRequired')
+    && c.applicantContactMismatch !== true;
+}
+
 function isApplicantCard(c) {
   return c?.isApplicantRecommended === true
     || provenanceKindOf(c) === PROVENANCE_KINDS.APPLICANT_SUGGESTED;
@@ -234,6 +265,7 @@ export function getCandidatePromotionDecision(candidate) {
   if (
     shared?.decision === 'needs_identity_confirmation'
     && (shared.reason === 'identity_not_resolved' || shared.reason === 'contact_claim_mismatch')
+    && !(shared.reason === 'identity_not_resolved' && isApplicantAddressVouched(candidate))
   ) {
     return shared;
   }
@@ -295,6 +327,10 @@ export function getCandidateReasonPresentation(candidate) {
   const text = candidate?.reasoning || candidate?.generatedReasoning || null;
   if (!text) return null;
   const decision = getCandidatePromotionDecision(candidate)?.decision;
+  // For an applicant-vouched reviewer whose name search failed, the stored text
+  // describes the failed search or a namesake, not this person.
+  if (isApplicantAddressVouched(candidate) && (candidate?.identityStatus === 'unresolved'
+    || candidate?.verificationStatus === 'unresolved' || candidate?.needsIdentification === true)) return null;
   const explicitServerIdentityReview = decision === 'needs_identity_confirmation'
     && Boolean(
       candidate?.serverIdentityReviewReason
@@ -610,7 +646,11 @@ export function getCandidateCardStatus(candidate) {
         tone: 'ok',
         text: staffChose
           ? `Chosen by staff after comparing addresses: ${email}`
-          : (staffVerified ? `Confirmed by staff: ${email}` : `Confirmed: ${email}`),
+          : (staffVerified
+            ? `Confirmed by staff: ${email}`
+            : (readiness?.reason === 'Institutional address listed by the applicant'
+              ? `Address the applicant listed: ${email}`
+              : `Confirmed: ${email}`)),
       },
       primary: 'add_to_invite',
     };
@@ -659,9 +699,10 @@ export function getCandidateEmailReadiness(candidate) {
     // 2026-12-29). A stored demand for staff verification still wins.
     const stored = known.emailReadiness;
     const found = typeof enrichment.email === 'string' ? enrichment.email.trim().toLowerCase() : '';
+    const unlabelled = (stored.action === 'quick_check' || stored.action === 'research_only')
+      && !known.emailSource;
     if (
-      (stored.action === 'quick_check' || stored.action === 'research_only')
-      && !known.emailSource
+      unlabelled
       && found === known.email
       && candidate?.addressVerificationRequired !== true
       && enrichment.addressVerificationRequired !== true
@@ -671,6 +712,13 @@ export function getCandidateEmailReadiness(candidate) {
         level: 'high',
         action: 'ready',
         reason: 'The search found the address on record independently',
+      };
+    }
+    if (unlabelled && isApplicantAddressVouched(candidate)) {
+      return {
+        level: 'high',
+        action: 'ready',
+        reason: 'Institutional address listed by the applicant',
       };
     }
     return stored;

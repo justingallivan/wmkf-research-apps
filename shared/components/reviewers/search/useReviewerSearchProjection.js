@@ -67,10 +67,18 @@ export default function useReviewerSearchProjection({
       .filter(Boolean)
   ), [recHandled, rosterHandled]);
   const { kept: displayCandidates, rediscovered: rediscoveredEngaged } = useMemo(() => {
+    // What the applicant typed, joined by suggestion id only (never by name), so
+    // the card's status can see it.
+    const listedBySuggestion = new Map(recommended
+      .filter((row) => row?.suggestionId && row.applicantListed)
+      .map((row) => [row.suggestionId, row.applicantListed]));
     const merged = dedupeByName([...visibleRecCandidates, ...candidates, ...displayRosterActive].map((c) => withReviewerProvenance(c)))
-      .filter((c) => !c?.suggestionId || !handledSuggestionIds.has(String(c.suggestionId).toLowerCase()));
+      .filter((c) => !c?.suggestionId || !handledSuggestionIds.has(String(c.suggestionId).toLowerCase()))
+      .map((c) => (c?.suggestionId && listedBySuggestion.has(c.suggestionId)
+        ? { ...c, applicantListed: listedBySuggestion.get(c.suggestionId) }
+        : c));
     return partitionRediscoveredCandidates(merged, engagedSavedIndex);
-  }, [visibleRecCandidates, candidates, displayRosterActive, engagedSavedIndex, handledSuggestionIds]);
+  }, [visibleRecCandidates, candidates, displayRosterActive, engagedSavedIndex, handledSuggestionIds, recommended]);
   const handledReviewers = useMemo(() => dedupeByName([
     ...recHandled,
     ...rosterHandled,
