@@ -274,11 +274,6 @@ export default function SearchResults({
                         <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
                           {evaluation && section.key === 'ready_to_invite' ? 'Available to shortlist' : section.title} ({section.items.length})
                         </p>
-                        {section.key === 'applicant_no_profile' && (
-                          <p className="text-xs text-gray-600 mb-1.5">
-                            The applicant named these reviewers and supplied their details. No publication profile was matched, so papers and coauthor conflicts are not shown. They can be added to Invite.
-                          </p>
-                        )}
                         {section.key === 'needs_review' && (
                           <p className="text-xs text-gray-600 mb-1.5">
                             These reviewers need an identity, address, eligibility, or record issue resolved before they can be added to Invite. Use the primary action shown on each card.
@@ -559,7 +554,7 @@ function FindRow({ candidate, linked, applicant, ready, saved, snapshot, compari
     </tr>
     {open && <tr className="block md:table-row"><td className="block space-y-2 p-3 md:table-cell" colSpan={areas.length + 2}>
       {candidate && renderCard(candidate)}
-      {linked && renderScience(linked, { noProfile: status?.key === 'applicant_no_profile' })}
+      {linked && renderScience(linked)}
     </td></tr>}
   </>;
 }

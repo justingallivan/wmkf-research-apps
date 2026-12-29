@@ -1056,7 +1056,6 @@ test('a stored affiliation does not exempt an applicant reviewer from the identi
     hIndex: null,
   });
   expect(candidate.reasoning).toMatch(/identity resolver did not establish a probable match/i);
-  expect(candidate.identityOutcome).toMatch(/^(no_match|not_evaluated)$/);
   expect(upsertByPotentialReviewer).not.toHaveBeenCalled();
   expect(writeIdentityDecision).not.toHaveBeenCalled();
   expect(clearIdentityFields).not.toHaveBeenCalled();
@@ -1101,7 +1100,6 @@ test('an institution contradiction overrides a probable identity verdict and lea
   expect(candidate).toMatchObject({
     needsIdentification: true,
     identityStatus: 'unresolved',
-    identityOutcome: 'institution_contradicted',
     verificationStatus: 'unresolved',
     institutionMismatch: true,
     suggestedInstitution: 'Expected University',
@@ -1627,7 +1625,6 @@ test('a co-affiliation checker error keeps the contradiction gated and emits a r
   });
   expect(events.at(-1).data.recommended[0]).toMatchObject({
     identityStatus: 'unresolved',
-    identityOutcome: 'comparison_error',
     needsIdentification: true,
     institutionMismatch: true,
   });
@@ -1682,43 +1679,6 @@ test('time-budget abort: resolves with the timeout error variant', async () => {
   expect(events[0].event).toBe('error');
   expect(events[0].data.timeout).toBe(true);
   expect(events[0].data.message).toMatch(/time budget/);
-});
-
-test('an interrupted institution comparison is recorded as such even when no identity was matched', async () => {
-  areInstitutionsConsistent.mockRejectedValue(new Error('OpenAlex unavailable'));
-  verifyClaudeSuggestions.mockImplementation(async (suggestions) => ({
-    verified: suggestions.map((s) => ({
-      ...s, verified: true, institutionMismatch: true,
-      suggestedInstitution: 'Broad Institute', affiliation: 'Massachusetts Institute of Technology', publications: [],
-    })),
-    unverified: [],
-  }));
-  enrichCandidates.mockImplementation(async (candidates) => ({
-    enriched: candidates.map((c) => ({ ...c, contactEnrichment: { identity: { status: 'unresolved' } } })),
-  }));
-  const { events, onEvent } = recorder();
-  await enrichRecommended(args(), onEvent);
-  expect(events.at(-1).data.recommended[0]).toMatchObject({
-    identityStatus: 'unresolved', identityOutcome: 'comparison_error',
-  });
-});
-
-test.each(['probable', 'unresolved'])('an institution concern carried with no decided comparison is recorded as flagged (resolver verdict %s)', async (verdict) => {
-  // No institutions to compare this run: the flag is carried, nothing is decided.
-  verifyClaudeSuggestions.mockImplementation(async (suggestions) => ({
-    verified: suggestions.map((s) => ({
-      ...s, verified: true, institutionMismatch: true, suggestedInstitution: null, affiliation: null, publications: [],
-    })),
-    unverified: [],
-  }));
-  enrichCandidates.mockImplementation(async (candidates) => ({
-    enriched: candidates.map((c) => ({ ...c, affiliation: null, contactEnrichment: { identity: { status: verdict } } })),
-  }));
-  const { events, onEvent } = recorder();
-  await enrichRecommended(args(), onEvent);
-  expect(events.at(-1).data.recommended[0]).toMatchObject({
-    identityStatus: 'unresolved', identityOutcome: 'institution_flagged',
-  });
 });
 
 test('hands shadow comparison inputs to the runtime only after the complete event', async () => {

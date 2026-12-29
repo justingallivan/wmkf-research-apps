@@ -7,7 +7,6 @@ import { reviewerEngagementProjection } from '../../../utils/reviewer-engagement
 import { readSseStream } from '../sse';
 import {
   correlateSaveResultsToRosterCandidates,
-  isApplicantNoProfile,
   isCandidateSavable,
   mergeEnrichment,
   pruneCandidateForRoster,
@@ -422,9 +421,6 @@ export default function useReviewerPromotion({
             if (manualFields.includes('hIndex')) contact.hIndex = c.hIndex ?? null;
             const body = { requestId, suggestionId: c.suggestionId };
             if (Object.keys(contact).length > 0) body.contact = contact;
-            // A no-profile card showed the applicant's address; the server refuses
-            // if the address it would use is no longer that one.
-            if (isApplicantNoProfile(c)) body.expectedAddress = c.applicantAddressBinding.email;
 
             const { ok, status, data } = await requestEnvelope('/api/workbench/promote-applicant-reviewer', {
               method: 'POST',

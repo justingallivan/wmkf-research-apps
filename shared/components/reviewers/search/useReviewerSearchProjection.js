@@ -4,11 +4,7 @@
 import { useMemo } from 'react';
 import { reviewerEngagementProjection } from '../../../utils/reviewer-engagement';
 import { partitionRediscoveredCandidates } from '../../../utils/reviewer-rediscovery';
-import { getCandidateCardStatus, isCandidateSavable, isCandidateSelectable } from '../reviewer-search-logic';
-
-// Sections and counts follow the card's EFFECTIVE status, so a deceased or
-// same-institution reviewer is never listed as one that can be added.
-const showsNoProfileCard = (c) => getCandidateCardStatus(c).key === 'applicant_no_profile';
+import { isCandidateSavable, isCandidateSelectable } from '../reviewer-search-logic';
 import { provenanceGroupOf, withReviewerProvenance } from '../../../../lib/utils/reviewer-provenance';
 import { candKey, dedupeByName, isApplicantOriginCandidate } from './candidateKeys';
 
@@ -71,21 +67,10 @@ export default function useReviewerSearchProjection({
       .filter(Boolean)
   ), [recHandled, rosterHandled]);
   const { kept: displayCandidates, rediscovered: rediscoveredEngaged } = useMemo(() => {
-    // The server recomputes, on every load, whether the applicant's listed
-    // address is the one on the linked record. It is joined by suggestion id
-    // only and replaces any copy a cached card carries.
-    const bindingBySuggestion = new Map(recommended
-      .filter((row) => row?.suggestionId)
-      .map((row) => [String(row.suggestionId).toLowerCase(), row.applicantAddressBinding || null]));
     const merged = dedupeByName([...visibleRecCandidates, ...candidates, ...displayRosterActive].map((c) => withReviewerProvenance(c)))
-      .filter((c) => !c?.suggestionId || !handledSuggestionIds.has(String(c.suggestionId).toLowerCase()))
-      .map((c) => {
-        const { applicantAddressBinding: _stale, ...rest } = c || {};
-        const fresh = c?.suggestionId ? bindingBySuggestion.get(String(c.suggestionId).toLowerCase()) : null;
-        return fresh ? { ...rest, applicantAddressBinding: fresh } : (c && 'applicantAddressBinding' in c ? rest : c);
-      });
+      .filter((c) => !c?.suggestionId || !handledSuggestionIds.has(String(c.suggestionId).toLowerCase()));
     return partitionRediscoveredCandidates(merged, engagedSavedIndex);
-  }, [visibleRecCandidates, candidates, displayRosterActive, engagedSavedIndex, handledSuggestionIds, recommended]);
+  }, [visibleRecCandidates, candidates, displayRosterActive, engagedSavedIndex, handledSuggestionIds]);
   const handledReviewers = useMemo(() => dedupeByName([
     ...recHandled,
     ...rosterHandled,
@@ -172,14 +157,9 @@ export default function useReviewerSearchProjection({
       items: sortForDisplay(displayCandidates.filter((c) => isCandidateSelectable(c))),
     },
     {
-      key: 'applicant_no_profile',
-      title: 'Applicant-suggested, no publication profile matched',
-      items: sortForDisplay(displayCandidates.filter((c) => !isCandidateSelectable(c) && showsNoProfileCard(c))),
-    },
-    {
       key: 'needs_review',
       title: 'Needs review',
-      items: sortForDisplay(displayCandidates.filter((c) => !isCandidateSelectable(c) && !showsNoProfileCard(c))),
+      items: sortForDisplay(displayCandidates.filter((c) => !isCandidateSelectable(c))),
     },
   ].filter((section) => section.items.length > 0);
 
@@ -196,9 +176,7 @@ export default function useReviewerSearchProjection({
   const recIdentityReviewCount = applicantDisplayCandidates.filter((c) => (
     provenanceGroupOf(withReviewerProvenance(c)) === 'needs_identity_review'
       && c?.pdIdentityConfirmed !== true
-      && !showsNoProfileCard(c)
   )).length;
-  const recNoProfileCount = applicantDisplayCandidates.filter((c) => showsNoProfileCard(c)).length;
 
   return {
     displayRosterActive,
@@ -222,6 +200,5 @@ export default function useReviewerSearchProjection({
     applicantDisplayCandidates,
     recVerifiedCount,
     recIdentityReviewCount,
-    recNoProfileCount,
   };
 }

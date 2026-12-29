@@ -30,10 +30,17 @@ address the applicant typed [REPORTED by Connor 2026-11-20], so "the record matc
 applicant's address" proves nothing. Only the search finding the same address counts as
 agreement. Two card-only "ready" rules built that day were reverted after a Codex
 adversarial review: a readiness rule that exists only on the Find card disagrees with the
-invitation window and hides namesake notes without replacing the conflict check. The
-agreed direction (owner, 2026-12-29) is the upstream fix in
-`docs/plans/APPLICANT_REVIEWER_EVIDENCE_PLAN_2026-12-29.md`: an applicant-listed address
-reads as unchecked with the label "Listed by the applicant", recorded per suggestion, not
-on the shared reviewer record.
+invitation window and hides namesake notes without replacing the conflict check. A narrower
+"No profile matched" card (four commits, same day) was also reverted after an outside
+review (Antigravity Neon) showed it reached at most 44 of 2,653 J27 applicant suggestions
+and none without a paid re-search. Direction the owner agreed to plan on 2026-12-29: use
+the applicant's details as given, search only when a PD asks, and show one plain status in
+Find and Invite. Plan: `docs/plans/APPLICANT_REVIEWER_DIRECT_ADD_PLAN_2026-12-29.md`
+(proposed, not approved to build).
+Owner, 2026-12-29, on an applicant listing a colleague at the PI's own institution as a
+reviewer: "not a huge risk in practice. Everyone knows not to do that." Said after an
+outside review ranked the missing same-institution check on applicant-suggested adds as
+the top risk. My reading: do not build new same-institution screening for that path as a
+priority, and do not present it as a blocker; the existing refusals stay as they are.
 Related: [[feedback-prioritize-contact-recall-over-identity-precision]],
 [[project-pds-not-yet-onboarded]].

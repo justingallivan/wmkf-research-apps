@@ -96,42 +96,6 @@ export function isCandidateSelectable(c) {
  * they are promoted through their own route, which is advise-only as well but
  * still refuses a reviewer with no address at all, so those stay unselectable.
  */
-/**
- * An applicant-suggested reviewer for whom a COMPLETED search matched no usable
- * publication profile (nobody, or someone at a contradicting institution), and
- * whose applicant-listed address is, on this page load, the address on the
- * exact linked AkoyaGO record (`applicantAddressBinding`, recomputed by the
- * server each load and never stored). The applicant said who this is, so the
- * card does not ask the PD to confirm an identity; it shows the applicant's
- * details and says no profile was matched. This never makes the address
- * "ready" and never applies while the AkoyaGO record itself is in question.
- */
-// Completed outcomes: the search ran and left no usable profile. A comparison
-// that could not finish, a concern carried over without a decided comparison
-// (`institution_flagged`), or a search with no verdict keeps the existing card.
-const NO_PROFILE_OUTCOMES = new Set(['no_match', 'institution_contradicted']);
-
-export function isApplicantNoProfile(c) {
-  if (!isApplicantCard(c)) return false;
-  if (c.needsIdentification !== true || c.identityStatus !== 'unresolved') return false;
-  if (!NO_PROFILE_OUTCOMES.has(c.identityOutcome)) return false;
-  if (c.pdIdentityConfirmed === true) return false;
-  const e = c.contactEnrichment || {};
-  if (c.serverIdentityReviewReason || c.serverRepairReason || e.dataverseContactEvidence?.reason) return false;
-  if (Array.isArray(c.manualContactFields) && c.manualContactFields.includes('email')) return false;
-  const lower = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
-  const known = c.applicantKnownReviewer;
-  const binding = c.applicantAddressBinding;
-  if (known?.status !== 'known' || known.addressConflictPending === true) return false;
-  if (!lower(binding?.email) || lower(binding.email) !== lower(known.email)) return false;
-  if (!lower(binding.potentialReviewerId) || lower(binding.potentialReviewerId) !== lower(known.potentialReviewerId)) return false;
-  const flagged = (field) => c[field] === true || e[field] === true;
-  return !flagged('addressConflictPending')
-    && !flagged('conflictRecordUnavailable')
-    && !flagged('addressVerificationRequired')
-    && c.applicantContactMismatch !== true;
-}
-
 function isApplicantCard(c) {
   return c?.isApplicantRecommended === true
     || provenanceKindOf(c) === PROVENANCE_KINDS.APPLICANT_SUGGESTED;
@@ -330,8 +294,6 @@ export const CANDIDATE_REASON_PRESENTATION = Object.freeze({
 export function getCandidateReasonPresentation(candidate) {
   const text = candidate?.reasoning || candidate?.generatedReasoning || null;
   if (!text) return null;
-  // The stored text describes a failed search or a namesake, not this person.
-  if (isApplicantNoProfile(candidate)) return null;
   const decision = getCandidatePromotionDecision(candidate)?.decision;
   const explicitServerIdentityReview = decision === 'needs_identity_confirmation'
     && Boolean(
@@ -490,21 +452,6 @@ export function getCandidateCardStatus(candidate) {
       tone: 'gray',
       match: { tone: 'neutral', text: "We couldn't record the email conflict safely" },
       primary: 'retry_conflict_check',
-    };
-  }
-
-  if (isApplicantNoProfile(c)) {
-    // Says who supplied the address and its real status; it is not upgraded.
-    const checked = emailAction === 'ready';
-    return {
-      key: 'applicant_no_profile',
-      label: 'No profile matched',
-      tone: 'gray',
-      match: {
-        tone: 'neutral',
-        text: `Listed by the applicant: ${email}${checked ? '' : ' (not otherwise checked)'}`,
-      },
-      primary: 'add_to_invite',
     };
   }
 

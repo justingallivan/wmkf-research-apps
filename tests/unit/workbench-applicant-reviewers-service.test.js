@@ -401,35 +401,6 @@ describe('applicant-listed details (display only)', () => {
     expect(JSON.stringify(body.recommended[0].applicantListed)).not.toContain('Staff note');
   });
 
-  // `applicantAddressBinding` is recomputed on every load from the fresh linked
-  // record: the applicant's listed address is the stored address right now.
-  describe('applicant address binding', () => {
-    const known = (over = {}) => ({
-      applicantKnownReviewer: { status: 'known', potentialReviewerId: P3, email: 'three@stanford.edu', addressConflictPending: false, ...over },
-    });
-    afterEach(() => { loadApplicantKnownReviewerContext.mockReset(); });
-
-    test('is set when the listed address equals the stored address on a usable record', async () => {
-      findApplicantRecommendedByRequest.mockResolvedValue([listedRow({ wmkf_revieweremail: ' Three@Stanford.edu ' })]);
-      loadApplicantKnownReviewerContext.mockResolvedValue(known({ email: 'THREE@stanford.edu ' }));
-      const body = await ingestApplicantReviewers(args);
-      expect(body.recommended[0].applicantAddressBinding).toEqual({ potentialReviewerId: P3, email: 'three@stanford.edu' });
-    });
-
-    test.each([
-      ['the stored address differs', known({ email: 'other@stanford.edu' }), {}],
-      ['the record has a pending address conflict', known({ addressConflictPending: true }), {}],
-      ['the record is unavailable', known({ status: 'unavailable' }), {}],
-      ['the applicant listed no address', known(), { wmkf_revieweremail: null }],
-      ['the reviewer has already responded', known(), { wmkf_accepted: true, wmkf_invited: true }],
-    ])('is not set when %s', async (_label, context, rowOver) => {
-      findApplicantRecommendedByRequest.mockResolvedValue([listedRow(rowOver)]);
-      loadApplicantKnownReviewerContext.mockResolvedValue(context);
-      const body = await ingestApplicantReviewers(args);
-      expect(body.recommended[0]?.applicantAddressBinding).toBeUndefined();
-    });
-  });
-
   test('attaches to a slot-materialized recommendation through its suggestion id', async () => {
     getById.mockResolvedValue(baseRequest({ _wmkf_potentialreviewer1_value: P1 }));
     ensureApplicantRecommended.mockResolvedValue({ id: 'slot-row', created: false, skippedExcluded: false });

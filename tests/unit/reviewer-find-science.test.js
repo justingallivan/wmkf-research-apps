@@ -1,9 +1,8 @@
 /** @jest-environment jsdom */
-import React from 'react';
 import { act, render, fireEvent, screen, waitFor } from '@testing-library/react';
 import { requestJson } from '../../shared/utils/api-request';
 import { FindLinkStatus } from '../../shared/components/reviewers/ScientificEvidence';
-import FindScience, { checkFindReviewer, FindComparisonContext } from '../../shared/components/reviewers/FindScience';
+import FindScience, { checkFindReviewer } from '../../shared/components/reviewers/FindScience';
 
 jest.mock('../../shared/utils/api-request', () => ({ requestJson: jest.fn(), requestEnvelope: jest.fn() }));
 const candidate = name => ({ name, suggestionId: name, potentialReviewerId: name + '-id', showScientificEvidence: true,
@@ -178,25 +177,6 @@ test('Find explains stale attribution without allowing a stale assessment', asyn
   render(<FindScience {...props}/>);
   expect(await screen.findByRole('alert')).toHaveTextContent('Verify identity and eligibility');
   expect(screen.queryByText('Assess and edit fit')).toBeNull();
-});
-
-test.each([
-  [true, 'No publication profile was matched for this reviewer, so no publication evidence is shown.', 'status'],
-  [false, 'Verify identity and eligibility', 'alert'],
-])('pilot row with noProfile=%s reads accordingly', async (noProfile, text, role) => {
-  requestJson.mockImplementation(async (url) => {
-    if (query(url).view === 'find') throw { status: 409, payload: { code: 'roster_review_required' } };
-    return eligible;
-  });
-  // The pilot comparison covers real reviewers, not factory test ones.
-  const real = { ...props.recommended[0], factoryTestReviewer: false };
-  const Row = () => {
-    const comparison = React.useContext(FindComparisonContext);
-    return comparison ? comparison.renderScience(real, { noProfile }) : null;
-  };
-  render(<FindScience {...props} recommended={[real]} pilot><Row /></FindScience>);
-  await waitFor(() => expect(screen.getAllByRole(role).some((el) => el.textContent.includes(text))).toBe(true));
-  if (noProfile) expect(screen.queryByText(/Verify identity and eligibility/)).toBeNull();
 });
 
 test('inner reloads refresh both Find snapshots after an evidence conflict and a fit change', async () => {

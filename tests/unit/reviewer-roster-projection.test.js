@@ -215,7 +215,6 @@ describe('reviewer roster projection serialized contract', () => {
     "seniorityEstimate": null,
     "verificationConfidence": null,
     "identityStatus": "unresolved",
-    "identityOutcome": null,
     "eligibilityStatus": "unknown",
     "eligibilityReason": null,
     "eligibilityEvidence": {
@@ -427,7 +426,6 @@ describe('reviewer roster projection serialized contract', () => {
     "seniorityEstimate": null,
     "verificationConfidence": null,
     "identityStatus": "unresolved",
-    "identityOutcome": null,
     "eligibilityStatus": "unknown",
     "eligibilityReason": null,
     "eligibilityEvidence": {
