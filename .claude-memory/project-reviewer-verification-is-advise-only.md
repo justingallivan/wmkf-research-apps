@@ -36,7 +36,9 @@ review (Antigravity Neon) showed it reached at most 44 of 2,653 J27 applicant su
 and none without a paid re-search. Direction the owner agreed to plan on 2026-12-29: use
 the applicant's details as given, search only when a PD asks, and show one plain status in
 Find and Invite. Plan: `docs/plans/APPLICANT_REVIEWER_DIRECT_ADD_PLAN_2026-12-29.md`
-(proposed, not approved to build).
+(proposed, not approved to build). After Neon and Codex reviewed that plan the same day,
+it was narrowed to the display change only; adding without a search and search-on-request
+are deferred as a separate owner decision.
 Owner, 2026-12-29, on an applicant listing a colleague at the PI's own institution as a
 reviewer: "not a huge risk in practice. Everyone knows not to do that." Said after an
 outside review ranked the missing same-institution check on applicant-suggested adds as
