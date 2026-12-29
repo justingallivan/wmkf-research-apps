@@ -28,7 +28,7 @@
 
 ## Task Routing
 - Reviewer origination / retrieval / find and search follow-ups / excluded-reviewer intake: ../docs/agent-wiki/topics/reviewer-origination.md; ../docs/agent-wiki/topics/reviewer-find-applicant-flow.md; ../docs/EXCLUDED_REVIEWERS_STRUCTURED_INTAKE_PLAN.md
-- Reviewer identity / finding / contact / COI / verify-fail safety / contact promotion / address lifecycle and trust / product decisions: ../docs/agent-wiki/topics/reviewer-identity.md (Durable Memory); ../docs/agent-wiki/topics/reviewer-address-referrals.md; ../docs/REVIEWER_IDENTITY_CONTACT_PLAN.md; ../docs/REVIEWER_CONTACT_PROMOTION_AND_ADDRESS_LIFECYCLE.md; feedback-prioritize-contact-recall-over-identity-precision.md
+- Reviewer identity / finding / contact / COI / verify-fail safety / contact promotion / address lifecycle and trust / product decisions: ../docs/agent-wiki/topics/reviewer-identity.md (Durable Memory); ../docs/agent-wiki/topics/reviewer-address-referrals.md; ../docs/REVIEWER_IDENTITY_CONTACT_PLAN.md; ../docs/REVIEWER_CONTACT_PROMOTION_AND_ADDRESS_LIFECYCLE.md; feedback-prioritize-contact-recall-over-identity-precision.md; advise-only: project-reviewer-verification-is-advise-only.md
 - Reviewer workbench / lifecycle / roster / referral / closeout / invite capture / candidate card / stabilization (1002912): ../docs/agent-wiki/topics/reviewer-workbench-lifecycle.md (Durable Memory)
 - J27 Find contact branch reconciliation: project-j27-find-branch-divergence.md
 - External reviewer portal / accept / forms / multiselect / SharePoint: ../docs/agent-wiki/topics/external-reviewer-portal.md

@@ -1,0 +1,29 @@
+---
+name: project-reviewer-verification-is-advise-only
+description: Owner decision 2026-12-29 — Find, save, the pilot shortlist and the invitation window warn about unverified reviewers and addresses but never block; do not add proof requirements back
+metadata:
+  type: project
+  status: active
+---
+
+On 2026-12-29 the owner decided that reviewer identity and address verification is
+advice, not a gate. Find never stops a save, the pilot shortlist's Verify step is
+optional, and the invitation window warns ("only warn") but sends. Nobody needs the
+link-and-confirm record; it was built because it was a requirement, not because anyone
+reads it. One rule applies to all PDs.
+
+**Why:** D26 records (194 invitations, 20 proposals) showed at most two bounces and no
+wrong-person replies, and no mistake the August 2026 gates are shown to have prevented.
+From August about 7 in 10 saves needed manual proof. The owner's words: no one wants to
+spend effort looking up email addresses, and we cannot control whether people respond.
+The one documented wrong-address case is the June 2026 namesake Gmail on 1002794.
+
+**How to apply:** Do not propose a new required confirmation, receipt, tick or evidence
+link for reviewers. Show the source and a warning instead. Still refused, by the owner's
+choice: an address conflict (two addresses for one person), same-institution conflict,
+deceased, applicant exclusion. Unconfirmed saves must not write resolver profile fields
+(ORCID, Scholar, metrics, affiliation, website) or a send-ready address source. As of
+2026-12-29 the change is on branch `codex/j27-reviewer-maintenance` only, and
+applicant-suggested reviewers still require confirmation (agreed second step).
+Related: [[feedback-prioritize-contact-recall-over-identity-precision]],
+[[project-pds-not-yet-onboarded]].
