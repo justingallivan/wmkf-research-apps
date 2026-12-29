@@ -3033,6 +3033,28 @@ describe('advise-only saving of Find cards', () => {
     expect(error.body.errors[0].code).toBe('identity_attestation_required');
   });
 
+  test('an unconfirmed save never writes the affiliation or website the browser sent', async () => {
+    noReceipt();
+    reviewerRosterStore.findCandidatesByKeys.mockResolvedValue([rosterCard()]);
+    const out = await saveCandidatesImpl({
+      ...BASE,
+      candidates: [{
+        name: 'Dr Advisory',
+        candidateKey: 'candidate:advisory',
+        needsIdentification: true,
+        email: 'advisory@example.edu',
+        affiliation: 'Claimed University',
+        website: 'https://claimed.example.edu/advisory',
+        affiliationPersistAllowed: true,
+        websitePersistAllowed: true,
+      }],
+    });
+    expect(out).toMatchObject({ success: true, savedCount: 1 });
+    expect(personWrite().affiliation).toBeFalsy();
+    expect(researcherWrite().website).toBeFalsy();
+    expect(JSON.stringify(researcherWrite())).not.toContain('Claimed University');
+  });
+
   test('a card with no address is saved with no address', async () => {
     noReceipt();
     reviewerRosterStore.findCandidatesByKeys.mockResolvedValue([rosterCard()]);

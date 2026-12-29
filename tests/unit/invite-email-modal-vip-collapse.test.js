@@ -421,6 +421,11 @@ describe('addressAdvisory', () => {
       .toBe("Found by web search, not checked. Personal address, not an institution's.");
   });
 
+  test('a contested search address keeps its stronger warning', () => {
+    expect(addressAdvisory({ ...base, emailConfidence: { action: 'research_only', reason: 'Search lead conflicts with verified identity evidence' } }))
+      .toBe('Found by web search, and it conflicts with other evidence about this person.');
+  });
+
   test('an unchecked institutional address names its reason only', () => {
     expect(addressAdvisory({ ...base, emailConfidence: { action: 'quick_check', reason: 'Manual entry' } }))
       .toBe('Not checked (Manual entry).');

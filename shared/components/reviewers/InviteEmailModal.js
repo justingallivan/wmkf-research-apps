@@ -99,7 +99,12 @@ export function addressAdvisory(draft) {
   const action = draft?.emailConfidence?.action;
   if (draft?.skipped || (action !== 'quick_check' && action !== 'research_only')) return null;
   const domain = String(draft.candidateEmail || '').split('@').pop().trim().toLowerCase();
-  const source = action === 'research_only'
+  // A search address that contradicts other evidence about the person is a
+  // stronger warning than one that simply has not been checked.
+  const contested = action === 'research_only' && /conflict/i.test(draft.emailConfidence?.reason || '');
+  const source = contested
+    ? 'Found by web search, and it conflicts with other evidence about this person'
+    : action === 'research_only'
     ? 'Found by web search, not checked'
     : `Not checked${draft.emailConfidence?.reason ? ` (${draft.emailConfidence.reason})` : ''}`;
   return PERSONAL_MAIL_DOMAINS.has(domain) ? `${source}. Personal address, not an institution's.` : `${source}.`;
