@@ -38,6 +38,13 @@ describe('SerpContactService.extractScholarDisplayName', () => {
 });
 
 describe('SerpContactService.scholarNameMismatch', () => {
+  test('a Scholar profile with a different compound surname is a mismatch', () => {
+    expect(SerpContactService.scholarNameMismatch('Daniel St Johnston', 'Daniel Johnston - Example University - Google Scholar'))
+      .toBe(true);
+    expect(SerpContactService.scholarNameMismatch('Daniel St Johnston', 'Daniel St Johnston - Example University - Google Scholar'))
+      .toBe(false);
+  });
+
   test('flags the Tsai → Nakano lab-member case', () => {
     expect(SerpContactService.scholarNameMismatch('Li-Huei Tsai', 'Masayuki Nakano - MIT - Google Scholar'))
       .toBe(true);
