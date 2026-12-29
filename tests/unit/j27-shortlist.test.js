@@ -178,6 +178,13 @@ test('Invite verifies a missing address with evidence and keeps the Chairs hold'
   expect(preview()).toBeDisabled();
 });
 
+test('an unchecked address the applicant listed says so in the Invite list and can still be selected', () => {
+  render(panel([row('Ann', { addressAction: 'quick_check', addressListedByApplicant: true, potentialReviewerId: 'p', personEtag: 'v1' })]));
+  expect(screen.getByText('Saved, address listed by the applicant, not independently checked')).toBeVisible();
+  expect(screen.queryByText('Saved, address not checked')).toBeNull();
+  expect(check('Ann')).toBeEnabled();
+});
+
 test('Verify handles manual addresses once, and invalidates a selection when evidence changes', async () => {
   const { requestEnvelope } = require('../../shared/utils/api-request');
   const refresh = jest.fn();

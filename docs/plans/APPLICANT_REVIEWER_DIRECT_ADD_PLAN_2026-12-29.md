@@ -109,7 +109,7 @@ As built: card status `listed_by_applicant` in `getCandidateCardStatus`
 (`shared/components/reviewers/reviewer-search-logic.js`); the applicant-listed
 address is read for the email paths by `lib/utils/applicant-listed-email.js`;
 the Invite list receives a wording-only flag `addressListedByApplicant`.
-Not covered by a test: that flag in the Invite list response.
+The Invite list wording for that flag is tested in the panel; the service setting the flag is not.
 
 ### 3.3 Clean-up
 

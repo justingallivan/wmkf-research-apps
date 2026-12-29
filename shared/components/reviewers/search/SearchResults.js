@@ -519,6 +519,12 @@ function FindRow({ candidate, linked, applicant, ready, savable, saved, snapshot
   const name = (person.name || linked?.name || 'Reviewer').trim();
   const key = candidate && candKey(candidate);
   const status = candidate && getCandidateCardStatus(candidate);
+  // Same rule as the full card: for an unresolved identity the retrieved
+  // affiliation may be a namesake's, so show the record's or the listed one.
+  const decision = candidate && getCandidatePromotionDecision(candidate);
+  const institution = decision?.decision === 'needs_identity_confirmation' && decision.reason === 'identity_not_resolved'
+    ? (candidate.applicantKnownReviewer?.affiliation || candidate.suggestedInstitution || linked?.affiliation || null)
+    : (person.affiliation || person.suggestedInstitution || linked?.affiliation);
   const source = applicant ? 'Applicant suggestion' : candidate
     ? (typeof candidate.source === 'string' && candidate.source) || provenanceLabelForCandidate(candidate) || 'Find'
     : 'Saved reviewer';
@@ -532,7 +538,7 @@ function FindRow({ candidate, linked, applicant, ready, savable, saved, snapshot
           <div>
             <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="text-left font-semibold text-blue-800 hover:underline">
               <span aria-hidden="true">{open ? '▾ ' : '▸ '}</span>{name}</button>
-            <p>{person.affiliation || person.suggestedInstitution || linked?.affiliation}</p>
+            <p>{institution}</p>
             <small className="text-slate-600">{source}</small>
             {snapshot?.failed && <p className="text-amber-900">Evidence unavailable</p>}
           </div>

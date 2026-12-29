@@ -557,3 +557,25 @@ test('pilot table lets a reviewer with an unchecked address be saved and still l
   fireEvent.click(screen.getByText('Save', { selector: 'button' }));
   await waitFor(() => expect(saved).toEqual([[unchecked.name]]));
 });
+
+test('pilot table shows the listed institution, not a namesake\'s, for an unresolved applicant reviewer', async () => {
+  const unresolved = {
+    ...CANDIDATE_A, addressTrustReceipt: null, emailSource: null,
+    suggestionId: '88888888-8888-8888-8888-888888888888', candidateKey: 'suggestion:88888888-8888-8888-8888-888888888888',
+    enrichedProposalKey: 'proposal-a',
+    isApplicantRecommended: true, needsIdentification: true, identityStatus: 'unresolved',
+    affiliation: 'Namesake Hospital, Elsewhere', suggestedInstitution: 'Listed University',
+    provenance: { kind: 'applicant_suggested', sources: ['applicant'], seedRole: 'applicant_suggested', groundingWorkIds: [] },
+  };
+  global.fetch = jest.fn(async (url) => {
+    if (url.includes('/api/workbench/reviewer-roster?')) return rosterResponse([unresolved]);
+    throw Error('Unexpected request ' + url);
+  });
+  render(<CandidateEvaluationContext.Provider value={true}>
+    <ReviewerSearchSection pilot requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a"
+      recommended={[{ suggestionId: unresolved.suggestionId }]}/>
+  </CandidateEvaluationContext.Provider>);
+  const row = (await screen.findByRole('button', { name: new RegExp(unresolved.name) })).closest('tr');
+  expect(row).toHaveTextContent('Listed University');
+  expect(row).not.toHaveTextContent('Namesake Hospital');
+});
