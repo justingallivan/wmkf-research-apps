@@ -184,7 +184,9 @@ test('Verify handles manual addresses once, and invalidates a selection when evi
   const ann = row('Ann', { addressAction: 'quick_check', potentialReviewerId: 'p', personEtag: 'v1',
     facultyPageUrl: 'https://example.org/ann' });
   const { rerender } = render(panel([ann], { onRefresh: refresh }));
-  expect(check('Ann')).toBeDisabled();
+  // Advise-only (2026-12-29): an unchecked address can be selected; Verify is optional.
+  expect(check('Ann')).toBeEnabled();
+  expect(screen.getByText('Saved, address not checked')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Verify contact' }));
   expect(screen.queryByLabelText('Email')).toBeNull();
   expect(screen.queryByRole('combobox')).toBeNull();
@@ -219,7 +221,7 @@ test('conflicts require an explicit choice in Verify and keep the repair option'
 });
 
 test('replacement entry focuses a ready reserve and leaves the batch empty', () => {
-  const view = () => panel([row('Ada', { addressAction: 'verify' }), row('Bea'), row('Cal')], { focusReserves: true, canManage: true });
+  const view = () => panel([row('Ada', { addressAction: 'blocked' }), row('Bea'), row('Cal')], { focusReserves: true, canManage: true });
   const { rerender } = render(view());
   expect(check('Bea')).toHaveFocus();
   expect(check('Bea')).not.toBeChecked();

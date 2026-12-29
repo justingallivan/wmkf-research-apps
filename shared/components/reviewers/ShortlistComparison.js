@@ -11,8 +11,16 @@ export function isShortlisted(c) {
     && !c.declined && !c.responseType && !c.reviewReceivedAt;
 }
 
+// Advise-only (owner decision 2026-12-29): only a missing address or an address
+// conflict holds a reviewer back. An address that has not been checked can be
+// selected and invited; Verify stays available for it as an optional step.
 export function needsVerification(c) {
-  return !c.email?.trim() || (c.addressAction != null && c.addressAction !== 'ready');
+  return !c.email?.trim() || c.addressAction === 'blocked';
+}
+
+export function addressUnchecked(c) {
+  return Boolean(c.email?.trim()) && c.addressAction != null
+    && c.addressAction !== 'ready' && c.addressAction !== 'blocked';
 }
 
 export function isAwaitingAnswer(c) {

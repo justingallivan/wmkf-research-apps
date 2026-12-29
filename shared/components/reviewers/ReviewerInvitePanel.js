@@ -37,7 +37,7 @@ import { Bell, Star } from 'lucide-react';
 import { Card } from '../Layout';
 import { deliveryState, listenForDelivery } from './invitation-delivery';
 import { followUpRoster, FollowUpSummary } from './FollowUpRoster';
-import ShortlistComparison, { isAwaitingAnswer, isShortlisted, needsVerification, shortlistGroups } from './ShortlistComparison';
+import ShortlistComparison, { addressUnchecked, isAwaitingAnswer, isShortlisted, needsVerification, shortlistGroups } from './ShortlistComparison';
 import InviteEmailModal from './InviteEmailModal';
 import CandidateEditModal from './CandidateEditModal';
 import RemoveEntirelyModal from './RemoveEntirelyModal';
@@ -574,7 +574,10 @@ function ReviewerInvitePanelForRequest({
     }
   }, [loading, recovery, requestId, candidates]);
   const needsContact = c => shortlist && isShortlisted(c) && needsVerification(c);
-  const openContact = c => needsContact(c) ? setVerifying(c) : setEditing(c);
+  // Verify is required only when needsContact; it stays on offer for an
+  // address that has not been checked.
+  const canVerify = c => needsContact(c) || (shortlist && isShortlisted(c) && addressUnchecked(c));
+  const openContact = c => canVerify(c) ? setVerifying(c) : setEditing(c);
   const pilot = shortlist && draftOnly && candidates.some(c => c.pilotReviewer);
   const sections = shortlist ? [
     [focusReserves ? 'Available replacements' : 'Saved shortlist', groups.saved],
@@ -795,7 +798,7 @@ function ReviewerInvitePanelForRequest({
                         disabled={shortlist && !canManage}
                         onClick={() => openContact(c)}
                         className="text-sm font-medium text-gray-900 hover:text-blue-700 hover:underline truncate text-left"
-                        title={needsContact(c) ? "Confirm reviewer and email" : "Edit this candidate’s details (name, email, affiliation…)"}
+                        title={canVerify(c) ? "Confirm reviewer and email" : "Edit this candidate’s details (name, email, affiliation…)"}
                       >
                         {c.name || '(unnamed)'}
                       </button>
@@ -842,7 +845,7 @@ function ReviewerInvitePanelForRequest({
                         </button>
                       )}
                       {shortlist && isShortlisted(c)
-                        ? <span className="text-xs text-gray-600">{!c.email?.trim() ? 'Needs email' : needsContact(c) ? 'Needs verification' : selected.has(selectionKey(c)) ? 'Selected for this invitation' : c.showScientificEvidence ? 'Saved' : 'In reserve'}</span>
+                        ? <span className="text-xs text-gray-600">{!c.email?.trim() ? 'Needs email' : needsContact(c) ? 'Needs verification' : selected.has(selectionKey(c)) ? 'Selected for this invitation' : addressUnchecked(c) ? 'Saved, address not checked' : c.showScientificEvidence ? 'Saved' : 'In reserve'}</span>
                         : shortlist && c.accepted && groups.other.includes(c)
                           ? <span className="text-xs text-gray-600">Check Track for status</span>
                           : <StatusChip c={c} />}
@@ -964,9 +967,9 @@ function ReviewerInvitePanelForRequest({
                         ref={recovery?.target === c.suggestionId ? verifyTarget : undefined}
                         onClick={() => openContact(c)}
                         className="text-gray-500 hover:text-blue-700 flex items-center gap-1"
-                        title={needsContact(c) ? "Confirm reviewer and email" : "Edit this candidate’s details (name, email, affiliation…)"}
+                        title={canVerify(c) ? "Confirm reviewer and email" : "Edit this candidate’s details (name, email, affiliation…)"}
                       >
-                        {needsContact(c) ? 'Verify contact' : '✏️ Edit contact'}
+                        {canVerify(c) ? 'Verify contact' : '✏️ Edit contact'}
                       </button>
                     )}
                   </div>
@@ -1169,7 +1172,7 @@ function ReviewerInvitePanelForRequest({
           onClose={() => setVerifying(null)}
           onConfirm={async ({ email, affiliation }, evidence) => {
             const current = candidates.find(c => c.suggestionId === verifying.suggestionId);
-            if (loading || !current || !needsContact(current) || !verifying.personEtag ||
+            if (loading || !current || !canVerify(current) || !verifying.personEtag ||
                 !verifying.potentialReviewerId || current.personEtag !== verifying.personEtag ||
                 current.potentialReviewerId !== verifying.potentialReviewerId) return false;
             const { ok, data } = await requestEnvelope('/api/workbench/reviewer-address-trust', {
