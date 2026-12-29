@@ -360,6 +360,15 @@ describe('promote-applicant-reviewer — B1 enriched-email backfill', () => {
       expect(suggestionAdapter.selectIfUnengaged).toHaveBeenCalled();
     });
 
+    test('capitalisation and spacing in the stored address are not a change, with a saved verification', async () => {
+      findCandidateBySuggestion.mockResolvedValue(unresolved);
+      mockAddressReceipt('listed@example.org');
+      mockPersonEmail = ' Listed@Example.ORG ';
+      const res = await promoteExpecting('listed@example.org');
+      expect(res.statusCode).toBe(200);
+      expect(suggestionAdapter.selectIfUnengaged).toHaveBeenCalled();
+    });
+
     test('refuses before any write when the stored address has changed', async () => {
       findCandidateBySuggestion.mockResolvedValue(unresolved);
       mockPersonEmail = 'changed@example.org';

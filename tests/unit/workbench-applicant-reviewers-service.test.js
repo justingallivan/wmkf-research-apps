@@ -411,7 +411,7 @@ describe('applicant-listed details (display only)', () => {
 
     test('is set when the listed address equals the stored address on a usable record', async () => {
       findApplicantRecommendedByRequest.mockResolvedValue([listedRow({ wmkf_revieweremail: ' Three@Stanford.edu ' })]);
-      loadApplicantKnownReviewerContext.mockResolvedValue(known());
+      loadApplicantKnownReviewerContext.mockResolvedValue(known({ email: 'THREE@stanford.edu ' }));
       const body = await ingestApplicantReviewers(args);
       expect(body.recommended[0].applicantAddressBinding).toEqual({ potentialReviewerId: P3, email: 'three@stanford.edu' });
     });
