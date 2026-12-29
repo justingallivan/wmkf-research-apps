@@ -135,6 +135,24 @@ test('invitation render drafts a research-only search address and flags it', asy
   expect(out.drafts[0].subject).toBe('Review request');
 });
 
+test.each([
+  ['the address the applicant listed', { wmkf_revieweremail: ' Jane@Uni.edu ' }, true],
+  ['a different listed address', { wmkf_revieweremail: 'other@uni.edu' }, false],
+  ['a reviewer the applicant did not suggest', { wmkf_revieweremail: 'jane@uni.edu', wmkf_applicantdisposition: null }, false],
+  ['a reviewer who has already answered', { wmkf_revieweremail: 'jane@uni.edu', wmkf_accepted: true }, false],
+])('an unchecked address is worded as listed by the applicant only for %s', async (_label, over, listed) => {
+  findById.mockResolvedValueOnce(suggestion({ wmkf_accepted: null, wmkf_selected: true, wmkf_applicantdisposition: 100000000, ...over }));
+  getReviewerByIdWithSelect.mockResolvedValueOnce(person({ wmkf_emailsource: null }));
+  const out = await renderEmails({
+    suggestionIds: [SUG1], template: TEMPLATE, settings: {}, templateType: over.wmkf_accepted ? 'materials' : 'invitation', actingUserSystemId: null,
+  });
+  expect(out.drafts[0].emailConfidence.action).toBe('quick_check');
+  expect(out.drafts[0].emailConfidence.listedByApplicant === true).toBe(listed);
+  expect(out.drafts[0].emailConfidence.reason).toBe(listed
+    ? 'Listed by the applicant. Not independently checked.'
+    : 'No recorded source for this address');
+});
+
 test('post-engagement render does not re-gate a research-only source', async () => {
   findById.mockResolvedValueOnce(suggestion());
   getReviewerByIdWithSelect.mockResolvedValueOnce(person({ wmkf_emailsource: 'serp_search' }));

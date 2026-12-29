@@ -412,6 +412,13 @@ describe('addressAdvisory', () => {
     expect(addressAdvisory({ ...base, emailConfidence: { action: 'ready' } })).toBeNull();
   });
 
+  test('an address the applicant listed says so once, and still flags a personal mailbox', () => {
+    const listed = { action: 'quick_check', reason: 'Listed by the applicant. Not independently checked.', listedByApplicant: true };
+    expect(addressAdvisory({ ...base, emailConfidence: listed })).toBe('Listed by the applicant, not independently checked.');
+    expect(addressAdvisory({ candidateEmail: 'chen@gmail.com', emailConfidence: listed }))
+      .toBe("Listed by the applicant, not independently checked. Personal address, not an institution's.");
+  });
+
   test('a skipped row has no advisory, whatever its confidence', () => {
     expect(addressAdvisory({ ...base, skipped: 'no_email', emailConfidence: { action: 'quick_check' } })).toBeNull();
   });

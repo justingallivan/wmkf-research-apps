@@ -2,8 +2,8 @@
 title: Show applicant-suggested reviewers as listed by the applicant, with Add to Invite as the main action
 domain: reviewer-finder
 kind: plan
-status: proposed
-summary: "PROPOSED, not built, not approved to build. Revision 2 after Neon and Codex plan reviews: one address sentence (Listed by the applicant) in Find and Invite, Add to Invite as the main action on applicant cards including cached unresolved ones, pilot table and wording clean-up. Adding without a search and search-on-request are deferred as a separate owner decision."
+status: in-progress
+summary: "BUILT on branch codex/j27-reviewer-maintenance, unreleased and not yet seen in a browser: sections 3.1 to 3.3. Revision 3 after Neon and Codex plan reviews: one address sentence (Listed by the applicant) in Find and Invite, Add to Invite as the main action on applicant cards including cached unresolved ones, pilot table and wording clean-up. Adding without a search and search-on-request are deferred as a separate owner decision."
 owner: product-engineering
 related:
   - lib/services/workbench/promote-applicant-reviewer-service.js
@@ -18,9 +18,11 @@ related:
 
 # Show applicant-suggested reviewers as listed by the applicant
 
-Status: PROPOSED on 2026-12-29, revision 2, after plan reviews by Antigravity
-Neon and Codex (both: build the display change first, defer the rest). Nothing
-here is built and the build needs the owner's approval. Labels follow `CLAUDE.md` rule 1 and `.claude/rules/claim-evidence.md`.
+Status on 2026-12-29, revision 3: the owner approved the build ("select one at
+a time"), and sections 3.1 to 3.3 are built on the branch, unreleased and not yet
+checked in a browser. Written after plan reviews by Antigravity
+Neon and Codex (both: build the display change first, defer the rest). Section 4
+remains deferred. Labels follow `CLAUDE.md` rule 1 and `.claude/rules/claim-evidence.md`.
 
 ## 1. Goal
 
@@ -100,8 +102,14 @@ with no address conflict and no hand-typed address:
   notes sit collapsed under "What the search found".
 - These cards go in the existing "Ready to add to Invite" group; no new
   section. They stop counting toward "could not be confirmed".
+- "Select all ready" does not include them; they are ticked one at a time
+  (owner, 2026-12-29: "Mostly we only invite one or two").
 
-OPEN QUESTION (owner): should "Select all ready" include them?
+As built: card status `listed_by_applicant` in `getCandidateCardStatus`
+(`shared/components/reviewers/reviewer-search-logic.js`); the applicant-listed
+address is read for the email paths by `lib/utils/applicant-listed-email.js`;
+the Invite list receives a wording-only flag `addressListedByApplicant`.
+Not covered by a test: that flag in the Invite list response.
 
 ### 3.3 Clean-up
 

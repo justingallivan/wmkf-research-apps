@@ -106,6 +106,8 @@ export function addressAdvisory(draft) {
     ? 'Found by web search, and it conflicts with other evidence about this person'
     : action === 'research_only'
     ? 'Found by web search, not checked'
+    : draft.emailConfidence?.listedByApplicant
+    ? 'Listed by the applicant, not independently checked'
     : `Not checked${draft.emailConfidence?.reason ? ` (${draft.emailConfidence.reason})` : ''}`;
   return PERSONAL_MAIL_DOMAINS.has(domain) ? `${source}. Personal address, not an institution's.` : `${source}.`;
 }

@@ -845,7 +845,7 @@ function ReviewerInvitePanelForRequest({
                         </button>
                       )}
                       {shortlist && isShortlisted(c)
-                        ? <span className="text-xs text-gray-600">{!c.email?.trim() ? 'Needs email' : needsContact(c) ? 'Needs verification' : selected.has(selectionKey(c)) ? 'Selected for this invitation' : addressUnchecked(c) ? 'Saved, address not checked' : c.showScientificEvidence ? 'Saved' : 'In reserve'}</span>
+                        ? <span className="text-xs text-gray-600">{!c.email?.trim() ? 'Needs email' : needsContact(c) ? 'Needs verification' : selected.has(selectionKey(c)) ? 'Selected for this invitation' : addressUnchecked(c) ? (c.addressListedByApplicant ? 'Saved, address listed by the applicant' : 'Saved, address not checked') : c.showScientificEvidence ? 'Saved' : 'In reserve'}</span>
                         : shortlist && c.accepted && groups.other.includes(c)
                           ? <span className="text-xs text-gray-600">Check Track for status</span>
                           : <StatusChip c={c} />}
