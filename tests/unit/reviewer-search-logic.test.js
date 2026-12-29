@@ -1641,7 +1641,11 @@ describe('isCandidateSavable (advise-only saving)', () => {
   });
 
   test('an applicant-suggested reviewer who is not ready can be saved', () => {
-    expect(isCandidateSavable({ ...unverified, isApplicantRecommended: true, suggestionId: 's-1' })).toBe(true);
+    expect(isCandidateSavable({ ...unverified, email: 'listed@university.edu', isApplicantRecommended: true, suggestionId: 's-1' })).toBe(true);
+  });
+
+  test('an applicant-suggested reviewer with no address cannot be saved', () => {
+    expect(isCandidateSavable({ name: 'Dr None', identityStatus: 'unresolved', isApplicantRecommended: true, suggestionId: 's-2' })).toBe(false);
   });
 
   test('nothing is savable without a candidate', () => {

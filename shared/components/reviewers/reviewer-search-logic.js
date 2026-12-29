@@ -93,8 +93,14 @@ export function isCandidateSelectable(c) {
  * optional confirm actions; this decides only whether the card can be saved.
  * Still not savable: deceased, same-institution conflict, and a pending
  * address conflict or record repair. Applicant-suggested cards are included;
- * they are promoted through their own route, which is advise-only as well.
+ * they are promoted through their own route, which is advise-only as well but
+ * still refuses a reviewer with no address at all, so those stay unselectable.
  */
+function isApplicantCard(c) {
+  return c?.isApplicantRecommended === true
+    || provenanceKindOf(c) === PROVENANCE_KINDS.APPLICANT_SUGGESTED;
+}
+
 export function isCandidateSavable(c) {
   if (isCandidateSelectable(c)) return true;
   const eligibilityStatus = c?.eligibilityStatus || c?.contactEnrichment?.eligibilityStatus || 'unknown';
@@ -103,6 +109,7 @@ export function isCandidateSavable(c) {
     && !c.hasInstitutionCOI
     && c.addressConflictPending !== true
     && c.conflictRecordUnavailable !== true
+    && !(isApplicantCard(c) && getCandidateEmailReadiness(c).action === 'missing')
     && getCandidatePromotionDecision(c)?.decision !== 'needs_record_repair';
 }
 

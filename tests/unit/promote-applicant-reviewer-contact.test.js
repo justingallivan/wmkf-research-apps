@@ -320,6 +320,28 @@ describe('promote-applicant-reviewer — B1 enriched-email backfill', () => {
     expect(mockPersonEmailSource).toBe('serp_search');
   });
 
+  test('a fill is refused when another request stored a different address first', async () => {
+    findCandidateBySuggestion.mockResolvedValue({
+      ...SAFE_ROSTER_CANDIDATE,
+      email: 'reviewer@example.org',
+      emailSource: 'serp_search',
+      emailPersistAllowed: false,
+    });
+    const realGetById = potentialReviewerAdapter.getById.getMockImplementation();
+    let reads = 0;
+    potentialReviewerAdapter.getById.mockImplementation(async (...args) => {
+      reads += 1;
+      // The plan reads an empty record; a concurrent request then stores an address.
+      if (reads === 2) mockPersonEmail = 'someone-else@example.org';
+      return realGetById(...args);
+    });
+    const res = await promote();
+    potentialReviewerAdapter.getById.mockImplementation(realGetById);
+    expect(res.statusCode).not.toBe(200);
+    expect(mockPersonEmail).toBe('someone-else@example.org');
+    expect(suggestionAdapter.selectIfUnengaged).not.toHaveBeenCalled();
+  });
+
   test('a roster card with no address at all is still withheld', async () => {
     findCandidateBySuggestion.mockResolvedValue({ ...SAFE_ROSTER_CANDIDATE, email: undefined, emailSource: undefined });
     const res = await promote();
