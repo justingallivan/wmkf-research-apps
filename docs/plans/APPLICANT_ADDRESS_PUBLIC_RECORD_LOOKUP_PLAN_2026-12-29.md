@@ -185,7 +185,8 @@ identity prompts, saving or send rules.
 - The note, in Find and in Invite, beside today's wording:
   - 2+ papers with one recent: "Corresponding author at this address on N
     papers, latest YEAR."
-  - Older or single: "Corresponding author at this address on a YEAR paper."
+  - Older or single: no note (built 2026-12-29; the hand check covered only
+    the stronger case).
   - Nothing found, lookup unavailable, or incomplete: no note. A failed lookup
     is never stored or shown as "not found".
 - Owner, 2026-12-29: an address printed on a paper is the corresponding
@@ -265,31 +266,34 @@ already queries Europe PMC by name].
 ## 10. What is built (2026-12-29)
 
 - `lib/services/contact-enrichment/corresponding-author-address.js`: one exact
-  phrase Europe PMC search; counts a paper when the whole address is in the
-  affiliation of an author entry with the same surname and first initial;
-  returns found, none or unavailable. Run on the 100 sample addresses it found
-  81, of which 63 on 2+ papers with the latest 2023 or later, agreeing with
-  the measurement script on all 100 [VERIFIED by running it].
+  phrase Europe PMC search. A paper counts when the whole address is in the
+  affiliation of an author entry with the reviewer's surname and first initial
+  and no other author's entry on that paper carries it. Returns found, none or
+  unavailable.
+- Why "no other author's entry": Europe PMC copies an affiliation line, address
+  included, onto co-authors in the same department. With a name match alone, an
+  applicant who listed a co-author's address for a reviewer in the same
+  department would have been shown as confirmed. The stricter rule costs 1 of
+  the 63: run on the 100 sample addresses the built rule shows a note for 62
+  [VERIFIED by running it].
 - `lib/services/workbench/applicant-address-evidence-service.js` and
   `GET /api/workbench/applicant-address-evidence?requestId=`: reads the
   request's applicant-recommended rows and looks up each listed address. The
   address comes from the row, never from the caller. Reviewers who have
-  responded are skipped.
-- Find card: for the "Applicant-suggested" card only, "ADDRESS — listed by the
+  responded are skipped. Evidence is returned only at the bar the owner
+  hand-checked: two or more papers, one within three years. Below it the
+  wording stays as it is.
+- Find card, for the "Applicant-suggested" card only: "ADDRESS — listed by the
   applicant. Corresponding author at this address on N papers, latest YEAR."
   replaces "not independently checked", and the "Automated lookup couldn't
   confirm a matching researcher" line is not shown. Status and actions are
   unchanged. Not shown beside a pending address conflict.
-- Invite list: the same sentence after "Saved, address listed by the
-  applicant."
-- Wording: one paper reads "on a YEAR paper"; a record longer than the 25 most
-  recent papers reads "N or more"; a next-year issue date is shown as this
-  year.
-- Differences from section 5: the single-paper and older cases use the same
-  sentence, since the year carries the recency; the suppression for a
-  contested source follows from the card state (only the plain
-  applicant-listed card shows the note).
+- Applicant status list in Find, and the Invite list: the same sentence.
+- The evidence is passed beside the recommended list, not merged into it, so
+  its arrival cannot restart the automatic search.
+- Wording: a record longer than the 25 most recent papers reads "N or more"; a
+  next-year issue date is shown as this year.
 - Not built: the invitation window still reads "Listed by the applicant, not
-  independently checked"; the pilot comparison table shows no note.
+  independently checked".
 - Not seen in a browser. Preview cannot write to Production, so the Invite
   list cannot be reached there for these reviewers.

@@ -23,19 +23,24 @@ describe('getApplicantAddressEvidence', () => {
       row('BBB', { wmkf_revieweremail: 'other@example.edu', wmkf_reviewerlastname: 'Other' }),
       row('CCC', { wmkf_revieweremail: 'down@example.edu' }),
       row('DDD', { wmkf_revieweremail: null }),
+      row('FFF', { wmkf_revieweremail: 'single@example.edu' }),
+      row('GGG', { wmkf_revieweremail: 'old@example.edu' }),
       row('EEE', { wmkf_reviewerfirstname: '' }),
     ]);
     const lookup = jest.fn(async ({ email }) => {
-      if (email === 'jsmith@chem.example.edu') return { status: 'found', paperCount: 3, orMore: false, latestYear: 2025 };
+      if (email === 'jsmith@chem.example.edu') return { status: 'found', paperCount: 3, orMore: false, latestYear: new Date().getFullYear() - 1 };
       if (email === 'down@example.edu') return { status: 'unavailable' };
+      // Below the hand-checked bar: one paper, or nothing recent.
+      if (email === 'single@example.edu') return { status: 'found', paperCount: 1, orMore: false, latestYear: new Date().getFullYear() };
+      if (email === 'old@example.edu') return { status: 'found', paperCount: 9, orMore: false, latestYear: 2015 };
       return { status: 'none' };
     });
     const body = await getApplicantAddressEvidence({ requestId: 'r' }, { lookup });
     expect(body).toEqual({
       success: true,
-      evidence: { aaa: { email: 'jsmith@chem.example.edu', paperCount: 3, orMore: false, latestYear: 2025 } },
+      evidence: { aaa: { email: 'jsmith@chem.example.edu', paperCount: 3, orMore: false, latestYear: new Date().getFullYear() - 1 } },
     });
-    expect(lookup).toHaveBeenCalledTimes(3);
+    expect(lookup).toHaveBeenCalledTimes(5);
     expect(lookup).toHaveBeenCalledWith({ email: 'jsmith@chem.example.edu', firstName: 'Jane', lastName: 'Smith' });
   });
 

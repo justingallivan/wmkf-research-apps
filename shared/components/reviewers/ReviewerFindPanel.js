@@ -41,12 +41,11 @@
  *   context: resolved request metadata for the local evaluation layout.
  */
 
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { CandidateEvaluationContext, evaluationLayoutForRequest } from './CandidateEvaluationContext';
 import { Card } from '../Layout';
 import ReviewerSearchSection from './ReviewerSearchSection';
 import { requestEnvelope } from '../../utils/api-request';
-import { addressEvidenceFor } from './address-evidence';
 
 function Spinner() {
   return <div className="w-5 h-5 border-2 border-gray-200 border-t-gray-600 rounded-full animate-spin" />;
@@ -479,16 +478,10 @@ export default function ReviewerFindPanel({
   const lookupDecision = manual.lookupResult;
 
   const data = ingest.data;
-  const recommended = useMemo(() => {
-    const rows = data?.recommended || [];
-    const bySuggestion = addressEvidence.requestId === requestId ? addressEvidence.bySuggestion : {};
-    return rows.map((row) => {
-      // Only for the address the evidence was found for.
-      const found = addressEvidenceFor(bySuggestion, row?.suggestionId, row?.applicantListed?.email);
-      if (!found) return row;
-      return { ...row, applicantListed: { ...row.applicantListed, addressEvidence: found } };
-    });
-  }, [data, addressEvidence, requestId]);
+  const recommended = data?.recommended || [];
+  // Display only. Passed beside the list, never merged into it: the list feeds
+  // the automatic search, which must not restart when this arrives.
+  const addressEvidenceBySuggestion = addressEvidence.requestId === requestId ? addressEvidence.bySuggestion : null;
   const recommendedFailed = data?.recommendedFailed || [];
   const staffRemoved = data?.staffRemoved || [];
   const knownLookupFailed = data?.knownLookupFailed || [];
@@ -841,6 +834,7 @@ export default function ReviewerFindPanel({
           exclusionsUnavailable={!!ingest.error || excludedParseFailed}
           excludedRaw={excludedRaw}
           recommended={recommended}
+          addressEvidenceBySuggestion={addressEvidenceBySuggestion}
           recommendedFailed={recommendedFailed}
           staffRemoved={staffRemoved}
           knownLookupFailed={knownLookupFailed}

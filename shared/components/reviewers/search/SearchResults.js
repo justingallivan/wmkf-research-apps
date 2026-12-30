@@ -16,6 +16,7 @@ import {
   isCandidateSelectable,
 } from '../reviewer-search-logic';
 import { activeInstitutionStage2Presentation } from '../../../utils/institution-stage2-presentation';
+import { addressEvidenceFor } from '../address-evidence';
 
 const BLOCKED_REFERRAL_REASON = {
   already_surfaced_or_excluded: 'already surfaced or excluded',
@@ -27,6 +28,7 @@ const BLOCKED_REFERRAL_REASON = {
 // save, remediation and roster commands remain owned by useReviewerSearchController and the operation hooks.
 export default function SearchResults({
   applicantRecommendations = [],
+  addressEvidenceBySuggestion = null,
   rosterNote,
   displayCandidates,
   rosterExcluded,
@@ -92,9 +94,14 @@ export default function SearchResults({
       .filter((entry) => entry?.suggestionId && entry.applicantListed)
       .map((entry) => [entry.suggestionId, entry.applicantListed]),
   );
-  const applicantListedFor = (candidate) => (candidate?.suggestionId
-    ? applicantListedBySuggestion.get(candidate.suggestionId) || null
-    : null);
+  const applicantListedFor = (candidate) => {
+    const listed = candidate?.suggestionId ? applicantListedBySuggestion.get(candidate.suggestionId) || null : null;
+    // Corresponding-author evidence, only for the address it was found for.
+    const addressEvidence = listed
+      ? addressEvidenceFor(addressEvidenceBySuggestion, candidate.suggestionId, listed.email)
+      : null;
+    return addressEvidence ? { ...listed, addressEvidence } : listed;
+  };
 
   const comparison = useContext(FindComparisonContext);
   const extra = !!comparison?.candidates.length;

@@ -7,8 +7,7 @@
 export function correspondingAuthorNote(evidence) {
   const count = Number(evidence?.paperCount);
   const year = Number(evidence?.latestYear);
-  if (!Number.isInteger(count) || count < 1 || !Number.isInteger(year)) return null;
-  if (count === 1) return `Corresponding author at this address on a ${year} paper.`;
+  if (!Number.isInteger(count) || count < 2 || !Number.isInteger(year)) return null;
   return `Corresponding author at this address on ${count}${evidence.orMore ? ' or more' : ''} papers, latest ${year}.`;
 }
 

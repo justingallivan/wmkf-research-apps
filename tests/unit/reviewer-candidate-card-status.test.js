@@ -377,3 +377,16 @@ describe('applicant-listed reviewer the search matched nobody to', () => {
     expect(screen.getByText(/Namesake Hospital One/)).toBeInTheDocument();
   });
 });
+
+describe('corresponding-author evidence helpers', () => {
+  test('evidence is matched to the row by suggestion and exact address, and worded only at two or more papers', () => {
+    const { addressEvidenceFor, correspondingAuthorNote } = require('../../shared/components/reviewers/address-evidence');
+    const found = { email: 'listed@university.edu', paperCount: 4, orMore: false, latestYear: 2025 };
+    expect(addressEvidenceFor({ 's-1': found }, 'S-1', ' Listed@University.edu ')).toBe(found);
+    // Evidence found for a different address is never shown for this one.
+    expect(addressEvidenceFor({ 's-1': found }, 's-1', 'changed@university.edu')).toBeNull();
+    expect(addressEvidenceFor(null, 's-1', 'listed@university.edu')).toBeNull();
+    expect(correspondingAuthorNote(found)).toBe('Corresponding author at this address on 4 papers, latest 2025.');
+    expect(correspondingAuthorNote({ ...found, paperCount: 1 })).toBeNull();
+  });
+});

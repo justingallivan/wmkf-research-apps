@@ -71,6 +71,7 @@ export default function ReviewerSearchSection({
   exclusionsUnavailable = false,
   excludedRaw = null,
   recommended = [],
+  addressEvidenceBySuggestion = null,
   recommendedFailed = [],
   staffRemoved = [],
   knownLookupFailed = [],
@@ -265,6 +266,7 @@ export default function ReviewerSearchSection({
         </section>}
         <SearchResults
           applicantRecommendations={recommended}
+          addressEvidenceBySuggestion={addressEvidenceBySuggestion}
           rosterNote={rosterNote}
           displayCandidates={displayCandidates}
           rosterExcluded={rosterExcluded}
@@ -338,6 +340,7 @@ export default function ReviewerSearchSection({
       <HandledReviewers shortlist={evaluation} handledReviewers={handledReviewers} onNavigate={onNavigate} />
 
       <ApplicantReviewerStatus pilot={pilot}
+        addressEvidenceBySuggestion={addressEvidenceBySuggestion}
         handledReviewers={evaluation ? handledReviewers : []}
         proposalLoading={evaluation && proposalLoading}
         headingRef={evaluation ? applicantSection : null}

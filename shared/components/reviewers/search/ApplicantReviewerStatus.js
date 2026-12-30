@@ -8,14 +8,18 @@ import { Card } from '../../Layout';
 import { Spinner } from './SearchPrimitives';
 import { reviewerSuggestionCandidateKey } from '../../../../lib/utils/reviewer-candidate-key';
 import { reviewerEngagementProjection } from '../../../utils/reviewer-engagement';
+import { addressEvidenceFor, correspondingAuthorNote } from '../address-evidence';
 
 // Plain words for the stored address's standing; never the internal code.
 const ADDRESS_NOTES = { ready: 'checked', quick_check: 'not checked', research_only: 'search lead, not checked', blocked: 'address conflict' };
-function addressNote(row, known) {
+function addressNote(row, known, addressEvidenceBySuggestion) {
   if (!known?.email) return '';
   if (known.emailReadiness?.action === 'quick_check'
     && isApplicantListedAddress({ email: known.email, source: known.emailSource, applicantListedEmail: row?.applicantListed?.email })) {
-    return ' · listed by the applicant, not independently checked';
+    const note = correspondingAuthorNote(
+      addressEvidenceFor(addressEvidenceBySuggestion, row?.suggestionId, row?.applicantListed?.email),
+    );
+    return note ? ` · listed by the applicant. ${note}` : ' · listed by the applicant, not independently checked';
   }
   const note = ADDRESS_NOTES[known.emailReadiness?.action];
   return note ? ` · ${note}` : '';
@@ -23,6 +27,7 @@ function addressNote(row, known) {
 
 export default function ApplicantReviewerStatus({
   pilot = false, handledReviewers = [],
+  addressEvidenceBySuggestion = null,
   proposalLoading = false,
   canManage,
   terminalApplicantKeys,
@@ -151,7 +156,7 @@ export default function ApplicantReviewerStatus({
                         {known.orcid && <div>ORCID {known.orcid}</div>}
                         <div>
                           {known.email || 'No stored email'}
-                          {addressNote(row, known)}
+                          {addressNote(row, known, addressEvidenceBySuggestion)}
                         </div>
                       </>
                     ) : (

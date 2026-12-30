@@ -14,7 +14,7 @@ const now = new Date('2026-12-29T12:00:00Z');
 describe('findCorrespondingAuthorPapers', () => {
   test('searches for the exact address and counts papers where it sits on the person\'s own line', async () => {
     const fetchImpl = respond([
-      paper(1, 2026, [author('Smith', 'Jane', AFF), author('Lee', 'Robert', AFF)]),
+      paper(1, 2026, [author('Smith', 'Jane', AFF), author('Lee', 'Robert', 'Department of Chemistry, Example University')]),
       paper(2, 2024, [author('Smith', 'J', AFF)]),
     ]);
     const result = await findCorrespondingAuthorPapers(PERSON, { fetchImpl, now });
@@ -22,15 +22,13 @@ describe('findCorrespondingAuthorPapers', () => {
     expect(decodeURIComponent(fetchImpl.mock.calls[0][0])).toContain('query="jsmith@chem.example.edu"');
   });
 
-  test('an address copied onto a co-author\'s line is not evidence for the co-author', async () => {
+  test('a paper where another author\'s line also carries the address counts for nobody', async () => {
+    // Europe PMC copies an affiliation line, address included, onto co-authors
+    // in the same department. The record cannot say whose address it is.
     const fetchImpl = respond([paper(1, 2026, [author('Smith', 'Jane', AFF), author('Lee', 'Robert', AFF)])]);
-    const result = await findCorrespondingAuthorPapers({ ...PERSON, firstName: 'Robert', lastName: 'Lee' }, { fetchImpl, now });
-    expect(result).toEqual({ status: 'found', paperCount: 1, orMore: false, latestYear: 2026 });
-    // The copy counts for Lee only because his own line carries it; a person
-    // whose line does not carry the address gets nothing.
-    const absent = respond([paper(1, 2026, [author('Smith', 'Jane', AFF), author('Lee', 'Robert', 'Department of Chemistry, Example University')])]);
-    expect(await findCorrespondingAuthorPapers({ ...PERSON, firstName: 'Robert', lastName: 'Lee' }, { fetchImpl: absent, now }))
+    expect(await findCorrespondingAuthorPapers({ ...PERSON, firstName: 'Robert', lastName: 'Lee' }, { fetchImpl, now }))
       .toEqual({ status: 'none' });
+    expect(await findCorrespondingAuthorPapers(PERSON, { fetchImpl, now })).toEqual({ status: 'none' });
   });
 
   test('a different surname or first initial at the same address does not match', async () => {

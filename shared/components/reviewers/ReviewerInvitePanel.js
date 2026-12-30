@@ -290,8 +290,10 @@ function ReviewerInvitePanelForRequest({
   // Corresponding-author evidence for applicant-listed addresses. Display
   // only and best effort: a failure leaves today's wording.
   const [addressEvidence, setAddressEvidence] = useState({ requestId: null, bySuggestion: {} });
+  const hasListedAddress = candidates.some((c) => c?.addressListedByApplicant === true);
   useEffect(() => {
-    if (!requestId) return undefined;
+    // Only when a listed row could show it.
+    if (!requestId || !hasListedAddress) return undefined;
     let current = true;
     (async () => {
       try {
@@ -305,7 +307,7 @@ function ReviewerInvitePanelForRequest({
       } catch { /* display only */ }
     })();
     return () => { current = false; };
-  }, [requestId]);
+  }, [requestId, hasListedAddress]);
   const listedAddressLabel = (c) => {
     const note = correspondingAuthorNote(addressEvidenceFor(
       addressEvidence.requestId === requestId ? addressEvidence.bySuggestion : null, c.suggestionId, c.email,
