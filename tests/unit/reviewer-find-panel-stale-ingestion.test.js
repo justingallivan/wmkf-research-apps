@@ -166,6 +166,27 @@ test('a validated proposal override from navigation state is replayed on initial
   expect(screen.getByText(/Selected proposal:/i)).toHaveTextContent('ProjectDescription.pdf');
 });
 
+test('an automatically loaded proposal takes no line on the page', async () => {
+  global.fetch = jest.fn((url) => {
+    const target = String(url);
+    if (target.includes('/api/workbench/applicant-reviewers')) {
+      return Promise.resolve(response({ success: true, recommended: [], slotsPopulated: 0 }));
+    }
+    if (target === '/api/reviewer-finder/load-proposal') {
+      return Promise.resolve(response({
+        success: true, blobUrl: 'https://blob.example/auto.pdf', filename: 'AutoLoaded.pdf', picked: 'k', allFiles: [],
+      }));
+    }
+    throw new Error(`Unexpected fetch ${target}`);
+  });
+
+  render(<ReviewerFindPanel requestId={REQ_A} />);
+
+  await waitFor(() => expect(proposalBinding()).toEqual({ proposalKey: 'k', blobUrl: 'https://blob.example/auto.pdf' }));
+  expect(screen.queryByText(/AutoLoaded\.pdf/)).toBeNull();
+  expect(screen.queryByText(/Loading the request/)).toBeNull();
+});
+
 test('a deliberate dropdown selection persists only after server validation and does not reload when navigation state catches up', async () => {
   const file = {
     library: 'akoya_request',

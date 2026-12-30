@@ -751,8 +751,9 @@ export default function ReviewerFindPanel({
           exclusion text is shown as a disclosure under that box (ReviewerSearchSection).
           exclusionsUnavailable surfaces the parse-fail / load-fail case there. */}
 
-      {/* Proposal document. A successful auto-load (or a validated saved
-          selection) is a single quiet line; the file picker appears only when
+      {/* Proposal document. A successful auto-load shows nothing (owner
+          decision 2026-12-30: no standing slot for the file name); a file
+          chosen by hand is named in one line; the file picker appears only when
           the load fails, since that is the only way to proceed when the
           standard file is missing or ambiguous. */}
       {context?.peerReviewPilot && (doc.requestedFileKey || proposalFileKey) && (
@@ -800,7 +801,7 @@ export default function ReviewerFindPanel({
             </div>
           )}
         </Card>
-      ) : (
+      ) : (doc.loading || !doc.data || doc.requestedFileKey) ? (
         <p className="text-sm text-gray-600 flex items-center gap-2">
           {doc.loading ? (
             <>
@@ -809,12 +810,12 @@ export default function ReviewerFindPanel({
             </>
           ) : doc.data ? (
             <>
-              {doc.requestedFileKey ? 'Selected proposal:' : 'Proposal:'}{' '}
+              Selected proposal:{' '}
               <span className="font-medium text-gray-900">{doc.data.filename}</span>
             </>
           ) : 'No proposal document found for this request.'}
         </p>
-      )}
+      ) : null}
 
       {/* In-panel candidate search — uses the proposal already loaded above and
           the applicant exclude list; saves into this request's candidate pool.
