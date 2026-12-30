@@ -41,11 +41,12 @@
  *   context: resolved request metadata for the local evaluation layout.
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { CandidateEvaluationContext, evaluationLayoutForRequest } from './CandidateEvaluationContext';
 import { Card } from '../Layout';
 import ReviewerSearchSection from './ReviewerSearchSection';
 import { requestEnvelope } from '../../utils/api-request';
+import { addressEvidenceFor } from './address-evidence';
 
 function Spinner() {
   return <div className="w-5 h-5 border-2 border-gray-200 border-t-gray-600 rounded-full animate-spin" />;
@@ -77,6 +78,9 @@ export default function ReviewerFindPanel({
   const evaluation = evaluationLayoutForRequest(requestId, context);
   const manualCardRef = useRef(null);
   const [ingest, setIngest] = useState({ loading: true, data: null, error: null });
+  // Corresponding-author evidence for applicant-listed addresses, keyed by
+  // suggestion id. Display only; absent until (and unless) the lookup answers.
+  const [addressEvidence, setAddressEvidence] = useState({ requestId: null, bySuggestion: {} });
   const [doc, setDoc] = useState({ loading: true, data: null, error: null });
   const [manual, setManual] = useState({
     name: '',
@@ -146,6 +150,19 @@ export default function ReviewerFindPanel({
         throw new Error(data.error || `Ingestion failed (${status})`);
       }
       setIngest({ loading: false, data, error: null });
+      // Best effort and after the list is shown: a failure leaves the cards as
+      // they are.
+      (async () => {
+        try {
+          const result = await requestEnvelope(
+            `/api/workbench/applicant-address-evidence?requestId=${encodeURIComponent(submittedRequestId)}`,
+            { tolerantBody: true },
+          );
+          if (requestIdRef.current !== submittedRequestId) return;
+          if (!result?.ok || !result.data?.success) return;
+          setAddressEvidence({ requestId: submittedRequestId, bySuggestion: result.data.evidence || {} });
+        } catch { /* display only */ }
+      })();
     } catch (e) {
       if (requestIdRef.current !== submittedRequestId) return;
       setIngest({ loading: false, data: null, error: e.message });
@@ -462,7 +479,16 @@ export default function ReviewerFindPanel({
   const lookupDecision = manual.lookupResult;
 
   const data = ingest.data;
-  const recommended = data?.recommended || [];
+  const recommended = useMemo(() => {
+    const rows = data?.recommended || [];
+    const bySuggestion = addressEvidence.requestId === requestId ? addressEvidence.bySuggestion : {};
+    return rows.map((row) => {
+      // Only for the address the evidence was found for.
+      const found = addressEvidenceFor(bySuggestion, row?.suggestionId, row?.applicantListed?.email);
+      if (!found) return row;
+      return { ...row, applicantListed: { ...row.applicantListed, addressEvidence: found } };
+    });
+  }, [data, addressEvidence, requestId]);
   const recommendedFailed = data?.recommendedFailed || [];
   const staffRemoved = data?.staffRemoved || [];
   const knownLookupFailed = data?.knownLookupFailed || [];

@@ -339,6 +339,30 @@ describe('applicant-listed reviewer the search matched nobody to', () => {
     expect(screen.getByText(/Papers aren't shown until/).closest('div')).not.toBeVisible();
   });
 
+  test('shows corresponding-author evidence for the listed address in place of the unchecked and unconfirmed wording', () => {
+    const listed = { ...card.applicantListed, addressEvidence: { email: 'listed@university.edu', paperCount: 25, orMore: true, latestYear: 2026 } };
+    open({ ...card, applicantListed: listed });
+    expect(screen.getByTestId('candidate-match-line')).toHaveTextContent(
+      'listed@university.edu — listed by the applicant. Corresponding author at this address on 25 or more papers, latest 2026.',
+    );
+    expect(screen.queryByText(/not independently checked/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('listed-unverified-note')).not.toBeInTheDocument();
+    // Evidence is display only: the card's status and main action are unchanged.
+    expect(getCandidateCardStatus({ ...card, applicantListed: listed })).toMatchObject({ key: 'listed_by_applicant', primary: 'add_to_invite' });
+  });
+
+  test('without evidence the card keeps the unchecked wording', () => {
+    open(card);
+    expect(screen.getByTestId('candidate-match-line')).toHaveTextContent('listed by the applicant, not independently checked');
+    expect(screen.queryByTestId('address-evidence-note')).not.toBeInTheDocument();
+  });
+
+  test('evidence is not shown beside a pending address conflict', () => {
+    const listed = { ...card.applicantListed, addressEvidence: { email: 'listed@university.edu', paperCount: 4, orMore: false, latestYear: 2025 } };
+    open({ ...card, applicantListed: listed, addressConflictPending: true });
+    expect(screen.queryByTestId('address-evidence-note')).not.toBeInTheDocument();
+  });
+
   test('a searched reviewer with an unconfirmed identity also loses the namesake comparison but keeps its own wording', () => {
     const { isApplicantRecommended: _a, applicantListed: _l, applicantKnownReviewer: _k, suggestionId: _s, ...searched } = card;
     open({ ...searched, email: 'found@elsewhere.edu', emailSource: 'serp_search' });

@@ -1,0 +1,51 @@
+jest.mock('../../lib/dataverse/adapters/reviewer-suggestion.js', () => ({
+  __esModule: true,
+  findApplicantRecommendedByRequest: jest.fn(),
+}));
+
+import * as reviewerSuggestionAdapter from '../../lib/dataverse/adapters/reviewer-suggestion.js';
+import { getApplicantAddressEvidence } from '../../lib/services/workbench/applicant-address-evidence-service';
+import { APPLICANT_DISPOSITION_MAP } from '../../shared/config/reviewerLifecycle';
+
+const row = (id, extra = {}) => ({
+  wmkf_appreviewersuggestionid: id,
+  wmkf_applicantdisposition: APPLICANT_DISPOSITION_MAP.recommended,
+  wmkf_reviewerfirstname: 'Jane',
+  wmkf_reviewerlastname: 'Smith',
+  wmkf_revieweremail: ' JSmith@chem.example.edu ',
+  ...extra,
+});
+
+describe('getApplicantAddressEvidence', () => {
+  test('looks up the address on the suggestion row and returns only what was found', async () => {
+    reviewerSuggestionAdapter.findApplicantRecommendedByRequest.mockResolvedValue([
+      row('AAA'),
+      row('BBB', { wmkf_revieweremail: 'other@example.edu', wmkf_reviewerlastname: 'Other' }),
+      row('CCC', { wmkf_revieweremail: 'down@example.edu' }),
+      row('DDD', { wmkf_revieweremail: null }),
+      row('EEE', { wmkf_reviewerfirstname: '' }),
+    ]);
+    const lookup = jest.fn(async ({ email }) => {
+      if (email === 'jsmith@chem.example.edu') return { status: 'found', paperCount: 3, orMore: false, latestYear: 2025 };
+      if (email === 'down@example.edu') return { status: 'unavailable' };
+      return { status: 'none' };
+    });
+    const body = await getApplicantAddressEvidence({ requestId: 'r' }, { lookup });
+    expect(body).toEqual({
+      success: true,
+      evidence: { aaa: { email: 'jsmith@chem.example.edu', paperCount: 3, orMore: false, latestYear: 2025 } },
+    });
+    expect(lookup).toHaveBeenCalledTimes(3);
+    expect(lookup).toHaveBeenCalledWith({ email: 'jsmith@chem.example.edu', firstName: 'Jane', lastName: 'Smith' });
+  });
+
+  test('does not look up a reviewer who has already responded, whose row may carry their own edits', async () => {
+    reviewerSuggestionAdapter.findApplicantRecommendedByRequest.mockResolvedValue([
+      row('AAA', { wmkf_responsetype: 100000000, wmkf_accepted: true, wmkf_invited: true, wmkf_selected: true }),
+    ]);
+    const lookup = jest.fn();
+    const body = await getApplicantAddressEvidence({ requestId: 'r' }, { lookup });
+    expect(body.evidence).toEqual({});
+    expect(lookup).not.toHaveBeenCalled();
+  });
+});

@@ -416,3 +416,13 @@ classifier still govern selection and sending. Contract 9 in
 - The auto-enrichment effect depends on `proposalKey`, not just `blobUrl`: same-key applicant-origin roster rows are a valid restore cache, but a null key is never a cache hit and a different key must re-enrich. Be careful if adding new proposal-load effects that they do not treat the random-suffixed Blob URL as durable identity.
 
 <!-- end-source-lines: 2201-2255 -->
+
+## Applicant-listed address wording and corresponding-author note (2026-12-29, unreleased)
+
+On branch `codex/j27-reviewer-maintenance`, not on `main`.
+
+- An applicant-suggested reviewer whose stored address has no recorded source and equals the address the applicant listed shows "listed by the applicant, not independently checked", with Add to Invite as the main action (`getCandidateCardStatus` key `listed_by_applicant` in `shared/components/reviewers/reviewer-search-logic.js`; `isApplicantListedAddress` in `lib/utils/reviewer-invite.js`).
+- `GET /api/workbench/applicant-address-evidence?requestId=` looks each applicant-listed address up in Europe PMC by exact phrase and counts papers where the address sits on an author entry with the reviewer's surname and first initial (`lib/services/contact-enrichment/corresponding-author-address.js`). When found, the Find card and the Invite list replace "not independently checked" with "Corresponding author at this address on N papers, latest YEAR."
+- The note is display only. It stores nothing and changes no address source, identity status, card action or send rule. Do not turn it into a ready source without the owner lifting the threshold hold: both plan reviewers verified that writing `scholarly_multi` for these reviewers would bring back the identity prompt in Find and silently drop the notice in Invite.
+- Europe PMC copies an affiliation line, address included, onto co-authors in the same department. The name rule is what ignores those copies; do not relax it to "address appears on the paper".
+- Plan and measurements: `docs/plans/APPLICANT_ADDRESS_PUBLIC_RECORD_LOOKUP_PLAN_2026-12-29.md`.

@@ -178,6 +178,19 @@ test('Invite verifies a missing address with evidence and keeps the Chairs hold'
   expect(preview()).toBeDisabled();
 });
 
+test('an applicant-listed address found on the reviewer\'s papers says so in the Invite list', async () => {
+  const { requestEnvelope } = require('../../shared/utils/api-request');
+  requestEnvelope.mockImplementation(async (url) => (String(url).startsWith('/api/workbench/applicant-address-evidence')
+    ? { ok: true, data: { success: true, evidence: { ann: { email: 'ann@example.org', paperCount: 12, orMore: false, latestYear: 2026 } } } }
+    : undefined));
+  try {
+    render(panel([row('Ann', { email: 'Ann@example.org', addressAction: 'quick_check', addressListedByApplicant: true, potentialReviewerId: 'p', personEtag: 'v1' })]));
+    expect(await screen.findByText('Saved, address listed by the applicant. Corresponding author at this address on 12 papers, latest 2026.')).toBeVisible();
+  } finally {
+    requestEnvelope.mockReset();
+  }
+});
+
 test('an unchecked address the applicant listed says so in the Invite list and can still be selected', () => {
   render(panel([row('Ann', { addressAction: 'quick_check', addressListedByApplicant: true, potentialReviewerId: 'p', personEtag: 'v1' })]));
   expect(screen.getByText('Saved, address listed by the applicant, not independently checked')).toBeVisible();

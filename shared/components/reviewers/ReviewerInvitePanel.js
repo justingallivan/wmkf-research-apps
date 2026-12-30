@@ -49,6 +49,7 @@ import { ContactParser } from '../../../lib/utils/contact-parser';
 import { splitReferredByReason } from '../../../lib/utils/reviewer-provenance';
 import { acceptedReviewerRemoveWarning } from './remove-reviewer-confirm';
 import { requestJson, requestEnvelope } from '../../utils/api-request';
+import { correspondingAuthorNote, addressEvidenceFor } from './address-evidence';
 import { INVITATION_HOLD_MESSAGE as INVITATION_HOLD_NOTE } from '../../config/invitationHold';
 
 export const VIP_FLAGS_LOAD_TIMEOUT_MS = 10000;
@@ -285,6 +286,34 @@ function ReviewerInvitePanelForRequest({
   const vipLoadAbortRef = useRef(null);
   const exportingRef = useRef(false);
   const repairTargetRef = useRef(null);
+
+  // Corresponding-author evidence for applicant-listed addresses. Display
+  // only and best effort: a failure leaves today's wording.
+  const [addressEvidence, setAddressEvidence] = useState({ requestId: null, bySuggestion: {} });
+  useEffect(() => {
+    if (!requestId) return undefined;
+    let current = true;
+    (async () => {
+      try {
+        const result = await requestEnvelope(
+          `/api/workbench/applicant-address-evidence?requestId=${encodeURIComponent(requestId)}`,
+          { tolerantBody: true },
+        );
+        if (current && result?.ok && result.data?.success) {
+          setAddressEvidence({ requestId, bySuggestion: result.data.evidence || {} });
+        }
+      } catch { /* display only */ }
+    })();
+    return () => { current = false; };
+  }, [requestId]);
+  const listedAddressLabel = (c) => {
+    const note = correspondingAuthorNote(addressEvidenceFor(
+      addressEvidence.requestId === requestId ? addressEvidence.bySuggestion : null, c.suggestionId, c.email,
+    ));
+    return note
+      ? `Saved, address listed by the applicant. ${note}`
+      : 'Saved, address listed by the applicant, not independently checked';
+  };
 
   const loadVipFlags = useCallback(async () => {
     if (!requestId) return;
@@ -845,7 +874,7 @@ function ReviewerInvitePanelForRequest({
                         </button>
                       )}
                       {shortlist && isShortlisted(c)
-                        ? <span className="text-xs text-gray-600">{!c.email?.trim() ? 'Needs email' : needsContact(c) ? 'Needs verification' : selected.has(selectionKey(c)) ? 'Selected for this invitation' : addressUnchecked(c) ? (c.addressListedByApplicant ? 'Saved, address listed by the applicant, not independently checked' : 'Saved, address not checked') : c.showScientificEvidence ? 'Saved' : 'In reserve'}</span>
+                        ? <span className="text-xs text-gray-600">{!c.email?.trim() ? 'Needs email' : needsContact(c) ? 'Needs verification' : selected.has(selectionKey(c)) ? 'Selected for this invitation' : addressUnchecked(c) ? (c.addressListedByApplicant ? listedAddressLabel(c) : 'Saved, address not checked') : c.showScientificEvidence ? 'Saved' : 'In reserve'}</span>
                         : shortlist && c.accepted && groups.other.includes(c)
                           ? <span className="text-xs text-gray-600">Check Track for status</span>
                           : <StatusChip c={c} />}

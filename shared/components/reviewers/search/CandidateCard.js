@@ -27,6 +27,7 @@ import {
   emailOwnershipLabel,
   emailSourceDisplayLabel,
 } from './presentation';
+import { correspondingAuthorNote } from '../address-evidence';
 
 const CHIP_TONES = {
   green: 'border-green-200 bg-green-50 text-green-700',
@@ -120,6 +121,7 @@ function FindContactSave({ candidate, onReview, onSave }) {
     {error && <p role="alert">{error}</p>}
   </div>;
 }
+
 
 export function CandidateCard({ candidate, applicantListed = null, checked, onToggle, readOnly = false, previousResult = false, onExclude, onPromote, onAddToInvite, addingToInvite = false, onUseLead, onSaveFindContact, onReviewFindContact, onEdit, onConfirmIdentity, onRequestRepair, onReviewAddressConflict, onRetryAddressCheck, onRetryInstitution, canManage = true, repairAttention = false, repairRequest = null, repairRequestsUnavailable = false, onRetryRepairStatus }) {
   const evaluation = useContext(CandidateEvaluationContext);
@@ -348,6 +350,12 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
   // only: it never changes the status, the action or the evidence rule.
   const listedInstitution = typeof applicantListed?.institution === 'string' ? applicantListed.institution : null;
   const listedEmail = typeof applicantListed?.email === 'string' ? applicantListed.email : null;
+  // Corresponding-author evidence for the applicant-listed address. Shown only
+  // on the plain applicant-listed card: it changes no status or action, and it
+  // never appears beside an address conflict or another address question.
+  const addressEvidenceText = status.key === 'listed_by_applicant' && c.addressConflictPending !== true
+    ? correspondingAuthorNote(applicantListed?.addressEvidence)
+    : null;
   const showApplicantColumn = Boolean(listedInstitution || listedEmail);
   // Intake creates the AkoyaGO record from what the applicant listed, so the two
   // are usually identical. When they are, show them once.
@@ -694,7 +702,10 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
           ) : (
             <p className={`mt-3 flex items-start gap-1.5 text-sm ${matchTone.className}`} data-testid="candidate-match-line">
               <MatchIcon aria-hidden="true" className={`mt-0.5 h-4 w-4 shrink-0 ${matchTone.iconClass}`} />
-              <span>{status.match.text}</span>
+              <span>
+                {addressEvidenceText ? `${listedEmail} — listed by the applicant.` : status.match.text}
+                {addressEvidenceText && <span data-testid="address-evidence-note"> {addressEvidenceText}</span>}
+              </span>
             </p>
           )}
 
@@ -741,7 +752,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
               </summary>
             )}
             <div className={evaluation ? 'mt-2 space-y-3 overflow-x-auto text-sm text-gray-700' : 'mt-2 space-y-3 text-[13px] text-gray-700'}>
-              {listedUnverified && (
+              {listedUnverified && !addressEvidenceText && (
                 <p className="text-gray-500" data-testid="listed-unverified-note">
                   Automated lookup couldn’t confirm a matching researcher
                   {headerInstitution ? ` at ${headerInstitution}` : ''}. These are the applicant’s details.

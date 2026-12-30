@@ -2,8 +2,8 @@
 title: Confirm an applicant-listed reviewer address against free public records
 domain: reviewer-finder
 kind: plan
-status: draft
-summary: "PLANNED, nothing built. Revision 2 after Codex and Neon plan reviews (both: ready with named changes). Look up the address an applicant listed for a suggested reviewer in Europe PMC and show a factual, display-only note on the Find card and in Invite; no stored source change, no change to actions or send rules. NSF awards deferred, OpenAlex and INSPIRE cut. Based on a 100-address J27 sample measured 2026-12-29. Awaiting the owner's hand check and decisions in section 7."
+status: in-progress
+summary: "BUILT on branch codex/j27-reviewer-maintenance, unreleased and not yet seen in a browser: a display-only note in Find and the Invite list saying an applicant-listed reviewer address is that reviewer's corresponding-author address on N papers (free Europe PMC lookup, nothing stored, no change to actions or send rules). The invitation window's wording is unchanged. NSF awards deferred; OpenAlex and INSPIRE cut. Measured on a 100-address J27 sample; owner hand check of 20 passed 2026-12-29."
 owner: product-engineering
 related:
   - docs/plans/APPLICANT_REVIEWER_DIRECT_ADD_PLAN_2026-12-29.md
@@ -17,9 +17,10 @@ related:
 
 # Confirm an applicant-listed reviewer address against free public records
 
-Status on 2026-12-29, revision 2: reviewed by Codex and Antigravity Neon, both
-"ready with named changes"; this revision applies them (section 9). Nothing
-here is built. Labels follow
+Status on 2026-12-29, revision 3: built on the branch (section 10), unreleased
+and not yet seen in a browser. Reviewed as a plan by Codex and Antigravity Neon
+(both "ready with named changes", section 9). The owner approved the
+display-only note and passed the hand check in section 6. Labels follow
 `CLAUDE.md` rule 1 and `.claude/rules/claim-evidence.md`.
 
 ## 1. Goal
@@ -192,9 +193,9 @@ identity prompts, saving or send rules.
   leave an old address on recent papers.
 - The note is never shown while an address conflict is pending or the stored
   source is `search_contested`.
-- The result is kept per request, tied to the suggestion, the person and the
-  exact address, with an expiry. It is discarded if the stored address has
-  changed. Nothing is written to the shared person record.
+- Nothing is stored. The lookup is one free request per reviewer, run when
+  Find or Invite loads, and its answer is shown only for the address it was
+  found for.
 - The existing automatic search keeps running: it also supplies the coauthor
   check, the same-institution check and the deceased check.
 
@@ -260,3 +261,35 @@ unavailable distinguished from not found; conflicts never masked; NSF
 deferred; OpenAlex and INSPIRE cut; hand check as a gate. Not yet done: the
 hand check; provider terms of use and rate limits [ASSUMED acceptable; the app
 already queries Europe PMC by name].
+
+## 10. What is built (2026-12-29)
+
+- `lib/services/contact-enrichment/corresponding-author-address.js`: one exact
+  phrase Europe PMC search; counts a paper when the whole address is in the
+  affiliation of an author entry with the same surname and first initial;
+  returns found, none or unavailable. Run on the 100 sample addresses it found
+  81, of which 63 on 2+ papers with the latest 2023 or later, agreeing with
+  the measurement script on all 100 [VERIFIED by running it].
+- `lib/services/workbench/applicant-address-evidence-service.js` and
+  `GET /api/workbench/applicant-address-evidence?requestId=`: reads the
+  request's applicant-recommended rows and looks up each listed address. The
+  address comes from the row, never from the caller. Reviewers who have
+  responded are skipped.
+- Find card: for the "Applicant-suggested" card only, "ADDRESS — listed by the
+  applicant. Corresponding author at this address on N papers, latest YEAR."
+  replaces "not independently checked", and the "Automated lookup couldn't
+  confirm a matching researcher" line is not shown. Status and actions are
+  unchanged. Not shown beside a pending address conflict.
+- Invite list: the same sentence after "Saved, address listed by the
+  applicant."
+- Wording: one paper reads "on a YEAR paper"; a record longer than the 25 most
+  recent papers reads "N or more"; a next-year issue date is shown as this
+  year.
+- Differences from section 5: the single-paper and older cases use the same
+  sentence, since the year carries the recency; the suppression for a
+  contested source follows from the card state (only the plain
+  applicant-listed card shows the note).
+- Not built: the invitation window still reads "Listed by the applicant, not
+  independently checked"; the pilot comparison table shows no note.
+- Not seen in a browser. Preview cannot write to Production, so the Invite
+  list cannot be reached there for these reviewers.
