@@ -3,7 +3,7 @@ title: Confirm an applicant-listed reviewer address against free public records
 domain: reviewer-finder
 kind: plan
 status: in-progress
-summary: "BUILT on branch codex/j27-reviewer-maintenance, unreleased and not yet seen in a browser: a display-only note in Find and the Invite list saying an applicant-listed reviewer address is that reviewer's corresponding-author address on N papers (free Europe PMC lookup, nothing stored, no change to actions or send rules). The invitation window's wording is unchanged. NSF awards deferred; OpenAlex and INSPIRE cut. Measured on a 100-address J27 sample; owner hand check of 20 passed 2026-12-29."
+summary: "BUILT on branch codex/j27-reviewer-maintenance, unreleased and not yet seen in a browser: a display-only note in Find and the Invite list saying an applicant-listed reviewer address is that reviewer's corresponding-author address on N papers (free Europe PMC lookup, nothing stored, no change to actions or send rules). In the invitation window such an address is left out of the \"have not been checked\" advisory (owner decision 2026-12-30). NSF awards deferred; OpenAlex and INSPIRE cut. Measured on a 100-address J27 sample; owner hand check of 20 passed 2026-12-29."
 owner: product-engineering
 related:
   - docs/plans/APPLICANT_REVIEWER_DIRECT_ADD_PLAN_2026-12-29.md
@@ -292,16 +292,20 @@ already queries Europe PMC by name].
   its arrival cannot restart the automatic search.
 - Wording: a record longer than the 25 most recent papers reads "N or more"; a
   next-year issue date is shown as this year.
-- Not built: the invitation window still reads "Listed by the applicant, not
-  independently checked". Its list sits under the heading "N addresses have
-  not been checked. They will still be sent.", so changing one row's wording
-  there would contradict the heading.
+- Invitation window (owner decision 2026-12-30): an applicant-listed address
+  with the note gets no advisory there. It is left out of the count and list
+  under "N addresses have not been checked. They will still be sent.", and
+  out of the per-draft warning (`addressAdvisory` in
+  `shared/components/reviewers/InviteEmailModal.js`). In a batch of several,
+  such a draft can therefore collapse into the summary like any checked
+  address. Addresses without the note keep "Listed by the applicant, not
+  independently checked". If the evidence has not loaded, the advisory shows.
 - Limits on the lookup: 15 seconds for a request's whole batch, and it stops
   asking as soon as the service fails once.
 - Codex reviewed the build on 2026-12-29. Applied: exactly one author entry
   may carry the address; one paper returned under overlapping identifiers
-  counts once; the batch time limit. Not applied: the invitation window
-  wording (above), and a check that the full first name agrees: among the 63
+  counts once; the batch time limit. Not applied then: the invitation window
+  wording (changed the next day, above), and a check that the full first name agrees: among the 63
   sampled reviewers, 4 have papers printing a different first name, and all 4
   are the same person under a variant spelling or nickname, so the check
   would have dropped real matches [VERIFIED on the saved paper records]. Also

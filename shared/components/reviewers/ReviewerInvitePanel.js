@@ -1141,6 +1141,7 @@ function ReviewerInvitePanelForRequest({
           vipUnknown={modal.vipUnknown}
           reviewEveryDraft={shortlist}
           draftOnly={draftOnly}
+          addressEvidenceBySuggestion={addressEvidence.requestId === requestId ? addressEvidence.bySuggestion : null}
           recovery={modal.recovery}
           panelCheck={modal.panelCheck}
           onReturnToVerify={snapshot => {

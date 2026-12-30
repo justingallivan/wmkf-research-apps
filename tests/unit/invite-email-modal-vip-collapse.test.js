@@ -419,6 +419,18 @@ describe('addressAdvisory', () => {
       .toBe("Listed by the applicant, not independently checked. Personal address, not an institution's.");
   });
 
+
+  test('a listed address the public record supports has no advisory; weaker evidence keeps it', () => {
+    const listed = { action: 'quick_check', listedByApplicant: true };
+    const draft = { suggestionId: 'ABC', candidateEmail: 'Chen@Uni.edu', emailConfidence: listed };
+    const found = { email: 'chen@uni.edu', paperCount: 4, orMore: false, latestYear: 2025 };
+    const kept = 'Listed by the applicant, not independently checked.';
+    expect(addressAdvisory(draft, { abc: found })).toBeNull();
+    expect(addressAdvisory(draft, { abc: { ...found, email: 'other@uni.edu' } })).toBe(kept);
+    expect(addressAdvisory(draft, { abc: { ...found, paperCount: 1 } })).toBe(kept);
+    expect(addressAdvisory({ ...draft, emailConfidence: { action: 'research_only' } }, { abc: found }))
+      .toBe('Found by web search, not checked.');
+  });
   test('a skipped row has no advisory, whatever its confidence', () => {
     expect(addressAdvisory({ ...base, skipped: 'no_email', emailConfidence: { action: 'quick_check' } })).toBeNull();
   });

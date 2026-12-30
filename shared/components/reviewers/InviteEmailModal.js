@@ -50,6 +50,7 @@ import {
 import { renderPreviewFailureMessage, RENDER_PREVIEW_NETWORK_MESSAGE } from './render-preview-failure';
 import { SEND_SKIP_REASON_LABEL } from '../../utils/reviewer-send-skip-reasons';
 import { requestEnvelope } from '../../utils/api-request';
+import { correspondingAuthorNote, addressEvidenceFor } from './address-evidence';
 
 // Parse a YYYY-MM-DD as LOCAL time (not UTC) and format as "January 15, 2026".
 function formatDate(ymd) {
@@ -95,9 +96,15 @@ const PERSONAL_MAIL_DOMAINS = new Set([
   'icloud.com', 'me.com', 'aol.com', 'proton.me', 'protonmail.com', 'qq.com', '163.com', '126.com',
 ]);
 
-export function addressAdvisory(draft) {
+// An applicant-listed address the public record shows as the reviewer's own
+// corresponding-author address (see address-evidence.js) carries no advisory.
+export function addressAdvisory(draft, addressEvidenceBySuggestion = null) {
   const action = draft?.emailConfidence?.action;
   if (draft?.skipped || (action !== 'quick_check' && action !== 'research_only')) return null;
+  if (action === 'quick_check' && draft.emailConfidence?.listedByApplicant
+    && correspondingAuthorNote(addressEvidenceFor(addressEvidenceBySuggestion, draft.suggestionId, draft.candidateEmail))) {
+    return null;
+  }
   const domain = String(draft.candidateEmail || '').split('@').pop().trim().toLowerCase();
   // A search address that contradicts other evidence about the person is a
   // stronger warning than one that simply has not been checked.
@@ -271,7 +278,7 @@ function InvitationMessage({ draft, disabled, onChange }) {
   );
 }
 
-export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, draftOnly = false, panelCheck, recovery, onReturnToVerify, previewStale = false, onClose, onSent }) {
+export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, draftOnly = false, addressEvidenceBySuggestion = null, panelCheck, recovery, onReturnToVerify, previewStale = false, onClose, onSent }) {
   const [step, setStep] = useState('preview'); // preview | sending | sent | error
   const [rawDrafts, setRawDrafts] = useState([]); // from render-emails, timing tokens still literal
   const [edits, setEdits] = useState({}); // suggestionId -> { subject?, body? } user overrides
@@ -562,12 +569,13 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
     });
     return !linkState.valid || linkState.occurrenceCount === 0;
   };
+  const advisoryFor = (d) => addressAdvisory(d, addressEvidenceBySuggestion);
   const requiresFullCard = (d) =>
     reviewEveryDraft
     || vipUnknown // fail closed: flags never loaded → treat everyone as needing eyes
     || candidates.length <= 1
     || Boolean(d.skipped)
-    || Boolean(addressAdvisory(d))
+    || Boolean(advisoryFor(d))
     || vipBySuggestionId.get(d.suggestionId) === true
     || edits[d.suggestionId] !== undefined
     || expandedIds.has(d.suggestionId)
@@ -853,7 +861,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
       : 'Drafts refreshed. Review the new wording before sending.');
   }, [rawDrafts, rendering, previewFailed, requestId, reviewEveryDraft]);
 
-  const uncheckedSendable = sendable.filter((d) => addressAdvisory(d));
+  const uncheckedSendable = sendable.filter((d) => advisoryFor(d));
 
   const persistTiming = useCallback(async () => {
     try {
@@ -1235,10 +1243,10 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                         </span>
                         <span className="break-all text-xs text-gray-500">{d.candidateEmail || 'no email'}</span>
                       </div>
-                      {addressAdvisory(d) && (
+                      {advisoryFor(d) && (
                         <p className="text-xs text-amber-700 mt-1 flex items-start gap-1">
                           <span aria-hidden="true">⚠</span>
-                          <span>{addressAdvisory(d)}</span>
+                          <span>{advisoryFor(d)}</span>
                         </p>
                       )}
                       {verificationNeeded.includes(d) ? (
@@ -1546,7 +1554,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                           <li key={d.suggestionId} className="text-sm text-gray-900 [overflow-wrap:anywhere]">
                             <span className="font-medium">{d.candidateName || '(unnamed)'}</span>
                             {' '}<span>{d.candidateEmail}</span>
-                            <span className="block text-xs text-gray-600">{addressAdvisory(d)}</span>
+                            <span className="block text-xs text-gray-600">{advisoryFor(d)}</span>
                           </li>
                         ))}
                       </ul>
