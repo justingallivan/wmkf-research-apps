@@ -41,7 +41,7 @@ describe('getApplicantAddressEvidence', () => {
       evidence: { aaa: { email: 'jsmith@chem.example.edu', paperCount: 3, orMore: false, latestYear: new Date().getFullYear() - 1 } },
     });
     expect(lookup).toHaveBeenCalledTimes(5);
-    expect(lookup).toHaveBeenCalledWith({ email: 'jsmith@chem.example.edu', firstName: 'Jane', lastName: 'Smith' });
+    expect(lookup).toHaveBeenCalledWith({ email: 'jsmith@chem.example.edu', firstName: 'Jane', lastName: 'Smith' }, expect.objectContaining({ signal: expect.anything() }));
   });
 
   test('does not look up a reviewer who has already responded, whose row may carry their own edits', async () => {
@@ -52,5 +52,16 @@ describe('getApplicantAddressEvidence', () => {
     const body = await getApplicantAddressEvidence({ requestId: 'r' }, { lookup });
     expect(body.evidence).toEqual({});
     expect(lookup).not.toHaveBeenCalled();
+  });
+
+  test('stops asking once the provider is unavailable and returns what it has', async () => {
+    reviewerSuggestionAdapter.findApplicantRecommendedByRequest.mockResolvedValue(
+      Array.from({ length: 12 }, (_, i) => row(`R${i}`, { wmkf_revieweremail: `r${i}@example.edu` })),
+    );
+    const lookup = jest.fn(async () => ({ status: 'unavailable' }));
+    const body = await getApplicantAddressEvidence({ requestId: 'r' }, { lookup });
+    expect(body).toEqual({ success: true, evidence: {} });
+    // At most one call per worker, not one per reviewer.
+    expect(lookup.mock.calls.length).toBeLessThanOrEqual(4);
   });
 });

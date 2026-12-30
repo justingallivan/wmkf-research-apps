@@ -268,7 +268,7 @@ already queries Europe PMC by name].
 - `lib/services/contact-enrichment/corresponding-author-address.js`: one exact
   phrase Europe PMC search. A paper counts when the whole address is in the
   affiliation of an author entry with the reviewer's surname and first initial
-  and no other author's entry on that paper carries it. Returns found, none or
+  and it is the only author entry on that paper carrying it. Returns found, none or
   unavailable.
 - Why "no other author's entry": Europe PMC copies an affiliation line, address
   included, onto co-authors in the same department. With a name match alone, an
@@ -293,7 +293,17 @@ already queries Europe PMC by name].
   its arrival cannot restart the automatic search.
 - Wording: a record longer than the 25 most recent papers reads "N or more"; a
   next-year issue date is shown as this year.
-- Not built: the invitation window still reads "Listed by the applicant, not
-  independently checked".
+- Invitation window: the same sentence replaces the wording; the address is
+  still treated as unchecked by every rule in that window.
+- Limits on the lookup: 15 seconds for a request's whole batch, and it stops
+  asking as soon as the service fails once.
+- Codex reviewed the build on 2026-12-29. Applied: exactly one author entry
+  may carry the address; one paper returned under overlapping identifiers
+  counts once; the batch time limit; the invitation window wording. Not
+  applied: Codex advised against the words "corresponding author" because the
+  database has no such label; the owner chose that wording ("If there's only
+  one email address, it's the corresponding author"). Known limit: a different
+  person with the same surname and first initial as the only carrier of the
+  address would be counted.
 - Not seen in a browser. Preview cannot write to Production, so the Invite
   list cannot be reached there for these reviewers.

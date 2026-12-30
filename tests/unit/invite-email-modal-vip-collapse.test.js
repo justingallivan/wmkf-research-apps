@@ -419,6 +419,16 @@ describe('addressAdvisory', () => {
       .toBe("Listed by the applicant, not independently checked. Personal address, not an institution's.");
   });
 
+  test('corresponding-author evidence changes the wording only; the advisory is still raised', () => {
+    const listed = { action: 'quick_check', reason: 'Listed by the applicant. Not independently checked.', listedByApplicant: true };
+    const evidence = { email: 'chen@university.edu', paperCount: 6, orMore: false, latestYear: 2026 };
+    expect(addressAdvisory({ ...base, emailConfidence: listed }, evidence))
+      .toBe('Listed by the applicant. Corresponding author at this address on 6 papers, latest 2026.');
+    // Evidence never applies to an address that is not applicant-listed.
+    expect(addressAdvisory({ ...base, emailConfidence: { action: 'research_only' } }, evidence)).toBe('Found by web search, not checked.');
+    expect(addressAdvisory({ ...base, emailConfidence: { action: 'ready' } }, evidence)).toBeNull();
+  });
+
   test('a skipped row has no advisory, whatever its confidence', () => {
     expect(addressAdvisory({ ...base, skipped: 'no_email', emailConfidence: { action: 'quick_check' } })).toBeNull();
   });

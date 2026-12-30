@@ -50,6 +50,7 @@ import {
 import { renderPreviewFailureMessage, RENDER_PREVIEW_NETWORK_MESSAGE } from './render-preview-failure';
 import { SEND_SKIP_REASON_LABEL } from '../../utils/reviewer-send-skip-reasons';
 import { requestEnvelope } from '../../utils/api-request';
+import { addressEvidenceFor, correspondingAuthorNote } from './address-evidence';
 
 // Parse a YYYY-MM-DD as LOCAL time (not UTC) and format as "January 15, 2026".
 function formatDate(ymd) {
@@ -95,7 +96,7 @@ const PERSONAL_MAIL_DOMAINS = new Set([
   'icloud.com', 'me.com', 'aol.com', 'proton.me', 'protonmail.com', 'qq.com', '163.com', '126.com',
 ]);
 
-export function addressAdvisory(draft) {
+export function addressAdvisory(draft, addressEvidence = null) {
   const action = draft?.emailConfidence?.action;
   if (draft?.skipped || (action !== 'quick_check' && action !== 'research_only')) return null;
   const domain = String(draft.candidateEmail || '').split('@').pop().trim().toLowerCase();
@@ -107,7 +108,10 @@ export function addressAdvisory(draft) {
     : action === 'research_only'
     ? 'Found by web search, not checked'
     : draft.emailConfidence?.listedByApplicant
-    ? 'Listed by the applicant, not independently checked'
+    ? (correspondingAuthorNote(addressEvidence)
+      // Wording only: the address stays unchecked for every rule in this window.
+      ? `Listed by the applicant. ${correspondingAuthorNote(addressEvidence)}`.replace(/\.$/, '')
+      : 'Listed by the applicant, not independently checked')
     : `Not checked${draft.emailConfidence?.reason ? ` (${draft.emailConfidence.reason})` : ''}`;
   return PERSONAL_MAIL_DOMAINS.has(domain) ? `${source}. Personal address, not an institution's.` : `${source}.`;
 }
@@ -271,8 +275,10 @@ function InvitationMessage({ draft, disabled, onChange }) {
   );
 }
 
-export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, draftOnly = false, panelCheck, recovery, onReturnToVerify, previewStale = false, onClose, onSent }) {
+export default function InviteEmailModal({ addressEvidenceBySuggestion = null, requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, draftOnly = false, panelCheck, recovery, onReturnToVerify, previewStale = false, onClose, onSent }) {
   const [step, setStep] = useState('preview'); // preview | sending | sent | error
+  // Corresponding-author evidence, only for the draft's current address.
+  const evidenceForDraft = (d) => addressEvidenceFor(addressEvidenceBySuggestion, d?.suggestionId, d?.candidateEmail);
   const [rawDrafts, setRawDrafts] = useState([]); // from render-emails, timing tokens still literal
   const [edits, setEdits] = useState({}); // suggestionId -> { subject?, body? } user overrides
   const [timing, setTiming] = useState({ respondOffsetDays: 7, reviewDueDate: '' });
@@ -1238,7 +1244,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                       {addressAdvisory(d) && (
                         <p className="text-xs text-amber-700 mt-1 flex items-start gap-1">
                           <span aria-hidden="true">⚠</span>
-                          <span>{addressAdvisory(d)}</span>
+                          <span>{addressAdvisory(d, evidenceForDraft(d))}</span>
                         </p>
                       )}
                       {verificationNeeded.includes(d) ? (
@@ -1546,7 +1552,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                           <li key={d.suggestionId} className="text-sm text-gray-900 [overflow-wrap:anywhere]">
                             <span className="font-medium">{d.candidateName || '(unnamed)'}</span>
                             {' '}<span>{d.candidateEmail}</span>
-                            <span className="block text-xs text-gray-600">{addressAdvisory(d)}</span>
+                            <span className="block text-xs text-gray-600">{addressAdvisory(d, evidenceForDraft(d))}</span>
                           </li>
                         ))}
                       </ul>

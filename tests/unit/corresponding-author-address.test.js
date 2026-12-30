@@ -31,6 +31,18 @@ describe('findCorrespondingAuthorPapers', () => {
     expect(await findCorrespondingAuthorPapers(PERSON, { fetchImpl, now })).toEqual({ status: 'none' });
   });
 
+  test('two authors with the same surname and initial both carrying the address is ambiguous and counts for nobody', async () => {
+    const fetchImpl = respond([paper(1, 2026, [author('Smith', 'Jane', AFF), author('Smith', 'John', AFF)])]);
+    expect(await findCorrespondingAuthorPapers(PERSON, { fetchImpl, now })).toEqual({ status: 'none' });
+  });
+
+  test('one paper returned twice under overlapping identifiers counts once', async () => {
+    const first = { ...paper(1, 2026, [author('Smith', 'Jane', AFF)]), doi: '10.1/x' };
+    const second = { title: 'Paper 1', pubYear: '2026', doi: '10.1/X', authorList: { author: [author('Smith', 'Jane', AFF)] } };
+    expect(await findCorrespondingAuthorPapers(PERSON, { fetchImpl: respond([first, second]), now }))
+      .toEqual({ status: 'found', paperCount: 1, orMore: false, latestYear: 2026 });
+  });
+
   test('a different surname or first initial at the same address does not match', async () => {
     const fetchImpl = respond([paper(1, 2026, [author('Smithson', 'Jane', AFF), author('Smith', 'Karl', AFF)])]);
     expect(await findCorrespondingAuthorPapers(PERSON, { fetchImpl, now })).toEqual({ status: 'none' });
