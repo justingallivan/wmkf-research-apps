@@ -234,15 +234,17 @@ person's. Twenty can expose a defect; it cannot prove a low error rate.
 
 ## 8. Risks
 
-- A shared or co-author's address counted for the wrong author: mitigated by
-  per-author attribution in Stage 1; weaker in Stage 3.
+- A shared or co-author's address counted for the wrong person. Sharing showed
+  up for 24 of 63 in the sample, so the wording claims only what was seen and
+  the hand check comes first.
 - A stale address still on recent papers after a move.
-- A common surname and initial at the same address (a relative or a lab
-  namesake).
-- Service limits and terms of use; each lookup discloses an address or a name
+- A relative or lab namesake with the same surname and initial at the same
+  address.
+- A lookup failure or a truncated result read as "nothing found".
+- Service limits and terms of use; each lookup discloses a reviewer's address
   to a public database.
-- Preview cannot write to Production, so a stored-source change cannot be
-  rehearsed there.
+- The note makes no difference to what a PD does, in which case it should be
+  removed, not extended.
 
 ## 9. Review record
 
