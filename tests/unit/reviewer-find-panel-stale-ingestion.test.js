@@ -214,6 +214,25 @@ test('a failed automatic load explains itself and offers no file picker', async 
   await waitFor(() => expect(proposalLoads).toBe(2));
 });
 
+test('a server failure on the proposal load does not send staff to SharePoint', async () => {
+  global.fetch = jest.fn((url) => {
+    const target = String(url);
+    if (target.includes('/api/workbench/applicant-reviewers')) {
+      return Promise.resolve(response({ success: true, recommended: [], slotsPopulated: 0 }));
+    }
+    if (target === '/api/reviewer-finder/load-proposal') {
+      return Promise.resolve(response({ error: 'SharePoint did not answer.' }, { ok: false, status: 502 }));
+    }
+    throw new Error(`Unexpected fetch ${target}`);
+  });
+
+  render(<ReviewerFindPanel requestId={REQ_A} />);
+
+  const warning = await screen.findByTestId('proposal-load-failed');
+  expect(warning).toHaveTextContent('SharePoint did not answer.');
+  expect(warning).not.toHaveTextContent('Correct the file');
+});
+
 test('late proposal success for request A cannot overwrite request B', async () => {
   const proposalA = deferred();
   global.fetch = jest.fn((url, options = {}) => {

@@ -189,7 +189,10 @@ export default function ReviewerFindPanel({
         || proposalLoadGenerationRef.current !== myGeneration
       ) return;
       if (!ok || !data.success) {
-        throw new Error(data.error || `Could not load the proposal document (${status})`);
+        const err = new Error(data.error || `Could not load the proposal document (${status})`);
+        // Missing (404) or duplicated (409) standard file: staff can fix it.
+        err.fixInSharePoint = Boolean(data.error) && (status === 404 || status === 409);
+        throw err;
       }
       setDoc({ loading: false, data, error: null, requestedFileKey });
     } catch (e) {
@@ -201,6 +204,7 @@ export default function ReviewerFindPanel({
         loading: false,
         data: null,
         error: e.message,
+        fixInSharePoint: e.fixInSharePoint === true,
         requestedFileKey,
       });
     }
@@ -757,7 +761,7 @@ export default function ReviewerFindPanel({
               </>
             ) : (
               <>
-                {doc.error} Correct the file in SharePoint, then retry.{' '}
+                {doc.error}{doc.fixInSharePoint ? ' Correct the file in SharePoint, then retry.' : ''}{' '}
                 <button
                   type="button"
                   onClick={() => loadProposal(null)}
