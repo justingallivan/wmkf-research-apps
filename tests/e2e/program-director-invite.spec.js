@@ -542,7 +542,7 @@ test.describe('Program Director reviewer invitation flow', () => {
     await expect(reviewerPage.getByRole('button', { name: 'Accept and continue' })).toBeVisible();
   });
 
-  test('batch preview flags low-confidence email and blocks no-email rows', async ({ page, context }, testInfo) => {
+  test('batch preview warns about an unchecked email, still sends it, and blocks no-email rows', async ({ page, context }, testInfo) => {
     const baseURL = testInfo.project.use.baseURL || 'http://localhost:3100';
     await installStaffSession(context, baseURL);
     const low = makeCandidate({
@@ -570,26 +570,18 @@ test.describe('Program Director reviewer invitation flow', () => {
     await page.getByLabel('Select Dr. Low Confidence').check();
     await page.getByRole('button', { name: /send invitation \(1\)/i }).click();
 
-    // Batch preview flags the address for a quick check; the no-email row never reaches it.
-    await expect(page.getByText(/quick check recommended/i)).toBeVisible();
+    // Advise-only sending (owner decision 2026-12-29): the window warns about the
+    // unchecked address and still sends it. The no-email row never reaches it.
+    await expect(page.getByText('1 address has not been checked. It will still be sent.')).toBeVisible();
 
-    // Send is gated until each low-confidence address is explicitly confirmed. The
-    // confirm checkbox's accessible name starts with the candidate name; anchor to
-    // avoid the panel's "Select Dr. Low Confidence" checkbox behind the modal.
-    await page.getByRole('checkbox', { name: /^Dr\. Low Confidence/ }).check();
-
-    // With the low-confidence address acknowledged in-modal, the final send shows
-    // the generic Dynamics confirm (the per-address "could NOT be verified" warning
-    // now lives on the checkbox above, not in this dialog).
     page.once('dialog', async (dialog) => {
       expect(dialog.message()).toContain('Send 1 invitation now via Dynamics?');
       await dialog.accept();
     });
-    await page.getByRole('button', { name: 'Confirm & send 1 invitation' }).click();
+    await page.getByRole('button', { name: 'Send 1 invitation' }).click();
 
     await expect(page.getByText(/captured 1 invitation email for rehearsal/i)).toBeVisible();
     expect(sentBodies[0]).toMatchObject({
-      confirmedLowConfidenceIds: ['22222222-2222-4222-8222-222222222222'],
       drafts: [{ suggestionId: '22222222-2222-4222-8222-222222222222' }],
     });
   });
