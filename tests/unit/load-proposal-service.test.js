@@ -208,7 +208,7 @@ test('default fails closed and returns the picker list when neither automatic pa
   const err = await loadProposal({ requestId: REQ }).catch((e) => e);
   expect(err.httpStatus).toBe(404);
   expect(err.body.error).toBe(
-    'Reviewer proposal not found at AI Materials/Narrative-Bibliography_1002836.pdf, Reviewer Materials/Proposal_1002836.pdf or Phase I/ProjectDescription.pdf. Choose a request file to override.',
+    'Reviewer proposal not found at AI Materials/Narrative-Bibliography_1002836.pdf, Reviewer Materials/Proposal_1002836.pdf or Phase I/ProjectDescription.pdf.',
   );
   expect(err.body.allFiles).toHaveLength(1);
   expect(downloadFileByPath).not.toHaveBeenCalled();

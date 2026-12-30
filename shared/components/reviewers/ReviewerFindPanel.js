@@ -51,11 +51,6 @@ function Spinner() {
   return <div className="w-5 h-5 border-2 border-gray-200 border-t-gray-600 rounded-full animate-spin" />;
 }
 
-// Composite key the load-proposal endpoint uses to address a specific file.
-function fileKeyOf(f) {
-  return `${f.library}::${f.folder}::${f.name}`;
-}
-
 export default function ReviewerFindPanel({
   requestId,
   context,
@@ -173,7 +168,7 @@ export default function ReviewerFindPanel({
   // reload-stable URL state, but the server re-lists this request's files and
   // validates the opaque key on every load. When omitted, the endpoint accepts
   // only the request's exact canonical Reviewer Materials proposal.
-  const loadProposal = useCallback(async (fileKey, { persist = false } = {}) => {
+  const loadProposal = useCallback(async (fileKey) => {
     if (!requestId) return;
     const submittedRequestId = requestId;
     const requestedFileKey = fileKey || null;
@@ -194,14 +189,9 @@ export default function ReviewerFindPanel({
         || proposalLoadGenerationRef.current !== myGeneration
       ) return;
       if (!ok || !data.success) {
-        // Carry allFiles through on a 404 so staff can make a deliberate
-        // historical/ad-hoc override when the canonical file is absent.
-        const err = new Error(data.error || `Could not load the proposal document (${status})`);
-        err.allFiles = data.allFiles || null;
-        throw err;
+        throw new Error(data.error || `Could not load the proposal document (${status})`);
       }
       setDoc({ loading: false, data, error: null, requestedFileKey });
-      if (persist && data.picked) onProposalFileKeyChange?.(data.picked);
     } catch (e) {
       if (
         requestIdRef.current !== submittedRequestId
@@ -211,11 +201,10 @@ export default function ReviewerFindPanel({
         loading: false,
         data: null,
         error: e.message,
-        allFiles: e.allFiles || null,
         requestedFileKey,
       });
     }
-  }, [requestId, onProposalFileKeyChange]);
+  }, [requestId]);
 
   useEffect(() => { runIngestion(); }, [runIngestion]);
   useEffect(() => {
@@ -495,15 +484,6 @@ export default function ReviewerFindPanel({
   const excludedRaw = data?.excludedRaw || null;
   const excludedParseFailed = data?.excludedParseFailed || false;
 
-  // File list for the picker shown when the proposal load fails (carried on
-  // the error). Proposal-classified files sort first.
-  const rawFiles = doc.allFiles || [];
-  const availableFiles = [...rawFiles].sort((a, b) => {
-    const ap = a.classification === 'proposal' ? 0 : 1;
-    const bp = b.classification === 'proposal' ? 0 : 1;
-    return ap - bp || String(a.name).localeCompare(String(b.name));
-  });
-
   // The form stays mounted when the evaluation layout folds it below applicant suggestions.
   // Referral prefill opens that disclosure before scrolling to the form.
   const manualAddCard = (
@@ -752,8 +732,8 @@ export default function ReviewerFindPanel({
           exclusionsUnavailable surfaces the parse-fail / load-fail case there. */}
 
       {/* Proposal document. A successful auto-load shows nothing (owner
-          decision 2026-12-30: no standing slot for the file name); a file
-          chosen by hand is named in one line; the file picker appears only when
+          decision 2026-12-30: no standing slot for the file name, and no
+          file picker); a file named in the page address is shown in one line; a warning appears only when
           the load fails, since that is the only way to proceed when the
           standard file is missing or ambiguous. */}
       {context?.peerReviewPilot && (doc.requestedFileKey || proposalFileKey) && (
@@ -765,41 +745,27 @@ export default function ReviewerFindPanel({
       {doc.error ? (
         <Card hover={false}>
           <p className="font-medium text-gray-900 mb-2">Proposal document</p>
-          <div className="p-3 bg-amber-50 text-amber-700 rounded-lg text-sm">
-            {availableFiles.length > 0
-              ? (doc.requestedFileKey
-                ? 'The saved proposal selection could not be loaded. Choose the proposal document below.'
-                : 'The standard reviewer proposal was not found. Choose the proposal document below.')
-              : doc.error}{' '}
-            <button
-              type="button"
-              onClick={() => loadProposal(doc.requestedFileKey || proposalFileKey || null)}
-              className="underline font-medium"
-            >Retry</button>
+          <div className="p-3 bg-amber-50 text-amber-700 rounded-lg text-sm" data-testid="proposal-load-failed">
+            {doc.requestedFileKey ? (
+              <>
+                The proposal file named in this page’s address could not be loaded.{' '}
+                <button
+                  type="button"
+                  onClick={() => { onProposalFileKeyChange?.(null); loadProposal(null); }}
+                  className="underline font-medium"
+                >Load the request’s standard proposal</button>
+              </>
+            ) : (
+              <>
+                {doc.error} Correct the file in SharePoint, then retry.{' '}
+                <button
+                  type="button"
+                  onClick={() => loadProposal(null)}
+                  className="underline font-medium"
+                >Retry</button>
+              </>
+            )}
           </div>
-          {availableFiles.length > 0 && (
-            <div className="mt-3">
-              <label className="block text-xs text-gray-500 mb-1">Choose the proposal document</label>
-              <select
-                className="w-full text-sm border border-gray-300 rounded px-2 py-1.5 bg-white"
-                value=""
-                disabled={doc.loading}
-                onChange={(ev) => {
-                  if (ev.target.value) loadProposal(ev.target.value, { persist: true });
-                }}
-              >
-                <option value="">Select a file…</option>
-                {availableFiles.map((f) => {
-                  const k = fileKeyOf(f);
-                  return (
-                    <option key={k} value={k}>
-                      {f.name}{f.classification === 'proposal' ? '  ·  proposal' : ''}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-          )}
         </Card>
       ) : (doc.loading || !doc.data || doc.requestedFileKey) ? (
         <p className="text-sm text-gray-600 flex items-center gap-2">

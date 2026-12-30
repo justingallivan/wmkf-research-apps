@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 jest.mock('../../shared/components/Layout', () => ({
   Card: ({ children }) => <div>{children}</div>,
@@ -187,65 +187,31 @@ test('an automatically loaded proposal takes no line on the page', async () => {
   expect(screen.queryByText(/Loading the request/)).toBeNull();
 });
 
-test('a deliberate dropdown selection persists only after server validation and does not reload when navigation state catches up', async () => {
-  const file = {
-    library: 'akoya_request',
-    folder: 'REQ/Phase I',
-    name: 'ProjectDescription.pdf',
-    classification: 'proposal',
-  };
-  const fileKey = `${file.library}::${file.folder}::${file.name}`;
-  const onProposalFileKeyChange = jest.fn();
+test('a failed automatic load explains itself and offers no file picker', async () => {
   let proposalLoads = 0;
-  global.fetch = jest.fn((url, options = {}) => {
+  global.fetch = jest.fn((url) => {
     const target = String(url);
     if (target.includes('/api/workbench/applicant-reviewers')) {
       return Promise.resolve(response({ success: true, recommended: [], slotsPopulated: 0 }));
     }
     if (target === '/api/reviewer-finder/load-proposal') {
       proposalLoads += 1;
-      const body = JSON.parse(options.body);
-      if (!body.fileKey) {
-        return Promise.resolve(response({
-          error: 'Canonical reviewer proposal not found.',
-          allFiles: [file],
-        }, { ok: false, status: 404 }));
-      }
-      return Promise.resolve(response({
-        success: true,
-        blobUrl: 'https://blob.example/project-description.pdf',
-        filename: file.name,
-        picked: fileKey,
-        allFiles: [file],
-      }));
+      return Promise.resolve(response(
+        { error: 'Multiple active Narrative-Bibliography documents were found for request 1.', allFiles: [{ library: 'l', folder: 'f', name: 'Other.pdf' }] },
+        { ok: false, status: 409 },
+      ));
     }
     throw new Error(`Unexpected fetch ${target}`);
   });
 
-  const { rerender } = render(
-    <ReviewerFindPanel
-      requestId={REQ_A}
-      onProposalFileKeyChange={onProposalFileKeyChange}
-    />,
-  );
+  render(<ReviewerFindPanel requestId={REQ_A} />);
 
-  const picker = await screen.findByRole('combobox');
-  await act(async () => {
-    picker.value = fileKey;
-    picker.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-  await waitFor(() => expect(onProposalFileKeyChange).toHaveBeenCalledWith(fileKey));
-  expect(proposalLoads).toBe(2);
-
-  rerender(
-    <ReviewerFindPanel
-      requestId={REQ_A}
-      proposalFileKey={fileKey}
-      onProposalFileKeyChange={onProposalFileKeyChange}
-    />,
-  );
-  await act(async () => {});
-  expect(proposalLoads).toBe(2);
+  const warning = await screen.findByTestId('proposal-load-failed');
+  expect(warning).toHaveTextContent('Multiple active Narrative-Bibliography documents were found for request 1. Correct the file in SharePoint, then retry.');
+  expect(screen.queryByRole('combobox')).toBeNull();
+  expect(screen.queryByText(/Other\.pdf/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(proposalLoads).toBe(2));
 });
 
 test('late proposal success for request A cannot overwrite request B', async () => {
