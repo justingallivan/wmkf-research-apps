@@ -96,10 +96,14 @@ by DOI; recent means 2023 or later.
 | D: attached only to a different author | 3 | 3 | 0 |
 | Not found, or not attached to any author entry | 16 | 2 | 14 |
 
-- Sharing is common: for 24 of the 63 tier-A reviewers the same address is also
-  attached to another author, on the same paper or on other papers. 39 have no
-  sign of sharing. Europe PMC may repeat a corresponding address across
-  co-authors' entries [ASSUMED]; a hand check must look at these.
+- The same address also appears on a co-author's entry for 24 of the 63. This
+  is the database copying an affiliation line, address included, onto
+  co-authors in the same department, not people sharing an address: of 703
+  papers, 657 carry it only on the reviewer's entry, 40 also on a co-author's
+  (29 with identical affiliation text), and 6 only on another author's (3
+  reviewers) [VERIFIED by fetching the 63 reviewers' paper records]. The name
+  rule ignores the copies. Pairing each address with a different sampled
+  reviewer's name matched 0 of 63.
 - For 40 of the 100 the search returned more than the 25 most recent papers,
   so counts above 25 are floors.
 - An invented address at a real university domain returned nothing. No lookup
@@ -178,13 +182,14 @@ identity prompts, saving or send rules.
   first initial. It abstains when the name match is ambiguous or a known ORCID
   disagrees.
 - The note, in Find and in Invite, beside today's wording:
-  - 2+ papers with one recent: "Address appears on N papers under this name,
-    latest YEAR."
-  - Older or single: "Address last appears on a YEAR paper under this name."
+  - 2+ papers with one recent: "Corresponding author at this address on N
+    papers, latest YEAR."
+  - Older or single: "Corresponding author at this address on a YEAR paper."
   - Nothing found, lookup unavailable, or incomplete: no note. A failed lookup
     is never stored or shown as "not found".
-- The wording states what was seen. It does not say "confirmed" or "current":
-  a shared lab address or a recent move can produce the same evidence.
+- Owner, 2026-12-29: an address printed on a paper is the corresponding
+  author's, so the note says so. It does not say "current": a recent move can
+  leave an old address on recent papers.
 - The note is never shown while an address conflict is pending or the stored
   source is `search_contested`.
 - The result is kept per request, tied to the suggestion, the person and the
@@ -219,24 +224,23 @@ The wider reuse ideas of 2026-12-29 wait until the note has run on real cards.
 
 ## 6. Gate before build: hand check
 
-The owner or a PD looks at 20 of the 63 tier-A reviewers, weighted toward the
-24 with a shared-address sign, short surnames, and thin evidence, plus a few
-deliberately wrong pairings, and says for each whether the address is that
-person's. Twenty can expose a defect; it cannot prove a low error rate.
+The owner looks at 20 of the 63 tier-A reviewers, weighted toward the 3 with a
+paper where only another author carries the address, short surnames and thin
+evidence, and says for each whether the address is that person's. Twenty can expose a defect; it cannot prove a low error rate.
 
 ## 7. Owner decisions needed
 
 1. Approve the display-only note as designed (both reviewers recommend
    display only; nothing becomes "ready").
 2. Do the hand check in section 6, or name who will.
-3. Whether the wording should mention sharing when another author also uses
-   the address, or stay silent.
+
+Decided 2026-12-29: decision 1 approved; the owner will do the hand check; the
+note says nothing about other authors.
 
 ## 8. Risks
 
-- A shared or co-author's address counted for the wrong person. Sharing showed
-  up for 24 of 63 in the sample, so the wording claims only what was seen and
-  the hand check comes first.
+- An address counted for the wrong person. The wrong-name control found none in
+  63; the hand check comes first.
 - A stale address still on recent papers after a move.
 - A relative or lab namesake with the same surname and initial at the same
   address.
