@@ -11,6 +11,8 @@ import {
   filterExcluded,
   applicantTerminalSuggestionKeys,
   hasValidApplicantEnrichmentCache,
+  isCandidateSavable,
+  getCandidateCardStatus,
   isCandidateSelectable,
   candidateWasSaved,
   correlateSaveResultsToRosterCandidates,
@@ -1620,3 +1622,99 @@ describe('mergeReferredProvenance — unit safety', () => {
     expect(mergeReferredProvenance(keep, incoming)).toBe(keep);
   });
 });
+
+describe('isCandidateSavable (advise-only saving)', () => {
+  const unverified = { name: 'Dr Unverified', needsIdentification: true, identityStatus: 'unresolved' };
+
+  test('an unverified card with no address is not ready but can be saved', () => {
+    expect(isCandidateSelectable(unverified)).toBe(false);
+    expect(isCandidateSavable(unverified)).toBe(true);
+  });
+
+  test.each([
+    ['a same-institution conflict', { hasInstitutionCOI: true }],
+    ['a deceased reviewer', { eligibilityStatus: 'deceased' }],
+    ['a pending address conflict', { addressConflictPending: true }],
+    ['an unrecorded address conflict', { conflictRecordUnavailable: true }],
+  ])('%s still cannot be saved', (_label, overrides) => {
+    expect(isCandidateSavable({ ...unverified, ...overrides })).toBe(false);
+  });
+
+  test('an applicant-suggested reviewer who is not ready can be saved', () => {
+    expect(isCandidateSavable({ ...unverified, email: 'listed@university.edu', isApplicantRecommended: true, suggestionId: 's-1' })).toBe(true);
+  });
+
+  test('an applicant-suggested reviewer with no address cannot be saved', () => {
+    expect(isCandidateSavable({ name: 'Dr None', identityStatus: 'unresolved', isApplicantRecommended: true, suggestionId: 's-2' })).toBe(false);
+  });
+
+  test('nothing is savable without a candidate', () => {
+    expect(isCandidateSavable(null)).toBe(false);
+  });
+});
+
+describe('applicant-suggested reviewer whose address is the one the applicant listed', () => {
+  // The shape of the two J27 cards: a cached unresolved search, a stored address
+  // with no recorded source, and the same address on the applicant's list.
+  const base = {
+    name: 'Dr Listed',
+    isApplicantRecommended: true,
+    suggestionId: 's-9',
+    needsIdentification: true,
+    identityStatus: 'unresolved',
+    institutionMismatch: true,
+    suggestedInstitution: 'Listed University',
+    affiliation: 'Namesake University, Elsewhere',
+    applicantListed: { email: ' Listed@Chem.University.edu ', institution: 'Listed University' },
+    applicantKnownReviewer: {
+      status: 'known', email: 'listed@chem.university.edu', emailSource: null,
+      emailReadiness: { level: 'low', action: 'quick_check', reason: 'No recorded source for this address' },
+    },
+  };
+  const probable = { ...base, needsIdentification: false, identityStatus: 'probable', institutionMismatch: false };
+  const LISTED = {
+    key: 'listed_by_applicant',
+    label: 'Applicant-suggested',
+    tone: 'gray',
+    match: { tone: 'neutral', text: 'listed@chem.university.edu — listed by the applicant, not independently checked' },
+    primary: 'add_to_invite',
+  };
+
+  test('an unresolved card offers Add to Invite first and keeps the identity undecided', () => {
+    expect(getCandidateCardStatus(base)).toEqual(LISTED);
+    expect(getCandidatePromotionDecision(base).decision).toBe('needs_identity_confirmation');
+    expect(getCandidateEmailReadiness(base)).toMatchObject({
+      action: 'quick_check', reason: 'Listed by the applicant. Not independently checked.', listedByApplicant: true,
+    });
+  });
+
+  test('a matched card with an unchecked address reads the same way instead of "Check email"', () => {
+    expect(getCandidateCardStatus(probable)).toEqual(LISTED);
+  });
+
+  test('it can be saved but is not part of "Select all ready"', () => {
+    expect(isCandidateSavable(base)).toBe(true);
+    expect(isCandidateSelectable(base)).toBe(false);
+    expect(isCandidateSelectable(probable)).toBe(false);
+  });
+
+  test.each([
+    ['the applicant listed a different address', { applicantListed: { email: 'other@university.edu' } }, 'confirm_identity'],
+    ['the applicant listed no address', { applicantListed: null }, 'confirm_identity'],
+    ['the stored address has a recorded source', { applicantKnownReviewer: { ...base.applicantKnownReviewer, emailSource: 'manual' } }, 'confirm_identity'],
+    ['the address was typed by hand', { manualContactFields: ['email'], email: 'listed@chem.university.edu' }, 'confirm_identity'],
+    ['the card is not applicant-suggested', { isApplicantRecommended: false }, 'confirm_identity'],
+    ['a stored and a found address conflict', { addressConflictPending: true }, 'review_and_confirm'],
+  ])('keeps the existing card when %s', (_label, patch, primary) => {
+    const status = getCandidateCardStatus({ ...base, ...patch });
+    expect(status.key).not.toBe('listed_by_applicant');
+    expect(status.primary).toBe(primary);
+  });
+
+  test('a problem with the AkoyaGO record, a death or a same-institution conflict still takes precedence', () => {
+    expect(getCandidateCardStatus({ ...base, serverIdentityReviewReason: 'ambiguous_or_name_mismatch' }).key).not.toBe('listed_by_applicant');
+    expect(getCandidateCardStatus({ ...base, eligibilityStatus: 'deceased' }).key).toBe('not_eligible');
+    expect(getCandidateCardStatus({ ...base, hasInstitutionCOI: true }).key).toBe('conflict');
+  });
+});
+

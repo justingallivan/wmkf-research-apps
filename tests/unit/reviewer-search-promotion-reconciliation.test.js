@@ -314,7 +314,8 @@ test('same-person different-address conflict exposes identity confirmation on th
   fireEvent.click(screen.getByRole('button', { name: /add 1 selected to invite/i }));
 
   expect(await screen.findByRole('button', { name: /confirm identity/i })).toBeInTheDocument();
-  expect(screen.queryByLabelText(`Select ${peter.name}`)).not.toBeInTheDocument();
+  // Advise-only saving: an unverified card stays tickable beside its remedy.
+  expect(screen.queryByLabelText(`Select ${peter.name}`)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /confirm identity/i }));
   expect(screen.getByDisplayValue(peter.email)).toBeInTheDocument();
   expect(screen.getByDisplayValue(peter.website)).toBeInTheDocument();
@@ -530,8 +531,135 @@ test('applicant promotion address-verification failure exposes the address remed
   fireEvent.click(screen.getByRole('button', { name: /add 1 selected to invite/i }));
 
   expect(await screen.findByRole('button', { name: /verify address/i })).toBeInTheDocument();
-  expect(screen.queryByLabelText(`Select ${reviewer.name}`)).not.toBeInTheDocument();
+  // Advise-only saving: the card keeps its tick box, but the refused save clears the tick.
+  expect(screen.getByLabelText(`Select ${reviewer.name}`)).not.toBeChecked();
   expect(screen.getByText(/Address verification is required/i)).toBeInTheDocument();
+});
+
+// Advise-only (owner decision 2026-12-29): an applicant-suggested reviewer the
+// system could not identify, with an unchecked address, can still be added.
+test('an unidentified applicant-suggested reviewer can be ticked and is sent to the promote route', async () => {
+  const suggestionId = '66666666-6666-6666-6666-666666666666';
+  const reviewer = {
+    name: 'Applicant Unidentified Reviewer',
+    candidateKey: `suggestion:${suggestionId}`,
+    suggestionId,
+    isApplicantRecommended: true,
+    enrichedProposalKey: 'proposal',
+    needsIdentification: true,
+    identityStatus: 'unresolved',
+    email: 'unidentified@example.edu',
+    emailSource: null,
+    applicantKnownReviewer: {
+      status: 'known',
+      potentialReviewerId: '77777777-7777-7777-7777-777777777777',
+      email: 'unidentified@example.edu',
+      emailSource: null,
+    },
+    provenance: {
+      kind: 'applicant_suggested',
+      sources: ['applicant'],
+      seedRole: 'applicant_suggested',
+      groundingWorkIds: [],
+    },
+  };
+  const promoteBodies = [];
+  global.fetch = jest.fn((url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/api/workbench/reviewer-roster?')) {
+      return Promise.resolve(response({
+        success: true, active: [reviewer], excluded: [], ineligible: [], blocked: [], handled: [],
+        savedKeys: [], allNames: [reviewer.name],
+      }));
+    }
+    if (target === '/api/workbench/promote-applicant-reviewer') {
+      promoteBodies.push(JSON.parse(options.body));
+      return Promise.resolve(response({ success: true, suggestionId, savedFields: [] }));
+    }
+    if (target.includes('/api/workbench/reviewer-roster')) {
+      return Promise.resolve(response({ success: true }));
+    }
+    throw new Error(`unexpected fetch ${target}`);
+  });
+
+  render(<ReviewerSearchSection requestId={REQ} blobUrl="blob" proposalKey="proposal" />);
+  fireEvent.click(await screen.findByLabelText(`Select ${reviewer.name}`));
+  fireEvent.click(screen.getByRole('button', { name: /add 1 selected to invite/i }));
+
+  await waitFor(() => expect(promoteBodies).toHaveLength(1));
+  expect(promoteBodies[0]).toMatchObject({ suggestionId });
+});
+
+// The two J27 cards: the applicant named the reviewer and gave an address; a
+// cached search matched a namesake at another institution.
+describe('applicant-suggested reviewer listed by the applicant', () => {
+  const suggestionId = '88888888-8888-8888-8888-888888888888';
+  const personId = '99999999-9999-9999-9999-999999999999';
+  const reviewer = {
+    name: 'Applicant Listed Reviewer',
+    candidateKey: `suggestion:${suggestionId}`,
+    suggestionId,
+    isApplicantRecommended: true,
+    enrichedProposalKey: 'proposal',
+    needsIdentification: true,
+    identityStatus: 'unresolved',
+    institutionMismatch: true,
+    suggestedInstitution: 'Listed University',
+    affiliation: 'Namesake Hospital, Elsewhere',
+    hIndex: 77,
+    publications: [{ title: 'A namesake paper', year: 2024 }],
+    applicantKnownReviewer: {
+      status: 'known', potentialReviewerId: personId, email: 'listed@chem.example.edu', emailSource: null,
+      affiliation: 'Listed University',
+      emailReadiness: { level: 'low', action: 'quick_check', reason: 'No recorded source for this address' },
+    },
+    provenance: { kind: 'applicant_suggested', sources: ['applicant'], seedRole: 'applicant_suggested', groundingWorkIds: [] },
+  };
+  const mount = (applicantListed) => {
+    const promoteBodies = [];
+    global.fetch = jest.fn((url, options = {}) => {
+      const target = String(url);
+      if (target.includes('/api/workbench/reviewer-roster?')) {
+        return Promise.resolve(response({
+          success: true, active: [reviewer], excluded: [], ineligible: [], blocked: [], handled: [],
+          savedKeys: [], allNames: [reviewer.name],
+        }));
+      }
+      if (target === '/api/workbench/promote-applicant-reviewer') {
+        promoteBodies.push(JSON.parse(options.body));
+        return Promise.resolve(response({ success: true, suggestionId, savedFields: [] }));
+      }
+      if (target.includes('/api/workbench/reviewer-roster')) return Promise.resolve(response({ success: true }));
+      throw new Error(`unexpected fetch ${target}`);
+    });
+    render(<ReviewerSearchSection requestId={REQ} blobUrl="blob" proposalKey="proposal"
+      recommended={[{ suggestionId, applicantListed }]} />);
+    return promoteBodies;
+  };
+
+  test('offers Add to Invite first, keeps Confirm identity optional and is not in Select all', async () => {
+    const promoteBodies = mount({ email: 'Listed@chem.example.edu', institution: 'Listed University' });
+
+    expect(await screen.findByText('Applicant-suggested')).toBeInTheDocument();
+    expect(screen.getByText('listed@chem.example.edu — listed by the applicant, not independently checked')).toBeInTheDocument();
+    expect(screen.getByText(/Ready to add to Invite \(1\)/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Needs review \(/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Confirm identity for ${reviewer.name}` })).toBeInTheDocument();
+    // The namesake's details stay off the face of the card.
+    expect(screen.queryByText(/h-index/i)).not.toBeInTheDocument();
+    // "Select all ready" does not sweep this card in; it is ticked by hand.
+    fireEvent.click(screen.getByRole('button', { name: /select all ready/i }));
+    expect(screen.getByLabelText(`Select ${reviewer.name}`)).not.toBeChecked();
+
+    fireEvent.click(screen.getByRole('button', { name: `Add ${reviewer.name} to Invite` }));
+    await waitFor(() => expect(promoteBodies).toEqual([{ requestId: REQ, suggestionId }]));
+  });
+
+  test('keeps the identity card when the applicant listed a different address', async () => {
+    mount({ email: 'someone-else@example.edu', institution: 'Listed University' });
+    expect(await screen.findByText(/Needs review \(1\)/i)).toBeInTheDocument();
+    expect(screen.queryByText('Applicant-suggested')).not.toBeInTheDocument();
+  });
 });
 
 test('plain website edits are durably acknowledged by the request roster before the modal closes', async () => {
@@ -599,7 +727,8 @@ test('plain website edits are durably acknowledged by the request roster before 
     updates: { website },
   });
   expect(screen.getByRole('button', { name: /confirm identity/i })).toBeInTheDocument();
-  expect(screen.queryByLabelText(`Select ${reviewer.name}`)).not.toBeInTheDocument();
+  // Advise-only saving: an unverified card stays tickable beside its remedy.
+  expect(screen.queryByLabelText(`Select ${reviewer.name}`)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /confirm identity/i }));
   expect(screen.getByDisplayValue(website)).toBeInTheDocument();
   expect(screen.getByDisplayValue(localEmailEdit)).toBeInTheDocument();
@@ -1029,7 +1158,8 @@ test.each([1, 0])('expired verification with roster recorded=%i is acknowledged 
 
   if (recordedCount === 1) {
     expect(await screen.findByText(/Contact verification was refreshed for 1 reviewer/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText(`Select ${expired.name}`)).not.toBeInTheDocument();
+    // Advise-only saving: an unverified card stays tickable beside its remedy.
+    expect(screen.queryByLabelText(`Select ${expired.name}`)).toBeInTheDocument();
     expect(screen.getByText("fresh@example.edu hasn't been confirmed yet")).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /verify address/i })).toBeInTheDocument();
   } else {
@@ -1143,7 +1273,8 @@ test('mixed saved and expired rows reconcile independently before the refreshed 
   expect(await screen.findByText(/Saved 1 of 2/i)).toBeInTheDocument();
   expect(screen.queryByText(saved.name)).not.toBeInTheDocument();
   expect(screen.getByText(expired.name)).toBeInTheDocument();
-  expect(screen.queryByLabelText(`Select ${expired.name}`)).not.toBeInTheDocument();
+  // Advise-only saving: an unverified card stays tickable beside its remedy.
+  expect(screen.queryByLabelText(`Select ${expired.name}`)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /verify address/i })).toBeInTheDocument();
   expect(screen.getByText(/Contact verification was refreshed for 1 reviewer/i)).toBeInTheDocument();
 });

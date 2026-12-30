@@ -551,3 +551,27 @@ describe('lookupReviewerIdentity referencedReviewers invariant', () => {
     expect(JSON.stringify(out)).not.toContain('secretField');
   });
 });
+
+// December 2026: only the first and last words of a name were compared, so a CRM
+// record for "Daniel Johnston" counted as consistent with "Daniel St Johnston".
+describe('compound surnames in the name consistency check', () => {
+  async function lookupAgainst(recordName, typedName) {
+    potentialReviewerAdapter.findByOrcidCandidates.mockResolvedValueOnce({
+      one: true,
+      row: reviewerRow(REVIEWER_A, { wmkf_name: recordName, wmkf_emailaddress: null }),
+    });
+    contactAdapter.findByOrcidCandidates.mockResolvedValueOnce(none());
+    return lookupReviewerIdentity({ name: typedName, email: null, orcid: ORCID });
+  }
+
+  test('an ORCID-matched record with a different compound surname is not a confident match', async () => {
+    const out = await lookupAgainst('Daniel Johnston', 'Daniel St Johnston');
+    expect(out.outcome).toBe('candidates');
+  });
+
+  test('the same compound surname is still a confident match', async () => {
+    const out = await lookupAgainst('Daniel St Johnston', 'Daniel St. Johnston');
+    expect(out.outcome).toBe('confident');
+  });
+});
+

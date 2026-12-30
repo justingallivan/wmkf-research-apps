@@ -1,13 +1,33 @@
 /**
  * Ownership: view module: renders applicant status; controller owns state/lifecycle and operation hooks own commands.
  */
+import { isApplicantListedAddress } from '../../../../lib/utils/reviewer-invite';
+import { useContext } from 'react';
+import { FindComparisonContext } from '../FindScience';
 import { Card } from '../../Layout';
 import { Spinner } from './SearchPrimitives';
 import { reviewerSuggestionCandidateKey } from '../../../../lib/utils/reviewer-candidate-key';
 import { reviewerEngagementProjection } from '../../../utils/reviewer-engagement';
+import { addressEvidenceFor, correspondingAuthorNote } from '../address-evidence';
+
+// Plain words for the stored address's standing; never the internal code.
+const ADDRESS_NOTES = { ready: 'checked', quick_check: 'not checked', research_only: 'search lead, not checked', blocked: 'address conflict' };
+function addressNote(row, known, addressEvidenceBySuggestion) {
+  if (!known?.email) return '';
+  if (known.emailReadiness?.action === 'quick_check'
+    && isApplicantListedAddress({ email: known.email, source: known.emailSource, applicantListedEmail: row?.applicantListed?.email })) {
+    const note = correspondingAuthorNote(
+      addressEvidenceFor(addressEvidenceBySuggestion, row?.suggestionId, row?.applicantListed?.email),
+    );
+    return note ? ` · listed by the applicant. ${note}` : ' · listed by the applicant, not independently checked';
+  }
+  const note = ADDRESS_NOTES[known.emailReadiness?.action];
+  return note ? ` · ${note}` : '';
+}
 
 export default function ApplicantReviewerStatus({
   pilot = false, handledReviewers = [],
+  addressEvidenceBySuggestion = null,
   proposalLoading = false,
   canManage,
   terminalApplicantKeys,
@@ -37,7 +57,14 @@ export default function ApplicantReviewerStatus({
 }) {
   // Only collapse exact suggestion matches. Keep unanchored names and errors visible.
   const listed = new Set(handledReviewers.map(r => r.suggestionId).filter(Boolean));
-  const remaining = recommended.filter(row => !listed.has(row.suggestionId));
+  const comparison = useContext(FindComparisonContext);
+  const remaining = recommended.filter(row => !listed.has(row.suggestionId)
+    && !(row.applicantKnownReviewer?.status === 'known' && comparison?.candidates.includes(row)));
+  if (comparison && recPhase === 'done' && !remaining.length && !ingestLoading && !ingestError && !recError
+    && !recommendedFailed.length && !applicantRowsReadFailed && !knownLookupFailed.length && !staffRemoved.length && recCount > 0) {
+    return <button type="button" onClick={() => enrichRecommended()} disabled={busy || !blobUrl || !proposalKey}
+      className="text-sm text-blue-800 underline disabled:opacity-50">Update applicant suggestions</button>;
+  }
   return (
     <Card hover={false}>
       <div className="flex items-center justify-between mb-2">
@@ -129,7 +156,7 @@ export default function ApplicantReviewerStatus({
                         {known.orcid && <div>ORCID {known.orcid}</div>}
                         <div>
                           {known.email || 'No stored email'}
-                          {known.emailReadiness?.action ? ` · ${known.emailReadiness.action}` : ''}
+                          {addressNote(row, known, addressEvidenceBySuggestion)}
                         </div>
                       </>
                     ) : (

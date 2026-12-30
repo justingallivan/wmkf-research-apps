@@ -45,6 +45,10 @@ const { authorizeReviewerRequestMutation } = require('../../lib/services/reviewe
 const { ClaudeReviewerService } = require('../../lib/services/claude-reviewer-service');
 const { loadReviewerRequestContext } = require('../../lib/services/reviewer-request-context');
 
+jest.mock('../../lib/services/workbench/peer-review-pilot', () => ({ pilotHost: jest.fn(), pilotLayout: jest.fn() }));
+jest.mock('../../lib/services/workbench/phase-admission', () => ({ resolvePhaseAdmission: jest.fn() }));
+jest.mock('../../lib/services/reviewer-finder/load-proposal-service', () => ({ reviewerProposalRevision: jest.fn() }));
+jest.mock('../../lib/dataverse/adapters/grant-request', () => ({ getById: jest.fn() }));
 jest.mock('../../lib/utils/public-blob-fetch', () => ({ fetchPublicBlob: jest.fn() }));
 const { fetchPublicBlob } = require('../../lib/utils/public-blob-fetch');
 const { findProposalPdf } = require('../fixtures/find-proposal-pdf');
@@ -77,6 +81,41 @@ describe('/api/reviewer-finder/analyze', () => {
 
   afterAll(() => {
     process.env.CLAUDE_API_KEY = oldApiKey;
+  });
+
+  test.each([
+    [true, true, 'revision', true],
+    [false, true, 'revision', false],
+    [true, false, 'revision', false],
+    [true, true, null, false],
+  ])('pilot preference %s, enrolled %s, current document %s', async (pilot, enrolled, revision, expected) => {
+    const { pilotHost, pilotLayout } = require('../../lib/services/workbench/peer-review-pilot');
+    const { reviewerProposalRevision } = require('../../lib/services/reviewer-finder/load-proposal-service');
+    const actor = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    require('../../lib/utils/auth').requireAppAccess.mockResolvedValueOnce({
+      profileId: 'P1', session: { user: { profileId: 'P1', dynamicsSystemuserId: actor } },
+    });
+    loadReviewerRequestContext.mockResolvedValueOnce({ cycleCode: 'J27' });
+    pilotHost.mockReturnValue(enrolled);
+    pilotLayout.mockReturnValue(true);
+    require('../../lib/dataverse/adapters/grant-request').getById.mockResolvedValue({ akoya_requestid: REQUEST_ID });
+    require('../../lib/services/workbench/phase-admission').resolvePhaseAdmission.mockResolvedValue(true);
+    reviewerProposalRevision.mockResolvedValue(revision);
+    const blobUrl = 'https://example.test/current.pdf';
+    fetchPublicBlob.mockResolvedValueOnce({ ok: true, headers: { get: () => 'text/plain' }, text: async () => 'proposal'.repeat(80) });
+    ClaudeReviewerService.analyzeProposal.mockResolvedValueOnce({
+      success: true, reviewerSuggestions: [], proposalInfo: {}, searchWarnings: ['Uncertain affiliation'],
+    });
+    const res = mockRes();
+    await handler({ method: 'POST', body: { requestId: REQUEST_ID, pilot, blobUrl } }, res);
+    expect(!!ClaudeReviewerService.analyzeProposal.mock.calls[0][2].pilot).toBe(expected);
+    const events = res.write.mock.calls.flat().join('');
+    expect(events.includes('Uncertain affiliation')).toBe(expected);
+    expect(events.includes('pilotDocumentRevision')).toBe(expected);
+    if (expected) {
+      expect(pilotHost).toHaveBeenCalledWith(actor, REQUEST_ID);
+      expect(reviewerProposalRevision).toHaveBeenCalledWith(REQUEST_ID, { blobUrl });
+    }
   });
 
   test('reads the narrative and last reference from a Factory-built proposal PDF', async () => {

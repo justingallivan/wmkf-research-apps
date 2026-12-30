@@ -487,3 +487,95 @@ test('stale refresh stops issuing roster writes after the first row', async () =
   });
   expect(rosterWrites).toBe(1);
 });
+
+test('pilot review warnings stay at search level and clear for alternate files', async () => {
+  const warning = 'I am unsure of the name given for this entry. Please check it.';
+  readSseStream.mockImplementationOnce(async (_response, handler) => {
+    handler({ event: 'result', data: {
+      proposalInfo: { title: 'A' }, pilotDocumentRevision: 'first', searchWarnings: [warning],
+    } });
+  }).mockImplementationOnce(async (_response, handler) => {
+    handler({ event: 'result', data: { ranked: [], unverified: [] } });
+  });
+  global.fetch = jest.fn((url) => Promise.resolve(String(url).includes('reviewer-roster?') ? rosterResponse([]) : response({})));
+  const props = { pilot: true, requestId: REQ_A, blobUrl: 'blob-a', proposalKey: 'proposal-a' };
+  const { rerender } = render(<ReviewerSearchSection {...props} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Run reviewer search' }));
+  expect(await screen.findByText(warning)).toBeVisible();
+  expect(screen.getByText(/These notes clear when you leave Find/)).toBeVisible();
+  const analyze = global.fetch.mock.calls.find(([url]) => url === '/api/reviewer-finder/analyze');
+  expect(JSON.parse(analyze[1].body).pilot).toBe(true);
+  await act(async () => { rerender(<ReviewerSearchSection {...props} alternateFile blobUrl="other" />); });
+  expect(screen.queryByText(warning)).toBeNull();
+});
+
+test('pilot keeps a failed save beside its exact reviewer and only retries that row', async () => {
+  const saved = [];
+  let active = [CANDIDATE_A, CANDIDATE_B];
+  global.fetch = jest.fn(async (url, options = {}) => {
+    if (url.includes('/api/workbench/reviewer-roster?')) return rosterResponse(active);
+    if (url !== '/api/reviewer-finder/save-candidates') throw Error('Unexpected request ' + url);
+    const { candidates } = JSON.parse(options.body);
+    saved.push(candidates.map(c => c.name));
+    const results = candidates.map((c, index) => ({
+      index, candidateKey: reviewerSaveKey(c), name: c.name,
+      ...(saved.length === 1 && c.name === CANDIDATE_B.name
+        ? { outcome: 'failed', error: 'Check this address' } : { outcome: 'saved' }),
+    }));
+    active = saved.length === 1 ? [CANDIDATE_B] : [];
+    return response({ success: true, savedCount: 1, results, errors: results.filter(r => r.outcome === 'failed'),
+      savedKeys: results.filter(r => r.outcome === 'saved').map(r => r.candidateKey) });
+  });
+  render(<CandidateEvaluationContext.Provider value={true}>
+    <ReviewerSearchSection pilot requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a"/>
+  </CandidateEvaluationContext.Provider>);
+  fireEvent.click(await screen.findByText('Select all eligible'));
+  fireEvent.click(await screen.findByText('Save 2 to shortlist'));
+  const row = (await screen.findByText('Check this address')).closest('tr');
+  expect(row).toHaveTextContent(CANDIDATE_B.name);
+  expect(row).not.toHaveTextContent(CANDIDATE_A.name);
+  fireEvent.click(screen.getByText('Save', { selector: 'button' }));
+  await waitFor(() => expect(saved).toEqual([[CANDIDATE_A.name, CANDIDATE_B.name], [CANDIDATE_B.name]]));
+});
+
+test('pilot table lets a reviewer with an unchecked address be saved and still lists it under Needs review', async () => {
+  const unchecked = { ...CANDIDATE_A, emailSource: 'serp_search', addressTrustReceipt: null };
+  const saved = [];
+  global.fetch = jest.fn(async (url, options = {}) => {
+    if (url.includes('/api/workbench/reviewer-roster?')) return rosterResponse(saved.length ? [] : [unchecked]);
+    if (url !== '/api/reviewer-finder/save-candidates') throw Error('Unexpected request ' + url);
+    const { candidates } = JSON.parse(options.body);
+    saved.push(candidates.map(c => c.name));
+    const results = candidates.map((c, index) => ({ index, candidateKey: reviewerSaveKey(c), name: c.name, outcome: 'saved' }));
+    return response({ success: true, savedCount: 1, results, errors: [], savedKeys: results.map(r => r.candidateKey) });
+  });
+  render(<CandidateEvaluationContext.Provider value={true}>
+    <ReviewerSearchSection pilot requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a"/>
+  </CandidateEvaluationContext.Provider>);
+  expect(await screen.findByRole('button', { name: 'Needs review 1' })).toBeInTheDocument();
+  expect(screen.getByLabelText('Select ' + unchecked.name)).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Save', { selector: 'button' }));
+  await waitFor(() => expect(saved).toEqual([[unchecked.name]]));
+});
+
+test('pilot table shows the listed institution, not a namesake\'s, for an unresolved applicant reviewer', async () => {
+  const unresolved = {
+    ...CANDIDATE_A, addressTrustReceipt: null, emailSource: null,
+    suggestionId: '88888888-8888-8888-8888-888888888888', candidateKey: 'suggestion:88888888-8888-8888-8888-888888888888',
+    enrichedProposalKey: 'proposal-a',
+    isApplicantRecommended: true, needsIdentification: true, identityStatus: 'unresolved',
+    affiliation: 'Namesake Hospital, Elsewhere', suggestedInstitution: 'Listed University',
+    provenance: { kind: 'applicant_suggested', sources: ['applicant'], seedRole: 'applicant_suggested', groundingWorkIds: [] },
+  };
+  global.fetch = jest.fn(async (url) => {
+    if (url.includes('/api/workbench/reviewer-roster?')) return rosterResponse([unresolved]);
+    throw Error('Unexpected request ' + url);
+  });
+  render(<CandidateEvaluationContext.Provider value={true}>
+    <ReviewerSearchSection pilot requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a"
+      recommended={[{ suggestionId: unresolved.suggestionId }]}/>
+  </CandidateEvaluationContext.Provider>);
+  const row = (await screen.findByRole('button', { name: new RegExp(unresolved.name) })).closest('tr');
+  expect(row).toHaveTextContent('Listed University');
+  expect(row).not.toHaveTextContent('Namesake Hospital');
+});

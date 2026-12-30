@@ -103,7 +103,7 @@ function renderUnresolved(overrides = {}) {
   );
 }
 
-const TOGGLE = 'Compare details';
+const TOGGLE = 'View details';
 const openCompare = (user) => user.click(screen.getByText(TOGGLE));
 
 describe('CandidateCard identity evidence disclosure', () => {

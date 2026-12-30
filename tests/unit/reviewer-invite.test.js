@@ -75,6 +75,27 @@ describe('recipientMayReceiveAttachments — server-authoritative (acceptance), 
   });
 });
 
+describe('emailConfidence — address listed by the applicant', () => {
+  const SENTENCE = 'Listed by the applicant. Not independently checked.';
+  test('a sourceless address equal to the applicant-listed one says so and stays a quick check', () => {
+    expect(emailConfidence({ email: 'A@Uni.edu ', emailSource: null }, { applicantListedEmail: ' a@uni.edu' }))
+      .toEqual({ level: 'low', action: 'quick_check', reason: SENTENCE, listedByApplicant: true });
+  });
+  test.each([
+    ['no listed address is supplied', { email: 'a@uni.edu' }, undefined],
+    ['the listed address differs', { email: 'a@uni.edu' }, { applicantListedEmail: 'b@uni.edu' }],
+    ['the address has a recorded source', { email: 'a@uni.edu', emailSource: 'manual' }, { applicantListedEmail: 'a@uni.edu' }],
+  ])('is unchanged when %s', (_label, person, options) => {
+    const result = emailConfidence(person, options);
+    expect(result.reason).not.toBe(SENTENCE);
+    expect(result.listedByApplicant).toBeUndefined();
+  });
+  test('never upgrades a ready or search-only address', () => {
+    expect(emailConfidence({ email: 'a@uni.edu', emailSource: 'orcid' }, { applicantListedEmail: 'a@uni.edu' }).action).toBe('ready');
+    expect(emailConfidence({ email: 'a@uni.edu', emailSource: 'serp_search' }, { applicantListedEmail: 'a@uni.edu' }).action).toBe('research_only');
+  });
+});
+
 describe('emailConfidence — Slice G invite-confidence gate', () => {
   test('ready sources are HIGH regardless of identity status', () => {
     for (const source of ['orcid', 'institution_page', 'scholarly_multi']) {

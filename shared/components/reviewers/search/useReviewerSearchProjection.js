@@ -4,7 +4,11 @@
 import { useMemo } from 'react';
 import { reviewerEngagementProjection } from '../../../utils/reviewer-engagement';
 import { partitionRediscoveredCandidates } from '../../../utils/reviewer-rediscovery';
-import { isCandidateSelectable } from '../reviewer-search-logic';
+import { getCandidateCardStatus, isCandidateSavable, isCandidateSelectable } from '../reviewer-search-logic';
+
+// Grouping and counts follow the card's effective status. These cards are
+// listed with the ready ones but are not part of "Select all ready".
+const isListedByApplicantCard = (c) => getCandidateCardStatus(c).key === 'listed_by_applicant';
 import { provenanceGroupOf, withReviewerProvenance } from '../../../../lib/utils/reviewer-provenance';
 import { candKey, dedupeByName, isApplicantOriginCandidate } from './candidateKeys';
 
@@ -67,10 +71,18 @@ export default function useReviewerSearchProjection({
       .filter(Boolean)
   ), [recHandled, rosterHandled]);
   const { kept: displayCandidates, rediscovered: rediscoveredEngaged } = useMemo(() => {
+    // What the applicant listed for each suggestion, as the server read it on
+    // this load. It replaces any copy a cached card carries.
+    const listedBySuggestion = new Map(recommended
+      .filter((row) => row?.suggestionId)
+      .map((row) => [String(row.suggestionId).toLowerCase(), row.applicantListed || null]));
     const merged = dedupeByName([...visibleRecCandidates, ...candidates, ...displayRosterActive].map((c) => withReviewerProvenance(c)))
-      .filter((c) => !c?.suggestionId || !handledSuggestionIds.has(String(c.suggestionId).toLowerCase()));
+      .filter((c) => !c?.suggestionId || !handledSuggestionIds.has(String(c.suggestionId).toLowerCase()))
+      .map((c) => (c?.suggestionId
+        ? { ...c, applicantListed: listedBySuggestion.get(String(c.suggestionId).toLowerCase()) || null }
+        : c));
     return partitionRediscoveredCandidates(merged, engagedSavedIndex);
-  }, [visibleRecCandidates, candidates, displayRosterActive, engagedSavedIndex, handledSuggestionIds]);
+  }, [visibleRecCandidates, candidates, displayRosterActive, engagedSavedIndex, handledSuggestionIds, recommended]);
   const handledReviewers = useMemo(() => dedupeByName([
     ...recHandled,
     ...rosterHandled,
@@ -118,6 +130,8 @@ export default function useReviewerSearchProjection({
   // server confirmation id. Save-candidates re-verifies it; the marker has no
   // server authority. Institution COI is never waived.
   const selectableCandidates = displayCandidates.filter(isCandidateSelectable);
+  // Advise-only saving: cards a PD may tick, ready or not.
+  const savableCandidates = displayCandidates.filter(isCandidateSavable);
 
   // A Claude suggestion the server couldn't verify can ALSO surface — and verify —
   // from a database search, in this run or a prior one (it then lives in
@@ -152,12 +166,12 @@ export default function useReviewerSearchProjection({
     {
       key: 'ready_to_invite',
       title: 'Ready to add to Invite',
-      items: sortForDisplay(displayCandidates.filter((c) => isCandidateSelectable(c))),
+      items: sortForDisplay(displayCandidates.filter((c) => isCandidateSelectable(c) || isListedByApplicantCard(c))),
     },
     {
       key: 'needs_review',
       title: 'Needs review',
-      items: sortForDisplay(displayCandidates.filter((c) => !isCandidateSelectable(c))),
+      items: sortForDisplay(displayCandidates.filter((c) => !isCandidateSelectable(c) && !isListedByApplicantCard(c))),
     },
   ].filter((section) => section.items.length > 0);
 
@@ -174,6 +188,7 @@ export default function useReviewerSearchProjection({
   const recIdentityReviewCount = applicantDisplayCandidates.filter((c) => (
     provenanceGroupOf(withReviewerProvenance(c)) === 'needs_identity_review'
       && c?.pdIdentityConfirmed !== true
+      && !isListedByApplicantCard(c)
   )).length;
 
   return {
@@ -190,6 +205,7 @@ export default function useReviewerSearchProjection({
     incompleteCoiNames,
     incompleteCoiLabel,
     selectableCandidates,
+    savableCandidates,
     knownNameKeys,
     unverifiedToShow,
     readinessSections,

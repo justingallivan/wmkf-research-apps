@@ -10,6 +10,7 @@ import ContactLeads from '../ContactLeads';
 import FindMailboxReview from '../FindMailboxReview';
 import { Button } from '../../Layout';
 import {
+  emailHoldMessage,
   getCandidateCardStatus,
   getCandidateEmailReadiness,
   getCandidatePromotionDecision,
@@ -26,6 +27,7 @@ import {
   emailOwnershipLabel,
   emailSourceDisplayLabel,
 } from './presentation';
+import { correspondingAuthorNote } from '../address-evidence';
 
 const CHIP_TONES = {
   green: 'border-green-200 bg-green-50 text-green-700',
@@ -66,7 +68,7 @@ function PaperList({ pubs }) {
 }
 
 // The evaluation layout surfaces exceptions and consolidates the supporting
-// records under View evidence. The legacy layout keeps Compare details.
+// records under View evidence. The legacy layout keeps View details.
 // The status is computed by
 // getCandidateCardStatus from the existing promotion/readiness helpers; this
 // view never decides selectability. `readOnly` renders without the Select
@@ -119,6 +121,7 @@ function FindContactSave({ candidate, onReview, onSave }) {
     {error && <p role="alert">{error}</p>}
   </div>;
 }
+
 
 export function CandidateCard({ candidate, applicantListed = null, checked, onToggle, readOnly = false, previousResult = false, onExclude, onPromote, onAddToInvite, addingToInvite = false, onUseLead, onSaveFindContact, onReviewFindContact, onEdit, onConfirmIdentity, onRequestRepair, onReviewAddressConflict, onRetryAddressCheck, onRetryInstitution, canManage = true, repairAttention = false, repairRequest = null, repairRequestsUnavailable = false, onRetryRepairStatus }) {
   const evaluation = useContext(CandidateEvaluationContext);
@@ -198,7 +201,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
 
   // Unresolved identity never enters Invite. Contact details, metrics and the
   // stored Scholar profile could belong to a namesake, so they stay hidden;
-  // the retrieved evidence is offered inside Compare details, labelled
+  // the retrieved evidence is offered inside View details, labelled
   // unconfirmed, with the Scholar link as a name search only.
   const identityUnverified = needsIdentityConfirmation
     && promotionDecision?.reason === 'identity_not_resolved';
@@ -242,7 +245,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
       }
       : null,
     confirm_identity: openIdentityRemedy
-      ? { label: 'Confirm identity', aria: `Confirm identity for ${c.name}`, run: openIdentityRemedy, title: 'Confirm the exact person and contact details before adding this reviewer to Invite' }
+      ? { label: 'Confirm identity', aria: `Confirm identity for ${c.name}`, run: openIdentityRemedy, title: 'Confirm the exact person and contact details' }
       : null,
     review_and_confirm: openAddressRemedy
       ? { label: 'Review and confirm', aria: `Review and confirm for ${c.name}`, run: openAddressRemedy, title: 'Confirm the person and choose which email address to use' }
@@ -279,16 +282,17 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
   const pushSecondary = (key, action) => {
     if (action && key !== primaryKey && !secondary.some((item) => item.key === key)) secondary.push({ key, ...action });
   };
-  // The save path annotates, but does not reject, a coauthor conflict, so a
-  // selectable row keeps its Add to Invite action, just not as the primary.
-  if (status.key === 'conflict') pushSecondary('add_to_invite', ACTIONS.add_to_invite);
+  // Advise-only saving: any card the caller lets the PD save keeps its Add to
+  // Invite action, as a secondary when the status names another first step.
+  pushSecondary('add_to_invite', ACTIONS.add_to_invite);
   if (needsIdentityConfirmation && !needsCombinedReview) pushSecondary('confirm_identity', ACTIONS.confirm_identity);
   if (needsCombinedReview) pushSecondary('review_and_confirm', ACTIONS.review_and_confirm);
   // A partly matching AkoyaGO record is resolved through the identity dialog.
   if (dataverseEvidence?.status === 'review_required' && !needsCombinedReview && !identityUnverified) {
     pushSecondary('confirm_identity', ACTIONS.confirm_identity);
   }
-  if (status.key === 'check_email' || (!needsIdentityConfirmation && c.addressConflictPending === true)) {
+  if (status.key === 'check_email' || (status.key === 'listed_by_applicant' && !needsIdentityConfirmation)
+    || (!needsIdentityConfirmation && c.addressConflictPending === true)) {
     pushSecondary(c.addressConflictPending ? 'review_email_choice' : 'verify_address', c.addressConflictPending ? ACTIONS.review_email_choice : ACTIONS.verify_address);
   }
   if (retryRecordCheck) pushSecondary(needsRecordRepair ? 'retry_record_check' : 'retry_conflict_check', needsRecordRepair ? ACTIONS.retry_record_check : ACTIONS.retry_conflict_check);
@@ -298,7 +302,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
     pushSecondary('create_repair', { label: 'Create repair request', aria: `Create repair request for ${c.name}`, run: openRepairRemedy, title: 'Create a durable repair request if neither address can be verified safely' });
   }
   const repairStatusUnavailable = !repairRequest && repairRequestsUnavailable && repairEligible;
-  // Edit contact sits in Compare details when no status action already opens it.
+  // Edit contact sits in View details when no status action already opens it.
   const editContact = openAddressRemedy
     && !['review_and_confirm', 'review_email_choice', 'verify_address'].some((key) => key === primaryKey || secondary.some((item) => item.key === key))
     ? openAddressRemedy
@@ -328,7 +332,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
               ? 'Found by literature search'
               : 'Found by search';
 
-  // Compare details: AkoyaGO record vs what the search found. The applicant's
+  // View details: AkoyaGO record vs what the search found. The applicant's
   // own listed details join as a third column once the roster projects them.
   // For an unresolved identity, the AkoyaGO match came from the same search
   // result, so it is not an independent record column; it is listed below.
@@ -346,7 +350,19 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
   // only: it never changes the status, the action or the evidence rule.
   const listedInstitution = typeof applicantListed?.institution === 'string' ? applicantListed.institution : null;
   const listedEmail = typeof applicantListed?.email === 'string' ? applicantListed.email : null;
+  // Corresponding-author evidence for the applicant-listed address. Shown only
+  // on the plain applicant-listed card: it changes no status or action, and it
+  // never appears beside an address conflict or another address question.
+  const addressEvidenceText = status.key === 'listed_by_applicant' && c.addressConflictPending !== true
+    ? correspondingAuthorNote(applicantListed?.addressEvidence)
+    : null;
   const showApplicantColumn = Boolean(listedInstitution || listedEmail);
+  // Intake creates the AkoyaGO record from what the applicant listed, so the two
+  // are usually identical. When they are, show them once.
+  const recordSameAsListed = showApplicantColumn && showRecordColumn
+    && Boolean(listedEmail && recordEmail) && sameValue(listedEmail, recordEmail)
+    && recordInstitutionEntries.length <= 1 && sameValue(listedInstitution, recordInstitution);
+  const recordColumnShown = showRecordColumn && !recordSameAsListed;
   // Only exact email differences are highlighted. Institution names are free
   // text in different formats ("Department of X, University Y, City"), so a
   // raw string difference is not evidence of a mismatch.
@@ -356,13 +372,22 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
     foundEmail,
   ].filter(Boolean).map((value) => value.trim().toLowerCase());
   const emailDiffers = new Set(shownEmails).size > 1;
+  // The applicant named this reviewer and the search could not confirm a match.
+  // The card then leads with the applicant's details and says so in one line.
+  const listedUnverified = status.key === 'listed_by_applicant' && identityUnverified;
+  // For an unconfirmed identity the server withholds the institutions the search
+  // found, so an "unresolved" comparison between them names places the card does
+  // not otherwise show and that may be namesakes'. Leave it out. When the
+  // applicant identified the reviewer, no search-derived institution note helps.
+  const hideInstitutionNote = listedUnverified
+    || (identityUnverified && institutionPresentation?.kind === 'unresolved');
   const hasFitWarning = Boolean(c.expertiseMismatch || c.aiFlaggedNotRelevant || c.lowPublicationCount
     || (typeof c.verificationConfidence === 'number' && c.verificationConfidence < 0.65));
   // Auto-open ignores the applicant's values: they arrive after the cards
   // mount, and a late open would shift the page under the director.
   const recordFoundEmailDiffers = Boolean(showRecordColumn && recordEmail && foundEmail
     && recordEmail.trim().toLowerCase() !== foundEmail.trim().toLowerCase());
-  const compareDefaultOpen = (evaluation && (identityUnverified || c.addressConflictPending || emailDiffers || coauthorships.length > 0))
+  const compareDefaultOpen = (evaluation && ((identityUnverified && status.key !== 'listed_by_applicant') || c.addressConflictPending || emailDiffers || coauthorships.length > 0))
     || status.key === 'check_identity'
     || recordFoundEmailDiffers
     || (!evaluation && hasFitWarning)
@@ -409,8 +434,8 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
     blocking = {
       tone: coauthorStrength === 'likely' ? 'red' : 'amber',
       text: coauthorStrength === 'likely'
-        ? 'Coauthor conflict with a proposal author. Details are under Compare details.'
-        : 'Possible coauthor overlap with a proposal author; it may be a large collaboration. Details are under Compare details.',
+        ? 'Coauthor conflict with a proposal author. See View details.'
+        : 'Possible coauthor overlap with a proposal author; it may be a large collaboration. See View details.',
     };
   } else if (needsRecordRepair) {
     blocking = { tone: 'amber', text: 'Fix this reviewer record in AkoyaGO, then use Retry record check.' };
@@ -427,7 +452,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
     };
   }
 
-  // Expertise fit, shown inside Compare details.
+  // Expertise fit, shown inside View details.
   const confidence = typeof c.verificationConfidence === 'number' ? c.verificationConfidence : undefined;
   const isLowConfidence = confidence !== undefined && confidence < 0.35;
   const isWeakMatch = confidence !== undefined && confidence >= 0.35 && confidence < 0.65;
@@ -456,7 +481,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
       className={`mt-3 rounded-lg border px-3 py-2 text-[13px] ${blocking.tone === 'red' ? 'border-red-200 bg-red-50 text-red-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}
       data-testid="candidate-blocking-line"
     >
-      {evaluation ? blocking.text.replace('Details are under Compare details.', 'See evidence below.') : blocking.text}
+      {evaluation ? blocking.text.replace('See View details.', 'See evidence below.') : blocking.text}
     </p>
   );
   const scientificEvidence = (
@@ -480,7 +505,9 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
           against the PROPOSAL; affiliation, address and the AkoyaGO
           match all descend from the same retrieval. Keep the list in
           full and easy to scan; do not truncate it to reduce clutter. */}
-      <div>
+      {/* Nothing to show and nothing the PD must do: the applicant named this
+          reviewer, and unconfirmed papers are withheld. */}
+      <div hidden={listedUnverified && pubs.length === 0}>
         <p ref={papersRef} tabIndex={evaluation ? -1 : undefined} className="scroll-mt-24 font-medium text-gray-900">
           {identityUnverified ? 'Recent papers found for this name' : 'Recent papers'}
           {evaluation && !identityUnverified && !hasPubCount && <span className="font-normal text-gray-600">
@@ -675,7 +702,10 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
           ) : (
             <p className={`mt-3 flex items-start gap-1.5 text-sm ${matchTone.className}`} data-testid="candidate-match-line">
               <MatchIcon aria-hidden="true" className={`mt-0.5 h-4 w-4 shrink-0 ${matchTone.iconClass}`} />
-              <span>{status.match.text}</span>
+              <span>
+                {addressEvidenceText ? `${listedEmail} — listed by the applicant.` : status.match.text}
+                {addressEvidenceText && <span data-testid="address-evidence-note"> {addressEvidenceText}</span>}
+              </span>
             </p>
           )}
 
@@ -718,11 +748,17 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
               </>
             ) : (
               <summary className="w-fit max-w-full cursor-pointer text-[13px] font-medium text-blue-700 underline underline-offset-2 hover:text-blue-900">
-                Compare details
+                View details
               </summary>
             )}
             <div className={evaluation ? 'mt-2 space-y-3 overflow-x-auto text-sm text-gray-700' : 'mt-2 space-y-3 text-[13px] text-gray-700'}>
-              {identityUnverified && (
+              {listedUnverified && !addressEvidenceText && (
+                <p className="text-gray-500" data-testid="listed-unverified-note">
+                  Automated lookup couldn’t confirm a matching researcher
+                  {headerInstitution ? ` at ${headerInstitution}` : ''}. These are the applicant’s details.
+                </p>
+              )}
+              {identityUnverified && !listedUnverified && (
                 <p className="text-gray-500">
                   Found for the name “{c.name}”. None of this is confirmed to be the person the proposal named;
                   use it to decide, not as a record of who they are.
@@ -732,16 +768,16 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                 <thead>
                   <tr className="text-gray-500">
                     <th scope="col" className="w-28 py-1.5 pr-2 font-medium"><span className="sr-only">Detail</span></th>
-                    {showApplicantColumn && <th scope="col" className="py-1.5 pr-2 font-medium">Applicant listed</th>}
-                    {showRecordColumn && <th scope="col" className="py-1.5 pr-2 font-medium">AkoyaGO record</th>}
+                    {showApplicantColumn && <th scope="col" className="py-1.5 pr-2 font-medium">{recordSameAsListed ? 'Applicant listed (same on the AkoyaGO record)' : 'Applicant listed'}</th>}
+                    {recordColumnShown && <th scope="col" className="py-1.5 pr-2 font-medium">AkoyaGO record</th>}
                     <th scope="col" className="py-1.5 pr-2 font-medium">{identityUnverified ? 'Found for this name' : 'Found by search'}</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr className="border-t border-gray-200 align-top">
                     <th scope="row" className="py-1.5 pr-2 font-medium text-gray-500">Institution</th>
-                    {showApplicantColumn && <td className="py-1.5 pr-2">{listedInstitution}</td>}
-                    {showRecordColumn && (
+                    {showApplicantColumn && <td className="py-1.5 pr-2">{listedInstitution || (recordSameAsListed ? recordInstitution : null)}</td>}
+                    {recordColumnShown && (
                       <td className="py-1.5 pr-2">
                         {recordInstitutionEntries.length > 0
                           ? recordInstitutionEntries.map((entry, index) => (
@@ -768,9 +804,12 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                     {showApplicantColumn && (
                       <td className={`break-all py-1.5 pr-2 ${emailDiffers && listedEmail ? 'bg-amber-50 font-medium text-amber-800' : ''}`} data-testid="applicant-listed-email">
                         {listedEmail}
+                        {recordSameAsListed && emailSource && sameValue(recordEmail, email) && (
+                          <span className="font-normal text-gray-500"> · {emailSourceDisplayLabel(emailSource)}</span>
+                        )}
                       </td>
                     )}
-                    {showRecordColumn && (
+                    {recordColumnShown && (
                       <td className={`break-all py-1.5 pr-2 ${emailDiffers && recordEmail ? 'bg-amber-50 font-medium text-amber-800' : ''}`}>
                         {recordEmail ? <span>{recordEmail}</span> : <span className="text-gray-500">None on record</span>}
                         {recordEmail && emailSource && sameValue(recordEmail, email) && (
@@ -779,7 +818,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                       </td>
                     )}
                     <td className={`break-all py-1.5 pr-2 ${emailDiffers && foundEmail ? 'bg-amber-50 font-medium text-amber-800' : ''}`}>
-                      {foundEmail ? <span>{foundEmail}</span> : <span className="text-gray-500">None found</span>}
+                      {foundEmail ? <span>{foundEmail}</span> : <span className="text-gray-500">{emailHoldMessage(c)?.text || 'None found'}</span>}
                       {foundEmail && emailSource && sameValue(foundEmail, email) && !(recordEmail && sameValue(recordEmail, email)) && (
                         <span className="font-normal text-gray-500"> · {emailSourceDisplayLabel(emailSource)}{enr.emailYear ? `, ${enr.emailYear}` : ''}</span>
                       )}
@@ -789,14 +828,14 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                     <tr className="border-t border-gray-200 align-top">
                       <th scope="row" className="py-1.5 pr-2 font-medium text-gray-500">Field</th>
                       {showApplicantColumn && <td className="py-1.5 pr-2" />}
-                      {showRecordColumn && <td className="py-1.5 pr-2 text-gray-500">Not recorded</td>}
+                      {recordColumnShown && <td className="py-1.5 pr-2 text-gray-500">Not recorded</td>}
                       <td className="py-1.5 pr-2">{expertiseTerms.join(', ')}</td>
                     </tr>
                   )}
                 </tbody>
               </table>
 
-              {institutionPresentation?.heading && institutionPresentation?.detail && status.match.text !== institutionPresentation.detail && (
+              {!hideInstitutionNote && institutionPresentation?.heading && institutionPresentation?.detail && status.match.text !== institutionPresentation.detail && (
                 <p data-testid="institution-stage2-presentation">
                   <span className="font-medium">{institutionPresentation.heading}:</span> {institutionPresentation.detail}
                 </p>

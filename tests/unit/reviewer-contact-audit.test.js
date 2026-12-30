@@ -122,13 +122,13 @@ describe('classifyContactOutcome — per-bucket', () => {
 });
 
 describe('classifyContactOutcome — precedence', () => {
-  test('email present wins over every suppression signal', () => {
+  test('an email with unknown provenance still needs verification', () => {
     expect(bucketOf({
       email: 'a@mit.edu',
       identity: { status: 'unresolved' },
       facultyPageUrl: 'https://x.edu',
       tierResults: { serp_search: { rejectedReason: 'identity_anchor_contradiction' } },
-    })).toBe('verified_contact_present');
+    })).toBe('email_needs_verification');
   });
 
   test('a discarded lead outranks has_page_no_email', () => {
@@ -198,4 +198,25 @@ describe('summarizeContactOutcomes', () => {
     expect(summarizeContactOutcomes(undefined).total).toBe(0);
     expect(summarizeContactOutcomes([]).total).toBe(0);
   });
+});
+
+test('Find counts a contact once while retaining overlapping identity and provider signals', () => {
+  const held = (disposition, lead = false) => ({
+    website: 'https://example.edu', emailAction: 'missing',
+    tierResults: { find_mailbox: { reason: 'search_ownership', disposition }, serp_search: { error: 'timeout' } },
+    identity: { status: 'unresolved' },
+    contactLeads: lead ? [{ type: 'email', value: 'lead@example.edu', rejectedReason: 'ownership_unconfirmed' }] : [],
+  });
+  const summary = summarizeContactOutcomes([
+    { email: 'ready@example.edu', emailAction: 'ready' },
+    { email: 'check@example.edu', emailAction: 'quick_check' },
+    held('staff_review', true), held('contested_hold'), held('identity_conflict'), held('staff_review'),
+    { website: 'https://example.edu' },
+  ].map(contactEnrichment => ({ contactEnrichment })));
+  expect(summary.buckets).toMatchObject({
+    verified_contact_present: 1, email_needs_verification: 1, email_lead: 1, email_contested: 1,
+    email_identity_conflict: 1, email_withheld: 1, has_page_no_email: 1,
+  });
+  expect(summary.signals).toMatchObject({ provider_error: 4, identity_unresolved: 4, has_page_no_email: 1 });
+  expect(JSON.stringify(summary)).not.toContain('@');
 });

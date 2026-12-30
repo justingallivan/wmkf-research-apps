@@ -2,7 +2,7 @@
 import { render, fireEvent, screen } from '@testing-library/react';
 import Shortlist from '../../shared/components/reviewers/ShortlistComparison';
 import ReviewerFit from '../../shared/components/reviewers/ReviewerFit';
-import Panel from '../../shared/components/reviewers/ReviewerPanelPlan';
+import Panel, { PanelNote } from '../../shared/components/reviewers/ReviewerPanelPlan';
 import { requestJson } from '../../shared/utils/api-request';
 
 jest.mock('../../shared/utils/api-request', () => ({ requestJson: jest.fn() }));
@@ -169,7 +169,7 @@ test.each([503, 409, 403])('fit save failure %i preserves the reason unless acce
   else expect(screen.getByLabelText('Reason for change')).toHaveValue('Missing data');
 });
 
-test('provisional decisions are labeled First round and never offer drafts, even with a stale handoff', async () => {
+test('Invite keeps its label through approval and drafts stay locked on a stale handoff', async () => {
   const target = { requestId: 'r', suggestionId: 'a', reviewerId: 'p' };
   const maya = { suggestionId: 'a', potentialReviewerId: 'p', name: 'Maya', email: 'maya@example.invalid' };
   const panel = { revision: 2, provisional: true, inputHash: 'pending', areas: [], dependencies: [], canEdit: true, confirmed: true,
@@ -180,17 +180,52 @@ test('provisional decisions are labeled First round and never offer drafts, even
   render(<Panel target={target} saved={[maya]} roster={[maya]} reviewDrafts={reviewDrafts}/>);
   expect(await screen.findByText('Provisional panel')).toBeVisible();
   expect(screen.getByText('Reserve #1')).toBeVisible();
-  const option = screen.getByRole('option', { name: 'First round' });
+  const option = screen.getByRole('option', { name: 'Invite' });
   fireEvent.change(screen.getByLabelText('Plan for Maya'), { target: { value: option.value } });
-  await screen.findByText('First round · 1');
-  expect(screen.queryByText(/Invite now|Review invitation drafts/)).toBeNull();
+  await screen.findByText('Invite · 1', { selector: 'summary' });
+  expect(screen.queryByText(/First round|Invite now|Review invitation drafts/)).toBeNull();
   expect(requestJson.mock.calls[1][1].body).toMatchObject({ decision: 'Invite now', expectedRevision: 2, inputHash: 'pending' });
   requestJson.mockResolvedValueOnce({ ...panel, provisional: false, revision: 3,
     members: [{ ...panel.members[0], rank: undefined, decision: 'Invite now' }] });
   fireEvent.click(screen.getByText('Reload panel'));
-  await screen.findByText('Invite now · 1', { selector: 'summary' });
+  await screen.findByText('Invite · 1', { selector: 'strong' });
+  expect(screen.getByText('Invite · 1', { selector: 'summary' })).toBeInTheDocument();
+  expect(screen.getByLabelText('Plan for Maya')).toHaveDisplayValue('Invite');
+  expect(screen.queryByText(/First round|Invite now/)).toBeNull();
   requestJson.mockRejectedValueOnce({ status: 403 });
   fireEvent.click(screen.getByText('Review invitation drafts'));
   expect(await screen.findByText(/Drafts are locked/)).toBeVisible();
   expect(reviewDrafts).not.toHaveBeenCalled();
+});
+
+test('Invite shows the opening, expands the full note and leaves staff cautions visible', () => {
+  const note = 'Evaluates radar timing. Published a comparison of two instruments (ref. 6).';
+  const { rerender } = render(<PanelNote candidate={{ reasoning: note + ' [Coauthor COI: check overlap]' }} />);
+  expect(screen.getByText('[Coauthor COI: check overlap]')).toBeVisible();
+  expect(screen.getByText(note)).not.toBeVisible();
+  fireEvent.click(screen.getByText('Evaluates radar timing.'));
+  expect(screen.getByText(note)).toBeVisible();
+  rerender(<PanelNote candidate={{ reasoning: 'Strong topical match' }} />);
+  expect(screen.getByText('Strong topical match')).toBeVisible();
+  rerender(<PanelNote candidate={{ reasoning: 'Manually added by staff.' }} />);
+  expect(screen.getByText('Not assessed')).toBeVisible();
+  rerender(<PanelNote candidate={{ reasoning: 'Recommended by applicant.', keywords: 'Ice dynamics' }} />);
+  expect(screen.getByText('Ice dynamics')).toBeVisible();
+});
+
+test('pilot comparison has three columns and only shows rationale and draft controls for exact links', async () => {
+  const saved = { ...maya, pilotReviewer: true, isSyntheticReviewer: false, reasoning: 'Evaluates timing. Published a study.' };
+  requestJson.mockReset().mockResolvedValue(current);
+  const { rerender } = render(<Panel {...props} pilot roster={[saved]} saved={[saved]} />);
+  await screen.findByLabelText('Plan for Maya');
+  expect(screen.getAllByRole('columnheader').map(c => c.textContent)).toEqual([
+    'Reviewer · plan order', 'What they bring to the panel', 'Decision',
+  ]);
+  expect(screen.getByText('Evaluates timing.')).toBeVisible();
+  expect(screen.getByText('1 planned')).toBeVisible();
+  expect(screen.getByText('Review invitation drafts')).toBeEnabled();
+  rerender(<Panel {...props} pilot roster={[{ ...saved, potentialReviewerId: 'other' }]} saved={[]} />);
+  expect(screen.queryByText('Evaluates timing.')).toBeNull();
+  expect(screen.getByText('Review invitation drafts')).toBeDisabled();
+  expect(screen.getByLabelText('Plan for Maya')).toBeDisabled();
 });

@@ -243,7 +243,7 @@ test('typed 404 is NOT eaten by the applicant-excluded regex translation (P1m no
 
 test('plain promote: canonical email verified, selected flipped, roster finalized', async () => {
   const body = await promoteApplicantReviewer(args());
-  expect(selectIfUnengaged).toHaveBeenCalledWith(SUG, { actingUserSystemId: 'u-1', grantCycleCode: 'J27' });
+  expect(selectIfUnengaged).toHaveBeenCalledWith(SUG, { actingUserSystemId: 'u-1', grantCycleCode: 'J27', expectedPair: expect.any(Object) });
   expect(body).toEqual({
     success: true,
     suggestionId: SUG,
@@ -347,15 +347,17 @@ test('Phase 2 incomplete additional-affiliation screening holds before writes', 
 });
 
 test('a held applicant has a rejected observation and telemetry failure cannot alter successful promotion', async () => {
+  // An unresolved identity alone is no longer a hold (advise-only, 2026-12-29);
+  // a deceased reviewer still is.
   findCandidateBySuggestion.mockResolvedValueOnce({
     candidateKey: 'candidate:applicant', suggestionId: SUG,
-    identityStatus: 'unresolved', needsIdentification: true,
+    eligibilityStatus: 'deceased',
   });
   const held = await promoteApplicantReviewer(args()).catch((error) => error);
   expect(held).toBeInstanceOf(ServiceHttpError);
-  expect(held.body.code).toBe('identity_confirmation_required');
+  expect(held.body.code).toBe('candidate_ineligible');
   expect(recordInstitutionMeasurement).toHaveBeenCalledWith(expect.objectContaining({
-    eventType: 'save_rejected', outcomeCategory: 'identity_hold',
+    eventType: 'save_rejected',
   }));
 
   recordInstitutionMeasurement.mockRejectedValueOnce(new Error('telemetry failed'));
@@ -763,7 +765,9 @@ test('durable ineligible status blocks promotion even when the candidate blob la
   expect(updateLifecycle).not.toHaveBeenCalled();
 });
 
-test('identity-review applicant is rejected before lifecycle promotion without server confirmation', async () => {
+// Advise-only (owner decision 2026-12-29): an applicant-named reviewer whose
+// identity the resolver could not confirm is promoted as the PD chose.
+test('identity-review applicant is promoted without server confirmation', async () => {
   findCandidateBySuggestion.mockResolvedValue({
     name: 'Dr Namesake',
     candidateKey: 'candidate:namesake',
@@ -772,12 +776,9 @@ test('identity-review applicant is rejected before lifecycle promotion without s
     identityStatus: 'unresolved',
     verificationStatus: 'unresolved',
   });
-  const err = await promoteApplicantReviewer(args()).catch((error) => error);
-  expect(err).toBeInstanceOf(ServiceHttpError);
-  expect(err.httpStatus).toBe(422);
-  expect(err.body).toMatchObject({ code: 'identity_confirmation_required' });
-  expect(updateLifecycle).not.toHaveBeenCalled();
-  expect(update).not.toHaveBeenCalled();
+  const body = await promoteApplicantReviewer(args());
+  expect(body.success).toBe(true);
+  expect(selectIfUnengaged).toHaveBeenCalledWith(SUG, { actingUserSystemId: 'u-1', grantCycleCode: 'J27', expectedPair: expect.any(Object) });
 });
 
 test('server-recorded staff confirmation permits promotion of an identity-review applicant', async () => {
@@ -793,7 +794,7 @@ test('server-recorded staff confirmation permits promotion of an identity-review
   });
   const body = await promoteApplicantReviewer(args());
   expect(body.success).toBe(true);
-  expect(selectIfUnengaged).toHaveBeenCalledWith(SUG, { actingUserSystemId: 'u-1', grantCycleCode: 'J27' });
+  expect(selectIfUnengaged).toHaveBeenCalledWith(SUG, { actingUserSystemId: 'u-1', grantCycleCode: 'J27', expectedPair: expect.any(Object) });
 });
 
 test('manual email collision withholds promotion and returns a merge-required conflict', async () => {
@@ -953,7 +954,7 @@ test.each([null, {
   reviewerInstitutionPhase2Enabled.mockReturnValue(true);
   const result = await promoteApplicantReviewer(args());
   expect(result).toMatchObject({ success: true, suggestionId: SUG, savedFields: [], partialSuccess: false });
-  expect(selectIfUnengaged).toHaveBeenCalledWith(SUG, { actingUserSystemId: 'u-1', grantCycleCode: 'J27' });
+  expect(selectIfUnengaged).toHaveBeenCalledWith(SUG, { actingUserSystemId: 'u-1', grantCycleCode: 'J27', expectedPair: expect.any(Object) });
   expect(finalizeCandidatePromotion).toHaveBeenCalledWith(REQ, expect.objectContaining({
     candidateKey: `suggestion:${SUG}`,
   }), expect.objectContaining({ suggestionId: SUG, potentialReviewerId: PERSON }));
@@ -1008,9 +1009,10 @@ test('Factory email change on final capability read holds selection', async () =
 test('ordinary candidate cannot obtain Factory exception by a browser/roster hint', async () => {
   findCandidateBySuggestion.mockResolvedValue({ candidateKey: `suggestion:${SUG}`, needsIdentification: true,
     factoryTestReviewer: true, applicantKnownReviewer: { factoryTestReviewer: true } });
-  await expect(promoteApplicantReviewer(args({ factoryTestReviewer: true })))
-    .rejects.toMatchObject({ body: { code: 'identity_confirmation_required' } });
-  expect(selectIfUnengaged).not.toHaveBeenCalled();
+  // The hint grants nothing: the row is promoted as an ordinary reviewer, so the
+  // ordinary address step (skipped for a Factory person) still reads the person.
+  await expect(promoteApplicantReviewer(args({ factoryTestReviewer: true }))).resolves.toMatchObject({ success: true });
+  expect(getById).toHaveBeenCalled();
 });
 
 test('Factory committed selection reports roster partial success without identity mutation', async () => {
@@ -1081,13 +1083,13 @@ test('a failed request-cycle read refuses promotion before any write, and a retr
 
   const body = await promoteApplicantReviewer(args());
   expect(body.success).toBe(true);
-  expect(selectIfUnengaged).toHaveBeenCalledWith(SUG, { actingUserSystemId: 'u-1', grantCycleCode: 'J27' });
+  expect(selectIfUnengaged).toHaveBeenCalledWith(SUG, { actingUserSystemId: 'u-1', grantCycleCode: 'J27', expectedPair: expect.any(Object) });
 });
 
 test('a request with no linked cycle promotes without a cycle fill', async () => {
   getRequestById.mockResolvedValueOnce({ akoya_requestid: REQ, wmkf_GrantCycle: null });
   await promoteApplicantReviewer(args());
-  expect(selectIfUnengaged).toHaveBeenCalledWith(SUG, { actingUserSystemId: 'u-1', grantCycleCode: null });
+  expect(selectIfUnengaged).toHaveBeenCalledWith(SUG, { actingUserSystemId: 'u-1', grantCycleCode: null, expectedPair: expect.any(Object) });
 });
 
 jest.mock('../../lib/services/reviewer-request-authorization', () => ({ authorizeReviewerRequestMutation: jest.fn() }));

@@ -393,7 +393,7 @@ describe('ClaudeReviewerService.analyzeProposal payload boundary', () => {
       });
 
     const result = await ClaudeReviewerService.analyzeProposal('A useful proposal body'.repeat(20), 'sk-ant-test', {
-      reviewerCount: 6,
+      reviewerCount: 6, pilot: true,
       requestContext: REQUEST_CONTEXT,
       onProgress: event => progressEvents.push(event),
     });
@@ -409,6 +409,9 @@ describe('ClaudeReviewerService.analyzeProposal payload boundary', () => {
     ]);
     expect(ClaudeReviewerService._callLLM).toHaveBeenCalledTimes(2);
     const topUpPrompt = ClaudeReviewerService._callLLM.mock.calls[1][0].prompt;
+    expect(ClaudeReviewerService._callLLM.mock.calls[0][0].prompt).toContain('EXPERTISE_NEEDED:');
+    expect(topUpPrompt).toContain('Begin each REASONING');
+    expect(topUpPrompt).not.toMatch(/CONTRIBUTION:|EXPERTISE_NEEDED:/);
     expect(topUpPrompt).toContain('Suggest exactly 3 additional reviewers');
     expect(topUpPrompt).toContain('Do NOT repeat anyone already listed: Dr. One Reviewer, Dr. Two Reviewer, Dr. Three Reviewer.');
     expect(topUpPrompt).toContain('EXCLUSIONS - HARD CONSTRAINTS');

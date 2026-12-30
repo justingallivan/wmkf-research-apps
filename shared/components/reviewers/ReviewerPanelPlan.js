@@ -1,10 +1,29 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { splitReferredByReason } from '../../../lib/utils/reviewer-provenance';
 import ScientificEvidence, { FindLinkStatus } from './ScientificEvidence';
 import { requestJson } from '../../utils/api-request';
 
 const endpoint = '/api/reviewer-finder/scientific-evidence';
 const button = 'rounded border border-blue-300 bg-white px-3 py-2 text-blue-900 disabled:opacity-50';
 const decisions = ['Undecided', 'Invite now', 'Reserve', 'Not a fit'];
+const labelFor = decision => decision === 'Invite now' ? 'Invite' : decision;
+
+export function PanelNote({ candidate }) {
+  const { referredBy, rest } = splitReferredByReason(candidate.reasoning);
+  const marker = rest.search(/\[(?:Identity confirmed by PD;|Possible coauthor overlap:|Coauthor COI:)/);
+  const text = marker < 0 ? rest : rest.slice(0, marker).trim();
+  const note = ['Manually added by staff.', 'Recommended by applicant.'].includes(text) ? '' : text;
+  const expertise = Array.isArray(candidate.keywords) ? candidate.keywords.join(', ') : candidate.keywords?.trim();
+  const lead = note.match(/^.{15,159}?[.!?](?=\s|$)/)?.[0];
+  const preview = lead || (note.length > 160 ? note.slice(0, 157) + '…' : note);
+  return <div className="mt-1 text-sm">
+    {referredBy && <p>Referred by {referredBy}</p>}
+    {marker >= 0 && <p className="text-amber-900">{rest.slice(marker)}</p>}
+    {preview && preview !== note
+      ? <details><summary className="cursor-pointer">{preview}</summary><p>{note}</p></details>
+      : <p>{preview || expertise || 'Not assessed'}</p>}
+  </div>;
+}
 
 function Counts({ label, counts, names }) {
   const { direct, supporting, pending } = counts;
@@ -36,7 +55,7 @@ export function ReadOnlyEvidence({ roster, requestId }) {
   </details>;
 }
 
-export default function ReviewerPanelPlan({ target, disabled, roster = [], saved = [], reviewDrafts, rosterKey, onPin, suspended }) {
+export default function ReviewerPanelPlan({ target, disabled, roster = [], saved = [], reviewDrafts, rosterKey, onPin, suspended, pilot = false, editContact }) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -60,7 +79,6 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
     return () => onPin(null);
   }, [editor, onPin, rosterKey, target.requestId]);
   const provisional = data?.provisional === true;
-  const labelFor = decision => provisional && decision === 'Invite now' ? 'First round' : decision;
   const now = members.filter(m => stageOf(m) === 'Invite now');
   const batch = now.map(m => saved.find(c => matches(c, m) && c.email)).filter(Boolean);
   async function load(change, fromEditor = false) {
@@ -121,6 +139,8 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
   const areas = data?.areas.filter(a => !data.areas.some(x => x.role === role) || a.role === role) || [];
   const reserves = members.filter(m => m.rank).length;
   const locked = suspended || editing || busy || disabled || !data?.canEdit;
+  const confirmed = members.filter(m => ['Accepted', 'Completed'].includes(m.stage)).length;
+  const planned = confirmed + now.length + members.filter(m => m.stage === 'Awaiting').length;
   const stages = new Set(['Invite now', 'Awaiting', 'Accepted', 'Completed', 'Reserve', 'Undecided', ...members.map(stageOf)]);
   const order = m => m.rank || (m.decision === 'Invite now' ? 0 : Infinity);
   const draftReady = !provisional && reviewDrafts && batch.length === now.length;
@@ -132,7 +152,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
     <h3 className="text-xl font-semibold text-slate-950">Panel and reserves</h3>
     <button type="button" className={button} disabled={busy || editing} onClick={() => load()}>
       {data || error ? 'Reload panel' : 'Plan panel and reserves'}</button>
-    <span role="status" className="ml-2">{busy ? 'Checking panel…' : error || (data && 'Plan revision ' + data.revision)}</span>
+    <span role="status" className="ml-2 text-sm text-slate-600">{busy ? 'Checking panel…' : error || (data && !pilot && 'Plan revision ' + data.revision)}</span>
     {editing && <p role="status">Finish or cancel the evidence edit before changing the panel.</p>}
     {error && !data && <ReadOnlyEvidence roster={roster} requestId={target.requestId} />}
     {suspended && <p role="alert">The roster changed. Finish or cancel this edit to refresh the panel.</p>}
@@ -140,9 +160,15 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
       {!suspended && <>
       {provisional && <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
         <strong>Provisional panel</strong>
-        <p>Choose a first round and rank reserves now. Drafts and invitations stay locked until the Chairs invite the proposal and it reaches Phase II Pending. Your choices carry forward. Nothing sends automatically.</p>
+        <p>Choose Invite to plan whom to contact and rank your reserves. Drafts and invitations stay locked until the Chairs invite the proposal and it reaches Phase II Pending. Your choices carry forward. Nothing sends automatically.</p>
       </div>}
-      <div className="flex flex-wrap gap-4 rounded-lg bg-slate-900 p-4 text-white">
+      {pilot && <div className="flex flex-wrap gap-x-6 gap-y-1 text-base">
+        <strong>{planned} planned</strong><span>{confirmed} confirmed</span><span>{reserves} in reserve</span>
+      </div>}
+      {members.some(m => m.stage === 'Needs review') && <p role="alert">Incomplete coverage. Check flagged reviewers before relying on totals.</p>}
+      <details open={pilot ? undefined : true}>
+      <summary className={pilot ? 'cursor-pointer font-medium text-blue-800' : 'hidden'}>Specialty coverage and panel history</summary>
+      <div className="my-2 flex flex-wrap gap-4 rounded-lg bg-slate-100 p-3">
         {[...stages].map(stage => {
           const rows = members.filter(m => stageOf(m) === stage);
           return <details key={stage}><summary className="cursor-pointer">{labelFor(stage)} · {rows.length}</summary>
@@ -151,8 +177,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
       </div>
       <p>Decisions are shared. They never send mail. Reload after responses. Strong counts as direct. Supporting adds breadth and never counts as direct.</p>
       {data.editedBy && <p>Last edited by {data.editedByMe ? 'you' : data.editorName || 'another staff member'} · {new Date(data.recordedAt).toLocaleString()}</p>}
-      {!data.confirmed && <p>Confirm specialties in Scientific evidence to see fit.</p>}
-      {members.some(m => m.stage === 'Needs review') && <p role="alert">Incomplete coverage. Check flagged reviewers before relying on totals.</p>}
+      {!data.confirmed && <p>Confirm specialties in Find to see fit.</p>}
       {data.dependencies.length > 0 && <p className="text-amber-900">Sole direct coverage across multiple essential areas · {names(data.dependencies)}</p>}
       <label>Compare by specialty <select className={button + ' max-w-full'} value={role} onChange={e => { setRole(Number(e.target.value)); setSort(Number(e.target.value)); }}>
         <option value={0}>All specialties</option>
@@ -172,13 +197,15 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
         </article>)}
       </div>
       <p>Planned includes {labelFor('Invite now')} and Awaiting, plus confirmed reviewers. Confirmed includes Accepted and Completed.</p>
+      </details>
       </>}
       <div className="overflow-x-auto">
-        <table className="block w-full text-left lg:table" aria-label="Compare reviewer fit">
+        <table className="block w-full text-left lg:table" aria-label={pilot ? 'Panel decisions' : 'Compare reviewer fit'}>
           <thead className="hidden bg-slate-100 lg:table-header-group"><tr>
             <th className="p-3"><button type="button" onClick={() => setSort(0)}>Reviewer · plan order</button></th>
+            {pilot && <th className="p-3">What they bring to the panel</th>}
             <th className="p-3">Decision</th>
-            {areas.map(a => <th className="min-w-36 p-3" key={a.role} aria-sort={sort === a.role ? 'descending' : 'none'}>
+            {!pilot && areas.map(a => <th className="min-w-36 p-3" key={a.role} aria-sort={sort === a.role ? 'descending' : 'none'}>
               <button type="button" className="text-left text-blue-900 underline" onClick={() => setSort(a.role)}>
                 {a.label}{sort === a.role ? ' ↓' : ' ↕'}</button><small className="block">{a.priority}</small></th>)}
           </tr></thead>
@@ -188,7 +215,10 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
               <th scope="row" className="block p-3 font-normal lg:table-cell lg:min-w-52">
                 <strong className="text-slate-950">{m.name}</strong>
                 <p>{c?.affiliation}</p>
-                <p>{m.stage} · {m.contact}{m.blocker && ' · ' + m.blocker}</p>
+                {pilot && c && saved.every(row => !matches(row, m)) && m.stage === 'Saved' && editContact &&
+                  <button type="button" className="text-blue-800 underline" disabled={locked} onClick={() => editContact(c)}>Verify contact</button>}
+                {(!pilot || m.stage !== 'Saved' || m.contact !== 'Ready' || m.blocker) &&
+                  <p>{m.stage} · {m.contact}{m.blocker && ' · ' + m.blocker}</p>}
                 {m.accessIssue && <p className="text-amber-900">Review link · {m.accessIssue}. Acceptance still counts.</p>}
                 {m.stage === 'Held' && <p>On hold · excluded from coverage</p>}
                 {m.stale && <p>Decision paused · choose again when eligible</p>}
@@ -204,8 +234,15 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
                     disabled={busy || disabled || !data.canEdit} onChange={() => load(null, true)} />
                 </div>}
               </th>
+              {pilot && <td className="block px-3 pb-3 lg:table-cell lg:w-2/5 lg:pt-3">
+                {c ? <PanelNote candidate={c} /> : 'Not assessed'}
+                {areas.some(a => fit(m, a.role)?.effective) && <details className="mt-1">
+                  <summary className="cursor-pointer text-blue-800">Specialty fit</summary>
+                  {areas.map(a => <p key={a.role}>{a.label} · {fit(m, a.role)?.effective || 'Pending'} {fit(m, a.role)?.reason}</p>)}
+                </details>}
+              </td>}
               <td className="block p-3 lg:table-cell lg:min-w-48">
-                {m.eligible && <select className={button} aria-label={'Plan for ' + m.name} value={m.stale ? '' : m.decision}
+                {m.eligible && <select className={button} aria-label={'Plan for ' + m.name.trim()} value={m.stale ? '' : m.decision}
                   disabled={locked || (auto && !c)} aria-busy={busy} onChange={e => load({ id: m.id, decision: e.target.value })}>
                   {m.stale && <option disabled value="">Choose again</option>}
                   {decisions.map(d => <option key={d} value={d}>{labelFor(d)}</option>)}
@@ -217,7 +254,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
                     onClick={() => load({ id: m.id, move })}>{label}</button>;
                 })}</div>}
               </td>
-              {areas.map(a => {
+              {!pilot && areas.map(a => {
                 const cell = fit(m, a.role);
                 const value = cell?.effective || 'Pending';
                 return <td className="block p-3 lg:table-cell lg:min-w-44" key={a.role}>
@@ -233,7 +270,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
         </table>
       </div>
       {!suspended && !provisional && <div className="rounded-lg border border-blue-200 bg-blue-50 p-4">
-        <strong>Invite now · {now.length}</strong>
+        <strong>{labelFor('Invite now')} · {now.length}</strong>
         {batch.map(c => <p key={c.suggestionId}>{c.name} · {c.email}</p>)}
         {now.length > 0 && !draftReady && <p>Check contacts, holds and any separate batch before preparing drafts. Refresh Invite if details changed.</p>}
         <button type="button" className="mt-2 rounded bg-blue-800 px-4 py-2 text-white disabled:opacity-50"

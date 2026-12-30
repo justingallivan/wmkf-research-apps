@@ -99,10 +99,17 @@ test('reply dates use the campaign offset and focus the named blocker without ac
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-test('a reserve requiring verification is not advertised as ready', () => {
+test('a reserve with an address conflict is not advertised as ready', () => {
   render(<TrackDecisions {...props} proposal={{ ...props.proposal, reviewers: [] }}
-    candidates={[{ ...props.candidates[0], addressAction: 'verify' }]} />);
+    candidates={[{ ...props.candidates[0], addressAction: 'blocked' }]} />);
   expect(screen.queryByText('Choose from reserves')).toBeNull();
+});
+
+// Advise-only (2026-12-29): an address that has not been checked no longer holds a reserve back.
+test('a reserve with an unchecked address is advertised as ready', () => {
+  render(<TrackDecisions {...props} proposal={{ ...props.proposal, reviewers: [] }}
+    candidates={[{ ...props.candidates[0], addressAction: 'quick_check' }]} />);
+  expect(screen.getByText('Choose from reserves')).toBeTruthy();
 });
 
 test('revocation removes the pending row and stale blocker actions', () => {

@@ -69,11 +69,11 @@ test('conflicting addresses retain the explicit choice', () => {
   expect(screen.queryByText("I've verified this reviewer")).toBeNull();
 });
 
-test('research-only address discovered during draft review goes back to Verify without sending', async () => {
+test('address conflict discovered during draft review goes back to Verify without sending', async () => {
   const original = global.fetch;
   global.fetch = jest.fn(async url => ({
     ok: true, status: 200, json: async () => url.includes('render-emails')
-      ? { drafts: [{ candidateName: person.name, candidateEmail: person.email, suggestionId: 'id1', skipped: 'email_research_only' }] }
+      ? { drafts: [{ candidateName: person.name, candidateEmail: person.email, suggestionId: 'id1', skipped: 'address_conflict_pending' }] }
       : { success: true, timeline: {}, isDefault: true },
   }));
   try {

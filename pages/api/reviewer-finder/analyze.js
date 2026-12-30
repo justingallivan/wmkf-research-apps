@@ -19,6 +19,7 @@ import { nextRateLimiter } from '../../../shared/api/middleware/rateLimiter';
 import { BASE_CONFIG } from '../../../shared/config/baseConfig';
 import { fetchPublicBlob } from '../../../lib/utils/public-blob-fetch';
 import { ClaudeReviewerService } from '../../../lib/services/claude-reviewer-service';
+import { pilotRevision } from '../../../lib/services/reviewer-finder/analyze-pilot-service';
 import { loadModelOverrides } from '../../../lib/services/model-override-loader';
 import { DEFAULT_REVIEWER_COUNT } from '../../../shared/config/reviewerFinderPreferences';
 import { getReviewerTimeBudgetSeconds } from '../../../lib/services/reviewer-time-budget';
@@ -194,6 +195,11 @@ export default async function handler(req, res) {
       throw err;
     }
 
+    const revision = req.body.pilot === true && !proposalText && blobUrl && mode !== 'expertise'
+      ? await withDalContext('reviewer-finder-analyze-pilot', () =>
+        pilotRevision(access, trimmedRequestId, requestContext.cycleCode, blobUrl))
+      : null;
+
     // Start the search time-budget clock now (after the upload/PDF prep, which
     // is bounded by maxDuration but not the LLM budget).
     budgetSeconds = await getReviewerTimeBudgetSeconds();
@@ -241,6 +247,7 @@ export default async function handler(req, res) {
       signal: deadlineController.signal,
       deadlineAt,
       requestContext,
+      ...(revision && { pilot: true }),
       onProgress: (progress) => {
         sendEvent('progress', progress);
       }
@@ -277,6 +284,7 @@ export default async function handler(req, res) {
 
     sendEvent('result', {
       proposalInfo: result.proposalInfo,
+      ...(revision && { pilotDocumentRevision: revision, searchWarnings: result.searchWarnings }),
       ...(brief?.topics ? { panelExpertise: brief.topics, sourceLabel, reviewerCount: Math.max(1, Math.min(25, Number(reviewerCount) || DEFAULT_REVIEWER_COUNT)) } : {}),
       reviewerSuggestions: result.reviewerSuggestions,
       validation: result.validation,

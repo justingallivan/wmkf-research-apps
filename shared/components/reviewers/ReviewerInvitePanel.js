@@ -31,13 +31,13 @@
  *     onSent) so the parent refetch can paint those rows invited.
  */
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, Star } from 'lucide-react';
 import { Card } from '../Layout';
 import { deliveryState, listenForDelivery } from './invitation-delivery';
 import { followUpRoster, FollowUpSummary } from './FollowUpRoster';
-import ShortlistComparison, { isAwaitingAnswer, isShortlisted, needsVerification, shortlistGroups } from './ShortlistComparison';
+import ShortlistComparison, { addressUnchecked, isAwaitingAnswer, isShortlisted, needsVerification, shortlistGroups } from './ShortlistComparison';
 import InviteEmailModal from './InviteEmailModal';
 import CandidateEditModal from './CandidateEditModal';
 import RemoveEntirelyModal from './RemoveEntirelyModal';
@@ -49,6 +49,7 @@ import { ContactParser } from '../../../lib/utils/contact-parser';
 import { splitReferredByReason } from '../../../lib/utils/reviewer-provenance';
 import { acceptedReviewerRemoveWarning } from './remove-reviewer-confirm';
 import { requestJson, requestEnvelope } from '../../utils/api-request';
+import { correspondingAuthorNote, addressEvidenceFor } from './address-evidence';
 import { INVITATION_HOLD_MESSAGE as INVITATION_HOLD_NOTE } from '../../config/invitationHold';
 
 export const VIP_FLAGS_LOAD_TIMEOUT_MS = 10000;
@@ -285,6 +286,36 @@ function ReviewerInvitePanelForRequest({
   const vipLoadAbortRef = useRef(null);
   const exportingRef = useRef(false);
   const repairTargetRef = useRef(null);
+
+  // Corresponding-author evidence for applicant-listed addresses. Display
+  // only and best effort: a failure leaves today's wording.
+  const [addressEvidence, setAddressEvidence] = useState({ requestId: null, bySuggestion: {} });
+  const hasListedAddress = candidates.some((c) => c?.addressListedByApplicant === true);
+  useEffect(() => {
+    // Only when a listed row could show it.
+    if (!requestId || !hasListedAddress) return undefined;
+    let current = true;
+    (async () => {
+      try {
+        const result = await requestEnvelope(
+          `/api/workbench/applicant-address-evidence?requestId=${encodeURIComponent(requestId)}`,
+          { tolerantBody: true },
+        );
+        if (current && result?.ok && result.data?.success) {
+          setAddressEvidence({ requestId, bySuggestion: result.data.evidence || {} });
+        }
+      } catch { /* display only */ }
+    })();
+    return () => { current = false; };
+  }, [requestId, hasListedAddress]);
+  const listedAddressLabel = (c) => {
+    const note = correspondingAuthorNote(addressEvidenceFor(
+      addressEvidence.requestId === requestId ? addressEvidence.bySuggestion : null, c.suggestionId, c.email,
+    ));
+    return note
+      ? `Saved, address listed by the applicant. ${note}`
+      : 'Saved, address listed by the applicant, not independently checked';
+  };
 
   const loadVipFlags = useCallback(async () => {
     if (!requestId) return;
@@ -574,7 +605,11 @@ function ReviewerInvitePanelForRequest({
     }
   }, [loading, recovery, requestId, candidates]);
   const needsContact = c => shortlist && isShortlisted(c) && needsVerification(c);
-  const openContact = c => needsContact(c) ? setVerifying(c) : setEditing(c);
+  // Verify is required only when needsContact; it stays on offer for an
+  // address that has not been checked.
+  const canVerify = c => needsContact(c) || (shortlist && isShortlisted(c) && addressUnchecked(c));
+  const openContact = c => canVerify(c) ? setVerifying(c) : setEditing(c);
+  const pilot = shortlist && draftOnly && candidates.some(c => c.pilotReviewer);
   const sections = shortlist ? [
     [focusReserves ? 'Available replacements' : 'Saved shortlist', groups.saved],
     ['Verify', groups.contact],
@@ -656,6 +691,7 @@ function ReviewerInvitePanelForRequest({
   const afterSent = (confirmedInvites) => { setRecovery(null); setSelected(new Set()); if (onRefresh) onRefresh(confirmedInvites); };
   const refreshAfterNudge = useCallback(() => { if (onRefresh) onRefresh(); }, [onRefresh]);
 
+  const Actions = pilot ? 'details' : Fragment;
   return (
     <Card hover={false} padding={shortlist ? 'p-4' : 'p-6'}>
       <div className={shortlist ? 'flex flex-wrap items-center justify-between gap-2 mb-1' : 'flex items-center justify-between mb-3'}>
@@ -704,7 +740,7 @@ function ReviewerInvitePanelForRequest({
       )}
 
       {shortlist && (candidates.length > 0 || receivedCandidates.length > 0) && (
-        <ShortlistComparison
+        <ShortlistComparison pilot={pilot}
           deliveryPending={heldRows.length > 0}
           heldRows={heldRows}
           reviewDrafts={!invitationHeld && !selectedRows.length && !modal && !duplicateAddress
@@ -740,6 +776,10 @@ function ReviewerInvitePanelForRequest({
           </p>
           )}
 
+          <Actions {...(pilot ? { className: 'my-3 text-sm',
+            open: recovery || heldRows.length || focusReserves || repairSuggestionId ? true : undefined } : {})}>
+            {pilot && <summary className="cursor-pointer font-medium text-blue-800">Contacts, manual selection and follow-up
+              {!!groups.contact.length && ' · ' + groups.contact.length + ' to verify'}</summary>}
           {sections.map(([title, rows]) => rows.length > 0 && (
           <ul key={title} aria-label={title || undefined} className={shortlist ? 'divide-y divide-gray-100 [overflow-wrap:anywhere]' : 'divide-y divide-gray-100'}>
             {title && rows !== groups?.saved && <li className="mt-4 pb-2 text-sm font-semibold text-gray-900">{title}</li>}
@@ -789,7 +829,7 @@ function ReviewerInvitePanelForRequest({
                         disabled={shortlist && !canManage}
                         onClick={() => openContact(c)}
                         className="text-sm font-medium text-gray-900 hover:text-blue-700 hover:underline truncate text-left"
-                        title={needsContact(c) ? "Confirm reviewer and email" : "Edit this candidate’s details (name, email, affiliation…)"}
+                        title={canVerify(c) ? "Confirm reviewer and email" : "Edit this candidate’s details (name, email, affiliation…)"}
                       >
                         {c.name || '(unnamed)'}
                       </button>
@@ -836,7 +876,7 @@ function ReviewerInvitePanelForRequest({
                         </button>
                       )}
                       {shortlist && isShortlisted(c)
-                        ? <span className="text-xs text-gray-600">{!c.email?.trim() ? 'Needs email' : needsContact(c) ? 'Needs verification' : selected.has(selectionKey(c)) ? 'Selected for this invitation' : c.showScientificEvidence ? 'Saved' : 'In reserve'}</span>
+                        ? <span className="text-xs text-gray-600">{!c.email?.trim() ? 'Needs email' : needsContact(c) ? 'Needs verification' : selected.has(selectionKey(c)) ? 'Selected for this invitation' : addressUnchecked(c) ? (c.addressListedByApplicant ? listedAddressLabel(c) : 'Saved, address not checked') : c.showScientificEvidence ? 'Saved' : 'In reserve'}</span>
                         : shortlist && c.accepted && groups.other.includes(c)
                           ? <span className="text-xs text-gray-600">Check Track for status</span>
                           : <StatusChip c={c} />}
@@ -958,9 +998,9 @@ function ReviewerInvitePanelForRequest({
                         ref={recovery?.target === c.suggestionId ? verifyTarget : undefined}
                         onClick={() => openContact(c)}
                         className="text-gray-500 hover:text-blue-700 flex items-center gap-1"
-                        title={needsContact(c) ? "Confirm reviewer and email" : "Edit this candidate’s details (name, email, affiliation…)"}
+                        title={canVerify(c) ? "Confirm reviewer and email" : "Edit this candidate’s details (name, email, affiliation…)"}
                       >
-                        {needsContact(c) ? 'Verify contact' : '✏️ Edit contact'}
+                        {canVerify(c) ? 'Verify contact' : '✏️ Edit contact'}
                       </button>
                     )}
                   </div>
@@ -970,6 +1010,7 @@ function ReviewerInvitePanelForRequest({
             })}
           </ul>
           ))}
+          </Actions>
 
           {(invitationHold === 'held' || invitationHold === 'unavailable') && (
             <p id="invitation-hold-note" className="text-xs text-amber-700 mt-3">
@@ -991,7 +1032,7 @@ function ReviewerInvitePanelForRequest({
               release. Uncheck one kind to continue — invitations and releases are sent separately.
             </p>
           )}
-          <div className={shortlist ? `${selectedNotInvited.length || selectedPending.length ? 'sticky bottom-0 z-10' : ''} mt-3 flex flex-wrap items-center gap-3 border-t bg-white py-2` : 'flex items-center gap-3 mt-3'}>
+          {(!pilot || selectedRows.length > 0) && <div className={shortlist ? `${selectedNotInvited.length || selectedPending.length ? 'sticky bottom-0 z-10' : ''} mt-3 flex flex-wrap items-center gap-3 border-t bg-white py-2` : 'flex items-center gap-3 mt-3'}>
             <button
               type="button"
               onClick={() => openInvite(selectedNotInvited, false)}
@@ -1025,7 +1066,7 @@ function ReviewerInvitePanelForRequest({
                 : 'Release invitee'}
             </button>}
             {!shortlist && <span className="text-xs text-gray-400">{invitable.length} invitable · {acceptedCount} accepted</span>}
-          </div>
+          </div>}
         </>
       )}
 
@@ -1100,6 +1141,7 @@ function ReviewerInvitePanelForRequest({
           vipUnknown={modal.vipUnknown}
           reviewEveryDraft={shortlist}
           draftOnly={draftOnly}
+          addressEvidenceBySuggestion={addressEvidence.requestId === requestId ? addressEvidence.bySuggestion : null}
           recovery={modal.recovery}
           panelCheck={modal.panelCheck}
           onReturnToVerify={snapshot => {
@@ -1162,7 +1204,7 @@ function ReviewerInvitePanelForRequest({
           onClose={() => setVerifying(null)}
           onConfirm={async ({ email, affiliation }, evidence) => {
             const current = candidates.find(c => c.suggestionId === verifying.suggestionId);
-            if (loading || !current || !needsContact(current) || !verifying.personEtag ||
+            if (loading || !current || !canVerify(current) || !verifying.personEtag ||
                 !verifying.potentialReviewerId || current.personEtag !== verifying.personEtag ||
                 current.potentialReviewerId !== verifying.potentialReviewerId) return false;
             const { ok, data } = await requestEnvelope('/api/workbench/reviewer-address-trust', {

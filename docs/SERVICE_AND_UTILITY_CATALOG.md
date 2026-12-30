@@ -286,6 +286,7 @@ If you're touching a service or utility, read its header before this catalog. If
   authenticated, server-listed `fileKey` remains for deliberate
   historical/ad-hoc staff overrides. This compatibility fallback is confined
   to Reviewer Finder ingestion.
+- **`reviewer-finder/analyze-pilot-service.js`** — `pilotRevision(access, requestId, cycleCode, blobUrl)`: Peer Review pilot admission for `/api/reviewer-finder/analyze`. Returns the server-selected proposal revision for the enrolled staff session on an ordinary J27 request, otherwise null (fails to standard analysis). Call inside a DAL context.
 - **`discovery-service.js`** — Multi-database literature search orchestration.
 - **`deduplication-service.js`** — Name matching, duplicate merge, COI filtering, ranking.
 - **`institution-identity-resolver.js`** — W0 OpenAlex institution resolver with per-instance settled caching, same-abort-scope single-flight, immutable aggregate counters, unique-strongest name/country selection, structured associated-institution output, and `null` on ambiguity or provider failure. W1 callers use it to narrow pre-existing COI matches and corroborate affiliation consistency; provider failures and aborts never become cache entries.

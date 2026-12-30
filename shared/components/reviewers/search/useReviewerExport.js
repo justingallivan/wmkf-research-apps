@@ -2,7 +2,7 @@
  * Ownership: operation hook: owns export command and side effects; controller owns state and view modules render.
  */
 import { useCallback } from 'react';
-import { isCandidateSelectable } from '../reviewer-search-logic';
+import { isCandidateSavable } from '../reviewer-search-logic';
 import { buildScholarSearchUrl, isRealScholarProfileUrl } from '../../../../lib/utils/scholar-url';
 import { candKey } from './candidateKeys';
 
@@ -23,7 +23,7 @@ export default function useReviewerExport({
   const exportSelected = useCallback(async () => {
     const myGen = genRef.current;
     if (exportingRef.current !== null) return;
-    const chosen = displayCandidates.filter((c) => selected.has(candKey(c)) && isCandidateSelectable(c));
+    const chosen = displayCandidates.filter((c) => selected.has(candKey(c)) && isCandidateSavable(c));
     if (chosen.length === 0) return;
     exportingRef.current = myGen;
     setExporting(true);

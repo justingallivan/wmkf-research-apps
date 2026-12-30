@@ -1,23 +1,20 @@
-# Session 740 — Find releases and J27 follow-ups
+# Session 742 — J27 reviewer verification handoff
 
-## Session 740 outcomes
+**Read [the verification observations](docs/audits/j27-verification-2026-12-28.md) first.** Justin asked to pause and regroup. Resume on `codex/j27-reviewer-maintenance`, not main. Fetch and check the branch before acting. The original evidence files are local to the testing Mac. The linked report includes portable counts, examples and limits.
 
-- **Reviewer Find** [VERIFIED via GitHub #688 and #793, Vercel and regression tests] `f69da3025` puts the collapsed admin identity comparison after candidates. `0211426e0` passes PDF bytes as Uint8Array in initial analysis and recommended reviewer enrichment. Both regression tests failed before the fix and passed with the narrative and final citation reaching mocked analysis. Production deployment `dpl_6buBADXp3EqQHB95L8r5JLC7TrpS` served the expected Workbench sign-in redirect. No live model run.
-- **Triage** [VERIFIED via Production tabs and isolated PostgreSQL tests] The stale Below draft was discarded after another tab moved test request 1003542. Both tabs returned to Bubble. Viewer permissions and interrupted-close recovery passed with simulated Dataverse responses. Justin parked both remaining live checks. The screen warned that Close would affect real proposals. No live close was run.
+## Session 741 summary
 
-## Session 739 summary (historical)
-
-**DONE** [VERIFIED via Git, GitHub release checks, Vercel and Dependabot] Two dependency changes shipped on main.
-- `3e10c38ef` (#791) removed the unused direct jsdom dependency from `package.json` and `package-lock.json`. A clean production install contained neither jsdom nor parse5. GitHub automatically dismissed #155 as development-only. Jest still uses jsdom 26.1.0 and affected parse5 7.3.0.
-- `22c0551f9` (#792) updated `package-lock.json` to domutils 4.1.2, dom-serializer 3.2.0 and its nested entities 9.0.0. GitHub marked #156–161 fixed. Production deployment `dpl_46DAEs7pmdWEgmQDWUjprtZqkqv9` served the expected Workbench sign-in redirect.
-
-**Testing** [VERIFIED via Node 22 regression runs and PR checks] Both releases passed build, types, lint with warnings, 298 PostgreSQL integration tests and 79 Chromium tests. Final Jest runs passed 30,660 tests with 441 skipped. A 5 ms integrity deadline test failed once during #792 and passed unchanged in isolation and the full rerun. All release checks passed.
-
-**Continuity** — See `git show 64d5bfb74:SESSION_PROMPT.md` for S738 Workbench releases, recovery tests and private skill history. Do not repeat the Feedback Requests test send. Keep `codex/experimental-claude-chat-probes` local and unpublished. Prior permissions do not carry forward.
-
-**Private skill** [VERIFIED via local Git and Claude Desktop] `~/Code/WMKF_Claude_Skills` on the testing Mac has no remote. Original export `a768f44`, combined PDF `e70bc8b`, recovery `dbdb9b4`, final checklist `1346b2d` installed privately. Follow its README. Keep the source and package out of this repository. A future private remote requires an owner decision.
+- **Shipped earlier** [VERIFIED via Git merges `cfd8246a7` (#794), `42e56fc56` (#795) and session Production checks] Limited Peer Review pilot for Justin on #1003534, #1003568 and #1003576. This supersedes the December 23 point-in-time pilot audit. Recheck actual policy before any live work.
+- **Branch only** [VERIFIED via Git comparison with #795] `5abeaea4b` Invite wording, `608a38aea` combined prompt, `a0e98c51c` pilot scope and cautions, `d924fb145` Find and Invite comparisons and editable expertise, `706079e61` Track includes All reviewers, `da30611cb` withdrawal and read-only fixes, `ba71f3468` held email wording and statistics. See `shared/config/prompts/reviewer-finder.js` and `shared/components/reviewers/`.
+- **Tested** [VERIFIED via authenticated Preview and Dataverse readback] #1000401 walkthrough and six archived D26 searches on #1000402–1000407. No invitations. Trial deployment removed. Test records remain. November's 84.5% included manual research. December required manual checks for 20 of 26 saves. No controlled regression estimate.
 
 ## Next items
+
+- **Open observations, pending direction.** Review the false confirmation on #1000406 and selection despite coauthor warnings on #1000404 and #1000407. Determine what evidence the system actually had for 44 supported contacts held for identity. No root cause established. See the linked report before proposing changes.
+- **Hold.** No Production release of the redesign, new paid searches, invitations, enrollment changes or threshold changes. Prior approvals do not carry over. Keep the older staff contact pilot and bibliography prompt experiment closed unless Justin reopens them.
+- **History.** `git show 9e6046d53:SESSION_PROMPT.md` preserves S739–740 and prior decisions. #688 and #793 shipped. Keep both remaining live triage checks parked. Do not repeat the Feedback Requests test send. Keep the private Claude skill and experimental chat probes unpublished.
+
+## Other work — historical resume boundaries
 
 **Verify before acting** [VERIFIED via `npm audit --omit=dev --package-lock-only` and `npm ls jsdom parse5 domutils --all`] The production audit at the Session 739 handoff reported 17 moderate findings and zero high or critical findings. No further changes requested. If revisiting, refresh the audit and check Jest compatibility before changing its development-only parser.
 
@@ -28,7 +25,7 @@ Recheck the following prior handoff boundaries before resuming any stream.
 
 - **Parked by Justin** — Wait for coworker feedback on J27 Overview and Initial Assessment. Justin used both for a week and is happy with them. No proactive walkthrough or redesign. Retain the v1 fallback. Verify callers and ownership before considering any Preview alias or local Claude fixture cleanup.
 - **Owner decision deferred** — Leave the Staff role unchanged. [VERIFIED via read-only production role lookup] Seven enabled humans and the application hold it directly. If reopened, check effective privileges against lib/dataverse/schema/roles/wave1-staff.json and verify direct Dynamics, automation and impersonation dependencies with Connor before any changes. Separate from the Final Writeup Reviewer role.
-- **Prior decisions** — Separate Peer Review cohort awaits direction. Withdrawals remain parked. Recheck Board source-change detection before the next cycle or if metadata rewrites recur. Historical context at `git show 76644ea37:SESSION_PROMPT.md`. Prior permissions do not carry forward.
+- **Prior decisions** — Expansion beyond the limited Peer Review cohort awaits direction. Withdrawals remain parked. Recheck Board source-change detection before the next cycle or if metadata rewrites recur. Historical context at `git show 76644ea37:SESSION_PROMPT.md`. Prior permissions do not carry forward.
 
 **Deferred by Justin — review before inviting another PD.** On request, review access, ownership and onboarding. No expansion, migration, outreach or new Claude usage is authorized by this handoff.
 

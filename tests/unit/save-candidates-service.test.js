@@ -13,6 +13,7 @@
  */
 
 jest.mock('../../lib/dataverse/adapters/potential-reviewer', () => ({
+  queryReviewers: jest.fn(),
   upsertByEmail: jest.fn(async () => ({ id: 'PID-1' })),
   getById: jest.fn(async () => ({ wmkf_primaryaffiliation: 'MIT', _etag: 'W/"person"' })),
   update: jest.fn(async () => undefined),
@@ -40,9 +41,14 @@ jest.mock('../../lib/dataverse/adapters/researcher', () => ({
 jest.mock('../../lib/dataverse/adapters/reviewer-suggestion', () => ({
   __esModule: true,
   upsert: jest.fn(async () => ({ id: 'S1' })),
+  APPLICANT_DISPOSITION_MAP: { recommended: 1 }, RESPONSE_TYPE_BY_VALUE: {},
+  findByRequest: jest.fn(),
+  findRemovedByRequest: jest.fn(async () => []),
+  aggregateReviewHistory: jest.fn(async () => ({})),
   findAllByPotentialReviewer: jest.fn(async () => []),
 }));
 jest.mock('../../lib/dataverse/adapters/grant-request', () => ({
+  getById: jest.fn(),
   queryAllRequests: jest.fn(async () => ({ records: [], capped: false })),
 }));
 jest.mock('../../lib/services/reviewer-roster-store', () => ({
@@ -92,7 +98,7 @@ jest.mock('../../lib/services/notification-service', () => ({
 jest.mock('../../lib/services/reviewer-institution-measurement', () => ({
   measurementEnabled: jest.fn(() => false),
   recordInstitutionMeasurement: jest.fn(async () => 'inserted'),
-  classifiedOutcome: jest.fn((code, saved) => saved ? 'saved' : (code === 'identity_unresolved' ? 'identity_hold' : 'other')),
+  classifiedOutcome: jest.fn((code, saved) => saved ? 'saved' : (code === 'institution_coi' ? 'institution_coi' : 'other')),
 }));
 jest.mock('../../lib/services/reviewer-institution-evidence-attestation', () => {
   const actual = jest.requireActual('../../lib/services/reviewer-institution-evidence-attestation');
@@ -212,15 +218,17 @@ test('measurement observes exact partial-save outcomes without changing the resp
     ...BASE,
     candidates: [
       { name: 'Dr Saved', email: 'saved@example.edu', candidateKey: 'candidate:saved', automatedIdentityAttestation: 'bound' },
-      { name: 'Dr Held', needsIdentification: true, candidateKey: 'candidate:held', automatedIdentityAttestation: 'bound' },
+      // An unresolved identity alone is saved under advise-only; a same-institution
+      // conflict is still refused, which keeps this a partial save.
+      { name: 'Dr Held', hasInstitutionCOI: true, candidateKey: 'candidate:held', automatedIdentityAttestation: 'bound' },
     ],
   });
-  expect(out).toMatchObject({ success: true, savedCount: 1, rejectedUnresolved: 1 });
+  expect(out).toMatchObject({ success: true, savedCount: 1, rejectedInstitutionCOI: 1 });
   expect(institutionMeasurement.recordInstitutionMeasurement).toHaveBeenCalledWith(
     expect.objectContaining({ eventType: 'save_saved', outcomeCategory: 'saved', captureSource: 'stored_roster' }),
   );
   expect(institutionMeasurement.recordInstitutionMeasurement).toHaveBeenCalledWith(
-    expect.objectContaining({ eventType: 'save_rejected', outcomeCategory: 'identity_hold', captureSource: 'stored_roster' }),
+    expect.objectContaining({ eventType: 'save_rejected', outcomeCategory: 'institution_coi', captureSource: 'stored_roster' }),
   );
 });
 
@@ -629,7 +637,7 @@ test('server-owned identity and exact-address receipts recover a roster row whos
   expect(JSON.parse(trustWrite).resolution).toMatchObject({ decision: 'use_found' });
 });
 
-test('server-owned identity receipt alone cannot authorize contact after an automated token mismatch', async () => {
+test('an identity receipt without a contact receipt saves the address as unchecked, not with the browser\'s label', async () => {
   verifyAutomatedIdentityAttestation.mockResolvedValueOnce({
     valid: false,
     reason: 'claim_mismatch',
@@ -651,7 +659,7 @@ test('server-owned identity receipt alone cannot authorize contact after an auto
     },
   }]);
 
-  const error = await saveCandidates({
+  const out = await saveCandidates({
     ...BASE,
     candidates: [{
       name: 'Dr No Address Receipt',
@@ -668,18 +676,15 @@ test('server-owned identity receipt alone cannot authorize contact after an auto
         orcidId: '0000-0002-1825-0097',
       },
     }],
-  }).catch((caught) => caught);
+  });
 
-  expect(error).toBeInstanceOf(SaveCandidatesError);
-  expect(error.httpStatus).toBe(422);
-  expect(error.body.errors).toEqual([
-    expect.objectContaining({
-      code: 'identity_attestation_required',
-      reason: 'contact_attestation_required',
-    }),
-  ]);
-  expect(potentialReviewerAdapter.upsertByEmail).not.toHaveBeenCalled();
-  expect(reviewerSuggestionAdapter.upsert).not.toHaveBeenCalled();
+  // The browser claimed a send-ready source (scholarly_multi) that no receipt
+  // backs. The reviewer is saved, but the address must not arrive send-ready.
+  expect(out).toMatchObject({ success: true, savedCount: 1 });
+  const person = potentialReviewerAdapter.upsertByEmail.mock.calls[0][0];
+  expect(person.email).toBe('new@example.edu');
+  expect(person.emailSource).toBeFalsy();
+  expect(person.whyChosen).toContain('Saved without address confirmation');
 });
 
 test('a roster row whose conflict write failed cannot be promoted through ordinary saving', async () => {
@@ -2898,4 +2903,196 @@ test('email-less candidate with a confident ORCID match to a same-institution re
   expect(researcherAdapter.upsertByPotentialReviewer).not.toHaveBeenCalled();
   expect(reviewerSuggestionAdapter.upsert).not.toHaveBeenCalled();
   warn.mockRestore();
+});
+
+test('Find selection note survives verification, roster projection, save and Invite reload', async () => {
+  const { parseAnalysisResponse } = require('../../shared/config/prompts/reviewer-finder');
+  const { verifyClaudeSuggestions } = require('../../lib/services/discovery/verification');
+  const { ReviewerIdentityRuntime } = require('../../lib/services/reviewer-identity-runtime');
+  const { pruneCandidateForRoster } = require('../../shared/utils/reviewer-roster-projection');
+  const { getMyCandidates } = require('../../lib/services/reviewer-finder/my-candidates-service');
+  const note = 'Evaluates radar timing. Published a comparison of two instruments (ref. 6).';
+  const parsed = parseAnalysisResponse(`REVIEWER:
+NAME: Maya Chen
+INSTITUTION: Institute of Radar
+REASONING: ${note}
+SOURCE: References`, { pilot: true });
+  const identity = jest.spyOn(ReviewerIdentityRuntime, 'evaluateSuggestions').mockResolvedValueOnce([{
+    status: 'confirmed', resolverStatus: 'confirmed', identity: { status: 'confirmed', anchors: [] },
+    selectedRecord: { lastKnownInstitution: 'Institute of Radar' }, anchors: [], sources: {},
+  }]);
+  const { verified } = await verifyClaudeSuggestions(parsed.reviewerSuggestions, () => {}, { searchPubmed: false });
+  identity.mockRestore();
+  const candidate = pruneCandidateForRoster(verified[0]);
+  expect(candidate.reasoning).toBe(note);
+  verifyAutomatedIdentityAttestation.mockResolvedValueOnce({
+    valid: true, source: 'automated_resolver', identityDecisionBound: true,
+    contactAuthorityBound: true, rosterCandidateKey: candidate.candidateKey,
+  });
+  reviewerRosterStore.findCandidatesByKeys.mockResolvedValueOnce([candidate]);
+  reviewerRosterStore.findAddressTrustReceipt.mockResolvedValueOnce({
+    receiptId: 'receipt', personConfirmed: true, email: 'maya@example.edu',
+    evidenceType: 'institution_page', evidenceUrl: 'https://example.edu/person',
+    attestedAt: '2026-07-31T12:00:00.000Z',
+  });
+  const result = await saveCandidates({ ...BASE, candidates: [{ ...candidate, email: 'maya@example.edu',
+    emailSource: 'pubmed', emailPersistAllowed: true, automatedIdentityAttestation: 'bound' }] });
+  expect(result.savedCount).toBe(1);
+  const { matchReason } = reviewerSuggestionAdapter.upsert.mock.calls[0][0];
+  expect(matchReason).toBe(note);
+  grantRequestAdapter.getById.mockResolvedValueOnce({ akoya_requestid: BASE.requestId, akoya_title: 'Radar' });
+  reviewerSuggestionAdapter.findByRequest.mockResolvedValueOnce([{
+    wmkf_appreviewersuggestionid: 'S1', _wmkf_request_value: BASE.requestId, _wmkf_potentialreviewer_value: 'PID-1',
+    wmkf_matchreason: matchReason, wmkf_selected: true,
+  }]);
+  potentialReviewerAdapter.queryReviewers.mockResolvedValueOnce({ records: [{ wmkf_potentialreviewersid: 'PID-1', wmkf_name: 'Maya Chen' }] });
+  const reloaded = await getMyCandidates({ requestId: BASE.requestId });
+  expect(reloaded.proposals[0].candidates[0].reasoning).toBe(note);
+});
+
+describe('advise-only saving of Find cards', () => {
+  const rosterCard = (overrides = {}) => ({
+    candidateKey: 'candidate:advisory',
+    rosterStatus: 'active',
+    name: 'Dr Advisory',
+    ...overrides,
+  });
+  const noReceipt = () => verifyAutomatedIdentityAttestation.mockResolvedValue({ valid: false, reason: 'expired' });
+  const researcherWrite = () => researcherAdapter.upsertByPotentialReviewer.mock.calls[0]?.[1];
+  const personWrite = () => potentialReviewerAdapter.upsertByEmail.mock.calls[0]?.[0];
+
+  test('an unresolved card with an unproven address is saved, without resolver profile fields', async () => {
+    noReceipt();
+    reviewerRosterStore.findCandidatesByKeys.mockResolvedValue([rosterCard({
+      email: 'advisory@example.edu',
+      contactEnrichment: { email: 'advisory@example.edu', emailSource: 'claude_search' },
+    })]);
+    const out = await saveCandidatesImpl({
+      ...BASE,
+      candidates: [{
+        name: 'Dr Advisory',
+        candidateKey: 'candidate:advisory',
+        needsIdentification: true,
+        identityStatus: 'unresolved',
+        email: 'advisory@example.edu',
+        orcid: '0000-0002-1825-0097',
+        hIndex: 40,
+        contactEnrichment: {
+          identity: { status: 'unresolved' },
+          email: 'advisory@example.edu',
+          emailSource: 'claude_search',
+          orcidId: '0000-0002-1825-0097',
+        },
+      }],
+    });
+    expect(out).toMatchObject({ success: true, savedCount: 1, savedNames: ['Dr Advisory'] });
+    expect(personWrite()).toMatchObject({ email: 'advisory@example.edu', emailSource: 'claude_search' });
+    expect(personWrite().whyChosen).toContain('Saved without identity or address confirmation');
+    expect(researcherWrite()).toMatchObject({ orcid: null, googleScholarId: null, hIndex: null });
+  });
+
+  test.each([
+    ['the browser alone claims a send-ready source', {}, 'orcid'],
+    ['the server card itself records a send-ready source', { email: 'advisory@example.edu', emailSource: 'orcid' }, 'orcid'],
+    ['the server card records the source for a different address', { email: 'other@example.edu', emailSource: 'claude_search' }, 'claude_search'],
+  ])('an unconfirmed address is saved unchecked when %s', async (_label, cardContact, claimedSource) => {
+    noReceipt();
+    reviewerRosterStore.findCandidatesByKeys.mockResolvedValue([rosterCard(cardContact)]);
+    const out = await saveCandidatesImpl({
+      ...BASE,
+      candidates: [{
+        name: 'Dr Advisory',
+        candidateKey: 'candidate:advisory',
+        needsIdentification: true,
+        email: 'advisory@example.edu',
+        emailSource: claimedSource,
+        emailPersistAllowed: true,
+      }],
+    });
+    expect(out).toMatchObject({ success: true, savedCount: 1 });
+    expect(personWrite().email).toBe('advisory@example.edu');
+    expect(personWrite().emailSource).toBeFalsy();
+  });
+
+  test('a name with non-ASCII letters must match its roster card exactly', async () => {
+    noReceipt();
+    reviewerRosterStore.findCandidatesByKeys.mockResolvedValue([rosterCard({ name: 'Zoë Müller' })]);
+    const out = await saveCandidatesImpl({
+      ...BASE,
+      candidates: [{ name: 'Zoë Müller', candidateKey: 'candidate:advisory', needsIdentification: true }],
+    });
+    expect(out).toMatchObject({ success: true, savedCount: 1 });
+
+    // Dropping the accented letters would make these two names look the same.
+    reviewerRosterStore.findCandidatesByKeys.mockResolvedValue([rosterCard({ name: 'Zoé Mäller' })]);
+    const error = await saveCandidatesImpl({
+      ...BASE,
+      candidates: [{ name: 'Zoë Müller', candidateKey: 'candidate:advisory', needsIdentification: true }],
+    }).catch((caught) => caught);
+    expect(error).toBeInstanceOf(SaveCandidatesError);
+    expect(error.body.errors[0].code).toBe('identity_attestation_required');
+  });
+
+  test('an unconfirmed save never writes the affiliation or website the browser sent', async () => {
+    noReceipt();
+    reviewerRosterStore.findCandidatesByKeys.mockResolvedValue([rosterCard()]);
+    const out = await saveCandidatesImpl({
+      ...BASE,
+      candidates: [{
+        name: 'Dr Advisory',
+        candidateKey: 'candidate:advisory',
+        needsIdentification: true,
+        email: 'advisory@example.edu',
+        affiliation: 'Claimed University',
+        website: 'https://claimed.example.edu/advisory',
+        affiliationPersistAllowed: true,
+        websitePersistAllowed: true,
+      }],
+    });
+    expect(out).toMatchObject({ success: true, savedCount: 1 });
+    expect(personWrite().affiliation).toBeFalsy();
+    expect(researcherWrite().website).toBeFalsy();
+    expect(JSON.stringify(researcherWrite())).not.toContain('Claimed University');
+  });
+
+  test('a card with no address is saved with no address', async () => {
+    noReceipt();
+    reviewerRosterStore.findCandidatesByKeys.mockResolvedValue([rosterCard()]);
+    const out = await saveCandidatesImpl({
+      ...BASE,
+      candidates: [{ name: 'Dr Advisory', candidateKey: 'candidate:advisory', needsIdentification: true }],
+    });
+    expect(out).toMatchObject({ success: true, savedCount: 1 });
+    expect(personWrite().email).toBeFalsy();
+  });
+
+  test('a key whose roster card names someone else is still refused', async () => {
+    noReceipt();
+    reviewerRosterStore.findCandidatesByKeys.mockResolvedValue([rosterCard({ name: 'Dr Somebody Else' })]);
+    const error = await saveCandidatesImpl({
+      ...BASE,
+      candidates: [{ name: 'Dr Advisory', candidateKey: 'candidate:advisory', email: 'advisory@example.edu' }],
+    }).catch((caught) => caught);
+    expect(error).toBeInstanceOf(SaveCandidatesError);
+    expect(error.body.errors[0].code).toBe('identity_attestation_required');
+    expect(potentialReviewerAdapter.upsertByEmail).not.toHaveBeenCalled();
+  });
+
+  test('a same-institution card is still refused', async () => {
+    noReceipt();
+    reviewerRosterStore.findCandidatesByKeys.mockResolvedValue([rosterCard()]);
+    const error = await saveCandidatesImpl({
+      ...BASE,
+      candidates: [{
+        name: 'Dr Advisory',
+        candidateKey: 'candidate:advisory',
+        email: 'advisory@example.edu',
+        affiliation: 'Applicant University',
+        hasInstitutionCOI: true,
+      }],
+    }).catch((caught) => caught);
+    expect(error).toBeInstanceOf(SaveCandidatesError);
+    expect(error.body.errors[0].code).toBe('institution_coi');
+    expect(potentialReviewerAdapter.upsertByEmail).not.toHaveBeenCalled();
+  });
 });

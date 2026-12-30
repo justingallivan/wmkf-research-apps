@@ -178,13 +178,35 @@ test('Invite verifies a missing address with evidence and keeps the Chairs hold'
   expect(preview()).toBeDisabled();
 });
 
+test('an applicant-listed address found on the reviewer\'s papers says so in the Invite list', async () => {
+  const { requestEnvelope } = require('../../shared/utils/api-request');
+  requestEnvelope.mockImplementation(async (url) => (String(url).startsWith('/api/workbench/applicant-address-evidence')
+    ? { ok: true, data: { success: true, evidence: { ann: { email: 'ann@example.org', paperCount: 12, orMore: false, latestYear: 2026 } } } }
+    : undefined));
+  try {
+    render(panel([row('Ann', { email: 'Ann@example.org', addressAction: 'quick_check', addressListedByApplicant: true, potentialReviewerId: 'p', personEtag: 'v1' })]));
+    expect(await screen.findByText('Saved, address listed by the applicant. Corresponding author at this address on 12 papers, latest 2026.')).toBeVisible();
+  } finally {
+    requestEnvelope.mockReset();
+  }
+});
+
+test('an unchecked address the applicant listed says so in the Invite list and can still be selected', () => {
+  render(panel([row('Ann', { addressAction: 'quick_check', addressListedByApplicant: true, potentialReviewerId: 'p', personEtag: 'v1' })]));
+  expect(screen.getByText('Saved, address listed by the applicant, not independently checked')).toBeVisible();
+  expect(screen.queryByText('Saved, address not checked')).toBeNull();
+  expect(check('Ann')).toBeEnabled();
+});
+
 test('Verify handles manual addresses once, and invalidates a selection when evidence changes', async () => {
   const { requestEnvelope } = require('../../shared/utils/api-request');
   const refresh = jest.fn();
   const ann = row('Ann', { addressAction: 'quick_check', potentialReviewerId: 'p', personEtag: 'v1',
     facultyPageUrl: 'https://example.org/ann' });
   const { rerender } = render(panel([ann], { onRefresh: refresh }));
-  expect(check('Ann')).toBeDisabled();
+  // Advise-only (2026-12-29): an unchecked address can be selected; Verify is optional.
+  expect(check('Ann')).toBeEnabled();
+  expect(screen.getByText('Saved, address not checked')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Verify contact' }));
   expect(screen.queryByLabelText('Email')).toBeNull();
   expect(screen.queryByRole('combobox')).toBeNull();
@@ -219,7 +241,7 @@ test('conflicts require an explicit choice in Verify and keep the repair option'
 });
 
 test('replacement entry focuses a ready reserve and leaves the batch empty', () => {
-  const view = () => panel([row('Ada', { addressAction: 'verify' }), row('Bea'), row('Cal')], { focusReserves: true, canManage: true });
+  const view = () => panel([row('Ada', { addressAction: 'blocked' }), row('Bea'), row('Cal')], { focusReserves: true, canManage: true });
   const { rerender } = render(view());
   expect(check('Bea')).toHaveFocus();
   expect(check('Bea')).not.toBeChecked();

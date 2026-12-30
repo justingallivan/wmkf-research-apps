@@ -100,7 +100,7 @@ describe('CandidateCard status rendering', () => {
     expect(onAddToInvite).toHaveBeenCalledTimes(1);
   });
 
-  test('Compare details opens when a re-render turns a card into Check identity', () => {
+  test('View details opens when a re-render turns a card into Check identity', () => {
     const { rerender } = render(<CandidateCard candidate={READY} checked={false} onToggle={() => {}} />);
     expect(screen.getByTestId('candidate-compare-details')).not.toHaveAttribute('open');
     rerender(
@@ -171,6 +171,32 @@ describe('Applicant listed column', () => {
     expect(screen.getByTestId('candidate-status-chip')).toHaveTextContent('Ready');
   });
 
+  test('shows the applicant\'s details and the AkoyaGO record once when they are the same', () => {
+    render(
+      <CandidateCard
+        candidate={APPLICANT}
+        applicantListed={{ institution: ' harvard university ', email: 'OKAFOR@harvard.edu' }}
+        checked={false}
+        onToggle={() => {}}
+      />,
+    );
+    expect(screen.getByRole('columnheader', { name: 'Applicant listed (same on the AkoyaGO record)' })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'AkoyaGO record' })).not.toBeInTheDocument();
+  });
+
+  test('keeps both columns when the institution text differs, even with the same email', () => {
+    render(
+      <CandidateCard
+        candidate={APPLICANT}
+        applicantListed={{ institution: 'Harvard Medical School', email: 'okafor@harvard.edu' }}
+        checked={false}
+        onToggle={() => {}}
+      />,
+    );
+    expect(screen.getByRole('columnheader', { name: 'Applicant listed' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'AkoyaGO record' })).toBeInTheDocument();
+  });
+
   test('a matching email is not highlighted and does not open the disclosure', () => {
     render(
       <CandidateCard
@@ -184,7 +210,7 @@ describe('Applicant listed column', () => {
     expect(screen.getByTestId('candidate-compare-details')).not.toHaveAttribute('open');
   });
 
-  test('an applicant email difference alone does not auto-open Compare details', () => {
+  test('an applicant email difference alone does not auto-open View details', () => {
     render(
       <CandidateCard
         candidate={APPLICANT}
@@ -226,5 +252,141 @@ describe('saved institution note comparing a value with itself', () => {
     process.env.NEXT_PUBLIC_INSTITUTION_STAGE2_PRESENTATION = 'on';
     render(<CandidateCard candidate={{ ...READY, institutionPresentation: presentation('Old University', 'New University') }} checked={false} onToggle={() => {}} />);
     expect(screen.getByTestId('institution-stage2-presentation')).toBeInTheDocument();
+  });
+});
+
+describe('Find email holds', () => {
+  const { holdFindContact } = require('../../lib/services/contact-enrichment/staff-contact-pilot');
+  const { pruneCandidateForRoster } = require('../../shared/utils/reviewer-roster-projection');
+  test.each([
+    ['institution_page', 'Verify email lead'],
+    ['claude_search', 'Verify email lead'],
+    ['serp_search', 'Verify email lead'],
+    ['search_contested', 'Resolve email conflict'],
+  ])('%s explains the hold before and after roster projection', (emailSource, label) => {
+    const row = { ...READY, isClaudeSuggestion: true, emailSource,
+      contactEnrichment: { email: READY.email, emailSource, tierResults: {} } };
+    holdFindContact(row, row);
+    for (const candidate of [row, pruneCandidateForRoster(row)]) {
+      expect(getCandidateCardStatus(candidate).label).toBe(label);
+      expect(isCandidateSelectable(candidate)).toBe(false);
+      expect(getCandidateCardStatus({ ...candidate, ...UNRESOLVED, pdIdentityConfirmed: false }).key)
+        .toBe(getCandidateCardStatus(UNRESOLVED).key);
+    }
+  });
+});
+
+test('a restored institutional lead shows its evidence without offering direct use', () => {
+  const { render } = require('@testing-library/react');
+  const { CandidateCard } = require('../../shared/components/reviewers/ReviewerSearchSection');
+  const candidate = {
+    ...READY, email: null, emailSource: null, isClaudeSuggestion: true,
+    findProfileReview: { reason: 'search_ownership', disposition: 'staff_review' },
+    contactEnrichment: { contactLeads: [{
+      type: 'email', value: READY.email, source: 'institution_page', confidence: 'medium',
+      rejectedReason: 'ownership_unconfirmed', sourceUrl: 'https://example.edu/profile',
+    }] },
+  };
+  const { container } = render(<CandidateCard candidate={candidate} checked={false} canManage onUseLead={jest.fn()} onToggle={() => {}} />);
+  expect(container).toHaveTextContent('Verify email lead');
+  expect(container).toHaveTextContent(READY.email);
+  expect(container.querySelector('a[href="https://example.edu/profile"]')).toBeTruthy();
+  expect(container).not.toHaveTextContent(/No email address found|Use this email/);
+});
+
+describe('applicant-listed reviewer the search matched nobody to', () => {
+  // eslint-disable-next-line global-require
+  const { render, screen, cleanup } = require('@testing-library/react');
+  // eslint-disable-next-line global-require
+  const { CandidateCard } = require('../../shared/components/reviewers/ReviewerSearchSection');
+  afterEach(cleanup);
+  const priorFlag = process.env.NEXT_PUBLIC_INSTITUTION_STAGE2_PRESENTATION;
+  beforeEach(() => { process.env.NEXT_PUBLIC_INSTITUTION_STAGE2_PRESENTATION = 'on'; });
+  afterEach(() => {
+    if (priorFlag === undefined) delete process.env.NEXT_PUBLIC_INSTITUTION_STAGE2_PRESENTATION;
+    else process.env.NEXT_PUBLIC_INSTITUTION_STAGE2_PRESENTATION = priorFlag;
+  });
+  const card = {
+    name: 'Listed Reviewer',
+    isApplicantRecommended: true,
+    suggestionId: 's-1',
+    needsIdentification: true,
+    identityStatus: 'unresolved',
+    institutionPresentation: {
+      version: 'institution-stage2-presentation/v1', kind: 'unresolved', visible: true,
+      heading: 'Institution comparison unresolved',
+      detail: 'The available evidence could not establish whether Namesake Hospital One and Namesake Hospital Two are compatible.',
+    },
+    applicantListed: { email: 'listed@university.edu', institution: 'Listed University' },
+    applicantKnownReviewer: {
+      status: 'known', email: 'listed@university.edu', emailSource: null, affiliation: 'Listed University',
+      emailReadiness: { level: 'low', action: 'quick_check', reason: 'No recorded source for this address' },
+    },
+  };
+  const open = (candidate) => {
+    render(<CandidateCard candidate={candidate} applicantListed={candidate.applicantListed} checked={false} onToggle={() => {}} />);
+  };
+
+  // The server blanks the found institution, address and papers on an
+  // unresolved applicant card but still sends its institution comparison.
+  test('says so in one line and leaves out the comparison between namesakes and the empty papers block', () => {
+    open(card);
+    expect(screen.getByTestId('listed-unverified-note')).toHaveTextContent(
+      'Automated lookup couldn’t confirm a matching researcher at Listed University. These are the applicant’s details.',
+    );
+    expect(screen.queryByText(/Namesake Hospital One/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/None of this is confirmed/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Papers aren't shown until/).closest('div')).not.toBeVisible();
+  });
+
+  test('shows corresponding-author evidence for the listed address in place of the unchecked and unconfirmed wording', () => {
+    const listed = { ...card.applicantListed, addressEvidence: { email: 'listed@university.edu', paperCount: 25, orMore: true, latestYear: 2026 } };
+    open({ ...card, applicantListed: listed });
+    expect(screen.getByTestId('candidate-match-line')).toHaveTextContent(
+      'listed@university.edu — listed by the applicant. Corresponding author at this address on 25 or more papers, latest 2026.',
+    );
+    expect(screen.queryByText(/not independently checked/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('listed-unverified-note')).not.toBeInTheDocument();
+    // Evidence is display only: the card's status and main action are unchanged.
+    expect(getCandidateCardStatus({ ...card, applicantListed: listed })).toMatchObject({ key: 'listed_by_applicant', primary: 'add_to_invite' });
+  });
+
+  test('without evidence the card keeps the unchecked wording', () => {
+    open(card);
+    expect(screen.getByTestId('candidate-match-line')).toHaveTextContent('listed by the applicant, not independently checked');
+    expect(screen.queryByTestId('address-evidence-note')).not.toBeInTheDocument();
+  });
+
+  test('evidence is not shown beside a pending address conflict', () => {
+    const listed = { ...card.applicantListed, addressEvidence: { email: 'listed@university.edu', paperCount: 4, orMore: false, latestYear: 2025 } };
+    open({ ...card, applicantListed: listed, addressConflictPending: true });
+    expect(screen.queryByTestId('address-evidence-note')).not.toBeInTheDocument();
+  });
+
+  test('a searched reviewer with an unconfirmed identity also loses the namesake comparison but keeps its own wording', () => {
+    const { isApplicantRecommended: _a, applicantListed: _l, applicantKnownReviewer: _k, suggestionId: _s, ...searched } = card;
+    open({ ...searched, email: 'found@elsewhere.edu', emailSource: 'serp_search' });
+    expect(screen.queryByTestId('listed-unverified-note')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Namesake Hospital One/)).not.toBeInTheDocument();
+    expect(screen.getByText(/None of this is confirmed/)).toBeInTheDocument();
+    expect(screen.getByText(/Papers aren't shown until/).closest('div')).not.toHaveAttribute('hidden');
+  });
+
+  test('a confirmed reviewer still shows the institution note', () => {
+    open({ ...card, needsIdentification: false, identityStatus: 'probable', affiliation: 'Listed University' });
+    expect(screen.getByText(/Namesake Hospital One/)).toBeInTheDocument();
+  });
+});
+
+describe('corresponding-author evidence helpers', () => {
+  test('evidence is matched to the row by suggestion and exact address, and worded only at two or more papers', () => {
+    const { addressEvidenceFor, correspondingAuthorNote } = require('../../shared/components/reviewers/address-evidence');
+    const found = { email: 'listed@university.edu', paperCount: 4, orMore: false, latestYear: 2025 };
+    expect(addressEvidenceFor({ 's-1': found }, 'S-1', ' Listed@University.edu ')).toBe(found);
+    // Evidence found for a different address is never shown for this one.
+    expect(addressEvidenceFor({ 's-1': found }, 's-1', 'changed@university.edu')).toBeNull();
+    expect(addressEvidenceFor(null, 's-1', 'listed@university.edu')).toBeNull();
+    expect(correspondingAuthorNote(found)).toBe('Corresponding author at this address on 4 papers, latest 2025.');
+    expect(correspondingAuthorNote({ ...found, paperCount: 1 })).toBeNull();
   });
 });

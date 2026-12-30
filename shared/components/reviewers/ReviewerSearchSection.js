@@ -71,6 +71,7 @@ export default function ReviewerSearchSection({
   exclusionsUnavailable = false,
   excludedRaw = null,
   recommended = [],
+  addressEvidenceBySuggestion = null,
   recommendedFailed = [],
   staffRemoved = [],
   knownLookupFailed = [],
@@ -96,6 +97,7 @@ export default function ReviewerSearchSection({
     savingCount,
     progress,
     finishStaffDiscovery,
+    pilotAnalysis,
     panelExpertise,
     sourceLabel,
     identityComparison,
@@ -179,6 +181,7 @@ export default function ReviewerSearchSection({
     setSortMode,
     setExcludedOpen,
   } = useReviewerSearchController({
+    pilot: pilot && !alternateFile,
     requestId,
     blobUrl,
     proposalKey,
@@ -204,18 +207,23 @@ export default function ReviewerSearchSection({
   const evaluation = useContext(CandidateEvaluationContext);
   return (
     <FindScience retryChecks={canRetryCoauthors && blobUrl && proposalKey ? enrichRecommended : null} displayCandidates={pilot ? displayCandidates : []} onConfirmIdentity={openIdentityConfirmation}
-      pilot={pilot} alternateFile={alternateFile} key={evaluation ? JSON.stringify([requestId, proposalKey]) : requestId} requestId={requestId} recommended={evaluation ? recommended : []}
+      analysis={pilotAnalysis} pilot={pilot} alternateFile={alternateFile} key={evaluation ? JSON.stringify([requestId, proposalKey]) : requestId} requestId={requestId} recommended={evaluation ? recommended : []}
       savedPool={evaluation ? savedPool : []} unavailable={[...rosterExcluded, ...rosterIneligible, ...rosterBlocked]}
       terminal={terminalApplicantKeys} promotion={factoryPromotion} promote={promoteFactoryReviewer}
       canManage={canManage && canSaveFindContact} disabled={busy || ingestLoading || applicantRowsReadFailed}>
       <Card hover={false}>
-        {evaluation && (
+        {evaluation && !pilot && (
           <button type="button" className="mb-2 text-sm text-blue-800 underline"
             onClick={() => applicantSection.current?.focus()}>
             Applicant suggestions{!ingestLoading && !ingestError && !applicantRowsReadFailed && recCount > 0 ? ` (${recCount})` : ''}
           </button>
         )}
-        <SearchControls
+        {pilotAnalysis?.searchWarnings?.length > 0 && <div role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          <strong>Check these Find notes before saving reviewers</strong>
+          <p>These notes clear when you leave Find or start another search.</p>
+          {pilotAnalysis.searchWarnings.map((note, index) => <p key={index} className="whitespace-pre-wrap">{note}</p>)}
+        </div>}
+        <SearchControls pilot={pilot}
           proposalLoading={evaluation && proposalLoading}
           busy={busy}
           showPromptEditor={showPromptEditor}
@@ -258,6 +266,7 @@ export default function ReviewerSearchSection({
         </section>}
         <SearchResults
           applicantRecommendations={recommended}
+          addressEvidenceBySuggestion={addressEvidenceBySuggestion}
           rosterNote={rosterNote}
           displayCandidates={displayCandidates}
           rosterExcluded={rosterExcluded}
@@ -331,6 +340,7 @@ export default function ReviewerSearchSection({
       <HandledReviewers shortlist={evaluation} handledReviewers={handledReviewers} onNavigate={onNavigate} />
 
       <ApplicantReviewerStatus pilot={pilot}
+        addressEvidenceBySuggestion={addressEvidenceBySuggestion}
         handledReviewers={evaluation ? handledReviewers : []}
         proposalLoading={evaluation && proposalLoading}
         headingRef={evaluation ? applicantSection : null}

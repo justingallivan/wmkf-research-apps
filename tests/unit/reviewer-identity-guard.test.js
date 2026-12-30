@@ -38,6 +38,13 @@ describe('SerpContactService.extractScholarDisplayName', () => {
 });
 
 describe('SerpContactService.scholarNameMismatch', () => {
+  test('a Scholar profile with a different compound surname is a mismatch', () => {
+    expect(SerpContactService.scholarNameMismatch('Daniel St Johnston', 'Daniel Johnston - Example University - Google Scholar'))
+      .toBe(true);
+    expect(SerpContactService.scholarNameMismatch('Daniel St Johnston', 'Daniel St Johnston - Example University - Google Scholar'))
+      .toBe(false);
+  });
+
   test('flags the Tsai → Nakano lab-member case', () => {
     expect(SerpContactService.scholarNameMismatch('Li-Huei Tsai', 'Masayuki Nakano - MIT - Google Scholar'))
       .toBe(true);
@@ -268,6 +275,22 @@ describe('ORCIDService.findContact — name-scored selection', () => {
     expect(out.source).toBe('orcid_profile');    // full-profile branch
     expect(out.institutionCorroborated).toBe(true);
     expect(out.matchedInstitution).toMatch(/Massachusetts Institute/);
+  });
+
+  // December 2026: "Daniel Johnston" (a different person) was returned for
+  // "Daniel St Johnston" and shown as confirmed, because only the first and last
+  // words of the name were compared.
+  test.each([
+    ['Daniel St Johnston', { givenNames: 'Daniel', familyName: 'Johnston' }, false],
+    ['Daniel Johnston', { givenNames: 'Daniel', familyName: 'St Johnston' }, false],
+    ['Marcos de la Peña', { givenNames: 'Marcos', familyName: 'Peña' }, false],
+    ['Daniel St Johnston', { givenNames: 'Daniel', familyName: 'St Johnston' }, true],
+    ['Daniel St. Johnston', { givenNames: 'Daniel', familyName: 'St Johnston' }, true],
+    ['Ludwig van Beethoven', { givenNames: 'Ludwig van', familyName: 'Beethoven' }, true],
+    ['Daniel S Johnston', { givenNames: 'Daniel', familyName: 'Johnston' }, true],
+    ['Daniel St Johnston', { givenNames: 'Daniel', familyName: 'Johnston', otherNames: ['Daniel St Johnston'] }, true],
+  ])('_nameMatchesTarget %s against %j is %s', (target, record, expected) => {
+    expect(ORCIDService._nameMatchesTarget(record, target)).toBe(expected);
   });
 
   test('_nameMatchesTarget matches via creditName / otherNames', () => {

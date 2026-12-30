@@ -307,3 +307,58 @@ test('missing contacts and incomplete coauthor checks offer recovery without fit
   expect(requestJson).toHaveBeenCalledTimes(2);
   expect(screen.queryByText('Strong')).toBeNull();
 });
+
+const analysis = { pilotDocumentRevision: 'current', proposalInfo: { expertiseNeeded: [
+  { label: 'Flow', priority: 'Essential', question: 'How fast?' },
+  { label: 'Timing', priority: 'Important', question: 'When?' },
+] } };
+const linked = { ...candidate('Lee'), factoryTestReviewer: false, pilotReviewer: true };
+const draftState = { ...state, documentRevision: 'current', specialtyRevision: 0, confirmed: false,
+  proposal: { title: 'Test', areas: [] }, cells: [] };
+const view = options => <FindScience {...props} pilot recommended={[]} analysis={analysis} {...options}>
+  <div>Results</div>
+</FindScience>;
+
+test('read-only specialties do not offer editing or linking instructions', () => {
+  render(view({ canManage: false }));
+  fireEvent.click(screen.getByText(/Review specialties/));
+  expect(screen.getByText('Suggested by Find')).toBeVisible();
+  expect(screen.queryByText(/Save a linked reviewer|Edit specialties|Confirm specialties/)).toBeNull();
+});
+
+test('a draft remains editable before linking and requires explicit confirmation against the current file', async () => {
+  requestJson.mockImplementation(async (url, options) => options.method === 'POST' ? {} :
+    query(url).view === 'find' ? evidence : draftState);
+  const { rerender } = render(view({}));
+  expect(screen.getByText('Flow', { selector: 'span' })).toBeVisible();
+  expect(screen.queryByText('Timing', { selector: 'span' })).toBeNull();
+  fireEvent.click(screen.getByText('Show all specialties'));
+  expect(screen.getByText('Timing', { selector: 'span' })).toBeVisible();
+  fireEvent.click(screen.getByText(/Review specialties/));
+  expect(screen.getByText(/Save a linked reviewer/)).toBeVisible();
+  fireEvent.click(screen.getByText('Edit specialties'));
+  fireEvent.change(screen.getAllByLabelText('Name')[0], { target: { value: 'Flow velocity' } });
+  expect(screen.getByText('Save and confirm')).toBeDisabled();
+  expect(requestJson).not.toHaveBeenCalled();
+  rerender(view({ savedPool: [linked] }));
+  await waitFor(() => expect(screen.getByText('Save and confirm')).toBeEnabled());
+  expect(screen.getAllByLabelText('Name')[0]).toHaveValue('Flow velocity');
+  fireEvent.click(screen.getByText('Save and confirm'));
+  await waitFor(() => expect(requestJson).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+    method: 'POST', body: expect.objectContaining({ action: 'specialties', suggestionId: 'Lee', reviewerId: 'Lee-id',
+      inputHash: 'hash', expectedRevision: 1, areas: [{ ...analysis.proposalInfo.expertiseNeeded[0], label: 'Flow velocity' },
+        analysis.proposalInfo.expertiseNeeded[1]] }),
+  })));
+});
+
+test('a different file or existing PD decision supersedes generated specialties', async () => {
+  requestJson.mockImplementation(async url => query(url).view === 'find' ? evidence : { ...state, documentRevision: 'other' });
+  const { rerender } = render(view({ savedPool: [linked] }));
+  expect(await screen.findByText(/proposal changed/)).toBeVisible();
+  expect(screen.getByText('Heat', { selector: 'span' })).toBeVisible();
+  expect(screen.queryByText('Flow')).toBeNull();
+  rerender(view({ savedPool: [linked], analysis: { ...analysis, pilotDocumentRevision: 'other' } }));
+  expect(screen.queryByText('Flow')).toBeNull();
+  rerender(view({ alternateFile: true }));
+  expect(screen.queryByText(/Review specialties/)).toBeNull();
+});

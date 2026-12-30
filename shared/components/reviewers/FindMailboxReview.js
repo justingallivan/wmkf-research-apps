@@ -2,8 +2,8 @@ import { buildGoogleSearchUrl } from '../../../lib/utils/google-search-url';
 
 export default function FindMailboxReview({ name, institution, review, verifiedEmail, leads, savedContact = false }) {
   if (!review) return null;
+  const emails = (Array.isArray(leads) ? leads : []).filter(lead => lead?.type === 'email');
   if (verifiedEmail && review.reason === 'search_ownership' && review.disposition === 'staff_review') {
-    const emails = (Array.isArray(leads) ? leads : []).filter(lead => lead?.type === 'email');
     const matches = value => typeof value === 'string' && value.trim().toLowerCase() === verifiedEmail.toLowerCase();
     if (emails.length && emails.every(lead => matches(lead.value))
         && (!review.profile || matches(review.profile.email))) {
@@ -22,7 +22,8 @@ export default function FindMailboxReview({ name, institution, review, verifiedE
         ? ({
           contested_hold: 'The contested address is held. Staff must resolve the conflict before using it.',
           identity_conflict: 'The institution and research expertise conflict with the suggested identity. The address has been cleared.',
-          staff_review: 'Review the unconfirmed address in Possible contact leads.',
+          staff_review: emails.length ? 'Review the unconfirmed address in Possible contact leads.'
+            : 'Check the original source before using an address.',
         }[review.disposition] || 'The original search address needs verification.')
         : review.reason === 'orcid_institution_unconfirmed'
         ? 'The ORCID record could not be tied to the suggested institution.'

@@ -50,6 +50,7 @@ import {
 import { renderPreviewFailureMessage, RENDER_PREVIEW_NETWORK_MESSAGE } from './render-preview-failure';
 import { SEND_SKIP_REASON_LABEL } from '../../utils/reviewer-send-skip-reasons';
 import { requestEnvelope } from '../../utils/api-request';
+import { correspondingAuthorNote, addressEvidenceFor } from './address-evidence';
 
 // Parse a YYYY-MM-DD as LOCAL time (not UTC) and format as "January 15, 2026".
 function formatDate(ymd) {
@@ -85,6 +86,37 @@ function skipReasonLabel(reason) {
   if (reason === 'address_conflict_pending') return 'stored and newly found addresses conflict';
   if (reason === 'program_director_sender_unavailable') return 'assigned Program Director cannot send email';
   return reason;
+}
+
+// Advise-only sending (owner decision 2026-12-29): an unchecked address is no
+// longer held back. The window says where the address came from and flags a
+// personal mailbox, and staff decide.
+const PERSONAL_MAIL_DOMAINS = new Set([
+  'gmail.com', 'googlemail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'live.com', 'msn.com',
+  'icloud.com', 'me.com', 'aol.com', 'proton.me', 'protonmail.com', 'qq.com', '163.com', '126.com',
+]);
+
+// An applicant-listed address the public record shows as the reviewer's own
+// corresponding-author address (see address-evidence.js) carries no advisory.
+export function addressAdvisory(draft, addressEvidenceBySuggestion = null) {
+  const action = draft?.emailConfidence?.action;
+  if (draft?.skipped || (action !== 'quick_check' && action !== 'research_only')) return null;
+  if (action === 'quick_check' && draft.emailConfidence?.listedByApplicant
+    && correspondingAuthorNote(addressEvidenceFor(addressEvidenceBySuggestion, draft.suggestionId, draft.candidateEmail))) {
+    return null;
+  }
+  const domain = String(draft.candidateEmail || '').split('@').pop().trim().toLowerCase();
+  // A search address that contradicts other evidence about the person is a
+  // stronger warning than one that simply has not been checked.
+  const contested = action === 'research_only' && /conflict/i.test(draft.emailConfidence?.reason || '');
+  const source = contested
+    ? 'Found by web search, and it conflicts with other evidence about this person'
+    : action === 'research_only'
+    ? 'Found by web search, not checked'
+    : draft.emailConfidence?.listedByApplicant
+    ? 'Listed by the applicant, not independently checked'
+    : `Not checked${draft.emailConfidence?.reason ? ` (${draft.emailConfidence.reason})` : ''}`;
+  return PERSONAL_MAIL_DOMAINS.has(domain) ? `${source}. Personal address, not an institution's.` : `${source}.`;
 }
 
 function normalizeOffsetInput(value) {
@@ -246,7 +278,7 @@ function InvitationMessage({ draft, disabled, onChange }) {
   );
 }
 
-export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, draftOnly = false, panelCheck, recovery, onReturnToVerify, previewStale = false, onClose, onSent }) {
+export default function InviteEmailModal({ requestId = null, candidates = [], settings = {}, allowResend = false, vipUnknown = false, reviewEveryDraft = false, draftOnly = false, addressEvidenceBySuggestion = null, panelCheck, recovery, onReturnToVerify, previewStale = false, onClose, onSent }) {
   const [step, setStep] = useState('preview'); // preview | sending | sent | error
   const [rawDrafts, setRawDrafts] = useState([]); // from render-emails, timing tokens still literal
   const [edits, setEdits] = useState({}); // suggestionId -> { subject?, body? } user overrides
@@ -276,7 +308,6 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
   // on-demand expansion. Expansion is view state only — the send payload is
   // identical either way.
   const [expandedIds, setExpandedIds] = useState(() => new Set());
-  const [confirmedLowConfidenceIds, setConfirmedLowConfidenceIds] = useState({});
   const [abstractEditorOpen, setAbstractEditorOpen] = useState(false);
   const [abstractDraft, setAbstractDraft] = useState('');
   const [abstractSaving, setAbstractSaving] = useState(false);
@@ -538,12 +569,13 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
     });
     return !linkState.valid || linkState.occurrenceCount === 0;
   };
+  const advisoryFor = (d) => addressAdvisory(d, addressEvidenceBySuggestion);
   const requiresFullCard = (d) =>
     reviewEveryDraft
     || vipUnknown // fail closed: flags never loaded → treat everyone as needing eyes
     || candidates.length <= 1
     || Boolean(d.skipped)
-    || d.emailConfidence?.action === 'quick_check'
+    || Boolean(advisoryFor(d))
     || vipBySuggestionId.get(d.suggestionId) === true
     || edits[d.suggestionId] !== undefined
     || expandedIds.has(d.suggestionId)
@@ -789,15 +821,11 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
       : results.skipped.length > 0
         ? 'partial'
         : 'sent';
-  // Quick-check recipients are sendable only after a deliberate staff check.
-  // Research-only leads are removed from sendable by the render service and
-  // cannot be promoted by this checkbox.
-  // The J27 shortlist verifies addresses before selection. Never acknowledge
-  // a changed address on behalf of staff. Other cycles retain their own gate.
+  // An unchecked address is advisory (see addressAdvisory). Only a missing
+  // address or an address conflict still sends staff back to fix the reviewer.
   const verificationNeeded = reviewEveryDraft ? drafts.filter(d =>
-    d.emailConfidence?.action === 'quick_check' || d.emailConfidence?.action === 'blocked'
-    || d.emailConfidence?.action === 'research_only' || d.emailConfidence?.action === 'missing'
-    || ['no_email', 'email_research_only', 'address_conflict_pending'].includes(d.skipped)) : [];
+    d.emailConfidence?.action === 'blocked' || d.emailConfidence?.action === 'missing'
+    || ['no_email', 'address_conflict_pending'].includes(d.skipped)) : [];
   // Compare the unedited server render, never the personalized copy. Keep
   // the new render's fingerprint and link checks for the actual send.
   function baseline(d) {
@@ -833,11 +861,7 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
       : 'Drafts refreshed. Review the new wording before sending.');
   }, [rawDrafts, rendering, previewFailed, requestId, reviewEveryDraft]);
 
-  const quickCheckSendable = reviewEveryDraft ? [] : sendable.filter((d) => d.emailConfidence?.action === 'quick_check');
-  const remainingChecks = quickCheckSendable.filter((d) => confirmedLowConfidenceIds[d.suggestionId] !== true).length;
-  const checkHint = remainingChecks === 1
-    ? '1 address needs a quick check before sending'
-    : remainingChecks > 1 ? `${remainingChecks} addresses need a quick check before sending` : undefined;
+  const uncheckedSendable = sendable.filter((d) => advisoryFor(d));
 
   const persistTiming = useCallback(async () => {
     try {
@@ -865,10 +889,6 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
     if (defaultWordingBusy) return;
     if (sendable.length === 0) { setError('No recipients with an email to send to.'); return; }
     if (legacyReleaseBlocked) { setError(LEGACY_RELEASE_BLOCK_MESSAGE); return; }
-    if (remainingChecks > 0) {
-      setError('Confirm each quick-check address before sending.');
-      return;
-    }
     // Irreversible-action confirm for EVERY send. Low-confidence acknowledgement
     // is the per-recipient checkbox list above (not this dialog) — this guards the
     // batch itself, since a real email cannot be unsent.
@@ -921,16 +941,6 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
           campaignConfig: {
             respondOffsetDays: timing.respondOffsetDays === '' ? null : Number(timing.respondOffsetDays),
           },
-          // Staff acknowledged THESE specific quick-check addresses in the preview
-          // above (which named them). Recipient-specific, not a batch boolean: the server only
-          // honors the override for these exact suggestionIds, so a row that became LOW after
-          // preview (and was never shown/acknowledged) is still refused (`email_unconfirmed`).
-          // Only the rows the staffer actually ticked — never the whole LOW list —
-          // so a regression in the send-button disable logic cannot smuggle an
-          // unconfirmed address through as confirmed.
-          ...(!reviewEveryDraft && { confirmedLowConfidenceIds: quickCheckSendable
-            .filter((d) => confirmedLowConfidenceIds[d.suggestionId] === true)
-            .map((d) => d.suggestionId) }),
         }),
       });
 
@@ -1233,13 +1243,10 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                         </span>
                         <span className="break-all text-xs text-gray-500">{d.candidateEmail || 'no email'}</span>
                       </div>
-                      {!reviewEveryDraft && !d.skipped && d.emailConfidence?.action === 'quick_check' && (
+                      {advisoryFor(d) && (
                         <p className="text-xs text-amber-700 mt-1 flex items-start gap-1">
                           <span aria-hidden="true">⚠</span>
-                          <span>
-                            Quick check recommended
-                            {d.emailConfidence?.reason ? ` (${d.emailConfidence.reason})` : ''}.
-                          </span>
+                          <span>{advisoryFor(d)}</span>
                         </p>
                       )}
                       {verificationNeeded.includes(d) ? (
@@ -1535,31 +1542,22 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                       </ul>
                     </div>
                   )}
-                  {!draftOnly && quickCheckSendable.length > 0 && (
+                  {!draftOnly && uncheckedSendable.length > 0 && (
                     <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
-                      <p role="status" className={`text-sm font-semibold ${remainingChecks ? 'text-amber-900' : 'text-gray-900'}`}>
-                        {checkHint || 'All addresses checked'}
+                      <p role="status" className="text-sm font-semibold text-amber-900">
+                        {uncheckedSendable.length === 1
+                          ? '1 address has not been checked. It will still be sent.'
+                          : `${uncheckedSendable.length} addresses have not been checked. They will still be sent.`}
                       </p>
-                      <div className="mt-2 space-y-2">
-                        {quickCheckSendable.map((d) => (
-                          <label key={d.suggestionId} className="flex cursor-pointer items-start gap-2 text-sm text-gray-900 [overflow-wrap:anywhere]">
-                            <input disabled={defaultWordingBusy}
-                              type="checkbox"
-                              checked={confirmedLowConfidenceIds[d.suggestionId] === true}
-                              onChange={(e) => {
-                                const checked = e.target.checked;
-                                setConfirmedLowConfidenceIds((prev) => ({ ...prev, [d.suggestionId]: checked }));
-                              }}
-                              className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-gray-900"
-                            />
-                            <span>
-                              <span className="font-medium">{d.candidateName || '(unnamed)'}</span>
-                              {' '}<span>{d.candidateEmail}</span>
-                              {d.emailConfidence?.reason ? <span className="block text-xs text-gray-600">{d.emailConfidence.reason}</span> : null}
-                            </span>
-                          </label>
+                      <ul className="mt-2 space-y-2">
+                        {uncheckedSendable.map((d) => (
+                          <li key={d.suggestionId} className="text-sm text-gray-900 [overflow-wrap:anywhere]">
+                            <span className="font-medium">{d.candidateName || '(unnamed)'}</span>
+                            {' '}<span>{d.candidateEmail}</span>
+                            <span className="block text-xs text-gray-600">{advisoryFor(d)}</span>
+                          </li>
                         ))}
-                      </div>
+                      </ul>
                     </div>
                   )}
                 </div>
@@ -1645,13 +1643,11 @@ export default function InviteEmailModal({ requestId = null, candidates = [], se
                 : <Button variant="primary" size="sm"
                 type="button"
                 onClick={handleSend}
-                disabled={invalidPreview || dateBlocked || defaultWordingBusy || legacyReleaseBlocked || sendable.length === 0 || remainingChecks > 0}
+                disabled={invalidPreview || dateBlocked || defaultWordingBusy || legacyReleaseBlocked || sendable.length === 0}
                 className="min-w-0 text-center disabled:cursor-not-allowed"
-                title={legacyReleaseBlocked ? LEGACY_RELEASE_BLOCK_MESSAGE : checkHint}
+                title={legacyReleaseBlocked ? LEGACY_RELEASE_BLOCK_MESSAGE : undefined}
               >
-                {quickCheckSendable.length > 0
-                  ? `Confirm & send ${sendable.length} invitation${sendable.length === 1 ? '' : 's'}`
-                  : `Send ${sendable.length > 0 ? sendable.length : ''} invitation${sendable.length === 1 ? '' : 's'}`}
+                {`Send ${sendable.length > 0 ? sendable.length : ''} invitation${sendable.length === 1 ? '' : 's'}`}
               </Button>}
             </>
           )}

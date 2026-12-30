@@ -59,6 +59,7 @@ const PANEL_TABS = [
   { key: 'track', label: 'Track' },
   { key: 'roster', label: 'Roster' },
 ];
+const PILOT_TABS = PANEL_TABS.filter(t => t.key !== 'roster');
 const SUB_TAB_KEYS = new Set(SUB_TABS.map((t) => t.key));
 const PANEL_TAB_KEYS = new Set(PANEL_TABS.map((t) => t.key));
 
@@ -518,6 +519,8 @@ export default function ReviewersTab({
     if (phaseLayout && landingReady && settledLanding === null) setLanding({ requestId, sub: computedLanding });
   }, [phaseLayout, landingReady, settledLanding, requestId, computedLanding]);
   const current = activeSub || (phaseLayout ? (settledLanding || computedLanding) : computedLanding);
+  // Keep bookmarked roster URLs and browser history as the filter state.
+  const activeTab = pilot && current === 'roster' ? 'track' : current;
   const pendingReviewDocumentKey = current === 'track'
     ? reviewers
       .filter(reviewerDocumentIsPending)
@@ -572,14 +575,14 @@ export default function ReviewersTab({
       <div className={rehearsal ? 'flex flex-wrap items-center justify-between gap-2' : phaseLayout ? 'space-y-3' : 'border-b border-gray-200 flex flex-wrap items-center justify-between'}>
         <nav className={`flex flex-wrap gap-x-2 ${phaseLayout ? 'border-b border-gray-200' : ''}`}
           aria-label={phaseLayout ? 'Reviewer panel views' : 'Reviewer tools'}>
-          {(phaseLayout ? PANEL_TABS : SUB_TABS).map((t) => (
+          {(pilot ? PILOT_TABS : phaseLayout ? PANEL_TABS : SUB_TABS).map((t) => (
             <button
               key={t.key}
               type="button"
               onClick={() => selectSub(t.key)}
-              aria-current={current === t.key ? 'page' : undefined}
+              aria-current={activeTab === t.key ? 'page' : undefined}
               className={`flex items-center py-2 text-sm font-medium border-b-2 ${phaseLayout ? 'min-h-11 px-3' : 'px-4'} ${
-                current === t.key
+                activeTab === t.key
                   ? 'border-gray-900 text-gray-900'
                   : 'border-transparent text-gray-500 hover:text-gray-700'
               }`}
@@ -668,6 +671,19 @@ export default function ReviewersTab({
         </div>
       )}
 
+      {pilot && activeTab === 'track' && (
+        <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+          Show
+          <select
+            className="min-h-11 rounded-md border border-gray-300 bg-white px-3 text-gray-900"
+            value={current}
+            onChange={event => selectSub(event.target.value)}
+          >
+            <option value="track">Follow-up</option>
+            <option value="roster">All reviewers</option>
+          </select>
+        </label>
+      )}
       {rehearsal && current === 'track' && (
         <TrackDecisions key={requestId} requestId={requestId} proposal={proposal}
           pending={pendingInvites} candidates={candidates} removed={removedCandidates}

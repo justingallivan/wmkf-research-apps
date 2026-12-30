@@ -8,7 +8,7 @@
  * regex shape.
  */
 
-import { parseAnalysisResponse } from '../../shared/config/prompts/reviewer-finder';
+import { parseAnalysisResponse, sanitizeReviewerSuggestions } from '../../shared/config/prompts/reviewer-finder';
 
 const PROPOSAL_METADATA = `## PART 1: PROPOSAL METADATA
 
@@ -267,4 +267,61 @@ ${PART_3}`;
     expect(reviewer.source).toBe('Known expert');
     expect(reviewer.potentialConcerns).toBeUndefined();
   });
+});
+
+test('pilot parses valid areas independently and keeps full notes and ambiguous corrections', () => {
+  const raw = `EXPERTISE_NEEDED: Radar | Essential | Can radar resolve the layers?
+EXPERTISE_NEEDED: radar | Important | Duplicate
+EXPERTISE_NEEDED: Ice | Optional | Bad
+EXPERTISE_NEEDED: Ice | Important | Extra | field
+REVIEWER:
+NAME: Dr. Lee
+REASONING: Evaluates the ice model. I am not confident about the name or affiliation here.
+SOURCE: References
+I'm unsure of the name given for this entry. Please drop any entry you cannot verify.`;
+  expect(parseAnalysisResponse(raw).proposalInfo.expertiseNeeded).toBeUndefined();
+  const { sanitizedResult: result } = sanitizeReviewerSuggestions(parseAnalysisResponse(raw, { pilot: true }));
+  expect(result.proposalInfo.expertiseNeeded).toEqual([{ label: 'Radar', priority: 'Essential', question: 'Can radar resolve the layers?' }]);
+  expect(result.searchWarnings).toContain("After the entry for Dr. Lee: I'm unsure of the name given for this entry. Please drop any entry you cannot verify.");
+  expect(result.reviewerSuggestions).toEqual([{ name: 'Dr. Lee', source: 'References',
+    reasoning: 'Evaluates the ice model. I am not confident about the name or affiliation here.' }]);
+});
+
+test.each([
+  'Correction: the last entry above is invalid and should be disregarded.',
+  'Correction: this entry should be disregarded.',
+  '**Correction:** the entry above is invalid.',
+  '- **Correction**: please disregard the entry above.',
+  'Retraction: this entry is withdrawn.',
+  'Correction: the entry above is not usable, so please disregard it.',
+  "I should correct the entry above: I can't confirm this person exists, so I'm removing it.",
+])('withdraws only the immediately preceding block without a separate field — %s', correction => {
+  const parsed = parseAnalysisResponse(`REVIEWER:
+NAME: Ada Lee
+REASONING: Evaluates the data.
+SOURCE: References
+${correction}
+REVIEWER:
+NAME: Anna Lee
+REASONING: Evaluates the method.
+SOURCE: References`, { pilot: true });
+  expect(sanitizeReviewerSuggestions(parsed).sanitizedResult.reviewerSuggestions.map(r => r.name)).toEqual(['Anna Lee']);
+});
+
+test('identical local caveats retain their positions while a general postscript stays separate', () => {
+  const local = 'Check the affiliation for this entry.';
+  const general = 'Please verify both Lee and Wu against the exclusions.';
+  const raw = ['Lee', 'Wu', 'Kim'].map(name =>
+    `REVIEWER:\nNAME: ${name}\nSOURCE: References\n${name === 'Kim' ? general : local}`
+  ).join('\n');
+  const result = parseAnalysisResponse(raw, { pilot: true });
+  expect(result.searchWarnings).toEqual([`After the entry for Lee: ${local}`, `After the entry for Wu: ${local}`, general]);
+  expect(result.reviewerSuggestions.every(r => !r.withdrawn)).toBe(true);
+  expect(parseAnalysisResponse(raw).searchWarnings).toBeUndefined();
+});
+
+test('a formatted correction that explicitly preserves an entry stays advisory', () => {
+  const parsed = parseAnalysisResponse('REVIEWER:\nNAME: Lee\nSOURCE: References\n**Correction:** this entry should not be disregarded.', { pilot: true });
+  expect(parsed.reviewerSuggestions[0].withdrawn).toBeUndefined();
+  expect(parsed.searchWarnings[0]).toMatch(/After the entry for Lee/);
 });

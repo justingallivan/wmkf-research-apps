@@ -60,7 +60,7 @@ jest.mock('../../lib/services/grant-reporting/classify-file', () => ({
 
 const grantRequestAdapter = require('../../lib/dataverse/adapters/grant-request.js');
 const { getRequestSharePointBuckets } = require('../../lib/utils/sharepoint-buckets');
-const { loadProposal, LoadProposalError } = require('../../lib/services/reviewer-finder/load-proposal-service');
+const { loadProposal, reviewerProposalRevision, LoadProposalError } = require('../../lib/services/reviewer-finder/load-proposal-service');
 
 const REQ = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 
@@ -208,7 +208,7 @@ test('default fails closed and returns the picker list when neither automatic pa
   const err = await loadProposal({ requestId: REQ }).catch((e) => e);
   expect(err.httpStatus).toBe(404);
   expect(err.body.error).toBe(
-    'Reviewer proposal not found at AI Materials/Narrative-Bibliography_1002836.pdf, Reviewer Materials/Proposal_1002836.pdf or Phase I/ProjectDescription.pdf. Choose a request file to override.',
+    'Reviewer proposal not found at AI Materials/Narrative-Bibliography_1002836.pdf, Reviewer Materials/Proposal_1002836.pdf or Phase I/ProjectDescription.pdf.',
   );
   expect(err.body.allFiles).toHaveLength(1);
   expect(downloadFileByPath).not.toHaveBeenCalled();
@@ -590,4 +590,16 @@ test('strict version reports an outage when all linked libraries fail', async ()
   getRequestSharePointBuckets.mockResolvedValue([{ source: 'dynamics', library: 'Linked', folder: 'F' }]);
   listFiles.mockRejectedValueOnce(Error('offline'));
   await expect(reviewerProposalRevision(REQ)).rejects.toMatchObject({ httpStatus: 503 });
+});
+
+test('pilot revision requires the canonical cached proposal and current Graph metadata', async () => {
+  const picked = file('Proposal_1002836.pdf', { id: 'item' });
+  listFiles.mockResolvedValue([picked]);
+  mockMetadata.mockResolvedValue({ ...picked, driveId: 'drive', eTag: 'v1' });
+  const blobUrl = 'https://blob.example/current.pdf';
+  head.mockResolvedValue({ url: blobUrl, size: picked.size });
+  await expect(reviewerProposalRevision(REQ, { blobUrl: blobUrl + '?alternate' })).resolves.toBeNull();
+  await expect(reviewerProposalRevision(REQ, { blobUrl })).resolves.toMatch(/^[a-f0-9]{64}$/);
+  head.mockResolvedValue({ url: blobUrl, size: 11 });
+  await expect(reviewerProposalRevision(REQ, { blobUrl })).resolves.toBeNull();
 });

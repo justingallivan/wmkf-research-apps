@@ -16,8 +16,8 @@ import {
   reviewerSuggestionCandidateKey,
   withReviewerCandidateKey as _withReviewerCandidateKey,
 } from '../../../lib/utils/reviewer-candidate-key';
-import { emailConfidence } from '../../../lib/utils/reviewer-invite';
-import { STAFF_ADDRESS_CHOICE_REASON } from '../../../lib/utils/reviewer-address-trust';
+import { APPLICANT_LISTED_REASON, emailConfidence, isApplicantListedAddress } from '../../../lib/utils/reviewer-invite';
+import { findEmailHold, STAFF_ADDRESS_CHOICE_REASON } from '../../../lib/utils/reviewer-address-trust';
 import { projectReviewerContact } from '../../../lib/utils/reviewer-vetted-email';
 import { normalizeOrcid } from '../../../lib/utils/orcid-normalize';
 import {
@@ -30,6 +30,17 @@ import {
   isInstitutionStage2PresentationEnabled,
 } from '../../utils/institution-stage2-presentation';
 import { APPLICANT_ENRICHMENT_CACHE_VERSION } from '../../utils/reviewer-roster-projection';
+
+const EMAIL_HOLDS = {
+  email_lead: { label: 'Verify email lead', text: 'Check who owns the address in Possible contact leads.' },
+  email_contested: { label: 'Resolve email conflict', text: 'Conflicting evidence about who owns the address. Email withheld.' },
+  email_identity_conflict: { label: 'Check identity', text: 'Email withheld because the institution and research expertise conflict.' },
+  email_withheld: { label: 'Check email', text: 'Email withheld. Check the original source.' },
+};
+
+export function emailHoldMessage(candidate) {
+  return EMAIL_HOLDS[findEmailHold(candidate?.contactEnrichment, candidate?.findProfileReview)];
+}
 
 export { APPLICANT_ENRICHMENT_CACHE_VERSION };
 export {
@@ -74,6 +85,32 @@ export function isCandidateSelectable(c) {
     && getCandidatePromotionDecision(c)?.decision === 'ready'
     && getCandidateEmailReadiness(c)?.action === 'ready'
     && !c?.hasInstitutionCOI;
+}
+
+/**
+ * Advise-only saving: a PD may tick and save a Find card that is not "ready".
+ * Readiness (`isCandidateSelectable`) still drives the card's status and the
+ * optional confirm actions; this decides only whether the card can be saved.
+ * Still not savable: deceased, same-institution conflict, and a pending
+ * address conflict or record repair. Applicant-suggested cards are included;
+ * they are promoted through their own route, which is advise-only as well but
+ * still refuses a reviewer with no address at all, so those stay unselectable.
+ */
+function isApplicantCard(c) {
+  return c?.isApplicantRecommended === true
+    || provenanceKindOf(c) === PROVENANCE_KINDS.APPLICANT_SUGGESTED;
+}
+
+export function isCandidateSavable(c) {
+  if (isCandidateSelectable(c)) return true;
+  const eligibilityStatus = c?.eligibilityStatus || c?.contactEnrichment?.eligibilityStatus || 'unknown';
+  return !!c
+    && eligibilityStatus !== 'deceased'
+    && !c.hasInstitutionCOI
+    && c.addressConflictPending !== true
+    && c.conflictRecordUnavailable !== true
+    && !(isApplicantCard(c) && getCandidateEmailReadiness(c).action === 'missing')
+    && getCandidatePromotionDecision(c)?.decision !== 'needs_record_repair';
 }
 
 export function canConfirmCandidateForPromotion(candidate) {
@@ -418,6 +455,22 @@ export function getCandidateCardStatus(candidate) {
     };
   }
 
+  // The applicant named this reviewer and supplied this address. The card says
+  // so and offers Add to Invite first. Nothing about the identity or the
+  // address's standing changes: an unconfirmed search result stays hidden and
+  // Confirm identity and Verify address remain available as optional steps.
+  const listedByApplicant = readiness?.listedByApplicant === true
+    && c.addressConflictPending !== true
+    && isCandidateSavable(c)
+    ? {
+      key: 'listed_by_applicant',
+      label: 'Applicant-suggested',
+      tone: 'gray',
+      match: { tone: 'neutral', text: `${email} — listed by the applicant, not independently checked` },
+      primary: 'add_to_invite',
+    }
+    : null;
+
   if (decision?.decision === 'needs_identity_confirmation') {
     if (c.addressConflictPending === true) {
       return {
@@ -428,6 +481,8 @@ export function getCandidateCardStatus(candidate) {
         primary: 'review_and_confirm',
       };
     }
+    // A problem with the AkoyaGO record itself keeps its own card.
+    if (listedByApplicant && !IDENTITY_REASON_MATCH[decision.reason]) return listedByApplicant;
     if (presentation?.kind === 'provider_failure') {
       return {
         key: 'check_unavailable',
@@ -499,18 +554,19 @@ export function getCandidateCardStatus(candidate) {
             // The server withholds papers for an unconfirmed identity, so an
             // empty list does not mean none were found.
             : "We couldn't confirm which researcher this is")
-          : 'Confirm this is the right person before adding them',
+          : 'This person has not been confirmed as the one named',
       },
       primary: 'confirm_identity',
     };
   }
 
   if (decision?.decision === 'missing_email' || emailAction === 'missing') {
+    const hold = emailHoldMessage(c);
     return {
       key: 'check_email',
-      label: 'Check email',
+      label: hold?.label || 'Check email',
       tone: 'amber',
-      match: { tone: 'warn', text: 'No email address found' },
+      match: { tone: 'warn', text: hold?.text || 'No email address found' },
       primary: 'confirm_identity',
     };
   }
@@ -532,6 +588,7 @@ export function getCandidateCardStatus(candidate) {
       primary: null,
     };
   }
+  if (listedByApplicant && emailAction === 'quick_check') return listedByApplicant;
   if (emailAction === 'research_only' || emailAction === 'quick_check') {
     return {
       key: 'check_email',
@@ -613,15 +670,24 @@ export function getCandidateEmailReadiness(candidate) {
   const known = pruneApplicantKnownReviewer(candidate?.applicantKnownReviewer);
   const manualEmail = Array.isArray(candidate?.manualContactFields)
     && candidate.manualContactFields.includes('email');
+  // The address the applicant listed for this reviewer on this proposal, for an
+  // applicant-suggested card only. It changes the wording, never the action.
+  const applicantListedEmail = !manualEmail && isApplicantCard(candidate)
+    ? candidate?.applicantListed?.email || null
+    : null;
   if (!manualEmail && known?.status === 'known' && known.email) {
-    return known.emailReadiness;
+    const stored = known.emailReadiness;
+    return stored?.action === 'quick_check'
+      && isApplicantListedAddress({ email: known.email, source: known.emailSource, applicantListedEmail })
+      ? { ...stored, reason: APPLICANT_LISTED_REASON, listedByApplicant: true }
+      : stored;
   }
   const email = candidate?.email || enrichment.email || null;
   if (!email) {
     return {
       level: 'missing',
       action: 'missing',
-      reason: 'No email address found during contact enrichment',
+      reason: emailHoldMessage(candidate)?.text || 'No email address found during contact enrichment',
     };
   }
   if (candidate?.conflictRecordUnavailable === true || enrichment.conflictRecordUnavailable === true) {
@@ -676,7 +742,7 @@ export function getCandidateEmailReadiness(candidate) {
       || enrichment.identityStatus
       || enrichment.identity?.status
       || null,
-  });
+  }, { applicantListedEmail });
   if (confidence.level === 'low' && enrichment.contactStatusReason) {
     return { ...confidence, reason: enrichment.contactStatusReason };
   }

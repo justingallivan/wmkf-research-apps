@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import ReviewerPanelPlan, { ReadOnlyEvidence } from './ReviewerPanelPlan';
+import ReviewerPanelPlan, { PanelNote, ReadOnlyEvidence } from './ReviewerPanelPlan';
 import ScientificEvidence, { FindLinkStatus } from './ScientificEvidence';
 import { Bookmark, Check, Mail, FileCheck, SquareCheck, Clock, MailWarning } from 'lucide-react';
 import { MODE_WORK_REMAINING } from './reviewer-modes';
@@ -11,8 +11,16 @@ export function isShortlisted(c) {
     && !c.declined && !c.responseType && !c.reviewReceivedAt;
 }
 
+// Advise-only (owner decision 2026-12-29): only a missing address or an address
+// conflict holds a reviewer back. An address that has not been checked can be
+// selected and invited; Verify stays available for it as an optional step.
 export function needsVerification(c) {
-  return !c.email?.trim() || (c.addressAction != null && c.addressAction !== 'ready');
+  return !c.email?.trim() || c.addressAction === 'blocked';
+}
+
+export function addressUnchecked(c) {
+  return Boolean(c.email?.trim()) && c.addressAction != null
+    && c.addressAction !== 'ready' && c.addressAction !== 'blocked';
 }
 
 export function isAwaitingAnswer(c) {
@@ -88,7 +96,7 @@ const appearance = {
   contact: { label: 'Needs email', Icon: MailWarning, card: 'border-amber-400 bg-amber-50 text-amber-950 [&_.text-gray-600]:text-amber-900', ink: 'text-amber-900' },
 };
 
-export default function ShortlistComparison({ requestId, coverage, groups, receivedCandidates, batch, clear, toggle, editContact, disabled, firstRound, incomplete, deliveryPending, heldRows = [], reviewDrafts }) {
+export default function ShortlistComparison({ requestId, coverage, groups, receivedCandidates, batch, clear, toggle, editContact, disabled, firstRound, incomplete, deliveryPending, heldRows = [], reviewDrafts, pilot = false }) {
   const picked = new Set(batch.map(c => c.suggestionId));
   const reserves = groups.saved.filter(c => !picked.has(c.suggestionId));
   // Keep keyboard focus and visual order stable when someone joins or leaves the batch.
@@ -112,17 +120,17 @@ export default function ShortlistComparison({ requestId, coverage, groups, recei
   const panelAnchor = keep || anchor;
   return (
     <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 text-sm text-gray-700">
-      <p>{firstRound
+      {!pilot && <p>{firstRound
         ? 'A typical first round invites five people for three reviews.'
         : !incomplete
           ? coverage
           : 'Check current commitments before choosing additional reviewers.'}
         {batch.length > 0 && ' Leaving Invite clears the batch, but keeps the shortlist.'}
-      </p>
+      </p>}
       {deliveryPending && !keep && <ReadOnlyEvidence roster={allRows} requestId={requestId} />}
       {deliveryPending && <p>Resolve pending delivery before reviewing the panel plan.</p>}
       {panelAnchor && (!deliveryPending || keep) && <ReviewerPanelPlan
-        key={activeKey} rosterKey={activeKey} onPin={setPinned} suspended={!!keep && (deliveryPending || activeKey !== rosterKey)}
+        pilot={pilot} editContact={editContact} key={activeKey} rosterKey={activeKey} onPin={setPinned} suspended={!!keep && (deliveryPending || activeKey !== rosterKey)}
         roster={allRows} saved={groups.saved} reviewDrafts={reviewDrafts} disabled={disabled || incomplete || deliveryPending}
         target={{ requestId, suggestionId: panelAnchor.suggestionId, reviewerId: panelAnchor.potentialReviewerId }} />}
       {incomplete && <p className="text-amber-800">Commitments may be incomplete. Check Track before preparing replacements.</p>}
@@ -136,8 +144,8 @@ export default function ShortlistComparison({ requestId, coverage, groups, recei
         </ul>
         {reserves.length > 0 && <p className="mt-2 text-xs [overflow-wrap:anywhere]">{anchor ? 'Outside this batch' : 'In reserve'} · {reserves.map(c => c.name).join(', ')}</p>}
       </div>}
-      {anchor && reviewDrafts !== undefined && <h3 className="mt-4 w-full font-semibold">Contact checks, manual batches and follow-up</h3>}
-      {rows.length > 0 && (
+      {!pilot && anchor && reviewDrafts !== undefined && <h3 className="mt-4 w-full font-semibold">Contact checks, manual batches and follow-up</h3>}
+      {!pilot && rows.length > 0 && (
         <details className="min-w-0 open:w-full">
           <summary className="cursor-pointer font-medium text-blue-800">Compare expertise and sources</summary>
           <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -163,9 +171,11 @@ export default function ShortlistComparison({ requestId, coverage, groups, recei
                       target={{ requestId, suggestionId: c.suggestionId, reviewerId: c.potentialReviewerId }}
                       disabled={disabled} />
                   )}
-                  <p>{typeof c.keywords === 'string' && c.keywords.trim()
-                    ? 'Researcher keywords · ' + c.keywords : 'No saved expertise keywords'}</p>
-                  {c.reasoning && <p className="mt-2 text-sm">Selection note · {c.reasoning}</p>}
+                  {c.pilotReviewer ? <PanelNote candidate={c} /> : <>
+                    <p>{typeof c.keywords === 'string' && c.keywords.trim()
+                      ? 'Researcher keywords · ' + c.keywords : 'No saved expertise keywords'}</p>
+                    {c.reasoning && <p className="mt-2 text-sm">Selection note · {c.reasoning}</p>}
+                  </>}
                   <p className="mt-1 text-xs text-gray-600">Source · {source(c)}</p>
                   <div className="mt-auto pt-3">
                     {state === 'received' ? (
