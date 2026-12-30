@@ -145,8 +145,11 @@ export default function ReviewerFindPanel({
       }
       setIngest({ loading: false, data, error: null });
       // Best effort and after the list is shown: a failure leaves the cards as
-      // they are.
-      (async () => {
+      // they are. Skipped when the applicant suggested no one.
+      const hasApplicantRows = Boolean(
+        data?.recommended?.length || data?.recommendedFailed?.length || data?.slotsPopulated,
+      );
+      if (hasApplicantRows) (async () => {
         try {
           const result = await requestEnvelope(
             `/api/workbench/applicant-address-evidence?requestId=${encodeURIComponent(submittedRequestId)}`,
