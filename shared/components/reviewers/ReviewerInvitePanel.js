@@ -1134,7 +1134,6 @@ function ReviewerInvitePanelForRequest({
 
       {modal && (
         <InviteEmailModal
-          addressEvidenceBySuggestion={addressEvidence.requestId === requestId ? addressEvidence.bySuggestion : null}
           requestId={requestId}
           candidates={modal.candidates}
           settings={settings}

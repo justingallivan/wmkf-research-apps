@@ -180,8 +180,7 @@ identity prompts, saving or send rules.
 - For an applicant-suggested reviewer with a listed address, the server queries
   Europe PMC for the exact address and counts a paper only when the whole
   address is in the affiliation of an author entry with the same surname and
-  first initial. It abstains when the name match is ambiguous or a known ORCID
-  disagrees.
+  first initial. (An ORCID cross-check was proposed here and is not built.)
 - The note, in Find and in Invite, beside today's wording:
   - 2+ papers with one recent: "Corresponding author at this address on N
     papers, latest YEAR."
@@ -293,14 +292,20 @@ already queries Europe PMC by name].
   its arrival cannot restart the automatic search.
 - Wording: a record longer than the 25 most recent papers reads "N or more"; a
   next-year issue date is shown as this year.
-- Invitation window: the same sentence replaces the wording; the address is
-  still treated as unchecked by every rule in that window.
+- Not built: the invitation window still reads "Listed by the applicant, not
+  independently checked". Its list sits under the heading "N addresses have
+  not been checked. They will still be sent.", so changing one row's wording
+  there would contradict the heading.
 - Limits on the lookup: 15 seconds for a request's whole batch, and it stops
   asking as soon as the service fails once.
 - Codex reviewed the build on 2026-12-29. Applied: exactly one author entry
   may carry the address; one paper returned under overlapping identifiers
-  counts once; the batch time limit; the invitation window wording. Not
-  applied: Codex advised against the words "corresponding author" because the
+  counts once; the batch time limit. Not applied: the invitation window
+  wording (above), and a check that the full first name agrees: among the 63
+  sampled reviewers, 4 have papers printing a different first name, and all 4
+  are the same person under a variant spelling or nickname, so the check
+  would have dropped real matches [VERIFIED on the saved paper records]. Also
+  not applied: Codex advised against the words "corresponding author" because the
   database has no such label; the owner chose that wording ("If there's only
   one email address, it's the corresponding author"). Known limit: a different
   person with the same surname and first initial as the only carrier of the
