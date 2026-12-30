@@ -68,7 +68,7 @@ function PaperList({ pubs }) {
 }
 
 // The evaluation layout surfaces exceptions and consolidates the supporting
-// records under View evidence. The legacy layout keeps Compare details.
+// records under View evidence. The legacy layout keeps View details.
 // The status is computed by
 // getCandidateCardStatus from the existing promotion/readiness helpers; this
 // view never decides selectability. `readOnly` renders without the Select
@@ -201,7 +201,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
 
   // Unresolved identity never enters Invite. Contact details, metrics and the
   // stored Scholar profile could belong to a namesake, so they stay hidden;
-  // the retrieved evidence is offered inside Compare details, labelled
+  // the retrieved evidence is offered inside View details, labelled
   // unconfirmed, with the Scholar link as a name search only.
   const identityUnverified = needsIdentityConfirmation
     && promotionDecision?.reason === 'identity_not_resolved';
@@ -302,7 +302,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
     pushSecondary('create_repair', { label: 'Create repair request', aria: `Create repair request for ${c.name}`, run: openRepairRemedy, title: 'Create a durable repair request if neither address can be verified safely' });
   }
   const repairStatusUnavailable = !repairRequest && repairRequestsUnavailable && repairEligible;
-  // Edit contact sits in Compare details when no status action already opens it.
+  // Edit contact sits in View details when no status action already opens it.
   const editContact = openAddressRemedy
     && !['review_and_confirm', 'review_email_choice', 'verify_address'].some((key) => key === primaryKey || secondary.some((item) => item.key === key))
     ? openAddressRemedy
@@ -332,7 +332,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
               ? 'Found by literature search'
               : 'Found by search';
 
-  // Compare details: AkoyaGO record vs what the search found. The applicant's
+  // View details: AkoyaGO record vs what the search found. The applicant's
   // own listed details join as a third column once the roster projects them.
   // For an unresolved identity, the AkoyaGO match came from the same search
   // result, so it is not an independent record column; it is listed below.
@@ -434,8 +434,8 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
     blocking = {
       tone: coauthorStrength === 'likely' ? 'red' : 'amber',
       text: coauthorStrength === 'likely'
-        ? 'Coauthor conflict with a proposal author. Details are under Compare details.'
-        : 'Possible coauthor overlap with a proposal author; it may be a large collaboration. Details are under Compare details.',
+        ? 'Coauthor conflict with a proposal author. See View details.'
+        : 'Possible coauthor overlap with a proposal author; it may be a large collaboration. See View details.',
     };
   } else if (needsRecordRepair) {
     blocking = { tone: 'amber', text: 'Fix this reviewer record in AkoyaGO, then use Retry record check.' };
@@ -452,7 +452,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
     };
   }
 
-  // Expertise fit, shown inside Compare details.
+  // Expertise fit, shown inside View details.
   const confidence = typeof c.verificationConfidence === 'number' ? c.verificationConfidence : undefined;
   const isLowConfidence = confidence !== undefined && confidence < 0.35;
   const isWeakMatch = confidence !== undefined && confidence >= 0.35 && confidence < 0.65;
@@ -481,7 +481,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
       className={`mt-3 rounded-lg border px-3 py-2 text-[13px] ${blocking.tone === 'red' ? 'border-red-200 bg-red-50 text-red-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}
       data-testid="candidate-blocking-line"
     >
-      {evaluation ? blocking.text.replace('Details are under Compare details.', 'See evidence below.') : blocking.text}
+      {evaluation ? blocking.text.replace('See View details.', 'See evidence below.') : blocking.text}
     </p>
   );
   const scientificEvidence = (
@@ -748,7 +748,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
               </>
             ) : (
               <summary className="w-fit max-w-full cursor-pointer text-[13px] font-medium text-blue-700 underline underline-offset-2 hover:text-blue-900">
-                Compare details
+                View details
               </summary>
             )}
             <div className={evaluation ? 'mt-2 space-y-3 overflow-x-auto text-sm text-gray-700' : 'mt-2 space-y-3 text-[13px] text-gray-700'}>

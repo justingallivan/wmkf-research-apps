@@ -60,7 +60,7 @@ test('renders populated identity evidence and routes the explicit remedy to the 
     />,
   );
 
-  await user.click(screen.getByText('Compare details'));
+  await user.click(screen.getByText('View details'));
 
   expect(screen.getAllByText(/Example University/).length).toBeGreaterThanOrEqual(2);
   expect(screen.getByText(/Example Medical Center/)).toBeInTheDocument();

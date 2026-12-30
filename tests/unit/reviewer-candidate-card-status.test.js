@@ -100,7 +100,7 @@ describe('CandidateCard status rendering', () => {
     expect(onAddToInvite).toHaveBeenCalledTimes(1);
   });
 
-  test('Compare details opens when a re-render turns a card into Check identity', () => {
+  test('View details opens when a re-render turns a card into Check identity', () => {
     const { rerender } = render(<CandidateCard candidate={READY} checked={false} onToggle={() => {}} />);
     expect(screen.getByTestId('candidate-compare-details')).not.toHaveAttribute('open');
     rerender(
@@ -210,7 +210,7 @@ describe('Applicant listed column', () => {
     expect(screen.getByTestId('candidate-compare-details')).not.toHaveAttribute('open');
   });
 
-  test('an applicant email difference alone does not auto-open Compare details', () => {
+  test('an applicant email difference alone does not auto-open View details', () => {
     render(
       <CandidateCard
         candidate={APPLICANT}

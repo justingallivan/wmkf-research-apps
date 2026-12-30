@@ -25,7 +25,7 @@ test('only resolved, matching, admitted J27 test requests get the new Find view'
   }
   expect(evaluationLayoutForRequest('a', null)).toBe(false);
   render(<CandidateCard candidate={candidate} readOnly />);
-  expect(screen.getByText('Compare details')).toBeVisible();
+  expect(screen.getByText('View details')).toBeVisible();
   expect(screen.queryByText('Scientific fit and papers')).toBeNull();
 });
 
