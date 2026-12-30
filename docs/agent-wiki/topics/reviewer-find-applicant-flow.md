@@ -417,9 +417,9 @@ classifier still govern selection and sending. Contract 9 in
 
 <!-- end-source-lines: 2201-2255 -->
 
-## Applicant-listed address wording and corresponding-author note (2026-12-29, unreleased)
+## Applicant-listed address wording and corresponding-author note (released 2026-12-30)
 
-On branch `codex/j27-reviewer-maintenance`, not on `main`.
+On `main` since 2026-12-30 (pull request #797).
 
 - An applicant-suggested reviewer whose stored address has no recorded source and equals the address the applicant listed shows "listed by the applicant, not independently checked", with Add to Invite as the main action (`getCandidateCardStatus` key `listed_by_applicant` in `shared/components/reviewers/reviewer-search-logic.js`; `isApplicantListedAddress` in `lib/utils/reviewer-invite.js`).
 - `GET /api/workbench/applicant-address-evidence?requestId=` looks each applicant-listed address up in Europe PMC by exact phrase and counts papers where the address is carried only by author entries with the reviewer's surname and first initial (`lib/services/contact-enrichment/corresponding-author-address.js`). At two or more such papers with one in the last three years, the Find card, the applicant status list and the Invite list replace "not independently checked" with "Corresponding author at this address on N papers, latest YEAR." In the invitation window the same addresses get no advisory: `addressAdvisory` in `shared/components/reviewers/InviteEmailModal.js` returns null for them, so they are left out of the "have not been checked" count and list (owner decision 2026-12-30).

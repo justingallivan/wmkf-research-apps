@@ -2,8 +2,8 @@
 title: Show applicant-suggested reviewers as listed by the applicant, with Add to Invite as the main action
 domain: reviewer-finder
 kind: plan
-status: in-progress
-summary: "BUILT on branch codex/j27-reviewer-maintenance, unreleased and not yet seen in a browser: sections 3.1 to 3.3. Revision 3 after Neon and Codex plan reviews: one address sentence (Listed by the applicant) in Find and Invite, Add to Invite as the main action on applicant cards including cached unresolved ones, pilot table and wording clean-up. Adding without a search and search-on-request are deferred as a separate owner decision."
+status: shipped
+summary: "RELEASED to Production 2026-12-30 (#797): sections 3.1 to 3.3. Revision 3 after Neon and Codex plan reviews: one address sentence (Listed by the applicant) in Find and Invite, Add to Invite as the main action on applicant cards including cached unresolved ones, pilot table and wording clean-up. Adding without a search and search-on-request are deferred as a separate owner decision."
 owner: product-engineering
 related:
   - lib/services/workbench/promote-applicant-reviewer-service.js
@@ -19,8 +19,8 @@ related:
 # Show applicant-suggested reviewers as listed by the applicant
 
 Status on 2026-12-29, revision 3: the owner approved the build ("select one at
-a time"), and sections 3.1 to 3.3 are built on the branch, unreleased and not yet
-checked in a browser. Written after plan reviews by Antigravity
+a time"), and sections 3.1 to 3.3 were released to Production on 2026-12-30 (#797) after
+the owner viewed Find on a branch Preview. Written after plan reviews by Antigravity
 Neon and Codex (both: build the display change first, defer the rest). Section 4
 remains deferred. Labels follow `CLAUDE.md` rule 1 and `.claude/rules/claim-evidence.md`.
 

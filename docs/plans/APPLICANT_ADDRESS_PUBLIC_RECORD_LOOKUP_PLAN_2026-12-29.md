@@ -2,8 +2,8 @@
 title: Confirm an applicant-listed reviewer address against free public records
 domain: reviewer-finder
 kind: plan
-status: in-progress
-summary: "BUILT on branch codex/j27-reviewer-maintenance, unreleased and not yet seen in a browser: a display-only note in Find and the Invite list saying an applicant-listed reviewer address is that reviewer's corresponding-author address on N papers (free Europe PMC lookup, nothing stored, no change to actions or send rules). In the invitation window such an address is left out of the \"have not been checked\" advisory (owner decision 2026-12-30). NSF awards deferred; OpenAlex and INSPIRE cut. Measured on a 100-address J27 sample; owner hand check of 20 passed 2026-12-29."
+status: shipped
+summary: "RELEASED to Production 2026-12-30 (#797); the owner viewed the Find note on Preview, the Invite list and invitation window rest on unit tests only: a display-only note in Find and the Invite list saying an applicant-listed reviewer address is that reviewer's corresponding-author address on N papers (free Europe PMC lookup, nothing stored, no change to actions or send rules). In the invitation window such an address is left out of the \"have not been checked\" advisory (owner decision 2026-12-30). NSF awards deferred; OpenAlex and INSPIRE cut. Measured on a 100-address J27 sample; owner hand check of 20 passed 2026-12-29."
 owner: product-engineering
 related:
   - docs/plans/APPLICANT_REVIEWER_DIRECT_ADD_PLAN_2026-12-29.md
@@ -17,8 +17,9 @@ related:
 
 # Confirm an applicant-listed reviewer address against free public records
 
-Status on 2026-12-29, revision 3: built on the branch (section 10), unreleased
-and not yet seen in a browser. Reviewed as a plan by Codex and Antigravity Neon
+Status on 2026-12-30: Released to Production on 2026-12-30 (pull request #797, merge `17654082a`).
+The owner viewed the Find note on a branch Preview and waived a further manual
+check; the Invite list and invitation window changes have unit tests only. Reviewed as a plan by Codex and Antigravity Neon
 (both "ready with named changes", section 9). The owner approved the
 display-only note and passed the hand check in section 6. Labels follow
 `CLAUDE.md` rule 1 and `.claude/rules/claim-evidence.md`.

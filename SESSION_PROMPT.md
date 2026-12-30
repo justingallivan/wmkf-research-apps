@@ -1,17 +1,18 @@
 # Session 742 — J27 reviewer verification handoff
 
-**Read [the verification observations](docs/audits/j27-verification-2026-12-28.md) first.** Justin asked to pause and regroup. Resume on `codex/j27-reviewer-maintenance`, not main. Fetch and check the branch before acting. The original evidence files are local to the testing Mac. The linked report includes portable counts, examples and limits.
+**Read [the verification observations](docs/audits/j27-verification-2026-12-28.md) first.** Justin asked to pause and regroup. On 2026-12-30 Justin released `codex/j27-reviewer-maintenance` to Production (pull request #797, merge `17654082a`); `main` now carries it. The original evidence files are local to the testing Mac. The linked report includes portable counts, examples and limits.
 
 ## Session 741 summary
 
 - **Shipped earlier** [VERIFIED via Git merges `cfd8246a7` (#794), `42e56fc56` (#795) and session Production checks] Limited Peer Review pilot for Justin on #1003534, #1003568 and #1003576. This supersedes the December 23 point-in-time pilot audit. Recheck actual policy before any live work.
-- **Branch only** [VERIFIED via Git comparison with #795] `5abeaea4b` Invite wording, `608a38aea` combined prompt, `a0e98c51c` pilot scope and cautions, `d924fb145` Find and Invite comparisons and editable expertise, `706079e61` Track includes All reviewers, `da30611cb` withdrawal and read-only fixes, `ba71f3468` held email wording and statistics. See `shared/config/prompts/reviewer-finder.js` and `shared/components/reviewers/`.
+- **Shipped 2026-12-30 in #797** [VERIFIED via `gh pr view 797` state MERGED] `5abeaea4b` Invite wording, `608a38aea` combined prompt, `a0e98c51c` pilot scope and cautions, `d924fb145` Find and Invite comparisons and editable expertise, `706079e61` Track includes All reviewers, `da30611cb` withdrawal and read-only fixes, `ba71f3468` held email wording and statistics. See `shared/config/prompts/reviewer-finder.js` and `shared/components/reviewers/`.
 - **Tested** [VERIFIED via authenticated Preview and Dataverse readback] #1000401 walkthrough and six archived D26 searches on #1000402–1000407. No invitations. Trial deployment removed. Test records remain. November's 84.5% included manual research. December required manual checks for 20 of 26 saves. No controlled regression estimate.
 
 ## Next items
 
 - **Open observations, pending direction.** Review the false confirmation on #1000406 and selection despite coauthor warnings on #1000404 and #1000407. Determine what evidence the system actually had for 44 supported contacts held for identity. No root cause established. See the linked report before proposing changes.
-- **Hold.** No Production release of the redesign, new paid searches, invitations, enrollment changes or threshold changes. Prior approvals do not carry over. Keep the older staff contact pilot and bibliography prompt experiment closed unless Justin reopens them.
+- **Released 2026-12-30 (#797).** Advise-only verification (Find never stops a save; the invitation window warns and still sends), the applicant-listed wording, the display-only corresponding-author note (`docs/plans/APPLICANT_ADDRESS_PUBLIC_RECORD_LOOKUP_PLAN_2026-12-29.md`), "View details", and removal of the Find proposal file-name line and file picker. Justin viewed Find on a branch Preview and waived a further manual check; the Invite list and invitation window changes have unit tests only. Rollback: promote Production deployment `wmkfresearchapps-7nt2gmg5f`.
+- **Still held.** No new paid searches, invitations, enrollment changes or threshold changes. Prior approvals do not carry over. Keep the older staff contact pilot and bibliography prompt experiment closed unless Justin reopens them.
 - **History.** `git show 9e6046d53:SESSION_PROMPT.md` preserves S739–740 and prior decisions. #688 and #793 shipped. Keep both remaining live triage checks parked. Do not repeat the Feedback Requests test send. Keep the private Claude skill and experimental chat probes unpublished.
 
 ## Other work — historical resume boundaries

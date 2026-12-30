@@ -22,8 +22,8 @@ The one documented wrong-address case is the June 2026 namesake Gmail on 1002794
 link for reviewers. Show the source and a warning instead. Still refused, by the owner's
 choice: an address conflict (two addresses for one person), same-institution conflict,
 deceased, applicant exclusion. Unconfirmed saves must not write resolver profile fields
-(ORCID, Scholar, metrics, affiliation, website) or a send-ready address source. As of
-2026-12-29 the change is on branch `codex/j27-reviewer-maintenance` only, and it covers
+(ORCID, Scholar, metrics, affiliation, website) or a send-ready address source. The
+change was released to Production on 2026-12-30 (pull request #797), and it covers
 applicant-suggested reviewers as well as Find-discovered ones. For an applicant-suggested
 reviewer, the AkoyaGO record is not independent evidence: intake creates it from the
 address the applicant typed [REPORTED by Connor 2026-11-20], so "the record matches the
