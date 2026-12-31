@@ -151,6 +151,7 @@ export default function ReviewerSearchSection({
     selectedCount,
     toggle,
     toggleAll,
+    setSelection,
     onExcludeChange,
     removePreviousResults,
     saveSelected,
@@ -292,6 +293,7 @@ export default function ReviewerSearchSection({
           allSelected={allSelected}
           selectedCount={selectedCount}
           toggleAll={toggleAll}
+          setSelection={setSelection}
           readinessSections={readinessSections}
           toggle={toggle}
           saveSelected={saveSelected}

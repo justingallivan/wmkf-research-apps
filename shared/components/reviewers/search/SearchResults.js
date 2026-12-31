@@ -51,8 +51,9 @@ export default function SearchResults({
   selected,
   sortMode,
   onSortModeChange,
-  allSelected,
-  selectedCount = 0,
+  allSelected: allReadySelected,
+  selectedCount: totalSelected = 0,
+  setSelection,
   toggleAll,
   readinessSections,
   toggle,
@@ -105,7 +106,25 @@ export default function SearchResults({
 
   const comparison = useContext(FindComparisonContext);
   const extra = !!comparison?.candidates.length;
-  const selectable = displayCandidates.some(isCandidateSelectable);
+  const [filter, setFilter] = useState('All');
+  const groups = comparison && comparisonGroups(comparison, readinessSections.flatMap(group => group.items));
+  const visible = groups?.[filter] || [];
+  const chosen = new Set(visible.filter(r => r.savable && selected.has(candKey(r.candidate)))
+    .map(r => candKey(r.candidate)));
+  const bulkKeys = visible.filter(r => r.savable && !r.applicant && isCandidateSelectable(r.candidate))
+    .map(r => candKey(r.candidate));
+  const selectedCount = comparison ? chosen.size : totalSelected;
+  const selectable = comparison ? bulkKeys.length > 0 : displayCandidates.some(isCandidateSelectable);
+  const allSelected = comparison ? selectable && bulkKeys.every(key => chosen.has(key)) : allReadySelected;
+  function changeFilter(next) {
+    if (next === filter) return;
+    setSelection(new Set());
+    setFilter(next);
+  }
+  function selectGroup() {
+    if (!comparison) return toggleAll();
+    setSelection(allSelected ? new Set() : new Set([...chosen, ...bulkKeys]));
+  }
   function renderCard(c) {
     const selectableNow = isCandidateSelectable(c);
     const savableNow = isCandidateSavable(c);
@@ -262,7 +281,7 @@ export default function SearchResults({
                           A–Z
                         </button>
                       </span>
-                      {(!comparison || selectable) && <button type="button" onClick={toggleAll} className="text-xs text-blue-600 underline">
+                      {(!comparison || selectable) && <button type="button" onClick={selectGroup} className="text-xs text-blue-600 underline">
                         {allSelected ? 'Clear all' : comparison ? 'Select all eligible' : 'Select all ready'}
                       </button>}
                     </div>
@@ -274,7 +293,7 @@ export default function SearchResults({
                     </p>
                   )}
                   <div data-testid="reviewer-candidate-list" className="space-y-4">
-                    {comparison ? <FindTable comparison={comparison} candidates={readinessSections.flatMap(group => group.items)}
+                    {comparison ? <FindTable comparison={comparison} filters={groups} filter={filter} changeFilter={changeFilter}
                       renderCard={renderCard} selected={selected} toggle={toggle} saveSelected={saveSelected}
                       busy={busy} canManage={canManage} errors={promotionNotice?.rowErrors}/> : readinessSections.map((section) => (
                       <div key={section.key}>
@@ -297,7 +316,7 @@ export default function SearchResults({
                     {(!comparison || selectedCount > 0) && <>
                     <button
                       type="button"
-                      onClick={() => saveSelected()}
+                      onClick={() => saveSelected(comparison ? chosen : undefined)}
                       disabled={selectedCount === 0 || phase === 'saving'}
                       aria-busy={phase === 'saving'}
                       className="inline-flex items-center gap-2 px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed"
@@ -315,7 +334,7 @@ export default function SearchResults({
                     </button>
                     <button
                       type="button"
-                      onClick={exportSelected}
+                      onClick={() => exportSelected(comparison ? chosen : undefined)}
                       disabled={selectedCount === 0 || exporting}
                       title={selectedCount === 0 ? 'Select candidates — or use Select all — to export' : undefined}
                       className="px-4 py-2 bg-white text-gray-900 text-sm font-medium rounded-lg border border-gray-300 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
@@ -470,36 +489,47 @@ export default function SearchResults({
 }
 
 
-function FindTable({ comparison, candidates, ...actions }) {
-  const [filter, setFilter] = useState('All');
-  const { areas, savedPool } = comparison;
-  const links = new Map(comparison.candidates.map(c => [c.suggestionId, c]));
+// A suggestion identifies the display row. Only a matching person may
+// supply evidence or saved state, even when a cached card lacks an ID.
+function comparisonGroups(comparison, candidates) {
+  const { savedPool } = comparison;
+  const links = new Map(comparison.candidates.map(c => [c.suggestionId.toLowerCase(), c]));
   const entries = candidates.map(candidate => {
-    const linked = links.get(candidate.suggestionId);
-    if (!linked || linked.potentialReviewerId !== candidate.potentialReviewerId) return { candidate };
-    links.delete(candidate.suggestionId);
+    const id = candidate.suggestionId?.toLowerCase();
+    const linked = links.get(id);
+    if (!linked) return { candidate };
+    links.delete(id);
+    const person = candidate.potentialReviewerId || candidate.applicantKnownReviewer?.potentialReviewerId;
+    if (!person) return { candidate, applicantOnly: !linked.savedOnly };
+    if (person.toLowerCase() !== linked.potentialReviewerId.toLowerCase()) {
+      return { linked, changed: true };
+    }
     return { candidate, linked };
   });
   for (const linked of links.values()) entries.push({ linked });
-  const rows = entries.map(({ candidate, linked }) => {
-    const snapshot = linked && comparison.rows.find(r => r.target.suggestionId === linked.suggestionId
+  const rows = entries.map(({ candidate, linked, changed, applicantOnly }) => {
+    const snapshot = !changed && linked && comparison.rows.find(r => r.target.suggestionId === linked.suggestionId
       && r.target.reviewerId === linked.potentialReviewerId);
-    const saved = !!linked && (snapshot?.evidence?.selected || savedPool.some(c =>
+    const saved = !changed && !!linked && (snapshot?.evidence?.selected || savedPool.some(c =>
       c.suggestionId === linked.suggestionId && c.potentialReviewerId === linked.potentialReviewerId));
-    const applicant = (linked && !linked.savedOnly) || isApplicantOriginCandidate(candidate) || linked?.applicantRecommended;
+    const applicant = applicantOnly || (linked && !linked.savedOnly) || isApplicantOriginCandidate(candidate) || linked?.applicantRecommended;
     // `ready` classifies the row for the Needs review filter; `savable` decides
     // whether it gets a tick box and Save (advise-only: more rows than ready).
     const ready = !saved && candidate
       && (isCandidateSelectable(candidate) || getCandidateCardStatus(candidate).key === 'listed_by_applicant');
     const savable = !saved && candidate && isCandidateSavable(candidate);
-    return { candidate, linked, snapshot, saved, applicant, ready, savable };
+    return { candidate, linked, changed, snapshot, saved, applicant, ready, savable };
   });
-  const filters = { All: rows, Applicant: rows.filter(r => r.applicant), Search: rows.filter(r => r.candidate && !r.applicant),
+  return { All: rows, Applicant: rows.filter(r => r.applicant), Search: rows.filter(r => r.candidate && !r.applicant),
     Saved: rows.filter(r => r.saved), 'Needs review': rows.filter(r => !r.saved && !r.ready) };
+}
+
+function FindTable({ comparison, filters, filter, changeFilter, ...actions }) {
+  const { areas } = comparison;
   return <>
     <div className="flex flex-wrap gap-1" aria-label="Reviewer filters" role="group">
       {Object.entries(filters).map(([label, items]) => <button type="button" key={label} aria-pressed={filter === label}
-        onClick={() => setFilter(label)} className="rounded px-3 py-2 text-sm text-slate-700 aria-pressed:bg-slate-900 aria-pressed:text-white">
+        onClick={() => changeFilter(label)} className="rounded px-3 py-2 text-sm text-slate-700 aria-pressed:bg-slate-900 aria-pressed:text-white">
         {label} {items.length}</button>)}
     </div>
     <div className="overflow-x-auto">
@@ -519,7 +549,7 @@ function FindTable({ comparison, candidates, ...actions }) {
   </>;
 }
 
-function FindRow({ candidate, linked, applicant, ready, savable, saved, snapshot, comparison, renderCard,
+function FindRow({ candidate, linked, changed, applicant, ready, savable, saved, snapshot, comparison, renderCard,
   selected, toggle, saveSelected, canManage, busy, errors }) {
   const [open, setOpen] = useState(false);
   const person = candidate || linked.applicantKnownReviewer || linked;
@@ -536,6 +566,12 @@ function FindRow({ candidate, linked, applicant, ready, savable, saved, snapshot
     ? (typeof candidate.source === 'string' && candidate.source) || provenanceLabelForCandidate(candidate) || 'Find'
     : 'Saved reviewer';
   const { areas, confirmed, renderScience } = comparison;
+  const overlap = candidate?.coauthorCOIStrength || (candidate?.hasCoauthorCOI ? 'likely' : null);
+  const unresolved = decision?.reason === 'identity_not_resolved';
+  const hasPapers = !unresolved && Array.isArray(candidate?.coauthorships)
+    && candidate.coauthorships.some(co => Array.isArray(co.recentPapers) && co.recentPapers.some(p => p.url));
+  const showStatus = status && !['ready', 'listed_by_applicant'].includes(status.key)
+    && !(overlap && !candidate.hasInstitutionCOI && ['conflict', 'possible_conflict'].includes(status.key));
   return <>
     <tr className="block border-t align-top md:table-row">
       <th scope="row" className="block min-w-48 p-3 font-normal md:table-cell">
@@ -543,11 +579,17 @@ function FindRow({ candidate, linked, applicant, ready, savable, saved, snapshot
           {savable && canManage ? <input className="mt-1 w-4 shrink-0" type="checkbox" aria-label={'Select ' + name}
             checked={selected.has(key)} disabled={busy} onChange={() => toggle(key)}/> : <span className="w-4 shrink-0" aria-hidden="true"/>}
           <div>
-            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="text-left font-semibold text-blue-800 hover:underline">
+            <button type="button" disabled={changed} aria-expanded={open} onClick={() => setOpen(!open)} className="text-left font-semibold text-blue-800 hover:underline">
               <span aria-hidden="true">{open ? '▾ ' : '▸ '}</span>{name}</button>
             <p>{institution}</p>
             <small className="text-slate-600">{source}</small>
-            {snapshot?.failed && <p className="text-amber-900">Evidence unavailable</p>}
+            {overlap && <p className={overlap === 'likely' ? 'text-red-800' : 'text-amber-900'}>
+              {overlap === 'likely' ? 'Coauthor conflict' : 'Possible coauthor overlap'}
+              {unresolved ? ' · Identity unconfirmed' : hasPapers && !open &&
+                <button type="button" className="ml-2 underline" onClick={() => setOpen(true)}>View papers</button>}
+            </p>}
+            {snapshot?.failed && snapshot.code !== 'roster_review_required' &&
+              <p className="text-amber-900">Evidence unavailable</p>}
           </div>
         </div>
       </th>
@@ -560,18 +602,18 @@ function FindRow({ candidate, linked, applicant, ready, savable, saved, snapshot
         </td>;
       })}
       <td className="block p-3 md:table-cell">
-        {saved ? <strong className="text-emerald-800">Saved</strong> : savable && canManage ?
+        {changed ? <p>Reviewer changed. Reload Find.</p> : saved ? <strong className="text-emerald-800">Saved</strong> : savable && canManage ?
           <button type="button" disabled={busy} onClick={() => saveSelected(new Set([key]))}
             className="rounded border border-blue-300 px-3 py-1.5 text-blue-900 disabled:opacity-50">Save</button>
-          : <button type="button" onClick={() => setOpen(true)} className="text-left text-amber-900 underline">
-            {status?.label || 'Check eligibility'}</button>}
-        {status && status.key !== 'ready' && (savable || saved) && <p className="text-amber-900">{status.label}</p>}
+          : <button type="button" onClick={() => setOpen(true)} className={showStatus ? 'text-left text-amber-900 underline' : 'text-left text-blue-800 underline'}>
+            {showStatus ? status.label : 'View details'}</button>}
+        {showStatus && (savable || saved) && <p className="text-amber-900">{status.label}</p>}
         {key && errors?.[key] && <p role="alert" className="text-red-800">{errors[key]}</p>}
       </td>
     </tr>
     {open && <tr className="block md:table-row"><td className="block space-y-2 p-3 md:table-cell" colSpan={areas.length + 2}>
       {candidate && renderCard(candidate)}
-      {linked && renderScience(linked)}
+      {linked && !changed && renderScience(linked)}
     </td></tr>}
   </>;
 }

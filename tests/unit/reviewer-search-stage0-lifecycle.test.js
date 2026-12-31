@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 
+import { APPLICANT_ENRICHMENT_CACHE_VERSION } from '../../shared/components/reviewers/reviewer-search-logic';
 import { StrictMode } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CandidateEvaluationContext } from '../../shared/components/reviewers/CandidateEvaluationContext';
@@ -578,4 +579,91 @@ test('pilot table shows the listed institution, not a namesake\'s, for an unreso
   const row = (await screen.findByRole('button', { name: new RegExp(unresolved.name) })).closest('tr');
   expect(row).toHaveTextContent('Listed University');
   expect(row).not.toHaveTextContent('Namesake Hospital');
+});
+
+test('pilot keeps bulk selection, export and save inside the visible search group', async () => {
+  const applicant = { ...CANDIDATE_A, isApplicantRecommended: true, enrichedProposalKey: 'proposal-a',
+    suggestionId: REQ_A, candidateKey: 'suggestion:' + REQ_A,
+    provenance: { kind: 'applicant_suggested', sources: ['applicant'], groundingWorkIds: [] } };
+  const sent = [];
+  global.fetch = jest.fn(async (url, options) => {
+    if (url.includes('reviewer-roster?')) return rosterResponse([applicant, CANDIDATE_B]);
+    sent.push([url, JSON.parse(options.body).candidates.map(row => row.name)]);
+    return response({});
+  });
+  HTMLAnchorElement.prototype.click = jest.fn();
+  URL.createObjectURL = jest.fn(() => 'blob:test');
+  URL.revokeObjectURL = jest.fn();
+  render(<CandidateEvaluationContext.Provider value={true}>
+    <ReviewerSearchSection pilot requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a"
+      recommended={[{ suggestionId: REQ_A, factoryTestReviewer: true }]} />
+  </CandidateEvaluationContext.Provider>);
+  fireEvent.click(await screen.findByText('Select all eligible'));
+  expect(screen.getByLabelText('Select ' + applicant.name)).not.toBeChecked();
+  fireEvent.click(screen.getByText('Applicant 1'));
+  expect(screen.queryByText('Save 1 to shortlist')).toBeNull();
+  expect(screen.queryByText('Select all eligible')).toBeNull();
+  fireEvent.click(screen.getByLabelText('Select ' + applicant.name));
+  fireEvent.click(screen.getByText('Search 1'));
+  expect(screen.getByLabelText('Select ' + CANDIDATE_B.name)).not.toBeChecked();
+  fireEvent.click(screen.getByText('Select all eligible'));
+  fireEvent.click(screen.getByText('Export 1 to Excel'));
+  await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalled());
+  fireEvent.click(screen.getByText('Save 1 to shortlist'));
+  await waitFor(() => expect(sent).toEqual([
+    ['/api/workbench/export-candidates', [CANDIDATE_B.name]],
+    ['/api/reviewer-finder/save-candidates', [CANDIDATE_B.name]],
+  ]));
+});
+
+test('five cached suggestions with three missing person IDs remain five rows and warn independently of email status', async () => {
+  const recommended = Array.from({ length: 5 }, (_, i) => ({
+    suggestionId: REQ_A.slice(0, -1) + i, potentialReviewerId: REQ_B.slice(0, -1) + i,
+    name: 'Person ' + i, applicantListed: { email: i + '@example.edu' },
+  }));
+  const active = recommended.map(({ suggestionId, potentialReviewerId, name, applicantListed }, i) => ({
+    name, suggestionId, potentialReviewerId: i < 2 ? potentialReviewerId : null,
+    candidateKey: 'suggestion:' + suggestionId, isApplicantRecommended: true,
+    identityStatus: i < 2 ? 'confirmed' : 'unresolved', needsIdentification: i >= 2,
+    enrichedProposalKey: 'proposal-a', applicantEnrichmentCacheVersion: APPLICANT_ENRICHMENT_CACHE_VERSION,
+    applicantKnownReviewer: { name, email: applicantListed.email, status: 'known', emailSource: null,
+      emailReadiness: { action: 'quick_check', level: 'low' } },
+    provenance: { kind: 'applicant_suggested', sources: ['applicant'], groundingWorkIds: [] },
+    ...(i === 0 && { coauthorCOIStrength: 'possible', coauthorships: [{ proposalAuthor: 'Pat', paperCount: 1,
+      recentPapers: [{ title: 'Test paper', url: 'https://pubmed.ncbi.nlm.nih.gov/123/' }] }] }),
+  }));
+  global.fetch = jest.fn(async url => url.includes('reviewer-roster?') ? rosterResponse(active)
+    : response({ code: 'roster_review_required' }, false, 409));
+  render(<CandidateEvaluationContext.Provider value={true}>
+    <ReviewerSearchSection pilot requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a" recommended={recommended}/>
+  </CandidateEvaluationContext.Provider>);
+  await screen.findByLabelText('Select Person 4');
+  expect(screen.getByText('All 5')).toBeVisible();
+  expect(screen.getByText('Applicant 5')).toBeVisible();
+  expect(screen.getByText('Needs review 0')).toBeVisible();
+  expect(screen.queryByText('Applicant-suggested')).toBeNull();
+  expect(screen.queryByText('Check eligibility')).toBeNull();
+  expect(screen.getByText(/Possible coauthor overlap/)).toBeVisible();
+  fireEvent.click(screen.getByText('View papers'));
+  expect(screen.getByLabelText('Open paper Test paper')).toHaveAttribute('href', 'https://pubmed.ncbi.nlm.nih.gov/123/');
+});
+
+test('a reassigned suggestion never inherits cached identity, selection or ratings', async () => {
+  const old = { ...CANDIDATE_A, candidateKey: 'suggestion:' + REQ_A, suggestionId: REQ_A,
+    potentialReviewerId: REQ_A, isApplicantRecommended: true, enrichedProposalKey: 'proposal-a',
+    applicantEnrichmentCacheVersion: APPLICANT_ENRICHMENT_CACHE_VERSION,
+    applicantKnownReviewer: { status: 'known', name: 'Old reviewer' } };
+  const current = { suggestionId: REQ_A, potentialReviewerId: REQ_B, name: 'New reviewer' };
+  global.fetch = jest.fn(async url => url.includes('reviewer-roster?') ? rosterResponse([old])
+    : response({ code: 'roster_review_required' }, false, 409));
+  render(<CandidateEvaluationContext.Provider value={true}>
+    <ReviewerSearchSection pilot requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a"
+      recommended={[current]} savedPool={[{ ...old, showScientificEvidence: true, pilotReviewer: true }]}/>
+  </CandidateEvaluationContext.Provider>);
+  const row = (await screen.findByText('Reviewer changed. Reload Find.')).closest('tr');
+  expect(row).toHaveTextContent('New reviewer');
+  expect(row).not.toHaveTextContent(CANDIDATE_A.name);
+  expect(row.querySelector('input')).toBeNull();
+  expect(screen.getByText('All 1')).toBeVisible();
+  expect(screen.getByText('Saved 0')).toBeVisible();
 });

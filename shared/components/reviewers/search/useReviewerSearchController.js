@@ -551,6 +551,7 @@ export default function useReviewerSearchController({
     recIdentityReviewCount,
     allSelected,
     selectedCount,
+    setSelection: setSelected,
     toggle,
     toggleAll,
     onExcludeChange,

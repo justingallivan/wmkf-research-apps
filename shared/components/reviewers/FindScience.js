@@ -212,7 +212,8 @@ export default function FindScience({ analysis, requestId, recommended, savedPoo
                 onClick={() => promote(id)}>Save to shortlist</button>}
           </div>}
           {excluded.has(key) ? <p>Unavailable for assessment</p> : mixed ? null : !row ? <p role="status">Checking evidence…</p> : row.failed ? <p role="alert">{row.code === 'roster_review_required'
-            ? 'Verify identity and eligibility. For a missing or changed publication record, verify the person separately. If eligible, save and review publications in Invite.'
+            ? pilot ? 'Publication evidence could not be linked to this reviewer.'
+              : 'Verify identity and eligibility. For a missing or changed publication record, verify the person separately. If eligible, save and review publications in Invite.'
             : row.code === 'proposal_history_conflict' ? 'Multiple proposal histories need review. No ratings were combined.'
               : row.status === 503 ? 'Reviewer checks are temporarily unavailable. Reload specialties and evidence to try again.'
                 : 'Evidence unresolved. Reload to check the saved reviewer.'}</p> : row.evidence.previewReason ? (
