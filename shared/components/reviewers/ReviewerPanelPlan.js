@@ -55,7 +55,7 @@ export function ReadOnlyEvidence({ roster, requestId }) {
   </details>;
 }
 
-export default function ReviewerPanelPlan({ target, disabled, roster = [], saved = [], reviewDrafts, rosterKey, onPin, suspended, pilot = false, editContact }) {
+export default function ReviewerPanelPlan({ target, disabled, roster = [], saved = [], reviewDrafts, rosterKey, onPin, suspended, focusReserves = false, pilot = false, editContact }) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -138,6 +138,15 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
   }).join(', ');
   const areas = data?.areas.filter(a => !data.areas.some(x => x.role === role) || a.role === role) || [];
   const reserves = members.filter(m => m.rank).length;
+  const firstReserve = useRef(null);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focusReserves) focused.current = false;
+    if (focusReserves && !focused.current && !busy && !disabled && !suspended && firstReserve.current) {
+      firstReserve.current.focus();
+      focused.current = true;
+    }
+  }, [focusReserves, data, busy, disabled, suspended]);
   const locked = suspended || editing || busy || disabled || !data?.canEdit;
   const confirmed = members.filter(m => ['Accepted', 'Completed'].includes(m.stage)).length;
   const planned = confirmed + now.length + members.filter(m => m.stage === 'Awaiting').length;
@@ -165,6 +174,12 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
       {pilot && <div className="flex flex-wrap gap-x-6 gap-y-1 text-base">
         <strong>{planned} planned</strong><span>{confirmed} confirmed</span><span>{reserves} in reserve</span>
       </div>}
+      {pilot && data.unavailableReserves?.map(({ rank, name, reason }) => (
+        <p key={rank} className="text-amber-900">Former reserve #{rank}{name && ` · ${name}`} · {reason}</p>
+      ))}
+      {focusReserves && !reserves && <p tabIndex={-1} ref={firstReserve}>
+        No ranked reserves available. Review the shortlist or return to Find.
+      </p>}
       {members.some(m => m.stage === 'Needs review') && <p role="alert">Incomplete coverage. Check flagged reviewers before relying on totals.</p>}
       <details open={pilot ? undefined : true}>
       <summary className={pilot ? 'cursor-pointer font-medium text-blue-800' : 'hidden'}>Specialty coverage and panel history</summary>
@@ -211,7 +226,8 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
           </tr></thead>
           <tbody className="block lg:table-row-group">{ordered.filter(m => !suspended || m.id === drawer).map(m => {
             const c = roster.find(r => matches(r, m) && (r.isSyntheticReviewer || r.pilotReviewer) && r.showScientificEvidence);
-            return <tr key={m.id} className="block border-t align-top lg:table-row">
+            return <tr key={m.id} ref={focusReserves && m.rank === 1 ? firstReserve : null}
+              tabIndex={focusReserves && m.rank === 1 ? -1 : undefined} className="block border-t align-top lg:table-row">
               <th scope="row" className="block p-3 font-normal lg:table-cell lg:min-w-52">
                 <strong className="text-slate-950">{m.name}</strong>
                 <p>{c?.affiliation}</p>
@@ -219,6 +235,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
                   <button type="button" className="text-blue-800 underline" disabled={locked} onClick={() => editContact(c)}>Verify contact</button>}
                 {(!pilot || m.stage !== 'Saved' || m.contact !== 'Ready' || m.blocker) &&
                   <p>{m.stage} · {m.contact}{m.blocker && ' · ' + m.blocker}</p>}
+                {m.listedAddress && <p>Listed by the applicant. Not independently checked.</p>}
                 {m.accessIssue && <p className="text-amber-900">Review link · {m.accessIssue}. Acceptance still counts.</p>}
                 {m.stage === 'Held' && <p>On hold · excluded from coverage</p>}
                 {m.stale && <p>Decision paused · choose again when eligible</p>}

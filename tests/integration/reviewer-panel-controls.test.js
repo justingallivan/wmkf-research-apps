@@ -229,3 +229,18 @@ test('pilot comparison has three columns and only shows rationale and draft cont
   expect(screen.getByText('Review invitation drafts')).toBeDisabled();
   expect(screen.getByLabelText('Plan for Maya')).toBeDisabled();
 });
+
+test.each([true, false])('Track waits for current reserve rankings (available: %s)', async available => {
+  const target = { requestId: 'request', suggestionId: 'a', reviewerId: 'p' };
+  const saved = { stage: 'Saved', contact: 'Ready', eligible: true, decision: 'Undecided' };
+  const members = [{ ...saved, id: 'a', name: 'Ada' }, { ...saved, id: 'b', name: 'Bea',
+    listedAddress: true, ...(available && { rank: 1, decision: 'Reserve' }) }];
+  requestJson.mockResolvedValueOnce({ areas: [], dependencies: [], canEdit: true, members,
+    unavailableReserves: [{ rank: 1, name: 'Cal', reason: 'Declined' }] });
+  const reviewDrafts = jest.fn();
+  render(<Panel pilot focusReserves target={target} reviewDrafts={reviewDrafts} />);
+  expect(await screen.findByText(/Former reserve #1 · Cal · Declined/)).toBeVisible();
+  expect(screen.getByText(/Listed by the applicant/)).toBeVisible();
+  expect(available ? screen.getByText('Bea').closest('tr') : screen.getByText(/No ranked reserves/)).toHaveFocus();
+  expect(reviewDrafts).not.toHaveBeenCalled();
+});

@@ -96,7 +96,7 @@ const appearance = {
   contact: { label: 'Needs email', Icon: MailWarning, card: 'border-amber-400 bg-amber-50 text-amber-950 [&_.text-gray-600]:text-amber-900', ink: 'text-amber-900' },
 };
 
-export default function ShortlistComparison({ requestId, coverage, groups, receivedCandidates, batch, clear, toggle, editContact, disabled, firstRound, incomplete, deliveryPending, heldRows = [], reviewDrafts, pilot = false }) {
+export default function ShortlistComparison({ requestId, coverage, groups, receivedCandidates, batch, clear, toggle, editContact, disabled, firstRound, incomplete, deliveryPending, heldRows = [], reviewDrafts, focusReserves = false, pilot = false }) {
   const picked = new Set(batch.map(c => c.suggestionId));
   const reserves = groups.saved.filter(c => !picked.has(c.suggestionId));
   // Keep keyboard focus and visual order stable when someone joins or leaves the batch.
@@ -129,8 +129,9 @@ export default function ShortlistComparison({ requestId, coverage, groups, recei
       </p>}
       {deliveryPending && !keep && <ReadOnlyEvidence roster={allRows} requestId={requestId} />}
       {deliveryPending && <p>Resolve pending delivery before reviewing the panel plan.</p>}
+      {focusReserves && !panelAnchor && !deliveryPending && <p>Reserve rankings unavailable. Review the saved shortlist.</p>}
       {panelAnchor && (!deliveryPending || keep) && <ReviewerPanelPlan
-        pilot={pilot} editContact={editContact} key={activeKey} rosterKey={activeKey} onPin={setPinned} suspended={!!keep && (deliveryPending || activeKey !== rosterKey)}
+        pilot={pilot} focusReserves={focusReserves} editContact={editContact} key={activeKey} rosterKey={activeKey} onPin={setPinned} suspended={!!keep && (deliveryPending || activeKey !== rosterKey)}
         roster={allRows} saved={groups.saved} reviewDrafts={reviewDrafts} disabled={disabled || incomplete || deliveryPending}
         target={{ requestId, suggestionId: panelAnchor.suggestionId, reviewerId: panelAnchor.potentialReviewerId }} />}
       {incomplete && <p className="text-amber-800">Commitments may be incomplete. Check Track before preparing replacements.</p>}

@@ -586,9 +586,10 @@ function ReviewerInvitePanelForRequest({
   const [recovery, setRecovery] = useState(null);
   const verifyTarget = useRef(null);
   useEffect(() => { setRecovery(null); }, [requestId]);
+  const pilot = shortlist && draftOnly && candidates.some(c => c.pilotReviewer);
   const reserveRef = useRef(null);
   const reserveFocused = useRef(false);
-  const firstReserve = focusReserves && groups?.saved[0];
+  const firstReserve = !pilot && focusReserves && groups?.saved[0];
   useEffect(() => {
     if (!focusReserves) reserveFocused.current = false;
     if (firstReserve && !loading && canManage && reserveRef.current && !reserveFocused.current) {
@@ -609,7 +610,6 @@ function ReviewerInvitePanelForRequest({
   // address that has not been checked.
   const canVerify = c => needsContact(c) || (shortlist && isShortlisted(c) && addressUnchecked(c));
   const openContact = c => canVerify(c) ? setVerifying(c) : setEditing(c);
-  const pilot = shortlist && draftOnly && candidates.some(c => c.pilotReviewer);
   const sections = shortlist ? [
     [focusReserves ? 'Available replacements' : 'Saved shortlist', groups.saved],
     ['Verify', groups.contact],
@@ -740,7 +740,7 @@ function ReviewerInvitePanelForRequest({
       )}
 
       {shortlist && (candidates.length > 0 || receivedCandidates.length > 0) && (
-        <ShortlistComparison pilot={pilot}
+        <ShortlistComparison pilot={pilot} focusReserves={pilot && focusReserves}
           deliveryPending={heldRows.length > 0}
           heldRows={heldRows}
           reviewDrafts={!invitationHeld && !selectedRows.length && !modal && !duplicateAddress
@@ -777,7 +777,7 @@ function ReviewerInvitePanelForRequest({
           )}
 
           <Actions {...(pilot ? { className: 'my-3 text-sm',
-            open: recovery || heldRows.length || focusReserves || repairSuggestionId ? true : undefined } : {})}>
+            open: recovery || heldRows.length || repairSuggestionId ? true : undefined } : {})}>
             {pilot && <summary className="cursor-pointer font-medium text-blue-800">Contacts, manual selection and follow-up
               {!!groups.contact.length && ' · ' + groups.contact.length + ' to verify'}</summary>}
           {sections.map(([title, rows]) => rows.length > 0 && (
