@@ -3,7 +3,7 @@ title: Peer Review design decisions for discovery and panel depth
 domain: reviewer-finder
 kind: plan
 status: active
-summary: "January 1 product direction for Find, Invite and Track. Defines the intended experience and distinguishes it from pilot restrictions and experimental choices."
+summary: "A PD-approved search brief, optional Claude discussion and evidence-based reviewer discovery guide panel coverage and replacements in Find, Invite and Track."
 owner: product-engineering
 related:
   - docs/plans/J27_PEER_REVIEW_CONSOLIDATION_2026-12-31.md
@@ -27,9 +27,38 @@ The [December 31 walkthrough](J27_PEER_REVIEW_CONSOLIDATION_2026-12-31.md) remai
 7. **Make scientific fit explainable and correctable.** Show Strong, Supporting, Insufficient evidence or No match for each assessed specialty with reasons and linked papers. Insufficient evidence is different from a negative judgment. Show a failed or unfinished lookup separately. Keep PD corrections across reloads, preserve the original and revisit affected judgments when the person, evidence, proposal or question changes.
 8. **Separate authorship, contact and conflict.** Withhold credit for disputed papers. An email question alone should not obscure scientific fit. Show shared publications as an advisory warning with links. Preserve other eligibility and invitation safeguards. Give each problem a clear next action, such as choosing the right profile, rejecting a paper, correcting contact details or requesting further research.
 
+## Start Find with a PD-approved search brief
+
+**[PLANNED]** Claude opens Find with a short interpretation of what the panel needs to evaluate and why. Show the proposed specialties, priorities and review questions together, with supporting proposal passages available on demand. Ask one useful question where the answer would change the search.
+
+> **Illustrative opening for 1000401**
+> I’d look for expertise in insect ecology, thermal biology and field sampling. Which uncertainty most needs an independent judgment — the proposed biological mechanism or whether the field design can separate temperature effects from other causes?
+
+Offer three paths to the same brief before any candidate exists.
+
+- **Approve and start research** accepts the displayed draft and starts background work in one action.
+- **Edit** lets the PD directly add, remove, promote or de-emphasize an area, refine a question or suggest transferable expertise.
+- **Discuss with Claude** lets the PD challenge assumptions and explore alternatives. Claude should identify what the panel might miss and explain tradeoffs. On request, return proposed changes to Find without requiring transcription. Show previous and proposed values, including removals and guidance. Let the PD accept all, select individual changes, edit or discard. Returning suggestions never starts research or changes an approved brief.
+
+For example, the PD might promote causal inference to Essential, move insect ecology to Complementary and welcome field researchers working on other organisms. A lower priority still allows relevant candidates. An explicit exclusion remains a separate decision.
+
+### One brief throughout the workflow
+
+Use the existing specialty records as the foundation for one versioned brief per proposal revision. Save the PD's approval independently of any reviewer. Keep the approved guidance visible and editable when the PD returns.
+
+| Approved information | How it guides the work |
+|---|---|
+| Broad specialties, transferable expertise and search guidance | Direct nominations and literature research. Translate guidance into general scientific terms for external searches. Keep confidential proposal details and private questions out of those queries. |
+| Essential, Important or Complementary priority | Allocate research effort, show panel coverage in Invite and identify gaps and reserve options in Track. |
+| Precise review question | Assess each candidate against the scientific judgment needed, with supporting papers. |
+
+Reuse the Initial Assessment discussion experience where available. Keep the reviewer discussion and its proposed changes separate from PD Notes and existing drafts. Only authorized PD-approved fields enter the shared brief. Exclude chat transcripts and private notes. Explain what Claude receives and that chat history may persist. Direct editing remains available if Desktop is unavailable or the discussion expires.
+
+If a draft returns against an older brief or document, show the differences and require fresh approval. Keep existing candidates and PD decisions. A priority change updates coverage and may prompt additional discovery without erasing scientific judgments. Changed questions or evidence require reassessment only where affected. Tie each run to its approved revision and prevent older results from overwriting later decisions. A replacement proposal requires renewed review. Use in synthesis is deferred.
+
 ## What the PD should be able to do
 
-- **Find** — Compare essential specialties in compact rows before saving. Inspect the reasons and papers in one expansion. See each person once, including applicant suggestions, and search for missing expertise without starting over.
+- **Find** — Approve or refine the brief, then compare essential specialties in compact rows before saving. Inspect the reasons and papers in one expansion. See each person once, including applicant suggestions, and search for missing expertise without starting over.
 - **Invite** — See the contribution of each proposed reviewer and the effect on coverage of moving someone between Invite and ranked Reserve. Distinguish prospective coverage from actual commitments. Preserve PD control of decisions and sending.
 - **Track** — See the effect of a decline, nonresponse or overdue review on the panel. Offer reminders, suitable replacements or further discovery as appropriate. Count received reviews separately from promises. Move to synthesis when ready.
 

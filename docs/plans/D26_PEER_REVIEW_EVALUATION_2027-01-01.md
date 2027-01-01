@@ -3,7 +3,7 @@ title: D26 evaluation of reviewer discovery and panel resilience
 domain: reviewer-finder
 kind: plan
 status: active
-summary: "Proposed blinded comparison using archived proposals, observed invitation outcomes and separate replacement scenarios. No experiment or rollout authorized."
+summary: "Compare Claude defaults, PD edits and discussion separately from discovery strategies using blinded D26 review, invitation histories and replacement scenarios."
 owner: product-engineering
 related:
   - docs/plans/J27_PEER_REVIEW_PRINCIPLES_2027-01-01.md
@@ -38,8 +38,27 @@ The 192 archived outcomes split into 66 received, 62 declined, 23 no response, 1
 Begin with a small walkthrough using 1002916 (overlapping prior experiments), 1003034 (historical structural expertise gap), 1002959 (exclusion and identity checks) and a contrasting field selected before results are seen. Reserve the remaining proposals for a locked comparison. Treat results as exploratory given the small cohort. Use 1000401 for interface rehearsal only.
 
 1. Freeze the proposal, eligible applicant suggestions, exclusions, available bibliography and evidence as of first outreach. Hide invitation history, later publications, staff choices, outcomes and previous ratings from discovery and assessment. Flag any present-day model knowledge or identity data that cannot be time-limited. Report contemporary enrichment separately.
-2. Have PDs specify broad essential fields, precise review questions, transferable expertise and the desired panel before seeing names. Evaluate the AI draft against that brief and log edits. Use the same agreed brief for each comparison.
-3. Reconstruct the historical shortlist and actual invitation sequence as references. Compare three new strategies on the same proposals. Always research papers for candidates in every arm. The difference is how **new names** enter the pool.
+2. Before seeing Claude's suggestions or reviewer names, have an independent PD record the scientific questions, acceptable transferable expertise and intended panel. Keep this reference hidden from brief authors. Allow blind adjudicators to recognize valid needs the reference missed.
+3. Reconstruct the historical shortlist and actual invitation sequence as references. Freeze candidate decisions before revealing outcomes.
+
+### Does discussion improve the search brief?
+
+Use the [approved interaction](J27_PEER_REVIEW_PRINCIPLES_2027-01-01.md#start-find-with-a-pd-approved-search-brief). Begin with the same proposal and the same Claude draft in each condition. Keep experimental copies separate from operational records.
+
+| Brief condition | PD task |
+|---|---|
+| Defaults | Review the untouched draft. Record willingness to approve it and any reason to decline. Keep the unedited version as an offline benchmark. |
+| Direct edit | Refine the draft inline without discussion and approve the resulting brief. |
+| Discussion | Discuss priorities with Claude, review returned changes, accept or reject individual suggestions, edit as needed and approve the brief. |
+
+The main comparison is **discussion versus direct edit**. Rotate PDs across conditions on different proposals. Where possible, assign different PDs to the same proposal to prevent one conversation influencing a later edit. Record prior familiarity and any missing comparisons. Count active minutes including launch, return, corrections and abandoned attempts. Keep only approved fields, change categories and timing for evaluation. Do not collect private transcripts.
+
+1. **Brief quality and existing candidates.** Present briefs in the same format and randomized order to an independent PD blinded to origin. Judge missed needs, excessive specificity, useful changes in priority and readiness to search. Apply each brief to the same archived candidate evidence. Evaluate resulting shortlists against the same independently adjudicated needs, including replacement depth in section 3. Dropping an essential need cannot earn a coverage gain. This stage cannot establish whether new reviewers would be found.
+2. **New candidates.** After separate authorization, rerun discovery for each brief with one prespecified strategy, the same sources, model, effort limits and evidence cutoff. Pool and deduplicate results before blind review. Measure unique PD-qualified additions, lost candidates, shortlist changes and replacement options after historical losses. Report run-to-run variability where repeats are available. Flag unavailable historical inputs and separate present-day searches from frozen replay.
+
+### Which discovery strategy works best?
+
+Hold one agreed brief and revision fixed per proposal across A, B and C. Choose it before seeing search results. Always research papers for candidates in every arm. The difference is how **new names** enter the pool.
 
 | Arm | Discovery |
 |---|---|
@@ -61,6 +80,8 @@ Use the same eligibility, authorship, conflict and screening rules. Count one pe
 
 ## 4. Isolate engineering choices
 
+- **Brief approval and revision.** Rehearse 1000401 with no linked reviewer. Promote causal inference, de-emphasize insect ecology and broaden the eligible fields. Test one-click approval, selective acceptance, cancellation, expired discussion, concurrent edits and a replaced proposal. Check that private notes and Initial Assessment drafts remain untouched, external queries omit confidential questions and only approved revisions drive research. After reload, trace priorities through Invite and a Track replacement. Confirm priority-only changes preserve ratings and stale runs cannot overwrite decisions.
+
 - **Research versus judgment.** Start with a capable model for all judgments. On identical research assignments, compare a lighter research model with the capable model for identity errors, relevant works missed, citation accuracy and completeness. Hold the final assessor fixed. Adopt lighter research only if the PD decisions and evidence quality hold up. Test second opinions separately on ambiguous or sole-specialist cases.
 - **Background and parallel work.** Replay identical tasks serially and with bounded concurrency. Measure time to first usable comparison, full completion, PD active minutes, retries, source throttling, usage and cost. Separate recorded-source timings from live latency. Check closing and reopening, interrupted work, duplicate results, changed proposals and stale corrections. Background continuity is required even if parallelism saves little time.
 - **Reuse.** Compare fresh research with authorized reuse for the same verified person. Record stale affiliations and new papers. Verify a specialty edit changes only affected judgments, a rejected paper loses credit and previous proposal judgments never leak into a new assessment.
@@ -69,6 +90,7 @@ Use the same eligibility, authorship, conflict and screening rules. Count one pe
 
 Before unblinding, the PD lead and evaluation owner agree on acceptable scientific error, minimum useful gain in replacement depth and maximum extra PD effort. Compare paired differences per proposal and show exceptions, especially narrow fields. Avoid treating repeated ratings as independent proposals.
 
+- Report discussion versus direct editing separately from defaults and discovery A/B/C. Agree in advance what gain in scientific coverage or replacement depth justifies the additional PD minutes. Identify cases where conversation reveals an overlooked need. If it only improves wording, favor direct edits. Show one anonymized before-and-after brief and its effect on the shortlist.
 - Prefer A if additional searches provide no meaningful gain. Prefer C if it provides comparable resilience to B with less PD work. Choose B if it consistently finds otherwise missed, independently qualified reviewers worth the effort.
 - Stop reliance on affected results for wrong-person evidence, invented citations, overlooked hard exclusions or stale overrides. Investigate and repeat the affected checks. If automatic fit falls short, retain useful research and revisit assessment. Record an owner and retest condition for any deferral.
 - Return a cohort reconciliation, anonymized per-proposal comparison, invitation timeline and replacement examples, model and timing comparison, and a compact Find → Invite → Track walkthrough. Recommend a pool-depth strategy by coverage and observed losses. Report uncertainty if the archive cannot distinguish strategies.
