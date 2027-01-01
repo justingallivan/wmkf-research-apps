@@ -1,7 +1,7 @@
 /**
  * Ownership: operation hook: owns contact/address commands; controller owns state and view modules render.
  */
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { addressTrustFailureMessage } from './presentation';
 import {
   getCandidateEmailReadiness,
@@ -13,6 +13,7 @@ import { readRosterSaveReceipt } from './rosterSaveReceipt';
 import { requestEnvelope } from '../../../utils/api-request';
 
 export default function useReviewerContactActions({
+  reloadRoster,
   requestId,
   genRef,
   unverified,
@@ -154,6 +155,14 @@ export default function useReviewerContactActions({
     });
     if (generation !== genRef.current) return;
     if (!ok || !data.contactOnlyVerification) throw new Error(data.error || 'Could not save the contact.');
+    if (reloadRoster) {
+      const snapshot = await reloadRoster(generation);
+      if (generation !== genRef.current) return;
+      const saved = snapshot?.active.find(row => candKey(row) === key);
+      if (saved?.contactOnlyVerification?.email !== data.contactOnlyVerification.email) {
+        throw new Error('Could not confirm the saved contact. Reload Find to check the address.');
+      }
+    }
     const fields = { email: data.contactOnlyVerification.email, emailSource: 'manual', emailPersistAllowed: false };
     const update = row => candKey(row) !== key ? row : {
       ...row, ...fields, contactEnrichment: { ...row.contactEnrichment, ...fields },
@@ -161,7 +170,7 @@ export default function useReviewerContactActions({
     };
     setCandidates(rows => rows.map(update));
     setRosterActive(rows => rows.map(update));
-  }, [requestId, genRef, setCandidates, setRosterActive]);
+  }, [requestId, genRef, setCandidates, setRosterActive, reloadRoster]);
 
   const verifyAddressContact = useCallback(async (cand, updates, evidence) => {
     if (!cand || !requestId) throw new Error('Reload this request before verifying an address.');
@@ -329,11 +338,20 @@ export default function useReviewerContactActions({
   // PD confirms a needs-identity-review row IS the right person + supplies corrected
   // contact. The authenticated roster PATCH stores the request-scoped attestation
   // first; only then do we stamp manual contact + the UI marker/opaque id locally.
+  const pendingAddress = useRef(null);
   const confirmIdentityContact = useCallback(async (cand, updates, evidence) => {
     if (!cand) return false;
     const key = candKey(cand);
     if (!key || !requestId) return false;
     const myGen = genRef.current;
+    // A retry from this same open modal must not repeat a committed identity write.
+    const pending = pendingAddress.current;
+    const signature = JSON.stringify([requestId, myGen, updates.email, updates.affiliation, updates.website]);
+    if (pending?.original === cand && pending.signature === signature) {
+      const verified = await verifyAddressContact(pending.confirmed, updates, evidence);
+      if (pendingAddress.current === pending) pendingAddress.current = null;
+      return verified;
+    }
     // An unverified Claude suggestion is ephemeral — it was never recorded on
     // the durable roster (S224), but confirm_identity only updates an existing
     // ACTIVE roster row. Record it first so the attestation has a row to bind
@@ -398,8 +416,17 @@ export default function useReviewerContactActions({
       ]));
     }
     applyAuthoritativeRosterCandidate(rosterCandidateKey, authoritativeConfirmed, [key]);
-    return verifyAddressContact(authoritativeConfirmed, updates, evidence);
-  }, [requestId, genRef, unverified, verifyAddressContact, applyAuthoritativeRosterCandidate, setUnverified, setRosterActive]);
+    const attempt = { original: cand, confirmed: authoritativeConfirmed, signature };
+    if (reloadRoster) pendingAddress.current = attempt;
+    try {
+      const verified = await verifyAddressContact(authoritativeConfirmed, updates, evidence);
+      if (pendingAddress.current === attempt) pendingAddress.current = null;
+      return verified;
+    } catch (err) {
+      if (!reloadRoster) throw err;
+      throw new Error('Identity saved. Address verification needs attention. ' + err.message);
+    }
+  }, [requestId, genRef, reloadRoster, unverified, verifyAddressContact, applyAuthoritativeRosterCandidate, setUnverified, setRosterActive]);
   return {
     setManualContact,
     persistManualContact,

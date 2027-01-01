@@ -13,16 +13,52 @@ import {
 } from '../reviewer-search-logic';
 import { rankByRelevance } from '../../../../lib/utils/relevance-score';
 import { withReviewerProvenance } from '../../../../lib/utils/reviewer-provenance';
+import { reviewerIdentityMatchKeys } from '../../../utils/reviewer-rediscovery';
 import { normalizeReviewerName } from '../../../../lib/utils/reviewer-name-match';
 import { dedupeByName } from './candidateKeys';
 import { readRosterSaveReceipt } from './rosterSaveReceipt';
 import { requestEnvelope } from '../../../utils/api-request';
+
+// Only relax automatic suppression when every occurrence is accounted for.
+// Explicit exclusions and opaque roster entries always stay blocked.
+export function discoveryExclusions(explicit, rosterNames, savedNames, active, saved) {
+  const names = [...rosterNames, ...savedNames];
+  const retained = new Map();
+  for (const row of [...active, ...saved]) {
+    const name = normalizeReviewerName(row.name);
+    const ids = reviewerIdentityMatchKeys(row).filter(k => !k.startsWith('name:'));
+    if (!name || !ids.length) continue;
+    if (!retained.has(name)) retained.set(name, []);
+    retained.get(name).push(ids);
+  }
+  const counts = new Map();
+  for (const name of names.map(normalizeReviewerName)) counts.set(name, (counts.get(name) || 0) + 1);
+  const blocked = new Set(explicit.map(normalizeReviewerName));
+  for (const [name, rows] of retained) {
+    if (counts.get(name) !== rows.length || blocked.has(name)) retained.delete(name);
+  }
+  const excluded = [...new Set([...explicit, ...names.filter(name => !retained.has(normalizeReviewerName(name)))])];
+  function filter(list) {
+    const result = filterExcluded(list, excluded);
+    const kept = result.kept.filter(row => {
+      const prior = retained.get(normalizeReviewerName(row.name));
+      if (!prior) return true;
+      const keys = reviewerIdentityMatchKeys(row);
+      return prior.every(ids => !ids.some(id => keys.includes(id)) &&
+        ids.some(id => keys.some(k => k.split(':')[0] === id.split(':')[0])));
+    });
+    return { kept, removed: [...result.removed, ...result.kept.filter(row => !kept.includes(row))] };
+  }
+  return { excluded, filter };
+}
 
 export default function useReviewerDiscovery({
   blobUrl, pilot = false,
   requestId,
   excludeText,
   rosterNames,
+  rosterActive,
+  savedPool,
   savedPoolNames,
   rosterLoaded,
   removingPrevious,
@@ -71,6 +107,8 @@ export default function useReviewerDiscovery({
       ...rosterNames,
       ...(savedPoolNames || []),
     ]));
+    const policy = pilot ? discoveryExclusions(parseExcludeList(excludeText), rosterNames, savedPoolNames || [],
+      rosterActive || [], savedPool || []) : null;
     const referredSeeds = parseReferredSeeds(referredSeedsText, referredBy);
     setPhase('running');
     setError(null); setErrorMeta(null); setProgress([]); setCandidates([]); setUnverified([]); setIdentityComparison(null); setSelected(new Set());
@@ -145,7 +183,7 @@ export default function useReviewerDiscovery({
           // the database results BEFORE the per-candidate Claude reasoning call, so
           // a re-run doesn't re-spend reasoning tokens (S224). Client filterExcluded
           // below stays as defense-in-depth.
-          excludedNames: effectiveExcluded,
+          excludedNames: policy?.excluded || effectiveExcluded,
           referredSeeds,
           options: {
             searchPubmed: searchSources.pubmed,
@@ -188,12 +226,13 @@ export default function useReviewerDiscovery({
       //    NOT honor the soft-block, so without this the panel's "excluded names
       //    are blocked" claim would be false (Codex S210, Finding 3). The same
       //    filter applies to the unverified list so excluded names leak nowhere.
-      const { kept, removed } = filterExcluded(ranked, effectiveExcluded);
+      const filter = policy?.filter || (rows => filterExcluded(rows, effectiveExcluded));
+      const { kept, removed } = filter(ranked);
       if (mode === 'expertise' && !kept.length) {
         throw new Error('No new eligible reviewer was found. Adjust the sources or assign a staff search.');
       }
       setExcludedRemoved(removed.length);
-      const unverifiedKept = filterExcluded(Array.isArray(unverifiedRaw) ? unverifiedRaw : [], effectiveExcluded).kept;
+      const unverifiedKept = filter(Array.isArray(unverifiedRaw) ? unverifiedRaw : []).kept;
 
       // 4. Enrich ALL kept candidates now, with every tier (SerpAPI is ~free), so
       //    email + bibliometrics + ORCID/Scholar show on the cards BEFORE the user
@@ -407,7 +446,7 @@ export default function useReviewerDiscovery({
     } finally {
       if (runningRef.current === myGen) runningRef.current = null;
     }
-  }, [blobUrl, pilot, requestId, excludeText, rosterNames, savedPoolNames, rosterLoaded, removingPrevious, searchSources, noSourcesSelected, reviewerCount, additionalNotes, referredSeedsText, referredBy, runningRef, genRef, pushProgress, setPhase, setError, setErrorMeta, setProgress, setCandidates, setUnverified, setIdentityComparison, setSelected, setPromotionNotice, setEnrichNote, setAnalysis, setExcludedRemoved, setExportError, setBlockedReferredSeeds, setRosterIneligible, setRosterNote, setRosterLoaded, setRosterLoadFailed, reloadRoster]);
+  }, [blobUrl, pilot, requestId, excludeText, rosterNames, rosterActive, savedPool, savedPoolNames, rosterLoaded, removingPrevious, searchSources, noSourcesSelected, reviewerCount, additionalNotes, referredSeedsText, referredBy, runningRef, genRef, pushProgress, setPhase, setError, setErrorMeta, setProgress, setCandidates, setUnverified, setIdentityComparison, setSelected, setPromotionNotice, setEnrichNote, setAnalysis, setExcludedRemoved, setExportError, setBlockedReferredSeeds, setRosterIneligible, setRosterNote, setRosterLoaded, setRosterLoadFailed, reloadRoster]);
 
   return { runSearch };
 }

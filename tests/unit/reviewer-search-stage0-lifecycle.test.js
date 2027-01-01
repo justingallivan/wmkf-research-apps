@@ -3,6 +3,7 @@
  */
 
 import { APPLICANT_ENRICHMENT_CACHE_VERSION } from '../../shared/components/reviewers/reviewer-search-logic';
+import { discoveryExclusions } from '../../shared/components/reviewers/search/useReviewerDiscovery';
 import { StrictMode } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CandidateEvaluationContext } from '../../shared/components/reviewers/CandidateEvaluationContext';
@@ -579,6 +580,7 @@ test('pilot table shows the listed institution, not a namesake\'s, for an unreso
   const row = (await screen.findByRole('button', { name: new RegExp(unresolved.name) })).closest('tr');
   expect(row).toHaveTextContent('Listed University');
   expect(row).not.toHaveTextContent('Namesake Hospital');
+  expect(row).not.toHaveTextContent(CANDIDATE_A.email);
 });
 
 test('pilot keeps bulk selection, export and save inside the visible search group', async () => {
@@ -693,4 +695,71 @@ test.each(['nested', 'absent', 'disagree'])('pilot saved pair with %s cached ide
   expect(screen.getByText(kind === 'disagree' ? /Reviewer changed\./ : 'Saved')).toBeVisible();
   expect(screen.getByText('All 1')).toBeVisible();
   expect(screen.queryByText('Save to shortlist', { selector: 'td button' })).toBeNull();
+});
+
+test('pilot keeps confirmed namesakes distinct while respecting all explicit and opaque exclusions', () => {
+  const old = { name: 'Lee Jones', openAlexId: 'A1' };
+  const other = { ...old, openAlexId: 'A2' };
+  const policy = discoveryExclusions([], [old.name], [], [old], []);
+  expect(policy.excluded).toEqual([]);
+  expect(policy.filter([old, other, { name: old.name }])).toEqual({
+    kept: [other], removed: [old, { name: old.name }],
+  });
+  expect(discoveryExclusions([old.name], [old.name], [], [old], []).filter([other]).kept).toEqual([]);
+  expect(discoveryExclusions([], [old.name, old.name], [], [old], []).filter([other]).kept).toEqual([]);
+});
+
+test('pilot renders reasons, complete contact and a single expansion without a rating grid', async () => {
+  const reason = 'Studies protein evolution and the molecular mechanisms of degradation.';
+  const rows = [{ ...CANDIDATE_A, reasoning: reason },
+    { ...CANDIDATE_B, reasoning: 'Lookup returned status 422', emailSource: 'manual', addressTrustReceipt: null }];
+  global.fetch = jest.fn(async () => rosterResponse(rows));
+  render(<CandidateEvaluationContext.Provider value={true}>
+    <ReviewerSearchSection pilot requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a"/>
+  </CandidateEvaluationContext.Provider>);
+  const row = (await screen.findByText(reason)).closest('tr');
+  expect(row.cells).toHaveLength(4);
+  expect(row).toHaveTextContent(CANDIDATE_A.email);
+  expect(row).toHaveTextContent('Verified');
+  expect(screen.getByText(CANDIDATE_B.email).closest('tr')).toHaveTextContent('unchecked');
+  expect(screen.queryByText(/422|Review specialties|Pending/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /Dr Candidate A/ }));
+  expect(screen.getByText('Identity and contact')).toBeVisible();
+  expect(screen.getAllByText(reason)).toHaveLength(1);
+  expect(screen.queryByText('Identity and evidence')).toBeNull();
+});
+
+test('ordinary saved contact remains visible without any science record', async () => {
+  global.fetch = jest.fn(async () => rosterResponse([]));
+  render(<CandidateEvaluationContext.Provider value={true}>
+    <ReviewerSearchSection pilot requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a"
+      savedPool={[{ name: 'Saved Example', email: 'saved@example.edu', suggestionId: REQ_A, potentialReviewerId: REQ_B }]}/>
+  </CandidateEvaluationContext.Provider>);
+  const row = (await screen.findByText('saved@example.edu')).closest('tr');
+  expect(row).toHaveTextContent('Saved Example');
+  expect(row).toHaveTextContent('Saved');
+  expect(row).not.toHaveTextContent('Verified');
+  expect(global.fetch.mock.calls.some(([url]) => url.includes('scientific-evidence'))).toBe(false);
+});
+
+test('twenty rows survive evidence failure and a saved rediscovery counts only once', async () => {
+  const rows = Array.from({ length: 20 }, (_, i) => ({
+    ...candidate('Researcher ' + i, 'researcher' + i + '@example.edu'),
+    potentialReviewerId: REQ_B.slice(0, -2) + String(i).padStart(2, '0'),
+  }));
+  const saved = { ...rows[0], suggestionId: REQ_A, selected: true };
+  global.fetch = jest.fn(async url => url.includes('reviewer-roster?') ? rosterResponse(rows)
+    : url.includes('find-fit') ? response({}, false, 503)
+    : response({ evidenceVersion: 'v', works: [], suggestions: [], selected: false }));
+  render(<CandidateEvaluationContext.Provider value={true}>
+    <ReviewerSearchSection pilot requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a"
+      recommended={[{ name: rows[1].name, suggestionId: REQ_B, potentialReviewerId: rows[1].potentialReviewerId }]}
+      savedPool={[saved]}/>
+  </CandidateEvaluationContext.Provider>);
+  expect(await screen.findByText(/Some evidence checks need refreshing/)).toBeVisible();
+  expect(await screen.findByText('All 20')).toBeVisible();
+  expect(screen.getAllByRole('row')).toHaveLength(21);
+  fireEvent.click(screen.getByText('Saved 1'));
+  expect(screen.getByText('researcher0@example.edu')).toBeVisible();
+  expect(screen.queryByText('researcher1@example.edu')).toBeNull();
 });

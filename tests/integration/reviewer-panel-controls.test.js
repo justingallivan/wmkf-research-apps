@@ -269,3 +269,17 @@ test.each([409, 503, 403])('pilot position change recovers safely after %i', asy
   }
   expect(requestJson.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(1);
 });
+
+test.each(['Invite now', 'Reserve'])('pilot allows %s without specialty confirmation', async decision => {
+  const initial = { ...current, confirmed: false, members: [{ ...current.members[0], decision: 'Undecided' }] };
+  requestJson.mockReset().mockResolvedValueOnce(initial).mockResolvedValueOnce({ revision: 5 })
+    .mockResolvedValueOnce({ ...initial, revision: 5, members: [{ ...initial.members[0], decision }] });
+  render(<Panel {...props} pilot />);
+  const select = await screen.findByLabelText('Plan for Maya');
+  expect(screen.getByText('No specialty ratings are available for this proposal.')).toBeInTheDocument();
+  expect(screen.queryByText(/Confirm specialties in Find/)).toBeNull();
+  expect(select).toBeEnabled();
+  fireEvent.change(select, { target: { value: decision } });
+  expect(await screen.findByDisplayValue(decision === 'Invite now' ? 'Invite' : 'Reserve')).toBeInTheDocument();
+  expect(requestJson.mock.calls[1][1].body).toMatchObject({ decision, id: 'a' });
+});

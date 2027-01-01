@@ -277,7 +277,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
       </div>
       <p>Decisions are shared. They never send mail. Reload after responses. Strong counts as direct. Supporting adds breadth and never counts as direct.</p>
       {data.editedBy && <p>Last edited by {data.editedByMe ? 'you' : data.editorName || 'another staff member'} · {new Date(data.recordedAt).toLocaleString()}</p>}
-      {!data.confirmed && <p>Confirm specialties in Find to see fit.</p>}
+      {!data.confirmed && <p>{pilot ? 'No specialty ratings are available for this proposal.' : 'Confirm specialties in Find to see fit.'}</p>}
       {data.dependencies.length > 0 && <p className="text-amber-900">Sole direct coverage across multiple essential areas · {names(data.dependencies)}</p>}
       <label>Compare by specialty <select className={button + ' max-w-full'} value={role} onChange={e => { setRole(Number(e.target.value)); setSort(Number(e.target.value)); }}>
         <option value={0}>All specialties</option>

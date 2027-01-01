@@ -22,7 +22,7 @@ import useReviewerContactActions from '../../shared/components/reviewers/search/
 const REQ = 'aaaaaaaa-1111-1111-1111-111111111111';
 const CAND = { candidateKey: 'suggestion:s-1', name: 'Ada Lovelace', email: 'ada@example.edu' };
 
-function Harness({ requestId = REQ, initialCandidate = CAND, initialUnverified = [] }) {
+function Harness({ reloadRoster, requestId = REQ, initialCandidate = CAND, initialUnverified = [] }) {
   const genRef = useRef(0);
   const [candidates, setCandidates] = useState([initialCandidate]);
   const [recCandidates, setRecCandidates] = useState([]);
@@ -36,7 +36,7 @@ function Harness({ requestId = REQ, initialCandidate = CAND, initialUnverified =
   const [lastError, setLastError] = useState(null);
 
   const actions = useReviewerContactActions({
-    requestId, genRef, unverified, setCandidates, setRecCandidates, setRosterActive,
+    reloadRoster, requestId, genRef, unverified, setCandidates, setRecCandidates, setRosterActive,
     setRosterNote, setSelected, setEditingContact, setRepairRequestsByCandidateKey,
     setConfirmingContact, setUnverified,
   });
@@ -55,6 +55,8 @@ function Harness({ requestId = REQ, initialCandidate = CAND, initialUnverified =
       <div data-testid="roster-active">{JSON.stringify(rosterActive)}</div>
       <div data-testid="candidates">{JSON.stringify(candidates)}</div>
       <button data-testid="persist-manual" onClick={run(() => actions.persistManualContact(candidates[0], { website: 'https://new.example' }))}>persist</button>
+      <button data-testid="contact-only" onClick={run(() => actions.saveFindContact(CAND, CAND.email, 'https://example.edu'))}>save</button>
+      <button data-testid="retry-modal" onClick={run(() => actions.confirmIdentityContact(CAND, { email: CAND.email }, { evidenceType: 'website' }))}>retry</button>
       <button data-testid="verify-address" onClick={run(() => actions.verifyAddressContact(candidates[0], { email: 'ada@example.edu' }, { evidenceType: 'website', evidenceUrl: 'https://x', note: 'n' }))}>verify</button>
       <button data-testid="review-conflict" onClick={run(() => actions.reviewAddressConflict(candidates[0]))}>review-conflict</button>
       <button data-testid="retry-check" onClick={run(() => actions.retryAddressCheck(candidates[0]))}>retry-check</button>
@@ -234,4 +236,29 @@ test('confirmIdentityContact: record-step 200 + {success:false} throws before th
   await act(async () => { screen.getByTestId('confirm-identity').click(); });
   await waitFor(() => expect(screen.getByTestId('last-error').textContent).toBe('record failed'));
   expect(confirmFired).toBe(false);
+});
+
+test('pilot contact save checks authoritative readback before reporting success', async () => {
+  global.fetch = mkFetch({ roster: () => ({ ok: true, status: 200, json: async () => ({
+    contactOnlyVerification: { email: CAND.email }, revision: 'v2',
+  }) }) });
+  const reloadRoster = jest.fn(async () => ({ active: [] }));
+  render(<Harness reloadRoster={reloadRoster}/>);
+  await act(async () => screen.getByTestId('contact-only').click());
+  expect(reloadRoster).toHaveBeenCalledWith(0);
+  expect(screen.getByTestId('last-error')).toHaveTextContent('Could not confirm');
+});
+
+test('pilot confirmation retries only the address when identity was committed', async () => {
+  const roster = jest.fn(() => ({ ok: true, status: 200, json: async () => ({
+    success: true, confirmationId: 'id', candidate: CAND,
+  }) }));
+  const addressTrust = jest.fn(() => ({ ok: false, status: 503, json: async () => ({ error: 'unavailable' }) }));
+  global.fetch = mkFetch({ roster, addressTrust });
+  render(<Harness reloadRoster={jest.fn()}/>);
+  await act(async () => screen.getByTestId('retry-modal').click());
+  expect(screen.getByTestId('last-error')).toHaveTextContent('Identity saved');
+  await act(async () => screen.getByTestId('retry-modal').click());
+  expect(roster).toHaveBeenCalledTimes(1);
+  expect(addressTrust).toHaveBeenCalledTimes(2);
 });

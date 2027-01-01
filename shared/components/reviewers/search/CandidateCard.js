@@ -204,7 +204,7 @@ export function CandidateCard({ compact = false, candidate, applicantListed = nu
   // the retrieved evidence is offered inside View details, labelled
   // unconfirmed, with the Scholar link as a name search only.
   const identityUnverified = needsIdentityConfirmation
-    && promotionDecision?.reason === 'identity_not_resolved';
+    && (compact || promotionDecision?.reason === 'identity_not_resolved');
 
   // Status → remedy routing. A handler is required for every action shown.
   const addressConflictHandler = needsIdentityConfirmation ? onConfirmIdentity : onReviewAddressConflict;
@@ -344,7 +344,7 @@ export function CandidateCard({ compact = false, candidate, applicantListed = nu
     : null;
   const recordEmail = knownReviewer?.email || null;
   const foundInstitution = c.affiliation || null;
-  const foundEmail = manualEmail ? (c.email || null) : (enr.email || c.email || null);
+  const foundEmail = compact && identityUnverified ? null : manualEmail ? (c.email || null) : (enr.email || c.email || null);
   const showRecordColumn = Boolean(recordInstitution || recordEmail);
   // What the applicant typed on the form (joined by suggestion id). Display
   // only: it never changes the status, the action or the evidence rule.
@@ -395,7 +395,7 @@ export function CandidateCard({ compact = false, candidate, applicantListed = nu
   // Follows the computed default (enrichment can change it after mount) until
   // the director opens or closes the disclosure themselves.
   const [compareToggled, setCompareToggled] = useState(null);
-  const compareOpen = Boolean(compareToggled === null ? !compact && compareDefaultOpen : compareToggled);
+  const compareOpen = compact || Boolean(compareToggled === null ? !compact && compareDefaultOpen : compareToggled);
   const Evidence = evaluation ? 'section' : 'details';
   const evidenceProps = evaluation ? {
     id: evidenceId,
@@ -579,7 +579,7 @@ export function CandidateCard({ compact = false, candidate, applicantListed = nu
           {primary.label}
         </Button>
       )}
-      {evaluation && (
+      {evaluation && !compact && (
         <Button type="button" variant="link" aria-expanded={compareOpen} aria-controls={evidenceId}
           onClick={() => setCompareToggled(!compareOpen)}>
           {compareOpen ? (compact ? 'Hide details' : 'Hide evidence') : compact ? 'Identity and evidence' : 'View evidence'}
@@ -695,10 +695,6 @@ export function CandidateCard({ compact = false, candidate, applicantListed = nu
               )}
             </div>
           </div>}
-          {compact && !identityUnverified && <>
-            {reasonPresentation?.kind === 'suggestion' && <p className="mb-1 text-slate-800">{reasonPresentation.text}</p>}
-            {pubs.length > 0 && <PaperList pubs={pubs.slice(0, 1)} />}
-          </>}
           {compact && (identityUnverified || (!pubs.length && !coauthorships.length)) && <p className="text-slate-600">
             No linked publications. Expertise and coauthorship are unassessed.
             {' '}<a href={buildScholarSearchUrl(c.name)} target="_blank" rel="noopener noreferrer" className="text-blue-800 underline">Look up researcher</a>

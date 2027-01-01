@@ -261,6 +261,8 @@ export default function useReviewerSearchController({
     requestId,
     excludeText,
     rosterNames,
+    rosterActive,
+    savedPool,
     savedPoolNames,
     rosterLoaded,
     removingPrevious,
@@ -443,6 +445,7 @@ export default function useReviewerSearchController({
     openIdentityConfirmation,
     confirmIdentityContact,
   } = useReviewerContactActions({
+    reloadRoster: pilot ? reloadRoster : null,
     requestId,
     genRef,
     unverified,

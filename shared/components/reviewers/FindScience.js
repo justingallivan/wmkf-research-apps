@@ -103,14 +103,19 @@ export async function checkFindReviewer(target, signal) {
   const evidence = await read('find');
   if (signal.aborted) return null;
   if (evidence.previewReason) return { target, evidence };
-  const state = await read('find-fit');
+  let state;
+  try {
+    state = await read('find-fit');
+  } catch (err) {
+    if (signal.aborted || err.status === 401 || err.status === 403) throw err;
+    return { target, evidence, readOnly: true };
+  }
   if (evidence.evidenceVersion !== state.evidenceVersion) throw new Error('Evidence changed');
   return { target, state, evidence };
 }
 
 export default function FindScience({ analysis, requestId, recommended, savedPool, unavailable, terminal, promotion,
   promote, disabled, canManage, children, displayCandidates = [], retryChecks, onConfirmIdentity, pilot = false, alternateFile = false }) {
-  const [allAreas, setAllAreas] = useState(false);
   const [rows, setRows] = useState([]);
   const [role, setRole] = useState(0);
   const [epoch, refresh] = useState(0);
@@ -133,6 +138,12 @@ export default function FindScience({ analysis, requestId, recommended, savedPoo
     }
   }
   if (pilot && alternateFile) candidates.length = 0;
+  // Ordinary saved contacts need no fit endpoint or rehearsal admission.
+  const savedContacts = pilot && !alternateFile ? savedPool.filter(row =>
+    row.suggestionId && row.potentialReviewerId && !engaged.has(row.suggestionId)
+    && !candidates.some(c => c.suggestionId === row.suggestionId)
+    && !unavailable.some(c => c.candidateKey === reviewerSuggestionCandidateKey(row.suggestionId))
+  ).map(row => ({ ...row, savedOnly: true, noEvidence: true })) : [];
   const excluded = new Set(unavailable.map(item => item.candidateKey));
   const targets = JSON.stringify(candidates.filter(c => !excluded.has(reviewerSuggestionCandidateKey(c.suggestionId))).map(c => ({ requestId, suggestionId: c.suggestionId, reviewerId: c.potentialReviewerId })));
   const revision = JSON.stringify([displayCandidates.filter(c => c.suggestionId && candidates.some(row => row.suggestionId === c.suggestionId))
@@ -170,7 +181,10 @@ export default function FindScience({ analysis, requestId, recommended, savedPoo
   const mixed = !refreshing && new Set(resolved.filter(r => r.state).map(r => JSON.stringify([
     r.state.documentRevision, r.state.specialtyRevision, r.state.confirmed, r.state.proposal,
   ]))).size > 1;
-  const current = mixed ? [] : resolved;
+  const compact = pilot && !!children;
+  const current = mixed && !compact ? [] : resolved;
+  const outdated = row => !!(analysis?.pilotDocumentRevision && row?.state &&
+    analysis.pilotDocumentRevision !== row.state.documentRevision);
   const first = candidates.map(c => current.find(r => r.target.suggestionId === c.suggestionId)).find(r => r?.state);
   const reload = () => refresh(n => n + 1);
   async function save(change) {
@@ -192,8 +206,6 @@ export default function FindScience({ analysis, requestId, recommended, savedPoo
     }
     return false;
   }
-  if (pilot && alternateFile) return <><p role="status">Return to the current proposal to compare scientific fit.</p>{children}</>;
-  const compact = pilot && !!children;
   function renderScience(c, embedded = false) {
         const id = c.suggestionId;
         const row = current.find(r => r.target.suggestionId === id && r.target.reviewerId === c.potentialReviewerId);
@@ -211,11 +223,11 @@ export default function FindScience({ analysis, requestId, recommended, savedPoo
               <button type="button" className={primary} disabled={disabled || busy || refreshing || !row || row?.state?.canEdit === false || !known?.email || known.status !== 'known'}
                 onClick={() => promote(id)}>Save to shortlist</button>}
           </div>}
-          {excluded.has(key) ? <p>Unavailable for assessment</p> : mixed ? null : !row ? <p role="status">Checking evidence…</p> : row.failed ? <p role="alert">{row.code === 'roster_review_required'
+          {excluded.has(key) ? <p>Unavailable for assessment</p> : mixed && !compact ? null : !row ? <p role="status">Checking evidence…</p> : outdated(row) && compact ? <p>Proposal changed. Reload evidence.</p> : row.failed ? <p role="alert">{row.code === 'roster_review_required'
             ? pilot ? 'Publication evidence could not be linked to this reviewer.'
               : 'Verify identity and eligibility. For a missing or changed publication record, verify the person separately. If eligible, save and review publications in Invite.'
             : row.code === 'proposal_history_conflict' ? 'Multiple proposal histories need review. No ratings were combined.'
-              : row.status === 503 ? 'Reviewer checks are temporarily unavailable. Reload specialties and evidence to try again.'
+              : row.status === 503 ? 'Reviewer checks are temporarily unavailable. Reload evidence to try again.'
                 : 'Evidence unresolved. Reload to check the saved reviewer.'}</p> : row.evidence.previewReason ? (
             !refreshing && <div className="space-y-2">
               <strong>Probable match{row.evidence.suggestions.length > 0 && ' · Unverified publications'}</strong>
@@ -242,18 +254,18 @@ export default function FindScience({ analysis, requestId, recommended, savedPoo
               </ol>
             </div>
           ) : <>
-            {!refreshing && <FitSummary state={row.state} role={role}/>}
+            {!compact && !refreshing && <FitSummary state={row.state} role={role}/>}
             <p>Publications · {row.evidence.works.filter(w => w.status === 'confirmed').length} confirmed · {row.evidence.link === 'linked'
               ? 'Find history linked' : row.evidence.link === 'captured' ? 'Find history saved'
                 : row.evidence.link === 'pending' ? 'Find history unavailable' : 'Find history not linked'}</p>
-            <fieldset className="min-w-0" hidden={refreshing} disabled={disabled || busy || refreshing}>
-              <ScientificEvidence snapshot={row} target={{ ...row.target, view: 'find' }} disabled={!canManage || !row.state.canEdit}
+            <fieldset className="min-w-0" hidden={refreshing} disabled={disabled || busy || refreshing || mixed || row.readOnly}>
+              <ScientificEvidence hideFit={compact} snapshot={row} target={{ ...row.target, view: 'find' }} disabled={!canManage || mixed || !row.state?.canEdit}
                 onChange={reload}/>
             </fieldset>
           </>}
           {promotion?.suggestionId === id && promotion.warning && <p role="status">{promotion.warning}</p>}
           {promotion?.suggestionId === id && promotion.error && !saved && <p role="alert">{promotion.error}</p>}
-          {!embedded && <details><summary className="cursor-pointer text-blue-800">Identity, conflicts and contact</summary>
+          {!compact && !embedded && <details><summary className="cursor-pointer text-blue-800">Identity, conflicts and contact</summary>
             <p>{c.factoryTestReviewer || c.isSyntheticReviewer ? 'Factory test identity' : 'Reviewer'} · {known?.email || 'No email'} · Verify contact separately in Invite.</p>
             <p>{blocked && !saved ? 'Check eligibility in the applicant list.' : 'Review conflict checks in the search results before outreach.'}</p>
           </details>}
@@ -261,35 +273,15 @@ export default function FindScience({ analysis, requestId, recommended, savedPoo
   }
 
   if (compact) {
-    const state = first?.state;
-    const mismatch = analysis && state && analysis.pilotDocumentRevision !== state.documentRevision;
-    const suggested = !mixed && !mismatch && !state?.confirmed && !state?.proposal.areas.length
-      && analysis?.proposalInfo?.expertiseNeeded?.length ? analysis.proposalInfo.expertiseNeeded : null;
-    const areas = suggested || state?.proposal.areas || [];
-    const essential = areas.filter(a => a.priority === 'Essential');
-    const visible = allAreas || !essential.length ? areas : essential;
-    return <FindComparisonContext.Provider value={{ candidates, savedPool, renderScience,
-      rows: refreshing ? [] : current, areas: visible, confirmed: state?.confirmed && !refreshing }}>
-      <section className="space-y-2 text-sm" aria-label="Find reviewer expertise">
-        {!!areas.length && <div className="flex flex-wrap items-center gap-2">
-          <strong>Expertise needed</strong>
-          {visible.map(a => <span className="rounded bg-slate-100 px-2 py-1" title={a.question} key={a.label}>{a.label}</span>)}
-          {!!essential.length && essential.length < areas.length &&
-            <button className={link} type="button" onClick={() => setAllAreas(!allAreas)}>{allAreas ? 'Essential only' : 'Show all specialties'}</button>}
-        </div>}
-        {mixed && <p role="alert">Specialties changed during comparison. Reload to compare one version.</p>}
-        {mismatch && <p role="alert">The proposal changed. Run Find again for new suggestions.</p>}
-        {error && <p role="alert">{error}</p>}
-        {(suggested || state) && <details>
-          <summary className="cursor-pointer font-medium text-blue-800">Review specialties{suggested && ' · unsaved draft'}</summary>
-          <SpecialtyEditor key={JSON.stringify([suggested ? analysis.pilotDocumentRevision : state.documentRevision, state?.specialtyRevision || 0, !!suggested])}
-            pilot suggested={suggested} state={{ ...state, proposal: state?.proposal || { areas: [] },
-              canEdit: canManage && (!state || state.canEdit) }}
-            busy={busy || disabled || refreshing} save={state?.canEdit && canManage ? save : null}/>
-        </details>}
-        {(mixed || error || current.some(r => r.failed)) &&
-          <button type="button" className={link} disabled={busy || refreshing} onClick={() => { setError(''); reload(); }}>Reload specialties and evidence</button>}
-      </section>
+    const mismatch = current.some(outdated);
+    const retry = mixed || mismatch || current.some(row => row.failed || row.readOnly);
+    return <FindComparisonContext.Provider value={{ candidates: [...candidates, ...savedContacts], savedPool, renderScience,
+      rows: current.filter(row => row.stamp === stamp && !outdated(row)) }}>
+      {alternateFile && <p role="status">Using an alternate document. Return to the current proposal for saved evidence.</p>}
+      {retry && <p role="status" className="text-sm text-amber-900">
+        {mismatch ? 'The proposal changed. Run Find again for new suggestions.' : 'Some evidence checks need refreshing.'}{' '}
+        <button type="button" className={link} disabled={busy || refreshing} onClick={reload}>Reload evidence</button>
+      </p>}
       {children}
     </FindComparisonContext.Provider>;
   }

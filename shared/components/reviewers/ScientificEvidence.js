@@ -6,7 +6,7 @@ const endpoint = '/api/reviewer-finder/scientific-evidence';
 const field = 'block w-full rounded border border-gray-300 p-1 text-sm';
 const action = 'text-left text-blue-800 underline disabled:opacity-50';
 
-export default function ScientificEvidence({ target, disabled, onChange, snapshot, onEditing }) {
+export default function ScientificEvidence({ hideFit = false, target, disabled, onChange, snapshot, onEditing }) {
   const [open, setOpen] = useState(false);
   const [loaded, setData] = useState(null);
   // In Find the comparison owns the current evidence. Only cycle imports
@@ -101,9 +101,9 @@ export default function ScientificEvidence({ target, disabled, onChange, snapsho
 
   return (
     <section className="my-2 space-y-2 border-y py-2 text-sm">
-      <button className={action} type="button" aria-expanded={open} disabled={busy || fitBusy || fitEditing || !!draft}
-        onClick={() => open ? setOpen(false) : load()}>Scientific evidence {open ? '−' : '+'}</button>
-      {open && <>
+      {!hideFit && <button className={action} type="button" aria-expanded={open} disabled={busy || fitBusy || fitEditing || !!draft}
+        onClick={() => open ? setOpen(false) : load()}>Scientific evidence {open ? '−' : '+'}</button>}
+      {(open || hideFit) && <>
         {busy && <p role="status">Updating evidence…</p>}
         {error && <p role="alert">{error} {!draft && <button className={action} type="button" onClick={() => load()}>Reload</button>}</p>}
         {data && <>
@@ -132,10 +132,10 @@ export default function ScientificEvidence({ target, disabled, onChange, snapsho
             {data.historyIncomplete && <p role="alert">Earlier publications could only be checked in part. Try again.</p>}
             {data.checkedHistory && !data.historyIncomplete && !data.suggestions.some(p => p.source !== 'Find') &&
               <p>No additional publications available for review.</p>}
-            {data.suggestions.map((p, i) => <p key={i}>{p.source === 'Find' ? 'Find · Unverified' : p.source} · {p.title} {!p.workId && <strong>Needs DOI or PMID · No fit credit</strong>} <button type="button" disabled={busy || fitBusy || fitEditing}
+            {data.suggestions.map((p, i) => <p key={i}>{p.source === 'Find' ? 'Find · Unverified' : p.source} · {p.title} {!p.workId && <strong>Needs DOI or PMID{!hideFit && ' · No fit credit'}</strong>} <button type="button" disabled={busy || fitBusy || fitEditing}
               className={action} onClick={() => setDraft(p)}>Review attribution</button></p>)}
           </>}
-          {data.fitAvailable && !draft && <ReviewerFit onEditing={setFitEditing} snapshot={snapshot?.state} onChange={onChange} key={data.works.map(w => w.workId + w.revision).join()} target={target} disabled={disabled || busy} archive={data.archiveReplay} onBusy={setFitBusy} />}
+          {!hideFit && data.fitAvailable && !draft && <ReviewerFit onEditing={setFitEditing} snapshot={snapshot?.state} onChange={onChange} key={data.works.map(w => w.workId + w.revision).join()} target={target} disabled={disabled || busy} archive={data.archiveReplay} onBusy={setFitBusy} />}
           {draft && <form onSubmit={confirm}>
             <fieldset className="space-y-2" disabled={disabled}>
               {staleDraft && <p role="alert">Evidence changed. Cancel and reopen before confirming this work.</p>}
