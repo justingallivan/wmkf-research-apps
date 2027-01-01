@@ -2,8 +2,8 @@
 title: D26 evaluation of reviewer discovery and panel resilience
 domain: reviewer-finder
 kind: plan
-status: active
-summary: "Compare Claude defaults, PD edits and discussion separately from discovery strategies using blinded D26 review, invitation histories and replacement scenarios."
+status: historical
+summary: "Historical evaluation proposal. Compare Claude defaults, PD edits and discussion separately from discovery strategies using blinded D26 review, invitation histories and replacement scenarios."
 owner: product-engineering
 related:
   - docs/plans/J27_PEER_REVIEW_PRINCIPLES_2027-01-01.md
@@ -12,7 +12,9 @@ related:
 
 # Can a PD assemble a complementary panel that delivers on time?
 
-**[PLANNED] January 1, 2027.** Evaluate the [design principles](J27_PEER_REVIEW_PRINCIPLES_2027-01-01.md) before choosing architecture. The primary comparison asks whether broader discovery leaves more credible replacements for essential expertise after realistic losses, without increasing PD effort. No code, live searches, model runs, messages, production writes or rollout are part of this planning step.
+**Historical research proposal · January 1, 2027.** The [revised Find plan](J27_FIND_IMPLEMENTATION_2027-01-01.md) governs implementation. The experiments and specialty measures below are preserved as originally proposed. They impose no release prerequisites and authorize no additional runs.
+
+**Original research question.** Evaluate the [design principles](J27_PEER_REVIEW_PRINCIPLES_2027-01-01.md) before choosing architecture. The primary comparison asks whether broader discovery leaves more credible replacements for essential expertise after realistic losses, without increasing PD effort. No code, live searches, model runs, messages, production writes or rollout are part of this planning step.
 
 ## 1. Establish the baseline and its limits
 

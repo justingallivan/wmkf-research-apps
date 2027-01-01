@@ -15,7 +15,7 @@ related:
 
 # J27 Peer Review — one workflow from Find through Track
 
-**January 1 follow-up.** See the [design principles](J27_PEER_REVIEW_PRINCIPLES_2027-01-01.md) for the intended pre-shortlist assessment and panel depth, and the [D26 evaluation plan](D26_PEER_REVIEW_EVALUATION_2027-01-01.md) for how to test them. The implementation boundaries below describe the December release scope.
+**January 1 follow-up.** The [revised Find plan](J27_FIND_IMPLEMENTATION_2027-01-01.md) and [design principles](J27_PEER_REVIEW_PRINCIPLES_2027-01-01.md) supersede earlier Find assessment requirements. The implementation record below describes the December scope. Invite and Track remain unchanged.
 
 Decision record for December 28–31, 2026. **Preview review pending.** [PR #799](https://github.com/justingallivan/wmkf-research-apps/pull/799) is the single implementation branch. The owner approved the revised recommendations and authorized implementation and Preview only. No merge, production rollout, live searches, invitations, enrollment or threshold changes are authorized.
 

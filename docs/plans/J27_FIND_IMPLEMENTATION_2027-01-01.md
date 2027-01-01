@@ -1,0 +1,86 @@
+---
+title: J27 Find implementation plan
+domain: reviewer-finder
+kind: plan
+status: active
+summary: "Help a PD assemble a credible cohort, understand each recommendation and check the person and email before outreach."
+owner: product-engineering
+related:
+  - docs/plans/J27_PEER_REVIEW_PRINCIPLES_2027-01-01.md
+  - docs/plans/J27_PEER_REVIEW_CONSOLIDATION_2026-12-31.md
+---
+
+# Find reviewers
+
+**[PLANNED] January 1, 2027.** This governs pilot Find. The [decisions](J27_PEER_REVIEW_PRINCIPLES_2027-01-01.md) supersede earlier Find specialty requirements. No implementation or release is authorized here.
+
+A PD needs to answer two questions before reaching for the shortlist.
+
+1. Who could give us a useful scientific review, and why?
+2. Is this the right person, and how confident are we about reaching them?
+
+## What the PD sees
+
+Show existing results immediately. Above them, keep the approved brief compact with Edit, Discuss with Claude and an explicit search action. On first use, show Claude’s editable draft. Approval starts research. Existing reviewers remain usable while research runs. Keep source selection, exclusions and advanced search refinements under Settings. Keep adding referrals and their referrer easy to find. Preserve staff handoff and recovery when relevant.
+
+| Reviewer | Why this person | Contact | Shortlist |
+|---|---|---|---|
+| Name, institution, source | One or two sentences explaining relevant work and the perspective it brings | Full authorized email, source, confidence and any next action | Save or Saved |
+
+- Keep All, Applicant, Search, Saved and Needs review filters, counts, scoped selection and bulk save. Count people once within each view. Preserve multiple origins and referral history. Match by supported identity links. Never merge namesakes on name alone.
+- Read-only justification. Use broad scientific judgment. No specialty editor, confirmation, ratings, pending columns, theme checkmarks or PD editing of AI text. No requirement to assign a reviewer to a question.
+- Show the complete permitted address on every collapsed row, including applicant-supplied addresses labeled unchecked where applicable. Wrap on narrow screens. Never expose quarantined leads or a possible namesake’s address. If no displayable address exists, show the reason and next action instead.
+- Expand once for supporting papers, profile, affiliation, contact evidence and corrections. Use one presentation per person. Keep coauthorship advisory with shared paper links and the corner ×. Distinguish an incomplete check from a clean result. Preserve eligibility blocks and invitation safeguards.
+- Give one clear way to review or fix identity and contact. Explain what will be saved and where. Keep distinct permissions and evidence requirements for Find-only edits, verified record updates and record repair. A PD without write access must see who can help. Save never sends email.
+
+## Implementation order
+
+Source observations below are **[VERIFIED via branch source at 316861c4d]**. Use two independently testable stages. Walk through steps 1–2 with existing search first. Steps 3–4 require a separate technical check before implementation. Keep existing search available until the complete brief and background flow works. Neither stage implies promotion. No live deployment or data assumptions.
+
+### 1. Simplify the pilot comparison
+
+[SearchResults](../../shared/components/reviewers/search/SearchResults.js) uses the comparison context to select the pilot table. [FindScience](../../shared/components/reviewers/FindScience.js) supplies that context and loads evidence for linked rows. Ordinary discoveries without those links get Pending. [Invite](../../shared/components/reviewers/ReviewerPanelPlan.js) also consumes specialty data.
+
+Select the table independently of specialty data. Retain linkage, saved state, changed-record guards and evidence access, including saved-only rows. Hide the editor and nested ReviewerFit controls only in pilot Find. Keep the existing find-fit read initially. It supplies edit permission, evidence version parity and document freshness. Retire it from this path only after equivalent server checks exist. A failed or mixed rating read must leave the list usable with affected evidence edits disabled. Test alternate documents and missing comparison context without leaking evidence across documents. Preserve the expertise retry and staff handoff on analysis refusal. Preserve historical data and shared services. Leave Invite ratings, ordering, Reserve and Track behavior alone. No automatic write of a brief into their specialty records. Test a new proposal with no linked reviewer and existing panels with ratings.
+
+**Boundary requiring PD agreement.** ReviewerPanelPlan.js:280 tells the PD to confirm specialties in Find. Proposed exception for the unconfirmed pilot only: replace this sentence with “No specialty ratings are available for this proposal.” No editor under Settings, new ratings or change to panel logic. Walk a fresh proposal through shortlist, Invite now and Reserve with no confirmed specialties. If any action requires confirmation, stop and surface that dependency before removing the editor. Keep this wording decision explicit before implementation.
+
+### 2. Make reasons and contact reliable
+
+[Discovery](../../pages/api/reviewer-finder/discover.js) requests reasons. The [roster projection](../../shared/utils/reviewer-roster-projection.js) retains reasoning, which can also describe an identity failure. [CandidateCard](../../shared/components/reviewers/search/CandidateCard.js) can show a reason after expansion. [Contact actions](../../shared/components/reviewers/search/useReviewerContactActions.js) have different persistence targets.
+
+- Trace each origin through discovery, enrichment, roster readback and shortlist. Separate scientific explanation from referral credit, identity messages and lookup failures. Reuse a supported explanation first. In this stage classify and display existing reasons only. Defer new generation to step 4. Cite only attributable work. When evidence is insufficient, say so and offer lookup or correction. Distinguish pending, failed and no evidence. Never transform failure text into an endorsement.
+- Define one display rule for search, applicant, linked and saved-only rows returning address, source, confidence and action. Verify server authorization and ownership on each path first. If a safe field is absent, plan a restricted server projection and use an unavailable state with a recovery action until supported. Never fall back to raw applicant fields to bypass a hold. Display Verified only for the matching person and address with appropriate evidence. For unchecked addresses show the source and Verify. For missing addresses offer Find or enter email. For ambiguous identities offer Confirm or correct identity. For conflicting records offer Resolve. Preserve current save versus send distinctions, including applicant missing-address restrictions.
+- Recheck after corrections, clear stale claims on identity change, reload authoritative state and show partial failures beside affected people. Read back Find-only edits as well. If identity confirmation succeeds but address verification fails, keep the confirmed identity, mark the address unresolved and retry only that step. Never allow a late lookup to undo a correction or revive a rejected candidate.
+
+During a new search keep retained people visible. Test canceled or refused searches and the staff fallback. Before display, distinguish explicit name exclusions from automatic suppression of previously seen people. The [deduplication helper](../../shared/components/reviewers/reviewer-search-logic.js) prefers exact identity keys. Trace candidate-key fallback and normalized-name filtering on both client and server. Keep explicit exclusions effective, preserve distinct identified namesakes and flag unresolved collisions. Do not silently transfer evidence between people.
+
+### 3. Give the PD control of the search
+
+First verify storage, edit permissions, concurrency and the durable proposal reference. Exercise the brief independently before enabling its search action. Only the discussion is optional. Bind the draft and approved brief to the proposal and document revision independently of any candidate. Allow direct approval, editing or optional discussion using the Initial Assessment interaction. Preview proposed changes, accept or discard them and require approval before running. Keep transcripts and private notes out of shared guidance. Pass only general scientific search terms to public sources. If discussion fails, direct editing works. Preserve older results with their origin when guidance changes. Flag stale reasons and require fresh approval on proposal replacement.
+
+### 4. Let research finish after the PD leaves
+
+[Discovery today](../../shared/components/reviewers/search/useReviewerDiscovery.js) chains browser requests and retains unverified suggestions temporarily. The [operational roster](../atlas/postgres-reviewer-find-roster.md) remains the source for retained results.
+
+Before implementation, verify the existing authorized job runner, storage, retention and request access against the Atlas and live target. Document any required migration separately. Reuse existing facilities where suitable. Do not treat an open browser stream as a background worker.
+
+Verify durable access to the exact authorized proposal revision without relying on a temporary browser URL. Establish where unresolved leads can safely persist, who can see them, when they expire and how they remain separate from confirmed identities. Validate identity reconciliation across retries and reloads. Confirm the job survives process loss before promising background completion.
+
+Start one durable run per approved search action. Capture request, revision and authorized actor. Deduplicate retries. Overlap AI nominations and literature work after shared inputs are ready. Enrich people as available. Generate missing or stale explanations from attributed evidence and the approved guidance. Bind each to the person, evidence, document and brief revisions. Use capable judgment for recommendations and simpler retrieval where reliable. Keep partial results and unresolved leads recoverable in their appropriate states without promoting them to verified records. Reconcile against current roster and exclusions before publishing. Reject stale writes. Show progress, source failures and retry for unfinished work on return. A second search must preserve prior decisions. No automatic invitations.
+
+## Acceptance before release
+
+- Exercise an ordinary 20-person list and an empty request. Check a supported recommendation, uncertain identity, coauthor overlap and no papers. Include applicant, search, staff and referral origins, overlapping sources and distinct namesakes. Check readable full addresses, narrow screens, keyboard use and one expansion.
+- Test permission boundaries, suppressed contact details, unchecked applicant address, missing address, wrong-person evidence, conflict repair, Save versus Invite, bulk partial failure and reload. Verify saved-only rows and restored existing panels. Include confirm-then-verify partial failure, a read-only PD, stale evidence version, and contact readback after reload. Prove Invite and Track behavior still works without opening Find’s former editor.
+- Test approval without a candidate, rejected chat changes, document replacement, tab closure, worker interruption, duplicate starts, late completions after correction, exclusion and one source failing. Verify actual stored results after reopening. Check no private text reaches external search.
+- Run affected unit, integration, authorization, migration if applicable, lint and build gates. Use protected Preview with sandbox data and the documented Preview URI configuration. Walk through 1000401 and 1003534 where available or use equivalent fixtures. No live invitations. Production requires separate approval.
+
+## Independent review record
+
+Both Neon and Fable reviewed the same initial draft and numbered source excerpts independently. Both supported the PD-facing design and requested revision before implementation. The revisions have not had a second external review.
+
+- **Both** identified the Invite instruction, evidence permissions coupled to ratings, name-based suppression and the need to separate the two stages. Addressed above, with the Invite wording exception proposed for approval.
+- **Neon** requested retention of visible results, staff fallback and contact readback. Included in steps 1–2.
+- **Fable** requested safe saved-only email display, partial verification recovery, delayed generation, durable document access and explicit unresolved-lead storage checks. Included in steps 2–4.
+- **Source check** — the name of dedupeByName is misleading. It delegates to dedupeReviewerCandidates, which uses identity keys before fallback. The real remaining question is how name filtering affects distinct people. Also, saveFindContact issues a roster PATCH. The concern is confirming state after the write.
