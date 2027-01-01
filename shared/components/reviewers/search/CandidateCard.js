@@ -695,11 +695,11 @@ export function CandidateCard({ compact = false, candidate, applicantListed = nu
               )}
             </div>
           </div>}
-          {compact && (identityUnverified || (!pubs.length && !coauthorships.length)) && <p className="text-slate-600">
+          {compact && !pubs.length && !coauthorships.length && <p className="text-slate-600">
             No linked publications. Expertise and coauthorship are unassessed.
             {' '}<a href={buildScholarSearchUrl(c.name)} target="_blank" rel="noopener noreferrer" className="text-blue-800 underline">Look up researcher</a>
           </p>}
-          {compact && identityUnverified && <p className="mt-1 text-amber-900">Identity unconfirmed. Check the listed details before attributing research.</p>}
+
           {evaluation && status.key === 'ready' ? (
             <p className="mt-0.5 text-sm text-gray-600" data-testid="candidate-match-line">{email}</p>
           ) : evaluation && needsEmail ? (

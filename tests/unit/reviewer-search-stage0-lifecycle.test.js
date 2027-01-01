@@ -711,7 +711,7 @@ test('pilot keeps confirmed namesakes distinct while respecting all explicit and
 
 test('pilot renders reasons, complete contact and a single expansion without a rating grid', async () => {
   const reason = 'Studies protein evolution and the molecular mechanisms of degradation.';
-  const rows = [{ ...CANDIDATE_A, reasoning: reason },
+  const rows = [{ ...CANDIDATE_A, source: 'claude_suggestion', reasoning: reason },
     { ...CANDIDATE_B, reasoning: 'Lookup returned status 422', emailSource: 'manual', addressTrustReceipt: null }];
   global.fetch = jest.fn(async () => rosterResponse(rows));
   render(<CandidateEvaluationContext.Provider value={true}>
@@ -719,6 +719,8 @@ test('pilot renders reasons, complete contact and a single expansion without a r
   </CandidateEvaluationContext.Provider>);
   const row = (await screen.findByText(reason)).closest('tr');
   expect(row.cells).toHaveLength(4);
+  expect(row).toHaveTextContent('Suggested by Claude');
+  expect(row).not.toHaveTextContent('claude_suggestion');
   expect(row).toHaveTextContent(CANDIDATE_A.email);
   expect(row).toHaveTextContent('Verified');
   expect(screen.getByText(CANDIDATE_B.email).closest('tr')).toHaveTextContent('unchecked');

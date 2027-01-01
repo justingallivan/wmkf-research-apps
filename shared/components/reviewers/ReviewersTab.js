@@ -566,7 +566,7 @@ export default function ReviewersTab({
   return (
     <div className="space-y-4">
       {enrolled && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-blue-50 p-3 text-sm">
-        <span>{pilot ? 'Peer Review pilot · Manual ratings. Invite is draft only. Switch to standard to send. Track remains live.'
+        <span>{pilot ? 'Peer Review pilot · Invite is draft only. Switch to standard to send. Track remains live.'
           : 'Standard Peer Review · Invitations can be sent here.'}</span>
         <button type="button" className="font-semibold underline" onClick={() => {
           if (window.confirm('Switch views? Unsaved edits and open drafts will close.')) setStandardFor(pilot ? requestId : null);

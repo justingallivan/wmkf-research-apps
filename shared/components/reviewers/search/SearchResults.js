@@ -586,7 +586,7 @@ function scientificReason(profile) {
   if (reason?.kind !== 'suggestion' || typeof reason.text !== 'string') return null;
   const text = splitReferredByReason(reason.text).rest.split(' [')[0].trim();
   if (/failed|unavailable|not available|could not|unable to|unconfirmed|mismatch|error|^referred by|^recommended by the applicant/i.test(text)) return null;
-  const grounded = /research|expert|speciali|studies|investigat|method|published|experience|relevant|focuses|contribut|work on/i.test(text);
+  const grounded = /assess|evaluat|reviews? |can judge|can address|can advise|research|expert|speciali|studies|investigat|method|published|experience|relevant|focuses|contribut|work on/i.test(text);
   if (!grounded || profile.aiFlaggedNotRelevant || profile.expertiseMismatch) return null;
   return text;
 }
@@ -635,16 +635,26 @@ function FindRow({ applicantListedFor, sources, candidate, linked, changed, need
   const institution = decision?.decision === 'needs_identity_confirmation'
     ? (candidate.applicantKnownReviewer?.affiliation || candidate.suggestedInstitution || linked?.affiliation || null)
     : (person.affiliation || person.suggestedInstitution || linked?.affiliation);
-  const source = applicant ? 'Applicant suggestion' : linked?.referredBy ? 'Referred by ' + linked.referredBy : candidate
-    ? (typeof candidate.source === 'string' && candidate.source) || provenanceLabelForCandidate(candidate) || 'Find'
-    : 'Saved reviewer';
+  const source = [...new Set((sources || [{ applicant, candidate, linked }]).map(item => {
+    const referrer = item.candidate?.referredBy || item.linked?.referredBy;
+    if (referrer) return 'Referred by ' + referrer;
+    if (item.applicant) return 'Applicant suggestion';
+    if (!item.candidate) return 'Saved reviewer';
+    if (item.candidate.source === 'claude_suggestion') return 'Suggested by Claude';
+    if (item.candidate.source === 'proposal_named') return 'Named in proposal';
+    return provenanceLabelForCandidate(item.candidate);
+  }))].join(' · ');
   const { renderScience } = comparison;
   const overlap = candidate?.coauthorCOIStrength || (candidate?.hasCoauthorCOI ? 'likely' : null);
   const unresolved = decision?.decision === 'needs_identity_confirmation' || candidate?.needsIdentification
     || candidate?.identityStatus === 'unresolved' || candidate?.verificationStatus === 'unresolved'
     || (!candidate && !linked?.savedOnly && linked?.applicantKnownReviewer?.status !== 'known');
   const profile = candidate || linked;
-  const reason = changed || needsBinding || unresolved ? null : scientificReason(profile);
+  // Preserve a proposed review question without attributing any work to a namesake.
+  const rationale = changed || needsBinding ? null : scientificReason(profile);
+  const question = unresolved && profile.source === 'claude_suggestion'
+    && rationale?.match(/^(?:can )?(?:assess(?:es)?|evaluates?|reviews?) (whether|how|the) [^.!?]+[.?]?/i)?.[0];
+  const reason = !unresolved ? rationale : question ? 'Suggested role (identity unconfirmed) · ' + question : null;
   const missingReason = candidate?.aiFlaggedNotRelevant || candidate?.expertiseMismatch ? 'Check scientific relevance.'
     : /fail|unavailable|not available/i.test(profile.reasoning || profile.generatedReasoning || '')
       ? 'Scientific explanation unavailable. Review the evidence.' : 'No scientific explanation available.';
@@ -666,9 +676,7 @@ function FindRow({ applicantListedFor, sources, candidate, linked, changed, need
             <button type="button" disabled={changed} aria-expanded={open} onClick={() => setOpen(!open)} className="text-left font-semibold text-blue-800 hover:underline">
               <span aria-hidden="true">{open ? '▾ ' : '▸ '}</span>{name}</button>
             <p>{institution}</p>
-            <small className="text-slate-600">{sources ? [...new Set(sources.map(item =>
-              item.applicant ? 'Applicant suggestion' : item.candidate ? provenanceLabelForCandidate(item.candidate) || 'Search' : 'Saved reviewer'
-            ))].join(' · ') : source}</small>
+            <small className="text-slate-600">{source}</small>
             {overlap && <p className="text-amber-900">
               Possible coauthor overlap
               {unresolved ? ' · Identity unconfirmed' : hasPapers &&
