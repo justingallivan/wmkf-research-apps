@@ -56,7 +56,7 @@ function PaperList({ pubs }) {
       {pubs.map((pub, i) => (
         <li key={i} className="text-gray-700">
           {pub.title}{pub.year ? ` (${pub.year})` : ''}
-          {pub.url && (
+          {/^https?:\/\//i.test(pub.url) && (
             <a href={pub.url} target="_blank" rel="noopener noreferrer" aria-label={evaluation ? `Open paper ${pub.title}` : undefined} className="ml-1 text-blue-700 underline underline-offset-2 hover:text-blue-900">
               link
             </a>
@@ -123,7 +123,7 @@ function FindContactSave({ candidate, onReview, onSave }) {
 }
 
 
-export function CandidateCard({ candidate, applicantListed = null, checked, onToggle, readOnly = false, previousResult = false, onExclude, onPromote, onAddToInvite, addingToInvite = false, onUseLead, onSaveFindContact, onReviewFindContact, onEdit, onConfirmIdentity, onRequestRepair, onReviewAddressConflict, onRetryAddressCheck, onRetryInstitution, canManage = true, repairAttention = false, repairRequest = null, repairRequestsUnavailable = false, onRetryRepairStatus }) {
+export function CandidateCard({ compact = false, candidate, applicantListed = null, checked, onToggle, readOnly = false, previousResult = false, onExclude, onPromote, onAddToInvite, addingToInvite = false, onUseLead, onSaveFindContact, onReviewFindContact, onEdit, onConfirmIdentity, onRequestRepair, onReviewAddressConflict, onRetryAddressCheck, onRetryInstitution, canManage = true, repairAttention = false, repairRequest = null, repairRequestsUnavailable = false, onRetryRepairStatus }) {
   const evaluation = useContext(CandidateEvaluationContext);
   const cardRef = useRef(null);
   const baseId = useId();
@@ -236,7 +236,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
     : null;
 
   const ACTIONS = {
-    add_to_invite: onAddToInvite
+    add_to_invite: !compact && onAddToInvite
       ? {
         label: evaluation ? (addingToInvite ? 'Saving…' : 'Save to shortlist') : (addingToInvite ? 'Adding to Invite…' : 'Add to Invite'),
         aria: evaluation ? `Save ${c.name} to shortlist` : `Add ${c.name} to Invite`,
@@ -395,7 +395,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
   // Follows the computed default (enrichment can change it after mount) until
   // the director opens or closes the disclosure themselves.
   const [compareToggled, setCompareToggled] = useState(null);
-  const compareOpen = Boolean(compareToggled === null ? compareDefaultOpen : compareToggled);
+  const compareOpen = Boolean(compareToggled === null ? !compact && compareDefaultOpen : compareToggled);
   const Evidence = evaluation ? 'section' : 'details';
   const evidenceProps = evaluation ? {
     id: evidenceId,
@@ -430,7 +430,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
         ? 'Possible institution conflict: a low-confidence match with the PI that current evidence disagrees with.'
         : `Same institution as the PI${c.institutionCOIDetails?.reviewerInstitution ? ` (${c.institutionCOIDetails.reviewerInstitution})` : ''}.`,
     };
-  } else if (!statusNamesCOI && coauthorStrength && coauthorships.length > 0) {
+  } else if (!compact && !statusNamesCOI && coauthorStrength && coauthorships.length > 0) {
     blocking = {
       tone: coauthorStrength === 'likely' ? 'red' : 'amber',
       text: coauthorStrength === 'likely'
@@ -486,7 +486,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
   );
   const scientificEvidence = (
     <>
-      {coauthorships.length > 0 && (
+      {(!compact || (!identityUnverified && !coauthorStrength)) && coauthorships.length > 0 && (
         <div>
           <p className="font-medium text-gray-900">Coauthorship with the proposal authors</p>
           <ul className="mt-1 space-y-0.5 pl-4 list-disc marker:text-gray-400">
@@ -582,7 +582,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
       {evaluation && (
         <Button type="button" variant="link" aria-expanded={compareOpen} aria-controls={evidenceId}
           onClick={() => setCompareToggled(!compareOpen)}>
-          {compareOpen ? 'Hide evidence' : 'View evidence'}
+          {compareOpen ? (compact ? 'Hide details' : 'Hide evidence') : compact ? 'Identity and evidence' : 'View evidence'}
         </Button>
       )}
       {secondary.map((action) => (
@@ -617,10 +617,10 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
           variant="link"
           type="button"
           onClick={() => onExclude(c)}
-          aria-label={`Not a fit: ${c.name}`}
+          aria-label={(compact ? 'Exclude from Find: ' : 'Not a fit: ') + c.name}
           title="Set aside: moves to the Excluded list and won't be surfaced again by a search for this request (recoverable)"
         >
-          Not a fit
+          {compact ? 'Exclude from Find' : 'Not a fit'}
         </Button>
       )}
       {onPromote && (
@@ -640,13 +640,14 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
   return (
     <article
       ref={cardRef}
-      aria-labelledby={titleId}
+      aria-labelledby={compact ? undefined : titleId}
+      aria-label={compact ? 'Details for ' + c.name : undefined}
       data-repair-target={repairAttention ? 'true' : undefined}
       data-card-status={status.key}
-      className={`rounded-xl border px-5 py-4 shadow-sm transition-colors ${evaluation ? "[overflow-wrap:anywhere]" : ""} ${border} ${repairAttention ? 'ring-2 ring-amber-400 ring-offset-2' : ''}`}
+      className={compact ? "min-w-0 [overflow-wrap:anywhere]" : `rounded-xl border px-5 py-4 shadow-sm transition-colors ${evaluation ? "[overflow-wrap:anywhere]" : ""} ${border} ${repairAttention ? 'ring-2 ring-amber-400 ring-offset-2' : ''}`}
     >
       <div className="relative flex items-start gap-3">
-        {!readOnly && (
+        {!compact && !readOnly && (
           <label htmlFor={selectId} className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-medium text-gray-600 ${evaluation ? 'absolute -right-3 -top-2 h-10 w-10 justify-center' : 'mt-1'}`}>
             <input
               id={selectId}
@@ -660,7 +661,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
           </label>
         )}
         <div className="min-w-0 flex-1">
-          <div className={evaluation ? `flex flex-wrap items-start gap-x-3 ${readOnly ? '' : 'pr-8'}` : 'flex items-start gap-3'}>
+          {!compact && <div className={evaluation ? `flex flex-wrap items-start gap-x-3 ${readOnly ? '' : 'pr-8'}` : 'flex items-start gap-3'}>
             <div className="min-w-0 flex-1">
               <div className={evaluation ? 'sm:flex sm:flex-wrap sm:items-baseline sm:gap-x-2' : undefined}>
                 <h4 id={titleId} className={evaluation ? 'text-lg font-semibold text-gray-900' : 'text-base font-semibold text-gray-900'}>{c.name}</h4>
@@ -693,8 +694,16 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                 </span>
               )}
             </div>
-          </div>
-
+          </div>}
+          {compact && !identityUnverified && <>
+            {reasonPresentation?.kind === 'suggestion' && <p className="mb-1 text-slate-800">{reasonPresentation.text}</p>}
+            {pubs.length > 0 && <PaperList pubs={pubs.slice(0, 1)} />}
+          </>}
+          {compact && (identityUnverified || (!pubs.length && !coauthorships.length)) && <p className="text-slate-600">
+            No linked publications. Expertise and coauthorship are unassessed.
+            {' '}<a href={buildScholarSearchUrl(c.name)} target="_blank" rel="noopener noreferrer" className="text-blue-800 underline">Look up researcher</a>
+          </p>}
+          {compact && identityUnverified && <p className="mt-1 text-amber-900">Identity unconfirmed. Check the listed details before attributing research.</p>}
           {evaluation && status.key === 'ready' ? (
             <p className="mt-0.5 text-sm text-gray-600" data-testid="candidate-match-line">{email}</p>
           ) : evaluation && needsEmail ? (
@@ -713,7 +722,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
             <>
               {blocker}
               {emailDiffers && <p className="mt-1 text-sm font-medium text-amber-800">Email addresses differ across sources.</p>}
-              {!identityUnverified && hasFitWarning && (
+              {!compact && !identityUnverified && hasFitWarning && (
                 <div className={issueStyle}>
                   {issueDot}
                   {pubs.length ? 'Limited evidence of scientific fit.' : 'No papers retrieved to assess scientific fit.'}
@@ -724,22 +733,22 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                   )}
                 </div>
               )}
-              <FindCardFit candidate={c} />
+              {!compact && <FindCardFit candidate={c} />}
               {actions}
             </>
           )}
           <Evidence {...evidenceProps} data-testid="candidate-compare-details">
             {evaluation ? (
               <>
-                <p>{sourceLine}{previousResult && ' · Found in an earlier search'}
+                {!compact && <p>{sourceLine}{previousResult && ' · Found in an earlier search'}
                   {!identityUnverified && c.seniorityEstimate && ` · Estimated career stage: ${c.seniorityEstimate}`}
-                </p>
+                </p>}
                 {!identityUnverified && (
                   <>
-                    <div>
+                    {!compact && <div>
                       <p className="font-medium text-gray-900">Why this reviewer</p>
                       <p>{reasonPresentation?.kind === 'suggestion' ? reasonPresentation.text : 'No scientific rationale available.'}</p>
-                    </div>
+                    </div>}
                     {scientificEvidence}
                   </>
                 )}
@@ -868,7 +877,7 @@ export function CandidateCard({ candidate, applicantListed = null, checked, onTo
                 </p>
               )}
 
-              {(!evaluation || identityUnverified) && scientificEvidence}
+              {(!evaluation || (identityUnverified && !compact)) && scientificEvidence}
 
               {evaluation && !identityUnverified && emailEvidence && (evidencePublications.length > 0 || emailEvidence.sourceUrl)
                 && <p className="font-medium text-gray-900">Address evidence</p>}

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { splitReferredByReason } from '../../../lib/utils/reviewer-provenance';
 import ScientificEvidence, { FindLinkStatus } from './ScientificEvidence';
 import { requestJson } from '../../utils/api-request';
@@ -55,11 +56,59 @@ export function ReadOnlyEvidence({ roster, requestId }) {
   </details>;
 }
 
-export default function ReviewerPanelPlan({ target, disabled, roster = [], saved = [], reviewDrafts, rosterKey, onPin, suspended, focusReserves = false, pilot = false, editContact }) {
+function ReserveOrder({ rows, locked, onMove, heading, onCancel, dragging }) {
+  const ranked = rows.filter(m => m.rank).sort((a, b) => a.rank - b.rank);
+  const movable = !locked && ranked.length > 1;
+  function move(from, to) {
+    if (!movable || from === to || !ranked[to]) return;
+    const ids = ranked.map(m => m.id);
+    ids.splice(to, 0, ...ids.splice(from, 1));
+    onMove(ranked[from], ids);
+  }
+  return <section aria-label="Reserve order" className="space-y-2">
+    <h4 tabIndex={-1} ref={heading} className="font-semibold">Reserve order</h4>
+    <DragDropContext onDragStart={() => { dragging.current = rows; }}
+      onDragEnd={({ source, destination }) => {
+      const unchanged = dragging.current === rows;
+      dragging.current = null;
+      if (unchanged && destination) move(source.index, destination.index);
+      else onCancel();
+    }}>
+      <Droppable droppableId="reserves">{drop =>
+        <ol ref={drop.innerRef} {...drop.droppableProps} className="max-w-2xl">
+          {ranked.map((m, i) => <Draggable key={m.id} draggableId={m.id} index={i} isDragDisabled={!movable}>
+            {(drag, state) => <li ref={drag.innerRef} {...drag.draggableProps}
+              style={{ ...drag.draggableProps.style, ...(state.isDropAnimating && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+                ? { transitionDuration: '0.001s' } : {}) }}
+              className="mb-2 flex items-center gap-3 rounded-lg border bg-white px-3 py-2 text-sm shadow-sm">
+              {movable && <span {...drag.dragHandleProps} data-reserve={m.id}
+                aria-label={'Move ' + m.name} className="cursor-grab p-2 text-xl text-blue-800 focus-visible:ring-2">⠿</span>}
+              <span className="text-slate-500">{i + 1}</span><strong className="min-w-0 flex-1">{m.name}</strong>
+              {ranked.length > 1 && <select aria-label={'Position for ' + m.name} disabled={!movable || state.isDragging}
+                className={button} value={i} onChange={event => move(i, Number(event.target.value))}>
+                {ranked.map((item, index) => <option key={item.id} value={index}>#{index + 1}</option>)}
+              </select>}
+            </li>}
+          </Draggable>)}
+          {drop.placeholder}
+        </ol>}
+      </Droppable>
+    </DragDropContext>
+  </section>;
+}
+
+export default function ReviewerPanelPlan({ target, disabled, roster = [], saved = [], reviewDrafts, rosterKey, onPin, suspended, focusReserves = false, pilot = false, editContact, onDragInterrupted }) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [role, setRole] = useState(0);
+  const [notice, setNotice] = useState('');
+  const [needsReload, setNeedsReload] = useState(false);
+  const restore = useRef(null);
+  const dragging = useRef(null);
+  useLayoutEffect(() => () => {
+    if (dragging.current) onDragInterrupted?.();
+  }, [onDragInterrupted]);
   const running = useRef(null);
   const [sort, setSort] = useState(0);
   const [drawer, setDrawer] = useState(null);
@@ -88,6 +137,9 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
     const { signal } = controller;
     setBusy(true);
     setError('');
+    setNotice('');
+    const reorder = change?.action === 'reorder';
+    if (reorder) restore.current = change.suggestionId;
     const query = { ...target, view: 'panel' };
     try {
       const body = change && { ...query, ...change, expectedRevision: data.revision, inputHash: data.inputHash };
@@ -109,9 +161,30 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
         if (drawer && !fromEditor && next.members.find(m => m.id === drawer)?.evidenceKey
           !== members.find(m => m.id === drawer)?.evidenceKey) setRefresh(n => n + 1);
         setData(next);
+        setNeedsReload(false);
+        if (reorder) setNotice('Reserve order saved.');
+        else if (needsReload) setNotice('Latest order loaded. Check the positions before editing.');
       }
     } catch (err) {
       if (signal.aborted) return;
+      if (reorder && ![401, 403].includes(err.status)) {
+        setNeedsReload(true);
+        setError('Could not confirm the order. Reload the panel to compare positions.');
+        try {
+          const latest = await requestJson(endpoint + '?' + new URLSearchParams(query), { signal });
+          if (signal.aborted) return;
+          setData(latest);
+          setNeedsReload(false);
+          const order = latest.members.filter(m => m.rank).sort((a, b) => a.rank - b.rank);
+          const matchesOrder = reorder && order.length === change.reserveIds.length &&
+            order.every((m, i) => m.id === change.reserveIds[i]);
+          setError('');
+          setNotice(matchesOrder ? 'Latest order matches your change.' : 'Panel refreshed. Check the latest order before moving again.');
+        } catch (readError) {
+          if (!signal.aborted && [401, 403].includes(readError.status)) setData(null);
+        }
+        return;
+      }
       setData(null);
       setError(change?.action === 'drafts' && err.status === 403
         ? 'Drafts are locked. Refresh Invite and check the Chairs decision, Phase II status and your access.'
@@ -141,13 +214,21 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
   const firstReserve = useRef(null);
   const focused = useRef(false);
   useEffect(() => {
-    if (!focusReserves) focused.current = false;
-    if (focusReserves && !focused.current && !busy && !disabled && !suspended && firstReserve.current) {
-      firstReserve.current.focus();
+    if (restore.current && !busy && firstReserve.current) {
+      const handles = firstReserve.current.parentElement.querySelectorAll('[data-reserve]');
+      const handle = Array.from(handles).find(el => el.dataset.reserve === restore.current);
+      (handle || firstReserve.current).focus();
+      restore.current = null;
       focused.current = true;
     }
-  }, [focusReserves, data, busy, disabled, suspended]);
-  const locked = suspended || editing || busy || disabled || !data?.canEdit;
+    if (!focusReserves) focused.current = false;
+    if (focusReserves && !focused.current && !busy && (!disabled || pilot) && !suspended && firstReserve.current) {
+      const grip = pilot && firstReserve.current.parentElement.querySelector('[data-reserve]');
+      (grip || firstReserve.current).focus();
+      focused.current = true;
+    }
+  }, [focusReserves, data, busy, disabled, suspended, pilot]);
+  const locked = needsReload || suspended || editing || busy || disabled || !data?.canEdit;
   const confirmed = members.filter(m => ['Accepted', 'Completed'].includes(m.stage)).length;
   const planned = confirmed + now.length + members.filter(m => m.stage === 'Awaiting').length;
   const stages = new Set(['Invite now', 'Awaiting', 'Accepted', 'Completed', 'Reserve', 'Undecided', ...members.map(stageOf)]);
@@ -161,7 +242,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
     <h3 className="text-xl font-semibold text-slate-950">Panel and reserves</h3>
     <button type="button" className={button} disabled={busy || editing} onClick={() => load()}>
       {data || error ? 'Reload panel' : 'Plan panel and reserves'}</button>
-    <span role="status" className="ml-2 text-sm text-slate-600">{busy ? 'Checking panel…' : error || (data && !pilot && 'Plan revision ' + data.revision)}</span>
+    <span role="status" className="ml-2 text-sm text-slate-600">{busy ? 'Checking panel…' : error || notice || (data && !pilot && 'Plan revision ' + data.revision)}</span>
     {editing && <p role="status">Finish or cancel the evidence edit before changing the panel.</p>}
     {error && !data && <ReadOnlyEvidence roster={roster} requestId={target.requestId} />}
     {suspended && <p role="alert">The roster changed. Finish or cancel this edit to refresh the panel.</p>}
@@ -174,10 +255,14 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
       {pilot && <div className="flex flex-wrap gap-x-6 gap-y-1 text-base">
         <strong>{planned} planned</strong><span>{confirmed} confirmed</span><span>{reserves} in reserve</span>
       </div>}
+      {pilot && reserves > 0 && <ReserveOrder rows={members} heading={firstReserve} dragging={dragging} locked={locked ||
+        members.some(m => m.rank && auto && !roster.some(c => matches(c, m) && (c.isSyntheticReviewer || c.pilotReviewer) && c.showScientificEvidence))}
+        onCancel={() => setNotice('Move canceled. Reserve order unchanged.')}
+        onMove={(m, reserveIds) => load({ action: 'reorder', suggestionId: m.id, reviewerId: m.reviewerId, reserveIds })} />}
       {pilot && data.unavailableReserves?.map(({ rank, name, reason }) => (
         <p key={rank} className="text-amber-900">Former reserve #{rank}{name && ` · ${name}`} · {reason}</p>
       ))}
-      {focusReserves && !reserves && <p tabIndex={-1} ref={firstReserve}>
+      {(focusReserves || (pilot && notice)) && !reserves && <p tabIndex={-1} ref={firstReserve}>
         No ranked reserves available. Review the shortlist or return to Find.
       </p>}
       {members.some(m => m.stage === 'Needs review') && <p role="alert">Incomplete coverage. Check flagged reviewers before relying on totals.</p>}
@@ -226,7 +311,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
           </tr></thead>
           <tbody className="block lg:table-row-group">{ordered.filter(m => !suspended || m.id === drawer).map(m => {
             const c = roster.find(r => matches(r, m) && (r.isSyntheticReviewer || r.pilotReviewer) && r.showScientificEvidence);
-            return <tr key={m.id} ref={focusReserves && m.rank === 1 ? firstReserve : null}
+            return <tr key={m.id} ref={!pilot && focusReserves && m.rank === 1 ? firstReserve : null}
               tabIndex={focusReserves && m.rank === 1 ? -1 : undefined} className="block border-t align-top lg:table-row">
               <th scope="row" className="block p-3 font-normal lg:table-cell lg:min-w-52">
                 <strong className="text-slate-950">{m.name}</strong>
@@ -248,7 +333,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
                   <p>{typeof c.keywords === 'string' && c.keywords}</p>
                   {c.applicantRecommended && <FindLinkStatus requestId={target.requestId} suggestionId={m.id} reviewerId={m.reviewerId}/>}
                   <ScientificEvidence key={refresh} onEditing={setEditing} target={{ requestId: target.requestId, suggestionId: m.id, reviewerId: c.potentialReviewerId }}
-                    disabled={busy || disabled || !data.canEdit} onChange={() => load(null, true)} />
+                    disabled={needsReload || busy || disabled || !data.canEdit} onChange={() => load(null, true)} />
                 </div>}
               </th>
               {pilot && <td className="block px-3 pb-3 lg:table-cell lg:w-2/5 lg:pt-3">
@@ -264,7 +349,8 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
                   {m.stale && <option disabled value="">Choose again</option>}
                   {decisions.map(d => <option key={d} value={d}>{labelFor(d)}</option>)}
                 </select>}
-                {m.rank && <div className="mt-2 flex flex-wrap items-center gap-1"><span className="w-full text-xs font-medium">Reserve #{m.rank}</span>{[-1, 1].map(move => {
+                {pilot && m.rank && <p className="text-sm text-slate-600">Reserve #{m.rank}</p>}
+                {!pilot && m.rank && <div className="mt-2 flex flex-wrap items-center gap-1"><span className="w-full text-xs font-medium">Reserve #{m.rank}</span>{[-1, 1].map(move => {
                   const label = move < 0 ? 'Move up' : 'Move down';
                   return <button type="button" key={move} className="rounded border px-2 py-1 text-xs text-blue-900 disabled:opacity-40" aria-label={label + ' ' + m.name}
                     disabled={locked || (auto && !c) || m.rank + move < 1 || m.rank + move > reserves}

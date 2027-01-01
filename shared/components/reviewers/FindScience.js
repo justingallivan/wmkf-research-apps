@@ -136,7 +136,7 @@ export default function FindScience({ analysis, requestId, recommended, savedPoo
   const excluded = new Set(unavailable.map(item => item.candidateKey));
   const targets = JSON.stringify(candidates.filter(c => !excluded.has(reviewerSuggestionCandidateKey(c.suggestionId))).map(c => ({ requestId, suggestionId: c.suggestionId, reviewerId: c.potentialReviewerId })));
   const revision = JSON.stringify([displayCandidates.filter(c => c.suggestionId && candidates.some(row => row.suggestionId === c.suggestionId))
-    .map(c => [c.suggestionId, c.pdIdentityConfirmationId, c.identityStatus, c.coauthorCheckStatus]), promotion?.pending ? null : promotion?.suggestionId, promotion?.saved, promotion?.error, savedPool.map(c => c.suggestionId), [...(terminal || [])], candidates.map(c => [c.rosterUpdatedAt, c.selected, c.invited, c.accepted, c.declined])]);
+    .map(c => [c.suggestionId, c.pdIdentityConfirmationId, c.identityStatus, c.coauthorCheckStatus]), promotion?.pending ? null : promotion?.suggestionId, promotion?.saved, promotion?.error, savedPool.map(c => [c.suggestionId, c.potentialReviewerId]), [...(terminal || [])], candidates.map(c => [c.rosterUpdatedAt, c.selected, c.invited, c.accepted, c.declined])]);
   const scope = JSON.stringify([requestId, canManage]);
   const stamp = JSON.stringify([scope, targets, revision, epoch]);
   useEffect(() => {
@@ -194,16 +194,16 @@ export default function FindScience({ analysis, requestId, recommended, savedPoo
   }
   if (pilot && alternateFile) return <><p role="status">Return to the current proposal to compare scientific fit.</p>{children}</>;
   const compact = pilot && !!children;
-  function renderScience(c) {
+  function renderScience(c, embedded = false) {
         const id = c.suggestionId;
-        const row = current.find(r => r.target.suggestionId === id);
+        const row = current.find(r => r.target.suggestionId === id && r.target.reviewerId === c.potentialReviewerId);
         const contact = displayCandidates.find(item => item.suggestionId?.toLowerCase() === id.toLowerCase()
           && item.potentialReviewerId?.toLowerCase() === c.potentialReviewerId.toLowerCase());
         const known = c.applicantKnownReviewer;
         const key = reviewerSuggestionCandidateKey(id);
         const blocked = terminal?.has(key) || unavailable.some(item => item.candidateKey === key);
         const handled = reviewerEngagementProjection(c).handled;
-        const saved = row?.evidence?.selected || savedPool.some(m => m.suggestionId === id) || promotion?.saved && promotion.suggestionId === id;
+        const saved = row?.evidence?.selected || savedPool.some(m => m.suggestionId === id && m.potentialReviewerId && m.potentialReviewerId === c.potentialReviewerId) || promotion?.saved && promotion.suggestionId === id && promotion.potentialReviewerId === c.potentialReviewerId;
         return <article key={JSON.stringify([id, c.potentialReviewerId])} className="space-y-3 rounded-xl bg-slate-50 p-4">
           {!compact && <div className="flex flex-wrap items-start justify-between gap-2">
             <div><h3 className="text-base font-semibold">{known?.name || c.name}</h3><p>{known?.affiliation} · {c.savedOnly ? 'Saved reviewer' : 'Applicant suggestion'}</p></div>
@@ -253,10 +253,10 @@ export default function FindScience({ analysis, requestId, recommended, savedPoo
           </>}
           {promotion?.suggestionId === id && promotion.warning && <p role="status">{promotion.warning}</p>}
           {promotion?.suggestionId === id && promotion.error && !saved && <p role="alert">{promotion.error}</p>}
-          <details><summary className="cursor-pointer text-blue-800">Identity, conflicts and contact</summary>
+          {!embedded && <details><summary className="cursor-pointer text-blue-800">Identity, conflicts and contact</summary>
             <p>{c.factoryTestReviewer || c.isSyntheticReviewer ? 'Factory test identity' : 'Reviewer'} · {known?.email || 'No email'} · Verify contact separately in Invite.</p>
             <p>{blocked && !saved ? 'Check eligibility in the applicant list.' : 'Review conflict checks in the search results before outreach.'}</p>
-          </details>
+          </details>}
         </article>;
   }
 

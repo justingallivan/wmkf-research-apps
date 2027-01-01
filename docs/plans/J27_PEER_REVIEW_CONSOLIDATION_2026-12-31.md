@@ -2,8 +2,8 @@
 title: J27 Peer Review — Find, Invite and Track decisions and implementation plan
 domain: reviewer-finder
 kind: plan
-status: proposed
-summary: "December 31 walkthrough decisions, scope reconciliation against #799, implementation boundaries and scenario acceptance tests. Planning only."
+status: active
+summary: "December 31 walkthrough decisions, scope reconciliation against #799, implementation boundaries and scenario acceptance tests. Implementation in PR #799. Production approval pending."
 owner: product-engineering
 related:
   - docs/plans/APPLICANT_REVIEWER_DIRECT_ADD_PLAN_2026-12-29.md
@@ -15,7 +15,16 @@ related:
 
 # J27 Peer Review — one workflow from Find through Track
 
-Decision record for December 28–31, 2026. **Planning only.** Read this before resuming [PR #799](https://github.com/justingallivan/wmkf-research-apps/pull/799). The implementation needs owner direction after the independent reviews. Keep one branch and PR. No merge, deployment, live searches, invitations, enrollment or threshold changes are authorized by this document.
+Decision record for December 28–31, 2026. **Preview review pending.** [PR #799](https://github.com/justingallivan/wmkf-research-apps/pull/799) is the single implementation branch. The owner approved the revised recommendations and authorized implementation and Preview only. No merge, production rollout, live searches, invitations, enrollment or threshold changes are authorized.
+
+## Second review and implementation record
+
+[VERIFIED via independent Neon and Fable reviews of 8d050d9f6] Both recommended proceeding without blockers. The baseline and first review below describe the earlier checkout. Use these final decisions when interpreting the acceptance cases.
+
+- **Find F1–F7.** Use one row with a single selection and Save to shortlist. Inspect attributed shared work through View papers. Exclude from Find remains separate from panel Not a fit. Incompatible identity means dropping displayed evidence and selection without deleting history. Keep the listed-address exception. See reviewer-search-stage0-lifecycle.test.js and reviewer-search-boundary.test.js.
+- **Invite I1–I3.** Parent presentation is independent of the list, including synthetic rows. Existing per-person access checks remain. The selector and drag use the same POST. A malformed or unchanged order returns 400. A stale revision or hash returns 409. Cancel on roster replacement, refresh after an uncertain result and never replay a write. Fewer than two usable ranks need no handle. The browser case lives in tests/e2e/program-director-invite.spec.js to reuse its isolated session and mail mocks. Persistence and recovery coverage lives in tests/integration/reviewer-panel.test.js and reviewer-panel-controls.test.js.
+- **Track T1–T4.** Keep the reserve shortcut editor-only with the existing candidate and delivery checks. Separate navigation from urgency. Preserve standard Invite confirmation for ordinary pending releases and existing Track authorization for synthesis blockers. Share synthesis wording with Reviews and keep generation there. See tests/unit/j27-follow-up.test.js.
+- **Before promotion.** Walk through protected Preview with the PD. Check actual admission, narrow screens, physical touch, persisted ordering across tabs and the four reviewer states. Local synthetic tests cannot verify deployed permissions, delivery or stored sandbox data. No automatic promotion.
 
 ## What controls the design
 
@@ -91,7 +100,7 @@ These are presentation goals. Keep each existing route’s authorization, previe
 
 ## Independent review and disposition
 
-[VERIFIED via separate read-only Neon (gemini-4-neon-medium) and Claude Fable (claude-fable-5-2) reviews] Both received the same first draft (Git blob f3f3a40a83fbd763c3ad22bd3e861131eda9a809) against #799 without seeing each other’s feedback. Both recommended **revise before implementation**. The following revisions are engineering recommendations pending owner direction. Neither reviewer has signed off on this revision.
+[VERIFIED via separate read-only Neon (gemini-4-neon-medium) and Claude Fable (claude-fable-5-2) reviews] Both received the same first draft (Git blob f3f3a40a83fbd763c3ad22bd3e861131eda9a809) against #799 without seeing each other’s feedback. Both recommended **revise before implementation**. The first round produced the revisions below. See the second review above for their disposition.
 
 Neon identified the saved-state edge, empty pilot list, live release navigation, accessibility, recovery and synthesis gaps. Fable traced the reorder contract, invalidation side effects, decline threshold, release semantics, labels and testing gaps. Both raised accessibility and recovery. Source checks below resolve disagreements and qualify predictions about runtime behavior.
 
@@ -111,8 +120,8 @@ These requirements refine the acceptance cases above. They do not authorize addi
 - **T1 — proposed navigation.** Preserve FollowUpRoster’s existing urgency predicate (decline, shortlisted candidate, received plus outstanding below three). Two accepted and one pending already qualify given the other conditions. Three accepted do not. For any decline with a shortlisted candidate and authorized panel access, offer one View reserve order action regardless of urgency. Resolve availability in Invite, focus the first available grip or empty-state heading and offer Find if empty. Avoid a second panel fetch in Track or any promise of an eligible replacement. With no shortlist, offer Find where permitted.
 - **T2 — dates.** [VERIFIED via ReviewerManagePanel.js:392] the unified roster passes proposal.respondOffsetDays. Test actual pending rows separately from aggregate counts, missing offsets, Foundation reply dates and UTC report dates at midnight. Missing dates cannot establish lateness.
 - **T3 — retain stored outcomes.** [VERIFIED via AcceptedReviewerReleaseModal.js:181–278 and terminal-transition.js:388–412] accepted release already supports Review not received, optional internal note and thank-you. Preserve released separately from withdrew and did_not_submit. Test link revocation, open honorarium withdrawal and a failed notification after successful release. No new status is needed.
-- **T4 — reuse ReviewsTab.js:502–567 status wording.** Share display logic only. Require stored synthesis and current job state before presenting a current result. Compare partial reports, receiving the last report, blocked and read-only states against Reviews.
-- **Verification locations.** Extend reviewer-search-stage0-lifecycle.test.js, reviewer-panel-controls.test.js and tests/integration/reviewer-panel.test.js including legacy moves. Add targeted grouping, Track and focus tests and a Playwright pilot-reserves.spec.js for pointer and keyboard interaction. Verify physical touch and responsive behavior manually in protected Preview. Recheck ordinary sandbox #1000401 admission, permissions and mail capture before any rehearsal. Stop if unavailable. Keep #1003534 synthetic for replay.
+- **T4 — reuse ReviewsTab.js statusText wording.** Share display logic only. Require stored synthesis and current job state before presenting a current result. Compare partial reports, receiving the last report, blocked and read-only states against Reviews.
+- **Verification locations.** Extend reviewer-search-stage0-lifecycle.test.js, reviewer-panel-controls.test.js and tests/integration/reviewer-panel.test.js including legacy moves. Add targeted grouping, Track and focus tests and a Playwright case in program-director-invite.spec.js for pointer and keyboard interaction. Verify physical touch and responsive behavior manually in protected Preview. Recheck ordinary sandbox #1000401 admission, permissions and mail capture before any rehearsal. Stop if unavailable. Keep #1003534 synthetic for replay.
 
 ## Deferred and investigation boundaries
 

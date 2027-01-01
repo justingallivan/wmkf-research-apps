@@ -241,6 +241,31 @@ test.each([true, false])('Track waits for current reserve rankings (available: %
   render(<Panel pilot focusReserves target={target} reviewDrafts={reviewDrafts} />);
   expect(await screen.findByText(/Former reserve #1 · Cal · Declined/)).toBeVisible();
   expect(screen.getByText(/Listed by the applicant/)).toBeVisible();
-  expect(available ? screen.getByText('Bea').closest('tr') : screen.getByText(/No ranked reserves/)).toHaveFocus();
+  expect(available ? screen.getByText('Reserve order') : screen.getByText(/No ranked reserves/)).toHaveFocus();
   expect(reviewDrafts).not.toHaveBeenCalled();
+});
+
+
+test.each([409, 503, 403])('pilot position change recovers safely after %i', async status => {
+  const target = { requestId: 'test', suggestionId: 'b', reviewerId: 'pb' };
+  const members = ['a', 'b', 'c'].map((id, i) => ({ id, reviewerId: 'p' + id, name: id, rank: i + 1,
+    decision: 'Reserve', eligible: true, stage: 'Saved', contact: 'Ready' }));
+  const panel = { revision: 4, inputHash: 'hash', areas: [], dependencies: [], canEdit: true, members };
+  requestJson.mockReset().mockResolvedValueOnce(panel).mockRejectedValueOnce({ status });
+  if (status !== 403) requestJson.mockResolvedValueOnce(panel);
+  render(<Panel pilot target={target} />);
+  fireEvent.click(screen.getByText('Plan panel and reserves'));
+  fireEvent.change(await screen.findByLabelText('Position for a'), { target: { value: '2' } });
+  expect(requestJson.mock.calls[1][1].body).toEqual({ view: 'panel', requestId: 'test',
+    action: 'reorder', suggestionId: 'a', reviewerId: 'pa', reserveIds: ['b', 'c', 'a'],
+    expectedRevision: 4, inputHash: 'hash' });
+  if (status === 403) {
+    await screen.findByText(/Cannot verify the panel/);
+    expect(screen.queryByLabelText('Reserve order')).toBeNull();
+  } else {
+    await screen.findByText(/Panel refreshed/);
+    expect(screen.getByLabelText('Position for a')).toHaveValue('0');
+    expect(screen.getByLabelText('Move a')).toHaveFocus();
+  }
+  expect(requestJson.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(1);
 });

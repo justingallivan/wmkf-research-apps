@@ -105,6 +105,7 @@ function makeReviewer(overrides = {}) {
 }
 
 async function installInviteMocks(context, baseURL, {
+  pilot = false,
   candidates = [makeCandidate()],
   reviewers = [],
   withdrawStatuses = {},
@@ -193,7 +194,8 @@ async function installInviteMocks(context, baseURL, {
         requestId: REQUEST_ID,
         requestNumber: REQUEST_NUM,
         title: 'A Study of Test-Driven Reviewer Onboarding',
-        cycleLabel: 'J26',
+        cycleLabel: pilot ? 'J27' : 'J26',
+        ...(pilot && { cycleCode: 'J27', phaseLayout: true, peerReviewPilot: true }),
         grantProgram: 'Research',
         institution: 'Example University',
         programDirectorId: PROGRAM_DIRECTOR_SYSTEMUSER_ID,
@@ -755,4 +757,51 @@ test.describe('Program Director reviewer invitation flow', () => {
     await expect(modal.getByText(/Dr\. Failed Reviewer — The reviewer was released, but the email failed/i)).toBeVisible();
     await expect(modal).toBeVisible();
   });
+});
+
+
+for (const input of ['keyboard', 'pointer']) test('pilot reserves support ' + input + ' moves without sending mail', async ({ page, context, baseURL }) => {
+  await installStaffSession(context, baseURL);
+  const candidates = ['Ada', 'Bea', 'Cal'].map((name, i) => {
+    const id = '11111111-1111-4111-8111-11111111111' + i;
+    return { ...makeCandidate({ name, suggestionId: id, email: name + '@example.invalid' }),
+      potentialReviewerId: id, canRemove: true };
+  });
+  const { sentBodies } = await installInviteMocks(context, baseURL, { pilot: true, candidates });
+  let order = candidates.map(c => c.suggestionId);
+  let revision = 1;
+  const panel = () => ({ areas: [], dependencies: [], confirmed: true, canEdit: true, revision, inputHash: 'v' + revision,
+    members: candidates.map(c => ({ id: c.suggestionId, reviewerId: c.potentialReviewerId, name: c.name,
+      rank: order.indexOf(c.suggestionId) + 1, eligible: true, decision: 'Reserve', stage: 'Saved', contact: 'Ready' })) });
+  await context.route('**/api/reviewer-finder/scientific-evidence**', route => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: panel() });
+    const body = route.request().postDataJSON();
+    expect(body.action).toBe('reorder');
+    expect(body.expectedRevision).toBe(revision);
+    order = body.reserveIds;
+    revision++;
+    return route.fulfill({ json: { revision, panel: panel() } });
+  });
+  await page.goto(workbenchUrl(baseURL));
+  const grip = page.getByLabel('Move Ada', { exact: true });
+  await page.getByLabel('Reserve order', { exact: true }).evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const announced = pattern => expect(page.locator('[aria-live="assertive"]').filter({ hasText: pattern })).toHaveCount(1);
+  if (input === 'keyboard') {
+    await grip.focus();
+    for (const key of ['Space', 'ArrowDown', 'ArrowDown', 'Space']) await page.keyboard.press(key);
+  } else {
+    await grip.hover();
+    const start = await grip.boundingBox();
+    const end = await page.getByLabel('Move Cal', { exact: true }).boundingBox();
+    await page.mouse.down();
+    await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2 + 8);
+    await announced(/lifted an item in position 1/);
+    await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 16 });
+    await announced(/from position 1\s+to position 3/);
+    await page.mouse.up();
+  }
+  await expect(page.getByLabel('Position for Ada')).toHaveValue('2');
+  await expect(grip).toBeFocused();
+  expect(revision).toBe(2);
+  expect(sentBodies).toHaveLength(0);
 });

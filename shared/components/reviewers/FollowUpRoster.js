@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { synthesisStatus } from './synthesisStatus';
 import Link from 'next/link';
 import ReleaseEmailModal from './ReleaseEmailModal';
 import { deliveryState } from './invitation-delivery';
@@ -69,26 +70,31 @@ export function PendingReplyRow({ reviewer, targetRef, replyBy, overdue, history
 
 // Keep report access independent of automatic synthesis eligibility.
 export function TrackDecisions({ requestId, proposal, pending, candidates, removed, unavailable, candidatesUnavailable,
-  reportsHref, canEdit, onRefresh, onInvite }) {
+  reportsHref, canEdit, onRefresh, onInvite, onFind }) {
   const [releaseIds, setReleaseIds] = useState(null);
-  const current = !unavailable && (!proposal || proposal.proposalId === requestId);
+  const current = !unavailable && (!proposal || proposal.proposalId?.toLowerCase() === requestId?.toLowerCase());
   const reviewers = proposal?.reviewers || [];
-  const rows = followUpRoster(reviewers, pending);
+  const rows = followUpRoster(reviewers, pending, undefined, proposal?.respondOffsetDays);
   const received = reviewers.filter(r => Number.isFinite(Date.parse(r.reviewReceivedAt))).length;
   const outstanding = rows.filter(row => !row.pending && row.rank < 4).length;
   const state = proposal?.reviewSynthesisState;
   const blockers = current && state?.ready === false && received > 0 && !state.current && !['queued', 'running'].includes(state.status)
     ? (state.blockers || []).filter(b => b.reason === 'active_invitation') : [];
-  const short = current && !candidatesUnavailable && received + outstanding < 3 && [...candidates, ...removed].some(c => c.declined || c.responseType === 'declined')
-    && candidates.some(c => isShortlisted(c) && !needsVerification(c) && !deliveryState(requestId, c.suggestionId));
+  const decline = current && !candidatesUnavailable && [...candidates, ...removed].some(c => c.declined || c.responseType === 'declined');
+  const complete = received > 0 && !outstanding && !rows.some(row => row.pending) && state?.ready === true;
+  const viewReserves = !complete && decline && canEdit && candidates.some(c => isShortlisted(c) && !needsVerification(c) && !deliveryState(requestId, c.suggestionId));
+  const waiting = rows.filter(row => row.pending).length;
   return (
     <>
-      {current && (received > 0 || (short && canEdit)) && (
+      {current && (received > 0 || viewReserves || (decline && canEdit && onFind)) && (
         <section aria-label="Review next steps" className="space-y-2 text-sm text-gray-800">
           {received > 0 && (
             <Link className="inline-flex min-h-10 items-center rounded-lg bg-gray-900 px-4 font-semibold text-white hover:bg-gray-800"
               href={reportsHref}>Read reviews</Link>
           )}
+          {received > 0 && <p role="status">{state
+            ? synthesisStatus(state, proposal.reviewSynthesis, false, true)
+            : 'Check synthesis status in Reviews.'}</p>}
           {blockers.map(b => {
             const open = !candidatesUnavailable && !b.accepted && rows.find(row => row.pending && row.reviewer.suggestionId === b.suggestionId);
             return (
@@ -101,9 +107,14 @@ export function TrackDecisions({ requestId, proposal, pending, candidates, remov
               </div>
             );
           })}
-          {short && canEdit && (
+          {!complete && decline && canEdit && <p className={received + outstanding < 3 ? 'text-amber-900' : 'text-slate-700'}>
+            Reviewer declined · {received} received · {outstanding} accepted and outstanding · {waiting} awaiting reply.
+          </p>}
+          {!complete && decline && canEdit && !viewReserves && onFind && <button type="button" className="text-blue-800 underline"
+            onClick={onFind}>Find another reviewer</button>}
+          {viewReserves && (
             <button type="button" className="block min-h-9 font-medium text-blue-800 underline" onClick={onInvite}>
-              Choose from reserves
+              View reserve order
             </button>
           )}
         </section>

@@ -56,7 +56,7 @@ const props = {
 test('three received and a verified pending blocker allow reading first and explicit individual resolution', () => {
   const { rerender } = render(<TrackDecisions {...props} />);
   expect(screen.getByText('Read reviews')).toHaveAttribute('href', '/reports');
-  expect(screen.queryByText('Choose from reserves')).toBeNull();
+  expect(screen.getByText('View reserve order')).toBeTruthy();
   expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.click(screen.getByText('Review release options'));
   expect(screen.getByRole('dialog')).toHaveTextContent(/^pending$/);
@@ -69,7 +69,7 @@ test('an extra invitation alone does not imply blocking and a shortfall links to
   const view = <TrackDecisions {...props} proposal={{ ...props.proposal, reviewers: props.proposal.reviewers.slice(1), reviewSynthesisState: null }} onInvite={onInvite} />;
   const { rerender } = render(view);
   expect(screen.queryByText(/Automatic synthesis/)).toBeNull();
-  fireEvent.click(screen.getByText('Choose from reserves'));
+  fireEvent.click(screen.getByText('View reserve order'));
   expect(onInvite).toHaveBeenCalledTimes(1);
   rerender(<TrackDecisions {...props} unavailable />);
   expect(screen.queryByRole('button')).toBeNull();
@@ -102,14 +102,14 @@ test('reply dates use the campaign offset and focus the named blocker without ac
 test('a reserve with an address conflict is not advertised as ready', () => {
   render(<TrackDecisions {...props} proposal={{ ...props.proposal, reviewers: [] }}
     candidates={[{ ...props.candidates[0], addressAction: 'blocked' }]} />);
-  expect(screen.queryByText('Choose from reserves')).toBeNull();
+  expect(screen.queryByText('View reserve order')).toBeNull();
 });
 
 // Advise-only (2026-12-29): an address that has not been checked no longer holds a reserve back.
 test('a reserve with an unchecked address is advertised as ready', () => {
   render(<TrackDecisions {...props} proposal={{ ...props.proposal, reviewers: [] }}
     candidates={[{ ...props.candidates[0], addressAction: 'quick_check' }]} />);
-  expect(screen.getByText('Choose from reserves')).toBeTruthy();
+  expect(screen.getByText('View reserve order')).toBeTruthy();
 });
 
 test('revocation removes the pending row and stale blocker actions', () => {
@@ -117,4 +117,21 @@ test('revocation removes the pending row and stale blocker actions', () => {
   expect(followUpRoster([], [revoked])).toEqual([]);
   render(<TrackDecisions {...props} pending={[revoked]} />);
   expect(screen.queryByText('Review release options')).toBeNull();
+});
+
+
+test.each([
+  [{ status: 'queued' }, null, 'Automatic synthesis is queued.'],
+  [{ status: 'running' }, null, 'Automatic synthesis is generating.'],
+  [{ status: 'failed' }, null, 'Latest generation failed.'],
+  [{ current: true }, {}, 'Synthesis is current.'],
+  [{ current: false }, {}, 'Stored synthesis is stale or predates lifecycle tracking.'],
+  [{}, null, 'All participating reviewers are resolved; synthesis is ready.'],
+])('completed panel uses synthesis readback %o', (state, synthesis, message) => {
+  render(<TrackDecisions {...props} pending={[]} proposal={{ ...props.proposal, proposalId: 'REQ',
+    reviewers: [...props.proposal.reviewers, { suggestionId: 'four', reviewReceivedAt: '2027-02-01' }],
+    reviewSynthesisState: { ready: true, ...state }, reviewSynthesis: synthesis }} />);
+  expect(screen.getByText(message)).toBeVisible();
+  expect(screen.getByText('Read reviews')).toBeVisible();
+  expect(screen.queryByText('View reserve order')).toBeNull();
 });

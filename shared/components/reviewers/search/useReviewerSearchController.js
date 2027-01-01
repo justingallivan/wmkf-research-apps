@@ -360,6 +360,20 @@ export default function useReviewerSearchController({
     engagedSavedIndex,
   });
 
+  // The suggestion key survives reassignment. Never carry a pick across owners.
+  const priorOwners = useRef(new Map());
+  useEffect(() => {
+    if (!pilot) return;
+    const owners = new Map(savableCandidates.map(c => [candKey(c), JSON.stringify([
+      requestId, proposalKey, c.suggestionId, c.potentialReviewerId, c.applicantKnownReviewer?.potentialReviewerId,
+      recommended.find(r => r.suggestionId && r.suggestionId === c.suggestionId)?.potentialReviewerId,
+    ])]));
+    const keep = new Set([...selected].filter(key => owners.has(key) &&
+      (!priorOwners.current.has(key) || priorOwners.current.get(key) === owners.get(key))));
+    priorOwners.current = owners;
+    if (keep.size !== selected.size) setSelected(keep);
+  }, [pilot, savableCandidates, requestId, proposalKey, recommended, selected, setSelected]);
+
   const toggle = (key) => {
     setSelected((prev) => {
       const next = new Set(prev);

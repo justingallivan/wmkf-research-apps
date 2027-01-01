@@ -689,7 +689,7 @@ export default function ReviewersTab({
           pending={pendingInvites} candidates={candidates} removed={removedCandidates}
           unavailable={Boolean(error || loading)} candidatesUnavailable={Boolean(candidateLoadError || candidatesLoading)}
           reportsHref={{ pathname: router.pathname, query: { ...router.query, tab: 'reviews' } }}
-          canEdit={canEdit} onRefresh={refreshAll} onInvite={() => selectSub('candidates', 'reserves')} />
+          canEdit={canEdit} onRefresh={refreshAll} onFind={() => selectSub('find')} onInvite={() => selectSub('candidates', 'reserves')} />
       )}
       {current === 'roster' ? (
         <ReviewerRosterOverview
@@ -720,6 +720,7 @@ export default function ReviewersTab({
       ) : current === 'candidates' ? (
         <ReviewerInvitePanel
           key={pilot ? 'pilot' : 'standard'}
+          pilot={pilot}
           draftOnly={pilot}
           shortlist={rehearsal}
           focusReserves={rehearsal && router.query.focusReviewer === 'reserves'}
@@ -756,6 +757,11 @@ export default function ReviewersTab({
             previewReadOnly={previewReadOnly}
             degraded={Boolean(error)}
             declineReferrals={declineReferrals}
+            onManagePending={pilot ? () => {
+              if (!window.confirm('Switch to standard Invite to manage unanswered invitations? Unsaved edits and open drafts will close.')) return;
+              setStandardFor(requestId);
+              selectSub('candidates');
+            } : undefined}
             pendingInvites={pendingInvites}
             referralActions={referralActions}
             onAddReferral={addReferralCandidate}

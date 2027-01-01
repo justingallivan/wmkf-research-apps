@@ -362,6 +362,7 @@ export default function ReviewerManagePanel({
   onAddReferral,
   onDismissDeclineReferral,
   onGoToInvite,
+  onManagePending,
   shortlistCount = null,
   onNavigate,
   onDismissReferral,
@@ -1253,7 +1254,7 @@ export default function ReviewerManagePanel({
                   <PendingReplyRow key={r.suggestionId} reviewer={r} targetRef={targetRef} replyBy={replyBy} overdue={overdue}
                     history={() => setActivityDrawerId(r.suggestionId)}
                     remind={canManage && !previewReadOnly ? () => setReplyId(r.suggestionId) : null}
-                    manage={onGoToInvite} disabled={loading || degraded}
+                    manage={onManagePending || onGoToInvite} disabled={loading || degraded}
                     selection={showSelectionColumn} action={showActionColumn} more={showActionsColumn} />
                 );
                 // Terminal status has no guaranteed timestamp, so it takes precedence

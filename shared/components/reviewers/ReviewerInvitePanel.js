@@ -251,7 +251,7 @@ const PENDING_OUTCOME_FAILURES = Object.freeze({
 });
 
 function ReviewerInvitePanelForRequest({
-  focusReserves = false, shortlist = false, draftOnly = false, reviewers = [], commitmentsUnavailable = false, receivedCandidates = [],
+  pilot: pilotLayout, focusReserves = false, shortlist = false, draftOnly = false, reviewers = [], commitmentsUnavailable = false, receivedCandidates = [],
   requestId, candidates = [], removedCandidates = [], loading = false, onRefresh, settings = {}, canManage = true, repairSuggestionId = null, invitationHold }) {
   // J27 Chairs hold (owner, 2026-12-05): the server answers per request; only
   // 'allowed' sends. Undefined (a caller that does not pass it) keeps the old
@@ -586,7 +586,7 @@ function ReviewerInvitePanelForRequest({
   const [recovery, setRecovery] = useState(null);
   const verifyTarget = useRef(null);
   useEffect(() => { setRecovery(null); }, [requestId]);
-  const pilot = shortlist && draftOnly && candidates.some(c => c.pilotReviewer);
+  const pilot = shortlist && draftOnly && (pilotLayout ?? candidates.some(c => c.pilotReviewer));
   const reserveRef = useRef(null);
   const reserveFocused = useRef(false);
   const firstReserve = !pilot && focusReserves && groups?.saved[0];

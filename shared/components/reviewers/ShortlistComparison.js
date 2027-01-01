@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import ReviewerPanelPlan, { PanelNote, ReadOnlyEvidence } from './ReviewerPanelPlan';
 import ScientificEvidence, { FindLinkStatus } from './ScientificEvidence';
 import { Bookmark, Check, Mail, FileCheck, SquareCheck, Clock, MailWarning } from 'lucide-react';
@@ -108,6 +108,14 @@ export default function ShortlistComparison({ requestId, coverage, groups, recei
     c.showScientificEvidence && (c.isSyntheticReviewer || c.pilotReviewer) && c.potentialReviewerId);
   // Keep the editor's DOM only while its exact authorized person remains present.
   // Roster changes take effect as soon as the editor finishes. Never cache the form.
+  const interrupted = useRef(null);
+  const onDragInterrupted = useCallback(() => {
+    const node = interrupted.current;
+    if (node) {
+      node.textContent = 'The shortlist changed. Move canceled. Check the refreshed reserve order.';
+      node.focus();
+    }
+  }, []);
   const [pinned, setPinned] = useState(null);
   const allRows = [...roster, ...heldRows];
   const rosterKey = JSON.stringify([requestId, changes, roster.map(c => [
@@ -130,8 +138,9 @@ export default function ShortlistComparison({ requestId, coverage, groups, recei
       {deliveryPending && !keep && <ReadOnlyEvidence roster={allRows} requestId={requestId} />}
       {deliveryPending && <p>Resolve pending delivery before reviewing the panel plan.</p>}
       {focusReserves && !panelAnchor && !deliveryPending && <p>Reserve rankings unavailable. Review the saved shortlist.</p>}
+      {pilot && <p role="status" tabIndex={-1} ref={interrupted} className="empty:hidden" />}
       {panelAnchor && (!deliveryPending || keep) && <ReviewerPanelPlan
-        pilot={pilot} focusReserves={focusReserves} editContact={editContact} key={activeKey} rosterKey={activeKey} onPin={setPinned} suspended={!!keep && (deliveryPending || activeKey !== rosterKey)}
+        pilot={pilot} onDragInterrupted={onDragInterrupted} focusReserves={focusReserves} editContact={editContact} key={activeKey} rosterKey={activeKey} onPin={setPinned} suspended={!!keep && (deliveryPending || activeKey !== rosterKey)}
         roster={allRows} saved={groups.saved} reviewDrafts={reviewDrafts} disabled={disabled || incomplete || deliveryPending}
         target={{ requestId, suggestionId: panelAnchor.suggestionId, reviewerId: panelAnchor.potentialReviewerId }} />}
       {incomplete && <p className="text-amber-800">Commitments may be incomplete. Check Track before preparing replacements.</p>}

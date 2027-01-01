@@ -535,7 +535,7 @@ test('pilot keeps a failed save beside its exact reviewer and only retries that 
   const row = (await screen.findByText('Check this address')).closest('tr');
   expect(row).toHaveTextContent(CANDIDATE_B.name);
   expect(row).not.toHaveTextContent(CANDIDATE_A.name);
-  fireEvent.click(screen.getByText('Save', { selector: 'button' }));
+  fireEvent.click(screen.getByText('Save to shortlist', { selector: 'td button' }));
   await waitFor(() => expect(saved).toEqual([[CANDIDATE_A.name, CANDIDATE_B.name], [CANDIDATE_B.name]]));
 });
 
@@ -555,7 +555,7 @@ test('pilot table lets a reviewer with an unchecked address be saved and still l
   </CandidateEvaluationContext.Provider>);
   expect(await screen.findByRole('button', { name: 'Needs review 1' })).toBeInTheDocument();
   expect(screen.getByLabelText('Select ' + unchecked.name)).toBeInTheDocument();
-  fireEvent.click(screen.getByText('Save', { selector: 'button' }));
+  fireEvent.click(screen.getByText('Save to shortlist', { selector: 'td button' }));
   await waitFor(() => expect(saved).toEqual([[unchecked.name]]));
 });
 
@@ -644,7 +644,13 @@ test('five cached suggestions with three missing person IDs remain five rows and
   expect(screen.queryByText('Applicant-suggested')).toBeNull();
   expect(screen.queryByText('Check eligibility')).toBeNull();
   expect(screen.getByText(/Possible coauthor overlap/)).toBeVisible();
+  const dialog = screen.getByLabelText('Shared publications');
+  dialog.showModal = jest.fn();
   fireEvent.click(screen.getByText('View papers'));
+  expect(dialog.showModal).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByText('Person 4', { selector: 'button' }));
+  expect(screen.getAllByLabelText('Select Person 4')).toHaveLength(1);
+  expect(screen.queryByText('Identity, conflicts and contact')).toBeNull();
   expect(screen.getByLabelText('Open paper Test paper')).toHaveAttribute('href', 'https://pubmed.ncbi.nlm.nih.gov/123/');
 });
 
@@ -660,10 +666,31 @@ test('a reassigned suggestion never inherits cached identity, selection or ratin
     <ReviewerSearchSection pilot requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a"
       recommended={[current]} savedPool={[{ ...old, showScientificEvidence: true, pilotReviewer: true }]}/>
   </CandidateEvaluationContext.Provider>);
-  const row = (await screen.findByText('Reviewer changed. Reload Find.')).closest('tr');
+  const row = (await screen.findByText(/Reviewer changed\./)).closest('tr');
   expect(row).toHaveTextContent('New reviewer');
   expect(row).not.toHaveTextContent(CANDIDATE_A.name);
   expect(row.querySelector('input')).toBeNull();
   expect(screen.getByText('All 1')).toBeVisible();
   expect(screen.getByText('Saved 0')).toBeVisible();
+});
+
+
+test.each(['nested', 'absent', 'disagree'])('pilot saved pair with %s cached identity', async kind => {
+  const current = { suggestionId: REQ_A, potentialReviewerId: REQ_B, name: 'Current reviewer' };
+  const active = { ...CANDIDATE_A, candidateKey: 'suggestion:' + REQ_A, suggestionId: REQ_A,
+    potentialReviewerId: kind === 'disagree' ? REQ_B : null, isApplicantRecommended: true,
+    enrichedProposalKey: 'proposal-a', applicantEnrichmentCacheVersion: APPLICANT_ENRICHMENT_CACHE_VERSION,
+    applicantKnownReviewer: { status: 'known', name: 'Cached reviewer',
+      potentialReviewerId: kind === 'nested' ? REQ_B : kind === 'disagree' ? REQ_A : null } };
+  global.fetch = jest.fn(async url => url.includes('reviewer-roster?') ? rosterResponse([active])
+    : response({ code: 'roster_review_required' }, false, 409));
+  render(<CandidateEvaluationContext.Provider value={true}>
+    <ReviewerSearchSection pilot requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a"
+      recommended={[current]} savedPool={[{ ...current, showScientificEvidence: true, pilotReviewer: true }]}/>
+  </CandidateEvaluationContext.Provider>);
+  if (kind === 'disagree') await screen.findByText(/Reviewer changed\./);
+  else await screen.findByText(CANDIDATE_A.name, { selector: 'button' });
+  expect(screen.getByText(kind === 'disagree' ? /Reviewer changed\./ : 'Saved')).toBeVisible();
+  expect(screen.getByText('All 1')).toBeVisible();
+  expect(screen.queryByText('Save to shortlist', { selector: 'td button' })).toBeNull();
 });
