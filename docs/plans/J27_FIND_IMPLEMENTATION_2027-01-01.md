@@ -43,7 +43,7 @@ Source observations below are **[VERIFIED via branch source at 316861c4d]**. Use
 
 Select the table independently of specialty data. Retain linkage, saved state, changed-record guards and evidence access, including saved-only rows. Hide the editor and nested ReviewerFit controls only in pilot Find. Keep the existing find-fit read initially. It supplies edit permission, evidence version parity and document freshness. Retire it from this path only after equivalent server checks exist. A failed or mixed rating read must leave the list usable with affected evidence edits disabled. Test alternate documents and missing comparison context without leaking evidence across documents. Preserve the expertise retry and staff handoff on analysis refusal. Preserve historical data and shared services. Leave Invite ratings, ordering, Reserve and Track behavior alone. No automatic write of a brief into their specialty records. Test a new proposal with no linked reviewer and existing panels with ratings.
 
-**Boundary requiring PD agreement.** ReviewerPanelPlan.js:280 tells the PD to confirm specialties in Find. Proposed exception for the unconfirmed pilot only: replace this sentence with “No specialty ratings are available for this proposal.” No editor under Settings, new ratings or change to panel logic. Walk a fresh proposal through shortlist, Invite now and Reserve with no confirmed specialties. If any action requires confirmation, stop and surface that dependency before removing the editor. Keep this wording decision explicit before implementation.
+**PD-approved wording change.** ReviewerPanelPlan.js:280 tells the PD to confirm specialties in Find. For unconfirmed pilot proposals only, replace this sentence with “No specialty ratings are available for this proposal.” No editor under Settings, new ratings or change to panel logic. Walk a fresh proposal through shortlist, Invite now and Reserve with no confirmed specialties. If any action requires confirmation, stop and surface that dependency before removing the editor.
 
 ### 2. Make reasons and contact reliable
 
@@ -71,16 +71,39 @@ Start one durable run per approved search action. Capture request, revision and 
 
 ## Acceptance before release
 
+### Stage 1 · compact Find with existing search
+
+- First prove Invite now and Reserve work for an eligible reviewer on an unconfirmed fresh proposal. Scope the approved wording to pilot and unconfirmed together. Verify unchanged nonpilot text and existing ratings.
+- Simulate one failed find-fit read, mixed revisions, refresh and an alternate document. Keep the roster and authoritative saved state visible without requiring the comparison provider. Show only current, authorized evidence for the matching person and document. Disable affected edits until checks succeed. Ensure no specialty columns, summaries or rating controls appear anywhere in pilot Find.
+- Require positive evidence that text is a scientific reason. For ambiguous legacy text show “No scientific explanation available” and a lookup action. Test unknown failure wording after reload. Treat manual entry as provenance only. Require matching proof before showing Verified, including after a failed address check and retry.
+- Test distinct namesakes across repeated searches. Separate explicit exclusions from automatic name suppression at discovery and readback. Confirm a new run keeps retained rows visible.
+
 - Exercise an ordinary 20-person list and an empty request. Check a supported recommendation, uncertain identity, coauthor overlap and no papers. Include applicant, search, staff and referral origins, overlapping sources and distinct namesakes. Check readable full addresses, narrow screens, keyboard use and one expansion.
 - Test permission boundaries, suppressed contact details, unchecked applicant address, missing address, wrong-person evidence, conflict repair, Save versus Invite, bulk partial failure and reload. Verify saved-only rows and restored existing panels. Include confirm-then-verify partial failure, a read-only PD, stale evidence version, and contact readback after reload. Prove Invite and Track behavior still works without opening Find’s former editor.
+
+### Stage 2 · preflight and acceptance
+
+Before coding steps 3–4, record verified support or gaps for authorized worker execution, durable document revision access, brief storage and unresolved lead persistence. Resolve gaps before relying on those facilities. Stage 1 can proceed independently.
+
 - Test approval without a candidate, rejected chat changes, document replacement, tab closure, worker interruption, duplicate starts, late completions after correction, exclusion and one source failing. Verify actual stored results after reopening. Check no private text reaches external search.
+
+### Both stages
+
 - Run affected unit, integration, authorization, migration if applicable, lint and build gates. Use protected Preview with sandbox data and the documented Preview URI configuration. Walk through 1000401 and 1003534 where available or use equivalent fixtures. No live invitations. Production requires separate approval.
 
 ## Independent review record
 
-Both Neon and Fable reviewed the same initial draft and numbered source excerpts independently. Both supported the PD-facing design and requested revision before implementation. The revisions have not had a second external review.
+Both Neon and Fable reviewed the same initial draft and numbered source excerpts independently. Both supported the PD-facing design and requested revision before implementation. The second review is recorded below.
 
-- **Both** identified the Invite instruction, evidence permissions coupled to ratings, name-based suppression and the need to separate the two stages. Addressed above, with the Invite wording exception proposed for approval.
+- **Both** identified the Invite instruction, evidence permissions coupled to ratings, name-based suppression and the need to separate the two stages. Addressed above, with the Invite wording exception approved by the PD.
 - **Neon** requested retention of visible results, staff fallback and contact readback. Included in steps 1–2.
 - **Fable** requested safe saved-only email display, partial verification recovery, delayed generation, durable document access and explicit unresolved-lead storage checks. Included in steps 2–4.
 - **Source check** — the name of dedupeByName is misleading. It delegates to dedupeReviewerCandidates, which uses identity keys before fallback. The real remaining question is how name filtering affects distinct people. Also, saveFindContact issues a roster PATCH. The concern is confirming state after the write.
+
+### Second independent review · PD-approved Invite wording
+
+Neon and Fable each found Stage 1 ready to begin. Both flagged mixed evidence reads and unreliable inference of scientific reasons. Fable proposed a safe fallback for unclassified text. Adopt that fallback without adding a storage field in Stage 1. Neon requested separate acceptance gates, explicit checks on name filtering and a partial email verification test. Those checks are included above.
+
+Source checks found that [panel eligibility](../../lib/services/workbench/reviewer-panel.js) is separate from specialty confirmation. [Contact actions](../../shared/components/reviewers/search/useReviewerContactActions.js) record manual origin before verification. This alone does not establish a false Verified label. Test the displayed result. Keep identity-aware deduplication and check the separate exclusion paths.
+
+Neon considers missing durability evidence a Stage 2 blocker. Fable sees no blocker to starting Stage 1 and asked for a reason classification decision before Stage 2. Neither review establishes live infrastructure readiness. No implementation authorization follows from the reviews.
