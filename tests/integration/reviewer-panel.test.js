@@ -278,7 +278,8 @@ test('two editors contend for one revision, then eligibility and science change 
     const drop = reserveIds => changePanel(staff, { ...target, action: 'reorder', reserveIds,
       suggestionId: ranked[0].id, reviewerId: ranked[0].reviewerId,
       expectedRevision: moved.revision, inputHash: moved.panel.inputHash });
-    for (const invalid of [ids, [], [ids[0], ids[0]], [ids[1], 'foreign']]) {
+    for (const invalid of [ids, [], null, ids.join(','), { length: 2 }, [[ids[1]], ids[0]],
+      [ids[0], ids[0]], [ids[1], 'foreign']]) {
       await expect(drop(invalid)).rejects.toMatchObject({ httpStatus: 400 });
     }
     const reordered = await drop([...ids].reverse());
