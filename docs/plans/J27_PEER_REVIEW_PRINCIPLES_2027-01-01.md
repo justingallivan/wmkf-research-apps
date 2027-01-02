@@ -27,7 +27,7 @@ related:
 
 ## Clean-sheet Find decisions [PLANNED]
 
-These decisions guide the redesign. The earlier Find implementation plan describes the pilot scope. Address selection and refinements to conflict screening remain open.
+These decisions guide the redesign. The earlier Find implementation plan describes the pilot scope. Contact selection is still under discussion. The conflict decisions below supersede earlier pilot scope for the redesign.
 
 **Apply the same vetting to everyone.** Research applicant suggestions, AI suggestions, literature discoveries, referrals, manual additions and returning reviewers to the same standard. Preserve the origin and check supplied details. Scientific suitability is advisory. Explain weak support as plainly as strong support and leave the decision to the PD.
 
@@ -48,6 +48,15 @@ Keep identity, affiliation, address choice and conflicts separate. A researcher 
 Use existing suggestion fields without adding a snapshot or new storage. [Intake](../POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md#suggested-reviewers-5-per-application--never-deleted-or-rebuilt) puts expertise in `wmkf_notes`, which staff can later edit. Use only attributable applicant text. If the origin is uncertain, omit that text from model input and any attribution to the applicant and continue with other evidence. Never treat later staff notes or reviewer updates as the original application.
 
 **[VERIFIED via read-only J27 Dataverse audit, before invitations]** All 2,555 suggestions across 511 non-test Research applications had all four inputs. Of these, 2,540 had identical creation and modification timestamps. The 15 modified rows had only disposition updates in the audit history. This supports use during Find. It does not establish that these fields stay unchanged after engagement.
+
+### Conflicts of interest [PLANNED]
+
+Apply the same rules to every candidate. Exclude proposal investigators and honor explicit applicant exclusions.
+
+- **Current appointments.** Exclude a reviewer who currently shares an institution with the PI or any co-investigator. Treat overlapping appointments within an affiliated system such as Harvard Medical School, Massachusetts General Hospital and Dana-Farber as a conflict. Investigate actual appointments before inferring overlap from a network relationship. A former shared institution alone does not disqualify. Retain the Broad Institute and HHMI exemptions when either is the sole shared affiliation. Another shared current appointment still counts.
+- **Uncertainty.** Investigate uncertain institutional overlap automatically. If material doubt remains, show the PD the investigator, institutions and evidence and offer a way to resolve it.
+- **Shared work.** Check the identified reviewer against the PI and all co-investigators across disciplines. Keep coauthorship advisory. Show all available shared publications, newest first, with links, dates, author counts and the investigator involved. No date cutoff, top-three limit or possible/likely classification. Distinguish incomplete checks from no overlap found. Allow shortlisting when otherwise eligible.
+- **Other relationships.** Rely on reviewer disclosure for personal ties, mentoring and unpublished collaborations. Avoid speculative AI warnings.
 
 ## Decisions to preserve
 
