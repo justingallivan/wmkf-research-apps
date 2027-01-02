@@ -54,7 +54,7 @@ Use existing suggestion fields without adding a snapshot or new storage. [Intake
 Apply the same rules to every candidate. Exclude proposal investigators and honor explicit applicant exclusions.
 
 - **Current appointments.** Exclude a reviewer who currently shares an institution with the PI or any co-investigator. Treat overlapping appointments within an affiliated system such as Harvard Medical School, Massachusetts General Hospital and Dana-Farber as a conflict. Investigate actual appointments before inferring overlap from a network relationship. A former shared institution alone does not disqualify. Retain the Broad Institute and HHMI exemptions when either is the sole shared affiliation. Another shared current appointment still counts.
-- **Uncertainty.** Investigate uncertain institutional overlap automatically. If material doubt remains, show the PD the investigator, institutions and evidence and offer a way to resolve it.
+- **Uncertainty.** Investigate possible institutional overlap automatically. If material doubt remains, show the investigator, institutions and evidence as advice. Only established overlap triggers institutional exclusion. Suspicion alone never blocks Save, planning or sending and requires no acknowledgment.
 - **Shared work.** Check the identified reviewer against the PI and all co-investigators across disciplines. Keep coauthorship advisory. Show all available shared publications, newest first, with links, dates, author counts and the investigator involved. No date cutoff, top-three limit or possible/likely classification. Distinguish incomplete checks from no overlap found. Allow shortlisting when otherwise eligible.
 - **Other relationships.** Rely on reviewer disclosure for personal ties, mentoring and unpublished collaborations. Avoid speculative AI warnings.
 
@@ -66,6 +66,10 @@ Find looks for a direct address in institutional, lab and personal pages or corr
 
 Show one editable recommendation. Keep alternatives and sources in the expansion. A difference or missing corroboration alone creates no warning, confirmation step or exception queue. If no usable address exists, offer Add email when needed. Keep substantive identity concerns and outreach holds separate.
 
+**One invitation address.** An authorized PD can edit the address for this proposal in Find or directly in Invite. Carry it through Save and reload. Never ask where to store it. Omit verification badges. A PD correction does not create or alter a permanent AkoyaGO Contact.
+
+**[VERIFIED via acceptance source]** The [reviewer form](../../shared/components/external/Stage2aView.js) lets the reviewer correct prefilled details. [Acceptance processing](../../lib/services/reviewer-acceptance-drain.js) [links or creates a Contact](../../lib/bill/honorarium-onboard-orchestrator.js) even without an honorarium. Use the reviewer’s correction first. An existing Contact’s differing primary email goes to [staff reconciliation](../../lib/services/alert-reviewer-email-mismatch.js) without automatic replacement. Sending and declining do not create Contacts.
+
 **[VERIFIED via J27 comparison and independent review worksheets]** Of 500 suggestions, 429 matched the first independent result, 61 differed and 10 had no independent lead. Fable and Neon chose the same address in 59 of 61 differences. Neither requested PD intervention. The 2% measures lookup misses. Delivery was untested. This exercise creates no requirement for two models in production.
 
 ### Step 6 · Present the recommendation [PLANNED]
@@ -75,21 +79,21 @@ The PD’s main decision is whom to shortlist. Present one compact row per perso
 | Situation | What Find offers | When PD action matters |
 |---|---|---|
 | Research still leaves two plausible people | Compare distinguishing evidence, choose, correct or skip | Resolve identity before relying on disputed details for that person. Other candidates remain available. |
-| Shared publications | Link all shared papers, newest first | The PD weighs independence when deciding whom to shortlist. No acknowledgment or override. |
+| Advisory conflicts | Show evidence of uncertain institutional overlap or link all shared papers, newest first | The PD weighs independence when shortlisting. No acknowledgment or override. |
 | No usable email | Add email or choose another reviewer | Only when sending to that person. Save remains available. |
 
-Explain hard exclusions and keep ineligible people out of the shortlist automatically. Weak fit, missing papers and interrupted lookups create no PD tasks. Describe evidence limits honestly, retry interrupted work automatically and rerun only affected checks after a correction.
+Explain hard exclusions and keep ineligible people out of the shortlist automatically. Use “No scientific explanation available” when no supported reason exists. Weak fit, missing papers and interrupted lookups create no PD tasks. Describe evidence limits honestly, retry interrupted work automatically and rerun only affected checks after a correction.
 
 ## Decisions to preserve
 
 1. **Discover broadly.** Seek transferable scientific expertise. For example, a quantitative ecologist studying birds might offer useful judgment on a pollinator field study. Avoid requiring the same organism, setting and method.
 2. **Allow for alternatives.** Give the PD enough credible people to exercise judgment and replace declines. Preserve referrals and their sources. Avoid forcing every candidate into a predefined slot.
 3. **Design around declines and incomplete reviews.** Roughly two-thirds declining is the PD's planning concern. Measure explicit declines, silence, failed delivery and accepted reviews never returned separately. A starting pool of 20–30 suitable people and four reviews are examples to test. Let the proposal's needs and observed outcomes inform depth. Avoid fixed quotas or filling lists with weak matches.
-4. **Give the PD their time back.** Run research in the background. The PD can leave, close the browser and return to saved progress. Overlap independent searches and candidate research within source limits. Respect dependencies, show stable results and retry failed work without repeating completed research. Starting automatically on assignment remains open.
+4. **Give the PD their time back.** Run research in the background. The PD can leave, close the browser and return to saved progress. Overlap independent searches and candidate research within source limits. Respect dependencies, show stable results and retry failed work without repeating completed research. Assignment alone never starts discovery.
 5. **Separate finding facts from exercising judgment.** Software retrieves and checks identifiers and citations. A research model can locate evidence and sources. A capable reasoning model interprets the proposal, suggests people, judges expertise and resolves difficult evidence questions. Use extra calls when they improve outcomes. Test whether a lighter model retrieves equally reliable evidence. Model count, providers and routing remain open.
 6. **Preserve useful evidence.** Keep permitted identifiers, authorship, affiliations over time, publications, abstracts where allowed, sources, retrieval dates, corrections and provenance. Reuse verified facts only for the same person with appropriate access and freshness checks. Keep past judgments for audit. Reassess fit and conflicts for each proposal. Keep private proposal material separate.
 7. **Explain each recommendation.** Give a concise scientific reason and link relevant papers where available. Keep the original rationale for audit. Correct underlying facts and revisit affected claims when evidence changes. Clearly distinguish incomplete research, disputed identity and insufficient evidence.
-8. **Separate authorship, contact and conflict.** Withhold credit for disputed papers. An email question alone should not obscure scientific fit. Show shared publications as an advisory warning with links. Preserve other eligibility and invitation safeguards. Give each problem a clear next action, such as choosing the right profile, rejecting a paper, correcting contact details or requesting further research.
+8. **Separate authorship, contact and conflict.** Withhold credit for disputed papers. An email question alone should not obscure scientific fit. Show shared publications as an advisory warning with links. Preserve other eligibility and invitation safeguards. Handle disputed papers and lookup retries automatically. Offer identity and invitation corrections inline.
 
 ## Start Find with a PD-approved search brief
 
@@ -98,11 +102,11 @@ Explain hard exclusions and keep ineligible people out of the shortlist automati
 > **Illustrative opening for 1000401**
 > I’d look for expertise in insect ecology, thermal biology and field sampling. Which uncertainty most needs an independent judgment — the proposed biological mechanism or whether the field design can separate temperature effects from other causes?
 
-Offer three paths to the same brief before any candidate exists.
+Show applicant suggestions and retained candidates immediately. The brief controls new discovery only. Offer three paths even on an empty proposal.
 
 - **Approve and start research** accepts the displayed draft and starts background work in one action.
 - **Edit** lets the PD directly add, remove, promote or de-emphasize an area, refine a question or suggest transferable expertise.
-- **Discuss with Claude** lets the PD challenge assumptions and explore alternatives. Claude should identify what the panel might miss and explain tradeoffs. On request, return proposed changes to Find without requiring transcription. Show previous and proposed values, including removals and guidance. Let the PD accept all, select individual changes, edit or discard. Returning suggestions never starts research or changes an approved brief.
+- **Discuss with Claude** lets the PD challenge assumptions and explore alternatives. Claude should identify what the panel might miss and explain tradeoffs. On request, return proposed changes to Find without requiring transcription. Return one editable draft to accept or discard. Returning suggestions never starts research or changes an approved brief.
 
 For example, a PD may emphasize evolutionary mechanisms, de-emphasize human health implications and welcome adjacent fields. Lower priority does not exclude a candidate.
 
@@ -112,12 +116,12 @@ Approve guidance independently of any reviewer or Invite specialty record. Use i
 
 Reuse the Initial Assessment discussion experience where available. Keep the reviewer discussion and its proposed changes separate from PD Notes and existing drafts. Only authorized PD-approved fields enter the shared brief. Exclude chat transcripts and private notes. Explain what Claude receives and that chat history may persist. Direct editing remains available if Desktop is unavailable or the discussion expires.
 
-Require renewed approval for changed guidance or a replacement document. Compare stale drafts before accepting changes. Preserve prior candidates and PD decisions. Keep results tied to the approved revision so older work cannot overwrite later decisions. Use in synthesis remains deferred.
+Require renewed approval for changed guidance or a replacement document. Prevent stale drafts from overwriting newer guidance. Preserve prior candidates and PD decisions. Keep results tied to the approved revision so older work cannot overwrite later decisions. Use in synthesis remains deferred.
 
 ## What the PD should be able to do
 
 - **Find** — Compare reviewer, scientific reason, contact and shortlist action in one row. Inspect evidence and fix problems in one expansion. See each person once and search further without starting over.
-- **Invite** — See the contribution of each proposed reviewer and the effect on coverage of moving someone between Invite and ranked Reserve. Distinguish prospective coverage from actual commitments. Preserve PD control of decisions and sending.
+- **Invite** — Show scientific reasons when choosing invitees and ranking reserves. Preserve existing specialty ratings where available. Omit coverage claims for unrated proposals. Distinguish prospective coverage from actual commitments. Preserve PD control of decisions and sending.
 - **Track** — For a bounce or misdirected reply, offer to correct the address and resend with PD approval or replace the reviewer. Treat silence as nonresponse. See the effect of a decline, nonresponse or overdue review on the panel. Offer reminders, suitable replacements or further discovery as appropriate. Count received reviews separately from promises. Move to synthesis when ready.
 
 ## Preventing another gap between design and implementation
