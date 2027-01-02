@@ -106,7 +106,14 @@ describe('/api/reviewer-finder/analyze', () => {
     expect(ClaudeReviewerService.analyzeProposal).not.toHaveBeenCalled();
     expect(ClaudeReviewerService._callLLM).toHaveBeenCalledTimes(enrolled ? 1 : 0);
     if (enrolled) {
-      expect(ClaudeReviewerService._callLLM.mock.calls[0][0].prompt).toContain('Favor evolution');
+      const { prompt } = ClaudeReviewerService._callLLM.mock.calls[0][0];
+      expect(prompt).toContain('Favor evolution');
+      expect(prompt).toContain('decline invitations or never respond');
+      expect(prompt).toContain('transferable expertise');
+      expect(prompt).toContain('Ask a question only if');
+      expect(prompt).not.toContain('On the first turn ask');
+      expect(prompt).toContain('De-emphasizing an area does not automatically exclude');
+      expect(prompt).toContain('Only draft goes to discovery');
       expect(res.write.mock.calls.flat().join('')).toContain('"draft":"Seek broad ecological expertise.","message":"How broad?"');
     }
   });
