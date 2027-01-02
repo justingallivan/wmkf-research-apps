@@ -3,7 +3,7 @@ title: J27 Find implementation plan
 domain: reviewer-finder
 kind: plan
 status: active
-summary: "Help a PD assemble a credible cohort, understand each recommendation and check the person and email before outreach."
+summary: "Help a PD assemble a credible cohort, understand each recommendation and reach reviewers with minimal manual work."
 owner: product-engineering
 related:
   - docs/plans/J27_PEER_REVIEW_PRINCIPLES_2027-01-01.md
@@ -14,10 +14,10 @@ related:
 
 **[PLANNED] January 1, 2027.** This governs pilot Find. The [decisions](J27_PEER_REVIEW_PRINCIPLES_2027-01-01.md) supersede earlier Find specialty requirements. No implementation or release is authorized here.
 
-A PD needs to answer two questions before reaching for the shortlist.
+Find should answer two questions for the PD.
 
 1. Who could give us a useful scientific review, and why?
-2. Is this the right person, and how confident are we about reaching them?
+2. Is this the right person, and how can we reach them?
 
 ## What the PD sees
 
@@ -25,13 +25,13 @@ Show existing results immediately. Above them, keep the approved brief compact w
 
 | Reviewer | Why this person | Contact | Shortlist |
 |---|---|---|---|
-| Name and institution | A short scientific reason or proposed contribution | Full permitted email with a checkmark when verified, otherwise one actionable warning | Save or Saved |
+| Name and institution | A short scientific reason or proposed contribution | Full recommended email, editable on expansion | Save or Saved |
 
 **Walkthrough decision · January 1, 2027.** State each problem once. Use the warning as the action. Keep origin and email evidence in the expansion. A provisional role can say “Could evaluate the experimental design” without claiming authorship. Use a dash when there is no safe explanation. Keep eligibility and coauthor warnings with the person. Leave the shortlist cell empty when Save is unavailable. Never put a second contact instruction there.
 
 - Keep All, Applicant, Search, Saved and Needs review filters, counts, scoped selection and bulk save. Count people once within each view. Preserve multiple origins and referral history. Match by supported identity links. Never merge namesakes on name alone.
 - Read-only justification. Use broad scientific judgment. No specialty editor, confirmation, ratings, pending columns, theme checkmarks or PD editing of AI text. No requirement to assign a reviewer to a question.
-- Show the complete permitted address on every collapsed row, including applicant-supplied addresses labeled unchecked where applicable. Wrap on narrow screens. Never expose quarantined leads or a possible namesake’s address. If no displayable address exists, show the reason and next action instead.
+- Show the complete permitted address on every collapsed row, with evidence on expansion only. Wrap on narrow screens. Never expose quarantined leads or a possible namesake’s address. If no displayable address exists, show the reason and next action instead.
 - Expand once for supporting papers, profile, affiliation, contact evidence and corrections. Use one presentation per person. Keep coauthorship advisory with shared paper links and the corner ×. Distinguish an incomplete check from a clean result. Preserve eligibility blocks and invitation safeguards.
 - Give one clear way to review or fix identity and contact. Explain what will be saved and where. Keep distinct permissions and evidence requirements for Find-only edits, verified record updates and record repair. A PD without write access must see who can help. Save never sends email.
 
@@ -43,7 +43,7 @@ Source observations below are **[VERIFIED via branch source at 316861c4d]**. Use
 
 [SearchResults](../../shared/components/reviewers/search/SearchResults.js) uses the comparison context to select the pilot table. [FindScience](../../shared/components/reviewers/FindScience.js) supplies that context and loads evidence for linked rows. Ordinary discoveries without those links get Pending. [Invite](../../shared/components/reviewers/ReviewerPanelPlan.js) also consumes specialty data.
 
-Select the table independently of specialty data. Retain linkage, saved state, changed-record guards and evidence access, including saved-only rows. Hide the editor and nested ReviewerFit controls only in pilot Find. Keep the existing find-fit read initially. It supplies edit permission, evidence version parity and document freshness. Retire it from this path only after equivalent server checks exist. A failed or mixed rating read must leave the list usable with affected evidence edits disabled. Test alternate documents and missing comparison context without leaking evidence across documents. Preserve the expertise retry and staff handoff on analysis refusal. Preserve historical data and shared services. Leave Invite ratings, ordering, Reserve and Track behavior alone. No automatic write of a brief into their specialty records. Test a new proposal with no linked reviewer and existing panels with ratings.
+Select the table independently of specialty data. Retain linkage, saved state, changed-record guards and evidence access, including saved-only rows. Hide the editor and nested ReviewerFit controls only in pilot Find. Keep the existing find-fit read initially. It supplies edit permission, evidence version parity and document freshness. Retire it from this path only after equivalent server checks exist. A failed or mixed rating read must leave the list usable with affected evidence edits disabled. Test alternate documents and missing comparison context without leaking evidence across documents. Preserve the expertise retry and staff handoff on analysis refusal. Preserve historical data and shared services. Preserve Invite ratings, ordering and Reserve. Apply the contact decision below through Track. No automatic write of a brief into their specialty records. Test a new proposal with no linked reviewer and existing panels with ratings.
 
 **PD-approved wording change.** ReviewerPanelPlan.js:280 tells the PD to confirm specialties in Find. For unconfirmed pilot proposals only, replace this sentence with “No specialty ratings are available for this proposal.” No editor under Settings, new ratings or change to panel logic. Walk a fresh proposal through shortlist, Invite now and Reserve with no confirmed specialties. If any action requires confirmation, stop and surface that dependency before removing the editor.
 
@@ -52,8 +52,10 @@ Select the table independently of specialty data. Retain linkage, saved state, c
 [Discovery](../../pages/api/reviewer-finder/discover.js) requests reasons. The [roster projection](../../shared/utils/reviewer-roster-projection.js) retains reasoning, which can also describe an identity failure. [CandidateCard](../../shared/components/reviewers/search/CandidateCard.js) can show a reason after expansion. [Contact actions](../../shared/components/reviewers/search/useReviewerContactActions.js) have different persistence targets.
 
 - Trace each origin through discovery, enrichment, roster readback and shortlist. Separate scientific explanation from referral credit, identity messages and lookup failures. Reuse a supported explanation first. In this stage classify and display existing reasons only. Defer new generation to step 4. Cite only attributable work. When evidence is insufficient, say so and offer lookup or correction. Distinguish pending, failed and no evidence. Never transform failure text into an endorsement.
-- Define one display rule for search, applicant, linked and saved-only rows returning address, source, confidence and action. Verify server authorization and ownership on each path first. If a safe field is absent, plan a restricted server projection and use an unavailable state with a recovery action until supported. Never fall back to raw applicant fields to bypass a hold. Display Verified only for the matching person and address with appropriate evidence. For unchecked addresses show the source and Verify. For missing addresses offer Find or enter email. For ambiguous identities offer Confirm or correct identity. For conflicting records offer Resolve. Preserve current save versus send distinctions, including applicant missing-address restrictions.
-- Recheck after corrections, clear stale claims on identity change, reload authoritative state and show partial failures beside affected people. Read back Find-only edits as well. If identity confirmation succeeds but address verification fails, keep the confirmed identity, mark the address unresolved and retry only that step. Never allow a late lookup to undo a correction or revive a rejected candidate.
+- Follow the [contact decision](J27_PEER_REVIEW_PRINCIPLES_2027-01-01.md#contact-discovery-and-correction-planned) across all origins and saved rows. Research independently in the background. Have AI choose one reasonable direct address and stop. Keep a plausible supplied address if lookup finds nothing better. Preserve source and evidence separately from the recommendation. Enforce permissions, holds and recipient checks.
+- Carry the recommendation through Save, reload, Invite and Reserve. Differences, aliases and missing corroboration alone never trigger Needs review, a verification click or a planning restriction. If genuinely missing, allow shortlisting and offer Add email before sending. Keep wrong-person evidence separate. Never bypass a hold or claim verification without proof.
+- In Track, offer correction and PD-approved resend or replacement after a bounce or wrong-recipient reply. Preserve invitation history. Silence follows ordinary reminder and replacement options.
+- Recheck after corrections, clear stale claims on identity change, reload authoritative state and show partial failures beside affected people. Read back Find-only edits as well. If identity confirmation succeeds but address verification fails, keep the confirmed identity, retain any reasonable recommendation and retry only interrupted work in the background. Never allow a late lookup to undo a correction or revive a rejected candidate.
 
 During a new search keep retained people visible. Test canceled or refused searches and the staff fallback. Before display, distinguish explicit name exclusions from automatic suppression of previously seen people. The [deduplication helper](../../shared/components/reviewers/reviewer-search-logic.js) prefers exact identity keys. Trace candidate-key fallback and normalized-name filtering on both client and server. Keep explicit exclusions effective, preserve distinct identified namesakes and flag unresolved collisions. Do not silently transfer evidence between people.
 
@@ -72,6 +74,8 @@ Verify durable access to the exact authorized proposal revision without relying 
 Start one durable run per approved search action. Capture request, revision and authorized actor. Deduplicate retries. Overlap AI nominations and literature work after shared inputs are ready. Enrich people as available. Generate missing or stale explanations from attributed evidence and the approved guidance. Bind each to the person, evidence, document and brief revisions. Use capable judgment for recommendations and simpler retrieval where reliable. Keep partial results and unresolved leads recoverable in their appropriate states without promoting them to verified records. Reconcile against current roster and exclusions before publishing. Reject stale writes. Show progress, source failures and retry for unfinished work on return. A second search must preserve prior decisions. No automatic invitations.
 
 ## Acceptance before release
+
+**Contact walkthrough across stages.** Try departmental aliases, a likely typo and a plausible supplied address with no independent hit. Expect one editable address and no routine verification task through Save, reload, Invite and Reserve. Confirm an edit survives late lookup. Try a missing address, a known wrong recipient and a hold separately. Simulate a bounce, a misdirected reply and silence in Track. Only the first two call for contact correction. No automatic resend.
 
 ### Stage 1 · compact Find with existing search
 

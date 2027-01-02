@@ -3,7 +3,7 @@ title: Peer Review design decisions for discovery and panel depth
 domain: reviewer-finder
 kind: plan
 status: active
-summary: "Find a broad cohort with clear scientific reasons and reliable identity and contact evidence. Preserve Invite and Track."
+summary: "Find a broad cohort with clear scientific reasons and reliable identity and contact evidence. Minimize PD effort."
 owner: product-engineering
 related:
   - docs/plans/J27_FIND_IMPLEMENTATION_2027-01-01.md
@@ -15,19 +15,19 @@ related:
 
 **Decision record · January 1, 2027 · [PLANNED]** The goal is a complementary, independent panel that delivers the reviews a program director (PD) needs by the deadline, with credible replacements when invitations fail.
 
-**Revised Find decision.** The [Find plan](J27_FIND_IMPLEMENTATION_2027-01-01.md) supersedes the earlier requirement for automatic or manual pre-shortlist specialty ratings. The [December walkthrough](J27_PEER_REVIEW_CONSOLIDATION_2026-12-31.md) still guides compact interactions. Invite and Track retain their existing behavior. No implementation, deployment or invitations are authorized here.
+**Revised Find decision.** The [Find plan](J27_FIND_IMPLEMENTATION_2027-01-01.md) supersedes the earlier requirement for automatic or manual pre-shortlist specialty ratings. The [December walkthrough](J27_PEER_REVIEW_CONSOLIDATION_2026-12-31.md) still guides compact interactions. Preserve Invite and Track workflows with the contact handling below. No implementation, deployment or invitations are authorized here.
 
 | PD decision | Find behavior |
 |---|---|
 | Assemble a reasonable cohort | Explain why each person could contribute. AI justifications are read-only. The PD can edit the search brief and correct evidence. |
-| Confirm identity and contact | Display the full permitted email in the collapsed row so the PD can spot errors. Include confidence, source and a clear remedy when uncertain or missing. |
+| Reach the right person | Show one full recommended email. Let the PD inspect sources and correct it on expansion. |
 | Scientific themes | Broad guidance in the brief only. Omit checkmarks, coverage columns and specialty assessment tasks. |
 | Advanced controls | Keep useful controls under Settings. |
 | Invite | Leave specialty ratings in Invite alone. Revisit only through a separate decision. |
 
 ## Clean-sheet Find decisions [PLANNED]
 
-These decisions guide the redesign. The earlier Find implementation plan describes the pilot scope. Contact selection is still under discussion. The conflict decisions below supersede earlier pilot scope for the redesign.
+These decisions guide the redesign. The earlier Find implementation plan describes the pilot scope. The contact and conflict decisions below supersede earlier pilot scope for the redesign.
 
 **Apply the same vetting to everyone.** Research applicant suggestions, AI suggestions, literature discoveries, referrals, manual additions and returning reviewers to the same standard. Preserve the origin and check supplied details. Scientific suitability is advisory. Explain weak support as plainly as strong support and leave the decision to the PD.
 
@@ -57,6 +57,16 @@ Apply the same rules to every candidate. Exclude proposal investigators and hono
 - **Uncertainty.** Investigate uncertain institutional overlap automatically. If material doubt remains, show the PD the investigator, institutions and evidence and offer a way to resolve it.
 - **Shared work.** Check the identified reviewer against the PI and all co-investigators across disciplines. Keep coauthorship advisory. Show all available shared publications, newest first, with links, dates, author counts and the investigator involved. No date cutoff, top-three limit or possible/likely classification. Distinguish incomplete checks from no overlap found. Allow shortlisting when otherwise eligible.
 - **Other relationships.** Rely on reviewer disclosure for personal ties, mentoring and unpublished collaborations. Avoid speculative AI warnings.
+
+### Contact discovery and correction [PLANNED]
+
+**Assemble a good panel with minimal PD effort.** Accept occasional delivery failures. Stop researching once there is a reasonable way to reach the intended person. Apply this standard to every source.
+
+Find looks for a direct address in institutional, lab and personal pages or corresponding-author records. AI weighs those findings alongside supplied addresses and prior correspondence. Resolve aliases, moves and likely typos automatically. Keep a plausible supplied address when independent lookup draws a blank. Never invent an address or recommend one known to belong to someone else.
+
+Show one editable recommendation. Keep alternatives and sources in the expansion. A difference or missing corroboration alone creates no warning, confirmation step or exception queue. If no usable address exists, offer Add email when needed. Keep substantive identity concerns and outreach holds separate.
+
+**[VERIFIED via J27 comparison and independent review worksheets]** Of 500 suggestions, 429 matched the first independent result, 61 differed and 10 had no independent lead. Fable and Neon chose the same address in 59 of 61 differences. Neither requested PD intervention. The 2% measures lookup misses. Delivery was untested. This exercise creates no requirement for two models in production.
 
 ## Decisions to preserve
 
@@ -96,7 +106,7 @@ Require renewed approval for changed guidance or a replacement document. Compare
 
 - **Find** — Compare reviewer, scientific reason, contact and shortlist action in one row. Inspect evidence and fix problems in one expansion. See each person once and search further without starting over.
 - **Invite** — See the contribution of each proposed reviewer and the effect on coverage of moving someone between Invite and ranked Reserve. Distinguish prospective coverage from actual commitments. Preserve PD control of decisions and sending.
-- **Track** — See the effect of a decline, nonresponse or overdue review on the panel. Offer reminders, suitable replacements or further discovery as appropriate. Count received reviews separately from promises. Move to synthesis when ready.
+- **Track** — For a bounce or misdirected reply, offer to correct the address and resend with PD approval or replace the reviewer. Treat silence as nonresponse. See the effect of a decline, nonresponse or overdue review on the panel. Offer reminders, suitable replacements or further discovery as appropriate. Count received reviews separately from promises. Move to synthesis when ready.
 
 ## Preventing another gap between design and implementation
 
