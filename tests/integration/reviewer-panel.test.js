@@ -39,6 +39,7 @@ test('two editors contend for one revision, then eligibility and science change 
     await query(fs.readFileSync('lib/db/migrations/135_reviewer_fit_history.sql', 'utf8'), null);
     await query(fs.readFileSync('lib/db/migrations/136_reviewer_panel_history.sql', 'utf8'), null);
     await query(fs.readFileSync('lib/db/migrations/137_reviewer_panel_invalidations.sql', 'utf8'), null);
+    await query(fs.readFileSync('lib/db/migrations/140_reviewer_find_runs.sql', 'utf8'), null);
     await query(fs.readFileSync('lib/db/migrations/139_reviewer_panel_observer.sql', 'utf8'), null);
     const roster = [alice, bob].map(id => ({
       wmkf_appreviewersuggestionid: id, _wmkf_potentialreviewer_value: id,
@@ -50,13 +51,14 @@ test('two editors contend for one revision, then eligibility and science change 
     findByRequest.mockResolvedValue(roster);
     panelInvitationState.mockResolvedValue('allowed');
     let revision = 1;
+    const sources = ['orcid', 'orcid'];
     const addresses = ['a@example.invalid', 'b@example.invalid'];
     panelMember.mockImplementation(async ({ actor }, { suggestionId: id }) => {
       const i = id === alice ? 0 : 1;
       return { host: 'sandbox', run: alice, request: alice, actor, suggestion: id, reviewer: id,
         reviewerName: id, proposalHash: 'a'.repeat(64), proposal: { areas: [{ role: 1 }] }, confirmed: true,
         saved: roster[i], hash: roster[i]._etag, identity: id, revision, cells: [{ role: 1, effective: revision === 1 ? 'Strong' : 'Supporting' }],
-        person: { wmkf_emailaddress: addresses[i], wmkf_emailsource: 'orcid' } };
+        person: { wmkf_emailaddress: addresses[i], wmkf_emailsource: sources[i] } };
     });
     const read = () => readPanel({ actor: alice }, target);
     const initial = await read();
@@ -98,7 +100,15 @@ test('two editors contend for one revision, then eligibility and science change 
     addresses[index] = email;
     await expect(changePanel({ actor: alice }, check)).rejects.toMatchObject({ httpStatus: 409 });
     expect(await member(winner)).toMatchObject({ decision: 'Invite now', stale: false });
+    const reserveIndex = 1 - index;
+    Object.assign(roster[reserveIndex], { wmkf_applicantdisposition: 100000000, wmkf_revieweremail: addresses[reserveIndex] });
+    sources[reserveIndex] = 'search_contested';
+    expect((await member(other)).eligible).toBe(false);
+    sources[reserveIndex] = null;
+    expect(await member(other)).toMatchObject({ listedAddress: true, eligible: true });
     await choose(other, 'Reserve');
+    sources[reserveIndex] = 'orcid';
+    expect(await member(other)).toMatchObject({ stale: false, rank: 1 });
     const active = await read();
     const guard = { ...check, expectedRevision: active.revision, inputHash: active.inputHash,
       recipients: [{ ...recipients[0], email }] };
@@ -129,6 +139,15 @@ test('two editors contend for one revision, then eligibility and science change 
     expect((await changePanel(staff, guard)).draftIds).toEqual([winner]);
     expect(screen).toHaveBeenCalledWith({ suggestionId: winner, expectedRequestId: alice, expectedPersonId: winner });
     expect(screenPanelInstitution).not.toHaveBeenCalled();
+    await query('BEGIN');
+    const address = { ...staffSave, action: 'address', reviewerId: winner, email: 'corrected@example.invalid' };
+    await changePanel(staff, address);
+    const changed = await readPanel(staff, target);
+    expect(changed.members.find(m => m.id === winner)).toMatchObject({ invitationEmail: address.email, addressVersion: 1 });
+    await expect(changePanel(staff, address)).rejects.toMatchObject({ httpStatus: 409 });
+    expect((await read()).members.find(m => m.id === winner)).not.toHaveProperty('invitationEmail');
+    await query('ROLLBACK');
+
     for (const code of ['manual_institution_coi_unavailable', 'unexpected']) {
       screen.mockRejectedValueOnce(Object.assign(Error(), { code }));
       await expect(changePanel({ actor: alice }, guard)).rejects.toMatchObject({ httpStatus: 503 });
@@ -185,7 +204,14 @@ test('two editors contend for one revision, then eligibility and science change 
     const snapshots = async () => (await query('SELECT revision FROM reviewer_panel_history')).rows.length;
     const count = await snapshots();
     const original = addresses[0];
+    sources.fill(null);
+    roster.forEach(r => Object.assign(r, { wmkf_applicantdisposition: 100000000, wmkf_revieweremail: addresses[1] }));
     addresses[0] = addresses[1];
+    expect((await read()).unavailableReserves).toEqual([
+      { rank: 1, name: other, reason: 'Duplicate address' },
+      { rank: 2, name: winner, reason: 'Duplicate address' },
+    ]);
+    sources.fill('orcid');
     expect((await read()).members.every(m => !m.eligible)).toBe(true);
     addresses[0] = original;
     expect((await read()).members.every(m => m.stale && !m.rank)).toBe(true);
@@ -257,6 +283,20 @@ test('two editors contend for one revision, then eligibility and science change 
     expect(currentProposalRevision).toHaveBeenCalledTimes(3);
     expect(moved.panel).toEqual(await readPanel(staff, target));
     expect(moved.panel.members.find(m => m.rank === 1).id).toBe(plan.members.find(m => m.rank === 2).id);
+    const ranked = moved.panel.members.filter(m => m.rank).sort((a, b) => a.rank - b.rank);
+    const ids = ranked.map(m => m.id);
+    const drop = reserveIds => changePanel(staff, { ...target, action: 'reorder', reserveIds,
+      suggestionId: ranked[0].id, reviewerId: ranked[0].reviewerId,
+      expectedRevision: moved.revision, inputHash: moved.panel.inputHash });
+    for (const invalid of [ids, [], null, ids.join(','), { length: 2 }, [[ids[1]], ids[0]],
+      [ids[0], ids[0]], [ids[1], 'foreign']]) {
+      await expect(drop(invalid)).rejects.toMatchObject({ httpStatus: 400 });
+    }
+    const reordered = await drop([...ids].reverse());
+    expect(reordered.revision).toBe(moved.revision + 1);
+    expect(reordered.panel.members.find(m => m.rank === 1).id).toBe(ids[1]);
+    expect(reordered.panel).toEqual(await readPanel(staff, target));
+    await expect(drop([...ids].reverse())).rejects.toMatchObject({ httpStatus: 409 });
     roster.push(roster[0]);
     await expect(read()).rejects.toMatchObject({ httpStatus: 409 });
   });

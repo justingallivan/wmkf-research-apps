@@ -20,10 +20,10 @@ export default function useReviewerExport({
   // sheets, built server-side). Slim DTO per row resolves the same fields the card
   // shows (email/orcid/scholar fall back to contactEnrichment); the server fetches
   // request metadata (number/institution/PI) authoritatively by requestId.
-  const exportSelected = useCallback(async () => {
+  const exportSelected = useCallback(async (keys = selected) => {
     const myGen = genRef.current;
     if (exportingRef.current !== null) return;
-    const chosen = displayCandidates.filter((c) => selected.has(candKey(c)) && isCandidateSavable(c));
+    const chosen = displayCandidates.filter((c) => keys.has(candKey(c)) && isCandidateSavable(c));
     if (chosen.length === 0) return;
     exportingRef.current = myGen;
     setExporting(true);

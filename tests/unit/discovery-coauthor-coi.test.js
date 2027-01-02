@@ -52,6 +52,15 @@ describe('DiscoveryService.checkCoauthorHistory', () => {
     expect(out.coauthorCheckStatus).toBe('complete');
     expect(out.coauthorCheckFailures).toEqual([]);
   });
+  test('retains all returned shared works, including author counts', async () => {
+    PubMedService.search.mockResolvedValueOnce(Array.from({ length: 5 }, (_, i) => ({
+      title: 'Paper ' + i, pmid: String(i + 1), authors: ['A', 'B', 'C'],
+    })));
+    const result = await DiscoveryService.checkCoauthorHistory('Jane Smith', ['Bob Jones']);
+    expect(result.coauthorships[0].recentPapers).toHaveLength(5);
+    expect(result.coauthorships[0].recentPapers[4].authorCount).toBe(3);
+  });
+
   it('skips a "not specified" proposal author', async () => {
     const out = await DiscoveryService.checkCoauthorHistory('Jane Smith', ['not specified']);
     expect(out.hasCoauthorship).toBe(false);

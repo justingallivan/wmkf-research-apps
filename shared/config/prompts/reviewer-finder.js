@@ -65,11 +65,8 @@ export const PANEL_REASONING = `Begin each REASONING with a plain, standalone se
 Check identity, current affiliation and exclusions before writing each block. If unsure, omit the entire candidate. Return fewer reviewers if necessary. No placeholders, withdrawn entries, appended corrections or postscripts.`;
 export const PANEL_CONTEXT_BLOCK = `
 
-**ADDITIONAL OUTPUT FOR REVIEWER SEARCH**
-Keep the two parts and all existing fields, including the full REASONING and SOURCE for each person.
-In Part 1 after KEYWORDS, identify the expertise needed to evaluate the science. Write one line per distinct scientific judgment, in this exact format (no internal pipes):
-EXPERTISE_NEEDED: short specialty label | priority | specific question a reviewer should answer
-Use exactly one priority per line: Essential if a central claim, feasibility or decisive risk cannot be judged credibly without it, Important if it materially improves a significant assessment, Complementary for a useful optional perspective. Let the science determine the count and mix. Merge overlaps, omit incidental methods and topics inferred only from references. One reviewer can cover multiple areas. Keep labels short, and omit names and identifying details from these lines.
+**REVIEWER SEARCH GUIDANCE**
+Use the PD's additional context as the approved search brief. Seek a broad pool of independent scientists, including people in adjacent fields who can assess the core science. Do not require the same organism, setting or method. Give one concrete reason per person. Do not assign specialty ratings or fixed panel slots. Use general scientific terms only for public search keywords.
 In Part 2 keep the existing fields. ${PANEL_REASONING}`;
 
 export function createAnalysisPrompt(wrappedProposal, additionalNotes = '', excludedNames = [], reviewerCount = DEFAULT_REVIEWER_COUNT, nonces = []) {

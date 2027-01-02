@@ -135,6 +135,7 @@
     "136_reviewer_panel_history.sql",
     "137_reviewer_panel_invalidations.sql",
     "138_reviewer_find_science.sql",
-    "139_reviewer_panel_observer.sql"
+    "139_reviewer_panel_observer.sql",
+    "140_reviewer_find_runs.sql"
   ]
 }

@@ -97,7 +97,7 @@ export default function ReviewerSearchSection({
     savingCount,
     progress,
     finishStaffDiscovery,
-    pilotAnalysis,
+    pilotAnalysis, proposeBrief, chat, editBrief,
     panelExpertise,
     sourceLabel,
     identityComparison,
@@ -151,6 +151,7 @@ export default function ReviewerSearchSection({
     selectedCount,
     toggle,
     toggleAll,
+    setSelection,
     onExcludeChange,
     removePreviousResults,
     saveSelected,
@@ -218,12 +219,18 @@ export default function ReviewerSearchSection({
             Applicant suggestions{!ingestLoading && !ingestError && !applicantRowsReadFailed && recCount > 0 ? ` (${recCount})` : ''}
           </button>
         )}
+        {pilot && !alternateFile && (phase === 'results' || phase === 'done') && additionalNotes &&
+          <details className="mb-3 text-sm">
+            <summary className="cursor-pointer font-medium">Approved search brief</summary>
+            <p className="my-2 whitespace-pre-wrap">{additionalNotes}</p>
+            <button type="button" className="text-blue-800 underline" onClick={editBrief}>Discuss with Claude</button>
+          </details>}
         {pilotAnalysis?.searchWarnings?.length > 0 && <div role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
           <strong>Check these Find notes before saving reviewers</strong>
-          <p>These notes clear when you leave Find or start another search.</p>
+          <p>These notes apply to the latest search on this proposal.</p>
           {pilotAnalysis.searchWarnings.map((note, index) => <p key={index} className="whitespace-pre-wrap">{note}</p>)}
         </div>}
-        <SearchControls pilot={pilot}
+        <SearchControls pilot={pilot && !alternateFile} proposeBrief={proposeBrief} chat={chat} key={JSON.stringify([requestId, blobUrl])}
           proposalLoading={evaluation && proposalLoading}
           busy={busy}
           showPromptEditor={showPromptEditor}
@@ -292,6 +299,7 @@ export default function ReviewerSearchSection({
           allSelected={allSelected}
           selectedCount={selectedCount}
           toggleAll={toggleAll}
+          setSelection={setSelection}
           readinessSections={readinessSections}
           toggle={toggle}
           saveSelected={saveSelected}
@@ -321,7 +329,7 @@ export default function ReviewerSearchSection({
           saveFindContact={canSaveFindContact ? saveFindContact : undefined}
           reviewFindContact={reviewFindContact}
           setEditingContact={setEditingContact}
-          runSearch={runSearch}
+          runSearch={pilot && !alternateFile ? editBrief : runSearch}
           progress={progress}
         />
         <SearchContactModals

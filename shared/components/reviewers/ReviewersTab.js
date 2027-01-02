@@ -566,7 +566,7 @@ export default function ReviewersTab({
   return (
     <div className="space-y-4">
       {enrolled && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-blue-50 p-3 text-sm">
-        <span>{pilot ? 'Peer Review pilot · Manual ratings. Invite is draft only. Switch to standard to send. Track remains live.'
+        <span>{pilot ? 'Peer Review pilot · Invite is draft only. Switch to standard to send. Track remains live.'
           : 'Standard Peer Review · Invitations can be sent here.'}</span>
         <button type="button" className="font-semibold underline" onClick={() => {
           if (window.confirm('Switch views? Unsaved edits and open drafts will close.')) setStandardFor(pilot ? requestId : null);
@@ -689,7 +689,7 @@ export default function ReviewersTab({
           pending={pendingInvites} candidates={candidates} removed={removedCandidates}
           unavailable={Boolean(error || loading)} candidatesUnavailable={Boolean(candidateLoadError || candidatesLoading)}
           reportsHref={{ pathname: router.pathname, query: { ...router.query, tab: 'reviews' } }}
-          canEdit={canEdit} onRefresh={refreshAll} onInvite={() => selectSub('candidates', 'reserves')} />
+          canEdit={canEdit} onRefresh={refreshAll} onFind={() => selectSub('find')} onInvite={() => selectSub('candidates', 'reserves')} />
       )}
       {current === 'roster' ? (
         <ReviewerRosterOverview
@@ -720,6 +720,7 @@ export default function ReviewersTab({
       ) : current === 'candidates' ? (
         <ReviewerInvitePanel
           key={pilot ? 'pilot' : 'standard'}
+          pilot={pilot}
           draftOnly={pilot}
           shortlist={rehearsal}
           focusReserves={rehearsal && router.query.focusReviewer === 'reserves'}
@@ -756,6 +757,11 @@ export default function ReviewersTab({
             previewReadOnly={previewReadOnly}
             degraded={Boolean(error)}
             declineReferrals={declineReferrals}
+            onManagePending={pilot ? () => {
+              if (!window.confirm('Switch to standard Invite to manage unanswered invitations? Unsaved edits and open drafts will close.')) return;
+              setStandardFor(requestId);
+              selectSub('candidates');
+            } : undefined}
             pendingInvites={pendingInvites}
             referralActions={referralActions}
             onAddReferral={addReferralCandidate}

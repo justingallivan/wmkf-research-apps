@@ -229,3 +229,57 @@ test('pilot comparison has three columns and only shows rationale and draft cont
   expect(screen.getByText('Review invitation drafts')).toBeDisabled();
   expect(screen.getByLabelText('Plan for Maya')).toBeDisabled();
 });
+
+test.each([true, false])('Track waits for current reserve rankings (available: %s)', async available => {
+  const target = { requestId: 'request', suggestionId: 'a', reviewerId: 'p' };
+  const saved = { stage: 'Saved', contact: 'Ready', eligible: true, decision: 'Undecided' };
+  const members = [{ ...saved, id: 'a', name: 'Ada' }, { ...saved, id: 'b', name: 'Bea',
+    listedAddress: true, ...(available && { rank: 1, decision: 'Reserve' }) }];
+  requestJson.mockResolvedValueOnce({ areas: [], dependencies: [], canEdit: true, members,
+    unavailableReserves: [{ rank: 1, name: 'Cal', reason: 'Declined' }] });
+  const reviewDrafts = jest.fn();
+  render(<Panel pilot focusReserves target={target} reviewDrafts={reviewDrafts} />);
+  expect(await screen.findByText(/Former reserve #1 · Cal · Declined/)).toBeVisible();
+  expect(screen.queryByText(/Listed by the applicant/)).toBeNull();
+  expect(available ? screen.getByText('Reserve order') : screen.getByText(/No ranked reserves/)).toHaveFocus();
+  expect(reviewDrafts).not.toHaveBeenCalled();
+});
+
+
+test.each([409, 503, 403])('pilot position change recovers safely after %i', async status => {
+  const target = { requestId: 'test', suggestionId: 'b', reviewerId: 'pb' };
+  const members = ['a', 'b', 'c'].map((id, i) => ({ id, reviewerId: 'p' + id, name: id, rank: i + 1,
+    decision: 'Reserve', eligible: true, stage: 'Saved', contact: 'Ready' }));
+  const panel = { revision: 4, inputHash: 'hash', areas: [], dependencies: [], canEdit: true, members };
+  requestJson.mockReset().mockResolvedValueOnce(panel).mockRejectedValueOnce({ status });
+  if (status !== 403) requestJson.mockResolvedValueOnce(panel);
+  render(<Panel pilot target={target} />);
+  fireEvent.click(screen.getByText('Plan panel and reserves'));
+  fireEvent.change(await screen.findByLabelText('Position for a'), { target: { value: '2' } });
+  expect(requestJson.mock.calls[1][1].body).toEqual({ view: 'panel', requestId: 'test',
+    action: 'reorder', suggestionId: 'a', reviewerId: 'pa', reserveIds: ['b', 'c', 'a'],
+    expectedRevision: 4, inputHash: 'hash' });
+  if (status === 403) {
+    await screen.findByText(/Cannot verify the panel/);
+    expect(screen.queryByLabelText('Reserve order')).toBeNull();
+  } else {
+    await screen.findByText(/Panel refreshed/);
+    expect(screen.getByLabelText('Position for a')).toHaveValue('0');
+    expect(screen.getByLabelText('Move a')).toHaveFocus();
+  }
+  expect(requestJson.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(1);
+});
+
+test.each(['Invite now', 'Reserve'])('pilot allows %s without specialty confirmation', async decision => {
+  const initial = { ...current, confirmed: false, members: [{ ...current.members[0], decision: 'Undecided' }] };
+  requestJson.mockReset().mockResolvedValueOnce(initial).mockResolvedValueOnce({ revision: 5 })
+    .mockResolvedValueOnce({ ...initial, revision: 5, members: [{ ...initial.members[0], decision }] });
+  render(<Panel {...props} pilot />);
+  const select = await screen.findByLabelText('Plan for Maya');
+  expect(screen.queryByText(/Specialty coverage|Compare by specialty/)).toBeNull();
+  expect(screen.queryByText(/Confirm specialties in Find/)).toBeNull();
+  expect(select).toBeEnabled();
+  fireEvent.change(select, { target: { value: decision } });
+  expect(await screen.findByDisplayValue(decision === 'Invite now' ? 'Invite' : 'Reserve')).toBeInTheDocument();
+  expect(requestJson.mock.calls[1][1].body).toMatchObject({ decision, id: 'a' });
+});

@@ -98,6 +98,7 @@ export default function useReviewerSearchController({
   const [searchSources, setSearchSources] = useState({ pubmed: true, arxiv: true, biorxiv: true, chemrxiv: true });
   const noSourcesSelected = !Object.values(searchSources).some(Boolean);
   const [reviewerCount, setReviewerCount] = useState(DEFAULT_REVIEWER_COUNT); // how many candidates Claude is asked to suggest (recall lever; see reviewerFinderPreferences)
+  const [briefRevision, setBriefRevision] = useState(null);
   const [additionalNotes, setAdditionalNotes] = useState(''); // optional extra instructions for Claude
   const [referredSeedsText, setReferredSeedsText] = useState('');
   const [referredBy, setReferredBy] = useState('');
@@ -164,6 +165,7 @@ export default function useReviewerSearchController({
     setRosterActive([]); setRosterExcluded([]); setRosterIneligible([]); setRosterBlocked([]); setRosterHandled([]); setRosterSavedKeys([]); setRosterNames([]); setRepairRequestsByCandidateKey({}); setRepairRequestsUnavailable(false); setExcludedOpen(false); setRosterLoaded(false); setRosterLoadFailed(false);
     setSearchSources({ pubmed: true, arxiv: true, biorxiv: true, chemrxiv: true });
     setReviewerCount(DEFAULT_REVIEWER_COUNT);
+    setBriefRevision(null);
     setAdditionalNotes('');
     setReferredSeedsText('');
     setReferredBy('');
@@ -255,12 +257,16 @@ export default function useReviewerSearchController({
     }
   }, []);
 
-  const { runSearch } = useReviewerDiscovery({
+  const { runSearch, proposeBrief, chat } = useReviewerDiscovery({
+    setAdditionalNotes, setBriefRevision,
+    briefRevision,
     pilot,
     blobUrl,
     requestId,
     excludeText,
     rosterNames,
+    rosterActive,
+    savedPool,
     savedPoolNames,
     rosterLoaded,
     removingPrevious,
@@ -360,6 +366,20 @@ export default function useReviewerSearchController({
     engagedSavedIndex,
   });
 
+  // The suggestion key survives reassignment. Never carry a pick across owners.
+  const priorOwners = useRef(new Map());
+  useEffect(() => {
+    if (!pilot) return;
+    const owners = new Map(savableCandidates.map(c => [candKey(c), JSON.stringify([
+      requestId, proposalKey, c.suggestionId, c.potentialReviewerId, c.applicantKnownReviewer?.potentialReviewerId,
+      recommended.find(r => r.suggestionId && r.suggestionId === c.suggestionId)?.potentialReviewerId,
+    ])]));
+    const keep = new Set([...selected].filter(key => owners.has(key) &&
+      (!priorOwners.current.has(key) || priorOwners.current.get(key) === owners.get(key))));
+    priorOwners.current = owners;
+    if (keep.size !== selected.size) setSelected(keep);
+  }, [pilot, savableCandidates, requestId, proposalKey, recommended, selected, setSelected]);
+
   const toggle = (key) => {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -429,6 +449,7 @@ export default function useReviewerSearchController({
     openIdentityConfirmation,
     confirmIdentityContact,
   } = useReviewerContactActions({
+    reloadRoster: pilot ? reloadRoster : null,
     requestId,
     genRef,
     unverified,
@@ -500,6 +521,7 @@ export default function useReviewerSearchController({
     progress,
     finishStaffDiscovery,
     canRetryCoauthors: Boolean(analysis?.proposalInfo?.proposalAuthors || analysis?.proposalInfo?.authorInstitution),
+    proposeBrief, chat, editBrief: () => setPhase('idle'),
     pilotAnalysis: pilot && analysis?.pilotDocumentRevision ? analysis : null,
     panelExpertise: analysis?.panelExpertise,
     sourceLabel: analysis?.sourceLabel,
@@ -551,6 +573,7 @@ export default function useReviewerSearchController({
     recIdentityReviewCount,
     allSelected,
     selectedCount,
+    setSelection: setSelected,
     toggle,
     toggleAll,
     onExcludeChange,

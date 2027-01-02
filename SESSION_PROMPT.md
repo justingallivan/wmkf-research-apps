@@ -1,6 +1,8 @@
 # Session 742 — J27 reviewer verification handoff
 
-**Read [the verification observations](docs/audits/j27-verification-2026-12-28.md) first.** Justin asked to pause and regroup. On 2026-12-30 Justin released `codex/j27-reviewer-maintenance` to Production (pull request #797, merge `17654082a`); `main` now carries it. The original evidence files are local to the testing Mac. The linked report includes portable counts, examples and limits.
+**Resume Peer Review from the [December 31 design decisions and implementation plan](docs/plans/J27_PEER_REVIEW_CONSOLIDATION_2026-12-31.md).** The plan and its screenshots supersede the pause for planning. [VERIFIED via GitHub and Git on January 1 UTC] #799 remains an open draft on `codex/j27-peer-review-consistency`. [VERIFIED via second reviews of 8d050d9f6] Neon and Fable both recommended proceeding. Justin authorized implementation and Preview on #799. The compact Find expansion, sliding reserves and Track refinements are in the branch. Resume with a protected Preview walkthrough and explicit approval before Production. Keep the separate Coordinator project parked.
+
+**Historical verification context.** Read [the verification observations](docs/audits/j27-verification-2026-12-28.md) before resuming the matching investigation. On 2026-12-30 Justin released `codex/j27-reviewer-maintenance` to Production (pull request #797, merge `17654082a`); `main` now carries it. The original evidence files are local to the testing Mac. The linked report includes portable counts, examples and limits.
 
 ## Session 741 summary
 
@@ -10,7 +12,7 @@
 
 ## Next items
 
-- **Open observations, pending direction.** Review the false confirmation on #1000406 and selection despite coauthor warnings on #1000404 and #1000407. Determine what evidence the system actually had for 44 supported contacts held for identity. No root cause established. See the linked report before proposing changes.
+- **Verification follow-up.** Coauthor warnings are advisory with attributable paper links. Selection despite a warning on #1000404 or #1000407 is not by itself a defect. Keep the false confirmation on #1000406 open. Determine what evidence the system actually had for 44 supported contacts held for identity. No root cause established. See the linked report before proposing changes.
 - **Released 2026-12-30 (#797).** Advise-only verification (Find never stops a save; the invitation window warns and still sends), the applicant-listed wording, the display-only corresponding-author note (`docs/plans/APPLICANT_ADDRESS_PUBLIC_RECORD_LOOKUP_PLAN_2026-12-29.md`), "View details", and removal of the Find proposal file-name line and file picker. Justin viewed Find on a branch Preview and waived a further manual check; the Invite list and invitation window changes have unit tests only. Rollback: promote Production deployment `wmkfresearchapps-7nt2gmg5f`.
 - **Still held.** No new paid searches, invitations, enrollment changes or threshold changes. Prior approvals do not carry over. Keep the older staff contact pilot and bibliography prompt experiment closed unless Justin reopens them.
 - **History.** `git show 9e6046d53:SESSION_PROMPT.md` preserves S739–740 and prior decisions. #688 and #793 shipped. Keep both remaining live triage checks parked. Do not repeat the Feedback Requests test send. Keep the private Claude skill and experimental chat probes unpublished.

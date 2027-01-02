@@ -59,6 +59,8 @@ The canonical reference for the live state of the application's data layer.
 | `reviewer_specialty_history` | unprobed | Migration 138, isolated rehearsal. PD specialty definitions and priorities. | [postgres-reviewer-scientific-evidence.md](atlas/postgres-reviewer-scientific-evidence.md#find-before-save) |
 | `reviewer_panel_history` | unprobed | Migration 136, isolated rehearsal. Shared panel decisions and reserve order by revision. Staff plan drafts validate the revision at preview and cannot be sent directly. | [postgres-reviewer-scientific-evidence.md](atlas/postgres-reviewer-scientific-evidence.md#panel-planning) |
 | `reviewer_scientific_evidence` | unprobed | Migration 134, separate synthetic and staff partitions. Staff-confirmed work attribution history. No automatic expiry. | [postgres-reviewer-scientific-evidence.md](atlas/postgres-reviewer-scientific-evidence.md) |
+| `reviewer_find_runs` | probe required | Approved pilot search, status and unresolved leads | [postgres-reviewer-find-roster.md](atlas/postgres-reviewer-find-roster.md) |
+| `reviewer_invitation_address` | probe required | Proposal-specific pilot invitation drafts | [postgres-reviewer-find-roster.md](atlas/postgres-reviewer-find-roster.md) |
 | `reviewer_find_roster` | probe required | **ACTIVE operational roster cache/source for Workbench Find**; written and read through `reviewer-roster-store.js`, not a migration drain | [postgres-reviewer-find-roster.md](atlas/postgres-reviewer-find-roster.md) |
 
 ### Reviewer-finder domain (Dataverse)

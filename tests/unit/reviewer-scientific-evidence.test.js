@@ -546,7 +546,7 @@ jest.mock('../../lib/services/reviewer-finder/load-proposal-service', () => ({ r
 test('staff pilot isolates ordinary evidence and retires fit when the canonical document changes', () =>
   withEvidenceDatabase(async query => {
     for (const name of ['135_reviewer_fit_history', '136_reviewer_panel_history',
-      '137_reviewer_panel_invalidations', '139_reviewer_panel_observer']) {
+      '137_reviewer_panel_invalidations', '139_reviewer_panel_observer', '140_reviewer_find_runs']) {
       await query(require('fs').readFileSync('lib/db/migrations/' + name + '.sql', 'utf8'), null);
     }
     const { reviewerProposalRevision } = require('../../lib/services/reviewer-finder/load-proposal-service');
@@ -633,6 +633,12 @@ test('staff pilot isolates ordinary evidence and retires fit when the canonical 
     state = await read();
     expect(state.cells[0].effective).toBe('Strong');
     const { readPanel, changePanel } = require('../../lib/services/workbench/reviewer-panel');
+    person.wmkf_emailsource = 'manual';
+    expect((await readPanel(access, target)).members[0]).toMatchObject({ eligible: true, contact: 'Ready' });
+    person.wmkf_emailaddress = null;
+    expect((await readPanel(access, target)).members[0]).toMatchObject({ eligible: true, contact: 'Missing email' });
+    person.wmkf_emailaddress = 'maya@example.invalid';
+    person.wmkf_emailsource = 'orcid';
     const panel = await readPanel(access, target);
     expect(panel.members[0].cells[0].effective).toBe('Strong');
     const roster = require('../../lib/dataverse/adapters/reviewer-suggestion').findByRequest;

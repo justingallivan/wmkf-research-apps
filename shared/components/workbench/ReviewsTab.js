@@ -23,6 +23,7 @@
  * Dataverse answer snapshots; the browser only requests and downloads it.
  */
 
+import { synthesisStatus } from '../reviewers/synthesisStatus';
 import StaffReviewSummary from './StaffReviewSummary';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
@@ -551,26 +552,7 @@ function SynthesisCard({ requestId, trackHref, synthesis, state, reviewers = [],
     }
   }, [requestId, state, onUpdated, previewReadOnly]);
 
-  const statusText = (() => {
-    if (automaticInFlight) {
-      return state.status === 'running'
-        ? 'Automatic synthesis is generating.'
-        : 'Automatic synthesis is queued.';
-    }
-    if (updating) return 'Refreshing reviews…';
-    if (state?.status === 'failed') {
-      return state.lastError
-        ? `Latest generation failed: ${state.lastError}`
-        : 'Latest generation failed.';
-    }
-    if (synthesis && state?.current) return 'Current for the participating reviews shown below.';
-    if (synthesis) return 'Stored synthesis is stale or predates lifecycle tracking.';
-    if (state?.ready) return 'All participating reviewers are resolved; synthesis is ready.';
-    if (state?.canRunManually) {
-      return `${state.blockingCount || 0} participating reviewer(s) remain unresolved. Early generation requires confirmation.`;
-    }
-    return 'At least one submitted review is required before synthesis.';
-  })();
+  const statusText = synthesisStatus(state, synthesis, updating);
 
   return (
     <Card hover={false}>

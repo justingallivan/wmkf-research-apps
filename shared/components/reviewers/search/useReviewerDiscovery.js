@@ -1,7 +1,7 @@
 /**
  * Ownership: operation hook: owns discovery/search command; controller owns state and view modules render.
  */
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { readSseStream } from '../sse';
 import {
   mergeEnrichment,
@@ -13,16 +13,52 @@ import {
 } from '../reviewer-search-logic';
 import { rankByRelevance } from '../../../../lib/utils/relevance-score';
 import { withReviewerProvenance } from '../../../../lib/utils/reviewer-provenance';
+import { reviewerIdentityMatchKeys } from '../../../utils/reviewer-rediscovery';
 import { normalizeReviewerName } from '../../../../lib/utils/reviewer-name-match';
 import { dedupeByName } from './candidateKeys';
 import { readRosterSaveReceipt } from './rosterSaveReceipt';
 import { requestEnvelope } from '../../../utils/api-request';
 
+// Only relax automatic suppression when every occurrence is accounted for.
+// Explicit exclusions and opaque roster entries always stay blocked.
+export function discoveryExclusions(explicit, rosterNames, savedNames, active, saved) {
+  const names = [...rosterNames, ...savedNames];
+  const retained = new Map();
+  for (const row of [...active, ...saved]) {
+    const name = normalizeReviewerName(row.name);
+    const ids = reviewerIdentityMatchKeys(row).filter(k => !k.startsWith('name:'));
+    if (!name || !ids.length) continue;
+    if (!retained.has(name)) retained.set(name, []);
+    retained.get(name).push(ids);
+  }
+  const counts = new Map();
+  for (const name of names.map(normalizeReviewerName)) counts.set(name, (counts.get(name) || 0) + 1);
+  const blocked = new Set(explicit.map(normalizeReviewerName));
+  for (const [name, rows] of retained) {
+    if (counts.get(name) !== rows.length || blocked.has(name)) retained.delete(name);
+  }
+  const excluded = [...new Set([...explicit, ...names.filter(name => !retained.has(normalizeReviewerName(name)))])];
+  function filter(list) {
+    const result = filterExcluded(list, excluded);
+    const kept = result.kept.filter(row => {
+      const prior = retained.get(normalizeReviewerName(row.name));
+      if (!prior) return true;
+      const keys = reviewerIdentityMatchKeys(row);
+      return prior.every(ids => !ids.some(id => keys.includes(id)) &&
+        ids.some(id => keys.some(k => k.split(':')[0] === id.split(':')[0])));
+    });
+    return { kept, removed: [...result.removed, ...result.kept.filter(row => !kept.includes(row))] };
+  }
+  return { excluded, filter };
+}
+
 export default function useReviewerDiscovery({
-  blobUrl, pilot = false,
+  blobUrl, pilot = false, briefRevision, setAdditionalNotes, setBriefRevision,
   requestId,
   excludeText,
   rosterNames,
+  rosterActive,
+  savedPool,
   savedPoolNames,
   rosterLoaded,
   removingPrevious,
@@ -55,6 +91,97 @@ export default function useReviewerDiscovery({
   setRosterLoaded,
   setRosterLoadFailed,
 }) {
+  const reading = useRef(null);
+  useEffect(() => () => reading.current?.abort(), [requestId, blobUrl, pilot]);
+  const [chat, setChat] = useState({});
+  const discuss = useCallback(async (feedback = '', draft = '', revision = null, history = []) => {
+    const generation = genRef.current;
+    const scope = JSON.stringify([requestId, blobUrl]);
+    setChat(previous => ({ ...(feedback ? previous : {}), scope, pending: true, error: null }));
+    try {
+      reading.current?.abort();
+      const request = new AbortController();
+      reading.current = request;
+      const { signal } = request;
+      if (!pilot || !blobUrl || !requestId) throw new Error('Load the current proposal first.');
+      // eslint-disable-next-line no-restricted-syntax -- raw fetch: SSE stream via reviewers/sse.js
+      const response = await fetch('/api/reviewer-finder/analyze', {
+        method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requestId, blobUrl, pilot, analysisMode: 'brief', additionalNotes: draft, feedback, briefRevision: revision,
+          history: history.slice(-4).map(({ message, reply }, index, turns) => ({
+            message, reply: index === turns.length - 1 ? undefined : reply,
+          })),
+        }),
+      });
+      let result;
+      let failure;
+      await readSseStream(response, ({ event, data }) => {
+        if (event === 'result') result = data;
+        if (event === 'error') failure = data?.message;
+      });
+      if (signal.aborted || generation !== genRef.current) return;
+      if (failure || !result?.draft || !result.revision) throw new Error(failure || 'Unable to prepare a brief. Please try again.');
+      setAdditionalNotes(result.draft);
+      setBriefRevision(result.revision);
+      setChat({ scope, message: result.message, history });
+      return true;
+    } catch (error) {
+      if (generation === genRef.current && error.name !== 'AbortError') {
+        setChat(previous => ({ ...previous, pending: false, error: error.message }));
+      }
+    }
+  }, [requestId, blobUrl, pilot, genRef, setAdditionalNotes, setBriefRevision]);
+
+  const [pendingRun, setPendingRun] = useState(null);
+  useEffect(() => {
+    if (!pilot || !requestId || !blobUrl || !rosterLoaded) return;
+    const generation = genRef.current;
+    let closed = false;
+    let timer;
+    async function refresh() {
+      try {
+        const result = await requestEnvelope('/api/workbench/reviewer-roster?requestId=' + requestId + '&view=run');
+        if (closed || generation !== genRef.current) return;
+        if (!result.ok) throw new Error();
+        const run = result.data?.run;
+        if (!run || (pendingRun?.requestId === requestId && pendingRun.id !== run.id)) {
+          if (pendingRun?.requestId === requestId) throw new Error();
+          if (result.data?.run === null) await discuss();
+          return;
+        }
+        setAdditionalNotes(previous => previous || run.brief || '');
+        setBriefRevision(run.revision);
+        if (run.state === 'searching' || run.state === 'contacts') {
+          setPhase('running');
+          setProgress([run.state === 'contacts' ? 'Finding contact details…' : 'Searching for reviewers…',
+            'You can leave this page and return later.']);
+          timer = setTimeout(refresh, 10000);
+          return;
+        }
+        if (run.state === 'failed') {
+          setError('The search stopped before it finished. Your brief is saved. Select Approve and search to retry.');
+          setPhase('error');
+          return;
+        }
+        const snapshot = await reloadRoster(generation);
+        if (!snapshot) throw new Error();
+        if (closed || generation !== genRef.current) return;
+        setAnalysis({ pilotDocumentRevision: run.revision, searchWarnings: run.warnings });
+        setUnverified((run.leads || []).map(c => withReviewerCandidateKey(withReviewerProvenance(c))));
+        setPhase('results');
+        if (run.state === 'partial') setEnrichNote('Some sources or contact details were unavailable. Showing retained results.');
+      } catch {
+        if (!closed && generation === genRef.current) {
+          setError('Search status unavailable. Reload Find before starting another search.');
+          setPhase('error');
+        }
+      }
+    }
+    refresh();
+    return () => { closed = true; clearTimeout(timer); };
+  }, [discuss, pilot, requestId, blobUrl, rosterLoaded, pendingRun, genRef, reloadRoster, setPhase, setProgress,
+    setError, setUnverified, setEnrichNote, setAnalysis, setAdditionalNotes, setBriefRevision]);
+
   const runSearch = useCallback(async (requestedMode) => {
     const mode = typeof requestedMode === 'string' ? requestedMode : 'standard';
     let models = {};
@@ -71,11 +198,22 @@ export default function useReviewerDiscovery({
       ...rosterNames,
       ...(savedPoolNames || []),
     ]));
+    const policy = pilot ? discoveryExclusions(parseExcludeList(excludeText), rosterNames, savedPoolNames || [],
+      rosterActive || [], savedPool || []) : null;
     const referredSeeds = parseReferredSeeds(referredSeedsText, referredBy);
     setPhase('running');
     setError(null); setErrorMeta(null); setProgress([]); setCandidates([]); setUnverified([]); setIdentityComparison(null); setSelected(new Set());
     setPromotionNotice(null); setEnrichNote(null); setAnalysis(null); setExcludedRemoved(0); setExportError(null); setBlockedReferredSeeds([]);
     try {
+      if (pilot && mode === 'standard') {
+        const response = await requestEnvelope('/api/workbench/reviewer-roster', { method: 'POST', body: {
+          action: 'approveSearch', requestId, blobUrl, briefRevision, brief: additionalNotes,
+          excludedNames: effectiveExcluded, sources: searchSources, reviewerCount, referredSeedsText, referredBy,
+        } });
+        if (!response.ok || !response.data?.run?.id) throw new Error('Reload Find to check whether the search started.');
+        if (genRef.current === myGen) setPendingRun({ requestId, id: response.data.run.id });
+        return;
+      }
       // 1. Analyze the proposal (Claude). excludedNames soft-blocks Claude's own
       //    suggestions; we still hard-filter discovery results below.
       // eslint-disable-next-line no-restricted-syntax -- raw fetch: SSE stream via reviewers/sse.js; allowlisted per CLIENT_REQUEST_LAYER_PLAN §2.6
@@ -85,7 +223,7 @@ export default function useReviewerDiscovery({
         body: JSON.stringify({
           blobUrl,
           analysisMode: mode,
-          ...(pilot && { pilot: true }),
+          ...(pilot && { pilot: true, briefRevision: mode === 'expertise' ? undefined : briefRevision }),
           ...(['expertise', 'staff'].includes(mode) ? { excludeText, referredSeedsText, referredBy, searchSources } : {}),
           requestId: requestId || null,
           excludedNames: effectiveExcluded,
@@ -145,7 +283,7 @@ export default function useReviewerDiscovery({
           // the database results BEFORE the per-candidate Claude reasoning call, so
           // a re-run doesn't re-spend reasoning tokens (S224). Client filterExcluded
           // below stays as defense-in-depth.
-          excludedNames: effectiveExcluded,
+          excludedNames: policy?.excluded || effectiveExcluded,
           referredSeeds,
           options: {
             searchPubmed: searchSources.pubmed,
@@ -188,12 +326,13 @@ export default function useReviewerDiscovery({
       //    NOT honor the soft-block, so without this the panel's "excluded names
       //    are blocked" claim would be false (Codex S210, Finding 3). The same
       //    filter applies to the unverified list so excluded names leak nowhere.
-      const { kept, removed } = filterExcluded(ranked, effectiveExcluded);
+      const filter = policy?.filter || (rows => filterExcluded(rows, effectiveExcluded));
+      const { kept, removed } = filter(ranked);
       if (mode === 'expertise' && !kept.length) {
         throw new Error('No new eligible reviewer was found. Adjust the sources or assign a staff search.');
       }
       setExcludedRemoved(removed.length);
-      const unverifiedKept = filterExcluded(Array.isArray(unverifiedRaw) ? unverifiedRaw : [], effectiveExcluded).kept;
+      const unverifiedKept = filter(Array.isArray(unverifiedRaw) ? unverifiedRaw : []).kept;
 
       // 4. Enrich ALL kept candidates now, with every tier (SerpAPI is ~free), so
       //    email + bibliometrics + ORCID/Scholar show on the cards BEFORE the user
@@ -407,7 +546,7 @@ export default function useReviewerDiscovery({
     } finally {
       if (runningRef.current === myGen) runningRef.current = null;
     }
-  }, [blobUrl, pilot, requestId, excludeText, rosterNames, savedPoolNames, rosterLoaded, removingPrevious, searchSources, noSourcesSelected, reviewerCount, additionalNotes, referredSeedsText, referredBy, runningRef, genRef, pushProgress, setPhase, setError, setErrorMeta, setProgress, setCandidates, setUnverified, setIdentityComparison, setSelected, setPromotionNotice, setEnrichNote, setAnalysis, setExcludedRemoved, setExportError, setBlockedReferredSeeds, setRosterIneligible, setRosterNote, setRosterLoaded, setRosterLoadFailed, reloadRoster]);
+  }, [blobUrl, pilot, briefRevision, requestId, excludeText, rosterNames, rosterActive, savedPool, savedPoolNames, rosterLoaded, removingPrevious, searchSources, noSourcesSelected, reviewerCount, additionalNotes, referredSeedsText, referredBy, runningRef, genRef, pushProgress, setPhase, setError, setErrorMeta, setProgress, setCandidates, setUnverified, setIdentityComparison, setSelected, setPromotionNotice, setEnrichNote, setAnalysis, setExcludedRemoved, setExportError, setBlockedReferredSeeds, setRosterIneligible, setRosterNote, setRosterLoaded, setRosterLoadFailed, reloadRoster]);
 
-  return { runSearch };
+  return { runSearch, chat: chat.scope === JSON.stringify([requestId, blobUrl]) ? chat : {}, proposeBrief: (reply, history) => discuss(reply, additionalNotes, briefRevision, history) };
 }

@@ -89,6 +89,11 @@ export default async function handler(req, res) {
     res.write(`data: ${JSON.stringify(data)}\n\n`);
   };
 
+  await runContacts({ candidates, options, authorInstitution, requestId }, access.session?.user?.dynamicsSystemuserId, sendEvent);
+  res.end();
+}
+
+export async function runContacts({ candidates, options, authorInstitution, requestId }, actor, sendEvent) {
   // Admin-configurable wall-clock budget (default 600s, clamped [120,800]),
   // enforced via an AbortSignal deadline on the Tier-3 Claude web-search calls.
   // See docs/REVIEWER_TIMEOUT_BUDGET_PLAN.md.
@@ -238,7 +243,7 @@ export default async function handler(req, res) {
             signal: deadlineController.signal,
             skip: !!results.partial || !!results.timeout,
             requestId,
-            actingUserSystemId: access.session?.user?.dynamicsSystemuserId || null,
+            actingUserSystemId: actor || null,
             includePriorRequestContext: true,
           }),
         );
@@ -278,6 +283,6 @@ export default async function handler(req, res) {
     }
   } finally {
     clearTimeout(deadlineTimer);
-    res.end();
+
   }
 }

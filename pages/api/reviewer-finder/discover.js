@@ -115,7 +115,6 @@ export default async function handler(req, res) {
   // fail closed on a lookup miss/error (`getUserRole` returns read_only).
   const canViewIdentityComparison = access.session?.authBypassed === true
     || await getUserRole(access.profileId) === 'superuser';
-  const identityComparisons = [];
 
   await loadModelOverrides();
 
@@ -129,6 +128,12 @@ export default async function handler(req, res) {
     res.write(`data: ${JSON.stringify(data)}\n\n`);
   };
 
+  await runDiscovery(req.body, access.profileId, sendEvent, canViewIdentityComparison);
+  res.end();
+}
+
+export async function runDiscovery(body, userProfileId, sendEvent, canViewIdentityComparison = false) {
+  const identityComparisons = [];
   // Admin-configurable wall-clock budget for the whole discovery run (default
   // 600s, clamped [120,800]). External DB searches are best-effort (they don't
   // observe the signal), but a fired deadline aborts the Claude reasoning call
@@ -154,19 +159,19 @@ export default async function handler(req, res) {
       // — absent or malformed → the route behaves exactly as before (fail-open).
       requestId = null,
       referredSeeds = []
-    } = req.body;
+    } = body;
 
     const apiKey = process.env.CLAUDE_API_KEY;
     if (!apiKey) {
       sendEvent('error', { message: 'Claude API key not configured on server' });
-      return res.end();
+      return;
     }
 
-    const userProfileId = access.profileId;
+
 
     if (!analysisResult) {
       sendEvent('error', { message: 'Analysis result from Stage 1 is required' });
-      return res.end();
+      return;
     }
 
     const {
@@ -796,5 +801,5 @@ export default async function handler(req, res) {
     clearTimeout(deadlineTimer);
   }
 
-  res.end();
+
 }

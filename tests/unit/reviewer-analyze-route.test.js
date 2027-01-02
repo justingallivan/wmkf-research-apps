@@ -83,6 +83,41 @@ describe('/api/reviewer-finder/analyze', () => {
     process.env.CLAUDE_API_KEY = oldApiKey;
   });
 
+  test.each([true, false])('brief is separate from discovery and requires pilot admission (%s)', async enrolled => {
+    const revision = 'current';
+    const { pilotHost, pilotLayout } = require('../../lib/services/workbench/peer-review-pilot');
+    const { reviewerProposalRevision } = require('../../lib/services/reviewer-finder/load-proposal-service');
+    const actor = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    require('../../lib/utils/auth').requireAppAccess.mockResolvedValueOnce({
+      profileId: 'P1', session: { user: { profileId: 'P1', dynamicsSystemuserId: actor } },
+    });
+    loadReviewerRequestContext.mockResolvedValueOnce({ cycleCode: 'J27' });
+    pilotHost.mockReturnValue(enrolled);
+    pilotLayout.mockReturnValue(true);
+    require('../../lib/dataverse/adapters/grant-request').getById.mockResolvedValue({ akoya_requestid: REQUEST_ID });
+    require('../../lib/services/workbench/phase-admission').resolvePhaseAdmission.mockResolvedValue(true);
+    reviewerProposalRevision.mockResolvedValue(revision);
+    const blobUrl = 'https://example.test/current.pdf';
+    fetchPublicBlob.mockResolvedValueOnce({ ok: true, headers: { get: () => 'text/plain' }, text: async () => 'proposal'.repeat(80) });
+    if (enrolled) ClaudeReviewerService._callLLM.mockResolvedValueOnce({ text: JSON.stringify({ message: 'How broad?', draft: 'Seek broad ecological expertise.' }) });
+    const res = mockRes();
+    await handler({ method: 'POST', body: { requestId: REQUEST_ID, pilot: true, analysisMode: 'brief', blobUrl,
+      feedback: 'Favor evolution' } }, res);
+    expect(ClaudeReviewerService.analyzeProposal).not.toHaveBeenCalled();
+    expect(ClaudeReviewerService._callLLM).toHaveBeenCalledTimes(enrolled ? 1 : 0);
+    if (enrolled) {
+      const { prompt } = ClaudeReviewerService._callLLM.mock.calls[0][0];
+      expect(prompt).toContain('Favor evolution');
+      expect(prompt).toContain('decline invitations or never respond');
+      expect(prompt).toContain('transferable expertise');
+      expect(prompt).toContain('Ask a question only if');
+      expect(prompt).not.toContain('On the first turn ask');
+      expect(prompt).toContain('De-emphasizing an area does not automatically exclude');
+      expect(prompt).toContain('Only draft goes to discovery');
+      expect(res.write.mock.calls.flat().join('')).toContain('"draft":"Seek broad ecological expertise.","message":"How broad?"');
+    }
+  });
+
   test.each([
     [true, true, 'revision', true],
     [false, true, 'revision', false],
