@@ -789,31 +789,52 @@ test.each([
   expect(screen.getByText('Identity and contact')).toBeVisible();
 });
 
-test('Claude returns one editable brief and never launches a search without approval', async () => {
-  readSseStream.mockImplementationOnce(async (_res, onEvent) => {
-    onEvent({ event: 'result', data: { draft: 'Seek ecologists.', revision: 'current' } });
-  }).mockImplementationOnce(async (_res, onEvent) => {
-    onEvent({ event: 'error', data: { message: 'Stopped after approval' } });
-  });
-  global.fetch = jest.fn(async url => url.includes('reviewer-roster?') ? rosterResponse([CANDIDATE_A]) : response({}));
+test('Claude opens a discussion and only the latest brief is approved', async () => {
+  for (const draft of ['Seek ecologists.', 'Include evolution.']) {
+    readSseStream.mockImplementationOnce(async (_res, onEvent) => {
+      onEvent({ event: 'result', data: { draft, message: 'What about mechanism?', revision: 'current' } });
+    });
+  }
+  global.fetch = jest.fn(async url => url.includes('view=run') ? response({ run: null })
+    : url.includes('reviewer-roster?') ? rosterResponse([CANDIDATE_A]) : response({}));
   render(<CandidateEvaluationContext.Provider value={true}>
     <ReviewerSearchSection pilot requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a"/>
   </CandidateEvaluationContext.Provider>);
-  await screen.findByLabelText('Select ' + CANDIDATE_A.name);
-  const calls = () => global.fetch.mock.calls.filter(([url]) => url.endsWith('/analyze')).map(([, opts]) => JSON.parse(opts.body));
-  expect(calls()).toHaveLength(0);
-  fireEvent.change(screen.getByLabelText('Guidance for Claude'), { target: { value: 'Favor mechanism' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Draft with Claude' }));
-  const proposed = await screen.findByLabelText('Proposed brief');
+  await screen.findByText('Seek ecologists.');
+  expect(screen.queryByText('Use draft')).toBeNull();
   const approve = screen.getByRole('button', { name: 'Approve and search' });
+  expect(approve).toBeEnabled();
+  const input = screen.getByLabelText('Reply to Claude');
+  fireEvent.change(input, { target: { value: 'Favor mechanism' } });
   expect(approve).toBeDisabled();
-  expect(calls()[0]).toMatchObject({ feedback: 'Favor mechanism', analysisMode: 'brief' });
-  fireEvent.change(proposed, { target: { value: 'Include evolution.' } });
-  fireEvent.click(screen.getByText('Use draft'));
-  expect(calls()).toHaveLength(1);
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await screen.findByText('Include evolution.');
+  const calls = global.fetch.mock.calls.filter(([url]) => url.endsWith('/analyze')).map(([, opts]) => JSON.parse(opts.body));
+  expect(calls).toHaveLength(2);
+  expect(calls[1]).toMatchObject({ feedback: 'Favor mechanism', additionalNotes: 'Seek ecologists.', briefRevision: 'current' });
+  const approvals = () => global.fetch.mock.calls.filter(([url, opts]) => url.endsWith('reviewer-roster') && opts.method === 'POST');
+  expect(approvals()).toHaveLength(0);
+  await waitFor(() => expect(approve).toBeEnabled());
   fireEvent.click(approve);
-  const approved = global.fetch.mock.calls.find(([url, opts]) => url.endsWith('reviewer-roster') && opts.method === 'POST');
-  expect(JSON.parse(approved[1].body)).toMatchObject({ action: 'approveSearch', brief: 'Include evolution.', briefRevision: 'current' });
-  expect(JSON.parse(approved[1].body)).not.toHaveProperty('feedback');
-  expect(calls()).toHaveLength(1);
+  expect(JSON.parse(approvals()[0][1].body)).toMatchObject({ action: 'approveSearch', brief: 'Include evolution.', briefRevision: 'current' });
+  expect(approvals()[0][1].body).not.toContain('Favor mechanism');
+});
+
+test('a failed chat reply keeps the previous brief and unsent guidance for retry', async () => {
+  readSseStream.mockImplementationOnce(async (_, emit) => {
+    emit({ event: 'result', data: { draft: 'Seek ecologists.', message: 'What else?', revision: 'current' } });
+  }).mockImplementationOnce(async (_, emit) => {
+    emit({ event: 'error', data: { message: 'Please try again.' } });
+  });
+  global.fetch = jest.fn(async url => url.includes('view=run') ? response({ run: null }) : rosterResponse([]));
+  render(<CandidateEvaluationContext.Provider value={true}>
+    <ReviewerSearchSection pilot requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a"/>
+  </CandidateEvaluationContext.Provider>);
+  const input = await screen.findByLabelText('Reply to Claude');
+  fireEvent.change(input, { target: { value: 'Include physiology.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send reply' }));
+  expect(await screen.findByText('Please try again.')).toBeVisible();
+  expect(screen.getByText('Seek ecologists.')).toBeVisible();
+  expect(input).toHaveValue('Include physiology.');
+  expect(screen.getByRole('button', { name: 'Approve and search' })).toBeDisabled();
 });

@@ -99,13 +99,16 @@ describe('/api/reviewer-finder/analyze', () => {
     reviewerProposalRevision.mockResolvedValue(revision);
     const blobUrl = 'https://example.test/current.pdf';
     fetchPublicBlob.mockResolvedValueOnce({ ok: true, headers: { get: () => 'text/plain' }, text: async () => 'proposal'.repeat(80) });
-    if (enrolled) ClaudeReviewerService._callLLM.mockResolvedValueOnce({ text: 'Seek broad ecological expertise.' });
+    if (enrolled) ClaudeReviewerService._callLLM.mockResolvedValueOnce({ text: JSON.stringify({ message: 'How broad?', draft: 'Seek broad ecological expertise.' }) });
     const res = mockRes();
     await handler({ method: 'POST', body: { requestId: REQUEST_ID, pilot: true, analysisMode: 'brief', blobUrl,
       feedback: 'Favor evolution' } }, res);
     expect(ClaudeReviewerService.analyzeProposal).not.toHaveBeenCalled();
     expect(ClaudeReviewerService._callLLM).toHaveBeenCalledTimes(enrolled ? 1 : 0);
-    if (enrolled) expect(ClaudeReviewerService._callLLM.mock.calls[0][0].prompt).toContain('Favor evolution');
+    if (enrolled) {
+      expect(ClaudeReviewerService._callLLM.mock.calls[0][0].prompt).toContain('Favor evolution');
+      expect(res.write.mock.calls.flat().join('')).toContain('"draft":"Seek broad ecological expertise.","message":"How broad?"');
+    }
   });
 
   test.each([

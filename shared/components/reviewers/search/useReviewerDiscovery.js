@@ -91,6 +91,47 @@ export default function useReviewerDiscovery({
   setRosterLoaded,
   setRosterLoadFailed,
 }) {
+  const reading = useRef(null);
+  useEffect(() => () => reading.current?.abort(), [requestId, blobUrl, pilot]);
+  const [chat, setChat] = useState({});
+  const discuss = useCallback(async (feedback = '', draft = '', revision = null, history = []) => {
+    const generation = genRef.current;
+    const scope = JSON.stringify([requestId, blobUrl]);
+    setChat(previous => ({ ...(feedback ? previous : {}), scope, pending: true, error: null }));
+    try {
+      reading.current?.abort();
+      const request = new AbortController();
+      reading.current = request;
+      const { signal } = request;
+      if (!pilot || !blobUrl || !requestId) throw new Error('Load the current proposal first.');
+      // eslint-disable-next-line no-restricted-syntax -- raw fetch: SSE stream via reviewers/sse.js
+      const response = await fetch('/api/reviewer-finder/analyze', {
+        method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requestId, blobUrl, pilot, analysisMode: 'brief', additionalNotes: draft, feedback, briefRevision: revision,
+          history: history.slice(-4).map(({ message, reply }, index, turns) => ({
+            message, reply: index === turns.length - 1 ? undefined : reply,
+          })),
+        }),
+      });
+      let result;
+      let failure;
+      await readSseStream(response, ({ event, data }) => {
+        if (event === 'result') result = data;
+        if (event === 'error') failure = data?.message;
+      });
+      if (signal.aborted || generation !== genRef.current) return;
+      if (failure || !result?.draft || !result.revision) throw new Error(failure || 'Unable to prepare a brief. Please try again.');
+      setAdditionalNotes(result.draft);
+      setBriefRevision(result.revision);
+      setChat({ scope, message: result.message, history });
+      return true;
+    } catch (error) {
+      if (generation === genRef.current && error.name !== 'AbortError') {
+        setChat(previous => ({ ...previous, pending: false, error: error.message }));
+      }
+    }
+  }, [requestId, blobUrl, pilot, genRef, setAdditionalNotes, setBriefRevision]);
+
   const [pendingRun, setPendingRun] = useState(null);
   useEffect(() => {
     if (!pilot || !requestId || !blobUrl || !rosterLoaded) return;
@@ -105,6 +146,7 @@ export default function useReviewerDiscovery({
         const run = result.data?.run;
         if (!run || (pendingRun?.requestId === requestId && pendingRun.id !== run.id)) {
           if (pendingRun?.requestId === requestId) throw new Error();
+          if (result.data?.run === null) await discuss();
           return;
         }
         setAdditionalNotes(previous => previous || run.brief || '');
@@ -137,32 +179,8 @@ export default function useReviewerDiscovery({
     }
     refresh();
     return () => { closed = true; clearTimeout(timer); };
-  }, [pilot, requestId, blobUrl, rosterLoaded, pendingRun, genRef, reloadRoster, setPhase, setProgress,
+  }, [discuss, pilot, requestId, blobUrl, rosterLoaded, pendingRun, genRef, reloadRoster, setPhase, setProgress,
     setError, setUnverified, setEnrichNote, setAnalysis, setAdditionalNotes, setBriefRevision]);
-
-  const reading = useRef(null);
-  useEffect(() => () => reading.current?.abort(), [requestId, blobUrl, pilot]);
-  async function proposeBrief(feedback) {
-    reading.current?.abort();
-    const request = new AbortController();
-    reading.current = request;
-    const { signal } = request;
-    if (!pilot || !blobUrl || !requestId) throw new Error('Load the current proposal first.');
-    // eslint-disable-next-line no-restricted-syntax -- raw fetch: SSE stream via reviewers/sse.js
-    const response = await fetch('/api/reviewer-finder/analyze', {
-      method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ requestId, blobUrl, pilot, analysisMode: 'brief', additionalNotes, feedback, briefRevision }),
-    });
-    let result;
-    let failure;
-    await readSseStream(response, ({ event, data }) => {
-      if (event === 'result') result = data;
-      if (event === 'error') failure = data?.message;
-    });
-    if (signal.aborted) return null;
-    if (failure || !result?.draft || !result.revision) throw new Error(failure || 'Unable to prepare a brief. Edit it directly.');
-    return result;
-  }
 
   const runSearch = useCallback(async (requestedMode) => {
     const mode = typeof requestedMode === 'string' ? requestedMode : 'standard';
@@ -530,5 +548,5 @@ export default function useReviewerDiscovery({
     }
   }, [blobUrl, pilot, briefRevision, requestId, excludeText, rosterNames, rosterActive, savedPool, savedPoolNames, rosterLoaded, removingPrevious, searchSources, noSourcesSelected, reviewerCount, additionalNotes, referredSeedsText, referredBy, runningRef, genRef, pushProgress, setPhase, setError, setErrorMeta, setProgress, setCandidates, setUnverified, setIdentityComparison, setSelected, setPromotionNotice, setEnrichNote, setAnalysis, setExcludedRemoved, setExportError, setBlockedReferredSeeds, setRosterIneligible, setRosterNote, setRosterLoaded, setRosterLoadFailed, reloadRoster]);
 
-  return { runSearch, proposeBrief };
+  return { runSearch, chat: chat.scope === JSON.stringify([requestId, blobUrl]) ? chat : {}, proposeBrief: (reply, history) => discuss(reply, additionalNotes, briefRevision, history) };
 }

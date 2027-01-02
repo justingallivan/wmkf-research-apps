@@ -225,14 +225,17 @@ export default async function handler(req, res) {
     if (mode === 'brief') {
       const draft = await draftSearchBrief({
         text, draft: String(additionalNotes || '').slice(0, 2000),
+        history: Array.isArray(req.body.history) ? req.body.history.slice(-4).map(turn => ({
+          message: String(turn?.message || '').slice(0, 1500), reply: String(turn?.reply || '').slice(0, 1500),
+        })) : [],
         feedback: String(req.body.feedback || '').slice(0, 1500),
         complete: prompt => ClaudeReviewerService._callLLM({
           prompt, apiKey, maxTokens: 1200, temperature: 0, userProfileId,
           signal: deadlineController.signal, deadlineAt,
         }),
       });
-      if (draft) sendEvent('result', { draft, revision });
-      else sendEvent('error', { message: 'Claude could not prepare a brief. You can edit it directly.' });
+      if (draft) sendEvent('result', { ...draft, revision });
+      else sendEvent('error', { message: 'Claude could not prepare a brief. Please try again.' });
       return res.end();
     }
 

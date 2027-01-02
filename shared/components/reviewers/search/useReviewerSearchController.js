@@ -257,7 +257,7 @@ export default function useReviewerSearchController({
     }
   }, []);
 
-  const { runSearch, proposeBrief } = useReviewerDiscovery({
+  const { runSearch, proposeBrief, chat } = useReviewerDiscovery({
     setAdditionalNotes, setBriefRevision,
     briefRevision,
     pilot,
@@ -521,7 +521,7 @@ export default function useReviewerSearchController({
     progress,
     finishStaffDiscovery,
     canRetryCoauthors: Boolean(analysis?.proposalInfo?.proposalAuthors || analysis?.proposalInfo?.authorInstitution),
-    proposeBrief, setBriefRevision, editBrief: () => setPhase('idle'),
+    proposeBrief, chat, editBrief: () => setPhase('idle'),
     pilotAnalysis: pilot && analysis?.pilotDocumentRevision ? analysis : null,
     panelExpertise: analysis?.panelExpertise,
     sourceLabel: analysis?.sourceLabel,

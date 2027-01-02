@@ -15,56 +15,55 @@ const SEARCH_SOURCES = [
   { key: 'chemrxiv', label: 'ChemRxiv', icon: '🧪', desc: 'Chemistry' },
 ];
 
-function SearchBrief({ value, change, propose, approveRevision, disabled, pending, setPending, setReviewing }) {
-  const [feedback, setFeedback] = useState('');
-  const [suggestion, setSuggestion] = useState(null);
-  const [error, setError] = useState('');
-  async function ask() {
-    if (pending || disabled) return;
-    setPending(true);
-    setError('');
-    try {
-      const proposed = await propose(feedback);
-      if (proposed) { setSuggestion(proposed); setReviewing(true); }
-    } catch (err) {
-      if (err.name !== 'AbortError') setError(err.message);
-    } finally {
-      setPending(false);
-    }
+function SearchBrief({ value, propose, chat, disabled, reply, setReply, approve }) {
+  const history = chat.history || [];
+  async function send() {
+    if (disabled || chat.pending || !reply.trim()) return;
+    const text = reply.trim();
+    const ok = await propose(text, [...history, { message: chat.message, draft: value, reply: text }]);
+    if (ok) setReply('');
   }
-  const action = 'text-sm font-medium text-blue-800 underline disabled:opacity-50';
-  return <fieldset disabled={disabled} className="min-w-0 space-y-2">
-    <legend className="font-semibold">Search brief</legend>
-    <textarea aria-label="Search brief" rows={3} maxLength={2000} value={value}
-      disabled={pending || !!suggestion} onChange={e => change(e.target.value)}
-      placeholder="Seek broad scientific expertise, including related fields. Add priorities or ask Claude for a draft."
-      className="block w-full rounded border p-2 text-sm"/>
-    {suggestion ? <div className="rounded bg-slate-50 p-3">
-      <label className="text-sm font-medium">Proposed brief
-        <textarea rows={4} maxLength={2000} className="block w-full rounded border p-2"
-          value={suggestion.draft} onChange={e => setSuggestion({ ...suggestion, draft: e.target.value })}/>
-      </label>
-      <div className="mt-2 flex gap-4">
-        <button type="button" className={action} disabled={!suggestion.draft.trim()} onClick={() => {
-          change(suggestion.draft.trim()); approveRevision(suggestion.revision); setSuggestion(null); setReviewing(false); setFeedback('');
-        }}>Use draft</button>
-        <button type="button" className={action} onClick={() => { setSuggestion(null); setReviewing(false); }}>Discard</button>
-      </div>
-    </div> : <div className="flex flex-wrap items-center gap-3">
-      <input aria-label="Guidance for Claude" className="min-w-0 flex-1 rounded border p-2 text-sm" disabled={pending}
-        placeholder="What should Claude emphasize or downplay?" maxLength={1500}
-        value={feedback} onChange={e => setFeedback(e.target.value)}/>
-      <button type="button" className={action} onClick={ask} disabled={pending}>
-        {pending ? 'Reading proposal…' : value ? 'Discuss with Claude' : 'Draft with Claude'}
-      </button>
+  return <div className="space-y-4 text-sm text-slate-800">
+    <div role="log" aria-label="Discussion with Claude" className="max-h-[45vh] overflow-y-auto space-y-4 pr-2"
+      ref={node => { if (node && !reply) node.scrollTop = node.scrollHeight; }}>
+      {history.map((turn, index) => <div key={index} className="space-y-3">
+        <strong>Claude</strong>
+        <p className="whitespace-pre-wrap">{turn.message}</p>
+        <details><summary className="cursor-pointer text-slate-600">Earlier brief</summary>
+          <p className="whitespace-pre-wrap">{turn.draft}</p></details>
+        <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-xl bg-slate-100 px-4 py-3">{turn.reply}</p>
+      </div>)}
+      {value && <div className="space-y-2">
+        {chat.message && <><strong><span aria-hidden="true" className="text-orange-700">✳ </span>Claude</strong>
+          <p className="whitespace-pre-wrap">{chat.message}</p></>}
+        <div className="rounded-r-lg border-l-4 border-teal-600 bg-teal-50 px-4 py-3">
+          <strong className="text-teal-900">Reviewer search brief</strong>
+          <p className="mt-1 whitespace-pre-wrap">{value}</p>
+        </div>
+      </div>}
+    </div>
+    {chat.pending && <p role="status">{value ? 'Claude is responding…' : 'Claude is reading the proposal…'}</p>}
+    {chat.error && <p role="alert" className="text-amber-900">{chat.error} {!value &&
+      <button type="button" className="underline" disabled={disabled} onClick={() => propose()}>Retry</button>}</p>}
+    {value && <div className="flex items-end gap-2 rounded-xl border border-slate-300 p-3 focus-within:ring-2 focus-within:ring-teal-700">
+      <textarea aria-label="Reply to Claude" rows={2} maxLength={1500} placeholder="Reply to Claude…"
+        disabled={disabled || chat.pending} value={reply} onChange={e => setReply(e.target.value)}
+        onKeyDown={e => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
+        }} className="min-w-0 flex-1 resize-y bg-transparent outline-none" />
+      <button type="button" aria-label="Send reply" disabled={disabled || chat.pending || !reply.trim()} onClick={send}
+        className="h-9 w-9 rounded-full bg-teal-900 text-xl text-white disabled:opacity-40">↑</button>
     </div>}
-    {error && <p role="alert" className="text-sm text-amber-900">{error}</p>}
-    <p className="text-xs text-slate-600">Claude receives the proposal, brief and guidance. Only the brief above guides the search.</p>
-  </fieldset>;
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+      <span className="text-xs text-slate-600">{reply.trim() && !chat.pending
+        ? 'Send your reply before approving the brief.' : 'Approve the latest brief whenever you’re ready.'}</span>
+      {approve}
+    </div>
+  </div>;
 }
 
 export default function SearchControls({
-  pilot = false, proposeBrief, setBriefRevision, proposalLoading = false,
+  pilot = false, proposeBrief, chat = {}, proposalLoading = false,
   busy,
   showPromptEditor,
   onTogglePromptEditor,
@@ -109,14 +108,13 @@ export default function SearchControls({
   const canSwitch = refusalChoice || (errorMeta?.analyzing && !handoff && !expertiseRetry && errorMeta.mode !== 'staff'
     && errorMeta.mode !== 'fallback' && (!errorMeta.models?.model || (alternate && alternate !== errorMeta.models.model)));
   const evaluation = useContext(CandidateEvaluationContext);
-  const [pending, setPending] = useState(false);
-  const [reviewing, setReviewing] = useState(false);
+  const [reply, setReply] = useState('');
   const searchButton = (
     <button
       type="button"
       onClick={rosterLoadFailed ? retryRosterLoad : () => runSearch(expertiseRetry ? 'expertise' : 'standard')}
-      disabled={!rosterLoadFailed && ((pilot && !additionalNotes.trim() && !expertiseRetry) || pending || reviewing || noSourcesSelected || !rosterLoaded || removingPrevious || handoff)}
-      className="px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed"
+      disabled={!rosterLoadFailed && ((pilot && !additionalNotes.trim() && !expertiseRetry) || (pilot && (chat.pending || reply.trim())) || noSourcesSelected || !rosterLoaded || removingPrevious || handoff)}
+      className={`px-4 py-2 text-white text-sm font-medium rounded-lg disabled:opacity-40 disabled:cursor-not-allowed ${pilot ? 'bg-teal-900 hover:bg-teal-800' : 'bg-gray-900 hover:bg-gray-800'}`}
     >
       {rosterLoadFailed
         ? 'Retry reviewer state'
@@ -124,7 +122,7 @@ export default function SearchControls({
         ? 'Loading existing candidates…'
         : handoff ? 'Staff discovery open' : expertiseRetry
           ? 'Find reviewers by proposal expertise'
-          : phase === 'error' ? 'Try again' : pilot && evaluation ? 'Approve and search' : evaluation ? 'Run search' : 'Run reviewer search'}
+          : pilot ? 'Approve and search' : phase === 'error' ? 'Try again' : evaluation ? 'Run search' : 'Run reviewer search'}
     </button>
   );
   const settings = blobUrl && (phase === 'idle' || phase === 'error') && (
@@ -272,17 +270,16 @@ export default function SearchControls({
 
       {blobUrl && (phase === 'idle' || phase === 'error') && (
         <div className="space-y-3">
-          {pilot ? <SearchBrief value={additionalNotes} change={onAdditionalNotesChange}
-            propose={proposeBrief} approveRevision={setBriefRevision} disabled={busy || handoff || !rosterLoaded}
-            pending={pending} setPending={setPending} setReviewing={setReviewing}/> :
-<p className="text-sm text-gray-600">
+          {pilot ? <SearchBrief value={additionalNotes} chat={chat} propose={proposeBrief}
+            disabled={busy || handoff || !rosterLoaded} reply={reply} setReply={setReply} approve={searchButton}/> :
+            <p className="text-sm text-gray-600">
             {evaluation
               ? 'Find candidates in the literature and check their expertise and potential conflicts.'
               : 'Searches the selected literature sources using the loaded proposal, verifies expertise, and flags conflicts.'}
           </p>}
           {evaluation ? (
             <>
-              {phase === 'idle' && searchButton}
+              {!pilot && phase === 'idle' && searchButton}
               <details open={exclusionsUnavailable || undefined}>
                 <summary className="cursor-pointer text-sm font-medium text-blue-800">
                   {pilot ? 'Search settings' : 'Search settings, referrals and exclusions'}
@@ -336,7 +333,7 @@ export default function SearchControls({
             onClick={() => runSearch(switchToPrimary ? 'standard' : 'fallback')} className="mr-3 px-3 py-2 border rounded-lg text-sm">
             Retry with {alternate || 'the configured alternate model'}
           </button>}
-          {(!evaluation || phase !== 'idle') && searchButton}
+          {!pilot && (!evaluation || phase !== 'idle') && searchButton}
         </div>
       )}
 
