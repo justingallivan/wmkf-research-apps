@@ -122,3 +122,7 @@ Neon and Fable each found Stage 1 ready to begin. Both flagged mixed evidence re
 Source checks found that [panel eligibility](../../lib/services/workbench/reviewer-panel.js) is separate from specialty confirmation. [Contact actions](../../shared/components/reviewers/search/useReviewerContactActions.js) record manual origin before verification. This alone does not establish a false Verified label. Test the displayed result. Keep identity-aware deduplication and check the separate exclusion paths.
 
 Neon considers missing durability evidence a Stage 2 blocker. Fable sees no blocker to starting Stage 1 and asked for a reason classification decision before Stage 2. Neither review establishes live infrastructure readiness. No implementation authorization follows from the reviews.
+
+### Background search preflight
+
+[VERIFIED via analyze-pilot-service, load-proposal-service, useReviewerDiscovery and migrations through 139] The authenticated request can check pilot admission and bind the canonical SharePoint item and eTag. The existing browser owns the three sequential calls. The roster alone cannot recover an approved brief or unresolved results. Use the authenticated invocation's remaining lifetime for work after the response, recheck authority and revision before publication and persist progress in isolated Postgres. Expired work requires an explicit retry. Never store session credentials, proposal bytes or discussion in the run record.

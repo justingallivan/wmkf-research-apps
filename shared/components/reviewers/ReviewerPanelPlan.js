@@ -129,7 +129,11 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
   }, [editor, onPin, rosterKey, target.requestId]);
   const provisional = data?.provisional === true;
   const now = members.filter(m => stageOf(m) === 'Invite now');
-  const batch = now.map(m => saved.find(c => matches(c, m) && c.email)).filter(Boolean);
+  const batch = now.map(m => {
+    const row = (m.addressVersion ? roster : saved).find(c => matches(c, m));
+    const email = m.invitationEmail ?? row?.email;
+    return row && email ? { ...row, email } : null;
+  }).filter(Boolean);
   async function load(change, fromEditor = false) {
     if (running.current || suspended || (change && disabled)) return;
     const controller = new AbortController();
@@ -316,7 +320,19 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
               <th scope="row" className="block p-3 font-normal lg:table-cell lg:min-w-52">
                 <strong className="text-slate-950">{m.name}</strong>
                 <p>{c?.affiliation}</p>
-                {pilot && c && saved.every(row => !matches(row, m)) && m.stage === 'Saved' && editContact &&
+                {pilot && c && m.invitationEmail !== undefined && <details key={m.addressVersion}>
+                  <summary className="cursor-pointer text-blue-800 underline">{m.invitationEmail || 'Add email'}</summary>
+                  <form onSubmit={event => {
+                    event.preventDefault();
+                    load({ action: 'address', id: m.id, reviewerId: m.reviewerId, email: event.currentTarget.elements.address.value });
+                  }}>
+                    <label>Email for this proposal only
+                      <input type="email" required name="address" defaultValue={m.invitationEmail} disabled={locked} />
+                    </label>
+                    <button type="submit" disabled={locked} className={button}>Save email</button>
+                  </form>
+                </details>}
+                {pilot && m.invitationEmail === undefined && c && saved.every(row => !matches(row, m)) && m.stage === 'Saved' && editContact &&
                   <button type="button" className="text-blue-800 underline" disabled={locked} onClick={() => editContact(c)}>Verify contact</button>}
                 {(!pilot || m.stage !== 'Saved' || m.contact !== 'Ready' || m.blocker) &&
                   <p>{m.stage} · {m.contact}{m.blocker && ' · ' + m.blocker}</p>}
@@ -329,7 +345,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
                   disabled={editing || busy} aria-expanded={drawer === m.id} onClick={() => setDrawer(drawer === m.id ? null : m.id)}>Evidence and profile</button>}
                 {drawer === m.id && c && m.stage !== 'Needs review' && <div className="mt-2 rounded border bg-slate-50 p-3">
                   <p>{c.academicRank || 'Rank unknown'} · {c.primaryDepartment || 'Department unknown'}</p>
-                  <p>{c.email}</p>
+                  <p>{m.invitationEmail ?? c.email}</p>
                   <p>{typeof c.keywords === 'string' && c.keywords}</p>
                   {c.applicantRecommended && <FindLinkStatus requestId={target.requestId} suggestionId={m.id} reviewerId={m.reviewerId}/>}
                   <ScientificEvidence key={refresh} onEditing={setEditing} target={{ requestId: target.requestId, suggestionId: m.id, reviewerId: c.potentialReviewerId }}

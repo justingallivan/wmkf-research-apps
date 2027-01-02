@@ -39,6 +39,7 @@ test('two editors contend for one revision, then eligibility and science change 
     await query(fs.readFileSync('lib/db/migrations/135_reviewer_fit_history.sql', 'utf8'), null);
     await query(fs.readFileSync('lib/db/migrations/136_reviewer_panel_history.sql', 'utf8'), null);
     await query(fs.readFileSync('lib/db/migrations/137_reviewer_panel_invalidations.sql', 'utf8'), null);
+    await query(fs.readFileSync('lib/db/migrations/140_reviewer_find_runs.sql', 'utf8'), null);
     await query(fs.readFileSync('lib/db/migrations/139_reviewer_panel_observer.sql', 'utf8'), null);
     const roster = [alice, bob].map(id => ({
       wmkf_appreviewersuggestionid: id, _wmkf_potentialreviewer_value: id,
@@ -138,6 +139,15 @@ test('two editors contend for one revision, then eligibility and science change 
     expect((await changePanel(staff, guard)).draftIds).toEqual([winner]);
     expect(screen).toHaveBeenCalledWith({ suggestionId: winner, expectedRequestId: alice, expectedPersonId: winner });
     expect(screenPanelInstitution).not.toHaveBeenCalled();
+    await query('BEGIN');
+    const address = { ...staffSave, action: 'address', reviewerId: winner, email: 'corrected@example.invalid' };
+    await changePanel(staff, address);
+    const changed = await readPanel(staff, target);
+    expect(changed.members.find(m => m.id === winner)).toMatchObject({ invitationEmail: address.email, addressVersion: 1 });
+    await expect(changePanel(staff, address)).rejects.toMatchObject({ httpStatus: 409 });
+    expect((await read()).members.find(m => m.id === winner)).not.toHaveProperty('invitationEmail');
+    await query('ROLLBACK');
+
     for (const code of ['manual_institution_coi_unavailable', 'unexpected']) {
       screen.mockRejectedValueOnce(Object.assign(Error(), { code }));
       await expect(changePanel({ actor: alice }, guard)).rejects.toMatchObject({ httpStatus: 503 });

@@ -78,7 +78,7 @@ export default async function handler(req, res) {
 
   return withDalContext('review-manager-render', async () => {
     try {
-      const result = await renderEmails({ suggestionIds, template, settings, templateType, actingUserSystemId, fromEmail: access.session?.user?.azureEmail || null });
+      const result = await renderEmails({ ...(req.body.previewOnly === true && { previewOnly: true }), suggestionIds, template, settings, templateType, actingUserSystemId, fromEmail: access.session?.user?.azureEmail || null });
       // Pilot previews cannot be handed directly to the standard sender,
       // which rejects a missing fingerprint before minting a link or sending.
       if (req.body.previewOnly === true && templateType === 'invitation') {

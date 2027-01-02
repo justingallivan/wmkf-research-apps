@@ -115,7 +115,7 @@ export default function SearchControls({
     <button
       type="button"
       onClick={rosterLoadFailed ? retryRosterLoad : () => runSearch(expertiseRetry ? 'expertise' : 'standard')}
-      disabled={!rosterLoadFailed && (pending || reviewing || noSourcesSelected || !rosterLoaded || removingPrevious || handoff)}
+      disabled={!rosterLoadFailed && ((pilot && !additionalNotes.trim() && !expertiseRetry) || pending || reviewing || noSourcesSelected || !rosterLoaded || removingPrevious || handoff)}
       className="px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed"
     >
       {rosterLoadFailed
@@ -342,7 +342,7 @@ export default function SearchControls({
 
       {phase === 'running' && (
         <div className="space-y-2">
-          <p className="text-sm text-gray-600">Searching… this can take several minutes — please keep this tab open.</p>
+          <p className="text-sm text-gray-600">{pilot ? 'Finding reviewers' : 'Searching… this can take several minutes — please keep this tab open.'}</p>
           <ul className="text-xs text-gray-500 space-y-0.5">
             {progress.map((m, i) => <li key={i}>{m}</li>)}
           </ul>

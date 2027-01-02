@@ -492,21 +492,14 @@ test('stale refresh stops issuing roster writes after the first row', async () =
 
 test('pilot review warnings stay at search level and clear for alternate files', async () => {
   const warning = 'I am unsure of the name given for this entry. Please check it.';
-  readSseStream.mockImplementationOnce(async (_response, handler) => {
-    handler({ event: 'result', data: {
-      proposalInfo: { title: 'A' }, pilotDocumentRevision: 'first', searchWarnings: [warning],
-    } });
-  }).mockImplementationOnce(async (_response, handler) => {
-    handler({ event: 'result', data: { ranked: [], unverified: [] } });
-  });
-  global.fetch = jest.fn((url) => Promise.resolve(String(url).includes('reviewer-roster?') ? rosterResponse([]) : response({})));
+  global.fetch = jest.fn(async url => url.includes('view=run') ? response({ run: {
+    id: 'previous', revision: 'first', brief: 'Pollination ecology', state: 'complete', warnings: [warning], leads: [],
+  } }) : rosterResponse([]));
   const props = { pilot: true, requestId: REQ_A, blobUrl: 'blob-a', proposalKey: 'proposal-a' };
   const { rerender } = render(<ReviewerSearchSection {...props} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Run reviewer search' }));
   expect(await screen.findByText(warning)).toBeVisible();
-  expect(screen.getByText(/These notes clear when you leave Find/)).toBeVisible();
-  const analyze = global.fetch.mock.calls.find(([url]) => url === '/api/reviewer-finder/analyze');
-  expect(JSON.parse(analyze[1].body).pilot).toBe(true);
+  expect(screen.getByText(/These notes apply to the latest search/)).toBeVisible();
+  expect(global.fetch.mock.calls.every(([, opts]) => opts?.method !== 'POST')).toBe(true);
   await act(async () => { rerender(<ReviewerSearchSection {...props} alternateFile blobUrl="other" />); });
   expect(screen.queryByText(warning)).toBeNull();
 });
@@ -819,6 +812,8 @@ test('Claude returns one editable brief and never launches a search without appr
   fireEvent.click(screen.getByText('Use draft'));
   expect(calls()).toHaveLength(1);
   fireEvent.click(approve);
-  await waitFor(() => expect(calls()[1]).toMatchObject({ additionalNotes: 'Include evolution.', briefRevision: 'current' }));
-  expect(calls()[1]).not.toHaveProperty('feedback');
+  const approved = global.fetch.mock.calls.find(([url, opts]) => url.endsWith('reviewer-roster') && opts.method === 'POST');
+  expect(JSON.parse(approved[1].body)).toMatchObject({ action: 'approveSearch', brief: 'Include evolution.', briefRevision: 'current' });
+  expect(JSON.parse(approved[1].body)).not.toHaveProperty('feedback');
+  expect(calls()).toHaveLength(1);
 });

@@ -546,7 +546,7 @@ jest.mock('../../lib/services/reviewer-finder/load-proposal-service', () => ({ r
 test('staff pilot isolates ordinary evidence and retires fit when the canonical document changes', () =>
   withEvidenceDatabase(async query => {
     for (const name of ['135_reviewer_fit_history', '136_reviewer_panel_history',
-      '137_reviewer_panel_invalidations', '139_reviewer_panel_observer']) {
+      '137_reviewer_panel_invalidations', '139_reviewer_panel_observer', '140_reviewer_find_runs']) {
       await query(require('fs').readFileSync('lib/db/migrations/' + name + '.sql', 'utf8'), null);
     }
     const { reviewerProposalRevision } = require('../../lib/services/reviewer-finder/load-proposal-service');
