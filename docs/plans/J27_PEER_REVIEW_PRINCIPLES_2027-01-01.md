@@ -25,6 +25,18 @@ related:
 | Advanced controls | Keep useful controls under Settings. |
 | Invite | Leave specialty ratings in Invite alone. Revisit only through a separate decision. |
 
+## Clean-sheet Find decisions [PLANNED]
+
+These decisions guide the redesign. The earlier Find implementation plan describes the pilot scope. Affiliation presentation and address selection are still open.
+
+**Apply the same vetting to everyone.** Research applicant suggestions, AI suggestions, literature discoveries, referrals, manual additions and returning reviewers to the same standard. Preserve the origin and check supplied details. Scientific suitability is advisory. Explain weak support as plainly as strong support and leave the decision to the PD.
+
+**Use the judgment of a competent research assistant.** Establish reasonable confidence that we have located the intended researcher. Let AI weigh the combined evidence and explain its judgment with sources. Investigate discrepancies automatically. Multiple appointments, career moves, alternate emails, name variants, fragmented profiles and a missing ORCID are ordinary findings. None alone warrants an identity warning.
+
+Reserve an identity warning for a substantive remaining reason to suspect the wrong person, such as two plausible namesakes with competing publication histories. Show the distinguishing evidence and one way to resolve it. Let the PD inspect, correct or override the assessment. Keep incomplete research visible without claiming a mismatch. Do not attribute disputed work or addresses to a person based on a shared domain alone.
+
+Keep identity, affiliation, address choice and conflicts separate. A researcher can be identified while their preferred email remains uncertain. Resolve the address question without repeating identity work. Preserve existing outreach safeguards without adding compensating identity checks downstream.
+
 ## Decisions to preserve
 
 1. **Discover broadly.** Seek transferable scientific expertise. For example, a quantitative ecologist studying birds might offer useful judgment on a pollinator field study. Avoid requiring the same organism, setting and method.
