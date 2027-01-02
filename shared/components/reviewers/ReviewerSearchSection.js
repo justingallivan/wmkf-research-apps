@@ -97,7 +97,7 @@ export default function ReviewerSearchSection({
     savingCount,
     progress,
     finishStaffDiscovery,
-    pilotAnalysis,
+    pilotAnalysis, proposeBrief, setBriefRevision,
     panelExpertise,
     sourceLabel,
     identityComparison,
@@ -224,7 +224,7 @@ export default function ReviewerSearchSection({
           <p>These notes clear when you leave Find or start another search.</p>
           {pilotAnalysis.searchWarnings.map((note, index) => <p key={index} className="whitespace-pre-wrap">{note}</p>)}
         </div>}
-        <SearchControls pilot={pilot}
+        <SearchControls pilot={pilot && !alternateFile} proposeBrief={proposeBrief} setBriefRevision={setBriefRevision}
           proposalLoading={evaluation && proposalLoading}
           busy={busy}
           showPromptEditor={showPromptEditor}

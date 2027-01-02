@@ -540,7 +540,7 @@ test('pilot keeps a failed save beside its exact reviewer and only retries that 
   await waitFor(() => expect(saved).toEqual([[CANDIDATE_A.name, CANDIDATE_B.name], [CANDIDATE_B.name]]));
 });
 
-test('pilot table lets a reviewer with an unchecked address be saved and still lists it under Needs review', async () => {
+test('pilot table lets a reviewer with an unchecked address be saved without a review queue', async () => {
   const unchecked = { ...CANDIDATE_A, emailSource: 'serp_search', addressTrustReceipt: null };
   const saved = [];
   global.fetch = jest.fn(async (url, options = {}) => {
@@ -554,7 +554,8 @@ test('pilot table lets a reviewer with an unchecked address be saved and still l
   render(<CandidateEvaluationContext.Provider value={true}>
     <ReviewerSearchSection pilot requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a"/>
   </CandidateEvaluationContext.Provider>);
-  expect(await screen.findByRole('button', { name: 'Needs review 1' })).toBeInTheDocument();
+  await screen.findByLabelText('Select ' + unchecked.name);
+  expect(screen.queryByText(/Needs review/)).toBeNull();
   expect(screen.getByLabelText('Select ' + unchecked.name)).toBeInTheDocument();
   fireEvent.click(screen.getByText('Save', { selector: 'td button' }));
   await waitFor(() => expect(saved).toEqual([[unchecked.name]]));
@@ -651,7 +652,7 @@ test('five cached suggestions with three missing person IDs remain five rows and
   await screen.findByLabelText('Select Person 4');
   expect(screen.getByText('All 5')).toBeVisible();
   expect(screen.getByText('Applicant 5')).toBeVisible();
-  expect(screen.getByText('Needs review 0')).toBeVisible();
+  expect(screen.queryByText(/Needs review/)).toBeNull();
   expect(screen.queryByText('Applicant-suggested')).toBeNull();
   expect(screen.queryByText('Check eligibility')).toBeNull();
   expect(screen.getByText(/Possible coauthor overlap/)).toBeVisible();
@@ -731,8 +732,8 @@ test('pilot renders reasons, complete contact and a single expansion without a r
   expect(row).not.toHaveTextContent('Suggested by Claude');
   expect(row).not.toHaveTextContent('claude_suggestion');
   expect(row).toHaveTextContent(CANDIDATE_A.email);
-  expect(screen.getByLabelText('Verified')).toBeVisible();
-  expect(screen.getByText(CANDIDATE_B.email).closest('tr')).toHaveTextContent('Verify address');
+  expect(screen.queryByLabelText('Verified')).toBeNull();
+  expect(screen.getByText(CANDIDATE_B.email).closest('tr')).not.toHaveTextContent('Verify address');
   expect(screen.queryByText(/422|Review specialties|Pending/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /Dr Candidate A/ }));
   expect(screen.getByText(/Suggested by Claude/)).toBeVisible();
@@ -777,9 +778,9 @@ test('twenty rows survive evidence failure and a saved rediscovery counts only o
 });
 
 test.each([
-  ['Find email', { email: null, emailSource: null }],
+  ['Add email', { email: null, emailSource: null }],
   ['Resolve conflict', { addressConflictPending: true }],
-  ['Verify address', { emailSource: 'manual' }],
+
 ])('pilot shows one actionable %s and no duplicate status beside Save', async (action, fields) => {
   const item = { ...CANDIDATE_A, ...fields, addressTrustReceipt: null };
   global.fetch = jest.fn(async () => rosterResponse([item]));
@@ -793,4 +794,31 @@ test.each([
   if (fields.addressConflictPending) expect(row).not.toHaveTextContent(item.email);
   fireEvent.click(row.cells[2].querySelector('button'));
   expect(screen.getByText('Identity and contact')).toBeVisible();
+});
+
+test('Claude returns one editable brief and never launches a search without approval', async () => {
+  readSseStream.mockImplementationOnce(async (_res, onEvent) => {
+    onEvent({ event: 'result', data: { draft: 'Seek ecologists.', revision: 'current' } });
+  }).mockImplementationOnce(async (_res, onEvent) => {
+    onEvent({ event: 'error', data: { message: 'Stopped after approval' } });
+  });
+  global.fetch = jest.fn(async url => url.includes('reviewer-roster?') ? rosterResponse([CANDIDATE_A]) : response({}));
+  render(<CandidateEvaluationContext.Provider value={true}>
+    <ReviewerSearchSection pilot requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a"/>
+  </CandidateEvaluationContext.Provider>);
+  await screen.findByLabelText('Select ' + CANDIDATE_A.name);
+  const calls = () => global.fetch.mock.calls.filter(([url]) => url.endsWith('/analyze')).map(([, opts]) => JSON.parse(opts.body));
+  expect(calls()).toHaveLength(0);
+  fireEvent.change(screen.getByLabelText('Guidance for Claude'), { target: { value: 'Favor mechanism' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Draft with Claude' }));
+  const proposed = await screen.findByLabelText('Proposed brief');
+  const approve = screen.getByRole('button', { name: 'Approve and search' });
+  expect(approve).toBeDisabled();
+  expect(calls()[0]).toMatchObject({ feedback: 'Favor mechanism', analysisMode: 'brief' });
+  fireEvent.change(proposed, { target: { value: 'Include evolution.' } });
+  fireEvent.click(screen.getByText('Use draft'));
+  expect(calls()).toHaveLength(1);
+  fireEvent.click(approve);
+  await waitFor(() => expect(calls()[1]).toMatchObject({ additionalNotes: 'Include evolution.', briefRevision: 'current' }));
+  expect(calls()[1]).not.toHaveProperty('feedback');
 });

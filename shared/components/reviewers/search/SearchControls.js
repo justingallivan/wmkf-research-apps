@@ -1,7 +1,7 @@
 /**
  * Ownership: view module: renders search controls; controller owns state and operation hooks own commands.
  */
-import { useContext } from 'react';
+import { useContext, useState } from 'react';
 import { CandidateEvaluationContext } from '../CandidateEvaluationContext';
 import ReviewerPromptOverridePanel from '../ReviewerPromptOverridePanel';
 import { Spinner } from './SearchPrimitives';
@@ -15,8 +15,56 @@ const SEARCH_SOURCES = [
   { key: 'chemrxiv', label: 'ChemRxiv', icon: '🧪', desc: 'Chemistry' },
 ];
 
+function SearchBrief({ value, change, propose, approveRevision, disabled, pending, setPending, setReviewing }) {
+  const [feedback, setFeedback] = useState('');
+  const [suggestion, setSuggestion] = useState(null);
+  const [error, setError] = useState('');
+  async function ask() {
+    if (pending || disabled) return;
+    setPending(true);
+    setError('');
+    try {
+      const proposed = await propose(feedback);
+      if (proposed) { setSuggestion(proposed); setReviewing(true); }
+    } catch (err) {
+      if (err.name !== 'AbortError') setError(err.message);
+    } finally {
+      setPending(false);
+    }
+  }
+  const action = 'text-sm font-medium text-blue-800 underline disabled:opacity-50';
+  return <fieldset disabled={disabled} className="min-w-0 space-y-2">
+    <legend className="font-semibold">Search brief</legend>
+    <textarea aria-label="Search brief" rows={3} maxLength={2000} value={value}
+      disabled={pending || !!suggestion} onChange={e => change(e.target.value)}
+      placeholder="Seek broad scientific expertise, including related fields. Add priorities or ask Claude for a draft."
+      className="block w-full rounded border p-2 text-sm"/>
+    {suggestion ? <div className="rounded bg-slate-50 p-3">
+      <label className="text-sm font-medium">Proposed brief
+        <textarea rows={4} maxLength={2000} className="block w-full rounded border p-2"
+          value={suggestion.draft} onChange={e => setSuggestion({ ...suggestion, draft: e.target.value })}/>
+      </label>
+      <div className="mt-2 flex gap-4">
+        <button type="button" className={action} disabled={!suggestion.draft.trim()} onClick={() => {
+          change(suggestion.draft.trim()); approveRevision(suggestion.revision); setSuggestion(null); setReviewing(false); setFeedback('');
+        }}>Use draft</button>
+        <button type="button" className={action} onClick={() => { setSuggestion(null); setReviewing(false); }}>Discard</button>
+      </div>
+    </div> : <div className="flex flex-wrap items-center gap-3">
+      <input aria-label="Guidance for Claude" className="min-w-0 flex-1 rounded border p-2 text-sm" disabled={pending}
+        placeholder="What should Claude emphasize or downplay?" maxLength={1500}
+        value={feedback} onChange={e => setFeedback(e.target.value)}/>
+      <button type="button" className={action} onClick={ask} disabled={pending}>
+        {pending ? 'Reading proposal…' : value ? 'Discuss with Claude' : 'Draft with Claude'}
+      </button>
+    </div>}
+    {error && <p role="alert" className="text-sm text-amber-900">{error}</p>}
+    <p className="text-xs text-slate-600">Claude receives the proposal, brief and guidance. Only the brief above guides the search.</p>
+  </fieldset>;
+}
+
 export default function SearchControls({
-  pilot = false, proposalLoading = false,
+  pilot = false, proposeBrief, setBriefRevision, proposalLoading = false,
   busy,
   showPromptEditor,
   onTogglePromptEditor,
@@ -61,11 +109,13 @@ export default function SearchControls({
   const canSwitch = refusalChoice || (errorMeta?.analyzing && !handoff && !expertiseRetry && errorMeta.mode !== 'staff'
     && errorMeta.mode !== 'fallback' && (!errorMeta.models?.model || (alternate && alternate !== errorMeta.models.model)));
   const evaluation = useContext(CandidateEvaluationContext);
+  const [pending, setPending] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const searchButton = (
     <button
       type="button"
       onClick={rosterLoadFailed ? retryRosterLoad : () => runSearch(expertiseRetry ? 'expertise' : 'standard')}
-      disabled={!rosterLoadFailed && (noSourcesSelected || !rosterLoaded || removingPrevious || handoff)}
+      disabled={!rosterLoadFailed && (pending || reviewing || noSourcesSelected || !rosterLoaded || removingPrevious || handoff)}
       className="px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed"
     >
       {rosterLoadFailed
@@ -74,7 +124,7 @@ export default function SearchControls({
         ? 'Loading existing candidates…'
         : handoff ? 'Staff discovery open' : expertiseRetry
           ? 'Find reviewers by proposal expertise'
-          : phase === 'error' ? 'Try again' : evaluation ? 'Run search' : 'Run reviewer search'}
+          : phase === 'error' ? 'Try again' : pilot && evaluation ? 'Approve and search' : evaluation ? 'Run search' : 'Run reviewer search'}
     </button>
   );
   const settings = blobUrl && (phase === 'idle' || phase === 'error') && (
@@ -123,7 +173,7 @@ export default function SearchControls({
           <span className="text-xs text-gray-400 w-6 text-right">25</span>
         </div>
       </div>
-      <div>
+      {!pilot && <div>
         <label htmlFor="additional-notes" className="block text-xs text-gray-500 mb-1">
           Additional context for Claude (optional):
         </label>
@@ -135,7 +185,7 @@ export default function SearchControls({
           onChange={(e) => onAdditionalNotesChange(e.target.value)}
           placeholder="e.g. prioritize clinical trialists; avoid industry-affiliated reviewers"
         />
-      </div>
+      </div>}
       <div className="grid gap-2 sm:grid-cols-[1fr_220px]">
         <div>
           <label htmlFor="referred-seeds" className="block text-xs text-gray-500 mb-1">
@@ -222,11 +272,14 @@ export default function SearchControls({
 
       {blobUrl && (phase === 'idle' || phase === 'error') && (
         <div className="space-y-3">
-          <p className="text-sm text-gray-600">
+          {pilot ? <SearchBrief value={additionalNotes} change={onAdditionalNotesChange}
+            propose={proposeBrief} approveRevision={setBriefRevision} disabled={busy || handoff || !rosterLoaded}
+            pending={pending} setPending={setPending} setReviewing={setReviewing}/> :
+<p className="text-sm text-gray-600">
             {evaluation
               ? 'Find candidates in the literature and check their expertise and potential conflicts.'
               : 'Searches the selected literature sources using the loaded proposal, verifies expertise, and flags conflicts.'}
-          </p>
+          </p>}
           {evaluation ? (
             <>
               {phase === 'idle' && searchButton}

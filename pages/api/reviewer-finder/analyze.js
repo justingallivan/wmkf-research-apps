@@ -26,7 +26,7 @@ import { getReviewerTimeBudgetSeconds } from '../../../lib/services/reviewer-tim
 import { withDalContext } from '../../../lib/dataverse/core/context';
 import { loadReviewerRequestContext, mergeRequestContextIntoAnalysisResult } from '../../../lib/services/reviewer-request-context';
 
-import { readPanelExpertise, collectExpertisePage } from '../../../lib/services/reviewer-discovery-brief';
+import { draftSearchBrief, readPanelExpertise, collectExpertisePage } from '../../../lib/services/reviewer-discovery-brief';
 import { authorizeReviewerRequestMutation } from '../../../lib/services/reviewer-request-authorization';
 import { openFindHandoff } from '../../../lib/services/reviewer-find-handoff';
 
@@ -93,7 +93,7 @@ export default async function handler(req, res) {
     const trimmedRequestId = String(requestId || '').trim();
 
     const mode = req.body.analysisMode ?? 'standard';
-    if (!['standard', 'fallback', 'expertise', 'staff'].includes(mode)
+    if (!['standard', 'fallback', 'expertise', 'staff', 'brief'].includes(mode)
       || (mode === 'fallback' && (!ClaudeReviewerService.FALLBACK_MODEL || ClaudeReviewerService.FALLBACK_MODEL === ClaudeReviewerService.MODEL))) {
       sendEvent('error', { message: 'Choose a configured reviewer analysis model.' });
       return res.end();
@@ -200,6 +200,12 @@ export default async function handler(req, res) {
         pilotRevision(access, trimmedRequestId, requestContext.cycleCode, blobUrl))
       : null;
 
+    if ((mode === 'brief' || req.body.briefRevision != null)
+      && (!revision || (req.body.briefRevision != null && req.body.briefRevision !== revision))) {
+      sendEvent('error', { message: 'The proposal changed or is unavailable. Reload Find before approving a brief.' });
+      return res.end();
+    }
+
     // Start the search time-budget clock now (after the upload/PDF prep, which
     // is bounded by maxDuration but not the LLM budget).
     budgetSeconds = await getReviewerTimeBudgetSeconds();
@@ -215,6 +221,20 @@ export default async function handler(req, res) {
       message: 'Analyzing proposal with Claude...',
       textLength: text.length
     });
+
+    if (mode === 'brief') {
+      const draft = await draftSearchBrief({
+        text, draft: String(additionalNotes || '').slice(0, 2000),
+        feedback: String(req.body.feedback || '').slice(0, 1500),
+        complete: prompt => ClaudeReviewerService._callLLM({
+          prompt, apiKey, maxTokens: 1200, temperature: 0, userProfileId,
+          signal: deadlineController.signal, deadlineAt,
+        }),
+      });
+      if (draft) sendEvent('result', { draft, revision });
+      else sendEvent('error', { message: 'Claude could not prepare a brief. You can edit it directly.' });
+      return res.end();
+    }
 
     let brief;
     let result;

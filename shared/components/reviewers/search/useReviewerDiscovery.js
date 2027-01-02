@@ -1,7 +1,7 @@
 /**
  * Ownership: operation hook: owns discovery/search command; controller owns state and view modules render.
  */
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { readSseStream } from '../sse';
 import {
   mergeEnrichment,
@@ -53,7 +53,7 @@ export function discoveryExclusions(explicit, rosterNames, savedNames, active, s
 }
 
 export default function useReviewerDiscovery({
-  blobUrl, pilot = false,
+  blobUrl, pilot = false, briefRevision,
   requestId,
   excludeText,
   rosterNames,
@@ -91,6 +91,30 @@ export default function useReviewerDiscovery({
   setRosterLoaded,
   setRosterLoadFailed,
 }) {
+  const reading = useRef(null);
+  useEffect(() => () => reading.current?.abort(), [requestId, blobUrl, pilot]);
+  async function proposeBrief(feedback) {
+    reading.current?.abort();
+    const request = new AbortController();
+    reading.current = request;
+    const { signal } = request;
+    if (!pilot || !blobUrl || !requestId) throw new Error('Load the current proposal first.');
+    // eslint-disable-next-line no-restricted-syntax -- raw fetch: SSE stream via reviewers/sse.js
+    const response = await fetch('/api/reviewer-finder/analyze', {
+      method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requestId, blobUrl, pilot, analysisMode: 'brief', additionalNotes, feedback, briefRevision }),
+    });
+    let result;
+    let failure;
+    await readSseStream(response, ({ event, data }) => {
+      if (event === 'result') result = data;
+      if (event === 'error') failure = data?.message;
+    });
+    if (signal.aborted) return null;
+    if (failure || !result?.draft || !result.revision) throw new Error(failure || 'Unable to prepare a brief. Edit it directly.');
+    return result;
+  }
+
   const runSearch = useCallback(async (requestedMode) => {
     const mode = typeof requestedMode === 'string' ? requestedMode : 'standard';
     let models = {};
@@ -123,7 +147,7 @@ export default function useReviewerDiscovery({
         body: JSON.stringify({
           blobUrl,
           analysisMode: mode,
-          ...(pilot && { pilot: true }),
+          ...(pilot && { pilot: true, briefRevision: mode === 'expertise' ? undefined : briefRevision }),
           ...(['expertise', 'staff'].includes(mode) ? { excludeText, referredSeedsText, referredBy, searchSources } : {}),
           requestId: requestId || null,
           excludedNames: effectiveExcluded,
@@ -446,7 +470,7 @@ export default function useReviewerDiscovery({
     } finally {
       if (runningRef.current === myGen) runningRef.current = null;
     }
-  }, [blobUrl, pilot, requestId, excludeText, rosterNames, rosterActive, savedPool, savedPoolNames, rosterLoaded, removingPrevious, searchSources, noSourcesSelected, reviewerCount, additionalNotes, referredSeedsText, referredBy, runningRef, genRef, pushProgress, setPhase, setError, setErrorMeta, setProgress, setCandidates, setUnverified, setIdentityComparison, setSelected, setPromotionNotice, setEnrichNote, setAnalysis, setExcludedRemoved, setExportError, setBlockedReferredSeeds, setRosterIneligible, setRosterNote, setRosterLoaded, setRosterLoadFailed, reloadRoster]);
+  }, [blobUrl, pilot, briefRevision, requestId, excludeText, rosterNames, rosterActive, savedPool, savedPoolNames, rosterLoaded, removingPrevious, searchSources, noSourcesSelected, reviewerCount, additionalNotes, referredSeedsText, referredBy, runningRef, genRef, pushProgress, setPhase, setError, setErrorMeta, setProgress, setCandidates, setUnverified, setIdentityComparison, setSelected, setPromotionNotice, setEnrichNote, setAnalysis, setExcludedRemoved, setExportError, setBlockedReferredSeeds, setRosterIneligible, setRosterNote, setRosterLoaded, setRosterLoadFailed, reloadRoster]);
 
-  return { runSearch };
+  return { runSearch, proposeBrief };
 }

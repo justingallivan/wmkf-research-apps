@@ -233,7 +233,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
   const planned = confirmed + now.length + members.filter(m => m.stage === 'Awaiting').length;
   const stages = new Set(['Invite now', 'Awaiting', 'Accepted', 'Completed', 'Reserve', 'Undecided', ...members.map(stageOf)]);
   const order = m => m.rank || (m.decision === 'Invite now' ? 0 : Infinity);
-  const draftReady = !provisional && reviewDrafts && batch.length === now.length;
+  const draftReady = !provisional && reviewDrafts && now.every(m => m.contact !== 'Missing email') && batch.length === now.length;
   const ordered = [...members].sort((a, b) => {
     const score = m => fitOrder.indexOf(fit(m, sort)?.effective || 'Pending');
     return (sort && score(a) - score(b)) || order(a) - order(b) || a.name.localeCompare(b.name);
@@ -265,8 +265,8 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
       {(focusReserves || (pilot && notice)) && !reserves && <p tabIndex={-1} ref={firstReserve}>
         No ranked reserves available. Review the shortlist or return to Find.
       </p>}
-      {members.some(m => m.stage === 'Needs review') && <p role="alert">Incomplete coverage. Check flagged reviewers before relying on totals.</p>}
-      <details open={pilot ? undefined : true}>
+      {(!pilot || data.confirmed) && members.some(m => m.stage === 'Needs review') && <p role="alert">Incomplete coverage. Check flagged reviewers before relying on totals.</p>}
+      {pilot && !data.confirmed ? null : <details open={pilot ? undefined : true}>
       <summary className={pilot ? 'cursor-pointer font-medium text-blue-800' : 'hidden'}>Specialty coverage and panel history</summary>
       <div className="my-2 flex flex-wrap gap-4 rounded-lg bg-slate-100 p-3">
         {[...stages].map(stage => {
@@ -277,7 +277,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
       </div>
       <p>Decisions are shared. They never send mail. Reload after responses. Strong counts as direct. Supporting adds breadth and never counts as direct.</p>
       {data.editedBy && <p>Last edited by {data.editedByMe ? 'you' : data.editorName || 'another staff member'} · {new Date(data.recordedAt).toLocaleString()}</p>}
-      {!data.confirmed && <p>{pilot ? 'No specialty ratings are available for this proposal.' : 'Confirm specialties in Find to see fit.'}</p>}
+      {!data.confirmed && <p>Confirm specialties in Find to see fit.</p>}
       {data.dependencies.length > 0 && <p className="text-amber-900">Sole direct coverage across multiple essential areas · {names(data.dependencies)}</p>}
       <label>Compare by specialty <select className={button + ' max-w-full'} value={role} onChange={e => { setRole(Number(e.target.value)); setSort(Number(e.target.value)); }}>
         <option value={0}>All specialties</option>
@@ -297,7 +297,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
         </article>)}
       </div>
       <p>Planned includes {labelFor('Invite now')} and Awaiting, plus confirmed reviewers. Confirmed includes Accepted and Completed.</p>
-      </details>
+      </details>}
       </>}
       <div className="overflow-x-auto">
         <table className="block w-full text-left lg:table" aria-label={pilot ? 'Panel decisions' : 'Compare reviewer fit'}>
@@ -320,7 +320,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
                   <button type="button" className="text-blue-800 underline" disabled={locked} onClick={() => editContact(c)}>Verify contact</button>}
                 {(!pilot || m.stage !== 'Saved' || m.contact !== 'Ready' || m.blocker) &&
                   <p>{m.stage} · {m.contact}{m.blocker && ' · ' + m.blocker}</p>}
-                {m.listedAddress && <p>Listed by the applicant. Not independently checked.</p>}
+                {!pilot && m.listedAddress && <p>Listed by the applicant. Not independently checked.</p>}
                 {m.accessIssue && <p className="text-amber-900">Review link · {m.accessIssue}. Acceptance still counts.</p>}
                 {m.stage === 'Held' && <p>On hold · excluded from coverage</p>}
                 {m.stale && <p>Decision paused · choose again when eligible</p>}
@@ -338,7 +338,7 @@ export default function ReviewerPanelPlan({ target, disabled, roster = [], saved
               </th>
               {pilot && <td className="block px-3 pb-3 lg:table-cell lg:w-2/5 lg:pt-3">
                 {c ? <PanelNote candidate={c} /> : 'Not assessed'}
-                {areas.some(a => fit(m, a.role)?.effective) && <details className="mt-1">
+                {data.confirmed && areas.some(a => fit(m, a.role)?.effective) && <details className="mt-1">
                   <summary className="cursor-pointer text-blue-800">Specialty fit</summary>
                   {areas.map(a => <p key={a.role}>{a.label} · {fit(m, a.role)?.effective || 'Pending'} {fit(m, a.role)?.reason}</p>)}
                 </details>}

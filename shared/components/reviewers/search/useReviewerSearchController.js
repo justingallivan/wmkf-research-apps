@@ -98,6 +98,7 @@ export default function useReviewerSearchController({
   const [searchSources, setSearchSources] = useState({ pubmed: true, arxiv: true, biorxiv: true, chemrxiv: true });
   const noSourcesSelected = !Object.values(searchSources).some(Boolean);
   const [reviewerCount, setReviewerCount] = useState(DEFAULT_REVIEWER_COUNT); // how many candidates Claude is asked to suggest (recall lever; see reviewerFinderPreferences)
+  const [briefRevision, setBriefRevision] = useState(null);
   const [additionalNotes, setAdditionalNotes] = useState(''); // optional extra instructions for Claude
   const [referredSeedsText, setReferredSeedsText] = useState('');
   const [referredBy, setReferredBy] = useState('');
@@ -164,6 +165,7 @@ export default function useReviewerSearchController({
     setRosterActive([]); setRosterExcluded([]); setRosterIneligible([]); setRosterBlocked([]); setRosterHandled([]); setRosterSavedKeys([]); setRosterNames([]); setRepairRequestsByCandidateKey({}); setRepairRequestsUnavailable(false); setExcludedOpen(false); setRosterLoaded(false); setRosterLoadFailed(false);
     setSearchSources({ pubmed: true, arxiv: true, biorxiv: true, chemrxiv: true });
     setReviewerCount(DEFAULT_REVIEWER_COUNT);
+    setBriefRevision(null);
     setAdditionalNotes('');
     setReferredSeedsText('');
     setReferredBy('');
@@ -255,7 +257,8 @@ export default function useReviewerSearchController({
     }
   }, []);
 
-  const { runSearch } = useReviewerDiscovery({
+  const { runSearch, proposeBrief } = useReviewerDiscovery({
+    briefRevision,
     pilot,
     blobUrl,
     requestId,
@@ -517,6 +520,7 @@ export default function useReviewerSearchController({
     progress,
     finishStaffDiscovery,
     canRetryCoauthors: Boolean(analysis?.proposalInfo?.proposalAuthors || analysis?.proposalInfo?.authorInstitution),
+    proposeBrief, setBriefRevision,
     pilotAnalysis: pilot && analysis?.pilotDocumentRevision ? analysis : null,
     panelExpertise: analysis?.panelExpertise,
     sourceLabel: analysis?.sourceLabel,

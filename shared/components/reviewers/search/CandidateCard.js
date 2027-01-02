@@ -253,7 +253,7 @@ export function CandidateCard({ compact = false, candidate, applicantListed = nu
     review_email_choice: openAddressRemedy
       ? { label: 'Review email choice', aria: `Review email choice for ${c.name}`, run: openAddressRemedy }
       : null,
-    verify_address: openAddressRemedy
+    verify_address: !compact && openAddressRemedy
       ? { label: 'Verify address', aria: `Verify address for ${c.name}`, run: openAddressRemedy, title: 'Review the evidence, correct the address if needed, and verify the exact person and address' }
       : null,
     retry_record_check: retryRecordCheck
@@ -718,7 +718,7 @@ export function CandidateCard({ compact = false, candidate, applicantListed = nu
           {evaluation && (
             <>
               {blocker}
-              {emailDiffers && <p className="mt-1 text-sm font-medium text-amber-800">Email addresses differ across sources.</p>}
+              {!compact && emailDiffers && <p className="mt-1 text-sm font-medium text-amber-800">Email addresses differ across sources.</p>}
               {!compact && !identityUnverified && hasFitWarning && (
                 <div className={issueStyle}>
                   {issueDot}

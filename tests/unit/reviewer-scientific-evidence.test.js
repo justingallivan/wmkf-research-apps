@@ -633,6 +633,12 @@ test('staff pilot isolates ordinary evidence and retires fit when the canonical 
     state = await read();
     expect(state.cells[0].effective).toBe('Strong');
     const { readPanel, changePanel } = require('../../lib/services/workbench/reviewer-panel');
+    person.wmkf_emailsource = 'manual';
+    expect((await readPanel(access, target)).members[0]).toMatchObject({ eligible: true, contact: 'Ready' });
+    person.wmkf_emailaddress = null;
+    expect((await readPanel(access, target)).members[0]).toMatchObject({ eligible: true, contact: 'Missing email' });
+    person.wmkf_emailaddress = 'maya@example.invalid';
+    person.wmkf_emailsource = 'orcid';
     const panel = await readPanel(access, target);
     expect(panel.members[0].cells[0].effective).toBe('Strong');
     const roster = require('../../lib/dataverse/adapters/reviewer-suggestion').findByRequest;

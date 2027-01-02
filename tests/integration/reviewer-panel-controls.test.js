@@ -240,7 +240,7 @@ test.each([true, false])('Track waits for current reserve rankings (available: %
   const reviewDrafts = jest.fn();
   render(<Panel pilot focusReserves target={target} reviewDrafts={reviewDrafts} />);
   expect(await screen.findByText(/Former reserve #1 · Cal · Declined/)).toBeVisible();
-  expect(screen.getByText(/Listed by the applicant/)).toBeVisible();
+  expect(screen.queryByText(/Listed by the applicant/)).toBeNull();
   expect(available ? screen.getByText('Reserve order') : screen.getByText(/No ranked reserves/)).toHaveFocus();
   expect(reviewDrafts).not.toHaveBeenCalled();
 });
@@ -276,7 +276,7 @@ test.each(['Invite now', 'Reserve'])('pilot allows %s without specialty confirma
     .mockResolvedValueOnce({ ...initial, revision: 5, members: [{ ...initial.members[0], decision }] });
   render(<Panel {...props} pilot />);
   const select = await screen.findByLabelText('Plan for Maya');
-  expect(screen.getByText('No specialty ratings are available for this proposal.')).toBeInTheDocument();
+  expect(screen.queryByText(/Specialty coverage|Compare by specialty/)).toBeNull();
   expect(screen.queryByText(/Confirm specialties in Find/)).toBeNull();
   expect(select).toBeEnabled();
   fireEvent.change(select, { target: { value: decision } });

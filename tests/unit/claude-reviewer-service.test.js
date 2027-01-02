@@ -409,7 +409,7 @@ describe('ClaudeReviewerService.analyzeProposal payload boundary', () => {
     ]);
     expect(ClaudeReviewerService._callLLM).toHaveBeenCalledTimes(2);
     const topUpPrompt = ClaudeReviewerService._callLLM.mock.calls[1][0].prompt;
-    expect(ClaudeReviewerService._callLLM.mock.calls[0][0].prompt).toContain('EXPERTISE_NEEDED:');
+    expect(ClaudeReviewerService._callLLM.mock.calls[0][0].prompt).toContain('approved search brief');
     expect(topUpPrompt).toContain('Begin each REASONING');
     expect(topUpPrompt).not.toMatch(/CONTRIBUTION:|EXPERTISE_NEEDED:/);
     expect(topUpPrompt).toContain('Suggest exactly 3 additional reviewers');

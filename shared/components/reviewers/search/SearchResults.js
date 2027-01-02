@@ -524,13 +524,9 @@ function comparisonGroups(comparison, candidates) {
       && r.target.reviewerId === linked.potentialReviewerId);
     const saved = !changed && !conflict && !!(snapshot?.evidence?.selected || record);
     const applicant = applicantOnly || (linked && !linked.savedOnly) || isApplicantOriginCandidate(candidate) || linked?.applicantRecommended;
-    // `ready` classifies the row for the Needs review filter; `savable` decides
-    // whether it gets a tick box and Save (advise-only: more rows than ready).
-    const ready = !saved && candidate
-      && (isCandidateSelectable(candidate) || getCandidateCardStatus(candidate).key === 'listed_by_applicant');
     const needsBinding = conflict || (unbound?.savedOnly && !saved);
     const savable = !changed && !saved && !needsBinding && candidate && isCandidateSavable(candidate);
-    return { candidate: changed ? undefined : candidate, linked, changed, needsBinding, snapshot, saved, applicant, ready: !changed && ready, savable };
+    return { candidate: changed ? undefined : candidate, linked, changed, needsBinding, snapshot, saved, applicant, savable };
   });
   // Keep commands bound to one authoritative suggestion. A saved record
   // wins over a rediscovery, then the applicant route wins over search.
@@ -551,7 +547,7 @@ function comparisonGroups(comparison, candidates) {
   }
   const all = [...people.values()];
   return { All: all, Applicant: all.filter(r => r.applicant), Search: all.filter(r => r.candidate && !r.applicant),
-    Saved: all.filter(r => r.saved), 'Needs review': all.filter(r => !r.saved && (!r.ready || r.needsBinding)) };
+    Saved: all.filter(r => r.saved) };
 }
 
 function FindTable({ comparison, filters, filter, changeFilter, ...actions }) {
@@ -607,10 +603,10 @@ function findContact(profile, listed, unresolved, changed) {
   const held = emailHoldMessage(profile);
   if (unresolved) return { email: held ? null : applicant, action: 'Check identity',
     origin: !held && applicant ? 'Applicant supplied · unchecked' : null };
-  if (held) return { action: 'Find email' };
+  if (held) return { action: 'Add email' };
   const record = !manual && known?.status === 'known' && known.email;
   const email = record || profile.email || enrichment.email || applicant;
-  if (!email) return { action: 'Find email' };
+  if (!email) return { action: 'Add email' };
   const source = record ? known.emailSource : profile.emailSource || enrichment.emailSource;
   const verified = ready?.action === 'ready' && !profile.addressVerificationRequired && !enrichment.addressVerificationRequired
     && (record || profile.email || enrichment.email) === email;
@@ -618,10 +614,10 @@ function findContact(profile, listed, unresolved, changed) {
     : profile.addressTrustReceipt?.personConfirmed && profile.addressTrustReceipt.email === email ? 'Staff verification'
     : applicant === email && !verified ? 'Applicant supplied'
     : source ? emailSourceDisplayLabel(source) : 'Reviewer record';
-  return { email, verified, origin, action: verified ? null : 'Verify address' };
+  return { email, origin };
 }
 
-function FindRow({ applicantListedFor, sources, candidate, linked, changed, needsBinding, applicant, ready, savable, saved, snapshot, comparison, renderCard, reloadFind,
+function FindRow({ applicantListedFor, sources, candidate, linked, changed, needsBinding, applicant, savable, saved, snapshot, comparison, renderCard, reloadFind,
   selected, toggle, saveSelected, canManage, busy, errors }) {
   const [open, setOpen] = useState(false);
   const shared = useRef(null);
@@ -658,13 +654,17 @@ function FindRow({ applicantListedFor, sources, candidate, linked, changed, need
     ? question.replace(/^(?:can )?assess(?:es)? /i, 'Could assess ').replace(/^evaluates? /i, 'Could evaluate ').replace(/^reviews? /i, 'Could review ')
     : null;
   const missingReason = candidate?.aiFlaggedNotRelevant || candidate?.expertiseMismatch
-    ? 'Limited evidence of relevance' : '—';
+    ? 'Limited evidence of relevance' : 'No scientific explanation available';
   const summary = reason?.length > 225
     ? reason.match(/^.{24,224}?[.!?](?=\s|$)/)?.[0] || reason.slice(0, 222) + '…'
     : reason;
   const contact = findContact(profile, applicantListedFor(profile), unresolved, changed || needsBinding);
-  const hasPapers = !unresolved && Array.isArray(candidate?.coauthorships)
-    && candidate.coauthorships.some(co => Array.isArray(co.recentPapers) && co.recentPapers.some(p => /^https?:\/\//i.test(p.url)));
+  const papers = !unresolved && Array.isArray(candidate?.coauthorships)
+    ? candidate.coauthorships.flatMap(co => Array.isArray(co.recentPapers)
+      ? co.recentPapers.filter(p => /^https?:\/\//i.test(p?.url)).map(p => ({ ...p, investigator: co.proposalAuthor }))
+      : []).sort((a, b) => (Number(b.year) || 0) - (Number(a.year) || 0))
+    : [];
+  const hasPapers = papers.length > 0;
   const eligibility = candidate?.hasInstitutionCOI ? 'Institution conflict'
     : status?.key === 'not_eligible' ? 'Not eligible' : null;
   const warning = 'text-left text-amber-900 underline underline-offset-2';
@@ -684,24 +684,21 @@ function FindRow({ applicantListedFor, sources, candidate, linked, changed, need
               Possible coauthor overlap{hasPapers && ' · View papers'}
             </button></p>}
             {hasPapers && overlap && <dialog ref={shared} aria-label="Shared publications"
-              className="m-auto w-[min(34rem,94vw)] rounded-xl p-6 text-left text-slate-900 shadow-xl backdrop:bg-slate-900/30">
+              className="m-auto max-h-[85vh] overflow-y-auto w-[min(34rem,94vw)] rounded-xl p-6 text-left text-slate-900 shadow-xl backdrop:bg-slate-900/30">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold">Shared publications</h3>
                 <button type="button" aria-label="Close shared publications" className="p-2 text-xl text-blue-800"
                   onClick={() => shared.current.close()}>×</button>
               </div>
-              {candidate.coauthorships.map((co, index) => <div key={index}>
-                {Array.isArray(co.recentPapers) && co.recentPapers.filter(p => /^https?:\/\//i.test(p.url)).map((p, i) =>
-                  <div key={i} className="my-3">
-                    <a href={p.url} target="_blank" rel="noopener noreferrer" aria-label={'Open paper ' + p.title}
-                      className="text-blue-800 underline">{p.title || 'Publication'}</a>{p.year && ' · ' + p.year}
-                    <p>{name} and {co.proposalAuthor}</p>
-                  </div>)}
+              {papers.map((p, i) => <div key={i} className="my-3">
+                <a href={p.url} target="_blank" rel="noopener noreferrer" aria-label={'Open paper ' + p.title}
+                  className="text-blue-800 underline">{p.title || 'Publication'}</a>{p.year && ' · ' + p.year}
+                <p>{name} and {p.investigator}{p.authorCount > 0 && ' · ' + p.authorCount + ' authors'}</p>
               </div>)}
               <p className="text-slate-600">Consider whether this work affects independence. Shared work alone does not prevent shortlisting.</p>
             </dialog>}
-            {snapshot?.failed && snapshot.code !== 'roster_review_required' &&
-              <p><button type="button" className={warning} onClick={() => setOpen(true)}>Evidence unavailable</button></p>}
+            {open && snapshot?.failed && snapshot.code !== 'roster_review_required' &&
+              <p className="text-slate-600">Evidence unavailable</p>}
             {key && errors?.[key] && <p role="alert" className="text-red-800">{errors[key]}</p>}
           </div>
         </div>
@@ -710,7 +707,7 @@ function FindRow({ applicantListedFor, sources, candidate, linked, changed, need
         {summary || <span className="text-slate-500" title="No supporting explanation available">{missingReason}</span>}
       </td>
       <td className="block px-3 py-2 [overflow-wrap:anywhere] md:table-cell md:p-3">
-        {contact.email && <div>{contact.verified && <span className="text-emerald-800" role="img" aria-label="Verified">✓ </span>}{contact.email}</div>}
+        {contact.email && <div>{contact.email}</div>}
         {changed || needsBinding ? <button type="button" className={warning} onClick={reloadFind}>
           {changed ? 'Reviewer changed.' : 'Reviewer link changed.'} Reload Find</button>
           : contact.action && <button type="button" className={open ? 'text-blue-800 underline' : warning}
