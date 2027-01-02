@@ -159,7 +159,7 @@ export default function useReviewerDiscovery({
           return;
         }
         if (run.state === 'failed') {
-          setError('Search interrupted. Review the brief and try again.');
+          setError('The search stopped before it finished. Your brief is saved. Select Approve and search to retry.');
           setPhase('error');
           return;
         }

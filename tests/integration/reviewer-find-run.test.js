@@ -7,11 +7,14 @@ import { recordReviewerRosterCandidates } from '../../lib/services/workbench/rev
 import { ClaudeReviewerService } from '../../lib/services/claude-reviewer-service';
 
 jest.mock('@vercel/postgres', () => ({ sql: jest.fn() }));
-jest.mock('../../lib/dataverse/core/context', () => ({ withDalContext: (_, work) => work() }));
+
 jest.mock('../../lib/services/reviewer-request-authorization', () => ({ authorizeReviewerRequestMutation: jest.fn() }));
 jest.mock('../../lib/services/workbench/peer-review-pilot', () => ({ pilotHost: actor => actor && 'sandbox' }));
 jest.mock('../../lib/services/reviewer-finder/analyze-pilot-service', () => ({ pilotRevision: jest.fn() }));
-jest.mock('../../lib/services/reviewer-finder/load-proposal-service', () => ({ readFindProposal: async () => 'private proposal' }));
+jest.mock('../../lib/services/reviewer-finder/load-proposal-service', () => ({ readFindProposal: async () => {
+    require('../../lib/services/dynamics/restrictions').checkRestriction('akoya_request');
+    return 'private proposal';
+  } }));
 jest.mock('../../lib/services/reviewer-request-context', () => ({
   loadReviewerRequestContext: async () => ({ cycleCode: 'J27' }), mergeRequestContextIntoAnalysisResult: result => result,
 }));
@@ -43,6 +46,8 @@ test('approval survives disconnect, rejects duplicates, keeps the surviving sour
     };
     expect(await startFindRun({}, body, pipeline)).toBeNull();
     expect(await startFindRun(access, { ...body, brief: '' }, pipeline)).toBeNull();
+    expect(() => require('../../lib/services/dynamics/restrictions').checkRestriction('akoya_request'))
+      .toThrow(/Restrictions not initialized/);
     const run = await startFindRun(access, body, pipeline);
     expect(await startFindRun(access, body, pipeline)).toBeNull();
     expect(pipeline.runDiscovery).toHaveBeenCalledTimes(1);
