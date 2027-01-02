@@ -27,7 +27,7 @@ related:
 
 ## Clean-sheet Find decisions [PLANNED]
 
-These decisions guide the redesign. The earlier Find implementation plan describes the pilot scope. The contact and conflict decisions below supersede earlier pilot scope for the redesign.
+These decisions guide the redesign. The earlier Find implementation plan describes the pilot scope. The presentation, contact and conflict decisions below supersede earlier pilot scope for the redesign.
 
 **Apply the same vetting to everyone.** Research applicant suggestions, AI suggestions, literature discoveries, referrals, manual additions and returning reviewers to the same standard. Preserve the origin and check supplied details. Scientific suitability is advisory. Explain weak support as plainly as strong support and leave the decision to the PD.
 
@@ -67,6 +67,18 @@ Find looks for a direct address in institutional, lab and personal pages or corr
 Show one editable recommendation. Keep alternatives and sources in the expansion. A difference or missing corroboration alone creates no warning, confirmation step or exception queue. If no usable address exists, offer Add email when needed. Keep substantive identity concerns and outreach holds separate.
 
 **[VERIFIED via J27 comparison and independent review worksheets]** Of 500 suggestions, 429 matched the first independent result, 61 differed and 10 had no independent lead. Fable and Neon chose the same address in 59 of 61 differences. Neither requested PD intervention. The 2% measures lookup misses. Delivery was untested. This exercise creates no requirement for two models in production.
+
+### Step 6 · Present the recommendation [PLANNED]
+
+The PD’s main decision is whom to shortlist. Present one compact row per person as results arrive. Show name, institution, scientific reason, full permitted email and Save. Expand once for evidence and corrections. Omit a general confidence score, verification checklist and Needs review queue. This supersedes the December walkthrough’s F7 warning queue.
+
+| Situation | What Find offers | When PD action matters |
+|---|---|---|
+| Research still leaves two plausible people | Compare distinguishing evidence, choose, correct or skip | Resolve identity before relying on disputed details for that person. Other candidates remain available. |
+| Shared publications | Link all shared papers, newest first | The PD weighs independence when deciding whom to shortlist. No acknowledgment or override. |
+| No usable email | Add email or choose another reviewer | Only when sending to that person. Save remains available. |
+
+Explain hard exclusions and keep ineligible people out of the shortlist automatically. Weak fit, missing papers and interrupted lookups create no PD tasks. Describe evidence limits honestly, retry interrupted work automatically and rerun only affected checks after a correction.
 
 ## Decisions to preserve
 

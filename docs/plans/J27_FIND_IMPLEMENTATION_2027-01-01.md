@@ -21,6 +21,8 @@ Find should answer two questions for the PD.
 
 ## What the PD sees
 
+**Step 6 · Present the recommendation.** The first five checks feed one row. No general confidence score, checklist or Needs review queue. This replaces the warning queue in December F7. Show competing identities side by side only when genuinely ambiguous. Let the PD choose, correct or skip. Link shared papers newest first without requiring acknowledgment. Automatically exclude ineligible people and explain why. Missing evidence or interrupted work creates no PD task.
+
 Show existing results immediately. Above them, keep the approved brief compact with Edit, Discuss with Claude and an explicit search action. On first use, show Claude’s editable draft. Approval starts research. Existing reviewers remain usable while research runs. Keep source selection, exclusions and advanced search refinements under Settings. Keep adding referrals and their referrer easy to find. Preserve staff handoff and recovery when relevant.
 
 | Reviewer | Why this person | Contact | Shortlist |
@@ -29,7 +31,7 @@ Show existing results immediately. Above them, keep the approved brief compact w
 
 **Walkthrough decision · January 1, 2027.** State each problem once. Use the warning as the action. Keep origin and email evidence in the expansion. A provisional role can say “Could evaluate the experimental design” without claiming authorship. Use a dash when there is no safe explanation. Keep eligibility and coauthor warnings with the person. Leave the shortlist cell empty when Save is unavailable. Never put a second contact instruction there.
 
-- Keep All, Applicant, Search, Saved and Needs review filters, counts, scoped selection and bulk save. Count people once within each view. Preserve multiple origins and referral history. Match by supported identity links. Never merge namesakes on name alone.
+- Keep All, Applicant, Search and Saved filters, counts, scoped selection and bulk save. Count people once within each view. Preserve multiple origins and referral history. Match by supported identity links. Never merge namesakes on name alone.
 - Read-only justification. Use broad scientific judgment. No specialty editor, confirmation, ratings, pending columns, theme checkmarks or PD editing of AI text. No requirement to assign a reviewer to a question.
 - Show the complete permitted address on every collapsed row, with evidence on expansion only. Wrap on narrow screens. Never expose quarantined leads or a possible namesake’s address. If no displayable address exists, show the reason and next action instead.
 - Expand once for supporting papers, profile, affiliation, contact evidence and corrections. Use one presentation per person. Keep coauthorship advisory with shared paper links and the corner ×. Distinguish an incomplete check from a clean result. Preserve eligibility blocks and invitation safeguards.
@@ -53,7 +55,7 @@ Select the table independently of specialty data. Retain linkage, saved state, c
 
 - Trace each origin through discovery, enrichment, roster readback and shortlist. Separate scientific explanation from referral credit, identity messages and lookup failures. Reuse a supported explanation first. In this stage classify and display existing reasons only. Defer new generation to step 4. Cite only attributable work. When evidence is insufficient, say so and offer lookup or correction. Distinguish pending, failed and no evidence. Never transform failure text into an endorsement.
 - Follow the [contact decision](J27_PEER_REVIEW_PRINCIPLES_2027-01-01.md#contact-discovery-and-correction-planned) across all origins and saved rows. Research independently in the background. Have AI choose one reasonable direct address and stop. Keep a plausible supplied address if lookup finds nothing better. Preserve source and evidence separately from the recommendation. Enforce permissions, holds and recipient checks.
-- Carry the recommendation through Save, reload, Invite and Reserve. Differences, aliases and missing corroboration alone never trigger Needs review, a verification click or a planning restriction. If genuinely missing, allow shortlisting and offer Add email before sending. Keep wrong-person evidence separate. Never bypass a hold or claim verification without proof.
+- Carry the recommendation through Save, reload, Invite and Reserve. Differences, aliases and missing corroboration alone never require verification clicks or restrict planning. If genuinely missing, allow shortlisting and offer Add email before sending. Keep wrong-person evidence separate. Never bypass a hold or claim verification without proof.
 - In Track, offer correction and PD-approved resend or replacement after a bounce or wrong-recipient reply. Preserve invitation history. Silence follows ordinary reminder and replacement options.
 - Recheck after corrections, clear stale claims on identity change, reload authoritative state and show partial failures beside affected people. Read back Find-only edits as well. If identity confirmation succeeds but address verification fails, keep the confirmed identity, retain any reasonable recommendation and retry only interrupted work in the background. Never allow a late lookup to undo a correction or revive a rejected candidate.
 
@@ -74,6 +76,8 @@ Verify durable access to the exact authorized proposal revision without relying 
 Start one durable run per approved search action. Capture request, revision and authorized actor. Deduplicate retries. Overlap AI nominations and literature work after shared inputs are ready. Enrich people as available. Generate missing or stale explanations from attributed evidence and the approved guidance. Bind each to the person, evidence, document and brief revisions. Use capable judgment for recommendations and simpler retrieval where reliable. Keep partial results and unresolved leads recoverable in their appropriate states without promoting them to verified records. Reconcile against current roster and exclusions before publishing. Reject stale writes. Show progress, source failures and retry for unfinished work on return. A second search must preserve prior decisions. No automatic invitations.
 
 ## Acceptance before release
+
+**Recommendation walkthrough.** From the approved brief through parallel discovery, Save, reload and Invite, verify that a routine candidate needs only a shortlist decision in Find. Open a namesake comparison and skip it without blocking other rows. Save a coauthor without acknowledgment. Verify automatic exclusion, background recovery and no review queue after reload.
 
 **Contact walkthrough across stages.** Try departmental aliases, a likely typo and a plausible supplied address with no independent hit. Expect one editable address and no routine verification task through Save, reload, Invite and Reserve. Confirm an edit survives late lookup. Try a missing address, a known wrong recipient and a hold separately. Simulate a bounce, a misdirected reply and silence in Track. Only the first two call for contact correction. No automatic resend.
 
