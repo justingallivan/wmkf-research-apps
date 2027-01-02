@@ -536,7 +536,7 @@ test('pilot keeps a failed save beside its exact reviewer and only retries that 
   const row = (await screen.findByText('Check this address')).closest('tr');
   expect(row).toHaveTextContent(CANDIDATE_B.name);
   expect(row).not.toHaveTextContent(CANDIDATE_A.name);
-  fireEvent.click(screen.getByText('Save to shortlist', { selector: 'td button' }));
+  fireEvent.click(screen.getByText('Save', { selector: 'td button' }));
   await waitFor(() => expect(saved).toEqual([[CANDIDATE_A.name, CANDIDATE_B.name], [CANDIDATE_B.name]]));
 });
 
@@ -556,7 +556,7 @@ test('pilot table lets a reviewer with an unchecked address be saved and still l
   </CandidateEvaluationContext.Provider>);
   expect(await screen.findByRole('button', { name: 'Needs review 1' })).toBeInTheDocument();
   expect(screen.getByLabelText('Select ' + unchecked.name)).toBeInTheDocument();
-  fireEvent.click(screen.getByText('Save to shortlist', { selector: 'td button' }));
+  fireEvent.click(screen.getByText('Save', { selector: 'td button' }));
   await waitFor(() => expect(saved).toEqual([[unchecked.name]]));
 });
 
@@ -567,6 +567,7 @@ test('pilot table shows the listed institution, not a namesake\'s, for an unreso
     enrichedProposalKey: 'proposal-a',
     isApplicantRecommended: true, needsIdentification: true, identityStatus: 'unresolved',
     affiliation: 'Namesake Hospital, Elsewhere', suggestedInstitution: 'Listed University',
+    source: 'claude_suggestion', reasoning: 'Evaluates the design of field experiments. Published a paper attributed to a namesake.',
     provenance: { kind: 'applicant_suggested', sources: ['applicant'], seedRole: 'applicant_suggested', groundingWorkIds: [] },
   };
   global.fetch = jest.fn(async (url) => {
@@ -581,6 +582,14 @@ test('pilot table shows the listed institution, not a namesake\'s, for an unreso
   expect(row).toHaveTextContent('Listed University');
   expect(row).not.toHaveTextContent('Namesake Hospital');
   expect(row).not.toHaveTextContent(CANDIDATE_A.email);
+  expect(row.cells[1].textContent).toBe('Could evaluate the design of field experiments.');
+  expect(row.cells[1]).not.toHaveTextContent(/confirm|identity|check/i);
+  expect(row.cells[2]).toHaveTextContent('Check identity');
+  expect(row.cells[3].textContent).toBe('Save');
+  expect(row.textContent.match(/check|confirm/gi)).toHaveLength(1);
+  fireEvent.click(screen.getByText(/Check identity/));
+  expect(screen.getByText('Identity and contact')).toBeVisible();
+  expect(screen.getByText('Hide details')).toBeVisible();
 });
 
 test('pilot keeps bulk selection, export and save inside the visible search group', async () => {
@@ -648,7 +657,7 @@ test('five cached suggestions with three missing person IDs remain five rows and
   expect(screen.getByText(/Possible coauthor overlap/)).toBeVisible();
   const dialog = screen.getByLabelText('Shared publications');
   dialog.showModal = jest.fn();
-  fireEvent.click(screen.getByText('View papers'));
+  fireEvent.click(screen.getByText(/Possible coauthor overlap/));
   expect(dialog.showModal).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByText('Person 4', { selector: 'button' }));
   expect(screen.getAllByLabelText('Select Person 4')).toHaveLength(1);
@@ -694,7 +703,7 @@ test.each(['nested', 'absent', 'disagree'])('pilot saved pair with %s cached ide
   else await screen.findByText(CANDIDATE_A.name, { selector: 'button' });
   expect(screen.getByText(kind === 'disagree' ? /Reviewer changed\./ : 'Saved')).toBeVisible();
   expect(screen.getByText('All 1')).toBeVisible();
-  expect(screen.queryByText('Save to shortlist', { selector: 'td button' })).toBeNull();
+  expect(screen.queryByText('Save', { selector: 'td button' })).toBeNull();
 });
 
 test('pilot keeps confirmed namesakes distinct while respecting all explicit and opaque exclusions', () => {
@@ -719,13 +728,14 @@ test('pilot renders reasons, complete contact and a single expansion without a r
   </CandidateEvaluationContext.Provider>);
   const row = (await screen.findByText(reason)).closest('tr');
   expect(row.cells).toHaveLength(4);
-  expect(row).toHaveTextContent('Suggested by Claude');
+  expect(row).not.toHaveTextContent('Suggested by Claude');
   expect(row).not.toHaveTextContent('claude_suggestion');
   expect(row).toHaveTextContent(CANDIDATE_A.email);
-  expect(row).toHaveTextContent('Verified');
-  expect(screen.getByText(CANDIDATE_B.email).closest('tr')).toHaveTextContent('unchecked');
+  expect(screen.getByLabelText('Verified')).toBeVisible();
+  expect(screen.getByText(CANDIDATE_B.email).closest('tr')).toHaveTextContent('Verify address');
   expect(screen.queryByText(/422|Review specialties|Pending/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /Dr Candidate A/ }));
+  expect(screen.getByText(/Suggested by Claude/)).toBeVisible();
   expect(screen.getByText('Identity and contact')).toBeVisible();
   expect(screen.getAllByText(reason)).toHaveLength(1);
   expect(screen.queryByText('Identity and evidence')).toBeNull();
@@ -764,4 +774,23 @@ test('twenty rows survive evidence failure and a saved rediscovery counts only o
   fireEvent.click(screen.getByText('Saved 1'));
   expect(screen.getByText('researcher0@example.edu')).toBeVisible();
   expect(screen.queryByText('researcher1@example.edu')).toBeNull();
+});
+
+test.each([
+  ['Find email', { email: null, emailSource: null }],
+  ['Resolve conflict', { addressConflictPending: true }],
+  ['Verify address', { emailSource: 'manual' }],
+])('pilot shows one actionable %s and no duplicate status beside Save', async (action, fields) => {
+  const item = { ...CANDIDATE_A, ...fields, addressTrustReceipt: null };
+  global.fetch = jest.fn(async () => rosterResponse([item]));
+  render(<CandidateEvaluationContext.Provider value={true}>
+    <ReviewerSearchSection pilot requestId={REQ_A} blobUrl="blob-a" proposalKey="proposal-a"/>
+  </CandidateEvaluationContext.Provider>);
+  const row = (await screen.findByText(item.name, { selector: 'button' })).closest('tr');
+  expect(row.cells[2].querySelectorAll('button')).toHaveLength(1);
+  expect(row.cells[2]).toHaveTextContent(action);
+  expect(row.cells[3].textContent).toMatch(/^(Save|Saved)?$/);
+  if (fields.addressConflictPending) expect(row).not.toHaveTextContent(item.email);
+  fireEvent.click(row.cells[2].querySelector('button'));
+  expect(screen.getByText('Identity and contact')).toBeVisible();
 });

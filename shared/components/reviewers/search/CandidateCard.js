@@ -700,7 +700,8 @@ export function CandidateCard({ compact = false, candidate, applicantListed = nu
             {' '}<a href={buildScholarSearchUrl(c.name)} target="_blank" rel="noopener noreferrer" className="text-blue-800 underline">Look up researcher</a>
           </p>}
 
-          {evaluation && status.key === 'ready' ? (
+          {compact && (status.key === 'ready' || needsEmail || identityUnverified || (statusNamesCOI && !hasInstitutionCOI))
+            ? null : evaluation && status.key === 'ready' ? (
             <p className="mt-0.5 text-sm text-gray-600" data-testid="candidate-match-line">{email}</p>
           ) : evaluation && needsEmail ? (
             <p className={issueStyle} data-testid="candidate-match-line">{issueDot}Email needs verification</p>

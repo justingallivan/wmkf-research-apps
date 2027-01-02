@@ -25,7 +25,9 @@ Show existing results immediately. Above them, keep the approved brief compact w
 
 | Reviewer | Why this person | Contact | Shortlist |
 |---|---|---|---|
-| Name, institution, source | One or two sentences explaining relevant work and the perspective it brings | Full authorized email, source, confidence and any next action | Save or Saved |
+| Name and institution | A short scientific reason or proposed contribution | Full permitted email with a checkmark when verified, otherwise one actionable warning | Save or Saved |
+
+**Walkthrough decision · January 1, 2027.** State each problem once. Use the warning as the action. Keep origin and email evidence in the expansion. A provisional role can say “Could evaluate the experimental design” without claiming authorship. Use a dash when there is no safe explanation. Keep eligibility and coauthor warnings with the person. Leave the shortlist cell empty when Save is unavailable. Never put a second contact instruction there.
 
 - Keep All, Applicant, Search, Saved and Needs review filters, counts, scoped selection and bulk save. Count people once within each view. Preserve multiple origins and referral history. Match by supported identity links. Never merge namesakes on name alone.
 - Read-only justification. Use broad scientific judgment. No specialty editor, confirmation, ratings, pending columns, theme checkmarks or PD editing of AI text. No requirement to assign a reviewer to a question.
