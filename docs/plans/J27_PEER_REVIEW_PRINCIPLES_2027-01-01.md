@@ -27,7 +27,7 @@ related:
 
 ## Clean-sheet Find decisions [PLANNED]
 
-These decisions guide the redesign. The earlier Find implementation plan describes the pilot scope. Affiliation presentation and address selection are still open.
+These decisions guide the redesign. The earlier Find implementation plan describes the pilot scope. Address selection and refinements to conflict screening remain open.
 
 **Apply the same vetting to everyone.** Research applicant suggestions, AI suggestions, literature discoveries, referrals, manual additions and returning reviewers to the same standard. Preserve the origin and check supplied details. Scientific suitability is advisory. Explain weak support as plainly as strong support and leave the decision to the PD.
 
@@ -36,6 +36,18 @@ These decisions guide the redesign. The earlier Find implementation plan describ
 Reserve an identity warning for a substantive remaining reason to suspect the wrong person, such as two plausible namesakes with competing publication histories. Show the distinguishing evidence and one way to resolve it. Let the PD inspect, correct or override the assessment. Keep incomplete research visible without claiming a mismatch. Do not attribute disputed work or addresses to a person based on a shared domain alone.
 
 Keep identity, affiliation, address choice and conflicts separate. A researcher can be identified while their preferred email remains uncertain. Resolve the address question without repeating identity work. Preserve existing outreach safeguards without adding compensating identity checks downstream.
+
+### Affiliation and applicant information [PLANNED]
+
+**Use affiliation as context.** Establish current appointments to reasonable confidence for display, contact research, identity and conflict checks. Preserve concurrent affiliations and distinguish past roles using dated sources. Avoid a separate PD verification task or a mandatory primary appointment. Related institutions can corroborate a match. Their association alone does not establish a shared employer, a conflict or email ownership. Geography and institutional prestige never determine identity.
+
+**Test the original suggestion.** Preserve its source and rationale as a hypothesis. The supplied institution or even the suggested name may be wrong. Compare scientific field, publications, coauthors, institutional pages and identifiers. Discard an unrelated namesake’s evidence and continue looking for the intended person while new leads remain. If no lead remains, distinguish incomplete research from competing plausible people. Ask the PD only for a useful distinguishing detail or choice.
+
+**Use the four J27 inputs.** For applicant recommendations before engagement, start with the supplied name, institution, email and description of expertise. Supplement them with the linked reviewer’s history and ORCID. Have AI interpret the description in context alongside the research record. Avoid a literal keyword gate. Apply the same judgment to other sources with whatever evidence they supply.
+
+Use existing suggestion fields without adding a snapshot or new storage. [Intake](../POWER_AUTOMATE_RESEARCH_INTAKE_FLOWS.md#suggested-reviewers-5-per-application--never-deleted-or-rebuilt) puts expertise in `wmkf_notes`, which staff can later edit. Use only attributable applicant text. If the origin is uncertain, omit that text from model input and any attribution to the applicant and continue with other evidence. Never treat later staff notes or reviewer updates as the original application.
+
+**[VERIFIED via read-only J27 Dataverse audit, before invitations]** All 2,555 suggestions across 511 non-test Research applications had all four inputs. Of these, 2,540 had identical creation and modification timestamps. The 15 modified rows had only disposition updates in the audit history. This supports use during Find. It does not establish that these fields stay unchanged after engagement.
 
 ## Decisions to preserve
 
